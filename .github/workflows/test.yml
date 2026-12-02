@@ -1,9 +1,11 @@
 name: Tests
 
 # Full unit suite (bun test, then each *.isolated.ts file on its own) on Linux,
-# macOS and Windows, and the desktop app's Playwright end-to-end tests on all
-# three, in shards, including the accessibility targets and performance budgets
-# (docs/quality.md), and the performance trend report per OS (perf-report, DSK-10).
+# macOS and Windows, and the desktop app's Playwright end-to-end tests in shards,
+# including the accessibility targets and performance budgets (docs/quality.md),
+# and the performance trend report per OS (perf-report, DSK-10). End-to-end runs
+# on Linux and Windows for every push and pull request, and on macOS as well in
+# the nightly run on main and in runs by hand (DSK-12 step 8).
 # `validate.yml` runs typecheck, lint, the shared tests and the
 # i18n checks. docs/ci.md describes the jobs, caches, shards and reports.
 
@@ -12,12 +14,21 @@ on:
   push:
     branches:
       - main
+  # Nightly on main: the only run of the macOS end-to-end shards besides runs by hand (DSK-12 step 8, docs/ci.md)
+  schedule:
+    - cron: "41 3 * * *"
   workflow_dispatch:
     inputs:
       e2e-files:
         description: "Only these end-to-end test files, space-separated (for example performance.e2e.ts for the per-OS runtime numbers, docs/quality.md); empty runs them all"
         type: string
         default: ""
+      unit-os:
+        description: "Only the unit job, on one other runner image (DSK-12's Intel Mac, DSK-06's Windows on Arm); all runs every job on the usual three"
+        # A fixed list: these jobs run pull request code, so never on a runner named by hand (DSK-02)
+        type: choice
+        options: [all, macos-15-intel, windows-11-arm]
+        default: all
 
 permissions:
   contents: read
@@ -25,22 +36,26 @@ permissions:
 # A pull request's newer push cancels its older run. On main a run is never cancelled: with many
 # people pushing, cancelling meant no main run ever finished, so main had no perf-<os> artifact
 # for the trend report's baseline (DSK-10) and Main health saw only cancelled runs. One runs, the
-# newest push waits (an older waiting one is dropped), as in web-e2e.yml.
+# newest push waits (an older waiting one is dropped), as in web-e2e.yml. The nightly run has a group of
+# its own, so a push waiting on main never drops it.
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
     name: Unit tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The Linux run is stopped at 30 minutes: 1,356 of about 1,770 files by then on 736d5909 (run 46539894602), and
+    # ~35 minutes for the whole suite on a 4-CPU machine. Windows is slower still: its first full list of failures
+    # needs one run that ends (DSK-06, DSK-13)
+    timeout-minutes: 60
     # Until DSK-06 (Windows) and DSK-12 (macOS) fix the OS-specific failures, only Linux fails the run.
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.unit-os && inputs.unit-os != 'all' && format('["{0}"]', inputs.unit-os) || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout
@@ -72,6 +87,9 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      # uv runs the Office tools (docx_tool.py, xlsx_tool.py) that the export tests call; without it they skip
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+
       - name: Run full test suite
         shell: bash
         run: |
@@ -102,12 +120,16 @@ jobs:
 
   e2e-build:
     name: Build for end-to-end (${{ matrix.os }})
+    # A run by hand with unit-os is the unit job alone
+    if: ${{ !inputs.unit-os || inputs.unit-os == 'all' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS end-to-end runs nightly and by hand only: a macOS minute costs about ten Linux minutes and its
+        # shards take some 355 of them a run (DSK-12 step 8, docs/ci.md "macOS (DSK-12)")
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout
@@ -159,16 +181,17 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: End-to-end (${{ matrix.os }}, shard ${{ matrix.shard }}/4)
+    name: End-to-end (${{ matrix.os }}, shard ${{ matrix.shard }}/8)
     needs: e2e-build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # As e2e-build: macOS nightly and by hand only
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         # Playwright gives whole files to shards (fullyParallel is off); docs/ci.md has the measured times.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
 
     steps:
       - name: Checkout
@@ -269,7 +292,7 @@ jobs:
       - name: Run end-to-end tests (Linux)
         if: runner.os == 'Linux'
         shell: bash
-        run: xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e -- --shard=${{ matrix.shard }}/4 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
+        run: xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e -- --shard=${{ matrix.shard }}/8 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
         env:
           NEXGILE_E2E_SKIP_PERFORMANCE: "1"
           E2E_FILES: ${{ inputs.e2e-files }}
@@ -277,7 +300,7 @@ jobs:
       - name: Run end-to-end tests (macOS, Windows)
         if: runner.os != 'Linux'
         shell: bash
-        run: bun run test:e2e -- --shard=${{ matrix.shard }}/4 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
+        run: bun run test:e2e -- --shard=${{ matrix.shard }}/8 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
         env:
           NEXGILE_E2E_SKIP_PERFORMANCE: "1"
           E2E_FILES: ${{ inputs.e2e-files }}
@@ -331,13 +354,14 @@ jobs:
   merge-reports:
     name: End-to-end report (${{ matrix.os }})
     needs: e2e
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The OSes e2e ran on
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout
@@ -397,7 +421,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The OSes e2e ran on
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout

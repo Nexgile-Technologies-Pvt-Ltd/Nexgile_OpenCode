@@ -1,0 +1,73 @@
+/**
+ * The pure parts of HND-06's consent and error pages (`/oauth/consent?request=<id>`, `/oauth/error?code=<code>`):
+ * reading the address, the message key of each case, and the problems of the two consent calls.
+ */
+import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
+import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+
+/** What each scope lets the app do, in plain words. */
+export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
+  'specs:read': 'web.oauth.scope.specsRead',
+  'specs:write': 'web.oauth.scope.specsWrite',
+}
+
+/** The error page's message for each `code`. */
+export const OAUTH_ERROR_PAGE_KEYS: Readonly<Record<OAuthErrorPageCode, string>> = {
+  invalid_request: 'web.oauth.error.invalidRequest',
+  unknown_client: 'web.oauth.error.unknownClient',
+  client_disabled: 'web.oauth.error.clientDisabled',
+  client_document: 'web.oauth.error.clientDocument',
+  registration_disabled: 'web.oauth.error.registrationDisabled',
+  invalid_redirect_uri: 'web.oauth.error.invalidRedirectUri',
+  request_expired: 'web.oauth.error.requestExpired',
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The `request` id of the consent page's address, or null. */
+export function consentRequestId(search: string): string | null {
+  const id = new URLSearchParams(search).get('request')
+  return id && UUID.test(id) ? id.toLowerCase() : null
+}
+
+/** The `code` of the error page's address (`invalid_request` for anything unknown). */
+export function errorPageCode(search: string): OAuthErrorPageCode {
+  const code = new URLSearchParams(search).get('code')
+  return (OAUTH_ERROR_PAGE_CODES as readonly string[]).includes(code ?? '') ? (code as OAuthErrorPageCode) : 'invalid_request'
+}
+
+/**
+ * The scopes of **Allow read only**: offered when the app asks for `specs:write` together with `specs:read`, so a
+ * person can try it without letting it change anything; null otherwise.
+ */
+export function readOnlyScopes(requested: readonly OAuthScope[]): OAuthScope[] | null {
+  return requested.includes('specs:write') && requested.includes('specs:read') ? ['specs:read'] : null
+}
+
+/** The requested scopes in the order the page lists them. */
+export function orderedScopes(scopes: readonly { scope: OAuthScope; granted: boolean }[]) {
+  return OAUTH_SCOPES.flatMap((s) => scopes.filter((x) => x.scope === s))
+}
+
+export type ConsentProblem =
+  | { kind: 'gone' }
+  | { kind: 'notRequested' }
+  | { kind: 'rateLimited'; seconds: number }
+  | { kind: 'unexpected'; requestId?: string }
+
+/** A refusal of `oauth.requests.get` or `oauth.requests.decide` (a 401 is the session's: it signs the tab in again). */
+export function consentProblem(error: unknown): ConsentProblem {
+  const code = codeOf(error)
+  if (code === 'not_found' || code === 'validation_failed') return { kind: 'gone' }
+  if (code === 'scope_not_requested') return { kind: 'notRequested' }
+  if (statusOf(error) === 429) return { kind: 'rateLimited', seconds: retryAfterOf(error) }
+  const requestId = requestIdOf(error)
+  return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+}
+
+export const CONSENT_PROBLEM_KEYS: Readonly<Record<ConsentProblem['kind'], string>> = {
+  gone: 'web.oauth.consent.gone',
+  notRequested: 'web.oauth.errors.scopeNotRequested',
+  rateLimited: 'web.oauth.consent.rateLimited',
+  unexpected: 'web.oauth.consent.unexpected',
+}

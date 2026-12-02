@@ -123,6 +123,13 @@ export interface MarkdownProps {
    * Doc artifacts turn it on (ART-17), so a broken diagram says why.
    */
   showMermaidErrors?: boolean
+  /**
+   * Whether HTML written in the text becomes elements (only those raw-html-policy.ts allows).
+   * `false`: it shows as the text it is, as a person's own message does in Claude's apps (WEB-05:
+   * a name or message holding `<img src=x onerror=…>` reads as typed, for every reader of the chat).
+   * @default true
+   */
+  rawHtml?: boolean
 }
 
 /** Context for collapsible sections */
@@ -682,6 +689,7 @@ export function Markdown({
   streamingFade = false,
   headingIdPrefix,
   showMermaidErrors = false,
+  rawHtml = true,
 }: MarkdownProps) {
   const links = useMarkdownLinks()
   const onUrlClick = explicitUrlClick ?? links.onUrlClick
@@ -735,10 +743,10 @@ export function Markdown({
   if (!streamingFade) streamFadeRef.current = null
   else if (!streamFadeRef.current) streamFadeRef.current = createStreamFadeState()
   // Raw HTML becomes elements, then only the allowed ones stay (raw-html-policy.ts, WEB-10), then
-  // KaTeX draws the formulas: its own output is never sanitised
+  // KaTeX draws the formulas: its own output is never sanitised. Without `rawHtml`, react-markdown
+  // turns the HTML into text
   const rehypePlugins: PluggableList = [
-    rehypeRaw,
-    [rehypeRawHtmlPolicy, { headingIdPrefix }],
+    ...(rawHtml ? [rehypeRaw, [rehypeRawHtmlPolicy, { headingIdPrefix }] as PluggableList[number]] : []),
     rehypeKatex,
     ...(streamFadeRef.current ? [[rehypeStreamFade, { state: streamFadeRef.current }] as PluggableList[number]] : []),
   ]
@@ -775,7 +783,8 @@ export const MemoizedMarkdown = React.memo(
         prevProps.mode === nextProps.mode &&
         prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks &&
         prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
-        prevProps.showMermaidErrors === nextProps.showMermaidErrors
+        prevProps.showMermaidErrors === nextProps.showMermaidErrors &&
+        prevProps.rawHtml === nextProps.rawHtml
       )
     }
     // Otherwise compare content and mode
@@ -784,7 +793,8 @@ export const MemoizedMarkdown = React.memo(
       prevProps.mode === nextProps.mode &&
       prevProps.disablePreviewBlocks === nextProps.disablePreviewBlocks &&
       prevProps.headingIdPrefix === nextProps.headingIdPrefix &&
-      prevProps.showMermaidErrors === nextProps.showMermaidErrors
+      prevProps.showMermaidErrors === nextProps.showMermaidErrors &&
+      prevProps.rawHtml === nextProps.rawHtml
     )
   }
 )

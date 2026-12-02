@@ -14,6 +14,16 @@
  * "Browser Feedback": a picked element with a picture cropped to it, or a picture of the page with
  * numbered marks and notes (the native page view steps aside while the user draws on the picture).
  * Beside the transcript, its left edge resizes the live page.
+ *
+ * In the web app (WEB-08, the host's `browserPageView: 'stream'`) there is no native view to place:
+ * the page area holds the address bar (`BrowserToolbar`) and the live view of the runner's browser
+ * (`LiveBrowserView`, RUN-14's pictures and the person's input), `dock`/`undock` are not called and
+ * the separate window is not offered. Who has the browser decides whether input goes
+ * (`livePanelState`): the agent's sessions after Take over, the person's own tab at once; another
+ * member's takeover makes the view watch-only, with the owner's "Take it from" line. A workspace viewer (D11) may
+ * not open a browser (RUN-14's `create` needs an editor): the panel shows the chat's own browser once the agent or an
+ * editor opened it (`list`, then the state pushes), says so until then, and offers nothing that would change it (no +,
+ * Select, Annotate, Record, address bar, sign-in bar or page card answers; closing the panel hands nothing back).
  */
 
 import * as React from 'react'
@@ -34,6 +44,10 @@ import { useBrowserSettings } from '@/hooks/useBrowserSettings'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { BrowserSessionBar, currentBrowserPanelSession, listBrowserPanelSessions, useInWindowStatusText, type BrowserPanelSession } from './BrowserSessionBar'
 import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
+import { BrowserToolbar } from './BrowserToolbar'
+import { LiveBrowserView } from './LiveBrowserView'
+import { livePanelState } from './live-status'
+import { useBrowserPageView, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
@@ -48,6 +62,8 @@ import {
   formatBrowserAnnotations,
   formatBrowserFeedback,
   DEFAULT_BROWSER_SESSION,
+  BROWSER_LIVE_VIEW_TEXT,
+  RPC_CHANNELS,
   type BrowserAnnotateCapture,
   type BrowserAnnotation,
   type BrowserDiagnostic,
@@ -166,6 +182,12 @@ export function BrowserDock(props: BrowserDockProps) {
   const { width: dockWidth, setWidth: setDockWidth, keep: keepDockWidth } = useSidePaneWidth(DOCK_WIDTH_KEY, DOCK_MIN_WIDTH, Infinity)
   const resyncRef = React.useRef<(() => void) | null>(null)
   const [pageInset, setPageInset] = React.useState<number | null>(null)
+  // The web app draws the runner's browser itself (WEB-08): no native view to place
+  const stream = useBrowserPageView() === 'stream'
+  const streamRef = React.useRef(stream)
+  streamRef.current = stream
+  /** Takes a tab's native views out of this pane; nothing to take out of a live view */
+  const undockView = (id: string) => (stream ? Promise.resolve() : window.electronAPI.browserPane.undock(id))
   const [recording, setRecording] = React.useState<WorkflowRecordingStatus | null>(null)
   const [recordedSteps, setRecordedSteps] = React.useState<RecordedStep[] | null>(null)
   const [recordedName, setRecordedName] = React.useState('')
@@ -175,32 +197,48 @@ export function BrowserDock(props: BrowserDockProps) {
   const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
     setAllDocks(prev => ({ ...prev, [dockId]: fn(prev[dockId] ?? EMPTY_DOCK_TABS) }))
   }, [setAllDocks, dockId])
+  /** A workspace viewer (WEB-08): watches the chat's browser, opens and changes nothing */
+  const watchOnly = !useRoleAllows(RPC_CHANNELS.browserPane.CREATE)
 
   // The session's own browser is the first tab (created on first open, reused afterwards)
   React.useEffect(() => {
     if (!props.sessionId) return
+    const sessionId = props.sessionId
     let cancelled = false
-    void window.electronAPI.browserPane.create({ bindToSessionId: props.sessionId, show: false })
-      .then((id) => {
-        if (cancelled) return
-        setBoundId(id)
-        updateDock(d => {
-          // Moved to its own window (BRW-13): it stays there until Bring back
-          if (isTabInWindow(d, id)) return d
-          const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
-          return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
-        })
+    const show = (id: string) => {
+      setBoundId(id)
+      updateDock(d => {
+        // Moved to its own window (BRW-13): it stays there until Bring back
+        if (isTabInWindow(d, id)) return d
+        const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
+        return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
       })
+    }
+    if (watchOnly) {
+      // A viewer finds the one the agent or an editor opened, now or later
+      const isBound = (info: BrowserInstanceInfo) => info.boundSessionId === sessionId && (info.browserSession || DEFAULT_BROWSER_SESSION) === DEFAULT_BROWSER_SESSION
+      void window.electronAPI.browserPane.list().then((list) => {
+        const found = list.find(isBound)
+        if (!cancelled && found) show(found.id)
+      }, () => {})
+      const off = window.electronAPI.browserPane.onStateChanged((info) => {
+        if (!cancelled && isBound(info) && boundIdRef.current !== info.id) show(info.id)
+      })
+      return () => { cancelled = true; off() }
+    }
+    void window.electronAPI.browserPane.create({ bindToSessionId: sessionId, show: false })
+      .then((id) => { if (!cancelled) show(id) })
       .catch((error: unknown) => {
         console.error('[BrowserDock] Failed to open the session browser:', error)
         if (!cancelled) onCloseRef.current()
       })
     return () => { cancelled = true }
-  }, [props.sessionId, updateDock])
+  }, [props.sessionId, updateDock, watchOnly])
 
   // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
   // is not open (the agent closed it, or its window went away), so the saved row is checked
   // against the browsers that exist: a dead tab left active made Record do nothing (QA item 10).
+  const [listRevision, setListRevision] = React.useState(0)
   React.useEffect(() => {
     let cancelled = false
     void window.electronAPI.browserPane.list().then((list) => {
@@ -223,7 +261,8 @@ export function BrowserDock(props: BrowserDockProps) {
       if (id === boundIdRef.current) setBoundId(null)
     })
     return () => { cancelled = true; offState(); offRemoved() }
-  }, [updateDock])
+  // A live view whose browser is gone (WEB-08) reads the list again
+  }, [updateDock, listRevision])
 
   // No tabs left and nothing in its own window (BRW-13): the pane closes
   const hadBrowserRef = React.useRef(false)
@@ -237,7 +276,7 @@ export function BrowserDock(props: BrowserDockProps) {
   React.useLayoutEffect(() => {
     const area = areaRef.current
     const instanceId = dock.active
-    if (!instanceId || !area) return
+    if (!instanceId || !area || streamRef.current) return
 
     let frame = 0
     const sync = () => {
@@ -372,6 +411,7 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   const newTab = async () => {
+    if (watchOnly) return
     try {
       const id = await window.electronAPI.browserPane.create({ show: false })
       updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
@@ -382,9 +422,9 @@ export function BrowserDock(props: BrowserDockProps) {
 
   const closeTab = async (id: string) => {
     updateDock(d => withoutTab(d, id))
-    // The session's own browser stays alive for its agent; other tabs are closed for good
-    if (id !== boundId) {
-      await window.electronAPI.browserPane.undock(id)
+    // The session's own browser stays alive for its agent; other tabs are closed for good (a viewer's only leave the row)
+    if (id !== boundId && !watchOnly) {
+      await undockView(id)
       await window.electronAPI.browserPane.destroy(id)
     }
   }
@@ -397,7 +437,7 @@ export function BrowserDock(props: BrowserDockProps) {
     const id = dock.active
     if (!id) return
     updateDock(d => moveTabToWindow(d, id))
-    await window.electronAPI.browserPane.undock(id)
+    await undockView(id)
     await window.electronAPI.browserPane.focus(id)
   }
   const showWindow = (id: string) => { void window.electronAPI.browserPane.focus(id) }
@@ -447,6 +487,8 @@ export function BrowserDock(props: BrowserDockProps) {
   // Closing the panel hands back every session of this chat the user has (BRW-03), and ends a
   // pause (BRW-04): with the panel gone nobody could press Step or Resume
   const closePane = () => {
+    // A viewer has nothing to hand back or resume
+    if (!mayTakeOver) { onClose(); return }
     for (const session of panelSessions) {
       if (session.instanceId && infos[session.instanceId]?.takeover) {
         void window.electronAPI.browserPane.takeover(session.instanceId, 'panel-closed')
@@ -665,16 +707,41 @@ export function BrowserDock(props: BrowserDockProps) {
     }
   }
 
+  // The live view (WEB-08): who has the browser, and whether this person's input goes to it
+  const memberId = useMemberId()
+  const access = useWorkspaceAccessOrOwner()
+  const mayInput = useRoleAllows(RPC_CHANNELS.browserPane.INPUT)
+  const mayTakeOver = useRoleAllows(RPC_CHANNELS.browserPane.TAKEOVER)
+  /** The runner refused this person's input to the active browser in its state then (`not-holder`) */
+  const [refusedInput, setRefusedInput] = React.useState<string | null>(null)
+  const takeoverKey = activeInfo ? `${activeInfo.id}:${activeInfo.takeover?.kind ?? ''}:${activeInfo.takeover?.holder?.sub ?? ''}:${activeInfo.takeover?.since ?? ''}` : null
+  const live = livePanelState(activeInfo, { sub: memberId, role: access, mayInput }, refusedInput !== null && refusedInput === takeoverKey)
+  // A navigation or a load that ended: a new picture is due
+  const [pageRevision, setPageRevision] = React.useState(0)
+  React.useEffect(() => {
+    if (stream && activeInfo) setPageRevision(r => r + 1)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the page's address and load state, not every state push
+  }, [stream, activeInfo?.id, activeInfo?.url, activeInfo?.isLoading])
+  const tabListRef = React.useRef<HTMLDivElement>(null)
+  const leaveLiveView = () => {
+    const tab = tabListRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? tabListRef.current?.querySelector<HTMLElement>('[role="tab"]')
+    tab?.focus()
+  }
+  const ownerTakeOver = () => {
+    if (currentSession?.instanceId) void window.electronAPI.browserPane.takeover(currentSession.instanceId, 'take-over')
+  }
+
   const closeSession = async (session: BrowserPanelSession) => {
     const id = session.instanceId
     if (!id) return
     updateDock(d => withoutTab(d, id))
-    await window.electronAPI.browserPane.undock(id)
+    await undockView(id)
     await window.electronAPI.browserPane.closeSession(id)
   }
 
   return (
     <div
+      data-browser-panel=""
       className={cn(
         'relative flex h-full min-w-0 flex-col border-l border-subtle bg-background',
         dock.expanded
@@ -697,7 +764,7 @@ export function BrowserDock(props: BrowserDockProps) {
       )}
       <PageInsetContext.Provider value={pageInset}>
       <div data-browser-tab-row className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1.5">
-        <div role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center" style={{ maxWidth: dock.tabs.length * 200 }}>
+        <div ref={tabListRef} role="tablist" aria-label={t('browser.panelName')} className="flex min-w-0 flex-[1_1_120px] items-center" style={{ maxWidth: dock.tabs.length * 200 }}>
           {dock.tabs.map(id => {
             const active = id === dock.active
             const favicon = infos[id]?.favicon
@@ -705,13 +772,7 @@ export function BrowserDock(props: BrowserDockProps) {
             return (
               <div
                 key={id}
-                role="tab"
-                aria-label={label}
-                aria-selected={active}
-                tabIndex={0}
-                title={label}
-                onClick={() => updateDock(d => ({ ...d, active: id }))}
-                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); updateDock(d => ({ ...d, active: id })) } }}
+                data-selected={active ? '' : undefined}
                 className={cn(
                   'browser-dock-tab relative flex h-8 min-w-0 flex-1 cursor-default items-center overflow-hidden rounded-md text-[14px] select-none',
                   'transition-[background-color,color] duration-micro',
@@ -719,16 +780,34 @@ export function BrowserDock(props: BrowserDockProps) {
                   active && multipleTabs && 'bg-fill-selected',
                 )}
               >
-                <span className="browser-tab-caption flex w-full min-w-0 items-center gap-1.5 px-2">
+                <div
+                  role="tab"
+                  aria-label={label}
+                  aria-selected={active}
+                  aria-keyshortcuts="Delete"
+                  tabIndex={0}
+                  title={label}
+                  onClick={() => updateDock(d => ({ ...d, active: id }))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); updateDock(d => ({ ...d, active: id })) }
+                    // Delete closes the tab (the close button is for the mouse)
+                    if (e.key === 'Delete') { e.preventDefault(); void closeTab(id) }
+                  }}
+                  className="browser-tab-caption flex h-full w-full min-w-0 items-center gap-1.5 rounded-md px-2 -outline-offset-2"
+                >
                   {favicon
                     ? <img src={favicon} alt="" className="size-3.5 rounded-sm" />
                     : <Globe className="size-3.5 text-tertiary" aria-hidden="true" />}
                   <span className="min-w-0 truncate">{label}</span>
-                </span>
+                </div>
+                {/* Mouse target only: a tab may not hold a control and a tab list may hold only tabs, so it is
+                    hidden from assistive tech and the Tab order; the keyboard closes a tab with Delete. */}
                 <button
                   type="button"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  title={t('browser.closeTab')}
                   onClick={(e) => { e.stopPropagation(); void closeTab(id) }}
-                  aria-label={t('browser.closeTab')}
                   className="browser-tab-close absolute right-1 flex size-6 items-center justify-center rounded text-tertiary hover:bg-fill-pressed hover:text-foreground"
                 >
                   <X className="size-3.5" />
@@ -737,12 +816,15 @@ export function BrowserDock(props: BrowserDockProps) {
             )
           })}
         </div>
-        <PaneButton label={t('browser.newTab')} onClick={() => { void newTab() }}>
-          <Plus className="size-[18px]" strokeWidth={1.75} />
-        </PaneButton>
+        {!watchOnly && (
+          <PaneButton label={t('browser.newTab')} onClick={() => { void newTab() }}>
+            <Plus className="size-[18px]" strokeWidth={1.75} />
+          </PaneButton>
+        )}
 
         <span className="ml-auto" />
 
+        {!watchOnly && (<>
         <PaneButton
           label={t('browser.toolbar.selectElement')}
           onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
@@ -792,6 +874,7 @@ export function BrowserDock(props: BrowserDockProps) {
             </Tooltip>
           )}
         />
+        </>)}
 
         <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />
@@ -807,8 +890,9 @@ export function BrowserDock(props: BrowserDockProps) {
         >
           <MoreHorizontal className="size-[18px]" />
         </button>
-        {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel */}
-        {browserSettings?.settings.window !== false && (
+        {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel; the web
+            app's browsers run on the runner, which has no window to open (WEB-08) */}
+        {browserSettings?.settings.window !== false && !stream && (
           <PaneButton label={t('browser.popOut')} tip={t('browser.popOutTip')} description={t('browser.popOutHint')} onClick={() => { void popOut() }} disabled={!dock.active}>
             <PictureInPicture2 className="size-[18px]" strokeWidth={1.75} />
           </PaneButton>
@@ -839,7 +923,28 @@ export function BrowserDock(props: BrowserDockProps) {
         onPause={(session) => takeoverAction(session, 'pause')}
         onStep={(session) => takeoverAction(session, 'step')}
         onResume={(session) => takeoverAction(session, 'resume')}
+        {...(stream && memberId !== undefined ? { memberId } : {})}
       />
+
+      {stream && live.lines.length > 0 && (
+        <div role="status" data-browser-live-status="" data-holder={live.otherHolder ? 'member' : live.holding ? 'you' : undefined} className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle bg-background px-3 py-1.5 text-[13px] text-secondary">
+          {live.lines.map((line) => {
+            const name = line.nameKey ? t(line.nameKey) : line.values?.name ?? ''
+            if (line.key === BROWSER_LIVE_VIEW_TEXT.ownerTakeOver) {
+              return mayTakeOver ? (
+                <button key={line.key} type="button" data-browser-owner-take-over="" onClick={ownerTakeOver} className="state-overlay ml-auto flex h-7 shrink-0 items-center rounded-md bg-accent-solid px-2.5 font-medium text-on-accent">
+                  {t(line.key, { name })}
+                </button>
+              ) : null
+            }
+            return (
+              <span key={line.key} data-live-line={line.key.replace('cloud.browser.', '')} className={cn(line.key === BROWSER_LIVE_VIEW_TEXT.viewOnly ? 'rounded bg-fill-hover px-1.5 py-0.5 font-medium text-foreground' : 'min-w-0')}>
+                {t(line.key, { name })}
+              </span>
+            )
+          })}
+        </div>
+      )}
 
       {inWindow.map(({ id, isTask, label }) => {
         const status = inWindowStatus({ isTask, info: infos[id], waitingForUser })
@@ -865,20 +970,21 @@ export function BrowserDock(props: BrowserDockProps) {
           takeover={currentTakeover}
           onDone={() => takeoverAction(currentSession, 'done')}
           onSkip={() => takeoverAction(currentSession, 'skip')}
+          {...(stream ? { onTakeOver: mayTakeOver ? () => takeoverAction(currentSession, 'take-over') : undefined, memberId, watchOnly: !mayTakeOver } : {})}
         />
       )}
 
-      {activeInfo?.signIn && (
+      {activeInfo?.signIn && !watchOnly && (
         <BrowserSignInBar signIn={activeInfo.signIn} onAction={signInAction} />
       )}
 
       {activeCard && (
         <BrowserPageCard
           card={activeCard}
-          canAnswer={canAnswerCard}
+          canAnswer={canAnswerCard && !watchOnly}
           projectFolder={projectFolder}
           onAnswer={answerPageCard}
-          onTakeOver={currentSession?.name !== null && currentSession && !activeInfo?.takeover ? () => takeoverAction(currentSession, 'take-over') : undefined}
+          onTakeOver={currentSession?.name !== null && currentSession && !activeInfo?.takeover && mayTakeOver ? () => takeoverAction(currentSession, 'take-over') : undefined}
         />
       )}
 
@@ -909,9 +1015,42 @@ export function BrowserDock(props: BrowserDockProps) {
       )}
 
       <div className="flex min-h-0 flex-1">
-        {/* The active tab's address bar and page (native views placed here); Annotate's picture over it */}
-        <div className="relative min-h-0 min-w-0 flex-1">
-          <div ref={areaRef} data-browser-dock="" className="absolute inset-0" aria-hidden="true" />
+        {/* The active tab's address bar and page (native views placed here; in the web app the live view,
+            WEB-08); Annotate's picture over it */}
+        <div className={cn('relative min-h-0 min-w-0 flex-1', stream && 'flex flex-col')}>
+          {stream ? (
+            dock.active ? (
+              <>
+                <BrowserToolbar
+                  instanceInfo={activeInfo ?? null}
+                  readOnly={watchOnly}
+                  onNavigate={(url) => { if (dock.active) void window.electronAPI.browserPane.navigate(dock.active, url).catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error))) }}
+                  onGoBack={() => { if (dock.active) void window.electronAPI.browserPane.goBack(dock.active) }}
+                  onGoForward={() => { if (dock.active) void window.electronAPI.browserPane.goForward(dock.active) }}
+                  onReload={() => { if (dock.active) void window.electronAPI.browserPane.reload(dock.active) }}
+                  onStop={() => { if (dock.active) void window.electronAPI.browserPane.stop(dock.active) }}
+                />
+                <LiveBrowserView
+                  key={dock.active}
+                  instanceId={dock.active}
+                  pageName={activeInfo ? (activeInfo.title || activeInfo.url || tabLabel(dock.active)) : tabLabel(dock.active)}
+                  interactive={live.interactive && !annotate}
+                  holding={live.holding}
+                  withheld={live.withheld}
+                  pageRevision={pageRevision}
+                  onNotHolder={() => setRefusedInput(takeoverKey)}
+                  onClosed={() => setListRevision(r => r + 1)}
+                  onLeave={leaveLiveView}
+                />
+              </>
+            ) : watchOnly ? (
+              <div role="status" data-browser-none="" className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-secondary">
+                {t('cloud.browser.noneOpen')}
+              </div>
+            ) : null
+          ) : (
+            <div ref={areaRef} data-browser-dock="" className="absolute inset-0" aria-hidden="true" />
+          )}
           {annotate && (
             <AnnotateCanvas
               imageSrc={`data:image/png;base64,${annotate.capture.imageBase64}`}

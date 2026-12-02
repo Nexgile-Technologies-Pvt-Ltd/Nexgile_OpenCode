@@ -36,10 +36,14 @@ may read it.
 | `export` | OPS-07 | `exports` | 5 GiB | `application/zip` | the service | 7 days | no | the person who requested it | 24 hours |
 | `personal_export` | OPS-07 | `exports` | 5 GiB | `application/zip` | the service | 7 days | no | the person it belongs to | 24 hours |
 | `dev_demo` | PLT-17 | `objects` | 1 MiB | `text/plain` | a browser | 1 day | no | the person who uploaded it | 5 minutes |
+| `workspace_upload` | WEB-14 | `exports` | 480 MiB | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
+| `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under
-`users/<user id>/`.
+`users/<user id>/`. WEB-14's two classes are transient copies of a workspace's files on their way between a browser
+and the workspace's runner ([files-in-the-browser.md](files-in-the-browser.md)); the workspace volume stays the place
+where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 and SAG-05 `spec_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
@@ -275,14 +279,24 @@ On call, a person's report is followed by object id: the `objects` row (state, c
 
 - **`put(bucket, key, body, { contentType, sizeBytes? })`** streams the body and returns its size, its SHA-256 (computed
   while it streams) and, in a versioned bucket, the version id.
-- **`get(bucket, key, { versionId? })`** returns the bytes as a stream, or `null` for a missing key. A version id reads
-  that version.
+- **`get(bucket, key, { versionId?, range? })`** returns the bytes as a stream, or `null` for a missing key. A version
+  id reads that version; `range: { offset, length }` reads `length` bytes from `offset`, fewer at the end of the
+  object, and none from its end on (WEB-14 reads a large object in pieces).
 - **`head`** returns the size, content type, ETag and version id, or `null`.
 - **`deleteObject`** and **`deletePrefix`** remove every version and delete marker, so a delete is real in the
   versioned bucket. `deletePrefix` works 1,000 keys at a time and can be run again after a crash; it returns how many
   keys and versions it removed.
 - **`presignPut`** and **`presignGet`**: see the next section.
 - **`check(bucket)`**: whether the bucket answers (see "Startup and readiness").
+- **`createMultipart`, `uploadPart`, `completeMultipart`, `abortMultipart`** write an object in parts, one request
+  per part, so no request holds more than one part (WEB-14's downloads, written by the service in 5 MiB parts). Parts
+  are numbered from 1 to 10,000; every part but the last has at least 5 MiB (S3's rule, which `fs` and `memory` check
+  too), and a part is at most 64 MiB (`MULTIPART_MAX_PART_BYTES`). A part whose body has another length than declared
+  fails with `PartLengthError`; writing a part again replaces it. Nothing shows under the key until
+  `completeMultipart` joins parts 1 to n; a missing or small part, or an upload that is gone, fails with
+  `MultipartIncompleteError` and its reason (`part_missing`, `part_too_small`, `upload_gone`). `abortMultipart` drops
+  the parts, and an upload that is already gone is fine; the buckets' lifecycle rule also aborts an upload left
+  incomplete for a day. On `fs`, parts wait in `<bucket role>/.multipart/<upload id>/`.
 
 Every call has a time limit: 30 seconds for a metadata call, and 60 seconds without a byte for a stream. A call that
 runs out, or a service error that is not about the request, fails with `ObjectStoreUnavailableError`; routes answer
@@ -295,8 +309,12 @@ Checked on Bun 1.3.10 against SeaweedFS 4.55 (the probe is on #455):
 | Operation | Library | Why |
 |---|---|---|
 | `put` | Bun's `S3Client` (`file(key).writer()`) | Streams a multipart upload without buffering the body |
-| `get`, `head`, `list`, deleting versions | `@aws-sdk/client-s3` | Bun's delete on a versioned bucket only adds a delete marker; the SDK's `ListObjectVersions` and `DeleteObjects` with `VersionId` remove the versions. Bun cannot read a given version |
+| `get` (a whole object, a given version too), the startup check | Bun's `fetch` with a URL signed by `@aws-sdk/s3-request-presigner` | Bun 1.3.10 reads a response body off the socket as fast as it comes, whatever its reader takes (`fetch` and `node:http` alike: one GET of a 300 MB object, held after its first chunk, grew the process by 320 MB in a second). So a whole object is read as ranges of 2 MiB (`GET_RANGE_BYTES`), the next one asked for while the reader takes the current one: about two ranges are held at a time. Every range after the first carries `If-Match` with the first one's ETag, so an object written again during the read ends it with `changed` instead of mixing two versions; a range that comes short or long ends it with `short_read` or `long_read`. Through the SDK (its Node HTTP handler), after some 30 to 60 ranged reads in a row an answer never came and the abort signal did not end the wait. The signed URL lives a minute and never leaves the process: it is in no error, reason or log |
+| `head`, `list`, deleting versions | `@aws-sdk/client-s3` | Bun's delete on a versioned bucket only adds a delete marker; the SDK's `ListObjectVersions` and `DeleteObjects` with `VersionId` remove the versions. Bun cannot read a given version |
 | `presignPut`, `presignGet` | `@aws-sdk/s3-request-presigner` | Bun's `presign` signs only `host`, so it cannot bind the content type and length, nor pin a version |
+| `get` with a range | Bun's `fetch` with a signed URL (`Range: bytes=a-b`), one request | A range from the end of the object on answers 416, which the store turns into an empty read. A range is at most what the caller asked for, so Bun reading it ahead holds no more than that |
+| `createMultipart`, `completeMultipart`, `abortMultipart` | `@aws-sdk/client-s3` | Bun's writer runs its own multipart upload in one call; WEB-14 needs one part per request. `completeMultipart` lists the parts (`ListParts`) to check them before it joins them |
+| `uploadPart` | Bun's `fetch` with a signed `UploadPart` URL (`PUT`) | The part (at most 64 MiB) is gathered into one array first and sent with its exact `Content-Length`: Bun 1.3.10's node:http client, which the SDK uses, stalls on a request body streamed in many small pieces (64 KiB pieces of a 5 MiB part wait until the time limit), and through the SDK a gathered part held more memory with four exports at once. An upload that is gone (`NoSuchUpload`) fails with `MultipartIncompleteError('upload_gone')` |
 
 The presigning client uses `requestChecksumCalculation: 'WHEN_REQUIRED'`, so no checksum of an empty body lands in an
 upload URL. Signed URLs use `OBJECT_STORAGE_PUBLIC_ENDPOINT`; every other call uses `OBJECT_STORAGE_ENDPOINT`.

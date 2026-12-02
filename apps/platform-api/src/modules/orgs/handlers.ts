@@ -36,7 +36,8 @@ import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
-import { notifyInvitation, notifyMemberJoined } from '../../notifications/producers.ts'
+import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
+import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -243,7 +244,18 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         await store.confirmSlug(tx, body.confirmSlug)
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
-        return { deletedAt: iso(await store.markDeleted(tx, actorOf(ctx))) }
+        const actor = actorOf(ctx)
+        const deletedAt = await store.markDeleted(tx, actor)
+        // OPS-07: the deletion request (hard delete 7 days later) and the owners' email, in the same transaction.
+        const { request } = await createOrgDeletionRequest(tx, {
+          requestedBy: actor.userId,
+          source: 'api',
+          at: deletedAt,
+          audit: deps.auditSink,
+          who: { actor: { type: 'user', id: actor.userId }, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent },
+        })
+        await notifyOrgDeletionScheduled(deps.notifier, tx, { requestId: request.id, hardDeleteAfter: request.hardDeleteAfter })
+        return { deletedAt: iso(deletedAt), requestId: request.id, hardDeleteAfter: iso(request.hardDeleteAfter) }
       },
     },
 

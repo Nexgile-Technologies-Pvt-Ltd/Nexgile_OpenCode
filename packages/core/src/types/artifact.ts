@@ -254,6 +254,11 @@ export interface ArtifactSharedFrom {
   file: string;
   /** When it was opened (ISO). */
   at: string;
+  /**
+   * #550: how many rows the sender's page kept (ART-46) that stayed behind: rows can be private, so a
+   * copy never carries them, and the viewer says so. Absent when the page kept none.
+   */
+  rowsLeftOut?: number;
 }
 
 /** ART-41: an artifact published to claude.ai. */

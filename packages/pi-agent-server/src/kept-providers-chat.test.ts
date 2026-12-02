@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { ModelRegistry, ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi-ai';
 import { toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
-import { getPiModelsForAuthProvider } from '../../shared/src/config/models-pi.ts';
+import { getAllPiModels, getPiModelsForAuthProvider } from '../../shared/src/config/models-pi.ts';
 import { getDefaultModelForConnection, registerPiModelResolver } from '../../shared/src/config/llm-connections.ts';
 import { providerBaseUrlOverride, providerEndpointEnv } from './provider-endpoint-env.ts';
 import { buildCustomEndpointModelDef, type CustomEndpointApi } from './custom-endpoint-models.ts';
@@ -96,9 +96,10 @@ const KEPT_CUSTOM: Array<{ label: string; baseUrl: string; api: CustomEndpointAp
 ];
 
 describe('kept providers chat through the Pi SDK (PRV-05)', () => {
-  // As the app does at startup; put back the default after
+  // As the app does at startup; afterwards the catalog resolver of the test setup
+  // (shared/tests/setup/register-pi-model-resolver.ts), which later files in the same run read
   beforeAll(() => registerPiModelResolver(piAuthProvider => (piAuthProvider ? getPiModelsForAuthProvider(piAuthProvider) : [])));
-  afterAll(() => registerPiModelResolver(() => []));
+  afterAll(() => registerPiModelResolver(piAuthProvider => (piAuthProvider ? getPiModelsForAuthProvider(piAuthProvider) : getAllPiModels())));
 
   const originalFetch = globalThis.fetch;
   const savedEnv = { ...process.env };

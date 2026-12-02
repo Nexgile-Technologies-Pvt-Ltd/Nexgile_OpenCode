@@ -5,10 +5,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
 import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
-import { isConnectionLoss, LEAVING_GRACE_MS } from '../create-web-host'
+import { isConnectionLoss, LEAVING_GRACE_MS, VIEW_ONLY_TOAST_ID } from '../create-web-host'
 import { fakeNotificationApi, FakePage, setupHost } from './fakes'
+
+setupI18n()
 
 describe('createWebHost', () => {
   test('makes a remote client with the token, reconnecting, and the five client capabilities it answers', () => {
@@ -33,7 +36,8 @@ describe('createWebHost', () => {
     expect(api.isChannelAvailable('sessions:get')).toBe(false)
     // Registered behind the cloud runner's guard, but not offered there
     expect(api.isChannelAvailable('update:check')).toBe(false)
-    expect(api.isChannelAvailable('browser-settings:get')).toBe(false)
+    // Offered on the runner since RUN-18, and registered
+    expect(api.isChannelAvailable('browser-settings:get')).toBe(true)
     // The tab answers the version question itself (Settings > App > About)
     expect(api.isChannelAvailable('update:getInfo')).toBe(true)
   })
@@ -57,6 +61,33 @@ describe('createWebHost', () => {
     expect(await api.getWindowWorkspace()).toBe('w2')
     expect(host.runnerWorkspaceId).toBe('w2')
     expect(await api.getWindowMode()).toBe('main')
+  })
+
+  test('after a stale reconnect the runner is told the workspace again, before the shared app hears of it (WEB-05)', async () => {
+    const { api, client } = setupHost()
+    // Nothing to tell before a workspace was chosen
+    client.push('__transport:reconnected', true)
+    expect(client.invoked).toEqual([])
+    await api.switchWorkspace('w2')
+    const heard: Array<[boolean, number]> = []
+    api.onReconnected(isStale => heard.push([isStale, client.invoked.length]))
+    client.invoked.length = 0
+    client.push('__transport:reconnected', true)
+    expect(client.invoked).toEqual([['window:switchWorkspace', ['w2']]])
+    // The shared app's own refresh comes after the switch was sent
+    expect(heard).toEqual([[true, 1]])
+    // A reconnect the runner replayed keeps the client's workspace: nothing to tell
+    client.push('__transport:reconnected', false)
+    expect(client.invoked).toHaveLength(1)
+  })
+
+  test('a failed switch after a stale reconnect is logged, not thrown', async () => {
+    const { api, client, logged } = setupHost()
+    await api.switchWorkspace('w2')
+    client.answers.set('window:switchWorkspace', () => Promise.reject(new Error('runner busy')))
+    client.push('__transport:reconnected', true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(logged).toContainEqual([expect.stringContaining('stale reconnect'), 'runner busy'])
   })
 
   test('a refused switch leaves the workspace as it was', async () => {
@@ -118,11 +149,14 @@ describe('createWebHost', () => {
     for (const name of preloadOnly) expect(typeof api[name]).toBe('function')
   })
 
-  test('the provider sign-ins wait for WEB-06: they reject and ask the runner nothing', async () => {
-    const { api, client } = setupHost()
-    const error = await api.startClaudeOAuth().then(() => null, (failure: unknown) => failure)
-    expect(error).toBeInstanceOf(HostFeatureUnavailableError)
-    expect(client.invoked).toEqual([])
+  test('the provider sign-ins are the web host\'s (WEB-06, sign-ins.test.ts): the popup from the click, then the runner', async () => {
+    const opened: string[] = []
+    const authUrl = 'https://claude.ai/oauth/authorize?state=s1'
+    const { api, client } = setupHost({ deps: { openSignInPopup: () => { opened.push('popup'); return null } } })
+    client.answers.set('onboarding:startClaudeOAuth', { success: true, authUrl })
+    expect(await api.startClaudeOAuth()).toEqual({ success: true, authUrl })
+    expect(opened).toEqual(['popup'])
+    expect(client.invoked).toEqual([['onboarding:startClaudeOAuth', []]])
   })
 
   test('dispose closes the connection once', () => {
@@ -145,10 +179,10 @@ describe('hidden methods', () => {
     expect(logged.map(([message]) => message)).toEqual(['[web-host] checkForUpdates is not available in the browser (desktop-only)'])
   })
 
-  test('namespaced methods are hidden too (browserSettings.get), with their issue in the log', async () => {
+  test('namespaced methods are hidden too (chromeBrowser.getStatus), with their reason in the log', async () => {
     const { api, logged } = setupHost({ kind: 'cloud-runner' })
-    await expect(api.browserSettings.get()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'browserSettings.get' })
-    expect(logged[0]![0]).toBe('[web-host] browserSettings.get is not available in the browser (runner-channel, until RUN-18)')
+    await expect(api.chromeBrowser.getStatus()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'chromeBrowser.getStatus' })
+    expect(logged[0]![0]).toBe('[web-host] chromeBrowser.getStatus is not available in the browser (desktop-only)')
   })
 
   test('listeners of hidden methods return a no-op unsubscribe and log nothing', () => {
@@ -156,7 +190,8 @@ describe('hidden methods', () => {
     const off = api.onUpdateAvailable(() => {})
     expect(typeof off).toBe('function')
     expect(() => off()).not.toThrow()
-    expect(client.pushListeners.size).toBe(0)
+    // Only the host's own listener (the workspace again after a stale reconnect), none for the hidden method
+    expect([...client.pushListeners.keys()]).toEqual(['__transport:reconnected'])
     expect(logged).toEqual([])
   })
 
@@ -188,6 +223,17 @@ describe('hidden methods', () => {
 })
 
 describe('host capabilities (FND-03)', () => {
+  test('the Browser panel streams the runner\'s browser; its live view methods follow the runner\'s channels (WEB-08)', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['browser-pane:create', 'browser-pane:watch', 'browser-pane:input'] })
+    const caps = host.capabilities
+    expect(caps.browserPageView).toBe('stream')
+    expect(caps.isMethodAvailable('browserPane.watch')).toBe(true)
+    expect(caps.isMethodAvailable('browserPane.input')).toBe(true)
+    // A runner without RUN-14 registers no live view
+    expect(caps.isMethodAvailable('browserPane.setViewSize')).toBe(false)
+    expect(setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] }).host.capabilities.isMethodAvailable('browserPane.watch')).toBe(false)
+  })
+
   test('the web values, and methods and settings pages from the dispositions', () => {
     const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] })
     const caps = host.capabilities
@@ -203,6 +249,13 @@ describe('host capabilities (FND-03)', () => {
     expect(caps.isMethodAvailable('openSkillInEditor')).toBe(false)
     for (const page of ['extensions', 'editor', 'browser', 'office', 'account', 'output', 'enterprise'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(false)
     for (const page of ['app', 'shortcuts', 'appearance', 'permissions'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(true)
+  })
+
+  test('WEB-17: Settings > Enterprise shows once the runner offers its managed settings (the organisation\'s policies)', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get', 'managedSettings:get'] })
+    expect(host.capabilities.isSettingsPageAvailable('enterprise')).toBe(true)
+    // Its audit export is platform-api's (PLT-10), so the page leaves that section out
+    expect(host.capabilities.isMethodAvailable('exportAuditRecord')).toBe(false)
   })
 
   test('osNotifications and notificationState follow the browser', () => {
@@ -277,4 +330,95 @@ describe('dispose while the shared app waits for an answer', () => {
     client.invoke = (() => Promise.reject(new Error('No handler for: x'))) as typeof client.invoke
     await expect(api.getWorkspaces()).rejects.toThrow('No handler for: x')
   })
+})
+
+describe('large files through storage (WEB-14)', () => {
+  const ORG = '11111111-1111-4111-8111-111111111111'
+  const PLATFORM_WS = '22222222-2222-4222-8222-222222222222'
+
+  function cloudHost(withPlatform: boolean) {
+    const calls: Array<[string, unknown]> = []
+    const platform = {
+      call: async (id: string, input: unknown) => {
+        calls.push([id, input])
+        if (id === 'fileTransfers.create') return { transfer: { id: 'transfer-1', state: 'awaiting_upload' }, objectId: 'object-1', upload: { url: 'https://storage.test/put', method: 'PUT', headers: {}, expiresAt: 'x' } }
+        if (id === 'objects.complete') return { object: { id: 'object-1', state: 'verifying' } }
+        if (id === 'objects.get') return { state: 'ready' }
+        if (id === 'objects.downloadUrl') return { url: 'https://storage.test/get', expiresAt: 'x' }
+        throw new Error(id)
+      },
+    }
+    const big = { name: 'data.csv', size: 90 * 1_000_000, type: 'text/csv', arrayBuffer: async () => new ArrayBuffer(0), slice: () => new Blob([]) }
+    const setup = setupHost({
+      kind: 'cloud-runner',
+      conn: withPlatform ? { platform: { orgId: ORG, workspaceId: PLATFORM_WS } } : {},
+      deps: {
+        platform: platform as never,
+        pickFiles: async () => [big],
+        largeFileDeps: { hash: async () => 'f'.repeat(64), put: async () => {}, sleep: async () => {} },
+      },
+    })
+    setup.client.state = { ...setup.client.state, maxMessageBytes: 16 * 1024 * 1024 }
+    setup.client.answers.set('file:importTransfer', () => ({ path: '/work/.nexgile/uploads/u1/data.csv', size: big.size, sha256: 'f'.repeat(64) }))
+    setup.client.answers.set('file:exportTransfer', () => ({ transferId: 'transfer-d', objectId: 'object-d', sizeBytes: 300 * 1_000_000 }))
+    setup.client.answers.set('file:stat', () => ({ size: 300 * 1_000_000, mtimeMs: 1, kind: 'file' }))
+    return { ...setup, calls }
+  }
+
+  test('with the workspace\'s platform ids: a large pick is uploaded through storage and imported into the runner workspace the page shows', async () => {
+    const { api, client, calls } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    const answer = await client.capabilities.get('client:openFileDialog')!({ properties: ['openFile'] })
+    expect(answer).toEqual({ canceled: false, filePaths: ['/work/.nexgile/uploads/u1/data.csv'] })
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect((calls[0]![1] as { params: unknown }).params).toEqual({ orgId: ORG, workspaceId: PLATFORM_WS })
+    expect(client.invoked.find(([channel]) => channel === 'file:importTransfer')).toEqual(['file:importTransfer', ['runner-ws', { transferId: 'transfer-1', dir: 'uploads' }]])
+  })
+
+  test('opening a large file downloads it through a signed link the page follows', async () => {
+    const { api, page } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    await api.openFile('/work/out/build.tar')
+    expect(page.downloads).toEqual(['https://storage.test/get'])
+  })
+
+  test('without platform ids (a development runner, or before WEB-05) nothing goes through storage', async () => {
+    const { api, client, calls, page } = cloudHost(false)
+    await api.switchWorkspace('runner-ws')
+    expect(await client.capabilities.get('client:openFileDialog')!({ properties: ['openFile'] })).toEqual({ canceled: true, filePaths: [] })
+    expect(calls).toEqual([])
+    // The development refusal (web.host.fileTooLarge), before anything is read or sent
+    expect(page.toasts.map(toast => toast.kind)).toEqual(['error'])
+    expect(client.invoked.map(([channel]) => channel)).toEqual(['window:switchWorkspace'])
+  })
+})
+
+/** WEB-05 step 5: a viewer's change is refused by the gateway (or the runner's guard) with FORBIDDEN_ROLE. */
+describe('a call refused for the workspace role', () => {
+  const refusal = (code: string) => Object.assign(new Error('Your workspace role cannot use this channel (it needs editor).'), { code })
+
+  test('shows the view-only toast, one at a time, and still rejects so the screen keeps its own handling', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    client.invoke = (() => Promise.reject(refusal('FORBIDDEN_ROLE'))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts).toHaveLength(2)
+    for (const toast of page.toasts) {
+      expect(toast).toMatchObject({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: 'You can only view this workspace, so that change was not made.' })
+    }
+  })
+
+  test('other refusals and failures show no toast', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    for (const code of ['FEATURE_DISABLED', 'NOT_OFFERED_IN_CLOUD', 'HANDLER_ERROR']) {
+      client.invoke = (() => Promise.reject(refusal(code))) as typeof client.invoke
+      await expect(api.getWorkspaces()).rejects.toMatchObject({ code })
+    }
+    client.invoke = (() => Promise.reject(new Error('Connection lost'))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    expect(page.toasts).toEqual([])
+  })
+
 })

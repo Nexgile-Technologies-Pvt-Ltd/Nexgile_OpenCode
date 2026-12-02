@@ -1,0 +1,131 @@
+/**
+ * The Network access page's rules (WEB-16 step 7): each wrong entry's words before saving, the presets, Save only
+ * after a change, who may change the list, a server refusal by `details[].path`, and the built-in list equal to the
+ * runner's.
+ */
+import { describe, expect, test } from 'bun:test'
+import { EGRESS_MAX_HOSTS, EgressHost } from '@nexgile/platform-client'
+import { GATEWAY_START_ALLOW_LIST, PROVIDER_HOSTS } from '../../../../cloud-runner/src/egress-allow-list'
+import { orgSettingsRegistry } from '../pages/index'
+import { pageAllowed, PENDING_PAGES } from '../registry'
+import {
+  addPreset,
+  BUILT_IN_HOSTS,
+  BUILT_IN_START_HOSTS,
+  checkHostLines,
+  hostFault,
+  hostsOf,
+  NETWORK_PRESETS,
+  networkControls,
+  presetListed,
+  refusedEntries,
+  sameHosts,
+} from '../pages/network-model'
+
+/** A host name of `length` characters, made of valid labels (each at most 63). */
+function longHost(length: number): string {
+  const labels: string[] = []
+  let used = 0
+  while (used < length - 4) {
+    const room = length - 4 - used - (labels.length ? 1 : 0)
+    const size = Math.min(63, room)
+    if (size <= 0) break
+    labels.push('a'.repeat(size))
+    used += size + (labels.length > 1 ? 1 : 0)
+  }
+  const host = `${labels.join('.')}.com`
+  return host.length === length ? host : host.slice(0, length - 4).replace(/\.$/, 'b') + '.com'
+}
+
+describe('each entry is checked before saving (acceptance: bad input)', () => {
+  test('the entries of the acceptance criterion each get their own words', () => {
+    expect(hostFault('https://x.example.com')).toBe('scheme')
+    expect(hostFault('x.example.com/path')).toBe('scheme')
+    expect(hostFault('10.0.0.1')).toBe('address')
+    expect(hostFault('[::1]')).toBe('address')
+    expect(hostFault('*.*.example.com')).toBe('wildcard')
+    expect(hostFault('api.*.example.com')).toBe('wildcard')
+    const tooLong = longHost(254)
+    expect(tooLong).toHaveLength(254)
+    expect(hostFault(tooLong)).toBe('tooLong')
+    expect(hostFault('api_x.example.com')).toBe('invalid')
+    expect(hostFault('localhost')).toBe('invalid')
+  })
+
+  test('a good entry has no fault, and agrees with PLT-04\'s schema', () => {
+    for (const host of ['api.example.com', '*.example.com', 'host.docker.internal', 'xn--bcher-kva.example', longHost(253)]) {
+      expect(hostFault(host), host).toBeUndefined()
+      expect(EgressHost.safeParse(host).success, host).toBe(true)
+    }
+    for (const host of ['https://x.example.com', '10.0.0.1', '*.*.example.com', longHost(254), 'Api.Example.com']) {
+      expect(EgressHost.safeParse(host).success, host).toBe(false)
+    }
+  })
+
+  test('lines are trimmed and lower-cased, blank lines skipped; a copy and the 201st entry are named by line', () => {
+    const entries = checkHostLines('  API.Example.com \n\n*.example.com\napi.example.com\r\n10.0.0.1')
+    expect(entries).toEqual([
+      { line: 1, host: 'api.example.com' },
+      { line: 3, host: '*.example.com' },
+      { line: 4, host: 'api.example.com', fault: 'duplicate' },
+      { line: 5, host: '10.0.0.1', fault: 'address' },
+    ])
+    const many = Array.from({ length: EGRESS_MAX_HOSTS + 1 }, (_, i) => `h${i}.example.com`).join('\n')
+    const checked = checkHostLines(many)
+    expect(checked.filter(entry => entry.fault)).toEqual([{ line: 201, host: 'h200.example.com', fault: 'tooMany' }])
+  })
+
+  test('Save stays off while the list is unchanged (same hosts, same order)', () => {
+    expect(sameHosts(hostsOf(checkHostLines('a.example.com\nb.example.com\n')), ['a.example.com', 'b.example.com'])).toBe(true)
+    expect(sameHosts(['b.example.com', 'a.example.com'], ['a.example.com', 'b.example.com'])).toBe(false)
+    expect(sameHosts([], [])).toBe(true)
+  })
+})
+
+describe('presets for the built-in sources', () => {
+  test('Google, Microsoft and Slack, with the hosts their sign-ins and APIs use', () => {
+    expect(NETWORK_PRESETS.map(preset => [preset.id, [...preset.hosts]])).toEqual([
+      ['google', ['accounts.google.com', 'oauth2.googleapis.com', 'www.googleapis.com']],
+      ['microsoft', ['login.microsoftonline.com', 'graph.microsoft.com']],
+      ['slack', ['slack.com']],
+    ])
+    for (const preset of NETWORK_PRESETS) for (const host of preset.hosts) expect(hostFault(host)).toBeUndefined()
+  })
+
+  test('a preset adds only the hosts not listed yet, at the end', () => {
+    const google = NETWORK_PRESETS[0]!
+    expect(addPreset('', google)).toBe('accounts.google.com\noauth2.googleapis.com\nwww.googleapis.com')
+    expect(addPreset('api.example.com\nwww.googleapis.com\n\n', google)).toBe('api.example.com\nwww.googleapis.com\naccounts.google.com\noauth2.googleapis.com')
+    expect(presetListed('slack.com', NETWORK_PRESETS[2]!)).toBe(true)
+    expect(addPreset('slack.com', NETWORK_PRESETS[2]!)).toBe('slack.com')
+  })
+})
+
+describe('who sees and changes the list (D11, PLT-04)', () => {
+  test('owners and admins change it; editors and viewers cannot open the page', () => {
+    expect(networkControls('owner').canEdit).toBe(true)
+    expect(networkControls('admin').canEdit).toBe(true)
+    expect(networkControls('editor').canEdit).toBe(false)
+    const page = orgSettingsRegistry.page('network')!
+    expect(page.titleKey).toBe('web.settings.network.title')
+    expect((['owner', 'admin', 'editor', 'viewer'] as const).map(role => pageAllowed(page, role))).toEqual([true, true, false, false])
+    expect('network' in PENDING_PAGES).toBe(false)
+  })
+})
+
+describe('a refusal of the server, by entry', () => {
+  test('body.allowedHosts.<n> names the n-th host sent; body.allowedHosts the whole list', () => {
+    const error = { code: 'validation_failed', details: [{ path: 'body.allowedHosts.3', message: 'x' }, { path: 'body.allowedHosts.0', message: 'x' }, { path: 'body.other', message: 'x' }] }
+    expect(refusedEntries(error)).toEqual({ indexes: [0, 3], list: false })
+    expect(refusedEntries({ code: 'validation_failed', details: [{ path: 'body.allowedHosts', message: 'too big' }] })).toEqual({ indexes: [], list: true })
+    expect(refusedEntries({ code: 'forbidden' })).toEqual({ indexes: [], list: false })
+    expect(refusedEntries(new Error('network'))).toEqual({ indexes: [], list: false })
+  })
+})
+
+describe('the built-in hosts shown read only', () => {
+  test('equal to the runner\'s starting list and RUN-11\'s provider hosts', () => {
+    expect([...BUILT_IN_START_HOSTS]).toEqual([...GATEWAY_START_ALLOW_LIST])
+    expect(new Set(BUILT_IN_HOSTS)).toEqual(new Set([...GATEWAY_START_ALLOW_LIST, ...PROVIDER_HOSTS]))
+  })
+})

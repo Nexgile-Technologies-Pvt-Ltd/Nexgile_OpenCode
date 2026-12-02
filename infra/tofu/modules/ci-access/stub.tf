@@ -4,6 +4,7 @@
 
 locals {
   outputs = {
-    deploy_role_id = "stub-role:${var.env}:deploy"
+    deploy_role_id        = "stub-role:${var.env}:deploy"
+    launch_status_role_id = "stub-role:${var.env}:launch-status"
   }
 }

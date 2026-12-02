@@ -4,6 +4,8 @@
  * are platform-client's `FLAG_KEYS`. Each rule is shown failing on a fixture.
  */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
 import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
@@ -33,8 +35,12 @@ describe('the registry', () => {
     const channels = channelGates()
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(['specs.enabled'])
-    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['workspaces.create'])
+    // SAG-01: creating an agent job is also behind its own kill switch
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(id === 'specs.agentJobs.create' ? ['specs.enabled', 'specs.agent_drafting'] : ['specs.enabled'])
+    expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
+    // SAG-07: Rebuild index is behind the code index's kill switch
+    expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.codeIndex.rebuild', 'workspaces.create'])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
@@ -61,11 +67,11 @@ describe('the registry', () => {
   })
 
   test('the runner reads the same key strings (every *_FEATURE constant in its sources; platform-api does not import the runner)', async () => {
-    const dir = new URL('../../../../cloud-runner/src/', import.meta.url).pathname
+    const dir = fileURLToPath(new URL('../../../../cloud-runner/src/', import.meta.url))
     const keys: string[] = []
     for (const file of new Bun.Glob('**/*.ts').scanSync({ cwd: dir })) {
       if (file.includes('__tests__') || file.endsWith('.test.ts')) continue
-      const text = await Bun.file(`${dir}${file}`).text()
+      const text = await Bun.file(join(dir, file)).text()
       keys.push(...[...text.matchAll(/_FEATURE = '([^']+)'/g)].map((m) => m[1]!))
     }
     // RUN-06's browser, RUN-08's scheduler, RUN-07's terminals and RUN-11's sign-in, at least

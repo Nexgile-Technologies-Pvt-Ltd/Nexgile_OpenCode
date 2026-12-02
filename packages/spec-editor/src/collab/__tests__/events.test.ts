@@ -127,3 +127,22 @@ describe('parseProjectEvent and projectEventsUrl', () => {
     expect(projectEventsUrl('http://h', ORG, PROJECT, '12')).toBe(`http://h/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?lastEventId=12`)
   })
 })
+
+describe('what events.ts loads (SPC-16: the web Specs area imports it on every project page)', () => {
+  test('only its backoff, never the co-editing provider or yjs', async () => {
+    const source = await Bun.file(new URL('../events.ts', import.meta.url)).text()
+    const imports = [...source.matchAll(/^import\s[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1])
+    expect(imports).toEqual(['./backoff.ts'])
+    const backoff = await Bun.file(new URL('../backoff.ts', import.meta.url)).text()
+    expect(backoff).not.toMatch(/^import\s/m)
+  })
+
+  test('the provider still exports the same backoff', async () => {
+    const provider = await import('../provider.ts')
+    const backoff = await import('../backoff.ts')
+    expect(provider.backoffDelay).toBe(backoff.backoffDelay)
+    expect(backoff.backoffDelay(0, 500, 30_000, () => 0)).toBe(500)
+    expect(backoff.backoffDelay(3, 500, 30_000, () => 1)).toBe(4_000)
+    expect(backoff.backoffDelay(30, 500, 30_000, () => 0.5)).toBe(22_500)
+  })
+})

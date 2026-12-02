@@ -1,5 +1,5 @@
 /**
- * Third-party licence list for the packaged desktop app (DSK-14, #441).
+ * Third-party licence lists: the packaged desktop app (DSK-14, #441) and the cloud deployables (OPS-14, #475).
  *
  *   bun scripts/licenses/collect.ts --entry apps/electron [--out apps/electron/dist/licenses] [--check]
  *                                    [--require-approved] [--staged] [--platform <p>] [--arch <a>]
@@ -26,13 +26,22 @@
  * `--require-approved` (release builds) also fails on an exception the owner has not approved yet.
  * Without `--out`, `--check` only checks and writes nothing.
  *
- * OPS-14 adds an entry mode for apps/web, apps/platform-api and apps/cloud-runner to this script.
+ * The cloud entries (OPS-14, #475): `--entry apps/platform-api`, `apps/cloud-runner` and `apps/web`.
+ *
+ *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --check
+ *   bun scripts/licenses/collect.ts --entry apps/platform-api --out /licenses     (infra/Dockerfile.api)
+ *
+ * An image's list is the production dependency tree of what its Dockerfile installs (CLOUD_ENTRIES); `--out` writes
+ * LICENSE, NOTICE, TRADEMARK.md and THIRD_PARTY_LICENSES.txt, which the image copies to /usr/share/doc/nexgile/.
+ * The web app's list is its bundle's packages: apps/web/vite-plugins/third-party-licenses.ts writes it into the build
+ * output during `vite build`; `--check` alone walks apps/web's tree, so `bun run licenses:check` needs no build.
  * `productionDependencies()` is the same walk for OPS-05's dependency audit (scripts/security/audit-deployables.ts).
  */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import yaml from 'js-yaml'
+import { fileURLToPath } from 'node:url'
 import { evaluateLicence, licenceFromPackageJson, type LicencePolicy, type LicencePolicyException, type LicenceVerdict } from './spdx'
 
 export interface LicenceEntry {
@@ -47,7 +56,8 @@ export interface LicenceEntry {
   note?: string
 }
 
-export const REPO_ROOT = resolve(import.meta.dir, '..', '..')
+// From the module's URL, not Bun's `import.meta.dir`: the web app's Vite build (Node) loads this file too
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 /** Where the build writes its metafiles, relative to the entry app folder */
 export const META_DIR = join('dist', 'meta')
 export const DESKTOP_PACKAGES_FILE = 'desktop-packages.json'
@@ -64,6 +74,15 @@ const SOURCE_LABELS: Record<LicenceEntry['source'], string> = {
   bundle: 'bundled into the app',
   resource: 'shipped as files of the app',
   binary: 'a program shipped with the app',
+}
+
+/**
+ * js-yaml, loaded when the desktop entry reads electron-builder.yml: the image builds run this script for the cloud
+ * entries (infra/Dockerfile.api, infra/Dockerfile.runner) next to a production install, which has no js-yaml.
+ */
+function loadYaml(text: string): unknown {
+  const yaml = createRequire(import.meta.url)('js-yaml') as { load: (text: string) => unknown }
+  return yaml.load(text)
 }
 
 function readText(path: string): string | null {
@@ -315,7 +334,7 @@ export function staticPrefix(pattern: string): string {
  * that exist in neither place.
  */
 export function builderPackageDirs(entryDir: string, root: string): { dirs: string[]; missing: string[] } {
-  const config = yaml.load(readFileSync(join(entryDir, 'electron-builder.yml'), 'utf8')) as Record<string, any>
+  const config = loadYaml(readFileSync(join(entryDir, 'electron-builder.yml'), 'utf8')) as Record<string, any>
   const sections = [config, config.mac, config.win, config.linux].filter(Boolean)
   const sources = new Set<string>()
   for (const section of sections) {
@@ -463,7 +482,7 @@ export function electronEntry(root: string, entryDir: string): { entry: LicenceE
   const entry = { ...readPackageLicence(dir), source: 'binary' as const, note: "Electron's licence is also in LICENSE.electron.txt, and the licences of Chromium and the other components it includes in LICENSES.chromium.html, next to this file." }
   const problems: string[] = []
   const builderPath = join(entryDir, 'electron-builder.yml')
-  const packaged = existsSync(builderPath) ? (yaml.load(readFileSync(builderPath, 'utf8')) as { electronVersion?: string }).electronVersion : undefined
+  const packaged = existsSync(builderPath) ? (loadYaml(readFileSync(builderPath, 'utf8')) as { electronVersion?: string }).electronVersion : undefined
   if (packaged && packaged !== entry.version) {
     problems.push(`electron-builder.yml packages Electron ${packaged} but node_modules/electron is ${entry.version}: LICENSE.electron.txt and LICENSES.chromium.html would be the wrong version's`)
   }
@@ -505,7 +524,16 @@ export function mergeEntries(entries: LicenceEntry[]): LicenceEntry[] {
 export interface RenderOptions {
   /** e.g. "linux-x64" */
   target?: string
+  /** The paragraph under the title; the desktop app's (which names Electron's and Chromium's files) by default */
+  intro?: string[]
 }
+
+const DESKTOP_INTRO = [
+  'Nexgile Code is licensed under the Apache License 2.0 (LICENSE) and is based on Craft Agents',
+  '(NOTICE). It includes the open-source packages and programs listed below, each under its own',
+  "licence. Electron's licence is in LICENSE.electron.txt and Chromium's in LICENSES.chromium.html,",
+  'next to this file.',
+]
 
 /** THIRD_PARTY_LICENSES.txt: a short header, then one section per package or program, sorted by name. */
 export function renderThirdPartyList(entries: LicenceEntry[], options: RenderOptions = {}): string {
@@ -513,10 +541,7 @@ export function renderThirdPartyList(entries: LicenceEntry[], options: RenderOpt
   const lines: string[] = [
     'Nexgile Code: third-party software notices',
     '',
-    'Nexgile Code is licensed under the Apache License 2.0 (LICENSE) and is based on Craft Agents',
-    '(NOTICE). It includes the open-source packages and programs listed below, each under its own',
-    "licence. Electron's licence is in LICENSE.electron.txt and Chromium's in LICENSES.chromium.html,",
-    'next to this file.',
+    ...(options.intro ?? DESKTOP_INTRO),
     '',
     `${sorted.length} packages and programs${options.target ? ` (${options.target})` : ''}. Generated by scripts/licenses/collect.ts.`,
   ]
@@ -594,14 +619,23 @@ function resolveDependency(root: string, fromDir: string, name: string, workspac
 
 /**
  * The dependency chain from a workspace package to each target package folder, e.g.
- * ["@nexgile/electron", "some-lib", "agpl-thing"]. Breadth first, so each chain is a shortest one.
+ * ["@nexgile/electron", "some-lib", "agpl-thing"]. Breadth first, so each chain is a shortest one. `from` starts the
+ * walk at those folders instead of every workspace package (the web app's bundle: chains from apps/web).
  */
-export function dependencyChains(root: string, targets: Set<string>): Map<string, string[]> {
+export function dependencyChains(root: string, targets: Set<string>, from?: string[]): Map<string, string[]> {
+  // The walk meets packages by their real paths; a target is found by its own, and kept under the path given
+  // (on macOS a temp folder is reached through /var, a link to /private/var)
+  const given = new Map<string, string>()
+  for (const target of targets) {
+    let real = target
+    try { real = realpathSync(target) } catch { /* not there: kept as given */ }
+    given.set(real, target)
+  }
   const workspaces = new Map<string, string>()
   for (const dir of workspaceDirs(root)) workspaces.set(readPackageJson(dir).name ?? basename(dir), realpathSync(dir))
   const parent = new Map<string, string | null>()
   const queue: string[] = []
-  for (const dir of workspaces.values()) {
+  for (const dir of from ? from.map(folder => realpathSync(folder)) : workspaces.values()) {
     if (!parent.has(dir)) {
       parent.set(dir, null)
       queue.push(dir)
@@ -609,12 +643,13 @@ export function dependencyChains(root: string, targets: Set<string>): Map<string
   }
   const chains = new Map<string, string[]>()
   const isWorkspace = new Set(workspaces.values())
-  while (queue.length && chains.size < targets.size) {
+  while (queue.length && chains.size < given.size) {
     const dir = queue.shift()!
-    if (targets.has(dir)) {
+    const target = given.get(dir)
+    if (target !== undefined) {
       const chain: string[] = []
       for (let at: string | null = dir; at; at = parent.get(at) ?? null) chain.unshift(readPackageJson(at).name ?? basename(at))
-      chains.set(dir, chain)
+      chains.set(target, chain)
     }
     const pkg = readPackageJson(dir)
     const names = new Set([
@@ -846,12 +881,140 @@ export function collectDesktopLicences(options: CollectOptions): CollectResult {
   return result
 }
 
+// ---------------------------------------------------------------------------------------------
+// The cloud entries (OPS-14)
+// ---------------------------------------------------------------------------------------------
+
+export interface CloudEntry {
+  /** Shown in the list's header: what the list is for */
+  label: string
+  /**
+   * The folders whose production dependency trees ship (repository-relative; `.` is the root package). An image's
+   * folders are those its Dockerfile installs: infra/Dockerfile.api `--filter @nexgile/platform-api`;
+   * infra/Dockerfile.runner `--filter nexgile-code --filter @nexgile/cloud-runner --filter @nexgile/pi-agent-server`.
+   */
+  walk: string[]
+  /** The web app's bundle metafile (apps/web/vite-plugins/third-party-licenses.ts writes it during the build) */
+  bundleMeta?: string
+}
+
+export const CLOUD_ENTRIES: Record<string, CloudEntry> = {
+  'apps/platform-api': { label: 'the platform-api image', walk: ['apps/platform-api'] },
+  'apps/cloud-runner': { label: 'the cloud-runner image', walk: ['apps/cloud-runner', 'packages/pi-agent-server', '.'] },
+  'apps/web': { label: 'the web app', walk: ['apps/web'], bundleMeta: 'apps/web/dist/meta/web-bundle.json' },
+}
+
+/** The files a cloud list is written as: the repository's three, then the list. */
+export const CLOUD_NOTICE_FILES = ['LICENSE', 'NOTICE', 'TRADEMARK.md', THIRD_PARTY_FILE] as const
+
+/** The header paragraph of a cloud list. */
+export function cloudIntro(label: string): string[] {
+  return [
+    'Nexgile Code is licensed under the Apache License 2.0 (LICENSE) and is based on Craft Agents',
+    `(NOTICE). ${label[0]!.toUpperCase()}${label.slice(1)} includes the open-source packages listed below, each under its own licence.`,
+  ]
+}
+
+export interface CloudCollectOptions {
+  root?: string
+  /** One of CLOUD_ENTRIES, repository-relative */
+  entry: string
+  /** Where to write CLOUD_NOTICE_FILES; nothing is written without it */
+  outDir?: string
+  check?: boolean
+  requireApproved?: boolean
+  policyFile?: string
+  /**
+   * apps/web: list the packages of the build's bundle (its metafile) instead of the installed tree. The default is
+   * the bundle when writing (what ships) and the tree for a check alone (no build needed; every package the bundle can
+   * hold is in it).
+   */
+  fromBundle?: boolean
+}
+
+/**
+ * The third-party list of a cloud deployable: every package of its production dependency tree (the images), or of its
+ * bundle (the web app's build), with its licence texts, checked against policy.json with `check`.
+ */
+export function collectCloudLicences(options: CloudCollectOptions): CollectResult & { label: string } {
+  const root = options.root ?? REPO_ROOT
+  const spec = CLOUD_ENTRIES[options.entry]
+  if (!spec) throw new Error(`${options.entry} is not a cloud entry (${Object.keys(CLOUD_ENTRIES).join(', ')})`)
+  const policyFile = options.policyFile ?? join(root, 'scripts', 'licenses', 'policy.json')
+  const errors: string[] = []
+  const located: Array<LicenceEntry & { dir: string }> = []
+  const chains = new Map<string, string[]>()
+  let metaFiles: string[] = []
+  const fromBundle = Boolean(spec.bundleMeta) && (options.fromBundle ?? Boolean(options.outDir))
+  if (fromBundle) {
+    const metaFile = join(root, spec.bundleMeta!)
+    if (!existsSync(metaFile)) {
+      errors.push(`${spec.bundleMeta} is missing: build the web app first (bun run --cwd apps/web build)`)
+    } else {
+      metaFiles = [metaFile]
+      try {
+        for (const dir of packageDirsFromMetafiles(metaFiles, root, [join(root, options.entry)]).keys()) {
+          located.push({ ...readPackageLicence(dir), source: 'bundle', origin: repoRelative(root, dir), dir })
+        }
+      } catch (error) {
+        errors.push((error as Error).message)
+      }
+    }
+  } else {
+    const walk: string[] = []
+    for (const folder of spec.walk) {
+      const dir = join(root, folder)
+      if (isPackageDir(dir)) walk.push(dir)
+      else errors.push(`${folder}/package.json is missing: ${options.entry}'s list walks it`)
+    }
+    if (!errors.length) {
+      for (const pkg of productionDependencies(root, walk)) {
+        located.push({ ...readPackageLicence(pkg.dir), source: spec.bundleMeta ? 'bundle' : 'resource', origin: repoRelative(root, pkg.dir), dir: pkg.dir })
+        chains.set(pkg.dir, pkg.chain)
+      }
+    }
+  }
+  const entries = mergeEntries(located)
+  const result: CollectResult & { label: string } = {
+    label: spec.label,
+    entries,
+    packages: entries.map(entry => ({ name: entry.name, version: entry.version, source: entry.source })),
+    metaFiles,
+    warnings: [],
+    errors,
+    written: {},
+  }
+  if (options.check && !errors.length) {
+    const policy = readPolicy(policyFile)
+    const dirsOf = new Map(located.map(entry => [`${entry.name}@${entry.version}`, entry.dir]))
+    const withDirs = entries.map(entry => ({ ...entry, dir: dirsOf.get(`${entry.name}@${entry.version}`) }))
+    if (fromBundle) {
+      const flagged = withDirs.filter(entry => evaluateLicence(entry.licence, policy) !== 'allowed' && entry.dir)
+      for (const [dir, chain] of flagged.length ? dependencyChains(root, new Set(flagged.map(entry => entry.dir!)), [join(root, options.entry)]) : []) chains.set(dir, chain)
+    }
+    result.policy = applyPolicy(withDirs, policy, { requireApproved: options.requireApproved, chains })
+  }
+  if (options.outDir && !errors.length) {
+    mkdirSync(options.outDir, { recursive: true })
+    const write = (file: string, content: string | Buffer) => {
+      writeFileSync(join(options.outDir!, file), content)
+      result.written[file] = typeof content === 'string' ? Buffer.byteLength(content) : content.length
+    }
+    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md']) write(file, readFileSync(join(root, file)))
+    write(THIRD_PARTY_FILE, renderThirdPartyList(entries, { intro: cloudIntro(spec.label) }))
+  }
+  return result
+}
+
 /** Prints a result the way the CLI and the build steps do; returns the exit code. */
-export function reportCollect(result: CollectResult, log: (line: string) => void = console.log, logError: (line: string) => void = console.error): number {
+export function reportCollect(result: CollectResult & { label?: string }, log: (line: string) => void = console.log, logError: (line: string) => void = console.error): number {
   for (const warning of result.warnings) log(`⚠ ${warning}`)
   for (const error of result.errors) logError(`✗ ${error}`)
-  if (result.written[THIRD_PARTY_FILE]) {
-    const bytes = Object.values(result.written).reduce((sum, size) => sum + size, 0)
+  const bytes = Object.values(result.written).reduce((sum, size) => sum + size, 0)
+  if (result.label) {
+    if (!result.errors.length) log(`${result.label}: ${counted(result.entries.length, 'package')}${result.metaFiles.length ? ' from its bundle' : ''}`)
+    if (result.written[THIRD_PARTY_FILE]) log(`✓ ${THIRD_PARTY_FILE} and ${CLOUD_NOTICE_FILES.length - 1} notice files written (${(bytes / 1024 / 1024).toFixed(2)} MB)`)
+  } else if (result.written[THIRD_PARTY_FILE]) {
     log(`✓ ${THIRD_PARTY_FILE}: ${result.entries.length} packages and programs from ${result.metaFiles.length} metafiles (${NOTICE_FILES.length} notice files, ${(bytes / 1024 / 1024).toFixed(2)} MB)`)
   }
   let code = result.errors.length ? 1 : 0
@@ -911,9 +1074,13 @@ export function parseCliArgs(argv: string[]): CliArgs {
       default: throw new Error(`Unknown option ${raw}`)
     }
   }
-  if (!args.entries.length) throw new Error('Name the app with --entry apps/electron')
+  if (!args.entries.length) throw new Error(`Name the app with --entry (${ENTRY_NAMES.join(', ')})`)
+  if (args.out && args.entries.length > 1) throw new Error('--out takes one --entry: each list is written to its own folder')
   return args
 }
+
+/** What --entry takes. */
+export const ENTRY_NAMES = ['apps/electron', ...Object.keys(CLOUD_ENTRIES)]
 
 export function main(argv: string[], root = REPO_ROOT): number {
   let args: CliArgs
@@ -921,14 +1088,24 @@ export function main(argv: string[], root = REPO_ROOT): number {
     args = parseCliArgs(argv)
   } catch (error) {
     console.error(`✗ ${(error as Error).message}`)
-    console.error('Usage: bun scripts/licenses/collect.ts --entry apps/electron [--out <dir>] [--check] [--require-approved] [--staged]')
+    console.error(`Usage: bun scripts/licenses/collect.ts --entry <${ENTRY_NAMES.join('|')}> [--entry ...] [--out <dir>] [--check] [--require-approved] [--staged]`)
     return 2
   }
   let code = 0
   for (const entry of args.entries) {
     const entryDir = resolve(root, entry)
-    if (toPosix(relative(root, entryDir)) !== 'apps/electron') {
-      console.error(`✗ --entry ${entry}: only apps/electron is supported (OPS-14 adds apps/web, apps/platform-api and apps/cloud-runner)`)
+    const name = toPosix(relative(root, entryDir))
+    if (CLOUD_ENTRIES[name]) {
+      const result = collectCloudLicences({
+        root, entry: name,
+        outDir: args.out ? resolve(root, args.out) : undefined,
+        check: args.check, requireApproved: args.requireApproved,
+      })
+      code = Math.max(code, reportCollect(result))
+      continue
+    }
+    if (name !== 'apps/electron') {
+      console.error(`✗ --entry ${entry}: not an app this script lists (${ENTRY_NAMES.join(', ')})`)
       code = 1
       continue
     }

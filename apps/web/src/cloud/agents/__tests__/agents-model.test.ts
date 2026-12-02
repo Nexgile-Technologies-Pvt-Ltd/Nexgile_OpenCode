@@ -6,15 +6,18 @@ import { describe, expect, test } from 'bun:test'
 import { WORKSPACE_ACCESS_LEVELS, WORKSPACE_STATES, type OrgRole, type WorkspaceAccessLevel, type WorkspaceState } from '@nexgile/platform-client'
 import {
   activityTime,
+  agentsGonePath,
   agentsPath,
   canCreateWorkspace,
   canInstallApp,
   deleteConfirmed,
   groupWorkspaces,
   newWorkspacePath,
+  takeGoneNotice,
   usagePath,
   workspaceActions,
   workspacePath,
+  WORKSPACE_GONE_NOTICE,
 } from '../agents-model'
 import { workspace } from './fixtures'
 
@@ -143,6 +146,28 @@ describe('paths', () => {
     expect(usagePath('acme-dev')).toBe('/o/acme-dev/settings/usage')
     expect(workspacePath('acme-dev', '00000000-0000-4000-8000-000000000001')).toBe('/o/acme-dev/agents/w/00000000-0000-4000-8000-000000000001')
     expect(agentsPath('a/b?c')).toBe('/o/a%2Fb%3Fc/agents')
+  })
+})
+
+describe('the "workspace deleted" notice (WEB-05)', () => {
+  test('the workspace page sends the person to the Agents home with the notice', () => {
+    expect(agentsGonePath('acme-dev')).toBe(`/o/acme-dev/agents?notice=${WORKSPACE_GONE_NOTICE}`)
+  })
+
+  test('taken once: the query leaves the address (other parts kept), so a reload does not say it again', () => {
+    const replaced: string[] = []
+    const href = 'https://app.example.test/o/acme-dev/agents?x=1&notice=workspace_gone#top'
+    expect(takeGoneNotice({ search: '?x=1&notice=workspace_gone', href }, h => replaced.push(h))).toBe(true)
+    expect(replaced).toEqual(['https://app.example.test/o/acme-dev/agents?x=1#top'])
+  })
+
+  test('no notice, another notice, or no window: nothing taken, the address untouched', () => {
+    const replaced: string[] = []
+    const keep = (h: string) => replaced.push(h)
+    expect(takeGoneNotice({ search: '', href: 'https://app.example.test/o/acme-dev/agents' }, keep)).toBe(false)
+    expect(takeGoneNotice({ search: '?notice=other', href: 'https://app.example.test/o/acme-dev/agents?notice=other' }, keep)).toBe(false)
+    expect(takeGoneNotice(undefined, keep)).toBe(false)
+    expect(replaced).toEqual([])
   })
 })
 

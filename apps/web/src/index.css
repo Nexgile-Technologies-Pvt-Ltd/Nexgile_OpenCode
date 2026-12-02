@@ -11,9 +11,13 @@
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
+/* WEB-18's usage chart (settings/pages/UsageChart.tsx) */
+@source "../../../packages/ui/src/components/charts/ArtifactChart.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
+/* SPC-03's spec editor */
+@import "./specs/editor/editor.css";
 
 /* Shared components own responsive layout. The web host alone follows the
  * visible viewport (keyboard resize/pan), via viewport.ts. Dynamic viewport units
@@ -61,4 +65,17 @@ html {
   [contenteditable="true"] {
     font-size: 16px !important;
   }
+}
+
+/* The web host's notices (host/page.ts, HOST_NOTICE_CLASS): an upload's reason with its wait, a
+ * storage failure's reference or a file's path is needed whole, so their title wraps and their
+ * description shows up to four lines. The app's own toasts keep their single-line title. */
+[data-sonner-toast].web-host-notice [data-title] {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+
+[data-sonner-toast].web-host-notice [data-description] {
+  -webkit-line-clamp: 4 !important;
+  overflow-wrap: anywhere !important;
 }

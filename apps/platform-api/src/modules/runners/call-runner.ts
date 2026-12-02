@@ -226,6 +226,8 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
   const warmupMs = o.warmupMs ?? RUNNER_WARMUP_MS
   const createClient = o.createClient ?? ((url, options) => new WsRpcClient(url, options))
   const pool = new Map<string, Connection>()
+  /** Connections being opened (their token being signed), by the same key as `pool`. */
+  const opening = new Map<string, Promise<Connection>>()
   let tlsCa: string | null | undefined
 
   function caText(): string | null {
@@ -296,15 +298,34 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
     conn.idleTimer.unref?.()
   }
 
+  /**
+   * The pooled connection of the runner instance, service and person, or a new one. Two callers that ask at once share
+   * the one being opened (signing its token takes a moment): a subscription and the call that follows it must use the
+   * same connection, because a runner answers some channels with a push to the connection that asked (SAG-01's
+   * `specs:agentJobFinished`).
+   */
   async function open(target: RunnerCallTarget, running: RunningRunner, service: string, actSub: string): Promise<Connection> {
-    const endpoint: RunnerEndpoint = running.endpoint
-    const key = `${running.runnerInstanceId}\u0000${endpoint.rpcUrl}\u0000${service}\u0000${actSub}`
-    const existing = pool.get(key)
-    if (existing && !existing.closed) {
-      if (existing.idleTimer) clearTimeout(existing.idleTimer)
-      existing.idleTimer = null
-      return existing
+    const key = `${running.runnerInstanceId}\u0000${running.endpoint.rpcUrl}\u0000${service}\u0000${actSub}`
+    for (;;) {
+      const existing = pool.get(key) ?? (await opening.get(key)?.catch(() => null))
+      if (existing && !existing.closed) {
+        if (existing.idleTimer) clearTimeout(existing.idleTimer)
+        existing.idleTimer = null
+        return existing
+      }
+      if (!opening.has(key)) break
     }
+    const made = openNew(target, running, service, actSub, key)
+    opening.set(key, made)
+    try {
+      return await made
+    } finally {
+      if (opening.get(key) === made) opening.delete(key)
+    }
+  }
+
+  async function openNew(target: RunnerCallTarget, running: RunningRunner, service: string, actSub: string, key: string): Promise<Connection> {
+    const endpoint: RunnerEndpoint = running.endpoint
     const secure = endpoint.rpcUrl.startsWith('wss://')
     if (!secure && !endpoint.rpcUrl.startsWith('ws://')) throw new RunnerCallError('disconnected', 'The runner endpoint is not a WebSocket URL', 'endpoint_invalid')
     const ca = secure ? caText() : null

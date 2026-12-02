@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_COLLAB_ROUTES, SPECS_ROUTES } from '@nexgile/platform-client'
+import { SPECS_AGENT_JOB_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,15 +53,23 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01 and SPC-02 (the collaboration socket is a WebSocket route, with no handler here)
-    const jsonRoutes = [...Object.keys(SPECS_ROUTES), ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket')]
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-08 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
+    const jsonRoutes = [
+      ...Object.keys(SPECS_ROUTES),
+      ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
+      ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
+      ...Object.keys(SPECS_COMMENTS_ROUTES),
+      ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
+      ...Object.keys(SPECS_AGENT_JOB_ROUTES),
+      ...Object.keys(SPECS_CHECKS_ROUTES),
+    ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string; resource?: (i: unknown) => { type: string } }
       expect(isAction(authz.action)).toBe(true)
-      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K' } })?.type ?? null
+      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j' } })?.type ?? null
       decl.push(`${id} ${authz.action} ${resource ?? '-'}`)
       if (authz.action.startsWith('specs.') && authz.action !== 'specs.project.create') expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
       else expect({ id, resource }).toEqual({ id, resource: null })
@@ -69,7 +77,21 @@ describe('the specs module sources', () => {
     expect(decl.sort()).toEqual(
       [
         'specs.activity.list specs.project.view spec_project',
+        'specs.agentJobs.cancel specs.project.view spec_agent_job',
+        'specs.agentJobs.create specs.document.edit spec_project',
+        'specs.agentJobs.get specs.project.view spec_agent_job',
+        'specs.agentJobs.list specs.project.view spec_project',
+        'specs.checks.get specs.document.read spec',
         'specs.collab.ticket specs.document.read spec_document',
+        'specs.comments.createThread specs.document.comment spec_document',
+        'specs.comments.delete specs.document.comment spec_comment',
+        'specs.comments.edit specs.document.comment spec_comment',
+        'specs.comments.listThreads specs.document.read spec_document',
+        'specs.comments.markRead specs.document.read spec_comment_thread',
+        'specs.comments.reopen specs.document.comment spec_comment_thread',
+        'specs.comments.reply specs.document.comment spec_comment_thread',
+        'specs.comments.resolve specs.document.comment spec_comment_thread',
+        'specs.document.checks specs.document.read spec_document',
         'specs.document.get specs.document.read spec_document',
         'specs.document.markdown specs.document.read spec_document',
         'specs.events.stream specs.project.view spec_project',
@@ -82,6 +104,11 @@ describe('the specs module sources', () => {
         'specs.projects.getByKey specs.project.view spec_project_key',
         'specs.projects.list org.read -',
         'specs.projects.update specs.project.manage spec_project',
+        'specs.projectDocs.create specs.spec.create spec_project',
+        'specs.projectDocs.delete specs.spec.delete spec_document',
+        'specs.projectDocs.list specs.document.read spec_project',
+        'specs.projectDocs.starterSet specs.spec.create spec_project',
+        'specs.projectDocs.update specs.document.edit spec_document',
         'specs.repositories.connect specs.repositories.manage spec_project',
         'specs.repositories.disconnect specs.repositories.manage spec_project',
         'specs.repositories.list specs.project.view spec_project',
@@ -92,6 +119,15 @@ describe('the specs module sources', () => {
         'specs.specs.list specs.document.read spec_project',
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
+        'specs.suggestions.accept specs.suggestion.decide spec_suggestion',
+        'specs.suggestions.create specs.document.suggest spec_document',
+        'specs.suggestions.decide specs.suggestion.decide spec_document',
+        'specs.suggestions.get specs.document.read spec_suggestion',
+        'specs.suggestions.list specs.document.read spec_document',
+        'specs.suggestions.register specs.document.edit spec_document',
+        'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
+        'specs.suggestions.withdraw specs.document.suggest spec_suggestion',
+        'specs.traceability.get specs.document.read spec',
       ].sort(),
     )
   })

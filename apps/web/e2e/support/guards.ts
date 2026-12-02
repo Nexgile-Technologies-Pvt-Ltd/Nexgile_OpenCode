@@ -69,6 +69,14 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     where: /^https?:\/\/[^/]+\/api\/v1\/me$/,
     reason: 'the browser reports the signed-out answer (401) of GET /api/v1/me',
   },
+  {
+    // Someone signed in for the first time (or after a terms change that asks for it) has not
+    // accepted the legal documents: `GET /api/v1/me` answers 403 legal_not_accepted and the app
+    // shows the acceptance screen (OPS-14). The browser reports the 403 itself; the app logs nothing.
+    pattern: /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/,
+    where: /^https?:\/\/[^/]+\/api\/v1\/me$/,
+    reason: 'the browser reports the 403 legal_not_accepted of GET /api/v1/me before the acceptance screen',
+  },
 ]
 
 export type Pattern = string | RegExp

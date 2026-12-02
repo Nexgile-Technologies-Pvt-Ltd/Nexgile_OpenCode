@@ -5,11 +5,12 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { randomUUID } from 'node:crypto'
 import { generateConversationSummary } from '@nexgile/shared/agent'
 import { resolveBackendContext, createBackendFromResolvedContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionPersistenceQueue } from '@nexgile/shared/sessions'
-import { getUtilityModel } from '@nexgile/shared/config'
+import { getUtilityModel, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getDefaultSummarizationModel } from '@nexgile/shared/config/models'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -114,7 +115,12 @@ export async function generateSessionHandoffSummary(this: SessionManager, manage
 
   if (messages.length === 0) return null
 
-  const agent = this.createHandoffSummaryAgent(managed)
+  const agent = this.createUtilityAgent(managed.workspace, {
+    id: `${managed.id}-remote-transfer-summary`,
+    llmConnection: managed.llmConnection,
+    model: managed.model,
+    managed,
+  })
   try {
     // On the session's own connection or not at all: without postInit the CLI started from
     // process.env, which holds another session's credentials, or none (the user's own login).
@@ -129,19 +135,52 @@ export async function generateSessionHandoffSummary(this: SessionManager, manage
   }
 }
 
-/** The one-shot agent that writes a handoff summary: the session's connection, its mini model. */
-export function createHandoffSummaryAgent(this: SessionManager, managed: ManagedSession): AgentInstance {
-  const workspaceRootPath = managed.workspace.rootPath
+/**
+ * One completion outside any session, for Nexgile Assist's Rewrite and Translate: a throwaway
+ * agent on the given connection (else the workspace's default) and its mini model, with no tools,
+ * destroyed after. Nothing is stored, and no session appears in the list.
+ */
+export async function runUtilityCompletion(
+  this: SessionManager,
+  workspaceId: string,
+  prompt: string,
+  options: { llmConnection?: string; model?: string } = {},
+): Promise<string> {
+  const workspace = getWorkspaceByNameOrId(workspaceId)
+  if (!workspace) throw new Error(`Workspace ${workspaceId} not found`)
+  const agent = this.createUtilityAgent(workspace, { id: `utility-${randomUUID()}`, ...options })
+  try {
+    // As for handoff summaries: without postInit the CLI would run on process.env's credentials
+    const { authInjected, authWarning } = await agent.postInit()
+    if (!authInjected) throw new Error(authWarning ?? 'This connection has no credentials.')
+    const text = await agent.runMiniCompletion(prompt)
+    if (!text) throw new Error('The model returned no text.')
+    return text
+  } finally {
+    agent.destroy()
+  }
+}
+
+/**
+ * A throwaway agent for one completion (a handoff summary, Nexgile Assist's one-shots): the
+ * connection resolved as for a session, its mini model, headless. `managed` is the session it
+ * works for, if any (its folders and permission mode). The caller runs `postInit()` and destroys it.
+ */
+export function createUtilityAgent(
+  this: SessionManager,
+  workspace: ManagedSession['workspace'],
+  options: { id: string; llmConnection?: string; model?: string; managed?: ManagedSession },
+): AgentInstance {
+  const workspaceRootPath = workspace.rootPath
   const wsConfig = loadWorkspaceConfig(workspaceRootPath)
-  const defaultModel = wsConfig?.defaults?.model
   const backendContext = resolveBackendContext({
-    sessionConnectionSlug: managed.llmConnection,
+    sessionConnectionSlug: options.llmConnection,
     workspaceDefaultConnectionSlug: wsConfig?.defaults?.defaultLlmConnection,
-    managedModel: managed.model || defaultModel,
+    managedModel: options.model || wsConfig?.defaults?.model,
   })
 
   const miniModel = backendContext.connection
-    ? (getUtilityModel(backendContext.connection, managed.model) ?? getDefaultSummarizationModel())
+    ? (getUtilityModel(backendContext.connection, options.model) ?? getDefaultSummarizationModel())
     : getDefaultSummarizationModel()
 
   const envOverrides: Record<string, string> = {
@@ -149,22 +188,23 @@ export function createHandoffSummaryAgent(this: SessionManager, managed: Managed
     ...(miniModel ? { ANTHROPIC_DEFAULT_HAIKU_MODEL: miniModel } : {}),
   }
 
+  const managed = options.managed
   return createBackendFromResolvedContext({
     context: backendContext,
     hostRuntime: buildBackendHostRuntimeContext(),
     coreConfig: {
-      workspace: managed.workspace,
+      workspace,
       session: {
-        id: `${managed.id}-remote-transfer-summary`,
+        id: options.id,
         workspaceRootPath,
         createdAt: Date.now(),
         lastUsedAt: Date.now(),
-        workingDirectory: managed.workingDirectory,
-        sdkCwd: managed.sdkCwd,
-        model: managed.model,
-        llmConnection: managed.llmConnection,
-        permissionMode: managed.permissionMode,
-        previousPermissionMode: managed.previousPermissionMode,
+        workingDirectory: managed?.workingDirectory,
+        sdkCwd: managed?.sdkCwd,
+        model: options.model,
+        llmConnection: options.llmConnection,
+        permissionMode: managed?.permissionMode,
+        previousPermissionMode: managed?.previousPermissionMode,
       },
       miniModel,
       envOverrides,

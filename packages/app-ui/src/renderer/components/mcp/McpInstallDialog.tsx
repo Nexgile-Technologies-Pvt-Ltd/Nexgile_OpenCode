@@ -24,6 +24,8 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import type { McpInstallRequest } from '@/lib/mcp-install-request'
 import type { McpInstallPreview } from '../../../shared/types'
+import { useRoleAllows } from '@/host'
+import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
 
 type Scope = 'workspace' | 'user'
 
@@ -41,6 +43,11 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
   const [error, setError] = React.useState<string | null>(null)
 
   useRegisterModal(true, onClose)
+  // Adding a server changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayInstall = useRoleAllows('mcpConfig:install')
+  // A remote server on a host the workspace's allow-list refuses cannot connect from the cloud until an admin adds it
+  const remoteHost = preview?.ok && preview.kind === 'remote' ? hostOf(preview.url) : null
+  const refused = useEgressCheck(remoteHost ? [remoteHost] : [])
 
   React.useEffect(() => {
     let cancelled = false
@@ -105,6 +112,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
               {preview.kind === 'remote' && !!preview.headerNames?.length && (
                 <p className="mt-1.5 text-label-sm text-muted-foreground">{t('mcpInstall.headers', { names: preview.headerNames.join(', ') })}</p>
               )}
+              <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-warning" />
             </div>
 
             {!!preview.findings?.length && (
@@ -152,10 +160,11 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
         )}
 
         {error && <p role="alert" className="text-label text-destructive">{error}</p>}
+        {preview?.ok && !mayInstall && <p className="text-label text-secondary" data-testid="mcp-install-owner-only">{t('cloud.sources.ownerOnly')}</p>}
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          {preview?.ok && (
+          {preview?.ok && mayInstall && (
             <Button variant="primary" onClick={() => { void install() }} disabled={installing}>
               {t('mcpInstall.install')}
             </Button>

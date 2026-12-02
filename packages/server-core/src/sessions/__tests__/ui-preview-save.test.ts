@@ -1,6 +1,6 @@
 /** Save to folder (ART-04): copies one of the session's previews into the person's folder. */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { saveUiPreviewToProject } from '../ui-preview-save'
@@ -11,7 +11,8 @@ afterEach(() => {
 })
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), 'ui-preview-save-'))
+  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and the save gives real paths
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ui-preview-save-')))
   roots.push(root)
   const session = join(root, 'workspace', 'sessions', '260119-quick-fox')
   const project = join(root, 'project')

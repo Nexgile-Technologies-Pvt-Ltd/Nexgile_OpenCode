@@ -294,6 +294,30 @@ export interface HttpMetrics {
   specsLimitReached: Counter
   /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
   specsActivityJobsEnqueued: Counter
+  /** SPC-04: suggestions created by source, decided by decision, outdated, anchors not found or ambiguous, decisions not applied. */
+  specsSuggestionsCreated: Counter
+  specsSuggestionsDecided: Counter
+  specsSuggestionsOutdated: Counter
+  specsSuggestionsAnchorFailures: Counter
+  specsSuggestionsApplyFailures: Counter
+  specsSuggestionsPaused: Counter
+  /** SAG-01: agent jobs by kind and final status, their duration and cost, and requests refused at a limit. */
+  specsAgentJobs: Counter
+  specsAgentJobDuration: Histogram
+  specsAgentJobCost: Histogram
+  specsAgentLimitRefusals: Counter
+  /** SAG-01: failed agent jobs by error code (the alert's share of runner_unavailable, turn_failed and lost). */
+  specsAgentJobFailures: Counter
+  /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
+  specsAgentDailyCostOrgs: Gauge
+  /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
+  specsCommentsCreated: Counter
+  specsCommentThreadsOrphaned: Counter
+  specsCommentsRefused: Counter
+  /** SAG-07: code index refresh jobs by result, searches by result, and how long a search took. */
+  codeIndexRefreshJobs: Counter
+  codeIndexSearches: Counter
+  codeIndexSearchSeconds: Histogram
   /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
   specsCollabConnections: Gauge
   specsCollabRooms: Gauge
@@ -307,6 +331,10 @@ export interface HttpMetrics {
   specsCollabFanoutLatency: Histogram
   specsCollabFanoutConnected: Gauge
   specsCollabMessages: Counter
+  /** SPC-08: the checks route's cache hits and misses, runs stopped after 2 s, and findings by code (once per revision). */
+  specsChecksCache: Counter
+  specsChecksStopped: Counter
+  specsChecksFindings: Counter
   specsCollabUpdateBytes: Counter
   specsCollabApplyLatency: Histogram
   specsCollabPropagation: Histogram
@@ -314,7 +342,13 @@ export interface HttpMetrics {
   residentMemory: Gauge
 }
 
+/** SAG-07: a code search is one or two runner calls; the runner answers within 30 s at most. */
+export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 35] as const
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
+/** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
+export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
+/** SAG-01: a job's cost against the default cap of 1 US dollar. */
+export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -374,6 +408,24 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
+    specsSuggestionsCreated: registry.counter('specs_suggestions_created_total', 'Suggestions created, by source (person, agent, automation, mcp, api; SPC-04).', ['source']),
+    specsSuggestionsDecided: registry.counter('specs_suggestions_decided_total', 'Suggestions accepted or rejected, by decision (accept, reject; SPC-04).', ['decision']),
+    specsSuggestionsOutdated: registry.counter('specs_suggestions_outdated_total', 'Suggestions that became outdated because the text they changed is gone (SPC-04).'),
+    specsSuggestionsAnchorFailures: registry.counter('specs_suggestions_anchor_failures_total', 'Suggestions refused because their anchor was not found or occurs more than once, by reason (not_found, ambiguous; SPC-04).', ['reason']),
+    specsSuggestionsApplyFailures: registry.counter('specs_suggestions_apply_failures_total', 'Suggestion decisions whose document change could not be applied (nothing changed; SPC-04).'),
+    specsSuggestionsPaused: registry.counter('specs_suggestions_paused_total', 'Suggestions refused because their source made more than 200 in the document in the last hour, by source (agent, automation, mcp, api; SPC-04).', ['source']),
+    specsAgentJobs: registry.counter('specs_agent_jobs_total', 'Agent jobs that ended, by kind and final status (succeeded, failed, canceled, refused; SAG-01).', ['kind', 'status']),
+    specsAgentJobDuration: registry.histogram('specs_agent_job_duration_seconds', 'Seconds from an agent job being asked for to its final status, by kind (SAG-01).', ['kind'], AGENT_JOB_DURATION_BUCKETS),
+    specsAgentJobCost: registry.histogram('specs_agent_job_cost_usd', 'US dollars an agent job cost, by kind, when the runner reported it (SAG-01).', ['kind'], AGENT_JOB_COST_BUCKETS),
+    specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
+    specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
+    codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
+    codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
+    codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),
+    specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
+    specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
+    specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),
+    specsCommentsRefused: registry.counter('specs_comments_refused_total', 'Comments refused, by reason (secret, mention_not_member, too_many_mentions, limit; SPC-05).', ['reason']),
     specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
     specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
     specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),
@@ -385,6 +437,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsCollabFanoutLatency: registry.histogram('specs_collab_fanout_latency_seconds', "Time from another instance's update notification to its updates applied in this instance's room, in seconds.", [], COLLAB_LATENCY_BUCKETS),
     specsCollabFanoutConnected: registry.gauge('specs_collab_fanout_connected', "Whether this instance's co-editing listener receives its own pings: 1, else 0."),
     specsCollabMessages: registry.counter('specs_collab_messages_total', 'Messages received on collaboration sockets, by type (sync_step1, sync_update, awareness, query_awareness, malformed).', ['type']),
+    specsChecksCache: registry.counter('specs_checks_cache_total', 'Calls of the spec checks routes answered from the cache (hit) or by a run (miss; SPC-08).', ['result']),
+    specsChecksStopped: registry.counter('specs_checks_runs_stopped_total', 'Spec checks runs stopped after 2 s, answered 503 (SPC-08).'),
+    specsChecksFindings: registry.counter('specs_checks_findings_total', 'Findings of the spec checks routes, by code, counted once per set of document revisions (SPC-08).', ['code']),
     specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
     specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
     specsCollabPropagation: registry.histogram(

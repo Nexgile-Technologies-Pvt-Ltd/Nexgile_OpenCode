@@ -11,6 +11,9 @@
  * `CRASH_LOOP.windowMs` refuse browser calls for `CRASH_LOOP.pauseMs`.
  */
 
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
 import type { BrowserHostLog } from './log'
 import { keepBunChildPipes } from './bun-child-pipes'
@@ -43,6 +46,22 @@ export interface ChromiumHostOptions {
 export function crashLoopMessage(crashes: number, windowMs: number, until: number, now: number): string {
   const minutes = Math.max(1, Math.ceil((until - now) / 60_000))
   return `The browser crashed ${crashes} times in ${Math.round(windowMs / 60_000)} minutes, so browser calls are paused for ${minutes} more minute${minutes === 1 ? '' : 's'}. Try again then; if it keeps crashing, the page may be too heavy for this workspace.`
+}
+
+let bundledVersion: string | null | undefined
+
+/** The Chromium version Playwright installs (`playwright-core/browsers.json`), or null when it cannot be read. */
+export function bundledChromiumVersion(): string | null {
+  if (bundledVersion !== undefined) return bundledVersion
+  try {
+    const root = dirname(createRequire(import.meta.url).resolve('playwright-core/package.json'))
+    const browsers = JSON.parse(readFileSync(join(root, 'browsers.json'), 'utf8')) as { browsers?: Array<{ name?: string; browserVersion?: string }> }
+    const version = browsers.browsers?.find(b => b.name === 'chromium')?.browserVersion
+    bundledVersion = typeof version === 'string' && version ? version : null
+  } catch {
+    bundledVersion = null
+  }
+  return bundledVersion
 }
 
 export class CrashLoopError extends Error {
@@ -84,6 +103,11 @@ export class ChromiumHost {
 
   isRunning(): boolean {
     return !!this.browser?.isConnected()
+  }
+
+  /** The running Chromium's version, else the one Playwright installs (Settings > Browser's "check browser"). */
+  version(): string | null {
+    return this.browser?.isConnected() ? this.browser.version() : bundledChromiumVersion()
   }
 
   /** Refuses while a crash loop pauses browser calls. */

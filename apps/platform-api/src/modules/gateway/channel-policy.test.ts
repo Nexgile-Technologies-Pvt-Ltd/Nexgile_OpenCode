@@ -32,11 +32,13 @@ describe('decideRequest, with the cloud channel table (RUN-10)', () => {
   test('a channel not served by the runner, planned, or a push is NOT_OFFERED_IN_CLOUD for every role', () => {
     const notRunner = first((e) => e.host === 'none' && e.kind === 'invoke')
     const web = first((e) => e.host === 'web')
-    const planned = first((e) => e.host === 'runner' && e.status === 'planned' && e.kind === 'invoke')
     const push = first((e) => e.host === 'runner' && e.kind === 'push')
-    for (const c of [notRunner, web, planned, push, 'window:openWorkspace']) {
+    for (const c of [notRunner, web, push, 'window:openWorkspace']) {
       for (const role of ['viewer', 'editor', 'owner'] as const) expect(decideRequest(c, role)).toMatchObject({ allow: false, code: 'NOT_OFFERED_IN_CLOUD' })
     }
+    // WEB-16 made the table's last planned runner channels available: a planned one is checked on a table of its own
+    const table = { ...CLOUD_CHANNELS, 'test:planned': { host: 'runner', status: 'planned', issue: 'RUN-10', kind: 'invoke', minRole: 'viewer', note: 'A planned runner channel.' } } as ChannelTable
+    for (const role of ['viewer', 'editor', 'owner'] as const) expect(decideRequest('test:planned', role, table)).toMatchObject({ allow: false, code: 'NOT_OFFERED_IN_CLOUD' })
   })
 
   test("a viewer calling sessions:sendMessage gets FORBIDDEN_ROLE; an editor and the owner may", () => {

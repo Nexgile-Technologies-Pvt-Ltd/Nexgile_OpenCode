@@ -163,13 +163,26 @@ export const FLAGS = [
     enforcedIn: "HND-01's /mcp route (checks isEnabled when it lands)",
   },
   {
+    key: 'specs.oauth_registration',
+    description:
+      'New OAuth clients (HND-06): while off, dynamic registration answers 503 temporarily_unavailable in the OAuth error body, and authorize shows the error page (registration_disabled) to a client ID metadata document it has not stored yet. Clients already stored, their grants and the desktop app keep signing in, refreshing and verifying.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-02',
+    // Not `gates.routes`: the binder would answer 403 feature_disabled, which OAuth clients do not read (RFC 7591 §3.2.2)
+    enforcedIn: 'modules/oauth/handlers.ts (oauth.register, and oauth.authorize through client-lookup.ts)',
+  },
+  {
     key: 'specs.agent_drafting',
-    description: 'Agent drafting and checks of specs (SAG-01).',
+    description:
+      "Agent drafting and checks of specs (SAG-01): while off, new agent jobs answer 403 feature_disabled, a queued job ends refused without reaching a runner, a running one is cancelled within 10 seconds, and agents' suggestions are refused.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SAG-01 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.agentJobs.create'] },
+    enforcedIn: "specs/agent-jobs (the dispatcher before each runner call and while it waits) and specs/suggestions.ts (agents' suggestions)",
   },
   {
     key: 'specs.run_in_cloud',
@@ -208,13 +221,26 @@ export const FLAGS = [
     enforcedIn: 'SPC-13 and SPC-09 (gate their routes here when they land)',
   },
   {
+    key: 'specs.code_index',
+    description:
+      "The code index of workspaces' repositories (SAG-07): while off, a push enqueues no refresh, Rebuild index answers 403 feature_disabled, and agent jobs get no code snippets (searchCode answers null). Runners keep their index.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-02',
+    gates: { routes: ['workspaces.codeIndex.rebuild'] },
+    enforcedIn: 'code-index/push-events.ts (the push subscriber), code-index/refresh-job.ts (a queued refresh) and code-index/search.ts (searchCode)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: "PLT-17's createUpload (checks isEnabled when it lands)",
+    // WEB-14's create route is the first route that starts a browser upload; SAG-02 and SPC-17 add theirs here.
+    gates: { routes: ['fileTransfers.create'] },
+    enforcedIn: "WEB-14's file transfer create route (the web app shows web.flags.disabled; downloads keep working)",
   },
   {
     key: 'cloud.email',

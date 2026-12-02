@@ -1,0 +1,118 @@
+/**
+ * Recent activity of a project (SPC-16 step 7): SPC-01's feed (`GET …/activity`, newest first), read again when
+ * SPC-02's event stream says something changed. An entry holds ids and codes only, never names (SPC-01), so the
+ * sentence names people from the project's members and specs from the loaded list; someone or something the page
+ * does not know reads "Someone" or "a spec". Agents, automations, GitHub and the system are named as such.
+ */
+import { useTranslation } from 'react-i18next'
+import type { SpecActivityEntry, SpecsRole } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { SecondaryButton } from '../../pages/page-parts'
+import type { PagedListSnapshot } from '../../settings/components/paged-list'
+import { shortName } from '../../shell/display'
+import { specsProblem } from '../specs-errors'
+import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from './parts'
+
+export interface ActivityLookup {
+  person(userId: string): string | null
+  spec(specId: string): string | null
+}
+
+export interface ActivityWords {
+  key: string
+  values: Record<string, string>
+}
+
+const VERB_KEYS: Readonly<Record<string, string>> = {
+  'specs.project.created': 'specs.project.activity.projectCreated',
+  'specs.project.updated': 'specs.project.activity.projectUpdated',
+  'specs.member.added': 'specs.project.activity.memberAdded',
+  'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
+  'specs.member.removed': 'specs.project.activity.memberRemoved',
+  'specs.repository.connected': 'specs.project.activity.repositoryConnected',
+  'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
+  'specs.spec.created': 'specs.project.activity.specCreated',
+  'specs.spec.updated': 'specs.project.activity.specUpdated',
+  'specs.spec.deleted': 'specs.project.activity.specDeleted',
+  'specs.spec.restored': 'specs.project.activity.specRestored',
+  'specs.document.changed': 'specs.project.activity.documentChanged',
+  // SPC-08: product and steering documents (named by kind; the entry holds no name)
+  'specs.project_document.created': 'specs.project.activity.projectDocCreated',
+  'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
+  'specs.project_document.deleted': 'specs.project.activity.projectDocDeleted',
+  'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
+}
+
+const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
+  product: 'specs.project.activity.aProductDoc',
+  steering: 'specs.project.activity.aSteeringDoc',
+}
+
+const SOURCE_KEYS: Readonly<Record<string, string>> = {
+  agent: 'specs.project.activity.byAgent',
+  automation: 'specs.project.activity.byAutomation',
+  github: 'specs.project.activity.byGithub',
+  system: 'specs.project.activity.bySystem',
+}
+
+function isRole(value: unknown): value is SpecsRole {
+  return typeof value === 'string' && Object.hasOwn(ROLE_KEYS, value)
+}
+
+/** The sentence of one entry: an i18n key and its values (names already cut to 80 characters). */
+export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string) => string): ActivityWords {
+  const someone = t('specs.project.activity.someone')
+  const sourceKey = SOURCE_KEYS[entry.source]
+  const actor = sourceKey ? t(sourceKey) : shortName((entry.actorUserId && lookup.person(entry.actorUserId)) || someone)
+  const values: Record<string, string> = { actor }
+  if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed') {
+    const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : null
+    values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
+  }
+  // a product or steering document (SPC-08), named by its kind
+  const aboutDocument = entry.verb.startsWith('specs.project_document.') || entry.verb === 'specs.steering.front_matter_changed'
+  const docKey = typeof entry.data.kind === 'string' && Object.hasOwn(PROJECT_DOC_KEYS, entry.data.kind) ? PROJECT_DOC_KEYS[entry.data.kind] : undefined
+  if (aboutDocument && docKey) values.document = t(docKey)
+  const role = entry.verb === 'specs.member.role_changed' ? entry.data.to : entry.data.role
+  if (isRole(role)) values.role = t(ROLE_KEYS[role])
+  const key = VERB_KEYS[entry.verb]
+  if (!key || (aboutDocument && !values.document) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role)) {
+    return { key: 'specs.project.activity.other', values }
+  }
+  return { key, values }
+}
+
+export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { snapshot: PagedListSnapshot<SpecActivityEntry>; lookup: ActivityLookup; now: number; onLoadMore(): void; onRetry(): void }) {
+  const { t, i18n } = useTranslation()
+  const problem = snapshot.error ? specsProblem(snapshot.error) : null
+  return (
+    <section aria-labelledby="specs-activity-heading" className="flex flex-col gap-2" data-activity-list="">
+      <h2 id="specs-activity-heading" className="text-label-lg font-semibold">{t('specs.project.activity.title')}</h2>
+      {snapshot.status === 'loading' && <SkeletonRows rows={2} label={t('specs.project.activity.loading')} />}
+      {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
+      {snapshot.status === 'ready' && snapshot.items.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.project.activity.empty')}</p>}
+      {snapshot.status === 'ready' && snapshot.items.length > 0 && (
+        <ol className="flex flex-col divide-y divide-border rounded-md border border-border">
+          {snapshot.items.map((entry) => {
+            const words = activityWords(entry, lookup, key => t(key))
+            return (
+              <li key={entry.id} className="flex flex-col gap-0.5 px-3 py-2 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-3" data-activity-verb={entry.verb}>
+                <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
+                <time dateTime={entry.at} className="shrink-0 text-foreground/70">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {snapshot.status === 'ready' && snapshot.error !== null && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
+      {snapshot.status === 'ready' && snapshot.hasMore && (
+        <div>
+          <SecondaryButton onClick={onLoadMore} disabled={snapshot.loadingMore} aria-disabled={snapshot.loadingMore}>
+            {snapshot.loadingMore ? t('specs.project.loading') : t('specs.project.activity.loadMore')}
+          </SecondaryButton>
+        </div>
+      )}
+    </section>
+  )
+}

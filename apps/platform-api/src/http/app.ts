@@ -16,11 +16,11 @@ import { bearerToken } from './middleware/authenticate.ts'
 import { clientIpMiddleware } from './middleware/client-ip.ts'
 import { constantTimeEqual } from './middleware/csrf.ts'
 import { requestIdMiddleware } from './middleware/request-id.ts'
-import { CORS_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
+import { CORS_ALLOWED_HEADERS, CORS_ANY_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
-import type { ObjectStore } from '../modules/storage/object-store.ts'
+import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
 
 export interface PlatformApp {
   app: Hono<AppEnv>
@@ -93,6 +93,10 @@ function onError(deps: AppDeps) {
       // A key or value that cannot be opened (PLT-09): logged as secret_decrypt_failed where it failed; never retried with another key.
       log.warn('A key needed by this request is unavailable', { event: 'key_unavailable', route: c.get('routeId') ?? 'unmatched', reason: err.reason })
       apiError = new ApiError('unavailable')
+    } else if (err instanceof ObjectStoreUnavailableError) {
+      // Object storage did not answer or refused (PLT-17): 503, so a client offers Retry (WEB-14's upload toast).
+      log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
+      apiError = new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
       // A busy pool, a cancelled statement or a lost connection: 503, never a 500 (PLT-02).
       const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'
@@ -120,14 +124,23 @@ function notFound(bound: BoundRoute[]) {
   }
 }
 
-/** CORS preflight for the allowed origins that differ from the public origin. */
+/** CORS preflight for the allowed origins that differ from the public origin, and for any origin on `cors: 'any'` routes. */
 function preflight(deps: AppDeps, bound: BoundRoute[]) {
   return (c: Context<AppEnv>): Response => {
-    const methods = [...new Set(bound.filter((r) => r.pattern.test(c.req.path)).map((r) => r.method))]
+    const matched = bound.filter((r) => r.pattern.test(c.req.path))
+    const methods = [...new Set(matched.map((r) => r.method))]
     if (methods.length === 0) return toErrorResponse(new ApiError('not_found'), c.get('requestId'))
     const origin = c.req.header('origin')
     const headers = new Headers({ Allow: [...methods, 'OPTIONS'].join(', ') })
-    if (isCorsOrigin(deps.config, origin)) {
+    const anyOrigin = [...new Set(matched.filter((r) => r.corsAny).map((r) => r.method))]
+    if (anyOrigin.length > 0) {
+      // No credentials: these routes read no cookie, so a page on any origin learns nothing it could not fetch itself.
+      c.set('corsAny', true)
+      headers.set('Access-Control-Allow-Origin', '*')
+      headers.set('Access-Control-Allow-Methods', anyOrigin.join(', '))
+      headers.set('Access-Control-Allow-Headers', CORS_ANY_ALLOWED_HEADERS)
+      headers.set('Access-Control-Max-Age', '600')
+    } else if (isCorsOrigin(deps.config, origin)) {
       headers.set('Access-Control-Allow-Methods', methods.join(', '))
       headers.set('Access-Control-Allow-Headers', CORS_ALLOWED_HEADERS)
       headers.set('Access-Control-Max-Age', '600')

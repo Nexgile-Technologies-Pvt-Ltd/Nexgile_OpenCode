@@ -1,0 +1,42 @@
+# Alerts as code for single sign-on (PLT-18, docs/cloud/single-sign-on.md). Prometheus rule format, as slo-api.yaml;
+# checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/sso.test.yaml.
+#
+# The three signals are about one organisation, which no metric label names (organisation ids stay out of metrics):
+# platform-api counts each event past the organisation's threshold and logs it with the organisation's id
+# (apps/platform-api/src/modules/sso/metrics.ts):
+# - `sso_sign_in_failures_excess_total`: each failed sign-in through an organisation's provider beyond the 20th of that
+#   organisation within 10 minutes (log `sso_sign_in_failures_high`);
+# - `sso_break_glass_excess_total`: each owner break-glass beyond the 3rd of one organisation within 24 hours (log
+#   `sso_break_glass_frequent`); its provider is probably broken;
+# - `sso_certificates_expiring_total`: the daily check's 7-day warning for a certificate of an active SAML provider
+#   (log `sso_certificate_expiring` with `days` 7); the owners got a notification too.
+# Each is exported at 0 from the start, so `increase()` sees an instance's first.
+
+groups:
+  - name: single-sign-on
+    rules:
+      - alert: SsoSignInFailuresHigh
+        expr: sum(increase(sso_sign_in_failures_excess_total{job="nexgile-platform-api"}[10m])) > 0
+        labels: { severity: ticket, owner: PLT-18, service: nexgile-platform-api }
+        annotations:
+          title: Many single sign-on failures in one organisation
+          summary: More than 20 sign-ins through one organisation's identity provider failed within 10 minutes.
+          description: 'Find the organisation in the sso_sign_in_failures_high log lines and why its sign-ins fail in its auth.sso.sign_in.failed audit rows (details.reason).'
+          runbook_url: docs/runbooks/sso.md#many-failed-sign-ins
+      - alert: SsoBreakGlassFrequent
+        expr: sum(increase(sso_break_glass_excess_total{job="nexgile-platform-api"}[1d])) > 0
+        labels: { severity: ticket, owner: PLT-18, service: nexgile-platform-api }
+        annotations:
+          title: Owners keep using the single sign-on break-glass
+          summary: Owners of one organisation reached it without its enforced identity provider more than 3 times in a day; the provider is probably broken.
+          description: 'Find the organisation in the sso_break_glass_frequent log lines; its sso.break_glass_used and auth.sso.sign_in.failed audit rows say who and why.'
+          runbook_url: docs/runbooks/sso.md#frequent-break-glass
+      - alert: SsoCertificateExpiring
+        expr: sum(increase(sso_certificates_expiring_total{job="nexgile-platform-api"}[1d])) > 0
+        labels: { severity: ticket, owner: PLT-18, service: nexgile-platform-api }
+        annotations:
+          title: An active SAML provider's certificate expires within 7 days
+          summary: A signing certificate of an organisation's active SAML identity provider expires within 7 days; sign-ins through it stop working then.
+          description: 'Find the organisation and provider in the sso_certificate_expiring log lines with days 7; its owners were notified.'
+          runbook_url: docs/runbooks/sso.md#certificate-expiring

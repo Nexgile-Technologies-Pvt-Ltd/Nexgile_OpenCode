@@ -1,0 +1,76 @@
+/**
+ * SPC-16 step 7: the sentences of the recent activity. An entry holds ids only (SPC-01), so people and specs are named
+ * from what the page loaded; anyone or anything unknown is "Someone" or "a spec"; agents, automations and GitHub are
+ * named as such; a verb this page does not know is a plain "made a change".
+ */
+import { describe, expect, test } from 'bun:test'
+import type { SpecActivityEntry } from '@nexgile/platform-client'
+import { activityWords, type ActivityLookup } from '../components/ActivityList'
+import { en } from './fixtures'
+
+const ALICE = '00000000-0000-4000-8000-0000000000e1'
+const BOB = '00000000-0000-4000-8000-0000000000e2'
+const SPEC = '00000000-0000-4000-8000-0000000000e3'
+const lookup: ActivityLookup = {
+  person: id => ({ [ALICE]: 'Alice', [BOB]: 'Bob' } as Record<string, string>)[id] ?? null,
+  spec: id => (id === SPEC ? 'Dark mode toggle' : null),
+}
+
+function entry(overrides: Partial<SpecActivityEntry>): SpecActivityEntry {
+  return { id: '1', verb: 'specs.project.created', objectType: 'spec_project', objectId: 'p', source: 'person', sourceRef: null, chainDepth: 0, actorUserId: ALICE, data: {}, at: '2026-12-01T10:00:00.000Z', ...overrides }
+}
+
+const say = (e: SpecActivityEntry) => {
+  const words = activityWords(e, lookup, key => en(key))
+  return en(words.key, words.values)
+}
+
+describe('activityWords', () => {
+  test('each verb SPC-01 records', () => {
+    expect(say(entry({}))).toBe('Alice created the project')
+    expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")
+    expect(say(entry({ verb: 'specs.member.added', objectType: 'user', objectId: BOB, data: { role: 'editor' } }))).toBe('Alice added Bob as Editor')
+    expect(say(entry({ verb: 'specs.member.role_changed', objectType: 'user', objectId: BOB, data: { from: 'editor', to: 'commenter' } }))).toBe('Alice made Bob Commenter')
+    expect(say(entry({ verb: 'specs.member.removed', objectType: 'user', objectId: BOB }))).toBe('Alice removed Bob')
+    expect(say(entry({ verb: 'specs.repository.connected', objectType: 'spec_project_repository' }))).toBe('Alice connected a repository')
+    expect(say(entry({ verb: 'specs.repository.disconnected', objectType: 'spec_project_repository' }))).toBe('Alice disconnected a repository')
+    expect(say(entry({ verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('Alice created Dark mode toggle')
+    expect(say(entry({ verb: 'specs.spec.updated', objectType: 'spec', objectId: SPEC }))).toBe('Alice renamed Dark mode toggle')
+    expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: SPEC }))).toBe('Alice deleted Dark mode toggle')
+    expect(say(entry({ verb: 'specs.spec.restored', objectType: 'spec', objectId: SPEC }))).toBe('Alice restored Dark mode toggle')
+    expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
+  })
+
+  test('product and steering documents (SPC-08), named by kind', () => {
+    const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
+    expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')
+    expect(doc('specs.project_document.created', 'product')).toBe('Alice added a product document')
+    expect(doc('specs.project_document.renamed', 'product')).toBe('Alice renamed a product document')
+    expect(doc('specs.project_document.deleted', 'steering')).toBe('Alice deleted a steering document')
+    expect(doc('specs.steering.front_matter_changed', 'steering')).toBe('Alice changed when agents read a steering document')
+    // a kind that is not one is a plain change
+    expect(doc('specs.project_document.created', 'system_design')).toBe('Alice made a change')
+    expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')
+  })
+
+  test('unknown people and specs, agents and GitHub', () => {
+    expect(say(entry({ actorUserId: null }))).toBe('Someone created the project')
+    expect(say(entry({ actorUserId: '00000000-0000-4000-8000-0000000000ff' }))).toBe('Someone created the project')
+    expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: 'gone' }))).toBe('Alice deleted a spec')
+    expect(say(entry({ source: 'agent', verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('An agent created Dark mode toggle')
+    expect(say(entry({ source: 'automation' }))).toBe('An automation created the project')
+    expect(say(entry({ source: 'github', verb: 'specs.document.changed', objectType: 'document', data: {} }))).toBe('GitHub changed a document of a spec')
+  })
+
+  test('an unknown verb, or a role that is not one, is a plain change', () => {
+    expect(say(entry({ verb: 'specs.something.new' }))).toBe('Alice made a change')
+    expect(say(entry({ verb: 'specs.member.added', objectType: 'user', objectId: BOB, data: { role: 'superuser' } }))).toBe('Alice made a change')
+  })
+
+  test('names are cut, and kept as text', () => {
+    const long = { person: () => `<b>${'x'.repeat(200)}</b>`, spec: () => null }
+    const words = activityWords(entry({}), long, key => en(key))
+    expect(words.values.actor.length).toBeLessThanOrEqual(81)
+    expect(words.values.actor.startsWith('<b>')).toBe(true)
+  })
+})

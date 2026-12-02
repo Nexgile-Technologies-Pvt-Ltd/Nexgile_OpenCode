@@ -14,9 +14,9 @@
  * - A refetch (the heartbeat answer's `secretsVersion` changed) replaces the set for processes started
  *   afterwards; one already running keeps the environment it started with.
  * - The answer's `platformEnv` (the platform's own OAuth client values, PLT-15 step 4) is kept apart from
- *   `env`: registered for redaction and offered to the engine through `platformEnv()`, never to commands, so
- *   no agent command can print the platform's values. A workspace secret of the same name is the
- *   customer's own and reaches commands as usual.
+ *   `env`: registered for redaction and offered to the engine through `platformEnv()` and `onPlatformEnv` (WEB-16:
+ *   `setBuiltInOAuthClients`), never to commands, so no agent command can print the platform's values. A workspace
+ *   secret of the same name is the customer's own and reaches commands as usual.
  */
 import { WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { logEvent, registerSecretValue } from './log.ts'
@@ -29,6 +29,8 @@ export interface WorkspaceSecretsOptions {
   token: () => string
   reserved: ReadonlySet<string>
   maxBytes?: number
+  /** Called with `platformEnv` after each fetch, and with `{}` by `clear()` (WEB-16: the engine's built-in OAuth clients). */
+  onPlatformEnv?: (env: Readonly<Record<string, string>>) => void
 }
 
 export interface WorkspaceSecrets {
@@ -77,6 +79,7 @@ export function createWorkspaceSecrets(opts: WorkspaceSecretsOptions): Workspace
       }
       env = Object.freeze(built.env)
       platformEnv = Object.freeze({ ...answer.platformEnv })
+      opts.onPlatformEnv?.(platformEnv)
       const previous = version
       version = answer.version
       logEvent('secrets.fetch', { result: 'ok', version, previous, names: Object.keys(env).length, platformNames: Object.keys(platformEnv).length })
@@ -86,6 +89,7 @@ export function createWorkspaceSecrets(opts: WorkspaceSecretsOptions): Workspace
     clear() {
       env = Object.freeze({})
       platformEnv = Object.freeze({})
+      opts.onPlatformEnv?.(platformEnv)
     },
   }
 }

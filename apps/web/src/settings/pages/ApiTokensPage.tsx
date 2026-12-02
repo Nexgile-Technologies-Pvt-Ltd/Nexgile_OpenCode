@@ -1,0 +1,253 @@
+/**
+ * API tokens (WEB-18 step 5): `/o/<slug>/settings/api-tokens`, for owners and admins (`api_token.service.manage`).
+ *
+ * - Two tabs. Service tokens (`orgs.apiTokens.list?kind=service`): the organisation's `ngs_` tokens, with name,
+ *   scopes, role, expiry, last use and who created them. Members' tokens (`kind=personal`): every member's own `ngp_`
+ *   tokens here, with their owner. Revoked tokens are not listed; each row's Revoke asks first, naming the token.
+ * - "Create service token" opens WEB-15's `CreateTokenDialog` with a Role select (Admin, Editor, Viewer; none above
+ *   the person's role). The token's scopes follow its role. The secret shows once in `TokenRevealDialog`, which says it
+ *   will not be shown again, and leaves this page's state when that dialog closes.
+ * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
+ *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
+ */
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ApiToken } from '@nexgile/platform-client'
+import { CreateTokenDialog, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
+import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
+import { expiresSoon, type CreatedToken } from '../../account/tokens/token-form'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
+import { usePagedList } from '../components/use-paged-list'
+import { formatDate } from '../format'
+import { settingsPath } from '../registry'
+import { defaultTokenRole, listOrgTokens, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
+
+const TABS: readonly TokenListKind[] = ['service', 'personal']
+
+export default function ApiTokensPage() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const [tab, setTab] = useState<TokenListKind>('service')
+  const [creating, setCreating] = useState(false)
+  const [tokenRole, setTokenRole] = useState<ServiceTokenRole>(() => defaultTokenRole(org.role))
+  const [revealed, setRevealed] = useState<CreatedToken | null>(null)
+  const [revoking, setRevoking] = useState<ApiToken | null>(null)
+  const createButton = useRef<HTMLButtonElement>(null)
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+
+  const [service, serviceList] = usePagedList<ApiToken>(`tokens:${org.orgId}:service`, cursor => listOrgTokens(platform, org.orgId, 'service', cursor))
+  const [personal, personalList] = usePagedList<ApiToken>(`tokens:${org.orgId}:personal`, cursor => listOrgTokens(platform, org.orgId, 'personal', cursor))
+  const usage = settingsPath(org.slug, 'usage')
+  const now = new Date()
+
+  const day = (iso: string | null) => (iso ? formatDate(iso, locale) ?? '' : t('web.apiTokens.list.never'))
+  const roles = tokenRolesFor(org.role)
+
+  function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null
+    if (next === null) return
+    event.preventDefault()
+    setTab(TABS[next]!)
+    tabRefs.current[next]?.focus()
+  }
+
+  const nameCell = (token: ApiToken) => (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="break-words font-medium" data-org-token-name="">{token.name}</span>
+      <code className="font-mono text-foreground/70" data-org-token-prefix="">{token.displayPrefix}</code>
+      {token.state === 'expired' && <span className="text-destructive">{t('web.apiTokens.list.expired')}</span>}
+      <span className="break-words text-foreground/60 md:hidden">{token.scopes.join(', ')}</span>
+    </div>
+  )
+  const expiresCell = (token: ApiToken) => (
+    <div className="flex flex-col">
+      <span>{day(token.expiresAt)}</span>
+      {expiresSoon(token, now) && <span className="mt-0.5 self-start rounded bg-destructive/10 px-1.5 text-destructive">{t('web.apiTokens.list.expiresSoon')}</span>}
+    </div>
+  )
+  const revokeCell = (token: ApiToken) => (
+    <SecondaryButton onClick={() => setRevoking(token)} aria-label={t('web.apiTokens.revoke.actionOf', { name: token.name })} data-org-token-revoke="">
+      {t('web.apiTokens.revoke.action')}
+    </SecondaryButton>
+  )
+
+  const serviceColumns: Column<ApiToken>[] = [
+    { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
+    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, cell: token => <span className="break-words font-mono text-foreground/80">{token.scopes.join(', ')}</span> },
+    { key: 'role', header: t('web.settings.apiTokens.role'), cell: token => <span data-org-token-role={token.role ?? ''}>{token.role ? t(TOKEN_ROLE_KEYS[token.role]) : '—'}</span> },
+    { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
+    { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => day(token.lastUsedAt) },
+    {
+      key: 'createdBy',
+      header: t('web.settings.apiTokens.createdBy'),
+      wideOnly: true,
+      cell: token => (
+        <span className="break-words">
+          {personName(token.createdBy) ?? t('web.settings.apiTokens.formerMember')}
+          {!token.creatorIsMember && personName(token.createdBy) && <span className="block text-foreground/60">{t('web.settings.apiTokens.creatorLeft')}</span>}
+        </span>
+      ),
+    },
+    { key: 'revoke', header: <span className="sr-only">{t('web.apiTokens.list.actions')}</span>, cell: revokeCell },
+  ]
+
+  const personalColumns: Column<ApiToken>[] = [
+    { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
+    { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}</span> },
+    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, cell: token => <span className="break-words font-mono text-foreground/80">{token.scopes.join(', ')}</span> },
+    { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
+    { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => day(token.lastUsedAt) },
+    { key: 'revoke', header: <span className="sr-only">{t('web.apiTokens.list.actions')}</span>, cell: revokeCell },
+  ]
+
+  const created = (answer: CreatedToken) => {
+    setCreating(false)
+    setRevealed(answer)
+    serviceList.update(items => [answer.apiToken, ...items.filter(item => item.id !== answer.apiToken.id)])
+  }
+
+  const closeReveal = () => {
+    // The token leaves this page's state with the dialog
+    setRevealed(null)
+    createButton.current?.focus()
+    void serviceList.refresh()
+  }
+
+  const create = (body: CreateTokenBody) => platform.call('orgs.apiTokens.create', { params: { orgId: org.orgId }, body: { ...body, role: tokenRole } })
+
+  return (
+    <SettingsColumn wide>
+      <SettingsPageHeading title={t('web.settings.apiTokens.title')}>{t('web.settings.apiTokens.description')}</SettingsPageHeading>
+
+      <div role="tablist" aria-label={t('web.settings.apiTokens.tabs')} className="flex gap-1 border-b border-border">
+        {TABS.map((kind, index) => (
+          <button
+            key={kind}
+            ref={el => {
+              tabRefs.current[index] = el
+            }}
+            type="button"
+            role="tab"
+            id={`${id}-tab-${kind}`}
+            aria-selected={tab === kind}
+            aria-controls={`${id}-panel-${kind}`}
+            tabIndex={tab === kind ? 0 : -1}
+            onClick={() => setTab(kind)}
+            onKeyDown={event => onTabKey(event, index)}
+            data-org-tokens-tab={kind}
+            className={`-mb-px border-b-2 px-3 py-2 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === kind ? 'border-accent text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
+          >
+            {t(kind === 'service' ? 'web.settings.apiTokens.serviceTab' : 'web.settings.apiTokens.personalTab')}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id={`${id}-panel-service`} aria-labelledby={`${id}-tab-service`} hidden={tab !== 'service'} className="flex flex-col gap-3" data-org-tokens-panel="service">
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-label-sm text-foreground/70">{t('web.settings.apiTokens.serviceIntro')}</p>
+          <PrimaryButton ref={createButton} onClick={() => setCreating(true)} data-org-tokens-create="">{t('web.settings.apiTokens.create')}</PrimaryButton>
+        </div>
+        <SettingsTable
+          name="service-tokens"
+          caption={t('web.settings.apiTokens.serviceCaption')}
+          columns={serviceColumns}
+          snapshot={service}
+          rowKey={token => token.id}
+          rowLabel={token => token.name}
+          emptyText={<span data-org-tokens-empty="service">{t('web.settings.apiTokens.serviceEmpty')}</span>}
+          onLoadMore={() => void serviceList.loadMore()}
+          onRetry={() => void (service.items.length > 0 ? serviceList.loadMore() : serviceList.load())}
+        />
+      </div>
+
+      <div role="tabpanel" id={`${id}-panel-personal`} aria-labelledby={`${id}-tab-personal`} hidden={tab !== 'personal'} className="flex flex-col gap-3" data-org-tokens-panel="personal">
+        <p className="text-label-sm text-foreground/70">{t('web.settings.apiTokens.personalIntro')}</p>
+        <SettingsTable
+          name="personal-tokens"
+          caption={t('web.settings.apiTokens.personalCaption')}
+          columns={personalColumns}
+          snapshot={personal}
+          rowKey={token => token.id}
+          rowLabel={token => `${token.name}, ${personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}`}
+          emptyText={<span data-org-tokens-empty="personal">{t('web.settings.apiTokens.personalEmpty')}</span>}
+          onLoadMore={() => void personalList.loadMore()}
+          onRetry={() => void (personal.items.length > 0 ? personalList.loadMore() : personalList.load())}
+        />
+      </div>
+
+      {creating && (
+        <CreateTokenDialog
+          orgId={org.orgId}
+          role={tokenRole}
+          scopeNotAllowed={t('web.settings.apiTokens.scopeAboveRole')}
+          title={t('web.settings.apiTokens.createTitle')}
+          create={create}
+          describe={serviceTokenProblem}
+          usage={{
+            href: usage,
+            label: t('web.settings.usageLink'),
+            onClick: (event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+              event.preventDefault()
+              navigateShell(usage)
+            },
+          }}
+          onCreated={created}
+          onClose={() => setCreating(false)}
+        >
+          {problem => <RoleSelect value={tokenRole} roles={roles} onChange={setTokenRole} error={problem?.field === 'role' ? t(problem.key, problem.values) : null} />}
+        </CreateTokenDialog>
+      )}
+      {revealed && <TokenRevealDialog token={revealed.token} name={revealed.apiToken.name} onClose={closeReveal} />}
+      {revoking && (
+        <ConfirmDialog
+          name="revoke-org-token"
+          danger
+          title={t('web.apiTokens.revoke.title', { name: revoking.name })}
+          description={<p>{t(revoking.kind === 'service' ? 'web.apiTokens.revoke.body' : 'web.settings.apiTokens.revokePersonalBody', { owner: personName(revoking.owner) ?? t('web.settings.apiTokens.formerMember') })}</p>}
+          confirmLabel={t('web.apiTokens.revoke.confirm')}
+          busyLabel={t('web.apiTokens.revoke.busy')}
+          onConfirm={async () => {
+            const gone = revoking
+            await revokeOrgToken(platform, org.orgId, gone.id)
+            const list = gone.kind === 'service' ? serviceList : personalList
+            list.update(items => items.filter(item => item.id !== gone.id))
+            setRevoking(null)
+          }}
+          onClose={() => setRevoking(null)}
+        />
+      )}
+    </SettingsColumn>
+  )
+}
+
+function RoleSelect({ value, roles, onChange, error }: { value: ServiceTokenRole; roles: readonly ServiceTokenRole[]; onChange(role: ServiceTokenRole): void; error: string | null }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.settings.apiTokens.role')}</label>
+      <select
+        id={`${id}-role`}
+        value={value}
+        onChange={event => onChange(event.target.value as ServiceTokenRole)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${id}-role-hint${error ? ` ${id}-role-error` : ''}`}
+        data-create-token-role=""
+        className="h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        {roles.map(role => <option key={role} value={role}>{t(TOKEN_ROLE_KEYS[role])}</option>)}
+      </select>
+      <p id={`${id}-role-hint`} className="text-label-sm text-foreground/60">{t('web.settings.apiTokens.roleHint')}</p>
+      {error && <p id={`${id}-role-error`} className="text-label-sm text-destructive" data-create-token-role-error="">{error}</p>}
+    </div>
+  )
+}

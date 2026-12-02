@@ -14,6 +14,8 @@ import { installAppHost, resetAppHostForTests } from '../../../../host'
 import { createConsoleLogger } from '../../../../host/console'
 import { createTestHost } from '../../../../host/test'
 import { ReportPictures } from '../ThreadApp'
+import { useThreadDesktopActions, type ThreadDesktopActions } from '../desktop-only'
+import type { HostMethodName } from '../../../../host/types'
 
 // `bun test` runs every file in one process; see host-consumers.test.tsx for why the renderer is picked this way
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -61,5 +63,54 @@ describe('ReportPictures thumbnails', () => {
     expect(html).toContain('aria-label="home-phone.png"')
     // Still one button per screenshot, which opens it
     expect(html.match(/data-testid="thread-report-screenshot"/g)).toHaveLength(2)
+  })
+})
+
+/**
+ * WEB-05 step 7: Copy wake link and Open trace need the person's own computer; the web app's host does not offer
+ * `threads.getWakeLink` or `threads.openTrace`, so the controls are left out there.
+ */
+describe('desktop-only thread actions', () => {
+  const recorded = {
+    screenshots: [],
+    recordings: [{ journey: 'checkout', environment: 'desktop', at: '2026-12-01T00:00:00.000Z', video: '/work/.nexgile/rec/checkout.webm', trace: '/work/.nexgile/rec/checkout.zip' }],
+  } as unknown as ThreadReport
+
+  function renderWith(isMethodAvailable?: (name: HostMethodName) => boolean): { html: string; actions: ThreadDesktopActions } {
+    const host = createTestHost({ logger: quiet, ...(isMethodAvailable ? { capabilities: { isMethodAvailable } } : {}) })
+    g.window = { electronAPI: host.api }
+    installAppHost(host)
+    let actions: ThreadDesktopActions = { wakeLink: false, openTrace: false }
+    function Probe() {
+      actions = useThreadDesktopActions()
+      return null
+    }
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <Probe />
+        <ReportPictures report={recorded} threadId="t1" workspaceId="w1" projectSlug="p" />
+      </I18nextProvider>,
+    )
+    return { html, actions }
+  }
+
+  test('the desktop offers both: Open trace shows beside Watch', () => {
+    const { html, actions } = renderWith()
+    expect(actions).toEqual({ wakeLink: true, openTrace: true })
+    expect(html).toContain('data-testid="thread-recording-trace"')
+    expect(html).toContain('data-testid="thread-recording-watch"')
+  })
+
+  test('a host without the two methods (the web app): no Open trace, no Copy wake link; Watch stays', () => {
+    const asked: string[] = []
+    const { html, actions } = renderWith((name) => {
+      asked.push(name)
+      return name !== 'threads.getWakeLink' && name !== 'threads.openTrace'
+    })
+    expect(actions).toEqual({ wakeLink: false, openTrace: false })
+    expect(asked).toContain('threads.getWakeLink')
+    expect(asked).toContain('threads.openTrace')
+    expect(html).not.toContain('data-testid="thread-recording-trace"')
+    expect(html).toContain('data-testid="thread-recording-watch"')
   })
 })

@@ -77,4 +77,23 @@ describe('createWorkspaceMenu', () => {
     const viewer = itemsOf(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: ws.id, store, translate }))
     expect(viewer.newHref).toBeNull()
   })
+
+  test('Account and Sign out are offered only when the page passes them (WEB-05)', () => {
+    const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
+    const ws = workspace({ name: 'cached' })
+    store.upsert(ws)
+    const base = { orgId: IDS.acme, orgSlug: 'acme-dev', role: 'editor' as const, currentId: ws.id, store, translate }
+    const without = itemsOf(createWorkspaceMenu(base))
+    expect(without.accountHref).toBeNull()
+    expect(without.signOut).toBeNull()
+
+    let signedOut = 0
+    const signOut = () => {
+      signedOut += 1
+    }
+    const withBoth = itemsOf(createWorkspaceMenu({ ...base, accountHref: '/account', signOut }))
+    expect(withBoth.accountHref).toBe('/account')
+    withBoth.signOut?.()
+    expect(signedOut).toBe(1)
+  })
 })

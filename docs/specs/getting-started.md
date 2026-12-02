@@ -1,0 +1,82 @@
+# Getting started with Specs
+
+Specs is where a team plans features and fixes as written specs: requirements, design and tasks, reviewed and
+approved together. This page shows how to start in the web app (SPC-16). Who may do what is in [roles](roles.md);
+editing a document together is in [editing](editing.md).
+
+## Open Specs
+
+Sign in, choose the organisation in the switcher at the top, and open **Specs**
+(`https://<your Nexgile address>/o/<organisation>/specs`). The list shows every project you can see, with its key, how
+many specs it has, your role in it and when something last changed there, most recent first. A project you were just
+added to appears without reloading: when you come back to the tab, or within 30 seconds.
+
+Switching organisation while you are in Specs takes you to the other organisation's Specs.
+
+## Create a project
+
+You need to be an organisation owner, admin or editor. Organisation viewers can't create projects: ask an admin to
+create one or to add you to one.
+
+1. Select **New project**.
+2. Type a **name**, up to 120 characters. Specs suggests a **key** from it, for example `NC` for "Nexgile Checkout".
+   The key is the short name in the project's addresses and in work item keys (`NC-12`): 2 to 6 capital letters and
+   digits, starting with a letter. If another project of the organisation already uses the key, you are told before
+   you create the project; choose another one.
+3. Add a **description** if you like (up to 2,000 characters).
+4. Choose who can see it: **Private** (only the people you add) or **Organisation** (everyone in the organisation can
+   view it; you still choose who may edit).
+5. Select **Create project**. The project opens, and you are its **Owner**.
+
+You can change the name, key, description and visibility later under **Settings**, **General** (owners and admins).
+The key can't change once the project has work items, because their keys use it.
+
+## Add people and choose their roles
+
+Open the project, then **Settings**, **Members**. To add someone, start typing their name or email, pick them, choose
+a role and select **Add**. Only people who are already in the organisation can be added; organisation owners and
+admins also see a link to invite someone new to the organisation.
+
+| Role | Can |
+|---|---|
+| Owner | everything, including making someone else an owner and deleting the project |
+| Admin | everything an editor can, plus approving phases, deleting specs, managing members, connecting repositories and changing the project's settings |
+| Editor | create and edit specs, accept or reject suggestions, resolve comments and work on tasks |
+| Commenter | read specs, comment and suggest changes, but not edit |
+| Viewer | read specs and their history |
+
+**About roles** on the Members tab explains the same in the app. A few rules:
+
+- A project always has at least one owner. To step down as the last owner, make someone else an owner first.
+- Organisation owners and admins act as at least Admin on every project; organisation viewers are at most Viewer.
+- Only an owner can make someone an owner or change an owner's role.
+
+## Connect a repository
+
+Specs can be exported to and imported from a GitHub repository. Open **Settings**, **Repositories** (owners and
+admins), choose one of the organisation's repositories, check the folders for specs (`.nexgile/specs`) and steering
+documents (`.nexgile/steering`), and select **Connect**. The list only offers repositories of your organisation's
+GitHub installation; if there is none yet, the page links to the organisation's **Git** settings, where an
+organisation admin installs the GitHub App first.
+
+## Create a spec
+
+On the project's page, select **New spec** (editors and above), then:
+
+1. Name it, for example "Dark mode toggle". The name becomes the spec's address (`dark-mode-toggle`).
+2. Choose **Feature** or **Bug**. For a feature, choose how to start: **Requirements-First** (requirements, then
+   design, then tasks), **Design-First** (with a high-level or low-level design) or **Quick Spec**. A bug always starts
+   from a description of the bug (the Bugfix flow).
+3. Optionally describe it, and pick the connected repository it belongs to.
+4. Select **Create spec**. Its page opens with its documents.
+
+The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
+approval", and you can filter it by type and by phase.
+
+## When something goes wrong
+
+- **"Specs are not available right now"**: the service is busy or down for a moment. Select **Retry**; what you typed
+  is kept, and retrying never creates the project or spec twice.
+- **"This key is already used in this organisation"**: choose another key.
+- **"Page not found"** for a project's address: the project doesn't exist in this organisation, or you are not in it
+  and it is private. Ask one of its owners to add you.

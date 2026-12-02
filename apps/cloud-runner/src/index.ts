@@ -42,6 +42,7 @@ import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { setTestEnabledSignIns } from './providers/signin-policy.ts'
+import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -62,6 +63,8 @@ import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
+import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
+import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -139,6 +142,16 @@ logEvent('runner.start', {
   pid: process.pid,
 })
 for (const warning of cfg.warnings) logEvent('runner.config_warning', { warning }, 'warn')
+// WEB-16: source sign-ins finish at platform-api's hosted callback; NEXGILE_OAUTH_DIRECT_CALLBACK_URL (read by the
+// engine's prepareOAuth) defaults to it, so providers redirect there directly instead of through the relay page
+{
+  const direct = defaultDirectCallback(process.env)
+  if (direct === 'none' && process.env[SOURCE_OAUTH_CALLBACK_ENV]?.trim()) {
+    logEvent('runner.config_warning', { warning: `${SOURCE_OAUTH_CALLBACK_ENV} is not an http(s) address without a query: source sign-ins are refused` }, 'warn')
+  } else if (direct === 'relay') {
+    logEvent('runner.config_warning', { warning: `${DIRECT_CALLBACK_ENV} differs from ${SOURCE_OAUTH_CALLBACK_ENV}: source sign-ins go through the relay page` }, 'warn')
+  }
+}
 // RUN-08: scheduled tasks, the agent's "now" and `schedule_task` follow this zone (PLT-07 sets `TZ`)
 logEvent('runner.time_zone', { timeZone: cfg.timeZone, from: process.env.TZ ? 'TZ' : 'process' })
 
@@ -412,11 +425,21 @@ if (verifier.jwks) {
   registerReadinessCheck('jwks', () => jwks.healthy())
 }
 
+// WEB-17: with a platform, the organisation's policies reach the engine only through the file the runner writes
+// (`org-ai-settings.ts`; the image has no /etc/nexgile/managed-settings.json, RUN-02), set before the engine reads any
+const orgPolicyFile = platformApi ? policyFilePath(cfg.configDir) : null
+if (orgPolicyFile) {
+  if (process.env.NEXGILE_MANAGED_SETTINGS_FILE && process.env.NEXGILE_MANAGED_SETTINGS_FILE !== orgPolicyFile) {
+    logEvent('runner.config_warning', { warning: "NEXGILE_MANAGED_SETTINGS_FILE is replaced by the organisation's policy file" }, 'warn')
+  }
+  process.env.NEXGILE_MANAGED_SETTINGS_FILE = orgPolicyFile
+}
+
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
   { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit },
-  { initModelRefreshService, setFetcherPlatform },
+  { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
   { enableDebug },
@@ -449,6 +472,11 @@ const [
   { activeTaskRunCount },
   { setSchedulerPaused, nextCronRun },
   { RPC_CHANNELS },
+  { createFileTransfers },
+  { cloudBrowserProjectFolder },
+  { setBuiltInOAuthClients },
+  { engineOrgConnectionSetup, engineOrgConnectionStore },
+  { refreshManagedSettings },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -485,11 +513,20 @@ const [
   import('@nexgile/server-core/handlers/rpc/task-runners'),
   import('@nexgile/shared/automations'),
   import('@nexgile/shared/protocol'),
+  import('./file-transfers.ts'),
+  import('./browser-settings.ts'),
+  import('@nexgile/shared/auth'),
+  import('./providers/org-ai-settings-engine.ts'),
+  import('@nexgile/shared/managed-settings'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
 setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
 logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })
+// WEB-14: files larger than one message, through object storage and the internal API (none without the platform)
+const fileTransfers = platformApi && session
+  ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
+  : null
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
@@ -516,10 +553,12 @@ registerReadinessCheck('credentials', () => credentials.ready())
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
+let engineWorkspaceId: string | null = null
 try {
   const engineWorkspace = github
     ? await github.bootstrapWorkspace().then(w => ({ id: w.workspaceId, created: w.created }))
     : await ensureEngineWorkspace(cfg.workspaceRoot)
+  engineWorkspaceId = engineWorkspace.id
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
   github?.attachEngine(githubHostHooks)
   // RUN-12: runner_threads{state}, read from the projects' threads.json at each export (never starts the threads service)
@@ -552,6 +591,9 @@ const workspaceSecrets = platformApi && session
     // RUN-03: Git and gh get the App's token from the credential socket; a secret of the same name would hand a
     // token to every command instead.
     reserved: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']),
+    // WEB-16: the platform's own Google, Microsoft and Slack clients go to the engine's sign-ins, never to process.env
+    // (which every agent command and MCP server inherits), at each fetch and cleared at the stop
+    onPlatformEnv: env => setBuiltInOAuthClients(env),
   })
   : null
 if (workspaceSecrets) {
@@ -650,6 +692,23 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
   logEvent('trust.reconcile', { result: 'ok', untrusted: untrusted.length, trusted: Object.keys(trust.record.all()).length })
 }
 
+// SAG-07: the hosted code index, one per connected repository, caught up to its default branch after each sync
+// (so pushes made while the runner slept are applied at wake); served to platform-api's code-index service only.
+let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
+if (github) {
+  const g = github
+  const { createRunnerCodeIndex } = await import('./code-index.ts')
+  const index = createRunnerCodeIndex({
+    workspaceRoot: cfg.workspaceRoot,
+    cacheDir: join(cfg.configDir, 'code-index'),
+    checkouts: () => g.checkouts.connected(),
+    gitTransportArgs: () => g.gitTransportArgs(),
+  })
+  codeIndex = index
+  metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
+  g.onSynced(() => { void index.catchUp() })
+}
+
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
 /** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
 let beatSoon: (() => void) | null = null
@@ -721,7 +780,9 @@ const browserHost = await createHeadlessBrowserHost({
     const managed = sm?.sessions.get(sessionId)
     const workspace = managed?.workspace ?? (workspaceId ? getWorkspaceByNameOrId(workspaceId) : null)
     if (!sm || !workspace) return null
-    return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
+    // RUN-18: a chat at the workspace's folder (which holds the checkouts) uses a checkout's file, as Settings > Browser does
+    const folder = resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
+    return cloudBrowserProjectFolder(folder, github?.checkouts.connected() ?? [])
   },
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
   ports: portRouter,
@@ -782,6 +843,13 @@ if (metrics) {
     metrics.setTotal('runner_browser_frames_dropped_total', undefined, snap.framesDropped)
     for (const [result, count] of Object.entries(snap.input)) metrics.setTotal('runner_browser_input_total', { result }, count)
     for (const [reason, count] of Object.entries(snap.takeovers)) metrics.setTotal('runner_browser_takeovers_total', { reason }, count)
+    // RUN-18's test accounts and saved sign-ins
+    for (const [result, count] of Object.entries(snap.secretTypes)) metrics.setTotal('runner_browser_secret_types_total', { result }, count)
+    for (const [result, count] of Object.entries(snap.signInRestores)) metrics.setTotal('runner_browser_signin_restores_total', { result }, count)
+    // and its recordings
+    for (const [format, results] of Object.entries(snap.recordings)) {
+      for (const [result, count] of Object.entries(results)) metrics.setTotal('runner_browser_recordings_total', { format, result }, count)
+    }
   })
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)
@@ -811,6 +879,57 @@ const tls = cfg.tls
   ? { cert: readFileSync(cfg.tls.cert), key: readFileSync(cfg.tls.key), ...(cfg.tls.ca ? { ca: readFileSync(cfg.tls.ca) } : {}) }
   : undefined
 
+// WEB-17: the organisation's shared AI connections and policies, applied before the engine starts and so before
+// /ready (none without a platform). What the last run applied is written again first; a fetch that fails keeps it and
+// is tried again in the background (1 s doubling to 60 s), and the heartbeat's aiSettingsVersion fetches each change.
+let orgAi: OrgAiSettings | null = null
+let orgRuntimeRefresh: Promise<void> = Promise.resolve()
+if (platformApi && session && orgPolicyFile) {
+  const api = platformApi
+  const s = session
+  orgAi = createOrgAiSettings({
+    api,
+    token: s.token,
+    store: engineOrgConnectionStore(),
+    engine: engineOrgConnectionSetup(),
+    policyFile: orgPolicyFile,
+    stateFile: join(cfg.configDir, APPLIED_STATE_FILE_NAME),
+    refreshManagedSettings: () => { refreshManagedSettings() },
+    timeScale: cfg.timeScale,
+    emit: (events: RunnerEventEntry[]) => {
+      enqueueRunnerEvents(events)
+      eventsFlusher?.kick()
+    },
+    // As the setup screen's save does: open chats on a changed connection get its new routing and re-resolve its key
+    // (`reinitializeAuth(slug)`), and the process ends on the default connection's auth; open tabs re-read the list.
+    // One apply's refresh at a time, in order. The list is stored already, so open tabs hear of it at once, and again
+    // once the refresh is done: it can wait for a provider's own model list.
+    onApplied: ({ changed }) => {
+      const sm = browserSessions
+      if (!sm) return
+      sm.broadcastLlmConnectionsChanged()
+      orgRuntimeRefresh = orgRuntimeRefresh.then(async () => {
+        for (const slug of changed) {
+          await sm.refreshConnectionRuntime(slug).catch(() => {})
+          await sm.reinitializeAuth(slug).catch(() => {})
+          // A Pi provider's connection without listed models follows the provider's own list, as the setup screen's does
+          if (getLlmConnection(slug)?.modelSelectionMode === 'automaticallySyncedFromProvider') {
+            try { await getModelRefreshService().refreshNow(slug) } catch { /* not started yet: it refreshes at start */ }
+          }
+        }
+        await sm.reinitializeAuth().catch(() => {})
+        await sm.refreshDefaultSessionModels().catch(() => {})
+        sm.broadcastLlmConnectionsChanged()
+      })
+    },
+  })
+  setOrgAiSettings(orgAi)
+  orgAi.restore()
+  await orgAi.start()
+}
+
+/** The engine's RPC server, once the bootstrap binds it (before the runner is ready, so before any client connects). */
+let rpcServer: { updateClientWorkspace?(clientId: string, workspaceId: string): void } | null = null
 const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   bundledAssetsRoot: cfg.bundledAssetsRoot,
   serverVersion: version,
@@ -826,7 +945,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-08: a person's request keeps the runner busy for 60 s; a platform caller's starts work busy by itself
     if (ctx.principal?.kind === 'person') activity.touch('person_active')
   },
-  onClientConnected: info => activity.clientConnected(info.clientId, info.principal),
+  onClientConnected: info => {
+    // OPS-07: a platform service (PLT-15's `callRunner`) names no workspace in its handshake. Its token names this
+    // runner's workspace, and the runner serves one engine workspace, so its requests run there, as a person's do after
+    // `window:switchWorkspace` (`sessions:export` reads the request's workspace). Set before the client's first request.
+    if (info.principal?.kind === 'platform' && info.workspaceId === null && engineWorkspaceId) rpcServer?.updateClientWorkspace?.(info.clientId, engineWorkspaceId)
+    activity.clientConnected(info.clientId, info.principal)
+  },
   onClientDisconnected: clientId => activity.clientDisconnected(clientId),
   // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
   ...(metrics ? { instrumentRequest: rpcInstrument({ registry: metrics, tracer: operator?.tracer ?? null, groups: channelGroups(Object.keys(runnerChannelTable(cfg.testHandlers))) }) } : {}),
@@ -876,7 +1001,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     browserSessions = sm
     return sm
   },
-  bindRpcServer: (sm, server) => sm.setRpcServer(server),
+  bindRpcServer: (sm, server) => {
+    rpcServer = server
+    sm.setRpcServer(server)
+  },
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
   // RUN-17: a thread's app answers, and a port is free, as the port router finds them in the dev servers' sandboxes
   // (a sandbox has a network of its own: a listen in the runner's own would say nothing about them)
@@ -898,11 +1026,31 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, {
     testHandlers: cfg.testHandlers,
     workspaceRoot: cfg.workspaceRoot,
+    // WEB-16: oauth:start records each new source sign-in with platform-api before it answers (none without a platform)
+    recordSignIn: platformApi && session
+      ? async (body) => {
+        const api = platformApi
+        const s = session!
+        await api.call({ method: 'POST', route: SOURCE_SIGN_INS_ROUTE, token: s.token(), body, schema: SourceSignInRecordResponse })
+      }
+      : null,
     browser: browserHost.manager,
     terminals,
     editorServices,
+    fileTransfers,
+    // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
+    codeIndex: codeIndex?.indexes ?? null,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
+      emit: (events: RunnerEventEntry[]) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      },
+    },
+    // RUN-18: Settings > Browser's "check browser" and its audit events (paths read against the connected checkouts)
+    chromiumVersion: () => browserHost.manager.chromiumVersion(),
+    browserSettings: {
+      checkouts: () => github?.checkouts.connected() ?? [],
       emit: (events: RunnerEventEntry[]) => {
         enqueueRunnerEvents(events)
         eventsFlusher?.kick()
@@ -985,7 +1133,11 @@ const shutdown = createShutdown({
     {
       name: 'platform',
       run: async () => {
+        // WEB-14: transfers still moving fail now (an import removes its partial file)
+        fileTransfers?.stop()
         heartbeat?.stop()
+        // SAG-07: the code indexes stop watching and write what changed since their last save
+        codeIndex?.indexes.dispose()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()
@@ -997,6 +1149,7 @@ const shutdown = createShutdown({
       run: () => {
         setExtraCommandEnv(null)
         workspaceSecrets?.clear()
+        orgAi?.stop()
         void sandboxLauncher?.dispose()
         credentials.stop()
       },
@@ -1090,6 +1243,8 @@ if (platformApi && session) {
       reporter.onAnswer(answer)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
+      // WEB-17: the organisation changed its shared connections or policies
+      await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector
       if (protector && answer.protectorKeyId !== protector.currentKeyId) {
         const next = await fetchDataKeys(api, s.token, { deadlineMs: 0 }).catch(() => null)

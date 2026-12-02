@@ -569,3 +569,96 @@ describe('jpegSize', () => {
     expect(jpegSize(big.toString('base64'))).toEqual({ width: 321, height: 241 })
   })
 })
+
+describe('a recording takes the same screencast (RUN-18)', () => {
+  test('a tap starts the screencast with nobody watching, in a box that fits it and the watchers, and gets every whole frame', async () => {
+    const { view, source, framesTo, metrics } = setup()
+    const tapped: Array<{ width: number; height: number; pageWidth: number }> = []
+    await view.tap('b1', 'rec', frame => tapped.push({ width: frame.width, height: frame.height, pageWidth: frame.pageWidth }), { maxWidth: 800, maxHeight: 600 })
+    expect(source.starts).toBe(1)
+    expect(source.current()!.box).toEqual({ maxWidth: 800, maxHeight: 600, quality: BROWSER_LIVE_VIEW_LIMITS.quality })
+    expect(view.isTapped('b1')).toBe(true)
+    // A tap is no watcher: not counted, not listed
+    expect(view.isWatched('b1')).toBe(false)
+    expect(metrics.snapshot().watchers).toBe(0)
+    source.paint(); source.paint(); source.paint()
+    expect(tapped).toEqual([{ width: 800, height: 500, pageWidth: 1280 }, { width: 800, height: 500, pageWidth: 1280 }, { width: 800, height: 500, pageWidth: 1280 }])
+    // A watcher asking for more starts it again in the larger box; the tap goes on getting frames
+    await view.watch('c1', 'b1')
+    expect(source.starts).toBe(2)
+    expect(source.current()!.box).toEqual({ maxWidth: 1280, maxHeight: 800, quality: BROWSER_LIVE_VIEW_LIMITS.quality })
+    source.paint()
+    expect(tapped.at(-1)).toEqual({ width: 1280, height: 800, pageWidth: 1280 })
+    expect(framesTo('c1').length).toBe(1)
+  })
+
+  test('a cut frame never reaches a tap', async () => {
+    const { view, source } = setup()
+    const tapped: number[] = []
+    await view.tap('b1', 'rec', frame => tapped.push(frame.height), { maxWidth: 1280, maxHeight: 800 })
+    source.paint('b1', { width: 1280, height: 700 })
+    expect(tapped).toEqual([])
+    source.paint()
+    expect(tapped).toEqual([800])
+  })
+
+  test('with a tap the screencast never stops for stalled watchers', async () => {
+    const { view, source, clock } = setup()
+    let tapped = 0
+    await view.tap('b1', 'rec', () => { tapped++ }, { maxWidth: 1280, maxHeight: 800 })
+    await view.watch('c1', 'b1')
+    for (let i = 0; i < 50; i++) {
+      source.paint()
+      clock.advance(100)
+    }
+    // c1 never acknowledged for 5 s: without the tap the screencast would have stopped after 2 s
+    expect(source.current()).toBeDefined()
+    expect(source.stops).toBe(0)
+    expect(tapped).toBe(50)
+  })
+
+  test('untap lets the screencast go after the linger, unless a watcher is there; the browser closing drops the tap', async () => {
+    const { view, source, clock } = setup({ ids: ['b1', 'b2'] })
+    await view.tap('b1', 'rec', () => {}, { maxWidth: 1280, maxHeight: 800 })
+    view.untap('b1', 'rec')
+    expect(view.isTapped('b1')).toBe(false)
+    clock.advance(BROWSER_LIVE_VIEW_LIMITS.lingerMs - 1)
+    expect(source.current()).toBeDefined()
+    clock.advance(1)
+    await Bun.sleep(0)
+    expect(source.current()).toBeUndefined()
+    // Untapping one that was never tapped, or twice, does nothing
+    view.untap('b1', 'rec')
+    view.untap('nope', 'rec')
+
+    await view.watch('c1', 'b2')
+    await view.tap('b2', 'rec', () => {}, { maxWidth: 800, maxHeight: 600 })
+    view.untap('b2', 'rec')
+    clock.advance(BROWSER_LIVE_VIEW_LIMITS.lingerMs * 2)
+    expect(source.current('b2')).toBeDefined()
+    view.instanceGone('b2')
+    await Bun.sleep(0)
+    expect(view.isTapped('b2')).toBe(false)
+    expect(source.current('b2')).toBeUndefined()
+  })
+
+  test('a tap on a closed browser, or a screencast that fails to start, is refused and leaves no tap', async () => {
+    const { view, source } = setup()
+    await expect(view.tap('gone', 'rec', () => {}, { maxWidth: 800, maxHeight: 600 })).rejects.toThrow(BROWSER_LIVE_VIEW_MESSAGES.closed)
+    source.failNextStart = new Error('page crashed')
+    await expect(view.tap('b1', 'rec', () => {}, { maxWidth: 800, maxHeight: 600 })).rejects.toThrow('page crashed')
+    expect(view.isTapped('b1')).toBe(false)
+  })
+
+  test('a page resize starts the tapped screencast again even with nobody watching', async () => {
+    const { view, source } = setup()
+    const heights: number[] = []
+    await view.tap('b1', 'rec', frame => heights.push(frame.height), { maxWidth: 1280, maxHeight: 800 })
+    view.hold('b1')
+    source.sizes.set('b1', { width: 1280, height: 640 })
+    await view.restart('b1')
+    expect(source.starts).toBe(2)
+    source.paint()
+    expect(heights).toEqual([640])
+  })
+})

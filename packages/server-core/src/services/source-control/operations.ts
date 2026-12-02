@@ -210,7 +210,9 @@ function side(text: string): Side {
 
 /** A blob from the repository (`HEAD:path`, `:path` for the index); empty when it does not exist. */
 async function blob(root: string, spec: string): Promise<Side> {
-  const run = await git(root, ['show', spec], { maxBuffer: MAX_DIFF_FILE_BYTES + 1024 * 1024 })
+  // `--`: a spec that names no blob (a file not in HEAD or the index) fails, instead of git taking it as a path
+  // and showing HEAD's commit as the file's text
+  const run = await git(root, ['show', spec, '--'], { maxBuffer: MAX_DIFF_FILE_BYTES + 1024 * 1024 })
   if (!run.ok) {
     if (/maxBuffer/i.test(run.stderr)) return { text: '', tooLarge: true }
     return { text: '' }

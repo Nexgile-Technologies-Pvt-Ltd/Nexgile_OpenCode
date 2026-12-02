@@ -51,7 +51,7 @@ export function linuxFeedFileName(arch: string): string {
 }
 
 /** File extensions that are published next to the feeds. */
-const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap']
+export const PUBLISHED_EXTENSIONS = ['.dmg', '.zip', '.exe', '.AppImage', '.deb', '.rpm', '.pacman', '.blockmap']
 
 /**
  * Installers listed in manifest.json, per platform. The first is the default
@@ -390,4 +390,27 @@ export function addToVersionsIndex(existing: unknown, entry: PublishedVersion): 
 /** True when `version` is newer than (or equal to) every release in the index. */
 export function isNewestRelease(index: unknown, version: string): boolean {
   return parseVersionsIndex(index).every(v => compareVersions(version, v.version) >= 0)
+}
+
+/**
+ * The share of installs a feed offers its release to (DSK-05): electron-updater offers it only when the install's
+ * random ID (`<userData>/.updaterId`) falls inside `stagingPercentage`. null = the field is absent, so every install.
+ * A value electron-updater cannot read (it uses parseInt) also reaches every install.
+ */
+export function stagingPercentageOf(feed: UpdateFeed): number | null {
+  const raw = feed.stagingPercentage
+  if (raw === undefined || raw === null) return null
+  const value = Number.parseInt(String(raw), 10)
+  return Number.isNaN(value) ? null : value
+}
+
+/**
+ * The feed with `stagingPercentage` set, or removed for null or 100: at 100 electron-updater would still leave out the
+ * one install whose ID reads exactly 1 (`percentage < stagingPercentage`), so "everyone" is no field at all.
+ */
+export function setStagingPercentage(feed: UpdateFeed, percent: number | null): UpdateFeed {
+  const next: UpdateFeed = { ...feed }
+  delete next.stagingPercentage
+  if (percent !== null && percent < 100) next.stagingPercentage = percent
+  return next
 }

@@ -108,26 +108,40 @@ before the budgets are checked, so a run over budget still has its numbers.
 
 ### Per-OS runtime numbers
 
-Medians of three runs of `performance.e2e.ts` per OS in CI (29 Nov 2026),
-started by hand with **e2e-files** `performance.e2e.ts`:
+Medians of three runs of `performance.e2e.ts` per OS in CI, started by hand
+with **e2e-files** `performance.e2e.ts`. Linux (29 Nov 2026):
 [46275527534](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46275527534), [46282027692](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46282027692) and
 [46285194814](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46285194814). The first ran on a commit that differed from
 the other two only in the `installer` numbers of `budgets.json`, which
 `performance.e2e.ts` does not read.
+Windows (1 Dec 2026), three green runs on one commit (the tree of `main` at
+c6972c9a): [46589326749](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46589326749),
+[46593884151](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46593884151) and
+[46602552725](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46602552725). The percentages are of the
+common budget; an override (below) is named in the cell.
 
 | Number | Budget | Linux (`ubuntu-latest`) | Windows (`windows-latest`) | macOS (`macos-latest`) |
 |---|---:|---|---|---|
-| Cold start to onboarding | 10,000 ms | 4,191 ms (42%; 3,525 to 5,206) | pending DSK-06 | pending DSK-12 |
-| Warm start to composer | 10,000 ms | 2,996 ms (30%; 2,948 to 3,819) | pending DSK-06 | pending DSK-12 |
-| Send to first reply | 6,000 ms | 1,815 ms (30%; 1,675 to 1,997) | pending DSK-06 | pending DSK-12 |
-| Open the code editor | 3,000 ms | 434 ms (14%; 412 to 558) | pending DSK-06 | pending DSK-12 |
-| Open the search palette | 1,000 ms | 90 ms (9%; 85 to 269) | pending DSK-06 | pending DSK-12 |
-| Keystroke to paint (p95) | 50 ms | 12 ms (24%; 12 to 15) | pending DSK-06 | pending DSK-12 |
-| Memory of all app processes | 1,400 MB | 994 MB (71%; 988 to 995) | pending DSK-06 | pending DSK-12 |
+| Cold start to onboarding | 10,000 ms | 4,191 ms (42%; 3,525 to 5,206) | 7,040 ms (70%; 6,835 to 8,948), override 18,000 ms | pending DSK-12 |
+| Warm start to composer | 10,000 ms | 2,996 ms (30%; 2,948 to 3,819) | 3,461 ms (35%; 3,400 to 3,534) | pending DSK-12 |
+| Send to first reply | 6,000 ms | 1,815 ms (30%; 1,675 to 1,997) | 2,572 ms (43%; 2,477 to 2,717) | pending DSK-12 |
+| Open the code editor | 3,000 ms | 434 ms (14%; 412 to 558) | 472 ms (16%; 413 to 495) | pending DSK-12 |
+| Open the search palette | 1,000 ms | 90 ms (9%; 85 to 269) | 260 ms (26%; 236 to 291) | pending DSK-12 |
+| Keystroke to paint (p95) | 50 ms | 12 ms (24%; 12 to 15) | 14 ms (28%; 11 to 14) | pending DSK-12 |
+| Memory of all app processes | 1,400 MB | 994 MB (71%; 988 to 995) | 842 MB (60.1%; 793 to 849), override 1,700 MB | pending DSK-12 |
 
-- **Windows:** the test fails in all three runs before its second number: the
-  Session details panel, drawn as an overlay, covers the Send button, so the
-  first prompt is never sent (reported on DSK-06, #456).
+- **Windows:** on 29 Nov the test failed in all three runs (the Session
+  details overlay covered Send, reported on DSK-06, #456). With DSK-06's
+  Windows fixes and c6972c9a (the editor's title row is checked by Close
+  editor, which stays when a narrow window folds Open file into the row's
+  ⋯ menu) it passes. Two medians are above 60% of the common budget, so
+  `runtime.byPlatform.win32` sets them at about 2 to 3 times the median, with
+  the reason in its `"$reason"` key: cold start to onboarding 18,000 ms
+  (7,040 ms median, 2.6 times; Windows starts Electron and its first window
+  more slowly than Linux on the shared runners, 6,835 to 8,948 ms here against
+  3,525 to 5,206 ms), and memory 1,700 MB (842 MB median, 2.0 times; just over
+  60%, and below Linux's own 994 MB, so this one follows the rule rather than
+  a Windows problem). The run's log marks both `(byPlatform.win32)`.
 - **macOS:** the test fails in all three runs at `electron.launch` (90 s
   timeout; no window), like every other e2e test there (reported on DSK-12,
   #417).
@@ -135,9 +149,8 @@ the other two only in the `installer` numbers of `budgets.json`, which
   Linux measurements (issue #92), so this is not a difference between systems
   and gets no `byPlatform` override; the trend report shows it on every run.
   Changing it is a budget change like any other (see "Changing a budget").
-- No override is set yet. Once DSK-06 and DSK-12 make the test pass, measure
-  Windows and macOS the same way and add an override where the rule below asks
-  for one.
+- Once DSK-12 makes the test pass on macOS, measure it the same way and add a
+  `darwin` override where the rule below asks for one.
 
 To measure them, start **Actions > Tests > Run workflow** three times on the
 same commit with **e2e-files** set to `performance.e2e.ts` (only that file

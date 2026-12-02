@@ -35,6 +35,12 @@
  *
  * AI providers (RUN-11, `providers/channels.ts`): the provider setup's address, provider and size checks, the limit
  * on connection tests, the sign-ins' gate and the `llm_connection.*` events.
+ *
+ * Settings > Browser (RUN-18, `browser-settings.ts`): the test accounts' limits and the `browser_secret.*` and
+ * `browser_project_file.*` events.
+ *
+ * Sources (WEB-16, `sources/channels.ts`): `oauth:start` takes only the hosted callback and records the sign-in with
+ * platform-api before it answers; `sources:create` takes a local folder only inside the workspace.
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
@@ -51,6 +57,9 @@ import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
 import { providerOverrides, type ProviderChannelOptions } from './providers/channels.ts'
+import { browserSettingsOverrides, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
+import { sourceOverrides, type SourceChannelOptions } from './sources/channels.ts'
+import { SignInStarters } from './sources/oauth-start-guard.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
 import { trustOverrides } from './trust/channels.ts'
 import { urlContextOverride } from './url-guard.ts'
@@ -199,6 +208,8 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.projects.CHECK_FOLDER]: arg(1),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FILES]: list(2),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FOLDER]: arg(2),
+  // WEB-14: a file sent to object storage for the browser to download
+  [RPC_CHANNELS.file.EXPORT_TRANSFER]: field(1, 'path'),
   [RPC_CHANNELS.plugins.INSTALL_FROM_FOLDER]: arg(1),
   [RPC_CHANNELS.plugins.LIST_INVOCATIONS]: arg(1),
   [RPC_CHANNELS.plugins.RESOLVE_INVOCATION]: arg(2),
@@ -363,6 +374,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
     return []
   },
   [RPC_CHANNELS.projects.CREATE]: args => folderValue(record(args[1]).workingDirectory),
+  // SAG-01: an agent job's session works in the project's checkout
+  [RPC_CHANNELS.specs.RUN_AGENT_JOB]: args => folderValue(record(args[1]).workingDirectory),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
   [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
   // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation
@@ -404,7 +417,14 @@ export function workingFolderOverride(channel: string, workspaceRoot: string | n
  */
 export function runnerOverrides(
   deps: HandlerDeps,
-  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string; providers?: ProviderChannelOptions } = {},
+  options: {
+    url?: Parameters<typeof urlContextOverride>[0]
+    workspaceRoot?: string
+    providers?: ProviderChannelOptions
+    browserSettings?: BrowserSettingsOverrideOptions
+    /** WEB-16: the sign-in wrapper's starters and platform call; without them `oauth:start` refuses every start. */
+    sources?: Omit<SourceChannelOptions, 'workspaceRoot'>
+  } = {},
 ): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
@@ -440,6 +460,22 @@ export function runnerOverrides(
   // RUN-11: the provider setup's address, provider and size checks, the connection-test limit, the sign-ins' gate
   // and the llm_connection.* events (providers/channels.ts); none of these channels has another override
   for (const [channel, override] of Object.entries(providerOverrides(options.providers))) {
+    if (out[channel]) throw new Error(`${channel} has two runner overrides`)
+    out[channel] = override
+  }
+  // RUN-18: the test accounts' limits and the browser_secret.* and browser_project_file.* events (browser-settings.ts)
+  for (const [channel, override] of Object.entries(browserSettingsOverrides(options.browserSettings))) {
+    if (out[channel]) throw new Error(`${channel} has two runner overrides`)
+    out[channel] = override
+  }
+  // WEB-16: oauth:start's hosted-callback wrapper and the local folder check of sources:create (sources/channels.ts)
+  const sources = sourceOverrides(deps, {
+    starters: options.sources?.starters ?? new SignInStarters(),
+    recordSignIn: options.sources?.recordSignIn ?? null,
+    workspaceRoot: options.workspaceRoot ?? null,
+    ...(options.sources?.callbackUrl ? { callbackUrl: options.sources.callbackUrl } : {}),
+  })
+  for (const [channel, override] of Object.entries(sources)) {
     if (out[channel]) throw new Error(`${channel} has two runner overrides`)
     out[channel] = override
   }

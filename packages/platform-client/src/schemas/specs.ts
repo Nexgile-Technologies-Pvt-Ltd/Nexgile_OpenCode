@@ -117,8 +117,15 @@ export const SpecProject = z.strictObject({
   updatedAt: Timestamp,
 })
 
-/** A project in the list, with the caller's effective role on it. */
-export const SpecProjectListItem = SpecProject.extend({ myRole: SpecsRoleSchema })
+/**
+ * A project in the list, with the caller's effective role on it, how many live specs it has, and when its newest
+ * activity was (its `updatedAt` when it has none), which the web app's Specs home sorts by (SPC-16).
+ */
+export const SpecProjectListItem = SpecProject.extend({
+  myRole: SpecsRoleSchema,
+  specsCount: z.number().int().min(0),
+  lastActivityAt: Timestamp,
+})
 
 /** A project with the caller's effective role and what it allows. */
 export const SpecProjectDetail = SpecProject.extend({

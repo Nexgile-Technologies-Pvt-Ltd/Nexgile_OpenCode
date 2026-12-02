@@ -27,8 +27,17 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [api-availability.md](api-availability.md) | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket |
 | [api-latency.md](api-latency.md) | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket |
 | [capacity.md](capacity.md) | `RunnersNearCapacity` (OPS-13) | ticket |
+| [code-index.md](code-index.md) | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket |
 | [collector-dropping-data.md](collector-dropping-data.md) | `CollectorDroppingData` | ticket |
 | [kill-switches.md](kill-switches.md) | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket |
+| [oauth.md](oauth.md) | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket |
+| [privacy-requests.md](privacy-requests.md) | `PrivacyDeletionOverdue`, `PrivacyDeletionStepFailing`, `PrivacyExportsFailing` (OPS-07); also requests that arrive by email: deleting an account, "what do you hold about me", content inside an organisation | ticket |
+| [specs-agent-jobs.md](specs-agent-jobs.md) | `SpecsAgentJobsFailing`, `SpecsAgentDailyCostReached` (SAG-01); also finding a job by id and ending stuck jobs | ticket |
+| [specs-checks-stopped.md](specs-checks-stopped.md) | `SpecsChecksStopped` (SPC-08) | ticket |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports | page, ticket |
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page |
+| [specs-suggestions-apply.md](specs-suggestions-apply.md) | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket |
+| [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
+| [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |
+| [data-breach.md](data-breach.md) | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 |

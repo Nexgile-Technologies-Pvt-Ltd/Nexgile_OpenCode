@@ -5,6 +5,9 @@
   "activity_events": {
     "optional": true
   },
+  "agent_jobs": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },
@@ -35,6 +38,12 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "data_exports": {
+    "optional": true
+  },
+  "deletion_requests": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true
   },
@@ -45,6 +54,9 @@
     "optional": true
   },
   "feature_flags": {
+    "optional": true
+  },
+  "file_transfers": {
     "optional": true
   },
   "gateway_connections": {
@@ -68,6 +80,9 @@
   "jobs": {
     "optional": false
   },
+  "legal_acceptances": {
+    "optional": true
+  },
   "memberships": {
     "optional": false
   },
@@ -77,7 +92,40 @@
   "notifications": {
     "optional": true
   },
+  "oauth_clients": {
+    "optional": true
+  },
+  "oauth_codes": {
+    "optional": true
+  },
+  "oauth_grants": {
+    "optional": true
+  },
+  "oauth_requests": {
+    "optional": true
+  },
+  "oauth_tokens": {
+    "optional": true
+  },
   "objects": {
+    "optional": true
+  },
+  "org_ai_connection_workspaces": {
+    "optional": true
+  },
+  "org_ai_connections": {
+    "optional": true
+  },
+  "org_ai_policies": {
+    "optional": true
+  },
+  "org_ai_settings": {
+    "optional": true
+  },
+  "org_domains": {
+    "optional": true
+  },
+  "org_identity_providers": {
     "optional": true
   },
   "org_keys": {
@@ -140,10 +188,22 @@
   "signing_keys": {
     "optional": false
   },
+  "source_sign_ins": {
+    "optional": true
+  },
   "spec_activity": {
     "optional": true
   },
   "spec_collab_tickets": {
+    "optional": true
+  },
+  "spec_comment_reads": {
+    "optional": true
+  },
+  "spec_comment_threads": {
+    "optional": true
+  },
+  "spec_comments": {
     "optional": true
   },
   "spec_doc_clients": {
@@ -170,7 +230,16 @@
   "spec_projects": {
     "optional": true
   },
+  "spec_suggestions": {
+    "optional": true
+  },
   "specs": {
+    "optional": true
+  },
+  "sso_break_glass_uses": {
+    "optional": true
+  },
+  "sso_saml_assertions": {
     "optional": true
   },
   "storage_usage": {

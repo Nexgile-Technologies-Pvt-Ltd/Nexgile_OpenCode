@@ -248,3 +248,315 @@ platform-api processes started from `test/fixtures/platform-process.ts`, all gon
 
 `--base <url> --as <email,…>` runs the load and soak scripts against a running stack instead (staging: OPS-08's load
 run, with `--target-ms 500`).
+
+## Suggestions
+
+`src/specs/suggestions.ts` is tracked suggestions on spec documents (SPC-04): proposed insertions, deletions and
+replacements that people with `specs.suggestion.decide` accept or reject. SAG-01 (the spec agent), SAG-04
+(automations), HND-01 (MCP clients) and PLT-14 (API tokens) propose through these routes or `createSuggestion`; people
+see them in the spec page's Suggesting mode and Suggestions panel ([docs/specs/suggestions.md](../../docs/specs/suggestions.md)).
+
+A suggestion is marks in the document plus a `spec_suggestions` row (migrations `0040_specs_suggestions.sql` and
+`0042_specs_suggestion_ids.sql`: the key is `(org_id, id)`, so an id is unique within its organisation only). An
+insertion is text carrying `suggestionInsert { suggestionId }`, a deletion is existing text carrying
+`suggestionDelete { suggestionId }`, a replacement is both with one id (SPC-15's schema). The Markdown copy, the
+markdown route and exports hold the text as if every pending suggestion were rejected, so a pending one never reaches
+a repository. `source` (`person`, `agent`, `automation`, `mcp`, `api`) and `sourceRef` (the agent run and model, the
+automation, the MCP client and version, the token's id and name) come from the authenticated caller
+(`SuggestionActor`), never from a body.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-suggestions.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
+| `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
+| `GET /suggestions/:suggestionId` | `specs.suggestions.get` | `specs.document.read` |
+| `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
+| `POST /documents/:documentId/suggestions/decide` `{ decision, ids?, authorUserId?, source? }` | `specs.suggestions.decide` | `specs.suggestion.decide` |
+| `POST /suggestions/:suggestionId/withdraw` | `specs.suggestions.withdraw` | the author |
+
+- **Anchors.** `{ quote: { exact, prefix?, suffix? } }` (at most 4,000, 64 and 64 characters) or `{ relative: { start,
+  end }, quote? }` (Yjs relative positions, from `yjsAdapter.anchorAt`). Relative positions are tried first, then the
+  one occurrence of `prefix + exact + suffix` in the current text: none is 409 `anchor_not_found`, more than one 409
+  `anchor_ambiguous` with `details.count`. A `baseRevision` older than the document's is accepted while the anchor
+  resolves.
+- **Create** writes the marks in one `applyServerChange` (source `server`, `source_ref { kind: <source>, ref: <id> }`)
+  and then the record. The same `Idempotency-Key` and body answer the first record again with `Idempotent-Replayed:
+  true`. `register` is for writers in Suggesting mode, whose editor writes the marks: the same id from its author
+  answers 200 with the record, from anyone else in the organisation 409 `suggestion_id_taken` (an id another
+  organisation uses makes the caller's own suggestion, as an unused one does); the record's texts are filled from the
+  marks after the next Markdown copy, or by its decision when that comes first.
+- **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
+  record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
+  pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).
+  Marks that are gone make the record `outdated` (409 `suggestion_outdated`); after every Markdown copy the
+  `suggestions.outdated` handler marks every pending record whose marks are gone, and a writer's registered record
+  whose marks never came after 10 minutes. On an approved document the check registered with
+  `registerLockedDecisionCheck` decides (`reopen_then_decide` or `refuse`); without one, 409 `document_locked`.
+- **Bulk decisions** (`decide`): the document's pending suggestions with these `ids` (an id of another document is
+  404), or by `authorUserId`, or from `source` (the filters given all apply; none is every pending one), at most 500,
+  in one server change, all or none. The answer is `{ decided, skipped }`; `skipped` lists ids with `already_decided`,
+  `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
+  no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
+  be accepted on its own.
+- **Failures.** When the change cannot be stored the record stays pending, nothing is half applied, and the route
+  answers 503 `unavailable` (`specs_suggestions_apply_failures_total`, log `specs.suggestion.apply_failed` with the
+  suggestion ids, the document id and the error name). The panel shows `specs.suggestions.errors.notApplied` with
+  Retry.
+
+**Limits.** At most `SPECS_MAX_PENDING_SUGGESTIONS` (default and maximum 500) pending per document (422
+`limit_reached`, `details.limit: 'pending_suggestions'`; create and register); `text` at most 64 KB (400; the record
+keeps the first 16 KB of each text with `truncated`, the document the whole text); `note` at most 2,000 characters;
+creation 60 a minute per person (the route) and 30 a minute per API token or MCP client (429 `rate_limited` with
+`Retry-After`). A program source (one agent run, automation, MCP client or token) that made 200 suggestions in a
+document in the last hour is paused there until the oldest of them is an hour old: 429 `suggestions_paused` with
+`Retry-After`, `specs_suggestions_paused_total{source}`, the log `specs.suggestion.paused` (the source kind, a digest of
+its ref and the document id), and one `specs.suggestion.proposed` notification (reason `paused`) to the people who
+may decide. Agents' suggestions stop with OPS-16's `specs.agent_drafting` (403 `feature_disabled`); every route stops
+with `specs.enabled`.
+
+## Product and steering documents
+
+`src/specs/project-docs.ts` is the documents a project keeps next to its specs (SPC-08): product documents (the
+problem, users, measures of success, constraints) and steering documents (product, technology, structure: the rules a
+coding agent follows). They are `spec_documents` rows with `spec_id` null and a `name`, their text is written only by
+live editing (SPC-02), and SPC-13 exports each one to `<steering_root>/<name>.md`, where the desktop agent reads it as
+a steering file ([docs/specs/product-documents.md](../../docs/specs/product-documents.md)).
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-project-docs.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/documents?kind=product\|steering` | `specs.projectDocs.list` | `specs.document.read` |
+| `POST /spec-projects/:projectId/documents` `{ kind, name, title, template? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `POST /spec-projects/:projectId/documents/starter-set` | `specs.projectDocs.starterSet` (`{ created }`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `DELETE /documents/:documentId` | `specs.projectDocs.delete` (204; restorable 30 days) | `specs.spec.delete` |
+
+- **Summaries** carry the front matter as the desktop reads it (`inclusion`, `fileMatchPattern`, `description`,
+  `name`, and `complex` for front matter over 16 KB or with an alias chain, which is not parsed past its `inclusion:`
+  line), `promptChars` (the body's characters that reach a chat), never the text.
+- **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique in the project across product and steering documents
+  (migration `0045_specs_project_doc_names.sql`, a partial unique index that keeps a deleted document's name for its 30
+  days) and the export files of system design documents (`design-<name>.md`, SPC-09): 409 `name_taken`. Creating
+  locks the project row (as `createSpec` does) and inserts with `on conflict do nothing`, so two starter-set calls at
+  once create each document once. Once SPC-13 has exported a document (`registerExportedDocumentCheck`), its name is
+  its file name in a repository: a rename is 409 `name_locked`. Another kind of document is 409 `conflict`
+  (`details.reason: 'not_project_document'`).
+- **The starter set** creates the seven documents of `STARTER_PROJECT_DOCS` (`@nexgile/spec-model/project-docs`) the
+  project does not have by name (deleted ones count), each with its template's text and a first `auto` version.
+- **Limits.** 200 product and steering documents a project (422 `limit_reached`, `project_documents_per_project`),
+  within SPC-01's documents a project; 256 KB of Markdown each (`documentByteLimit`: co-editing refuses growth past
+  it, so the desktop never cuts an exported file).
+- **Audit and activity.** `specs.project_document.created|renamed|deleted` (kinds, template use, sizes and field
+  names), and `specs.steering.front_matter_changed` when a Markdown copy changes the front matter (the fields that
+  changed, never their values). Logs: `specs.project_document.created`. Deleted documents are removed by
+  `specs.purge` after 30 days.
+
+**Checks** (SPC-08; schemas in `packages/platform-client/src/schemas/specs-checks.ts`, code in `src/specs/checks/`,
+the checks themselves in [docs/specs/checks.md](../../docs/specs/checks.md)):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/checks` | `specs.checks.get` | `specs.document.read` |
+| `GET /documents/:documentId/checks` | `specs.document.checks` (a spec's document: its whole spec) | `specs.document.read` |
+| `GET /specs/:specId/traceability` | `specs.traceability.get` | `specs.document.read` |
+
+- `runSpecChecks` of `@nexgile/spec-model/checks` on the stored Markdown, the function the web app's Checks tab runs
+  in the browser, with ART-23's credential check added (`SPEC_SECRET`: the line and the rule's name, never the value).
+  Findings in one shape (at most 1,000, `omitted` counts the rest) and each check's own result.
+- The traceability is the same run's (`traceSpec`): each criterion of `requirements.md` or `bugfix.md` with the tasks
+  of `tasks.md` whose `_Requirements:_` name it (id, title, state, line), `covered` and `total`; the criteria with no
+  task are the `SPEC104` findings (none while `tasks.md` has no tasks). At most 2,000 criteria and 50 tasks under
+  one, titles cut to 300 characters (`omitted`, `omittedTasks`). A spec without either document answers
+  `hasCriteria: false`.
+- Runs on two worker threads (`runner.ts`), never on the request's thread; a run longer than 2 s is stopped and
+  answers 503 `unavailable` with `Retry-After: 5` (`details.reason: 'checks_stopped'`), as does a queue of 32 waiting
+  runs. Results are kept per set of document revisions (256 sets), so a revision is checked once.
+- 60 calls a minute a person on each route. Metrics: `specs_checks_cache_total{result}`,
+  `specs_checks_runs_stopped_total`, `specs_checks_findings_total{code}`; alert `SpecsChecksStopped`
+  ([runbook](../../docs/runbooks/specs-checks-stopped.md)).
+
+**Notifications** (PLT-12, in the transaction of the change; payloads carry ids only: `projectKey`, `specSlug`,
+`documentKind`, `documentId`, `suggestionId`, never a text):
+
+- `specs.suggestion.decided` to the author of a suggestion someone else accepted or rejected: one per author and call,
+  with `count` (a bulk decision of 12 of theirs is one notification) and the decider's name. Deciding one's own tells
+  nobody.
+- `specs.suggestion.proposed` to the people who may decide (`specs.suggestion.decide` on the document) when an agent or
+  automation suggests: at most once per document in 10 minutes (`dedupeKey` `suggestions:<documentId>:<window>`;
+  the person the program acts for is not told of their own program's work), and once per pause (`reason: 'paused'`).
+
+**Activity and audit:** `specs.suggestion.created`, `accepted`, `rejected`, `withdrawn` and `outdated` with ids, the
+source, the kind and byte counts (never the texts), through `recordSpecsEvent`; the project event stream sends them
+as `suggestion.changed`.
+
+Metrics: `specs_suggestions_created_total{source}`, `specs_suggestions_decided_total{decision}`,
+`specs_suggestions_outdated_total`, `specs_suggestions_anchor_failures_total{reason}` (`not_found`, `ambiguous`),
+`specs_suggestions_apply_failures_total` and `specs_suggestions_paused_total{source}`. The alert
+`SpecsSuggestionsApplyFailing` (ticket) is in [infra/observability/alerts/specs.yaml](../../infra/observability/alerts/specs.yaml)
+with the runbook [specs-suggestions-apply](../../docs/runbooks/specs-suggestions-apply.md).
+
+Measured on the local stack (`suggestions.integration.ts`, which prints them): creating through the API with up to 500
+pending suggestions in the document, p95 about 90 ms (budget 300 ms); accepting 500 at once, about 0.7 s (budget 2 s).
+
+Tests: `src/specs/__tests__/suggestions.test.ts` (anchors, texts, sources), `src/specs/__tests__/suggestions.integration.ts`
+(real servers on PostgreSQL with SPC-02's rooms: every source, accept and reject byte for byte, two deciders at once,
+outdated, withdraw, approved documents, register, bulk decisions, notifications, limits, the pause with the test clock,
+500 pending with a fault injected into the persistence step, two instances), the route matrix of
+`src/specs/__tests__/api.integration.ts`, `packages/spec-editor/src/__tests__/suggestion-marks.test.ts` and the web
+app's `apps/web/src/specs/suggestions/__tests__/` and `e2e/specs/specs-suggestions.e2e.ts`.
+
+## Agent jobs
+
+`src/specs/agent-jobs/` is SAG-01's agent drafting: "Draft with agent" and "Ask agent" on a spec document (requirements,
+bugfix, design, tasks) or one of the project's three steering documents (`product`, `tech`, `structure`). A job runs one
+read-only turn in the spec project's agent workspace (PLT-07's `createAgentWorkspace`, owned by the project's owner, kept
+in `spec_projects.agent_workspace_id`), and the answer becomes whole-block SPC-04 suggestions with `source: 'agent'`,
+by the person who asked. Nothing is applied until a person accepts it.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-agent-jobs.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Route | Id | Action |
+|---|---|---|
+| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
+| `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
+| `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
+
+- **Create** (`createAgentJob`, service.ts; SAG-04, SAG-05, SAG-06 and SAG-08 call it with their own kinds, registered
+  with `registerAgentJobKind`): the kill switch, the kind's target and permission (document-kinds.ts: 422
+  `invalid_target`, 409 `phase_gate` with `gateBlockReason`'s text, 409 `phase_approved`, 422 `document_too_large`
+  over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
+  it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
+  per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
+  `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
+  `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
+- **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
+  `refused`; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
+  marks the job `dispatched`, enqueues its watchdog, opens `specs:agentJobFinished` and calls `specs:runAgentJob`
+  (PLT-15, service `specs-agent`, `wake: true`). A runner that cannot be reached is retried with PLT-02's backoff and
+  ends `runner_unavailable` after the 4th attempt. The wait reads the job every 2 s (a cancel stops the runner's turn)
+  and the kill switch every 10 s.
+- **The answer** (block-diff.ts): the reply's last fenced `markdown` block is diffed block by block against the
+  Markdown the prompt used; each run of changed blocks is a suggestion (a run of new blocks split before each heading of
+  its level), placed in the live document with SPC-02's `applyServerChange`. A block a person changed meanwhile is
+  skipped (`skipped_count`); with a selection only the blocks it touches are proposed.
+- **Final statuses**: `succeeded`, `failed` (`runner_unavailable`, `turn_failed`, `cost_limit`, `timeout`,
+  `no_document`, `lost`, `too_many_pending`, `target_gone`), `canceled` (`canceled`, `feature_disabled`) and `refused`
+  (`feature_disabled`). The job keeps the model, tokens and cost; its instruction and selection are set to null.
+  `specs.agent_job.watchdog` ends a job still running `SPECS_AGENT_JOB_TIMEOUT_MS + 60 s` after dispatch `lost`;
+  `specs.agent_job.retention` deletes rows after a year.
+
+**Limits** (env, [platform-api.md](../../docs/cloud/platform-api.md)): `SPECS_AGENT_JOB_MAX_COST_USD` (1),
+`SPECS_AGENT_JOB_TIMEOUT_MS` (600000), `SPECS_AGENT_ORG_DAILY_COST_USD` (25; 402 `quota_exceeded`,
+`details.limitKey: 'specs.agent.daily_cost'`), `SPECS_AGENT_ORG_CONCURRENT_JOBS` (3) and
+`SPECS_AGENT_PERSON_JOBS_PER_HOUR` (30; 429 `rate_limited` with `Retry-After`, automations not counted). Route rules:
+create 30 an hour, reads 120 a minute, cancel 30 a minute per person.
+
+Audit and activity: `specs.agent_job.requested`, `.canceled` and `.finished` (ids, kind, target, status, error code,
+token counts and cost; never an instruction, a document or an answer). Metrics: `specs_agent_jobs_total{kind,status}`,
+`specs_agent_job_failures_total{kind,error_code}`, `specs_agent_job_duration_seconds{kind}`,
+`specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
+alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
+with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`.
+
+The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
+agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
+document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"
+(SPC-04's bulk decision with the run's suggestion ids).
+
+Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and `alerts.test.ts`, and
+`jobs.integration.ts` (PostgreSQL, SPC-02's rooms, PLT-02's queue and a fake runner: every target, the gates and
+refusals, idempotency, two requests at once, Ask agent, the runner's failures and retries, the day's cost with 10
+requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
+usage, and no instruction or answer text in a log, an audit row or a job payload).
+
+## Comments
+
+`src/specs/comments.ts` is threaded comments on spec documents (SPC-05). Comments are stored outside the co-edited
+document (`spec_comment_threads`, `spec_comments`, `spec_comment_reads`; migration `0046_specs_comments.sql`):
+commenting needs no write access and adds no change to the document. HND-01 (MCP clients), SAG-01 (the spec agent)
+and PLT-14 (API tokens) comment through these routes or `createThread`; `source` and `sourceRef` come from the
+authenticated caller (`CommentActor`), never from a body.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-comments.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /documents/:documentId/comment-threads?status=open\|resolved\|all&limit=&cursor=` | `specs.comments.listThreads` | `specs.document.read` |
+| `POST /documents/:documentId/comment-threads` `{ anchor, body }` | `specs.comments.createThread` (201, `Idempotency-Key`) | `specs.document.comment` |
+| `POST /comment-threads/:threadId/comments` `{ body, reopen? }` | `specs.comments.reply` (201, `Idempotency-Key`) | `specs.document.comment` |
+| `PATCH /comments/:commentId` `{ body }` | `specs.comments.edit` | the author, within 7 days |
+| `DELETE /comments/:commentId` | `specs.comments.delete` | the author, or `specs.comment.moderate` |
+| `POST /comment-threads/:threadId/resolve`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
+| `POST /comment-threads/:threadId/read` | `specs.comments.markRead` (204) | `specs.document.read` |
+
+- **Anchors.** `{ type: 'range', start, end, quote }` (Yjs relative positions from the editor's selection with
+  `yjsAdapter.anchorAt`, and the quoted text: at most 4,000, 64 and 64 characters), `{ type: 'quote', quote }` (agents
+  and MCP clients: the one occurrence of `prefix + exact + suffix` in the live document, turned into a range there;
+  more than one is 409 `anchor_ambiguous` with `details.count`, none 409 `anchor_not_found`), or `{ type: 'document' }`.
+- **Orphans.** After every Markdown copy the `comments.orphaned` handler places the document's open range threads with
+  `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
+  `specs_comment_threads_orphaned_total`) and loses it when the text comes back. It stays listed and can be resolved.
+- **Bodies.** Markdown, 1 to 4,000 characters after trimming (400 beyond). A mention is written
+  `@[Display Name](user:<uuid>)` (`commentMention`); every mentioned person must be able to read the document (422
+  `mention_not_member` with `details.userIds`), at most 10 people (422 `too_many_mentions`). A body that
+  `findSecretsInContent` flags is refused with 422 `secret_in_comment` naming the rule, never the value, and nothing
+  is stored. Refusals are counted in `specs_comments_refused_total{reason}` and logged as `specs.comment.refused`
+  (reason and ids).
+- **Replies** are stored in the order they arrive (the thread row is locked). A reply leaves a resolved thread
+  resolved unless it says `reopen: true`, which needs the right to reopen. The same `Idempotency-Key` and body answer
+  the first reply again.
+- **Edit and delete.** An edit is the author's within 7 days (403 `edit_window_closed` after); it tells only the
+  people it newly mentions. Deleting overwrites `body` and `mentions` in the database (the row keeps its author and
+  time, so the thread reads "Comment deleted"); nothing of the text is kept.
+- **Unread.** A thread is `unread` for a person when someone else wrote in it after they last opened it (`…/read`).
+- **Notifications** (PLT-12, in the comment's transaction, ids only: `projectKey`, `specSlug`, `documentKind`,
+  `documentId`, `threadId`, `actorName`): `specs.comment.mentioned` to the people a comment mentions,
+  `specs.comment.replied` to the others who wrote in the thread (batched in email), `specs.comment.resolved` to the
+  thread's author. One per person per thread per 5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never
+  about one's own comment; PLT-12 leaves out anyone who cannot read the document.
+- **Activity and audit.** `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned` with ids,
+  source, the anchor's type, the body's length and the number of mentions, never the text. The project event stream
+  carries them as `comment.changed`.
+
+**Limits.** 30 comments (new threads and replies) a minute per person (429 `rate_limited` with `Retry-After`), 200
+comments a thread and 2,000 threads a document (422 `limit_reached`, `details.limit` `comments_per_thread` or
+`threads_per_document`), and the routes' own rules ([limits.md](../../docs/cloud/limits.md)). A person's comments and
+read markers are in their personal export (`comments.json`, `comment-reads.json`); when they delete their account
+their comments stay with the organisation with the author set to null ("Deleted user").
+
+## Code index
+
+`src/code-index/` is SAG-07's platform side of the hosted code index ([docs/cloud/code-index.md](../../docs/cloud/code-index.md)).
+Each workspace's runner indexes the default branch of its repositories; platform-api keeps it current and uses it.
+
+- `push-events.ts`: a Git event bus subscriber (worker role) that enqueues one `code_index.refresh` job per workspace
+  checking out a repository whose default branch was pushed (dedupe `code-index:<workspace>:<repository>:<commit>`).
+- `refresh-job.ts`: the job. A running workspace's runner gets `codebaseIndex:refresh` (PLT-15, service `code-index`,
+  acting for the automation `code-index`, `wake: false`); a stopped one is never woken, the push is kept pending
+  (`index_pending_commit`, `index_pending_pushes`) and the runner catches up at its next start.
+- `handlers.ts`: `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index` (anyone who can see the workspace; live
+  from the runner, else `cached: true`; 60 a minute) and `POST …/code-index/rebuild` `{ repositoryId }` (owner or
+  organisation admin; 202, 409 `workspace_not_running`; audited `code_index.rebuild_requested`; 6 an hour).
+- `search.ts`: `searchCode` and `searchCodeAcross`, null when there is no index to use (asleep, indexing, switched off,
+  the runner failing), every hit masked with `redactSecretsInText`. SAG-01's design drafts add up to 5 hits (6,000
+  characters) to their prompt (`specs/agent-jobs/code-query.ts` builds the query).
+- `store.ts`: the columns of migration `0047_code_index.sql` on `workspace_repositories`; `keptStatus` keeps no runner
+  folder and no path.
+
+Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
+`code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).
+
+Tests: `src/code-index/__tests__/push-events.test.ts`, `search.test.ts`, `alerts.test.ts` and
+`code-index.integration.ts` (PostgreSQL, signed webhooks through the route, PLT-02's jobs and a fake runner: running
+and stopped workspaces, pending pushes, the runner's failures, stored errors without paths, the status and rebuild
+routes with their access, limits and audit row, `searchCode`, the kill switch and the metric labels);
+`src/specs/agent-jobs/__tests__/code-query.test.ts` and the SAG-07 case of `jobs.integration.ts`.

@@ -671,7 +671,7 @@
           "supportsMinimalReasoning": false
         }
       ],
-      "defaultModel": "pi/gpt-5-mini",
+      "defaultModel": "pi/claude-sonnet-5.5",
       "modelSelectionMode": "automaticallySyncedFromProvider",
       "piAuthProvider": "github-copilot",
       "midStreamBehavior": "steer",
@@ -1359,11 +1359,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/o1-pro",
         "pi/gpt-5.4-pro",
+        "pi/gpt-5.5-pro",
         "pi/gpt-5-nano"
       ],
-      "defaultModel": "pi/o1-pro",
+      "defaultModel": "pi/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai-eu",
       "midStreamBehavior": "steer",
@@ -1376,11 +1376,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/o1-pro",
         "pi/gpt-5.4-pro",
+        "pi/gpt-5.5-pro",
         "pi/gpt-5-nano"
       ],
-      "defaultModel": "pi/o1-pro",
+      "defaultModel": "pi/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "openai-us",
       "midStreamBehavior": "steer",
@@ -1643,11 +1643,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
-        "pi/o1-pro",
         "pi/gpt-5.4-pro",
+        "pi/gpt-5.5-pro",
         "pi/gpt-5-nano"
       ],
-      "defaultModel": "pi/o1-pro",
+      "defaultModel": "pi/gpt-5.4-pro",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "azure-openai-responses",
       "midStreamBehavior": "steer",
@@ -3209,8 +3209,8 @@
       "authType": "api_key",
       "models": [
         "pi/qwen/qwen3.8-27b",
-        "pi/qwen/qwen3.6-27b",
-        "pi/llama-3.1-8b-instant"
+        "pi/openai/gpt-oss-120b",
+        "pi/openai/gpt-oss-safeguard-20b"
       ],
       "defaultModel": "pi/qwen/qwen3.8-27b",
       "modelSelectionMode": "userDefined3Tier",
@@ -3225,11 +3225,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        "pi/magistral-medium-latest",
         "pi/mistral-medium-2604",
-        "pi/mistral-medium-3.5",
-        "pi/labs-leanstral-1-5-1"
+        "pi/ministral-3b-latest"
       ],
-      "defaultModel": "pi/mistral-medium-2604",
+      "defaultModel": "pi/magistral-medium-latest",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "mistral",
       "midStreamBehavior": "steer",
@@ -3293,7 +3293,7 @@
       "models": [
         "pi/glm-5.2",
         "pi/glm-5.3",
-        "pi/glm-5.3-highspeed"
+        "pi/glm-5.4"
       ],
       "defaultModel": "pi/glm-5.2",
       "modelSelectionMode": "userDefined3Tier",
@@ -3309,8 +3309,8 @@
       "authType": "api_key",
       "models": [
         "pi/moonshotai/Kimi-K3",
-        "pi/Qwen/Qwen3.8-2.4T-A95B",
-        "pi/zai-org/GLM-4.7-Flash"
+        "pi/moonshotai/Kimi-K3.1-Pro",
+        "pi/meta-llama/Llama-3.1-8B-Instruct"
       ],
       "defaultModel": "pi/moonshotai/Kimi-K3",
       "modelSelectionMode": "userDefined3Tier",
@@ -3327,7 +3327,7 @@
       "models": [
         "pi/MiniMax-M2.7-highspeed",
         "pi/MiniMax-M2.7",
-        "pi/MiniMax-M3"
+        "pi/MiniMax-M3.1-Flash"
       ],
       "defaultModel": "pi/MiniMax-M2.7-highspeed",
       "modelSelectionMode": "userDefined3Tier",
@@ -3344,7 +3344,7 @@
       "models": [
         "pi/MiniMax-M2.7-highspeed",
         "pi/MiniMax-M2.7",
-        "pi/MiniMax-M3"
+        "pi/MiniMax-M3.1-Flash"
       ],
       "defaultModel": "pi/MiniMax-M2.7-highspeed",
       "modelSelectionMode": "userDefined3Tier",
@@ -3359,11 +3359,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        "pi/k3.1-pro-highspeed",
         "pi/k3",
-        "pi/kimi-for-coding-highspeed",
-        "pi/k3-256k"
+        "pi/kimi-for-coding"
       ],
-      "defaultModel": "pi/k3",
+      "defaultModel": "pi/k3.1-pro-highspeed",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "kimi-coding",
       "midStreamBehavior": "steer",
@@ -3376,11 +3376,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        "pi/kimi-k3.1-pro-highspeed",
         "pi/kimi-k3",
-        "pi/kimi-k2.7-code-highspeed",
         "pi/kimi-k2.7-code"
       ],
-      "defaultModel": "pi/kimi-k3",
+      "defaultModel": "pi/kimi-k3.1-pro-highspeed",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "moonshotai",
       "midStreamBehavior": "steer",
@@ -3393,11 +3393,11 @@
       "providerType": "pi",
       "authType": "api_key",
       "models": [
+        "pi/kimi-k3.1-pro-highspeed",
         "pi/kimi-k3",
-        "pi/kimi-k2.7-code-highspeed",
         "pi/kimi-k2.7-code"
       ],
-      "defaultModel": "pi/kimi-k3",
+      "defaultModel": "pi/kimi-k3.1-pro-highspeed",
       "modelSelectionMode": "userDefined3Tier",
       "piAuthProvider": "moonshotai-cn",
       "midStreamBehavior": "steer",
@@ -3481,7 +3481,7 @@
       "authType": "api_key",
       "models": [
         "pi/moonshotai/Kimi-K3",
-        "pi/zai-org/GLM-5.2-Fast",
+        "pi/moonshotai/Kimi-K3.1-Pro",
         "pi/deepseek-ai/DeepSeek-V4-Flash-0731"
       ],
       "defaultModel": "pi/moonshotai/Kimi-K3",
@@ -3499,7 +3499,7 @@
       "models": [
         "pi/accounts/fireworks/routers/kimi-fast-latest",
         "pi/accounts/fireworks/routers/kimi-k3-fast",
-        "pi/accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"
+        "pi/accounts/fireworks/models/hy4-flash"
       ],
       "defaultModel": "pi/accounts/fireworks/routers/kimi-fast-latest",
       "modelSelectionMode": "userDefined3Tier",

@@ -88,6 +88,11 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
   if (process.platform === 'linux') args.push('--no-sandbox')
+  // macOS: the unsigned development build asks the Keychain for its encryption key at start (cookies, and the
+  // credential store's safeStorage check), and the Keychain answers with a dialog nobody can click on a runner, so
+  // the window never shows and electron.launch times out (DSK-12). Chromium's mock keychain answers at once, as in
+  // Electron's own tests (electron/electron#53790). NEXGILE_E2E_REAL_KEYCHAIN=1 keeps the real Keychain (by hand).
+  if (process.platform === 'darwin' && process.env.NEXGILE_E2E_REAL_KEYCHAIN !== '1') args.push('--use-mock-keychain')
   if (options.args) args.push(...options.args)
 
   const app = await electron.launch({
@@ -127,6 +132,17 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   app.process().stderr?.on('data', chunk => mainLog.push(String(chunk)))
 
   const window = await app.firstWindow()
+  // The app asks for 1400 x 900, which Linux's 1440 x 900 xvfb screen gives. The macOS and Windows runner screens are
+  // 1024 x 768 (work areas 1024 x 677 and 1024 x 720) and the window was cut to that, so side panels covered the chat
+  // and its buttons there (DSK-12, branch runs 46649632011 and 46655890748). A size set after the window opens is
+  // kept (on macOS the width; the height stays within the work area).
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    const area = screen.getPrimaryDisplay().workAreaSize
+    if (!win || (area.width >= 1400 && area.height >= 900)) return
+    const { width, height } = win.getBounds()
+    if (width < 1400 || height < 900) win.setSize(Math.max(width, 1400), Math.max(height, 900))
+  }).catch(() => {})
   const pageErrors: Error[] = []
   window.on('pageerror', error => pageErrors.push(error))
   await window.waitForLoadState('domcontentloaded')

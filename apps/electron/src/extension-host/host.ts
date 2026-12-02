@@ -8,7 +8,7 @@
  */
 
 import { createHash, randomUUID } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs'
 import { readFile, readdir, stat, writeFile, mkdir, rm, rename, copyFile } from 'fs/promises'
 import Module from 'module'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
@@ -38,8 +38,18 @@ interface ProviderEntry {
   provider: any
 }
 
+function realPathOf(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
 interface ExtensionState {
   description: HostExtension
+  /** The extension's folder with links resolved: Node names a module's file by its real path */
+  realPath: string
   status: 'inactive' | 'activating' | 'active' | 'failed'
   activation?: Promise<void>
   exports?: unknown
@@ -203,7 +213,7 @@ export class ExtensionHost {
     this.machineId = this.readMachineId(init.dataDir)
     installVscodeModule(filename => this.apiForFile(filename))
     for (const description of init.extensions) {
-      this.extensions.set(description.id, { description, status: 'inactive' })
+      this.extensions.set(description.id, { description, realPath: realPathOf(description.path), status: 'inactive' })
       const engine = (description.packageJSON as { engines?: { vscode?: string } })?.engines?.vscode
       if (engine && !engineSatisfied(engine, API_VERSION)) {
         this.log(description.id, 'Extension Host', 'warn', `${description.id} asks for VS Code ${engine}; the app offers the ${API_VERSION} API. It may not work fully.`)
@@ -481,9 +491,14 @@ export class ExtensionHost {
   }
 
   private extensionForFile(filename: string): ExtensionState | undefined {
+    const within = (folder: string) => {
+      const rel = relative(folder, filename)
+      return !!rel && !rel.startsWith('..') && !isAbsolute(rel)
+    }
+    // The file `require('vscode')` comes from is named by its real path: an extensions folder reached through a
+    // link (on macOS, any folder under /var or /tmp) gave the extension no API of its own (DSK-12)
     for (const state of this.extensions.values()) {
-      const rel = relative(state.description.path, filename)
-      if (rel && !rel.startsWith('..') && !isAbsolute(rel)) return state
+      if (within(state.description.path) || within(state.realPath)) return state
     }
     return undefined
   }

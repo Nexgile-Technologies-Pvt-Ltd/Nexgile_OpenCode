@@ -1,6 +1,7 @@
 /**
  * .github/workflows/test.yml (Tests): the parts other issues depend on. A main run is never
  * cancelled, so main keeps a perf-<os> artifact for the trend report's baseline (DSK-10, docs/ci.md),
+ * macOS end-to-end runs nightly and by hand only (DSK-12 step 8),
  * shard 1 measures runtime performance before the shard's tests (a shard that runs out of time still
  * has the numbers), and the Windows e2e build packs and unpacks with GNU tar (#392).
  */
@@ -14,9 +15,9 @@ const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')
 
 interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; with?: { path?: string } }
 const workflow = yaml.load(text) as {
-  on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown }
+  on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
-  jobs: Record<string, { steps?: Step[] }>
+  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> } }>
 }
 const step = (job: string, name: string): Step => {
   const found = workflow.jobs[job]?.steps?.find(s => s.name === name)
@@ -25,12 +26,24 @@ const step = (job: string, name: string): Step => {
 }
 
 describe('test.yml', () => {
-  test('a pull request cancels its older run; a push to main or a run by hand is never cancelled', () => {
+  test('a pull request cancels its older run; a push to main, the nightly run or a run by hand is never cancelled', () => {
     expect(workflow.on.push.branches).toEqual(['main'])
     expect(workflow.on).toHaveProperty('pull_request')
     expect(workflow.on).toHaveProperty('workflow_dispatch')
-    expect(workflow.concurrency.group).toBe('tests-${{ github.workflow }}-${{ github.ref }}')
+    // The nightly run waits in a group of its own: a newer push waiting on main would otherwise drop it
+    expect(workflow.concurrency.group).toBe("tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}")
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
+  })
+
+  test('macOS end-to-end runs nightly and by hand; pushes and pull requests run it on Linux and Windows (DSK-12 step 8)', () => {
+    expect(workflow.on.schedule).toEqual([{ cron: '41 3 * * *' }])
+    const allThree = '["ubuntu-latest", "macos-latest", "windows-latest"]'
+    const nightlyOrByHand = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+    for (const job of ['e2e-build', 'e2e', 'merge-reports', 'perf-report']) {
+      expect({ job, os: workflow.jobs[job]!.strategy!.matrix.os }).toEqual({ job, os: `\${{ fromJSON(${nightlyOrByHand} && '${allThree}' || '["ubuntu-latest", "windows-latest"]') }}` })
+    }
+    // The unit job keeps macOS on every push and pull request
+    expect(String(workflow.jobs.unit!.strategy!.matrix.os)).toContain(`'${allThree}'`)
   })
 
   test('the e2e build is packed and unpacked with --force-local on Windows only (GNU tar reads D: as a host)', () => {
@@ -62,7 +75,18 @@ describe('test.yml', () => {
     for (const run of runs) {
       expect(run.env?.NEXGILE_E2E_SKIP_PERFORMANCE).toBe('1')
       expect(run.env).not.toHaveProperty('NEXGILE_PERF_REPORT')
-      expect(run.run).toContain('--shard=${{ matrix.shard }}/4')
+      expect(run.run).toContain('--shard=${{ matrix.shard }}/8')
+    }
+  })
+
+  // Run 46730050153 (1 Dec): every shard of 4 reached the 45-minute limit; docs/ci.md "Shards"
+  test('the shard list, the job name and both run steps name the same shard count', () => {
+    const e2e = workflow.jobs.e2e as unknown as { name: string; strategy: { matrix: { shard: number[] } } }
+    const shards = e2e.strategy.matrix.shard
+    expect(shards).toEqual(Array.from({ length: 8 }, (_, i) => i + 1))
+    expect(e2e.name).toBe(`End-to-end (\${{ matrix.os }}, shard \${{ matrix.shard }}/${shards.length})`)
+    for (const name of ['Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(step('e2e', name).run).toContain(`--shard=\${{ matrix.shard }}/${shards.length} `)
     }
   })
 

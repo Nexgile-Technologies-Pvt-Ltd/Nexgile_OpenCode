@@ -1,0 +1,83 @@
+name: Electron support
+
+# DSK-17: once a week, checks that the Electron the app ships is one of the
+# latest three stable majors and that its end of life is more than 60 days away
+# (scripts/check-electron-support.ts, docs/release.md "Electron"). When the check
+# fails it opens one issue titled "Electron support", or comments on the open one.
+#
+# Run it by hand with `releases_file` (a releases.json in the repository, such as
+# scripts/__tests__/fixtures/electron-releases-unsupported.json) to test the issue
+# path without waiting for a new Electron major.
+#
+# Nothing is installed: the script reads the shipped version from bun.lock.
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      releases_file:
+        description: "A releases.json in the repository to check against instead of releases.electronjs.org"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: electron-support
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check Electron support
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Check the shipped Electron
+        id: check
+        shell: bash
+        run: |
+          args=(--eol-within 60)
+          if [ -n "$RELEASES_FILE" ]; then args+=(--releases-file "$RELEASES_FILE"); fi
+          set +e
+          bun scripts/check-electron-support.ts "${args[@]}" | tee "$RUNNER_TEMP/electron-support.txt"
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+        env:
+          RELEASES_FILE: ${{ inputs.releases_file }}
+
+      - name: Open or comment on the "Electron support" issue
+        if: steps.check.outputs.code != '0'
+        shell: bash
+        run: |
+          {
+            echo "The weekly Electron support check failed ([run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)):"
+            echo
+            grep -E '^::(error|warning)::' "$RUNNER_TEMP/electron-support.txt" | sed -E 's/^::(error|warning):://; s/^/- /'
+            echo
+            grep -E '^Shipped: ' "$RUNNER_TEMP/electron-support.txt" || true
+            echo
+            echo 'Move to a supported major or take the newer patch as `docs/release.md` "Electron" says (DSK-17).'
+          } > "$RUNNER_TEMP/body.md"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json number,title \
+            --jq '[.[] | select(.title == "Electron support")][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Electron support" --body-file "$RUNNER_TEMP/body.md"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Fail when the check failed
+        if: steps.check.outputs.code != '0'
+        run: exit 1

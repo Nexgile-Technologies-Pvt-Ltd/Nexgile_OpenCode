@@ -1,0 +1,23 @@
+{
+  "name": "@nexgile/protocol",
+  "version": "0.15.11",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "RPC channels, events and data shapes shared by every client and host of Nexgile Code",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@nexgile/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@nexgile/shared": "workspace:*",
+    "@nexgile/spec-model": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  }
+}

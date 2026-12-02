@@ -1,0 +1,72 @@
+/**
+ * The side panel's tabs (SPC-03 step 7): the panels later issues register with `registerSpecSidePanel` (SPC-04
+ * Suggestions, SPC-05 Comments, SPC-06 History, SPC-07 Approvals, SPC-08 Checks), those whose `visible` says so.
+ * Nothing registered, nothing shown. A panel that throws while drawing shows its own error line, never a blank page.
+ */
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
+import { reportEditorProblem } from './report'
+
+class PanelBoundary extends Component<{ id: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    reportEditorProblem(error, 'panel', this.props.id)
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
+
+/** The panels shown in `ctx`, by `order`, then in registration order. */
+export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentContext): SpecSidePanel[] {
+  const shown = panels.filter(panel => isShown(panel, ctx, (error, id) => reportEditorProblem(error, 'panel', id)))
+  return shown.map((panel, index) => ({ panel, index })).sort((a, b) => (a.panel.order ?? 100) - (b.panel.order ?? 100) || a.index - b.index).map(entry => entry.panel)
+}
+
+export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
+  const { t } = useTranslation()
+  const panels = shownPanels(useSpecSidePanels(), ctx)
+  const [chosen, setChosen] = useState<string | null>(null)
+  // `showSpecSidePanel`: requests made after this panel was drawn open their tab
+  const request = useSpecSidePanelRequest()
+  const seen = useRef(request?.seq ?? 0)
+  useEffect(() => {
+    if (!request || request.seq <= seen.current) return
+    seen.current = request.seq
+    setChosen(request.id)
+  }, [request])
+  if (panels.length === 0) return null
+  const active = panels.find(panel => panel.id === chosen) ?? panels[0]!
+  const Body = active.component as (props: { ctx: SpecDocumentContext }) => ReactNode
+  return (
+    <aside aria-label={t('specs.editor.sidePanel.label')} className="flex flex-col gap-2" data-side-panel="">
+      <div role="tablist" aria-label={t('specs.editor.sidePanel.label')} className="flex flex-wrap gap-1 border-b border-border">
+        {panels.map(panel => (
+          <button
+            key={panel.id}
+            type="button"
+            role="tab"
+            id={`spec-panel-tab-${panel.id}`}
+            aria-selected={panel.id === active.id}
+            aria-controls={`spec-panel-${panel.id}`}
+            tabIndex={panel.id === active.id ? 0 : -1}
+            onClick={() => setChosen(panel.id)}
+            className={`-mb-px border-b-2 px-2 py-1 text-label-sm ${panel.id === active.id ? 'border-accent font-medium' : 'border-transparent text-foreground/70'}`}
+            data-side-panel-tab={panel.id}
+          >
+            {t(panel.titleKey)}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`spec-panel-${active.id}`} aria-labelledby={`spec-panel-tab-${active.id}`} data-side-panel-body={active.id}>
+        <PanelBoundary key={active.id} id={active.id} fallback={<p className="text-label-sm text-destructive">{t('specs.editor.sidePanel.failed')}</p>}>
+          <Body ctx={ctx} />
+        </PanelBoundary>
+      </div>
+    </aside>
+  )
+}

@@ -1,0 +1,522 @@
+/**
+ * The checks in the browser (SPC-08 step 5): findings placed on their blocks, the underlines (a ProseMirror plugin on
+ * an `EditorState`, mapped through later edits), the worker client (a run that throws, a worker that cannot start, a
+ * run longer than 5 s, the newest run wins, the restart at most once a minute), the runner on a stand-in editor
+ * (AC7 within 1 s; AC15: a failing worker takes the underlines away, shows "Checks unavailable" and reports ids and
+ * the error's name; Retry shows the findings again) and the Checks tab's view. No DOM test library: the plugin runs on
+ * `EditorState` and the views render with `react-dom/server`.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { EditorState, TextSelection, type Plugin, type PluginKey, type Transaction } from '@tiptap/pm/state'
+import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
+import { runSpecChecks, type SpecChecksResult } from '@nexgile/spec-model/checks'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, setCheckMarks, windowFor, type CheckMark } from '../CheckDecorations'
+import { ChecksPanel, checksGroups } from '../ChecksPanel'
+import { comparable, lineContent, placeFindings } from '../placement'
+import { startSpecChecks } from '../runner'
+import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
+import { ChecksFailed, createChecksClient, type ChecksReply, type ChecksRequest, type ChecksWorkerLike } from '../worker-client'
+
+const schema = specSchema('requirements')
+const stateOf = (markdown: string, plugins: Plugin[] = []) => EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc), plugins })
+
+const DOC = [
+  '# Requirements Document',
+  '',
+  '## Introduction',
+  '',
+  'Sign **in** quickly.',
+  '',
+  '### Requirement 1: Sign in',
+  '',
+  '**User Story:** As a user, I want to sign in, so that I see my work.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. the system should respond fast',
+  '2. WHEN the user signs in THEN THE system SHALL show the dashboard within 2 seconds',
+  '3. the system should respond fast',
+  '4. IF <unwanted condition> THEN THE <system> SHALL <response>',
+  '',
+].join('\n')
+
+/** The text of the document between two positions. */
+const textAt = (doc: ProseMirrorNode, from: number | null, to: number | null) => (from === null || to === null ? null : doc.textBetween(from, to))
+
+function checked(markdown: string) {
+  const state = stateOf(markdown)
+  const serialized = serializeSpecDocWithLines(state.doc)
+  const result = runSpecChecks([{ kind: 'requirements', markdown: serialized.markdown }])
+  return { state, serialized, result, placed: placeFindings(result.findings, { doc: state.doc, ...serialized }) }
+}
+
+describe('placing findings', () => {
+  test('the serializer gives each top-level block its line', () => {
+    const { serialized, state } = checked(DOC)
+    expect(serialized.markdown).toBe(DOC)
+    const lines: Array<[string, number]> = []
+    state.doc.forEach((node, _o, i) => lines.push([node.textContent.slice(0, 12), serialized.blockLines[i]!]))
+    expect(lines).toEqual([
+      ['Requirements', 0],
+      ['Introduction', 2],
+      ['Sign in quic', 4],
+      ['Requirement ', 6],
+      ['User Story: ', 8],
+      ['Acceptance C', 10],
+      ['the system s', 12],
+    ])
+  })
+
+  test('AC7: the vague word and the not-EARS findings land on the criterion they are about, the same text twice included', () => {
+    const { placed, state } = checked(DOC)
+    const on = (code: string, line: number) => placed.filter((f) => f.code === code && f.line === line).map((f) => textAt(state.doc, f.from, f.to))
+    expect(on('EARS_FORM', 13)).toEqual(['the system should respond fast'])
+    expect(on('EARS_FORM', 15)).toEqual(['the system should respond fast'])
+    // the two items alike: the second finding is on the second item, not the first again
+    const [first, second] = placed.filter((f) => f.code === 'EARS_FORM')
+    expect(first!.from).not.toBe(second!.from)
+    expect(placed.some((f) => f.line === 13 && /vague|fast/i.test(f.message))).toBe(true)
+  })
+
+  test('a placeholder is underlined on its own text, not the whole line', () => {
+    const { placed, state } = checked(DOC)
+    expect(placed.filter((f) => f.code === 'SPEC_PLACEHOLDER').map((f) => textAt(state.doc, f.from, f.to))).toEqual(['<unwanted condition>', '<system>', '<response>'])
+  })
+
+  test('a line no block holds is listed without a place', () => {
+    const { state, serialized } = checked(DOC)
+    const [far, blank] = placeFindings(
+      [
+        { code: 'X', source: 'grammar', severity: 'info', file: 'requirements', line: 999, message: 'far' },
+        { code: 'Y', source: 'grammar', severity: 'info', file: 'requirements', line: 2, message: 'blank line before the introduction' },
+      ],
+      { doc: state.doc, ...serialized },
+    )
+    expect([far!.from, far!.to]).toEqual([null, null])
+    // a blank line after a block belongs to that block
+    expect(textAt(state.doc, blank!.from, blank!.to)).toBe('Requirements Document')
+  })
+
+  test('marks, links and Windows line endings do not stop a line being found', () => {
+    expect(lineContent('#### Acceptance Criteria')).toEqual({ text: 'Acceptance Criteria', offset: 5 })
+    expect(lineContent('  - [x] 1.1 Task')).toEqual({ text: '1.1 Task', offset: 8 })
+    expect(comparable('See **the [docs](https://x.test)** _now_')).toBe('see the docs now')
+    const crlf = DOC.replace(/\n/g, '\r\n')
+    const { placed, state } = checked(crlf)
+    expect(placed.filter((f) => f.code === 'EARS_FORM').map((f) => textAt(state.doc, f.from, f.to))).toEqual(['the system should respond fast', 'the system should respond fast'])
+  })
+
+  test('Unicode and right-to-left text: the placeholder after them is found', () => {
+    const md = DOC.replace('4. IF <unwanted condition>', '4. IF «مرحبا» 你好 <unwanted condition>')
+    const { placed, state } = checked(md)
+    expect(placed.filter((f) => f.code === 'SPEC_PLACEHOLDER').map((f) => textAt(state.doc, f.from, f.to))).toEqual(['<unwanted condition>', '<system>', '<response>'])
+  })
+})
+
+describe('the underlines', () => {
+  const marksOf = (state: EditorState) =>
+    checkDecorationsKey
+      .getState(state)!
+      .decorations.find()
+      .map((d) => [state.doc.textBetween(d.from, d.to), (d.spec as { severity: string }).severity])
+
+  test('a result is drawn on its text, with its severity, words and code', () => {
+    const { state: plain, placed } = checked(DOC)
+    const state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })
+    const marks: CheckMark[] = placed.filter((f) => f.code === 'SPEC_PLACEHOLDER').map((f, i) => ({ id: `p${i}`, from: f.from!, to: f.to!, severity: f.severity, code: f.code, text: f.message }))
+    const after = state.apply(setCheckMarks(state.tr, marks, state.doc))
+    expect(marksOf(after)).toEqual([
+      ['<unwanted condition>', 'info'],
+      ['<system>', 'info'],
+      ['<response>', 'info'],
+    ])
+    const deco = checkDecorationsKey.getState(after)!.decorations.find()[0]!
+    expect((deco as unknown as { type: { attrs: Record<string, string> } }).type.attrs).toMatchObject({ class: 'spec-check spec-check-info', 'data-check-code': 'SPEC_PLACEHOLDER', title: marks[0]!.text, 'aria-description': marks[0]!.text })
+    // the caret inside one: its words, for the keyboard
+    expect(findingsAt(after, marks[1]!.from + 1).map((f) => f.code)).toEqual(['SPEC_PLACEHOLDER'])
+    expect(checkRange(after, 'p2')).toEqual({ from: marks[2]!.from, to: marks[2]!.to })
+  })
+
+  test('findings on the same text are one underline naming them all, most severe first; one inside another is its own', () => {
+    const { state: plain, placed } = checked(DOC)
+    const state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })
+    const line = placed.find((f) => f.code === 'EARS_FORM')!
+    const holder = placed.find((f) => f.code === 'SPEC_PLACEHOLDER')!
+    // the whole of line 16 (the placeholder's), from its textblock
+    const $holder = plain.doc.resolve(holder.from!)
+    const whole = { from: $holder.start(), to: $holder.end() }
+    const marks: CheckMark[] = [
+      { id: 'v', from: line.from!, to: line.to!, severity: 'warning', code: 'EARS005', text: 'Vague term: fast.' },
+      { id: 'f', from: line.from!, to: line.to!, severity: 'error', code: 'EARS_FORM', text: 'Not EARS.' },
+      { id: 'p', from: holder.from!, to: holder.to!, severity: 'info', code: 'SPEC_PLACEHOLDER', text: 'Replace <unwanted condition>.' },
+      { id: 'w', ...whole, severity: 'warning', code: 'ANALYZE_STRUCTURE', text: 'A line about the whole criterion.' },
+    ]
+    const after = state.apply(setCheckMarks(state.tr, marks, state.doc))
+    const decos = checkDecorationsKey.getState(after)!.decorations.find()
+    expect(decos).toHaveLength(3)
+    // the placeholder inside the whole line's underline: its own element (`nodeName`), with its own code
+    expect(whole.from <= holder.from! && holder.to! <= whole.to && whole.to - whole.from > holder.to! - holder.from!).toBe(true)
+    expect(findingsAt(after, holder.from! + 1).map((f) => f.code)).toEqual(['ANALYZE_STRUCTURE', 'SPEC_PLACEHOLDER'])
+    const attrs = decos.map((d) => (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs)
+    expect(attrs).toContainEqual({
+      nodeName: 'span',
+      class: 'spec-check spec-check-error',
+      'data-check-code': 'EARS_FORM EARS005',
+      'data-check-id': 'f v',
+      title: 'Not EARS.\nVague term: fast.',
+      'aria-description': 'Not EARS.\nVague term: fast.',
+    })
+    expect(findingsAt(after, line.from! + 1).map((f) => f.code)).toEqual(['EARS_FORM', 'EARS005'])
+    expect(checkRange(after, 'v')).toEqual({ from: line.from!, to: line.to! })
+    expect(checkRange(after, 'f')).toEqual({ from: line.from!, to: line.to! })
+    expect(checkRange(after, 'p')).toEqual({ from: holder.from!, to: holder.to! })
+  })
+
+  test('only the underlines in the window on screen are drawn; the caret, Go to finding and every edit still see them all', () => {
+    const { state: plain, placed } = checked(DOC)
+    let state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })
+    const marks: CheckMark[] = placed.filter((f) => f.from !== null).map((f, i) => ({ id: `m${i}`, from: f.from!, to: f.to!, severity: f.severity, code: f.code, text: f.message }))
+    state = state.apply(setCheckMarks(state.tr, marks, state.doc))
+    const drawn = (s: EditorState) => checkDecorationsKey.getState(s)!.shown.find().length
+    const all = checkDecorationsKey.getState(state)!.decorations.find().length
+    // no window yet (no view): every underline is drawn
+    expect(drawn(state)).toBe(all)
+    // a window over the introduction only: none of the criteria's underlines
+    const intro = { from: 0, to: plain.doc.child(0).nodeSize + plain.doc.child(1).nodeSize + plain.doc.child(2).nodeSize }
+    state = state.apply(state.tr.setMeta(checkDecorationsKey, { window: intro }))
+    expect(drawn(state)).toBe(checkDecorationsKey.getState(state)!.decorations.find(intro.from, intro.to).length)
+    expect(drawn(state)).toBeLessThan(all)
+    const far = marks.find((m) => m.code === 'SPEC_PLACEHOLDER')!
+    expect(findingsAt(state, far.from + 1).map((f) => f.code)).toContain('SPEC_PLACEHOLDER')
+    expect(checkRange(state, far.id)).toEqual({ from: far.from, to: far.to })
+    // typing before them moves every underline, drawn or not
+    state = state.apply(state.tr.insertText('Hello ', 2))
+    expect(checkRange(state, far.id)).toEqual({ from: far.from + 6, to: far.to + 6 })
+    // the whole document in the window: all drawn again
+    state = state.apply(state.tr.setMeta(checkDecorationsKey, { window: { from: 0, to: state.doc.content.size } }))
+    expect(drawn(state)).toBe(all)
+  })
+
+  test('the window: what is on screen and a margin, kept while scrolling stays inside half the margin', () => {
+    const size = 200_000
+    const first = windowFor({ from: 50_000, to: 53_000 }, null, size)
+    expect(first).toEqual({ from: 50_000 - CHECK_WINDOW_MARGIN, to: 53_000 + CHECK_WINDOW_MARGIN })
+    expect(windowFor({ from: 50_500, to: 53_500 }, first, size)).toBe(first)
+    expect(windowFor({ from: 52_000, to: 55_000 }, first, size)).toBe(first)
+    expect(windowFor({ from: 52_500, to: 55_500 }, first, size)).toEqual({ from: 52_500 - CHECK_WINDOW_MARGIN, to: 55_500 + CHECK_WINDOW_MARGIN })
+    // at the top and the end of the document the margin is cut, and the window kept
+    const top = windowFor({ from: 0, to: 3_000 }, null, size)
+    expect(top).toEqual({ from: 0, to: 3_000 + CHECK_WINDOW_MARGIN })
+    expect(windowFor({ from: 100, to: 3_100 }, top, size)).toBe(top)
+    const end = windowFor({ from: size - 3_000, to: size }, null, size)
+    expect(windowFor({ from: size - 3_100, to: size - 100 }, end, size)).toBe(end)
+    // off screen: nothing drawn
+    expect(windowFor({ from: 0, to: 0 }, first, size)).toEqual({ from: 0, to: CHECK_WINDOW_MARGIN })
+  })
+
+  test('a result that arrives after more typing is mapped onto the document as it is now', () => {
+    const { state: plain, placed } = checked(DOC)
+    let state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })
+    const runDoc = state.doc
+    const marks: CheckMark[] = placed.filter((f) => f.code === 'EARS_FORM').map((f, i) => ({ id: `e${i}`, from: f.from!, to: f.to!, severity: 'error', code: f.code, text: f.message }))
+    // someone types at the start of the introduction while the run works
+    for (const ch of 'Hello ') state = state.apply(state.tr.insertText(ch, 1 + plain.doc.child(0).nodeSize + plain.doc.child(1).nodeSize))
+    state = state.apply(setCheckMarks(state.tr, marks, runDoc))
+    expect(marksOf(state)).toEqual([
+      ['the system should respond fast', 'error'],
+      ['the system should respond fast', 'error'],
+    ])
+    // and the underlines follow later edits until the next result
+    state = state.apply(state.tr.insertText('X', 1))
+    expect(marksOf(state).map((m) => m[0])).toEqual(['the system should respond fast', 'the system should respond fast'])
+  })
+
+  test('a result older than the edits remembered is dropped; clearing takes every underline away', () => {
+    const { state: plain, placed } = checked(DOC)
+    let state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })
+    const mark: CheckMark = { id: 'a', from: placed[0]!.from!, to: placed[0]!.to!, severity: 'error', code: 'EARS_FORM', text: 'x' }
+    state = state.apply(setCheckMarks(state.tr, [mark], state.doc))
+    const unknownDoc = stateOf('# Other\n').doc
+    state = state.apply(setCheckMarks(state.tr, [{ ...mark, id: 'b' }], unknownDoc))
+    expect(checkRange(state, 'a')).not.toBeNull()
+    expect(checkRange(state, 'b')).toBeNull()
+    state = state.apply(clearCheckMarks(state.tr))
+    expect(checkDecorationsKey.getState(state)!.decorations.find()).toEqual([])
+  })
+})
+
+/** A worker that answers with `runSpecChecks` (or as `behave` says). */
+function fakeWorker(behave: (request: ChecksRequest) => ChecksReply | 'silent' | 'crash' = (r) => ({ id: r.id, ok: true, result: runSpecChecks(r.files, r.options) })) {
+  const made: Array<ChecksWorkerLike & { terminated: boolean; requests: ChecksRequest[] }> = []
+  const create = () => {
+    const worker = {
+      onmessage: null as ChecksWorkerLike['onmessage'],
+      onerror: null as ChecksWorkerLike['onerror'],
+      terminated: false,
+      requests: [] as ChecksRequest[],
+      postMessage(request: ChecksRequest) {
+        worker.requests.push(request)
+        queueMicrotask(() => {
+          if (worker.terminated) return
+          const answer = behave(request.fault === 'throw' ? { ...request } : request)
+          if (request.fault === 'throw') return worker.onmessage?.({ data: { id: request.id, ok: false, error: 'TypeError' } })
+          if (answer === 'silent') return
+          if (answer === 'crash') return worker.onerror?.(new Event('error'))
+          worker.onmessage?.({ data: answer })
+        })
+      },
+      terminate() {
+        worker.terminated = true
+      },
+    }
+    made.push(worker)
+    return worker
+  }
+  return { create, made }
+}
+
+const FILES = [{ kind: 'requirements' as const, markdown: DOC }]
+
+describe('the worker client', () => {
+  test('a run answers the checks; a later ask while one waits replaces it', async () => {
+    const { create } = fakeWorker()
+    const client = createChecksClient({ createWorker: create })
+    const [a, b, c] = [client.run(FILES), client.run(FILES), client.run(FILES)]
+    const results = await Promise.all([a, b, c])
+    // the first was running; the second waited and was replaced by the third
+    expect(results.map((r) => (r === null ? null : 'result'))).toEqual(['result', null, 'result'])
+  })
+
+  test('a run that throws breaks the client until Retry, and Retry starts a new worker', async () => {
+    let fault = true
+    const { create, made } = fakeWorker()
+    const client = createChecksClient({ createWorker: create, fault: () => fault })
+    const error = await client.run(FILES).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ChecksFailed)
+    expect((error as ChecksFailed).reason).toBe('threw')
+    expect((error as ChecksFailed).errorName).toBe('TypeError')
+    expect(made[0]!.terminated).toBe(true)
+    expect(client.broken).toBe('threw')
+    // within the minute: no new worker by itself
+    expect(((await client.run(FILES).catch((e: unknown) => e)) as ChecksFailed).reason).toBe('broken')
+    expect(made.length).toBe(1)
+    fault = false
+    client.restart()
+    expect(client.broken).toBeNull()
+    expect((await client.run(FILES))?.findings.length).toBeGreaterThan(0)
+    expect(made.length).toBe(2)
+  })
+
+  test('a broken client starts a worker by itself at most once a minute', async () => {
+    let now = 0
+    let fault = true
+    const { create, made } = fakeWorker()
+    const client = createChecksClient({ createWorker: create, fault: () => fault, now: () => now })
+    await client.run(FILES).catch(() => null)
+    now = 59_999
+    await client.run(FILES).catch(() => null)
+    expect(made.length).toBe(1)
+    fault = false
+    now = 60_000
+    expect(await client.run(FILES)).not.toBeNull()
+    expect(made.length).toBe(2)
+  })
+
+  test('a worker that cannot start, fails, or takes longer than its time is unavailable', async () => {
+    const none = createChecksClient({ createWorker: () => null })
+    expect(((await none.run(FILES).catch((e: unknown) => e)) as ChecksFailed).reason).toBe('start')
+    const throws = createChecksClient({
+      createWorker: () => {
+        throw new Error('no workers here')
+      },
+    })
+    expect(((await throws.run(FILES).catch((e: unknown) => e)) as ChecksFailed).reason).toBe('start')
+    const crash = createChecksClient({ createWorker: fakeWorker(() => 'crash').create })
+    expect(((await crash.run(FILES).catch((e: unknown) => e)) as ChecksFailed).reason).toBe('start')
+    const slow = fakeWorker(() => 'silent')
+    const hang = createChecksClient({ createWorker: slow.create, limitMs: 20 })
+    const started = performance.now()
+    expect(((await hang.run(FILES).catch((e: unknown) => e)) as ChecksFailed).reason).toBe('timeout')
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(slow.made[0]!.terminated).toBe(true)
+  })
+
+  test('the reported code is the reason, never a message', () => {
+    expect(new ChecksFailed('timeout').code).toBe('timeout')
+  })
+})
+
+/** A stand-in for TipTap's editor: state, dispatch through the plugins, `update` after a change. */
+function standIn(markdown: string) {
+  let state = stateOf(markdown)
+  const handlers = new Map<string, Set<() => void>>()
+  const editor = {
+    get state() {
+      return state
+    },
+    isDestroyed: false,
+    view: {
+      dispatch(tr: Transaction) {
+        state = state.apply(tr)
+        if (tr.docChanged) for (const h of handlers.get('update') ?? []) h()
+      },
+      focus() {},
+    },
+    on(event: string, handler: () => void) {
+      if (!handlers.has(event)) handlers.set(event, new Set())
+      handlers.get(event)!.add(handler)
+    },
+    off(event: string, handler: () => void) {
+      handlers.get(event)?.delete(handler)
+    },
+    registerPlugin(plugin: Plugin) {
+      state = state.reconfigure({ plugins: [...state.plugins, plugin] })
+    },
+    unregisterPlugin(key: PluginKey) {
+      state = state.reconfigure({ plugins: state.plugins.filter((p) => (p as unknown as { key: string }).key !== (key as unknown as { key: string }).key) })
+    },
+  }
+  return editor
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const t = (key: string, values?: Record<string, unknown>) => en(key, values)
+const DOCUMENT_ID = '00000000-0000-4000-8000-00000000d0c1'
+
+async function until(check: () => boolean, ms = 2000) {
+  const started = Date.now()
+  while (!check()) {
+    if (Date.now() - started > ms) throw new Error('timed out')
+    await wait(5)
+  }
+}
+
+describe('the checks of the open document', () => {
+  let stop: (() => void) | null = null
+  afterEach(() => {
+    stop?.()
+    stop = null
+  })
+
+  test('AC7: a typed criterion shows its findings within 1 s of the last key, and rewriting it in EARS clears them', async () => {
+    const editor = standIn(DOC.replace('3. the system should respond fast\n', '').replace('4. IF <unwanted condition> THEN THE <system> SHALL <response>\n', ''))
+    const client = createChecksClient({ createWorker: fakeWorker().create })
+    stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client, api: null, t, report: () => {} })
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    const criterion = (text: string) => {
+      let at: { from: number; to: number } | null = null
+      editor.state.doc.descendants((node, pos) => {
+        if (!at && node.isTextblock && node.textContent === text) at = { from: pos + 1, to: pos + 1 + node.content.size }
+      })
+      return at!
+    }
+    const range = criterion('the system should respond fast')
+    const line13 = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.line === 13).map((f) => f.code)
+    expect(line13()).toContain('EARS_FORM')
+    expect(line13()).toContain('EARS005')
+    const underlined = () => checkDecorationsKey.getState(editor.state)!.decorations.find(range.from, range.to).length
+    expect(underlined()).toBeGreaterThan(0)
+    // the same run's traceability (step 7): the document's criteria, no tasks.md here
+    expect(checksStore.get(DOCUMENT_ID).traceability).toEqual(expect.objectContaining({ tasks: 0, covered: 0 }))
+    expect(checksStore.get(DOCUMENT_ID).traceability!.criteria.length).toBeGreaterThan(0)
+    // rewrite it, key by key; the checks run once, 400 ms after the last key
+    editor.view.dispatch(editor.state.tr.delete(range.from, range.to))
+    const at = range.from
+    const typed = 'WHEN the user signs in THEN THE system SHALL show the dashboard within 2 seconds'
+    let started = 0
+    for (let i = 0; i < typed.length; i++) {
+      editor.view.dispatch(editor.state.tr.insertText(typed[i]!, at + i))
+      started = performance.now()
+    }
+    await until(() => line13().length === 0)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(checkDecorationsKey.getState(editor.state)!.decorations.find(at, at + typed.length)).toEqual([])
+  })
+
+  test('AC15: a worker that throws takes the underlines away, says unavailable and reports ids and the error name; Retry shows the findings again', async () => {
+    const editor = standIn(DOC)
+    let fault = false
+    const client = createChecksClient({ createWorker: fakeWorker().create, fault: () => fault })
+    const reports: unknown[] = []
+    stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client, api: null, t, report: (e) => reports.push(e), debounceMs: 10 })
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    expect(checkDecorationsKey.getState(editor.state)!.decorations.find().length).toBeGreaterThan(0)
+    // the hook in place of runSpecChecks: every run throws
+    fault = true
+    editor.view.dispatch(editor.state.tr.insertText('!', 2))
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'unavailable')
+    expect(checkDecorationsKey.getState(editor.state)!.decorations.find()).toEqual([])
+    expect(checksStore.get(DOCUMENT_ID).findings).toEqual([])
+    expect(reports).toHaveLength(1)
+    expect((reports[0] as ChecksFailed).code).toBe('threw')
+    // typing still works (the document changes, nothing waits on the checks)
+    editor.view.dispatch(editor.state.tr.insertText('?', 2))
+    expect(editor.state.doc.textContent.startsWith('R?!')).toBe(true)
+    const markup = render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID } }))
+    expect(textOf(markup)).toContain(en('specs.productDocs.checks.unavailable'))
+    expect(markup).toContain('data-checks-retry')
+    // Retry with the hook removed
+    fault = false
+    checksStore.retry(DOCUMENT_ID)
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    expect(checksStore.get(DOCUMENT_ID).findings.some((f) => f.code === 'EARS_FORM')).toBe(true)
+    expect(checkDecorationsKey.getState(editor.state)!.decorations.find().length).toBeGreaterThan(0)
+  })
+
+  test('choosing a finding selects its text', async () => {
+    const editor = standIn(DOC)
+    stop = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 10 })
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    const placeholder = checksStore.get(DOCUMENT_ID).findings.find((f) => f.code === 'SPEC_PLACEHOLDER')!
+    checksStore.reveal(DOCUMENT_ID, placeholder.id)
+    const { from, to } = editor.state.selection as TextSelection
+    expect(editor.state.doc.textBetween(from, to)).toBe('<unwanted condition>')
+  })
+
+  test('stopping takes the plugin and the findings away', async () => {
+    const editor = standIn(DOC)
+    const off = startSpecChecks(editor as never, { orgId: 'o', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api: null, t, report: () => {}, debounceMs: 10 })
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    off()
+    expect(checkDecorationsKey.getState(editor.state)).toBeUndefined()
+    expect(checksStore.get(DOCUMENT_ID)).toBe(EMPTY_CHECKS_VIEW)
+  })
+})
+
+describe('the Checks tab', () => {
+  test('groups findings by the check that found them, with the server credential warnings', () => {
+    const result: SpecChecksResult = runSpecChecks([{ kind: 'requirements', markdown: DOC }])
+    const view = {
+      ...EMPTY_CHECKS_VIEW,
+      status: 'ready' as const,
+      kind: 'requirements' as const,
+      findings: result.findings.map((f, i) => ({ ...f, id: `f-${i}`, text: f.messageKey ? en(f.messageKey, f.values) : f.message, underlined: true })),
+      server: { status: 'ready' as const, findings: [{ code: 'SPEC_SECRET', source: 'secret' as const, severity: 'warning' as const, file: 'requirements' as const, line: 5, message: 'x', id: 'server-0', text: en('specs.productDocs.checks.secret', { rule: 'GitHub token' }), underlined: false }] },
+    }
+    const groups = checksGroups(view)
+    expect(groups.map((g) => g.source)).toEqual(['grammar', 'ears', 'analysis', 'placeholder', 'secret'])
+    checksStore.update('panel-doc', view)
+    const markup = render(createElement(ChecksPanel, { ctx: { documentId: 'panel-doc' } }))
+    const text = textOf(markup)
+    expect(text).toContain(en('specs.productDocs.checks.source.ears'))
+    expect(text).toContain(en('specs.productDocs.checks.placeholder', { placeholder: '<system>' }))
+    expect(text).toContain(en('specs.productDocs.checks.secret', { rule: 'GitHub token' }))
+    expect(text).toContain(en('specs.productDocs.checks.line', { line: 13 }))
+    // both EARS linters' findings on the same criterion, each with its code
+    expect(markup).toContain('data-check-code="EARS_FORM" data-check-line="13"')
+    expect(markup).toContain('data-check-code="EARS005" data-check-line="13"')
+    checksStore.update('panel-doc', { status: 'unavailable', findings: [] })
+    expect(checksGroups(checksStore.get('panel-doc'))).toEqual([])
+  })
+
+  test('a spec’s other documents are listed with their file', () => {
+    checksStore.update('panel-doc-2', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'tasks', findings: [{ code: 'SPEC104', source: 'grammar', severity: 'warning', file: 'requirements', line: 14, message: 'Criterion 1.2 is not referenced by any task', id: 'o-0', text: 'Criterion 1.2 is not referenced by any task', underlined: false }] })
+    const text = textOf(render(createElement(ChecksPanel, { ctx: { documentId: 'panel-doc-2' } })))
+    expect(text).toContain(en('specs.productDocs.checks.lineIn', { file: 'requirements.md', line: 14 }))
+    expect(text).toContain(en('specs.productDocs.checks.count', { count: 1 }))
+  })
+})

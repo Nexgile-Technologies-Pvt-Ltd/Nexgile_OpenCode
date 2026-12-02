@@ -14,7 +14,7 @@ git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream-tags/*'
 bun run upstream:check upstream-tags/v0.16.2          # dry run, changes nothing
 git switch -c upstream/v0.16.2
 git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
-    -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/v0.16.2
+    -c merge.conflictStyle=zdiff3 merge --no-ff -X find-renames=20% upstream-tags/v0.16.2
 ```
 
 ## Git settings
@@ -28,7 +28,9 @@ Pass these with `-c` on every upstream merge command (the check script sets them
 | `merge.renameLimit=0` and `diff.renameLimit=0` | No limit on rename detection. The folder reorganisation `cc05c931` renamed 1,136 files; `git diff -M 23ba701e cc05c931` skips exhaustive rename detection unless the limit is at least 3,161. |
 | `merge.conflictStyle=zdiff3` | Conflict markers show the merge base too, which makes "who changed what" readable. |
 
-`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
+Pass `-X find-renames=20%` to `git merge` too (the check script passes it to `git merge-tree`). Git pairs a deleted file with an added one as a rename only from 50% similarity, so a file this repository moved and also changed a lot is not paired, and upstream's next edit to it stops as a modify/delete at the old path. FND-04's move of `packages/shared/src/protocol/` showed it: `channels.ts` is 24% and `routing.ts` 41% like upstream's. Merging v0.16.2 into `main` as it was before that merge (`96fffc4e`) gave 73 conflicts and 5 files at old paths; with the move added, 75 and 7 at Git's 50%, and 71 and 1 at 20%. At 20%, upstream's edits merged into `packages/protocol/src/channels.ts` and `routing.ts`, and into four files the `cc05c931` reorganisation had left at old paths (`ChatPage.tsx`, `shared/types.ts`, `transport/channel-map.ts`, `ipc-channels.test.ts`); `channels.ts`, `routing.ts`, `ChatPage.tsx` and `channel-map.ts` merged without a conflict and came out identical to `FND-07 M2/2`'s.
+
+`git merge-tree --write-tree`, which the check script uses, needs Git 2.38 or newer; `-X` on `git merge-tree` needs Git 2.42 or newer, and `--base` needs `git merge-tree --merge-base` (Git 2.40 or newer).
 
 ## Rename map
 
@@ -46,9 +48,10 @@ Folders this repository moved that upstream still has at their old paths. One ro
 | `apps/electron/resources/themes/` | `packages/agent-resources/resources/themes/` | 2026-11-29 | FND-05 (#440) |
 | `apps/electron/resources/tool-icons/` | `packages/agent-resources/resources/tool-icons/` | 2026-11-29 | FND-05 (#440) |
 | `apps/electron/resources/config-defaults.json` | `packages/agent-resources/resources/config-defaults.json` | 2026-11-29 | FND-05 (#440) |
+| `packages/shared/src/protocol/` | `packages/protocol/src/` | 2026-12-02 | FND-04 (#425) |
 <!-- rename-map:end -->
 
-Planned moves add their rows when they land: `packages/shared/src/protocol/` to `packages/protocol/src/` (FND-04). FND-05 moved only the upstream folders listed above with rows; the other agent-facing folders it moved (`artifact-kit`, `modes`, `skills`, `policy`, `workflow-recipes`) exist only in this repository and need none. `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
+A later move of an upstream folder adds its row when it lands. FND-05 moved only the upstream folders listed above with rows; the other agent-facing folders it moved (`artifact-kit`, `modes`, `skills`, `policy`, `workflow-recipes`) exist only in this repository and need none. `packages/shared/src/specs`, `packages/shared/src/steering` and `packages/shared/src/modes/plan-review.ts`, whose pure parts FND-06 moved to `packages/spec-model/src/` (one-line re-exports stay at the old paths), are not upstream files and need no row.
 
 ## Removed here, still upstream
 
@@ -97,7 +100,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
    git switch main && git pull --rebase origin main
    git switch -c upstream/<version>
    git -c merge.directoryRenames=true -c merge.renames=true -c merge.renameLimit=0 -c diff.renameLimit=0 \
-       -c merge.conflictStyle=zdiff3 merge --no-ff upstream-tags/<version>
+       -c merge.conflictStyle=zdiff3 merge --no-ff -X find-renames=20% upstream-tags/<version>
    ```
 
 5. **Resolve the conflicts** with [the conflict rules](#conflict-rules). Delete anything re-added under a removed path (`git rm -r <path>`). Before committing, `git ls-files apps/electron/src/renderer apps/electron/src/shared apps/electron/src/transport` (and the other old paths of the rename map) must print nothing.
@@ -218,6 +221,20 @@ WEB-09 changed a few lines in each of these shared files; keep the change when u
 | `packages/app-ui/src/renderer/artifact-web-app.tsx`, `artifact-web-view.tsx`, `artifact-web-mount.tsx` | the desktop's Open in browser page is split: `artifact-web-view.tsx` holds the view (`ArtifactWebRoot`), `artifact-web-app.tsx` only sets up i18n and renders it, and `artifact-web-mount.tsx` mounts the same view on the web host's creation tab. An upstream change to `artifact-web-app.tsx`'s view goes into `artifact-web-view.tsx` |
 | `packages/app-ui/src/renderer/components/artifacts/ArtifactBrowserToolbar.tsx` | the toolbar wraps (`flex-wrap`, the name and version keep at least 15rem), so at phone width the actions go under the name instead of covering the version picker |
 
+## The Browser panel in the browser
+
+WEB-08 draws the runner's browser in the web app's Browser panel as RUN-14's live view. Keep these changes when upstream
+rewrites the code around them; the desktop keeps its native view (`browserPageView: 'native'`).
+
+| File (under `packages/app-ui/src/renderer/`) | Change |
+|---|---|
+| `components/browser/BrowserDock.tsx` | one branch around the page area: with `useBrowserPageView() === 'stream'` it renders `BrowserToolbar` and `LiveBrowserView` (`live-input.ts`, `live-stream.ts`, `live-status.ts`) and does not call `dock`/`undock`; `livePanelState` says who has the browser and whether input goes. The tab strip's close button sits beside each tab, not inside it, hidden from assistive tech and the Tab order (Delete closes the focused tab), as in `components/workbench/Workbench.tsx` |
+| `components/browser/BrowserSessionBar.tsx`, `BrowserTakeoverBanner.tsx` | `memberId` names this person, so the bar tells "You have the browser" from another member's name, and Take over is offered only where RUN-14 allows it; the banner's `watchOnly` (a workspace viewer) shows the agent's request without buttons |
+| `components/browser/BrowserDock.tsx` (viewer), `BrowserToolbar.tsx` | `watchOnly` (no `browser-pane:create` for the role): the chat's browser is found with `list` and the state pushes instead of created, +, Select element, Annotate, Record and GIF are left out, the address is text (`BrowserToolbar readOnly`), closing the panel hands nothing back |
+| `components/terminal/TerminalPanel.tsx` (`terminal-watch.ts`, `terminal-keys.ts`) | a role without `terminal:open` reads the terminal with `getOutput` every second instead of opening it (no stdin, no Clear, Restart or End); the key handler copies and pastes on Windows and Linux and reads the clipboard only from the paste key |
+| `components/browser/browser-tabs.css` | the selected tab's wrapper carries `data-selected` (the `role="tab"` element is inside it) |
+| `host/types.ts`, `host/index.ts`, `host/desktop/capabilities.ts` | `browserPageView` on the capabilities, `memberId` on the host (`useBrowserPageView`, `useMemberId`); the desktop answers none of the live view's methods (`CLOUD_LIVE_VIEW_METHODS`) |
+
 ## The check script
 
 ```bash
@@ -239,7 +256,7 @@ The last line is the summary, `conflicts: N, at old paths: N, removed paths re-a
 |---|---|
 | 0 | No conflicts, no files at old paths, no removed paths re-added |
 | 1 | At least one of the three counts is not 0 |
-| 2 | Usage error, Git older than 2.38, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
+| 2 | Usage error, Git older than 2.38 or a merge-tree without `-X`, a missing ref (the message gives the fetch command), a missing or malformed table in this file, or another Git error (Git's message is printed) |
 
 The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build small throwaway repositories, so they need only `git`.
 
@@ -253,3 +270,4 @@ The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build sm
 |---|---|---|---|
 | 2026-11-11 | v0.15.9 (`3ce9fc12`) | `f206c9aa` | 22 files changed against its first parent |
 | 2026-11-20 | v0.15.10 and v0.15.11 (`23ba701e`) | `3a2c895b` | 79 files |
+| 2026-12-02 | v0.16.0 to v0.16.2 (`4ab1ab64`) | `FND-07 M2/2` (#472) | 250 files; Crafty taken as Nexgile Assist, local workspaces only |

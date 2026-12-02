@@ -26,6 +26,8 @@ import { Input } from '@/components/ui/input'
 import { Spinner, usePlatform } from '@nexgile/ui'
 import { useRegisterModal } from '@/context/ModalContext'
 import { cn } from '@/lib/utils'
+import { useRoleAllows } from '@/host'
+import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
 import type { McpInstallInfo, McpInstallScope, McpInstallSummary } from '@nexgile/shared/catalog/types'
 
 const RUNTIME_KEYS = {
@@ -77,6 +79,11 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
   const missing = inputs.filter(i => i.isRequired && !(values[i.name] ?? '').trim()).map(i => i.name)
   const installedHere = info?.installs.find(i => i.scope === scope)
   const local = !!entry?.mcp.command
+  // Installing changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayInstall = useRoleAllows('mcpConfig:marketplaceInstall')
+  // A remote server on a host the workspace's allow-list refuses cannot connect from the cloud until an admin adds it
+  const remoteHost = entry && !local ? hostOf(entry.mcp.url) : null
+  const refused = useEgressCheck(remoteHost ? [remoteHost] : [])
   // Where to find out how to get a key: the server's own page
   const credentialPage = [entry?.homepage, entry?.repository].find(url => !!url && /^https?:\/\//.test(url))
   const configPath = scope === 'global' ? info?.globalPath : info?.projectPath
@@ -140,6 +147,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
               <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid="mcp-marketplace-install-target">
                 {local ? [entry.mcp.command, ...(entry.mcp.args ?? [])].join(' ') : entry.mcp.url}
               </code>
+              <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-warning" />
             </div>
 
             {info.runtime && (
@@ -269,9 +277,11 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
           </div>
         )}
 
+        {entry && !mayInstall && <p className="text-label text-secondary" data-testid="mcp-marketplace-owner-only">{t('cloud.sources.ownerOnly')}</p>}
+
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          {entry && (
+          {entry && mayInstall && (
             <Button
               variant="primary"
               onClick={() => { void install() }}

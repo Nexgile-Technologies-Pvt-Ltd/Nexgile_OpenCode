@@ -10,7 +10,7 @@
  */
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Gauge, Histogram, MetricsRegistry } from '../../observability/metrics.ts'
-import { ObjectStoreUnavailableError, type BucketName, type ObjectStore } from './object-store.ts'
+import { MultipartIncompleteError, ObjectStoreUnavailableError, PartLengthError, type BucketName, type ObjectStore } from './object-store.ts'
 
 export interface StorageMetrics {
   objects: Gauge
@@ -39,7 +39,7 @@ export function createStorageMetrics(registry: MetricsRegistry): StorageMetrics 
   return m
 }
 
-type Op = 'put' | 'get' | 'head' | 'delete' | 'delete_prefix' | 'list' | 'presign_put' | 'presign_get' | 'check'
+type Op = 'put' | 'get' | 'head' | 'delete' | 'delete_prefix' | 'list' | 'presign_put' | 'presign_get' | 'check' | 'multipart_create' | 'multipart_part' | 'multipart_complete' | 'multipart_abort'
 
 /** The leading code of a failure (an S3 error code such as NoSuchBucket, or `timeout`): one word, nothing after it. */
 const codeOf = (err: unknown): string => {
@@ -58,7 +58,8 @@ export function instrumentStore(store: ObjectStore, opts: { metrics: StorageMetr
     try {
       return await fn()
     } catch (err) {
-      if (!(err instanceof TypeError)) {
+      // A programming error, or a multipart upload the caller left incomplete, is not the storage service failing.
+      if (!(err instanceof TypeError) && !(err instanceof MultipartIncompleteError) && !(err instanceof PartLengthError)) {
         const durationSeconds = (performance.now() - started) / 1000
         metrics.errors.inc({ op })
         log?.warn('Object storage call failed', {
@@ -86,6 +87,10 @@ export function instrumentStore(store: ObjectStore, opts: { metrics: StorageMetr
     presignPut: (b, k, o) => timed('presign_put', b, () => store.presignPut(b, k, o)),
     presignGet: (b, k, o) => timed('presign_get', b, () => store.presignGet(b, k, o)),
     check: (b) => timed('check', b, () => store.check(b)),
+    createMultipart: (b, k, m) => timed('multipart_create', b, () => store.createMultipart(b, k, m)),
+    uploadPart: (b, k, u, n, body, size) => timed('multipart_part', b, () => store.uploadPart(b, k, u, n, body, size)),
+    completeMultipart: (b, k, u, n) => timed('multipart_complete', b, () => store.completeMultipart(b, k, u, n)),
+    abortMultipart: (b, k, u) => timed('multipart_abort', b, () => store.abortMultipart(b, k, u)),
   }
   // The development stores answer their own signed URLs; keep that reachable through the wrapper.
   const signed = (store as { handleSigned?: (r: Request) => Promise<Response> }).handleSigned

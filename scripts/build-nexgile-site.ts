@@ -16,6 +16,8 @@
  *   privacy/index.html, security/index.html   PRIVACY.md and SECURITY.md (DSK-08), linked from the app
  *   .well-known/security.txt                  RFC 9116: SECURITY.md's contact address, Expires within a year.
  *                                             Not written while SECURITY.md names no address (a warning says so)
+ *   LICENSE.txt, NOTICE.txt                   The repository's LICENSE and NOTICE (OPS-14), linked from the footer
+ *                                             of every docs and policy page ("Notices", "License")
  *
  * Upload the output folder to the static host behind https://code.nexgile.com.
  * The release pipeline adds the update feed under releases/.
@@ -57,6 +59,9 @@ interface PageChrome {
   homeHref: string
 }
 
+/** OPS-14: the repository files the site publishes at its root, by their published names */
+export const SITE_NOTICE_FILES = { 'LICENSE.txt': 'LICENSE', 'NOTICE.txt': 'NOTICE' } as const
+
 function renderPage(markdown: string, page: string, fromIndexRoot: boolean, chrome?: PageChrome): string {
   const marked = new Marked({ gfm: true })
   marked.use({
@@ -77,6 +82,8 @@ function renderPage(markdown: string, page: string, fromIndexRoot: boolean, chro
   const titleMatch = /^#\s+(.+)$/m.exec(markdown)
   const title = titleMatch ? titleMatch[1].trim() : page
   const home = chrome?.homeHref ?? (fromIndexRoot ? './' : '../')
+  // The site's root, where SITE_NOTICE_FILES are: a policy page's home is the root, a docs page's is docs/
+  const siteRoot = chrome ? chrome.homeHref : fromIndexRoot ? '../' : '../../'
   const site = chrome?.site ?? 'Nexgile Code Docs'
   return `<!doctype html>
 <html lang="en">
@@ -88,9 +95,11 @@ function renderPage(markdown: string, page: string, fromIndexRoot: boolean, chro
 :root { color-scheme: light dark; --fg: #1b1b1f; --bg: #ffffff; --muted: #5d5d66; --line: #e3e3e8; --code: #f4f4f6; --link: #1f6f4a; }
 @media (prefers-color-scheme: dark) { :root { --fg: #ececf1; --bg: #121214; --muted: #a0a0aa; --line: #2c2c31; --code: #1d1d21; --link: #6cc795; } }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header, main { max-width: 820px; margin: 0 auto; padding: 0 16px; }
+header, main, footer { max-width: 820px; margin: 0 auto; padding: 0 16px; }
 header { padding-top: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 header a { color: var(--muted); text-decoration: none; font-weight: 600; }
+footer { margin-top: 32px; padding-top: 12px; padding-bottom: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.875em; }
+footer a { color: var(--muted); }
 a { color: var(--link); }
 pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
 pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; }
@@ -105,6 +114,7 @@ blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); 
 <main>
 ${body}
 </main>
+<footer><a href="${siteRoot}NOTICE.txt">Notices</a> · <a href="${siteRoot}LICENSE.txt">License</a></footer>
 </body>
 </html>
 `
@@ -126,6 +136,8 @@ export interface BuildSiteResult {
   policyPages: string[]
   /** .well-known/security.txt, or null when SECURITY.md names no contact address yet */
   securityTxt: string | null
+  /** LICENSE.txt and NOTICE.txt at the site's root (OPS-14) */
+  notices: string[]
   /** What the site still lacks (a placeholder contact, no security.txt) */
   warnings: string[]
 }
@@ -352,7 +364,14 @@ export async function buildNexgileSite(options: BuildSiteOptions = {}): Promise<
 
   const { rootPage, ...download } = await writeDownloadPage(outDir, downloadPage)
 
-  return { outDir, pages, relayPage, installers, download, rootPage, policyPages, securityTxt: securityTxtPath, warnings }
+  // OPS-14: the licence and NOTICE (Nexgile Code is based on Craft Agents), as they are in the repository
+  const notices = Object.entries(SITE_NOTICE_FILES).map(([name, source]) => {
+    const target = join(outDir, name)
+    copyFileSync(join(REPO_ROOT, source), target)
+    return target
+  })
+
+  return { outDir, pages, relayPage, installers, download, rootPage, policyPages, securityTxt: securityTxtPath, notices, warnings }
 }
 
 /** `[outDir] [--manifest <file>]` */
@@ -385,5 +404,6 @@ if (import.meta.main) {
   console.log(`✓ Built the download page for ${result.download.version} at ${result.download.page}`)
   console.log(`✓ Built the policy pages: ${result.policyPages.join(', ')}`)
   if (result.securityTxt) console.log(`✓ Wrote ${result.securityTxt}`)
+  console.log(`✓ Copied the notices: ${result.notices.join(', ')}`)
   for (const warning of result.warnings) console.warn(`⚠ ${warning}`)
 }

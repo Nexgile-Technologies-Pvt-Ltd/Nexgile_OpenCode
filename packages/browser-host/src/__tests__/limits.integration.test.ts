@@ -20,6 +20,9 @@ import { loopbackOnlyNetwork } from '../network'
 import type { SitePolicySource } from '../site-policy'
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  // browser-host serves the cloud runner, whose Chromium is the Linux image's; off Linux a launch under Bun can
+  // wait out playwright-core's 3-minute timeout (twice for the sandbox fallback) before failing
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the cloud runner image)' }
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
     await browser.close()
@@ -301,7 +304,8 @@ describeChromium('the cloud browser\'s limits, kill switch and counters (RUN-06)
     await manager.waitFor(id, { kind: 'network-idle', idleMs: 200, timeoutMs: 5_000 })
     expect(metrics.snapshot().refused).toEqual({ not_allowed: 2, site_policy: 1 })
     expect(metrics.prometheusText()).not.toContain('example')
-    expect(metrics.prometheusText()).not.toContain('secret')
+    // Neither the query nor the path (RUN-18's `runner_browser_secret_types_total` is only a name)
+    expect(metrics.prometheusText()).not.toMatch(/secret=|abc|\?|collect|private/)
     // Chromium going away on its own is a crash; the host's own close is not
     await browsers[first]!.close()
     await Bun.sleep(300)

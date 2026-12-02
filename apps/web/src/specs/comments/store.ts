@@ -1,0 +1,209 @@
+/**
+ * The comment threads of one document on the spec page (SPC-05), shared by the highlights in the editor and the
+ * Comments panel: every thread (open and resolved) with its comments, read with `specs.comments.listThreads` (500 a
+ * page), read again when the project event stream says a comment of this document changed (`comment.changed`) and
+ * after this person's own changes. It also holds what the two share: where each thread's text is in the document (the
+ * highlights place them), the thread that is open, and the anchor of a new thread waiting for its first comment.
+ *
+ * One store per organisation and document for the page's life (`commentStoreFor`).
+ */
+import type { CommentAnchorInput, PlatformClient, SpecCommentThread } from '@nexgile/platform-client'
+import { subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
+
+/** A new thread's anchor, with the quoted text the form shows. */
+export interface NewThreadDraft {
+  anchor: CommentAnchorInput
+  quote: string
+}
+
+export interface CommentStore {
+  readonly orgId: string
+  readonly documentId: string
+  refresh(): Promise<void>
+  /** Puts a thread as the server answered it (after a change of this person's). */
+  upsert(thread: SpecCommentThread): void
+  list(): readonly SpecCommentThread[]
+  get(id: string): SpecCommentThread | undefined
+  loaded(): boolean
+  /** The last read's failure, or null. */
+  failed(): unknown
+  /** Where each placed thread's text is (`from`, `to`), set by the highlights. */
+  placed(): ReadonlyMap<string, { from: number; to: number }>
+  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>): void
+  selected(): string | null
+  select(id: string | null): void
+  newThread(): NewThreadDraft | null
+  startNewThread(draft: NewThreadDraft | null): void
+  /** A sentence (an i18n key) the panel shows once, such as why a selection cannot be commented on. */
+  notice(): string | null
+  setNotice(key: string | null): void
+  /** Reads again on `comment.changed` events of this document while anyone watches; returns the function that stops it. */
+  watch(projectId: string): () => void
+  subscribe(listener: () => void): () => void
+  /** Changes on every change of the store. */
+  version(): number
+  /** Changes when the threads or the open thread change (not when only the places do). */
+  revision(): number
+}
+
+/** A page of threads (the panel reads them all: at most 2,000 a document). */
+const PAGE = 500
+/** Events are settled this long before the threads are read again. */
+const SETTLE_MS = 150
+
+export interface CommentStoreOptions {
+  client: Pick<PlatformClient, 'call'>
+  orgId: string
+  documentId: string
+  /** SPC-02's `subscribeProjectEvents` (tests pass a fake). */
+  subscribe?: typeof subscribeProjectEvents
+}
+
+export function createCommentStore(options: CommentStoreOptions): CommentStore {
+  const { client, orgId, documentId } = options
+  const subscribeEvents = options.subscribe ?? subscribeProjectEvents
+  let threads = new Map<string, SpecCommentThread>()
+  let isLoaded = false
+  let failure: unknown = null
+  let placedMap: ReadonlyMap<string, { from: number; to: number }> = new Map()
+  let selectedId: string | null = null
+  let draft: NewThreadDraft | null = null
+  let noticeKey: string | null = null
+  let v = 0
+  let rev = 0
+  const listeners = new Set<() => void>()
+  let round = 0
+  let running: Promise<void> | null = null
+  let again = false
+  const emit = () => {
+    v++
+    for (const l of [...listeners]) l()
+  }
+
+  const read = async () => {
+    const mine = ++round
+    const next = new Map<string, SpecCommentThread>()
+    let cursor: string | undefined
+    try {
+      do {
+        const page = await client.call('specs.comments.listThreads', { params: { orgId, documentId }, query: { status: 'all', limit: PAGE, ...(cursor ? { cursor } : {}) } })
+        for (const t of page.items) next.set(t.id, t)
+        cursor = page.nextCursor ?? undefined
+      } while (cursor)
+      if (mine !== round) return
+      threads = next
+      isLoaded = true
+      failure = null
+      rev++
+    } catch (error) {
+      if (mine !== round) return
+      failure = error
+    }
+    emit()
+  }
+
+  const refresh = async (): Promise<void> => {
+    // one read at a time; a refresh asked for during one runs once after it
+    if (running) {
+      again = true
+      return running
+    }
+    running = (async () => {
+      do {
+        again = false
+        await read()
+      } while (again)
+    })().finally(() => {
+      running = null
+    })
+    return running
+  }
+
+  let watchers = 0
+  let stream: { close(): void } | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  return {
+    orgId,
+    documentId,
+    refresh,
+    upsert(thread) {
+      threads = new Map(threads).set(thread.id, thread)
+      rev++
+      emit()
+    },
+    list: () => [...threads.values()],
+    get: (id) => threads.get(id),
+    loaded: () => isLoaded,
+    failed: () => failure,
+    placed: () => placedMap,
+    setPlaced(next) {
+      if (next.size === placedMap.size && [...next].every(([id, r]) => placedMap.get(id)?.from === r.from && placedMap.get(id)?.to === r.to)) return
+      placedMap = next
+      emit()
+    },
+    selected: () => selectedId,
+    select(id) {
+      if (id === selectedId) return
+      selectedId = id
+      rev++
+      emit()
+    },
+    newThread: () => draft,
+    startNewThread(next) {
+      draft = next
+      if (next) noticeKey = null
+      emit()
+    },
+    notice: () => noticeKey,
+    setNotice(key) {
+      noticeKey = key
+      emit()
+    },
+    watch(projectId) {
+      watchers++
+      if (watchers === 1 && (options.subscribe !== undefined || typeof (globalThis as { EventSource?: unknown }).EventSource === 'function')) {
+        stream = subscribeEvents(orgId, projectId, (e: ProjectEvent) => {
+          if (e.type !== 'comment.changed' || (e.documentId !== undefined && e.documentId !== documentId)) return
+          if (timer) return
+          timer = setTimeout(() => {
+            timer = null
+            void refresh()
+          }, SETTLE_MS)
+        }, {
+          onStatus: (s) => {
+            // back after a drop: what was missed
+            if (s === 'open' && isLoaded) void refresh()
+          },
+        })
+      }
+      return () => {
+        watchers--
+        if (watchers > 0) return
+        stream?.close()
+        stream = null
+        if (timer) clearTimeout(timer)
+        timer = null
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    version: () => v,
+    revision: () => rev,
+  }
+}
+
+const stores = new Map<string, CommentStore>()
+
+/** The page's store of a document (one per organisation and document). */
+export function commentStoreFor(client: Pick<PlatformClient, 'call'>, orgId: string, documentId: string): CommentStore {
+  const key = `${orgId}:${documentId}`
+  let store = stores.get(key)
+  if (!store) {
+    store = createCommentStore({ client, orgId, documentId })
+    stores.set(key, store)
+  }
+  return store
+}

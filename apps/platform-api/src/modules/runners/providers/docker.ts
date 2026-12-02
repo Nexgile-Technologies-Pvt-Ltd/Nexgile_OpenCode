@@ -12,11 +12,16 @@
  *   class. `security.dockerArgs` may not set them, nor the name, network, ports or privileges.
  * - RPC (9100) and health (9101) ports are published on 127.0.0.1 only. `status` reads them back with `docker container
  *   inspect`, which reports the same bindings as `docker port`, in the call that reads the state.
- * - The tmpfs mounts `/tmp` and `/run/nexgile` (RUN-02's values) are added when `security.profile` is `none`;
- *   otherwise RUN-09's `security.dockerArgs` take their place.
+ * - Security: `runnerSecurity` (the `security` option) is what `runnerSpec` gives every spec. `providerFor` passes
+ *   RUN-09's profile (docker-security.ts): no root, no capability, a read-only root, RUN-09's seccomp and AppArmor
+ *   profiles and an unmasked /proc, without which bubblewrap cannot start and, since RUN-16, the runner never becomes
+ *   ready. Its `dockerArgs` include RUN-09's tmpfs mounts; with `security.profile` `none` (the default, for tests
+ *   with the stub) RUN-02's tmpfs mounts `/tmp` and `/run/nexgile` are added instead. On a host with AppArmor and
+ *   RUN-09's profile not loaded the start fails with `APPARMOR_NOT_LOADED`'s message.
  * - Fake GitHub over HTTPS: in development only, when `RUNNER_DOCKER_DEV_GH_CA_FILE` exists, the runner gets
- *   `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` and a read-only bind mount of that public certificate. When the
- *   file is missing, `runner_dev_gh_ca_missing` is logged once and none of the three is added.
+ *   `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` and a read-only bind mount of that public certificate, and the
+ *   fake's `host:port`s join `NEXGILE_EGRESS_ALLOWED_DOMAINS` (`withDevGithubEgress`, also in the gateway's copy).
+ *   When the file is missing, `runner_dev_gh_ca_missing` is logged once and none of these is added.
  * - Bootstrap token: written to `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent 0700,
  *   folder 0755, file 0644), bind-mounted read-only at `/run/nexgile-bootstrap`, named by
  *   `NEXGILE_RUNNER_CREDENTIAL_FILE`. The folder is removed at `onRunning`, `stop`, `delete` and `wake`. The token is
@@ -37,7 +42,7 @@ import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs
 import { isAbsolute, join } from 'node:path'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
-import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
+import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 
 export const RPC_PORT = 9100
 export const HEALTH_PORT = 9101
@@ -63,6 +68,12 @@ const IMAGE = /^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$/
 /** An environment variable name: letters, digits and `_`, not starting with a digit (lower case for RUN-09's `http_proxy`, which curl reads). */
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 const LABEL_KEY = /^[a-z][a-z0-9.-]{0,127}$/
+
+/** runc's error when a container asks for an AppArmor profile the host has not loaded (Docker does not check it first). */
+const APPARMOR_FAILED = /apparmor failed to apply profile|unable to apply apparmor profile/i
+/** The error detail in its place: the first line of runc's error does not say what to do. */
+export const APPARMOR_NOT_LOADED =
+  "the host has AppArmor and RUN-09's runner profile is not loaded, so the runner cannot start: run `sudo infra/runner/security/load-apparmor.sh` once (it lasts until the next reboot)"
 
 /** Flags `security.dockerArgs` may not carry: the provider owns limits, name, network, ports, mounts of /data and privileges. */
 const RESERVED_FLAGS = ['--cpus', '--memory', '-m', '--memory-swap', '--pids-limit', '--name', '--network', '--net', '--network-alias', '-p', '--publish', '-P', '--publish-all', '--privileged', '--pull', '--rm', '--restart']
@@ -216,9 +227,28 @@ export interface DockerCreateInputs {
   viaEgress?: boolean
 }
 
+/**
+ * Development only, with the fake GitHub's variables: `env` with the fake's `host:port`s as the runner reaches them
+ * added to `NEXGILE_EGRESS_ALLOWED_DOMAINS`: those of `GITHUB_WEB_URL` and `GITHUB_API_URL` on `host.docker.internal`
+ * (OPS-01's `:4110`) and `NEXGILE_DEV_GH_HOST` (`:4112`, for `gh`). A thread's `git push` and `gh` run in RUN-16's
+ * sandbox, whose proxy refused the fake without them, and RUN-09's gateway lets exactly these development ports of
+ * `host.docker.internal` through when the list names them. github.com and api.github.com are on the starting list.
+ */
+export function withDevGithubEgress(env: Readonly<Record<string, string>>): Record<string, string> {
+  const hosts = [DEV_GH_HOST]
+  for (const name of ['GITHUB_WEB_URL', 'GITHUB_API_URL']) {
+    const value = env[name]
+    const url = value && URL.canParse(value) ? new URL(value) : null
+    if (url?.hostname === 'host.docker.internal') hosts.push(url.host)
+  }
+  const list = (env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '').split(',').filter(Boolean)
+  for (const host of hosts) if (!list.includes(host)) list.push(host)
+  return { ...env, NEXGILE_EGRESS_ALLOWED_DOMAINS: list.join(',') }
+}
+
 /** The environment a runner container gets: the spec's, the credential file, the development and egress variables. */
 export function containerEnv(spec: RunnerSpec, inputs: Pick<DockerCreateInputs, 'devGhCaFile' | 'extraEnv'>): Record<string, string> {
-  const env: Record<string, string> = { ...spec.env, NEXGILE_RUNNER_CREDENTIAL_FILE: CREDENTIAL_FILE }
+  const env: Record<string, string> = { ...(inputs.devGhCaFile ? withDevGithubEgress(spec.env) : spec.env), NEXGILE_RUNNER_CREDENTIAL_FILE: CREDENTIAL_FILE }
   if (inputs.devGhCaFile) {
     env.NEXGILE_DEV_GH_HOST = DEV_GH_HOST
     env.NEXGILE_DEV_GH_CA_FILE = DEV_GH_CA_TARGET
@@ -369,6 +399,11 @@ export interface DockerRunnerProviderOptions {
   bootstrapDir: string
   /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute. */
   devGhCaFile: string
+  /**
+   * What every runner spec gets (`runnerSecurity`): RUN-09's profile from `loadDockerRunnerSecurity`, which
+   * `providerFor` always passes. Default `{ profile: 'none' }`, which only the stub image works under (tests).
+   */
+  security?: RunnerSecuritySpec
   logger?: Logger
   exec?: DockerExec
   /** Default `process.platform`. */
@@ -380,6 +415,7 @@ export class DockerRunnerProvider implements RunnerProvider {
   readonly runnerPlatformUrl: string
   /** Its runners (the stub, RUN-02's image) register with PLT-15's control channel. */
   readonly registers = true
+  readonly runnerSecurity: RunnerSecuritySpec
   private readonly exec: DockerExec
   private readonly hostPlatform: NodeJS.Platform
   private network: Promise<void> | null = null
@@ -395,6 +431,8 @@ export class DockerRunnerProvider implements RunnerProvider {
       if (!isAbsolute(p) || p.includes(',')) throw new TypeError(`docker provider: ${name} must be an absolute path without a comma`)
     }
     this.runnerPlatformUrl = o.platformUrl
+    this.runnerSecurity = o.security ?? { profile: 'none' }
+    if (this.runnerSecurity.profile === 'runner') checkSecurityArgs(this.runnerSecurity.dockerArgs)
     this.exec = o.exec ?? spawnDocker
     this.hostPlatform = o.hostPlatform ?? process.platform
   }
@@ -409,7 +447,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     if (r.code === 0) return { stdout: r.stdout, kind: null }
     const kind = classify(r.stderr)
     if (opts.ok?.includes(kind)) return { stdout: r.stdout, kind }
-    const detail = (r.stderr.trim().split('\n').find((l) => l.trim()) ?? 'no output').trim().slice(0, 300)
+    const detail = APPARMOR_FAILED.test(r.stderr) ? APPARMOR_NOT_LOADED : (r.stderr.trim().split('\n').find((l) => l.trim()) ?? 'no output').trim().slice(0, 300)
     throw new DockerError(commandName(args), r.code, kind, detail)
   }
 
@@ -478,13 +516,14 @@ export class DockerRunnerProvider implements RunnerProvider {
     const name = containerName(spec.runnerInstanceId)
     let network = this.o.network
     let extraEnv: Record<string, string> = {}
+    const devGhCaFile = this.devGhCa()
     const egress = registeredEgress
     if (egress) {
       const started = await egress.start({
         workspaceId: spec.workspaceId,
         image: spec.image,
         externalNetwork: this.o.network,
-        env: { ...spec.env },
+        env: devGhCaFile ? withDevGithubEgress(spec.env) : { ...spec.env },
         platformUrl: this.o.platformUrl,
         runnerHost: RUNNER_NETWORK_ALIAS,
         runnerPorts: { rpc: RPC_PORT, health: HEALTH_PORT },
@@ -494,7 +533,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     } else {
       await this.ensureNetwork()
     }
-    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile: this.devGhCa(), hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
+    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile, hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
     try {
       await this.run(args, { ok: ['conflict'] })
     } catch (err) {
@@ -548,6 +587,10 @@ export class DockerRunnerProvider implements RunnerProvider {
     }
     await this.removeContainer(providerRef)
     if (egress && workspaceId) await egress.stop(workspaceId)
+  }
+
+  volumeRefOf(workspaceId: string): string {
+    return volumeName(workspaceId)
   }
 
   async deleteVolume(volumeRef: string): Promise<void> {

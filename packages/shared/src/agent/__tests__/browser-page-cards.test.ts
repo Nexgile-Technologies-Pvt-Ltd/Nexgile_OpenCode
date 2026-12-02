@@ -10,7 +10,7 @@ import { BrowserHandleDialogSchema, TOOL_DESCRIPTIONS } from '@nexgile/session-t
 import type { BrowserPaneFns } from '../browser-tools'
 import { createBrowserTools } from '../browser-tools'
 import { executeBrowserDialogAnswer, executeBrowserToolCommand } from '../browser-tool-runtime'
-import type { BrowserPageCard, BrowserPageCardAction, BrowserPageCardStatus } from '../../protocol/browser-page-cards'
+import type { BrowserPageCard, BrowserPageCardAction, BrowserPageCardStatus } from '@nexgile/protocol/browser-page-cards'
 
 beforeAll(() => {
   process.env.NEXGILE_BROWSER_CARD_POLL_MS = '5'

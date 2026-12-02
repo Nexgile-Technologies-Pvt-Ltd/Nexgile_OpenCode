@@ -265,8 +265,11 @@ describe('processing', () => {
       const payload = { action: 'completed', check_run: { id: 1 }, repository: { id: 50_001, full_name: 'octo-org/alpha' }, installation: { id: 42 } }
       const res = await g.webhook('check_run', payload)
       await g.until(5000, async () => (await delivery(res.deliveryId))?.status === 'failed', 'the first attempt fails')
+      // The queue records the failure after the delivery row. Changing the job before that loses the race: the queue's
+      // retry time (10 s × 2^attempts away) replaces the run_at below, and the last attempt comes too late.
+      await g.until(5000, async () => (await jobsOf(res.deliveryId))[0]?.status === 'failed', 'the job waits for its retry')
       // the next attempt is the last one
-      await g.w.t.admin`update jobs set attempts = max_attempts - 1, run_at = now() where kind = 'github.webhook' and payload->>'deliveryId' = ${res.deliveryId}`
+      await g.w.t.admin`update jobs set attempts = max_attempts - 1, run_at = now() where kind = 'github.webhook' and payload->>'deliveryId' = ${res.deliveryId} and status = 'failed'`
       await g.until(5000, async () => (await delivery(res.deliveryId))?.status === 'dead', 'the job is dead')
       expect(await delivery(res.deliveryId)).toMatchObject({ status: 'dead', has_payload: false })
       fail = false
@@ -274,6 +277,8 @@ describe('processing', () => {
       expect(again.status).toBe(202)
       await g.until(5000, settled(res.deliveryId), 'the redelivery is processed')
       expect(await delivery(res.deliveryId)).toMatchObject({ status: 'done', attempts: 2, has_payload: false })
+      // As above, the queue completes each job after the handler settled its delivery
+      await g.until(5000, async () => (await jobsOf(res.deliveryId)).every((j) => j.status !== 'running'), 'the jobs are completed')
       const jobs = await jobsOf(res.deliveryId)
       expect(jobs.map((j) => [j.status, j.dedupe_key])).toEqual([
         ['dead', `github:${res.deliveryId}:1`],

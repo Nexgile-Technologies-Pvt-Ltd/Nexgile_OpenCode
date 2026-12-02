@@ -71,7 +71,8 @@ import { extractLabelId, resolveSessionLabels } from '@nexgile/shared/labels'
 import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
-import { spawnedSessionOptions } from '../spawn-options'
+import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
+import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
 import { startBatchWorkers } from './batch'
@@ -1264,6 +1265,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (mode.hidden && mode.slug !== EXPLORE_MODE_SLUG) throw new Error(`The ${mode.name} mode cannot be delegated to`)
       }
 
+      const invalid = await spawnRequestError(request, (dir) => runGit(dir, ['rev-parse', '--show-toplevel']))
+      if (invalid) throw new Error(invalid)
+
       const session = await this.createSession(managed.workspace.id, {
         ...spawnedSessionOptions(request, managed),
         permissionMode,
@@ -1278,7 +1282,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         for (const a of request.attachments) {
           try {
             const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
-            if (request.workingDirectory) extraDirs.push(request.workingDirectory)
+            const childFolder = request.worktreePath ?? request.workingDirectory
+            if (childFolder) extraDirs.push(childFolder)
             const safePath = await validateFilePath(a.path, extraDirs)
             const attachment = readFileAttachment(safePath)
             if (attachment) {
@@ -1308,6 +1313,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         status: 'started' as const,
         connection: session.llmConnection,
         model: session.model,
+        workingDirectory: session.workingDirectory,
+        codingMode: session.codingMode === true,
       }
     }
 
@@ -1368,6 +1375,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         const outcome = await runJourneys(args, {
           cwd,
           runsDir: join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'),
+          // In the cloud the rerun runs in this chat's sandbox (RUN-18)
+          sessionId: managed.id,
         })
         if (!outcome.ok) return { ok: false as const, error: outcome.error }
         // THR-14: a thread's own reruns are its recordings (the journeys that passed, with video and trace)
@@ -1797,40 +1806,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
         return { resolved: null, available }
       },
-      sendAgentMessageFn: async (sessionId: string, message: string, attachments?: Array<{ path: string; name?: string }>) => {
-        // Build FileAttachment[] from paths (same pattern as spawn_session)
-        let fileAttachments: FileAttachment[] | undefined
-        if (attachments?.length) {
-          const builtAttachments: FileAttachment[] = []
-          for (const a of attachments) {
-            try {
-              const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
-              const safePath = await validateFilePath(a.path, extraDirs)
-              const attachment = readFileAttachment(safePath)
-              if (attachment) {
-                if (a.name) attachment.name = a.name
-                builtAttachments.push(attachment)
-              }
-            } catch (error) {
-              const msg = error instanceof Error ? error.message : String(error)
-              sessionLog.warn(`send_agent_message: blocked attachment path ${a.path}: ${msg}`)
-            }
-          }
-          if (builtAttachments.length > 0) fileAttachments = builtAttachments
-        }
-
-        // Capture the target's busy state BEFORE delivery so the sender gets a
-        // truthful ack. A busy (mid-turn) target queues the message and replays
-        // it after the current turn (anthropic defaults to 'queue'); an idle
-        // target starts processing immediately. sendMessage throws for an
-        // unknown session — that rejection propagates to the handler's catch.
-        const targetBusy = this.sessions.get(sessionId)?.isProcessing === true
-        await this.sendMessage(sessionId, message, fileAttachments)
-        return {
-          delivery: targetBusy ? ('queued' as const) : ('delivered' as const),
-          targetBusy,
-        }
-      },
+      sendAgentMessageFn: (sessionId: string, message: string, attachments?: Array<{ path: string; name?: string }>) =>
+        this.deliverAgentMessage(managed, sessionId, message, attachments),
       activateSourceInSessionFn: async (sourceSlug: string) => {
         const cb = managed.agent?.onSourceActivationRequest
         if (!cb) {

@@ -89,10 +89,14 @@ describe('the plans', () => {
 })
 
 describe('spreading the load', () => {
-  it('puts runners round robin in organisations, within their running limit', () => {
-    expect(spreadOverOrgs(5, 2, 3)).toEqual([3, 2])
-    expect(spreadOverOrgs(1, 2, 3)).toEqual([1, 0])
-    expect(() => spreadOverOrgs(7, 2, 3)).toThrow('do not fit in 2 organisations of 3 running each')
+  it('puts runners round robin in organisations, within the room each has left', () => {
+    expect(spreadOverOrgs(5, [3, 3])).toEqual([3, 2])
+    expect(spreadOverOrgs(1, [3, 3])).toEqual([1, 0])
+    // Acme already runs one workspace of its own: Globex takes the rest
+    expect(spreadOverOrgs(5, [2, 3])).toEqual([2, 3])
+    expect(spreadOverOrgs(2, [0, 3])).toEqual([0, 2])
+    expect(() => spreadOverOrgs(6, [2, 3])).toThrow('the organisations have room for 5 more')
+    expect(() => spreadOverOrgs(1, [-1, 0])).toThrow('room for 0 more')
   })
 
   it("gives each person 10 connections to one workspace and each workspace 20 (PLT-08's limits)", () => {

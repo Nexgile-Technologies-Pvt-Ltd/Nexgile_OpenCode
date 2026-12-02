@@ -32,15 +32,22 @@ function pageOf<R extends { us: string }, T>(rows: R[], limit: number, idOf: (r:
 export interface ProjectListItem {
   project: SpecProjectRow
   myRole: SpecsRole
+  /** Live (not deleted) specs of the project. */
+  specsCount: number
+  /** The newest activity row of the project (SPC-16's home sorts by it); the project's `updatedAt` when it has none. */
+  lastActivityAt: Date
 }
 
 /** The live projects the caller can view (effective role not null), newest first. */
 export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest): Promise<PageOf<ProjectListItem>> {
   const after: Cursor | null = decodeCursor(page.cursor)
-  const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null }>`
+  // The two sub-selects use specs (org_id, project_id) and spec_activity_org_id_project_id_idx (newest id first)
+  const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null; specsCount: number; lastActivityAt: Date }>`
     select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
-           (extract(epoch from p.created_at) * 1000000)::bigint::text as us, pm.role as "projectRole"
+           (extract(epoch from p.created_at) * 1000000)::bigint::text as us, pm.role as "projectRole",
+           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount",
+           coalesce((select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1), p.updated_at) as "lastActivityAt"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
@@ -49,8 +56,8 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
     order by p.created_at desc, p.id desc
     limit ${page.limit + 1}`
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
-    const { us: _us, projectRole, ...project } = r
-    return { project, myRole: combineRoles(orgRole, projectRole, project.visibility) as SpecsRole }
+    const { us: _us, projectRole, specsCount, lastActivityAt, ...project } = r
+    return { project, myRole: combineRoles(orgRole, projectRole, project.visibility) as SpecsRole, specsCount, lastActivityAt }
   })
 }
 

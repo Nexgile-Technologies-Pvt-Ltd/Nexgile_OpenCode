@@ -5,7 +5,7 @@
  * that has a map; electron-builder.yml and the Release workflow keep both in place. No network.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { unzipSync } from 'fflate'
@@ -23,7 +23,8 @@ const UPLOAD_ENV: Env = { SENTRY_AUTH_TOKEN: TOKEN, SENTRY_ORG: 'nexgile', SENTR
 
 let dir: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsk08-maps-'))
+  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), and the upload runs sentry-cli in the real path
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsk08-maps-')))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
@@ -261,7 +262,7 @@ describe('uploadSourceMaps with the real sentry-cli', () => {
     const api = fakeSentryApi()
     try {
       const dist = realDist()
-      const result = await uploadSourceMaps({ distDir: dist, plan, release: true, env: env(api.url), run, log: () => {} })
+      const result = await uploadSourceMaps({ distDir: dist, plan, release: true, env: env(api.url), run, cli: sentryCliCommand(REPO_ROOT), log: () => {} })
       expect(result.uploaded).toBe(true)
       expect([...api.seen.authorization]).toEqual([`Bearer ${TOKEN}`])
       expect(api.seen.assemble).toMatchObject({ projects: ['desktop'], version: '0.16.0' })
@@ -286,7 +287,7 @@ describe('uploadSourceMaps with the real sentry-cli', () => {
   it('fails a release build when Sentry cannot assemble the upload', async () => {
     const api = fakeSentryApi({ assembleState: 'error' })
     try {
-      const error = await uploadSourceMaps({ distDir: realDist(), plan, release: true, env: env(api.url), run, log: () => {} }).catch(e => e)
+      const error = await uploadSourceMaps({ distDir: realDist(), plan, release: true, env: env(api.url), run, cli: sentryCliCommand(REPO_ROOT), log: () => {} }).catch(e => e)
       expect(error).toBeInstanceOf(SourceMapUploadError)
       expect(error.message).toStartWith('sentry-cli sourcemaps upload failed (exit code 1)')
     } finally {
@@ -302,7 +303,8 @@ describe('source map files', () => {
     write(join(staged, 'typescript-language-server', 'lib', 'cli.mjs.map'))
     write(join(staged, '@vscode', 'ripgrep', 'node_modules', 'agent-base', 'dist', 'index.js.map'))
     write(join(dir, 'outside', 'kept.js.map'))
-    Bun.spawnSync(['ln', '-s', join(dir, 'outside'), join(staged, 'linked')])
+    // Making a symbolic link needs a privilege Windows does not grant by default (Git's ln copies the folder instead)
+    if (process.platform !== 'win32') Bun.spawnSync(['ln', '-s', join(dir, 'outside'), join(staged, 'linked')])
     const maps = ['@vscode/ripgrep/node_modules/agent-base/dist/index.js.map', 'typescript-language-server/lib/cli.mjs.map']
     expect(findSourceMaps(staged)).toEqual(maps)
     expect(removeSourceMaps(staged)).toEqual(maps)

@@ -167,6 +167,18 @@ describe('scrubWebEvent', () => {
     expect(out.message).toBe('Form :token of :orgId did not load')
   })
 
+  test("the unsubscribe page (WEB-15) leaves without the email link's #t= token, in its address and in any text", () => {
+    const token = 'v1.eyJ1IjoiYWJjIn0.c2lnbmF0dXJl'
+    const out = scrub('/unsubscribe', {
+      message: `Unsubscribe failed for /unsubscribe#t=${token}`,
+      request: { url: `${ORIGIN}/unsubscribe#t=${token}` },
+      breadcrumbs: [{ category: 'navigation', data: { from: `/unsubscribe#t=${token}`, to: '/unsubscribe' } }, { category: 'console', message: `opened ${ORIGIN}/unsubscribe#x=1&t=${token}` }],
+    }) as Record<string, any>
+    expect(out.tags.route).toBe('/unsubscribe')
+    expect(JSON.stringify(out)).not.toContain(token)
+    expect(JSON.stringify(out)).not.toContain('#t=')
+  })
+
   test('values shorter than three characters are left alone, so words are not mangled', () => {
     const out = scrub('/account/me', { message: 'meaning of name' }) as Record<string, any>
     expect(out.message).toBe('meaning of name')

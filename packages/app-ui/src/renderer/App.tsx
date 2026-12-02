@@ -38,6 +38,7 @@ import { appendRestoredInput, coerceInputText } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
+import { createKeyedBatcher } from './lib/project-move'
 import { extractWorkspaceSlugFromPath } from '@nexgile/shared/utils/workspace-slug'
 import { DEFAULT_THINKING_LEVEL } from '@nexgile/shared/agent/thinking-levels'
 import { initRendererPerf } from './lib/perf'
@@ -111,7 +112,9 @@ import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
+import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import { useHostCapabilities } from '@/host'
+import { setBrowserPanelOpener } from '../shared/browser-panel-opener'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
@@ -130,6 +133,9 @@ type SessionListRefreshOptions = {
 }
 
 const SESSION_REFRESH_LOG_ID_LIMIT = 25
+
+/** How long project_id_changed events are collected before the session list updates once. */
+const PROJECT_EVENT_BATCH_MS = 50
 
 function summarizeIds(ids: Iterable<string>, limit = SESSION_REFRESH_LOG_ID_LIMIT) {
   const all = Array.from(ids)
@@ -413,6 +419,8 @@ export default function App() {
   const { pendingPermissions, setPendingPermissions, removePermission } = usePendingInputs(appState === 'ready', windowWorkspaceId)
   // Set below, once the send handler exists: sends a message queued with Ctrl+Enter
   const sendQueuedMessageRef = useRef<((sessionId: string, message: QueuedMessage) => Promise<void> | void) | null>(null)
+  // Set by the session events effect: puts text back into a chat's message box (a send the cloud refused, WEB-05)
+  const restoreInputRef = useRef<((sessionId: string, text: string) => void) | null>(null)
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // Draft composer state per session (text + attachment refs), preserved across mode
@@ -429,6 +437,10 @@ export default function App() {
   // "Reset" deletes every credential and the configuration of this computer: the web host hides
   // it (WEB-02), since signing out and deleting workspaces are the cloud's own (WEB-03, WEB-04)
   const canReset = useHostCapabilities().isMethodAvailable('logout')
+  // A cloud workspace's first open may go on without an AI connection (WEB-06 step 7): the composer then says one is
+  // needed. The desktop needs one to work, so its onboarding has no way past it.
+  const providerHost = useHostCapabilities().providerHost
+  const hostKind = useHostCapabilities().kind
 
   // Auto-update state
   const updateChecker = useUpdateChecker()
@@ -888,7 +900,22 @@ export default function App() {
     // Handoff events signal end of streaming - need to sync back to React state
     // Also includes todo_state_changed so status updates immediately reflect in sidebar
     // async_operation included so shimmer effect on session titles updates in real-time
-    const handoffEventTypes = new Set(['complete', 'error', 'interrupted', 'typed_error', 'session_status_changed', 'session_metadata_changed', 'session_flagged', 'session_unflagged', 'name_changed', 'labels_changed', 'project_id_changed', 'title_generated', 'async_operation'])
+    const handoffEventTypes = new Set(['complete', 'error', 'interrupted', 'typed_error', 'session_status_changed', 'session_metadata_changed', 'session_flagged', 'session_unflagged', 'name_changed', 'labels_changed', 'title_generated', 'async_operation'])
+
+    // A project move sends one project_id_changed per chat it moved (a family or a whole selection):
+    // apply a burst as one session-list update instead of a list re-render per chat. Any other event
+    // applies the pending ones first, so the order of events is kept.
+    const projectChanges = createKeyedBatcher<string | null>((batch) => {
+      const metaMap = new Map(store.get(sessionMetaMapAtom))
+      for (const [sessionId, projectId] of batch) {
+        const current = store.get(sessionAtomFamily(sessionId))
+        if (!current) continue
+        const { session } = processAgentEvent({ type: 'project_id_changed', sessionId, projectId }, current, windowWorkspaceId ?? '')
+        updateSessionDirect(sessionId, () => session)
+        metaMap.set(sessionId, extractSessionMeta(session))
+      }
+      store.set(sessionMetaMapAtom, metaMap)
+    }, PROJECT_EVENT_BATCH_MS)
 
     // Helper to handle side effects (same logic for both paths)
     // Put text back into a chat's message box (its draft, and the box itself when it is on
@@ -905,6 +932,7 @@ export default function App() {
         detail: { sessionId, text: restored },
       }))
     }
+    restoreInputRef.current = (sessionId, text) => restoreToInput(sessionId, text)
 
     const handleEffects = (effects: Effect[], sessionId: string, eventType: string) => {
       for (const effect of effects) {
@@ -1053,6 +1081,12 @@ export default function App() {
 
       const sessionId = event.sessionId
       const workspaceId = windowWorkspaceId ?? ''
+
+      if (event.type === 'project_id_changed') {
+        projectChanges.add(sessionId, event.projectId)
+        return
+      }
+      projectChanges.flush()
 
       // Session lifecycle events are handled explicitly (not by the agent event processor).
       if (event.type === 'session_created') {
@@ -1247,7 +1281,10 @@ export default function App() {
       store.set(sessionMetaMapAtom, newMetaMap)
     })
 
-    return cleanup
+    return () => {
+      cleanup()
+      projectChanges.flush()
+    }
   }, [
     processAgentEvent,
     trackSessionActivity,
@@ -1449,6 +1486,7 @@ export default function App() {
   const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
     // A reply the box handed over (taken before any await, so no other send can carry it)
     const replyTo = sendOptions?.replyTo ?? takeOutgoingReply(sessionId)
+    let optimisticId: string | null = null
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1612,6 +1650,7 @@ export default function App() {
       }
 
       // Optimistic UI update - add user message and set processing state
+      optimisticId = userMessage.id
       updateSessionById(sessionId, (s) => ({
         messages: [...s.messages, userMessage],
         isProcessing: true,
@@ -1631,6 +1670,15 @@ export default function App() {
         ...(openArtifact ? { openArtifact } : {}),
       })
     } catch (error) {
+      if (isFeatureDisabled(error) || isForbiddenRole(error)) {
+        // Turned off in the cloud, or refused for a workspace viewer (WEB-05): nothing was sent, so the message goes
+        // back into the box. The web host already announced a viewer's refusal (cloud.workspace.viewOnlyRefused)
+        updateSessionById(sessionId, (s) => ({ isProcessing: false, messages: s.messages.filter(m => m.id !== optimisticId) }))
+        restoreInputRef.current?.(sessionId, rawMessage)
+        if (replyTo && !store.get(replyDraftsAtom)[sessionId]) store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, replyTo))
+        if (isFeatureDisabled(error)) toast.error(t(FEATURE_DISABLED_KEY))
+        return
+      }
       console.error('Failed to send message:', error)
       updateSessionById(sessionId, (s) => ({
         isProcessing: false,
@@ -1962,13 +2010,8 @@ export default function App() {
   }, [handleOpenFile])
 
   const openUrlExternal = linkInterceptor.handleOpenUrl
-  const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
-    // Without the built-in browser (the web host until WEB-08) a link opens in a new tab, from
-    // this click: nothing is awaited first, or the browser would block the tab
-    if (external || !sessionId || !/^https?:\/\//i.test(url) || !window.electronAPI.isChannelAvailable('browser-pane:create')) {
-      openUrlExternal(url)
-      return
-    }
+  /** A new tab in the session's Browser panel, the panel opened, the address loaded. */
+  const openInSessionBrowserPanel = useCallback(async (url: string, sessionId: string) => {
     try {
       const browser = window.electronAPI.browserPane
       const id = await browser.create({ show: false })
@@ -1981,7 +2024,26 @@ export default function App() {
     } catch (error) {
       toast.error(t('toast.failedToOpenLink'), { description: error instanceof Error ? error.message : String(error) })
     }
-  }, [openUrlExternal, store, t])
+  }, [store, t])
+  const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
+    // Without the built-in browser a link opens in a new tab, from this click: nothing is awaited
+    // first, or the browser would block the tab. In the web app the host decides (WEB-08): a
+    // loopback address (a dev server inside the workspace) opens in the Browser panel, any other in
+    // a new tab, since the runner's browser reaches only the workspace's allowed sites (D12).
+    if (external || hostKind === 'web' || !sessionId || !/^https?:\/\//i.test(url) || !window.electronAPI.isChannelAvailable('browser-pane:create')) {
+      openUrlExternal(url)
+      return
+    }
+    await openInSessionBrowserPanel(url, sessionId)
+  }, [hostKind, openInSessionBrowserPanel, openUrlExternal, store])
+
+  // The web host's `openUrl` opens loopback addresses here (WEB-08 step 7: the terminal's links, a thread app's Open)
+  useEffect(() => setBrowserPanelOpener(async (url) => {
+    const sessionId = store.get(focusedSessionIdAtom)
+    if (!sessionId) return false
+    await openInSessionBrowserPanel(url, sessionId)
+    return true
+  }), [openInSessionBrowserPanel, store])
 
   // Library items and delivered files open rendered or previewed in the app (ART-02 #235)
   const previewFile = linkInterceptor.previewFile
@@ -2349,6 +2411,7 @@ export default function App() {
             onContinue={onboarding.handleContinue}
             onBack={onboarding.handleBack}
             onSelectProvider={onboarding.handleSelectProvider}
+            onSkip={providerHost === 'cloud' ? handleOnboardingComplete : undefined}
             onSelectApiSetupMethod={onboarding.handleSelectApiSetupMethod}
             onSubmitCredential={onboarding.handleSubmitCredential}
             onSubmitLocalModel={onboarding.handleSubmitLocalModel}
@@ -2358,6 +2421,8 @@ export default function App() {
             onSubmitAuthCode={onboarding.handleSubmitAuthCode}
             onCancelOAuth={onboarding.handleCancelOAuth}
             copilotDeviceCode={onboarding.copilotDeviceCode}
+            isWaitingForChatGptAddress={onboarding.isWaitingForChatGptAddress}
+            onSubmitChatGptAddress={onboarding.handleSubmitChatGptAddress}
             onBrowseGitBash={onboarding.handleBrowseGitBash}
             onUseGitBashPath={onboarding.handleUseGitBashPath}
             onRecheckGitBash={onboarding.handleRecheckGitBash}

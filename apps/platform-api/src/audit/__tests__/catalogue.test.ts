@@ -45,8 +45,8 @@ export function detailsSchemaProblems(action: string, schema: z.ZodType): string
       case 'string': {
         if (def.format) return // uuid, ISO datetime: bounded by their format
         const max = node.maxLength
-        // A DNS name may be 253 characters (the egress allow-list's hosts, RUN-11's connection host)
-        const limit = action === 'org.egress_changed' || path[path.length - 1] === 'host' ? 253 : 200
+        // A DNS name may be 253 characters (the egress allow-list's hosts, RUN-11's connection host, PLT-18's domains)
+        const limit = action === 'org.egress_changed' || path[path.length - 1] === 'host' || path[path.length - 1] === 'domain' ? 253 : 200
         if (max === null || max === undefined) problems.push(`${action}: ${path.join('.')} has no max() length`)
         else if (max > limit) problems.push(`${action}: ${path.join('.')} allows ${max} characters (at most ${limit})`)
         return

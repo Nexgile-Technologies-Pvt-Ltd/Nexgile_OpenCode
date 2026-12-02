@@ -13,12 +13,22 @@
  * file downloads it (`files/`, WEB-09); those reads stay `runner` methods with a size check in front.
  *
  * The tab also answers the runner's client capabilities (`client-capabilities.ts`). WEB-05
- * passes a platform connection (`kind: 'cloud-runner'`) instead of the development one.
+ * passes a platform connection (`kind: 'cloud-runner'`) instead of the development one, with the
+ * workspace's platform ids (`platform`): files over one message's limit then go through object
+ * storage (WEB-14, `files/large-files.ts`): uploads from the file chooser, downloads, and PDF
+ * previews up to 200 MiB.
+ *
+ * A call the gateway or the runner refuses for the person's workspace role (`FORBIDDEN_ROLE`, a viewer's change,
+ * WEB-05 step 5) shows the `cloud.workspace.viewOnlyRefused` toast and still rejects, so the screen that made it
+ * keeps its own handling; it is never an error screen. On an AI connection or sign-in channel the toast says
+ * `cloud.ai.ownerManages` instead (WEB-06, D11), or the organisation's rule for its shared connections (WEB-17), and
+ * the runner's AI connection refusals reach the screens worded by key (`ai-error-keys.ts`). The provider sign-ins are the web's own flows (`sign-ins.ts`, WEB-06 step 5).
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { setWorkspaceBreadcrumbSink } from '@nexgile/app-ui/shared/workspace-breadcrumbs'
 import type { HostCapabilities } from '@/host/types'
 import { i18n } from '@nexgile/shared/i18n'
 import { createAvailability, type RunnerKind, type WebHostAvailability } from './availability'
@@ -26,6 +36,7 @@ import { installCallCounter } from './call-counter'
 import { registerClientCapabilities, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type PickedFile } from './client-capabilities'
 import type { WebCrashReporter } from './crash'
 import { hiddenMethod } from './hidden-methods'
+import { createProviderSignIns, type ProviderSignInDeps, type ProviderSignIns } from './sign-ins'
 import { createWebHostCapabilities } from './host-capabilities'
 import { isListenerMethod, METHOD_DISPOSITIONS, type Disposition } from './method-dispositions'
 import { badgeMethods } from './methods/badge'
@@ -52,10 +63,17 @@ import { webCrashReporter } from './shell-host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
 import { downloadBytes } from '@/lib/browser-download'
+import { isForbiddenRole } from '@/lib/feature-disabled'
+import type { PlatformClient } from '@nexgile/platform-client'
+import { createLargeFiles, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
 import { createFileOpener, type LargeFileDownload } from './files/open-file'
 import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
+import { downloadWithNotice } from './files/transfer-notices'
+import { platform as tabPlatform } from '../shell/platform'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
+import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
+import { AI_RESULT_METHODS, aiErrorCode, aiFailureCode, aiRoleRefusalKey, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -64,6 +82,11 @@ export interface RunnerConnection {
   label: string
   /** The development server (no channel guard) or a cloud runner */
   kind: RunnerKind
+  /**
+   * The organisation and the platform's id of the workspace (WEB-05's cloud connection): files over
+   * one message's limit go through object storage (WEB-14). A development runner has none.
+   */
+  platform?: PlatformWorkspace
 }
 
 export interface WebHost {
@@ -85,6 +108,9 @@ export interface WebHost {
   pageLeaving(): void
   dispose(): void
 }
+
+/** The id of the view-only toast: a second refusal replaces it instead of stacking another. */
+export const VIEW_ONLY_TOAST_ID = 'cloud-view-only-refused'
 
 /** How long after `beforeunload` a lost connection counts as the page going away. */
 export const LEAVING_GRACE_MS = 3_000
@@ -108,8 +134,20 @@ export interface CreateWebHostDeps {
   now?: () => number
   /** Saves downloaded bytes (a test passes its own; `downloadBytes` in the page) */
   download?: (bytes: Uint8Array, fileName: string) => void
-  /** WEB-14's download of a file over the read limit */
+  /** WEB-14's download of a file over the read limit (default: through storage when `conn.platform` is set) */
   largeFileDownload?: () => LargeFileDownload | undefined
+  /** The platform's client for WEB-14's transfers (default: the tab's, `shell/platform.ts`) */
+  platform?: Pick<PlatformClient, 'call'>
+  /** WEB-14's transfers, made from the connection (a test passes its own) */
+  largeFiles?: LargeFiles
+  /** Opens the source sign-in's popup (WEB-16) and the provider sign-ins' (WEB-06); a test passes its own */
+  openSignInPopup?: () => SignInPopup | null
+  /** The provider sign-ins' waits (WEB-06's Copilot status checks; a test passes a fake clock) */
+  providerSignInTiming?: Pick<ProviderSignInDeps, 'sleep' | 'now' | 'copilotTimeoutMs' | 'copilotStatusIntervalMs'>
+  /** The tab's origin, for the hosted callback (default `location.origin`) */
+  origin?: () => string
+  /** Overrides of the transfers' parts (a test passes its PUT, hash and clock) */
+  largeFileDeps?: Partial<LargeFilesDeps>
 }
 
 function browserEnvironment(): WebHostEnvironment {
@@ -120,6 +158,9 @@ function browserEnvironment(): WebHostEnvironment {
     removeEventListener: (type, listener) => window.removeEventListener(type, listener),
   }
 }
+
+/** The client's own event after a reconnect, with whether the runner had forgotten this client (`isStale`). */
+const TRANSPORT_RECONNECTED = '__transport:reconnected'
 
 const defaultLog: HostLog = (message, detail) => (detail === undefined ? console.warn(message) : console.warn(message, detail))
 
@@ -140,6 +181,9 @@ function getMethod(api: Record<string, unknown>, method: string): unknown {
   if (dot === -1) return api[method]
   return (api[method.slice(0, dot)] as Record<string, unknown> | undefined)?.[method.slice(dot + 1)]
 }
+
+/** The runner methods the web host answers with its own sign-in flows (`sign-ins.ts`, WEB-06). */
+const PROVIDER_SIGN_IN_METHODS: ReadonlyArray<keyof ProviderSignIns> = ['startClaudeOAuth', 'exchangeClaudeCode', 'startChatGptOAuth', 'completeChatGptOAuthFromUrl', 'startCopilotOAuth']
 
 export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = {}): WebHost {
   const options: WsRpcClientOptions = {
@@ -162,13 +206,22 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // Once the host is disposed (the page is going away), a call the shared app still waits for never
   // settles instead of failing with "Client destroyed": the app would only log that failure as an
   // error on the way out. The same for a lost connection just after `beforeunload` (`pageLeaving`).
-  // In development and test builds the calls are counted (call-counter.ts).
-  const rpc: Parameters<typeof buildClientApi>[0] = installCallCounter({
+  // In development and test builds the calls are counted (call-counter.ts). The condition is written
+  // out here so a production build folds it and leaves the counter out of the workspace page's chunk
+  // (`build/guards.ts` fails a build that has it).
+  const settled: Parameters<typeof buildClientApi>[0] = {
     invoke: (channel, ...args) =>
-      client.invoke(channel, ...args).catch((error: unknown) => (goingAway(error) ? new Promise<never>(() => {}) : Promise.reject(error))),
+      client.invoke(channel, ...args).catch((error: unknown) => {
+        if (goingAway(error)) return new Promise<never>(() => {})
+        if (isForbiddenRole(error)) {
+          page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(isAiConnectionChannel(channel) ? aiRoleRefusalKey(error) : 'cloud.workspace.viewOnlyRefused') })
+        }
+        return Promise.reject(error)
+      }),
     on: (channel, callback) => client.on(channel, callback),
     handleCapability: (channel, handler) => client.handleCapability(channel, handler),
-  })
+  }
+  const rpc = import.meta.env.DEV || import.meta.env.MODE === 'test' ? installCallCounter(settled) : settled
   const api = buildClientApi(rpc, CHANNEL_MAP, channel => availability.isChannelAvailable(channel)) as unknown as Record<string, unknown>
 
   // Hidden methods: fail closed, or go to the runner once their channel came back
@@ -190,6 +243,18 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // Runner files (WEB-09): every read is checked against what one answer carries first, and
   // opening a file downloads it (`files/`)
   const breadcrumb = (crumb: FileBreadcrumb) => crash.addBreadcrumb?.({ category: 'files', message: crumb.message, data: crumb.data })
+  // Files over one message's limit, through object storage (WEB-14): only with the platform behind the page
+  const largeFiles: LargeFiles | undefined = deps.largeFiles ?? (conn.platform
+    ? createLargeFiles({
+      platform: deps.platform ?? tabPlatform,
+      target: () => conn.platform ?? null,
+      runnerWorkspaceId: () => context.workspace.id,
+      invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+      downloadUrl: url => page.downloadUrl(url),
+      ...deps.largeFileDeps,
+    })
+    : undefined)
+  const large = () => (largeFiles?.available() ? largeFiles : undefined)
   const runnerRead = <T>(method: string) => getMethod(api, method) as (path: string) => Promise<T>
   const readBinary = runnerRead<Uint8Array>('readFileBinary')
   const reads = createLimitedReads({
@@ -200,6 +265,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     readText: runnerRead<string>('readFile'),
     maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
     breadcrumb,
+    large,
   })
   setMethod(api, 'readFileBinary', reads.readFileBinary)
   setMethod(api, 'readFileDataUrl', reads.readFileDataUrl)
@@ -212,16 +278,62 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     readBinary,
     download,
     breadcrumb,
-    largeFileDownload: deps.largeFileDownload,
+    largeFileDownload: deps.largeFileDownload ?? (() => {
+      const files = large()
+      return files ? (path: string, stat: FileStat) => downloadWithNotice(path, stat.size, files, { page, breadcrumb }) : undefined
+    }),
   })
   // A creation's export too large for one answer: the runner's refusal in the person's words (WEB-09)
   const runnerExport = getMethod(api, 'exportArtifact') as ElectronAPI['exportArtifact']
   setMethod(api, 'exportArtifact', (workspaceId: string, request: Parameters<ElectronAPI['exportArtifact']>[1]) =>
     runnerExport(workspaceId, request).catch((error: unknown) => { throw exportTooLargeOf(error, breadcrumb) ?? error }))
 
+  // AI connections (WEB-06): the runner's refusals in the person's words, each failure a breadcrumb for the next crash
+  // report with its code only (never a field's value or the runner's text)
+  const word = (key: string) => i18n.t(key)
+  const aiBreadcrumb = (method: string, code: string) => crash.addBreadcrumb?.({ category: 'settings', message: `${method}: ${code}`, data: { area: 'settings', code } })
+  for (const method of AI_RESULT_METHODS) {
+    const runnerMethod = getMethod(api, method) as ((...args: unknown[]) => Promise<unknown>) | undefined
+    if (typeof runnerMethod !== 'function') continue
+    setMethod(api, method, (...args: unknown[]) => runnerMethod(...args).then(
+      (result) => {
+        const code = aiFailureCode(result)
+        if (code) aiBreadcrumb(method, code)
+        return wordAiResult(result, word)
+      },
+      (error: unknown) => {
+        aiBreadcrumb(method, aiErrorCode(error))
+        throw wordAiError(error, word)
+      },
+    ))
+  }
+
+  // Provider sign-ins (WEB-06 step 5): a popup from the person's click, ChatGPT's pasted address, Copilot's device
+  // code with the status asked until it is signed in; each offered only while RUN-11's policy lists it
+  const signIns = createProviderSignIns({
+    invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+    openPopup: deps.openSignInPopup ?? browserSignInPopup,
+    toast: toast => page.toast(toast),
+    openTab: url => page.openTab(url),
+    log,
+    ...deps.providerSignInTiming,
+  })
+  for (const method of PROVIDER_SIGN_IN_METHODS) setMethod(api, method, signIns[method])
+
   // Browser methods
   const confirmDialog = confirmDialogMethods()
   const notifications = createWebNotifications(page, log)
+  // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback
+  const sourceOAuth = createWebSourceOAuth({
+    invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+    openPopup: deps.openSignInPopup ?? browserSignInPopup,
+    origin: deps.origin ?? (() => window.location.origin),
+    broadcastChannel: name => page.broadcastChannel(name),
+    toast: toast => page.toast(toast),
+    dismissToast: id => page.dismissToast(id),
+    openTab: url => page.openTab(url),
+    log,
+  })
   const groups: WebHostMethods[] = [
     runtimeMethods,
     transportMethods,
@@ -243,6 +355,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     updateInfoMethods,
     fileMethods(files),
     exportMethods({ download, breadcrumb }),
+    () => ({ performOAuth: sourceOAuth.performOAuth, submitOAuthCode: sourceOAuth.submitOAuthCode }),
   ]
   const browserMethods = new Set<string>()
   for (const group of groups) {
@@ -264,6 +377,23 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     workspaceId: () => context.workspace.id,
     maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
     report: (error, report) => crash.captureException(error, report),
+    largeFiles: large,
+    breadcrumb,
+  })
+
+  // The terminal's and the Browser panel's steps for the next crash report (WEB-08): codes and reasons only
+  const removeWorkspaceBreadcrumbs = setWorkspaceBreadcrumbSink(crumb =>
+    crash.addBreadcrumb?.({ category: 'workspace', message: crumb.message, data: { ...crumb.data, area: 'workspace' } }))
+
+  // A stale reconnect (the runner no longer knew this tab: its replay window passed, or the gateway reached a new
+  // runner) starts a client with no workspace, so the runner pushes it nothing (threads, sessions): tell it the
+  // workspace again first, before the shared app's own refresh (WEB-05)
+  client.on(TRANSPORT_RECONNECTED, (isStale: boolean) => {
+    const workspaceId = context.workspace.id
+    if (!isStale || !workspaceId || disposed) return
+    client.invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, workspaceId).catch((error: unknown) => {
+      if (!goingAway(error)) log('[web-host] could not tell the runner the workspace again after a stale reconnect', error instanceof Error ? error.message : error)
+    })
   })
 
   return {
@@ -281,6 +411,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     dispose() {
       if (disposed) return
       disposed = true
+      removeWorkspaceBreadcrumbs()
       client.destroy()
     },
   }

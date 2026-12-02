@@ -68,6 +68,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
+import { useThreadDesktopActions } from './threads/desktop-only'
 import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
@@ -248,7 +249,8 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
     }
   }
 
-  // THR-20: Copy wake link: the link a script opens to start a run of the task.
+  // THR-20: Copy wake link: the link a script opens to start a run of the task (where the host has it: not the web app)
+  const canCopyWakeLink = useThreadDesktopActions().wakeLink
   const copyWakeLink = async (task: AutomationListItem) => {
     if (!projectSlug) return
     try {
@@ -310,7 +312,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
                 onOpenThread={openThread}
                 onToggleHistory={() => setOpenHistory(prev => (prev === schedule.id ? null : schedule.id))}
                 onRunNow={() => void runNow(schedule)}
-                onCopyWakeLink={projectSlug && threadsEnabled ? () => void copyWakeLink(schedule) : undefined}
+                onCopyWakeLink={projectSlug && threadsEnabled && canCopyWakeLink ? () => void copyWakeLink(schedule) : undefined}
                 onEdit={() => setForm({ mode: 'edit', task: schedule })}
                 onToggle={() => onToggleAutomation?.(schedule.id)}
                 onDelete={() => onDeleteAutomation?.(schedule.id)}

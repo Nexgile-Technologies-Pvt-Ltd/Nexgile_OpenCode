@@ -1,0 +1,224 @@
+/**
+ * Comment highlights in the editor (SPC-05 step 5): the text of each open thread is underlined with a light
+ * background, and a marker button sits in the margin beside it, so a highlight never rests on colour alone. The marker
+ * is a button: Tab reaches it, Enter (or a click) opens its thread in the Comments panel. The open thread's text is
+ * drawn stronger. Resolved threads, and threads whose text is gone, show no highlight.
+ *
+ * Where a thread's text is comes from its stored anchor (CRDT relative positions, then its quote: SPC-15's
+ * `resolveAnchors` on the shared document behind the editor), so it follows what others type. The places are read
+ * again 200 ms after the document stops changing (meanwhile the highlights move with the edits) and when the threads
+ * change; the store gets them (`setPlaced`) for the panel's document order.
+ *
+ * Ctrl+Alt+M (Cmd+Option+M on macOS) starts a comment on the selection (on the whole document without one) for people
+ * who may comment.
+ */
+import type { Editor } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import type { CommentAnchor, SpecCommentThread } from '@nexgile/platform-client'
+import { SPEC_COLLAB_FIELD, yjsAdapter, type CollabDoc, type SpecAnchor, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { commentAuthor, type Translate } from './model'
+import type { CommentStore, NewThreadDraft } from './store'
+
+export type RangeAnchor = Extract<CommentAnchor, { type: 'range' }>
+export type Placement = ReadonlyMap<string, { from: number; to: number }>
+
+/** The open range threads, placed in `doc` by `resolve` (one call for all); a place outside `doc` is left out. */
+export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (anchors: RangeAnchor[]) => Array<{ from: number; to: number } | null>): Placement {
+  const open = threads.filter((t): t is SpecCommentThread & { anchor: RangeAnchor } => t.status === 'open' && t.anchor.type === 'range')
+  const out = new Map<string, { from: number; to: number }>()
+  if (open.length === 0) return out
+  const ranges = resolve(open.map((t) => t.anchor))
+  const size = doc.content.size
+  open.forEach((t, i) => {
+    const r = ranges[i]
+    if (r && r.from < r.to && r.from >= 0 && r.to <= size) out.set(t.id, r)
+  })
+  return out
+}
+
+/** The highlight and marker of each placed thread; `active` is the open one. */
+export function commentDecorations(doc: ProseMirrorNode, placed: Placement, threads: ReadonlyMap<string, SpecCommentThread>, active: string | null, t: Translate, onOpen: (id: string) => void): DecorationSet {
+  const decos: Decoration[] = []
+  for (const [id, r] of placed) {
+    const thread = threads.get(id)
+    const first = thread?.comments[0]
+    const label = first ? t('specs.comments.highlight.label', { name: commentAuthor(first, t), count: thread!.comments.length }) : t('specs.comments.highlight.labelNoName')
+    decos.push(
+      Decoration.inline(r.from, r.to, {
+        class: id === active ? 'spec-comment-range spec-comment-range-active' : 'spec-comment-range',
+        'data-comment-thread': id,
+      }),
+    )
+    decos.push(
+      Decoration.widget(r.from, () => markerButton(id, label, id === active, onOpen), {
+        side: -1,
+        key: `comment-marker-${id}-${id === active ? 'a' : 'i'}-${thread?.comments.length ?? 0}`,
+        ignoreSelection: true,
+        stopEvent: () => true,
+      }),
+    )
+  }
+  return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
+}
+
+function markerButton(id: string, label: string, active: boolean, onOpen: (id: string) => void): HTMLElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'spec-comment-marker'
+  button.contentEditable = 'false'
+  button.setAttribute('aria-label', label)
+  button.setAttribute('aria-pressed', active ? 'true' : 'false')
+  button.title = label
+  button.dataset.commentMarker = id
+  button.addEventListener('mousedown', (e) => e.preventDefault())
+  button.addEventListener('click', (e) => {
+    e.preventDefault()
+    onOpen(id)
+  })
+  return button
+}
+
+/** The anchor of `from..to` in the shared document behind `state`, or null when the editor is not bound to one. */
+export function selectionAnchor(kind: SpecDocumentKind, state: EditorState, from: number, to: number): NewThreadDraft | 'tooLong' | null {
+  if (from === to) return { anchor: { type: 'document' }, quote: '' }
+  const doc = sharedDoc(state)
+  if (!doc) return null
+  try {
+    const a = yjsAdapter.anchorAt(doc, kind, from, to)
+    if (a.quote.exact === '') return null
+    return { anchor: { type: 'range', start: a.start, end: a.end, quote: a.quote } as NewThreadDraft['anchor'], quote: a.quote.exact }
+  } catch (error) {
+    // more text than a quote holds
+    if (error instanceof RangeError) return 'tooLong'
+    throw error
+  }
+}
+
+function sharedDoc(state: EditorState): CollabDoc | null {
+  const ystate = ySyncPluginKey.getState(state) as { doc?: CollabDoc } | undefined
+  const doc = ystate?.doc
+  return doc && doc.getXmlFragment(SPEC_COLLAB_FIELD) ? doc : null
+}
+
+interface HighlightState {
+  decorations: DecorationSet
+  placed: Placement
+}
+
+export const commentHighlightsKey = new PluginKey<HighlightState>('specCommentHighlights')
+
+/** Ctrl+Alt+M, or Cmd+Option+M on macOS (the key, whatever character Option makes of it). */
+export function isNewCommentShortcut(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'code' | 'key'>, mac: boolean): boolean {
+  return (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && !e.shiftKey && (e.code === 'KeyM' || e.key.toLowerCase() === 'm')
+}
+
+/** Settled this long after the document stops changing, the threads are placed again. */
+export const REPLACE_AFTER_MS = 200
+
+export interface CommentHighlightOptions {
+  store: CommentStore
+  kind: SpecDocumentKind
+  t: Translate
+  /** Opens a thread in the Comments panel. */
+  onOpen(id: string): void
+  /** Starts a new comment on the selection (Ctrl/Cmd+Alt+M); absent for people who may not comment. */
+  onNewComment?: (draft: NewThreadDraft | 'tooLong') => void
+  mac?: boolean
+  /** Where the shortcut is listened for (the window; tests pass their own). */
+  keys?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
+}
+
+/** Draws the comment highlights of `editor`'s document (every mode); the function returned removes them. */
+export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>, options: CommentHighlightOptions): () => void {
+  const { store, kind, t, onOpen } = options
+  const resolveIn = (state: EditorState) => (anchors: RangeAnchor[]) => {
+    const doc = sharedDoc(state)
+    return doc ? yjsAdapter.resolveAnchors(doc, kind, anchors as unknown as SpecAnchor[]) : anchors.map(() => null)
+  }
+  const build = (state: EditorState): HighlightState => {
+    const threads = store.list()
+    const placed = placeThreads(threads, state.doc, resolveIn(state))
+    return { placed, decorations: commentDecorations(state.doc, placed, new Map(threads.map((x) => [x.id, x])), store.selected(), t, onOpen) }
+  }
+  const plugin = new Plugin<HighlightState>({
+    key: commentHighlightsKey,
+    state: {
+      init: (_config, state) => build(state),
+      apply: (tr, value, _old, state) => {
+        if (tr.getMeta(commentHighlightsKey)) return build(state)
+        if (!tr.docChanged) return value
+        // until the places are read again, the highlights move with the edit
+        const placed = new Map<string, { from: number; to: number }>()
+        for (const [id, r] of value.placed) {
+          const from = tr.mapping.map(r.from, 1)
+          const to = tr.mapping.map(r.to, -1)
+          if (from < to) placed.set(id, { from, to })
+        }
+        return { placed, decorations: value.decorations.map(tr.mapping, tr.doc) }
+      },
+    },
+    props: {
+      decorations: (state) => commentHighlightsKey.getState(state)?.decorations ?? DecorationSet.empty,
+    },
+    view(view: EditorView) {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      let queued = false
+      const rebuild = () => {
+        if (queued) return
+        queued = true
+        queueMicrotask(() => {
+          queued = false
+          if (!editor.isDestroyed) view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true).setMeta('addToHistory', false))
+        })
+      }
+      const publish = () => {
+        const placed = commentHighlightsKey.getState(view.state)?.placed
+        if (placed) store.setPlaced(placed)
+      }
+      publish()
+      // the threads or the open one changed (a change of places alone comes from here)
+      let seen = store.revision()
+      const off = store.subscribe(() => {
+        if (store.revision() === seen) return
+        seen = store.revision()
+        rebuild()
+      })
+      return {
+        update(v, prev) {
+          if (v.state.doc !== prev.doc) {
+            if (timer) clearTimeout(timer)
+            timer = setTimeout(() => {
+              timer = null
+              rebuild()
+            }, REPLACE_AFTER_MS)
+          }
+          if (commentHighlightsKey.getState(v.state) !== commentHighlightsKey.getState(prev)) publish()
+        },
+        destroy() {
+          off()
+          if (timer) clearTimeout(timer)
+        },
+      }
+    },
+  })
+  editor.registerPlugin(plugin)
+  const keys = options.keys === undefined ? (typeof window === 'undefined' ? null : window) : options.keys
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!options.onNewComment || !isNewCommentShortcut(e, options.mac ?? false) || editor.isDestroyed) return
+    // not while writing in a form field (a comment's own text box among them)
+    const tag = (e.target as { tagName?: string } | null)?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+    e.preventDefault()
+    const { from, to } = editor.state.selection
+    const draft = selectionAnchor(kind, editor.state, from, to)
+    if (draft) options.onNewComment(draft)
+  }
+  keys?.addEventListener('keydown', onKeyDown as EventListener)
+  return () => {
+    keys?.removeEventListener('keydown', onKeyDown as EventListener)
+    if (!editor.isDestroyed) editor.unregisterPlugin(commentHighlightsKey)
+  }
+}

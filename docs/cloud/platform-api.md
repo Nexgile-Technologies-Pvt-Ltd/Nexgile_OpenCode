@@ -103,6 +103,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `DATABASE_ACQUIRE_TIMEOUT_MS` | `5000` | 1–600000; how long a request waits for a free connection before 503 `unavailable` (`db_pool_timeout`) |
 | `PLATFORM_RATE_LIMIT_STORE` | `memory`; `postgres` in `staging` and `production` | `memory` (one instance, sliding window) or `postgres` (shared by every instance, fixed windows); `memory` is refused in `staging` and `production` |
 | `PLATFORM_RATE_LIMIT_FACTOR` | `1` | 1–1000; every rate limit is multiplied by it, the `RateLimit-Limit` header included. The local stack sets `100` (`infra/.env.example`), because the web end-to-end suite (WEB-11) signs in and creates organisations far more often than a person does; set `1` in `infra/.env.local` to try the real limits. Anything but `1` is refused in `staging` and `production` |
+| `PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS` | `0` | 0–400; the privacy jobs (`privacy.deletion`, `privacy.retention`) and the restore deadline see the clock this many days ahead, so a deletion's 7-day grace period and the retention rules can be tried without waiting (OPS-07, `docs/privacy/data-inventory.md`). Refused in `staging` and `production` |
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
@@ -112,6 +113,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365; a session not used for this long ends. At most `PLATFORM_SESSION_MAX_DAYS` |
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |
 | `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
+| `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
 | `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
@@ -128,6 +130,13 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
 | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` | empty | Comma list of CIDRs (`10.0.0.0/8,fd00::/8`) whose addresses GitLab and generic Git connections may call although they are private, loopback or link-local; for single-tenant deployments only. A value that is not a CIDR stops startup naming the variable ([git-hosts.md](git-hosts.md)) |
+| `PLATFORM_SSO_DNS_RESOLVER` | `system` | How verified domains are looked up (PLT-18, [single-sign-on.md](single-sign-on.md)): `system` (DNS through `node:dns`) or `dev-test-tld`, which answers the expected TXT record for any domain under `.test` and nothing else, so the local stack and the end-to-end tests verify `acme.test` without DNS. `dev-test-tld` stops startup outside `development` and `test` |
+| `PLATFORM_SSO_DNS_SERVERS` | empty (the system's resolvers) | Comma list of DNS servers for `system` (`1.1.1.1,[2606:4700:4700::1111]:53`): an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. Anything else, or a list with `dev-test-tld`, stops startup naming the variable |
+| `PLATFORM_SSO_ENFORCEMENT_OFF` | `0` | `1` turns single sign-on enforcement off for every organisation (PLT-18's kill switch, [single-sign-on.md](single-sign-on.md#enforcement)): members who signed in through the default provider get in again while each organisation's `enforced` setting stays as it is, and single sign-on itself keeps working. platform-api logs `sso_enforcement_off` at `warn` when it starts with it |
+| `OAUTH_ACCESS_TOKEN_TTL_SECONDS` | `3600` | 60–86400; how long an OAuth access token for `/mcp` or `/api` works (HND-06, [oauth.md](oauth.md)) |
+| `OAUTH_REFRESH_IDLE_DAYS` | `30` | 1–365; an OAuth refresh token unused this long stops working |
+| `OAUTH_REFRESH_ABSOLUTE_DAYS` | `90` | 1–365 and at least `OAUTH_REFRESH_IDLE_DAYS`; a token family ends this long after its code exchange, used or not |
+| `OAUTH_EXTRA_REDIRECT_SCHEMES` | empty | Comma list of private-use redirect URI schemes in reverse domain form (`com.example.app`) that OAuth clients may register besides https and loopback http (RFC 8252 §7.1), for a client whose setup guide shows it needs one. Anything else stops startup naming the variable |
 | `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
 | `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
 | `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
@@ -155,7 +164,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `RUNNER_DOCKER_NETWORK` | `nexgile-runners` | The Docker provider's network, created when missing. A Docker name |
 | `RUNNER_DOCKER_PLATFORM_URL` | `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` | platform-api's internal listener as a runner container reaches it (the runner's `NEXGILE_PLATFORM_URL`; `http://host.docker.internal:4101` in the local stack). On Linux, `host.docker.internal` is the bridge network's gateway, so the internal listener must listen there too (`PLATFORM_INTERNAL_HOST`) |
 | `RUNNER_DOCKER_BOOTSTRAP_DIR` | `.data/runner-bootstrap` | Where the Docker provider writes each runner's bootstrap token file before it starts (created with mode 0700), relative to the folder platform-api runs from (`apps/platform-api/.data/runner-bootstrap`, ignored by git). No comma |
-| `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it, and the fake's `host:port`s as the runner reaches them (`:4110`, `:4112`) join `NEXGILE_EGRESS_ALLOWED_DOMAINS`, so a thread's sandboxed `git push` and `gh` reach it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `RUNNER_DOCKER_SECURITY_DIR` | this checkout's `infra/runner/security` | RUN-09's folder (`profile.json`, `seccomp-runner.json`) whose profile every runner container gets: uid 10001, a read-only root, no capability, `no-new-privileges`, RUN-09's seccomp and AppArmor profiles and an unmasked `/proc`, which bubblewrap needs (since RUN-16 a runner without a working sandbox never becomes ready). A relative value is read against the folder platform-api runs from. Startup refuses a folder without RUN-09's files or with a weaker profile. On a host with AppArmor, load the profile once per boot (`sudo infra/runner/security/load-apparmor.sh`); otherwise a runner's start fails with that instruction |
 | `GATEWAY_MAX_CONNECTIONS_PER_USER` | `10` | 1–10000 open runner gateway connections of one person, across organisations and instances; the next upgrade answers 429 `rate_limited` (`details.reason: 'too_many_connections'`, [runner-gateway.md](runner-gateway.md)) |
 | `GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE` | `20` | 1–100000 open gateway connections to one workspace (`details.limit: 'workspace'`) |
 | `GATEWAY_MAX_CONNECTIONS_PER_ORG` | `200` | 1–1000000 open gateway connections in one organisation (`details.limit: 'org'`) |
@@ -169,6 +179,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
+| `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
 | `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
 | `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
@@ -200,6 +211,11 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
 | `SPECS_VERSIONS_AUTO_IDLE_SECONDS` | `120` | 1–86400 seconds without a change after which an open document gets an `auto` version (SPC-02) |
 | `SPECS_VERSIONS_AUTO_MAX_SECONDS` | `1800` | 1–86400; a document that keeps changing gets an `auto` version at least this often |
+| `SPECS_AGENT_JOB_MAX_COST_USD` | `1` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one agent job (SAG-01) may reach; the runner stops the turn past it and the job ends `failed` / `cost_limit` |
+| `SPECS_AGENT_JOB_TIMEOUT_MS` | `600000` | 10000–3600000 ms an agent job may run; the job ends `failed` / `timeout`, and the watchdog ends one still running 60 s later `lost` |
+| `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
+| `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
+| `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -240,7 +256,7 @@ export const thingsCreate = defineRoute({
   body: z.strictObject({ name: z.string().min(1).max(100) }),
   response: z.strictObject({ id: z.uuid() }),
   status: 201,
-  auth: 'session',                     // public | session | session_or_token | runner | operator | webhook
+  auth: 'session',                     // public | session | session_or_token | oauth | runner | operator | webhook
   scope: 'org',                        // org | user | none: whose data it is about
   idempotency: 'supported',            // every POST answering 201 or 202 declares it ('supported' or { refuse })
 })
@@ -272,6 +288,12 @@ const handler: HandlerDef<typeof thingsCreate> = {
 public (see [Organisation routes](#organisation-routes)), a rule function `(ctx, input) => 'allow' | 'deny' |
 'not_found'` on `user` and `none` routes, and `{ public: '<reason>' }` on public routes.
 
+A `session` route answers 401 to a caller without a usable session, before its handler. The one exception is a `GET`
+redirect route whose handler sets `signedOut: { handler: '<reason>' }`: a navigation back from another site (WEB-16's
+source callback, [sources.md](sources.md)), where the person must land on a page that says they are signed out. Such a
+caller reaches the handler as `anonymous` (a refused session cookie is still cleared), and the handler decides where to
+send them. Its rate limits count such a caller by address.
+
 `bindRoutes` checks the whole table at startup and refuses to start, naming the route, when:
 
 - a route has no handler, or a handler has no route;
@@ -282,6 +304,7 @@ public (see [Organisation routes](#organisation-routes)), a rule function `(ctx,
   not in `src/authz/actions.ts`, or is a redirect, stream, SSE or HTML route without `transaction: 'authz-only'`;
   a `user` or `none` route has `{ action, orgFrom }`;
 - a route has no `rateLimit`, or `{ exempt }` on a route whose id does not start with `health.`;
+- a handler sets `signedOut` on a route that is not a `session` `GET` redirect, or without a reason;
 - an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action of the audit catalogue, or
   `{ none: '<reason>' }` for one that changes nothing or whose module records its own event);
 - an audit action is not in the audit catalogue (`src/audit/catalogue.ts`, PLT-10); the type `AuditAction` is the
@@ -308,6 +331,9 @@ the startup log shows every exception.
    - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
      binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
      management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - A route that MCP clients call with an OAuth access token (HND-06) is `auth: 'oauth'` with OAuth `scopes`
+     (`specs:read`, `specs:write`); a `session_or_token` route may list OAuth scopes too, for the desktop app's `/api`
+     token ([OAuth](oauth.md#checking-a-token)).
    - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
      it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
    - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.
@@ -482,7 +508,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   and returns a `Response` to refuse or `{ data }` to upgrade. Kinds are unique; a second route with the same kind
   throws at startup.
 - **Internal** (`PLATFORM_INTERNAL_HOST:PLATFORM_INTERNAL_PORT`): `/metrics` (bearer token outside development),
-  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/`, and the platform's signing
+  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/` (OPS-10's launch status,
+  `GET /internal/v1/ops/launch-status`, [../launch/checklist.md](../launch/checklist.md)), and the platform's signing
   keys at `GET /internal/v1/jwks.json` (`keys.jwks`, cacheable for 5 minutes; runners verify their tokens with it,
   [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens)). It is never exposed on a
   public address; metrics and the JWKS are never on the public port (every `/internal/` path answers 404 there). It

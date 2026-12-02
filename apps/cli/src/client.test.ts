@@ -227,7 +227,10 @@ describe('CliRpcClient', () => {
     server = createErrorServer()
     const client = new CliRpcClient(server.url)
     await client.connect()
-    await expect(client.invoke('system:versions')).rejects.toThrow('test error')
+    // Awaited, not expect().rejects: under Bun 1.3.10 on Windows, expect().rejects on a promise that waits for a
+    // socket's reply never saw the reply (it came after the request's own timeout); a plain await does (DSK-06)
+    const error = await client.invoke('system:versions').then(() => null, (e: Error) => e)
+    expect(error?.message).toBe('test error')
     client.destroy()
   })
 
@@ -357,7 +360,9 @@ describe('CliRpcClient', () => {
     await expect(client.invoke('system:homeDir')).rejects.toThrow('Not connected')
   })
 
-  it('connects over wss:// with TLS', async () => {
+  // On Windows the openssl on the runner's PATH cannot write the certificate to /dev/stdout, so every Windows run
+  // returned at the first line; once the failing openssl took 8.6 s and the test timed out (DSK-06)
+  it.skipIf(process.platform === 'win32')('connects over wss:// with TLS', async () => {
     const tls = generateSelfSignedCert()
     if (!tls) {
       // openssl not available — skip TLS test

@@ -54,6 +54,12 @@ describe('the catalogue', () => {
       if (!spec.resource) continue
       expect((ACTIONS as readonly string[]).includes(spec.resource.action)).toBe(true)
       const workspaceId = Bun.randomUUIDv7()
+      if (type.startsWith('specs.')) {
+        // SPC-04: the document the payload names
+        const documentId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ documentId, projectKey: 'NEX', specSlug: null, documentKind: 'design' } as never, 'org-1')).toEqual({ type: 'spec_document', id: documentId, orgId: 'org-1' })
+        continue
+      }
       expect(type.startsWith('thread.')).toBe(true)
       expect(spec.resource.of({ workspaceId, projectSlug: null, threadId: 't', title: 'x' } as never, 'org-1')).toEqual({ type: 'workspace', id: workspaceId, orgId: 'org-1' })
     }
@@ -71,7 +77,8 @@ describe('the catalogue', () => {
   })
 
   test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['member.joined', 'thread.finished', 'thread.turn_finished'])
+    // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['member.joined', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'thread.finished', 'thread.turn_finished'])
   })
 
   test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {

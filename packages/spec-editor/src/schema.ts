@@ -13,7 +13,7 @@ import type { Schema } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { kindHasFrontMatter, type SpecDocumentKind } from './kinds.ts'
 import { isSafeHref, isSafeImageSrc } from './links.ts'
-import { N, SOURCED_NODES } from './nodes.ts'
+import { BLOCK_SUGGESTION_NODES, N, SOURCED_NODES } from './nodes.ts'
 
 /** Attributes the Markdown keeps but the page never shows: not rendered to HTML, not copied to a split-off node. */
 const hidden = (value: unknown) => ({ default: value, rendered: false, keepOnSplit: false })
@@ -32,6 +32,22 @@ const SpecAttributes = Extension.create({
     return [
       { types: [...SOURCED_NODES], attributes: { src: hidden(null), srcHash: hidden(null), gap: hidden(null), srcNext: hidden(null) } },
       { types: [N.heading], attributes: { setext: hidden(false) } },
+      // A whole-block suggestion (SPC-04 marks on a block's text, plus this on the block): drawn as data attributes and
+      // never read from HTML, so a paste cannot hide a block from the Markdown.
+      {
+        types: [...BLOCK_SUGGESTION_NODES],
+        attributes: {
+          suggestion: {
+            default: null,
+            keepOnSplit: false,
+            renderHTML: (attrs: Record<string, unknown>) => {
+              const s = typeof attrs.suggestion === 'string' ? /^(insert|delete):(.+)$/.exec(attrs.suggestion) : null
+              return s ? { 'data-suggestion-block': s[1], 'data-suggestion-id': s[2] } : {}
+            },
+            parseHTML: () => null,
+          },
+        },
+      },
       { types: [N.bulletList], attributes: { marker: hidden('-'), tight: hidden(true) } },
       { types: [N.orderedList], attributes: { delimiter: hidden('.'), tight: hidden(true) } },
       // An ordered list item's number as written (the grammar's criterion ids are what is written); null for a new item, which takes the next one.
@@ -164,15 +180,27 @@ const FrontMatter = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'front-matter' }), ['code', 0]],
 })
 
+/**
+ * A suggestion's mark (SPC-04), drawn as `<ins>` or `<del>` with `data-suggestion-id`. It is never read from HTML: a
+ * copy of marked text pastes as plain text, so a paste cannot add marks of a suggestion that has no record, or hide
+ * its text from the Markdown.
+ */
 function suggestionMark(name: string, tag: 'ins' | 'del') {
   return Mark.create({
     name,
     inclusive: false,
     excludes: '',
     addAttributes() {
-      return { suggestionId: shown('suggestionId', null) }
+      return {
+        suggestionId: {
+          default: null,
+          keepOnSplit: false,
+          renderHTML: (attrs: Record<string, unknown>) => (typeof attrs.suggestionId === 'string' ? { 'data-suggestion-id': attrs.suggestionId } : {}),
+          parseHTML: () => null,
+        },
+      }
     },
-    parseHTML: () => [{ tag: `${tag}[data-suggestion-id]` }],
+    parseHTML: () => [],
     renderHTML: ({ HTMLAttributes }) => [tag, HTMLAttributes, 0],
   })
 }

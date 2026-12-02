@@ -19,7 +19,7 @@ import { registerReadinessCheck } from '../health.ts'
 import { logEvent } from '../log.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { bootstrapCloudWorkspace, type BootstrapResult } from './bootstrap-workspace.ts'
-import { Checkouts } from './checkouts.ts'
+import { Checkouts, runnerGitTransportArgs } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
 import { startCredentialSocket, type CredentialSocket } from './credential-socket.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
@@ -54,6 +54,13 @@ export interface GitHubAccessHandle {
   attachEngine(hooks: GitHubHostHooks): void
   /** The heartbeat answer's `repositoriesVersion` changed: read the list again and clone what is new. */
   onHeartbeat(answer: RunnerHeartbeatResponse): void
+  /**
+   * Calls `listener` after each sync's clones and fetches (SAG-07: the code index catches up), and once now when the
+   * first sync already ended.
+   */
+  onSynced(listener: () => void): void
+  /** The Git settings of the runner's own commands (credential helper, transports). */
+  gitTransportArgs(): string[]
   stop(): Promise<void>
 }
 
@@ -122,6 +129,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   mkdirSync(cfg.workspaceRoot, { recursive: true, mode: 0o700 })
   let engineAttached = false
+  const syncListeners: Array<() => void> = []
   const bootstrap = async (): Promise<BootstrapResult> => {
     return bootstrapCloudWorkspace({ name: registration.workspace.name, configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, repositories: checkouts.connected() })
   }
@@ -140,6 +148,13 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     afterSync: async () => {
       if (engineAttached) await bootstrap()
       await trust?.afterSync()
+      for (const listener of syncListeners) {
+        try {
+          listener()
+        } catch (error) {
+          logEvent('github.workspace', { result: 'error', step: 'after_sync_listener', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
+        }
+      }
     },
   })
   checkouts.removePartials()
@@ -190,6 +205,11 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     onHeartbeat(answer) {
       if (answer.repositoriesVersion !== checkouts.repositoriesVersion()) void checkouts.sync(refresh)
     },
+    onSynced(listener) {
+      syncListeners.push(listener)
+      if (checkouts.ready() && !checkouts.syncing()) listener()
+    },
+    gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp }),
     async stop() {
       clearInterval(timer)
       setCloudWorkspaceService(null)

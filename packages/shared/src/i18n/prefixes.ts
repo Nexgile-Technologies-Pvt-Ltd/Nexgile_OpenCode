@@ -272,7 +272,17 @@ export const DESKTOP_LEAF_KEYS: readonly string[] = ['specs.review']
  * same. Anything else under a desktop group is rejected there: add a key
  * under a Specs-product group instead.
  */
-export const SHARED_SPECS_KEYS: readonly string[] = []
+export const SHARED_SPECS_KEYS: readonly string[] = [
+  // SPC-16: the web's spec list and New spec dialog name flows, design levels and spec types as the desktop does
+  'specs.designLevel.highLevel',
+  'specs.designLevel.lowLevel',
+  'specs.flow.bugfix',
+  'specs.flow.designFirst',
+  'specs.flow.quick',
+  'specs.flow.requirementsFirst',
+  'specs.type.bugfix',
+  'specs.type.feature',
+]
 
 /**
  * `web.*`, `cloud.*` and Specs-product keys that no source file names as a
@@ -287,6 +297,17 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
   'web.notifications.email.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
+  // WEB-15: the preferences tab's table captions, by the catalogue's category.
+  'web.notifications.categories.*': 'apps/web/src/account/NotificationPreferencesTab.tsx',
+  // WEB-15: the unsubscribe page's question, by the token's scope and whether an organisation is named.
+  'web.notifications.unsubscribe.question.*': 'apps/web/src/notifications/unsubscribe.ts',
+  // WEB-15: the create token dialog's scope groups, by PLT-14's `API_TOKEN_SCOPES` area.
+  'web.apiTokens.areas.*': 'apps/web/src/account/tokens/CreateTokenDialog.tsx',
+  // PLT-18: why an owner's test of an identity provider failed, by the reason the test came back with.
+  'web.sso.testFailed.*': 'apps/web/src/settings/pages/sso-model.ts',
+  // SPC-08: Insert EARS criterion, each pattern's description and each part's label, by the pattern's id and part.
+  'specs.productDocs.insertEars.description.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
+  'specs.productDocs.insertEars.field.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

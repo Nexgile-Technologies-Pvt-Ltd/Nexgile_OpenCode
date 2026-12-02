@@ -4,7 +4,9 @@
  * 1. A connector gives the runner connection (`host/connectors/`: the development server here,
  *    the platform's gateway in WEB-05).
  * 2. `createWebHost` builds the client API on it and connects. A refused or failed handshake
- *    shows `ErrorScreen` with Retry, which asks the connector again.
+ *    shows `ErrorScreen` with Retry, which asks the connector again. A cloud workspace page (WEB-05)
+ *    passes the host it already connected (`host`), so the page opens one connection, not two, and
+ *    its own watch handles every close (`host/connectors/connection-watch.ts`).
  * 3. The workspace: the one in the address (`?ws=<slug>`, so a reload returns to it), else the
  *    only one (a cloud runner has one) or the first; with none, the shared app shows its own
  *    workspace creation. `switchWorkspace` tells the runner.
@@ -22,11 +24,13 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppHost, HostWorkspaceMenu } from '@/host/types'
+import type { HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
 import { installWebFrames } from '../host/frames'
+import { sharedAppHost } from '../host/shared-app-host'
+import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -53,8 +57,10 @@ type PageState =
   | { phase: 'mounted' }
 
 export interface WorkspaceAppPageProps {
-  /** The connection to use; asked again on each Retry. */
+  /** The connection to use; asked again on each Retry. Unused with `host`. */
   connection: () => RunnerConnection
+  /** A host whose client is already connected (WEB-05's workspace page): used as it is, never disposed on Retry. */
+  host?: WebHost
   /** Shown on the error screen above Retry (the development page's token field). */
   retryControls?: ReactNode
   /** Called with the host once the shared app is mounted (tests and the development page). */
@@ -63,19 +69,23 @@ export interface WorkspaceAppPageProps {
   workspaceMenu?: HostWorkspaceMenu
   /** The whole app (the workspace page), or one creation (its own tab, WEB-09) */
   view?: 'app' | 'creation'
+  /** The person's role in the workspace (WEB-05 step 5), for `useWorkspaceAccess()`; unset reads as the owner. */
+  workspaceAccess?: WorkspaceAccess
+  /** The signed-in person's platform user id, the runner's `sub` for them (WEB-08: who has a cloud browser). */
+  memberId?: string
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, retryControls, onMounted, workspaceMenu, view = 'app' }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, view })
-  props.current = { connection, onMounted, workspaceMenu, view }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -94,17 +104,21 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted,
     window.addEventListener('beforeunload', onBeforeUnload)
 
     const run = async () => {
-      const conn = props.current.connection()
-      host = createWebHost(conn)
-      try {
-        await connectRunner(host.client)
-      } catch (error) {
-        host.dispose()
-        if (cancelled) return
-        const reason = error instanceof RunnerConnectionError ? error.message : String(error)
-        webLogger.warn(`[web-host] The ${conn.label} connection failed:`, reason)
-        setState({ phase: 'failed', message: reason })
-        return
+      if (props.current.givenHost) {
+        host = props.current.givenHost
+      } else {
+        const conn = props.current.connection()
+        host = createWebHost(conn)
+        try {
+          await connectRunner(host.client)
+        } catch (error) {
+          host.dispose()
+          if (cancelled) return
+          const reason = error instanceof RunnerConnectionError ? error.message : String(error)
+          webLogger.warn(`[web-host] The ${conn.label} connection failed:`, reason)
+          setState({ phase: 'failed', message: reason })
+          return
+        }
       }
       if (cancelled) return
       const creation = props.current.view === 'creation'
@@ -112,14 +126,7 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted,
       const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
       if (cancelled || !appElement.current) return
-      const appHost: AppHost = {
-        api: host.api,
-        capabilities: host.capabilities,
-        logger: webLogger,
-        crash: webCrashReporter,
-        filesPlatform: 'posix',
-        ...(props.current.workspaceMenu ? { workspaceMenu: props.current.workspaceMenu } : {}),
-      }
+      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, memberId: props.current.memberId, topBarEnd: TopBarNotificationBell })
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
       if (creation) {

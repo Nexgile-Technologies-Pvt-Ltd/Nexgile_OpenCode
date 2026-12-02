@@ -1,9 +1,24 @@
 /**
  * The desktop host's capabilities (FND-03): the desktop app offers everything, so every flag is
- * true and no method or settings page is hidden. A flag added to `HostCapabilities` gets its
- * desktop value here.
+ * true and no settings page is hidden. A flag added to `HostCapabilities` gets its desktop value
+ * here. The one kind of method it leaves out is the live view of a cloud browser (WEB-08): its
+ * Browser panel is a real browser view (`browserPageView: 'native'`), and its main process answers
+ * none of RUN-14's live view channels.
  */
-import type { FilesPlatform, HostCapabilities } from '../types'
+import type { FilesPlatform, HostCapabilities, HostMethodName } from '../types'
+
+/**
+ * The client methods of RUN-14's live view, which the web app's Browser panel draws a runner's
+ * browser with (`LiveBrowserView`); unavailable on the desktop.
+ */
+export const CLOUD_LIVE_VIEW_METHODS: ReadonlySet<HostMethodName> = new Set<HostMethodName>([
+  'browserPane.watch',
+  'browserPane.unwatch',
+  'browserPane.frameAck',
+  'browserPane.input',
+  'browserPane.setViewSize',
+  'browserPane.onFrame',
+])
 
 export const DESKTOP_CAPABILITIES: HostCapabilities = Object.freeze({
   kind: 'desktop',
@@ -21,7 +36,9 @@ export const DESKTOP_CAPABILITIES: HostCapabilities = Object.freeze({
   computerUse: true,
   localOAuthCallback: true,
   localSpeechModel: true,
-  isMethodAvailable: () => true,
+  providerHost: 'desktop',
+  browserPageView: 'native',
+  isMethodAvailable: (name: HostMethodName) => !CLOUD_LIVE_VIEW_METHODS.has(name),
   isSettingsPageAvailable: () => true,
 })
 

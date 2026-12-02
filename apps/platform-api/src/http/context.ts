@@ -16,13 +16,37 @@ import type { Logger } from '../observability/logger.ts'
  *
  * `runner` (PLT-15, modules/runners/credentials.ts): a runner instance, by the credential it sent. Its organisation and
  * workspace come from the credential, never from the request. `credential` is `bootstrap` only on `runner.register`.
+ *
+ * `identityProviderId` of `user` (PLT-18): the organisation identity provider the session came from, null for the
+ * default provider. Only the session authenticator sets it, and single sign-on enforcement (authz/sso-enforcement.ts)
+ * applies only to principals that have it, so a principal a service makes for itself (the notifier, a job) is not
+ * subject to it.
+ *
+ * `oauth` (HND-06, modules/oauth/verify.ts): a person through an OAuth client, by an access token for one resource.
+ * It reaches `oauth` routes, and `session_or_token` routes when the token is for `/api` (first-party clients).
  */
 export type Principal =
   | { kind: 'anonymous' }
   | { kind: 'operator'; name: string }
-  | { kind: 'user'; userId: string; sessionId: string }
+  | { kind: 'user'; userId: string; sessionId: string; identityProviderId?: string | null }
   | ApiTokenPrincipal
   | RunnerPrincipal
+  | OAuthPrincipal
+
+/** A person through an OAuth client and grant (HND-06): what `verifyAccessToken` returns. */
+export interface OAuthPrincipal {
+  kind: 'oauth'
+  userId: string
+  clientId: string
+  clientName: string
+  grantId: string
+  /** OAuth scope names (`specs:read`, `specs:write`), mapped to actions by `OAUTH_SCOPE_ACTIONS` (authz/scopes.ts). */
+  scopes: readonly string[]
+  /** The resource identifier the token is for: `<PLATFORM_PUBLIC_URL>/mcp` or `/api`. */
+  resource: string
+  /** When the token expires, in seconds since the epoch (as the MCP SDK's `AuthInfo`). */
+  expiresAt: number
+}
 
 export interface ApiTokenPrincipal {
   kind: 'api_token'
@@ -104,6 +128,10 @@ export interface AppVariables {
   responseHeaders: Headers
   /** The request carried a Cookie or Authorization header. */
   credentialed: boolean
+  /** A CORS preflight for a `cors: 'any'` route answered every origin (the security headers keep its CORS headers). */
+  corsAny?: boolean
+  /** A `rawBody` route's body, read from the start of the request (`bodyLimitMiddleware`). */
+  rawBodyStream?: ReadableStream<Uint8Array>
 }
 
 export interface AppBindings {

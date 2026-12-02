@@ -1,0 +1,96 @@
+# Comments
+
+How people, the spec agent and other programs discuss a spec document in comment threads on its text, for support and
+for the web app's help link. The editor side is `apps/web/src/specs/comments/`; the service and its API are the
+"Comments" section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#comments) (SPC-05).
+
+Comments are kept beside the document, not in it: commenting needs no right to edit, never changes the document's
+text, and works on an approved document too.
+
+## Starting a thread
+
+- Select some text and choose **Comment** in the menu that appears over the selection, or press Ctrl+Alt+M
+  (Cmd+Option+M on macOS). With nothing selected, Ctrl+Alt+M comments on the whole document.
+- The **Comments** tab beside the document opens with the selected text and a box to write in. **Comment** (or
+  Ctrl+Enter, Cmd+Enter on macOS) posts it; **Cancel** drops it.
+- A selection longer than 4,000 characters cannot be commented on: the panel says so. Select less, or comment on the
+  whole document.
+- Commenters, Editors, Admins and Owners of the project can comment. Viewers read comments but cannot write them
+  ([roles.md](roles.md)).
+
+## In the document
+
+- Commented text has a light background and a solid line under it, and a small marker sits in the margin where it
+  starts, so a comment never shows by colour alone. The open thread's text is drawn stronger.
+- The marker is a button: Tab reaches it, and Enter (or a click) opens its thread in the Comments tab. Screen readers
+  read it as "Comment by <name>. Open the thread."
+- The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
+- When the commented words are deleted, the thread says "The text this comment was on was removed" with the words it
+  was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
+
+## The Comments tab
+
+- Threads are listed in the order their text appears in the document; whole-document threads, and threads whose text
+  was removed, come after, oldest first.
+- Filters: **Open**, **Resolved**, **Mine** (open threads you started or wrote in) and **Mentions me** (open threads
+  that mention you), each with its count.
+- A dot marks a thread someone else wrote in since you last opened it. Opening the thread clears it, on every device.
+- Opening a thread scrolls the document to its text, which is drawn stronger while the thread is open.
+- Everyone who has the document open sees new threads, replies and changes within a moment, without reloading.
+
+## In a thread
+
+- **Reply** adds a comment at the end; comments stay in the order they arrived.
+- Type `@` and the start of a name to mention a project member: arrow keys move in the list, Enter or Tab picks. A
+  mentioned person must be able to read the document; a comment can mention at most 10 people.
+- **Edit** your own comment for 7 days after you wrote it ("(edited)" shows after a change). **Delete** your own comment
+  at any time: it shows as "Comment deleted" and its text is removed for good. Project Admins and Owners can delete
+  anyone's comment.
+- **Resolve** closes the thread when it is settled; **Reopen** opens it again. The person who started the thread and
+  project Admins and Owners can do both. A reply to a resolved thread keeps it resolved unless you tick **Reopen the
+  thread with this reply**.
+- **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
+  the document opens it on that thread, scrolled to its text; anyone else gets the not-found page.
+- Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its
+  target is a web or email address; anything else shows as text. Images are not shown (their description is). HTML
+  shows as the text it is.
+- Who wrote a comment shows with a badge for programs:
+
+| Badge | Written by |
+|---|---|
+| (none) | a person |
+| Agent | the spec agent, for the person who asked it |
+| Automation | an automation |
+| MCP | a coding agent connected over MCP, for the person who connected it |
+| API | a program using a person's API token |
+
+- A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation.
+
+## Notifications
+
+- You are told (in the inbox, and by email unless you turned it off) when someone mentions you, replies in a thread you
+  wrote in, or resolves a thread you started. Nobody is told about their own comment.
+- At most one notification per person per thread every 5 minutes: three mentions in quick succession are one.
+- Editing a comment to add a mention tells only the people newly mentioned.
+- Notifications and emails name the document, never the comment's text. Their link opens the thread.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| A comment | 4,000 characters, 10 mentions |
+| Comments in a thread | 200 |
+| Threads in a document | 2,000 |
+| Comments a person writes | 30 a minute |
+| Editing a comment | 7 days after it was written |
+
+- A comment that looks like it holds a password, key or token is refused ("This comment looks like it contains a
+  password or key…"); nothing of it is stored. Remove the secret and post again.
+- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing.
+
+## Privacy
+
+- Comments, mentions and read markers are listed in the data inventory
+  ([data-inventory.md](../privacy/data-inventory.md)). A person's comments and read markers are part of their personal
+  export (`comments.json`, `comment-reads.json`).
+- A deleted comment's text and mentions are overwritten in the database at once.

@@ -60,6 +60,7 @@ import { useThreadFolderActions } from './thread-folder-actions'
 import { ThreadModelPicker } from './ComposerSelect'
 import { ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
 import { SendButton } from '@/components/app-shell/input/SendButton'
+import { useThreadDesktopActions } from './desktop-only'
 import { applyOffered, canReviewChanges, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import {
   DropdownMenu,
@@ -192,8 +193,9 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       .catch((err: unknown) => toast.error(t('threads.card.actionFailed'), { description: errorText(err) }))
       .finally(() => setBusy(false))
   }
-  // THR-20: Copy wake link is in More actions of every thread not yet resolved.
-  const wakeLinkOffered = !thread.resolvedAt
+  // THR-20: Copy wake link is in More actions of every thread not yet resolved, where the host has it (not the web app)
+  const desktopActions = useThreadDesktopActions()
+  const wakeLinkOffered = !thread.resolvedAt && desktopActions.wakeLink
   const copyWakeLink = useCallback(async () => {
     try {
       const link = await window.electronAPI.threads.getWakeLink(workspaceId, projectSlug, thread.id, 'thread')

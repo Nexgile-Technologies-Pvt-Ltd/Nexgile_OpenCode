@@ -335,6 +335,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const inst = seg[1] === 'installations' ? state.installation(Number(seg[2])) : undefined
       if (seg[1] === 'installations' && !inst) return notFound()
       if (method === 'GET' && inst && seg.length === 3) return json(installationJson(state, inst, b))
+      // OPS-07: the deletion job uninstalls a deleted organisation's installations (GitHub answers 204).
+      if (method === 'DELETE' && inst && seg.length === 3) {
+        state.uninstall(inst.id)
+        log(`installation ${inst.id} uninstalled`)
+        return new Response(null, { status: 204 })
+      }
       if (method === 'POST' && inst && seg[3] === 'access_tokens' && seg.length === 4) {
         const body = await req.json().catch(() => ({})) as { repositories?: string[]; repository_ids?: number[]; permissions?: Record<string, string> }
         const reachable = state.installationRepos(inst)

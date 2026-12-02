@@ -15,6 +15,11 @@ name: Release
 # - DSK-04: prepare checks the version policy and the release notes, and for a real
 #   release that the commit is on main or release/* and passed Validate and Tests;
 #   after publishing, github-release makes the GitHub Release of the tag.
+# - DSK-05: the latest/ and beta/ feeds offer a stable release to NEXGILE_ROLLOUT_START_PERCENT
+#   (10 when unset) percent of installs at first; rollout.yml raises, halts or takes it back. A release
+#   candidate then starts update-e2e.yml (signed updates on macOS and Windows) as a run of its own.
+# - DSK-15: publish signs SHA256SUMS.sig with NEXGILE_UPDATE_SIGNING_KEY; the app checks every update
+#   against it before installing. A release fails without the key or its public key in the app.
 #
 # Secrets live in the "release" environment; docs/release.md lists them and has the
 # runbook ("Cutting a release", "When a release fails").
@@ -53,6 +58,10 @@ on:
           - standard
           - taa
         default: standard
+      rollout_percent:
+        description: "Share of installs (0 to 100) offered the release at first (DSK-05); empty: NEXGILE_ROLLOUT_START_PERCENT (else 10) for a stable release, 100 for a beta"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -112,6 +121,16 @@ jobs:
         env:
           FORCE: ${{ inputs.force }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
+
+      - name: Check the shipped Electron is supported
+        shell: bash
+        # docs/release.md "Electron" (DSK-17): an unsupported or stale Electron stops a tagged release here
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            bun scripts/check-electron-support.ts --release
+          else
+            bun scripts/check-electron-support.ts
+          fi
 
       # A real release only from a commit of main or release/* whose newest Validate run and the
       # Linux jobs of its newest Tests run passed (scripts/release/gate.ts); a dry run skips it
@@ -302,7 +321,7 @@ jobs:
     environment: release
     timeout-minutes: 30
     outputs:
-      # publish.ts's result line: channel, whether latest/ and beta/ moved, files, signing key
+      # publish.ts's result line: channel, whether latest/ and beta/ moved, files, signing key, rollout share
       result: ${{ steps.publish.outputs.result }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -337,6 +356,10 @@ jobs:
           if [ "$EDITION" = "standard" ]; then args+=(--site dist/nexgile-site); fi
           # The force input: finish a publish that stopped part-way (docs/release.md "When a release fails")
           if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          # DSK-05: the share of installs latest/ and beta/ offer the release to (docs/release.md "Staged rollout"):
+          # the input, else the variable (10 when unset) for a stable release; a beta release reaches every install
+          args+=(--rollout-start "${ROLLOUT_START:-10}")
+          if [ -n "$ROLLOUT" ]; then args+=(--rollout "$ROLLOUT"); fi
           if [ "$RELEASE" = "true" ]; then
             args+=(--require-signed-checksums --verify-url "${NEXGILE_SITE_URL:-https://code.nexgile.com}" --copy-to dist/release-copy)
           else
@@ -347,11 +370,16 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           NOTES: ${{ inputs.notes }}
           FORCE: ${{ inputs.force }}
+          ROLLOUT: ${{ inputs.rollout_percent }}
+          ROLLOUT_START: ${{ vars.NEXGILE_ROLLOUT_START_PERCENT }}
           # The manifest.json keys of the platforms built: all twelve for a release
           # (scripts/release/matrix.ts, written by prepare)
           REQUIRED_BUILDS: ${{ needs.prepare.outputs.required }}
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
           NEXGILE_LINUX_GPG_PASSPHRASE: ${{ secrets.NEXGILE_LINUX_GPG_PASSPHRASE }}
+          # DSK-15: signs SHA256SUMS.sig, which the app checks every update against (a release needs it,
+          # and its public key in apps/electron/resources/update-keys; a dry run signs only when it is set)
+          NEXGILE_UPDATE_SIGNING_KEY: ${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
           NEXGILE_RELEASES_S3_BUCKET: ${{ secrets.NEXGILE_RELEASES_S3_BUCKET }}
           NEXGILE_RELEASES_S3_ENDPOINT: ${{ secrets.NEXGILE_RELEASES_S3_ENDPOINT }}
@@ -418,3 +446,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
           PUBLISH_RESULT: ${{ needs.publish.outputs.result }}
+
+  # DSK-05: a release candidate starts its update test (update-e2e.yml: signed A updates to signed B on macOS and
+  # Windows) as a run of its own, so this run, and the release concurrency group that rollout.yml shares (a halt must
+  # not wait), is not held for the hour the test takes.
+  update-e2e:
+    name: Start the update test
+    needs: [prepare, publish]
+    if: ${{ !cancelled() && github.event_name == 'push' && contains(needs.prepare.outputs.version, '-rc.') && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Run update-e2e.yml on this tag
+        shell: bash
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update-e2e.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f 'inputs[signed]=true'
+          echo "Started update-e2e.yml on $GITHUB_REF_NAME (Actions > Update end-to-end)" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -9,7 +9,10 @@ import type { ProviderOptions } from '@config/provider-options'
 import { ErrorNote } from "@/components/ui/error-note"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Check, ExternalLink } from "lucide-react"
+import { Check, Copy, ExternalLink } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { useProviderHost } from "@/host"
 import type { ApiSetupMethod } from "./APISetupStep"
 import { StepFormLayout, BackButton, ContinueButton } from "./primitives"
 import {
@@ -37,6 +40,9 @@ interface CredentialsStepProps {
   onCancelOAuth?: () => void
   // Device flow (Copilot)
   copilotDeviceCode?: { userCode: string; verificationUri: string }
+  // ChatGPT in the web app (WEB-06): the address its sign-in page ended on, pasted by the person
+  isWaitingForChatGptAddress?: boolean
+  onSubmitChatGptAddress?: (address: string) => void
   // Edit mode (pre-fill existing connection values)
   editInitialValues?: {
     apiKey?: string
@@ -68,9 +74,14 @@ export function CredentialsStep({
   onSubmitAuthCode,
   onCancelOAuth,
   copilotDeviceCode,
+  isWaitingForChatGptAddress,
+  onSubmitChatGptAddress,
   editInitialValues,
 }: CredentialsStepProps) {
   const { t } = useTranslation()
+  // In the cloud (WEB-06) the device code's page is a link here: the runner cannot open a browser on this computer
+  const cloud = useProviderHost() === 'cloud'
+  const [chatGptAddress, setChatGptAddress] = useState('')
   const isClaudeOAuth = apiSetupMethod === 'claude_oauth'
   const isChatGptOAuth = apiSetupMethod === 'pi_chatgpt_oauth'
   const isCopilotOAuth = apiSetupMethod === 'pi_copilot_oauth'
@@ -80,6 +91,8 @@ export function CredentialsStep({
 
   // Copilot device code clipboard handling
   const [copiedCode, setCopiedCode] = useState(false)
+  // The key form says when Continue can send (WEB-06: the cloud's checks; always on the desktop)
+  const [canSubmit, setCanSubmit] = useState(true)
 
   // Auto-copy device code to clipboard when it appears
   useEffect(() => {
@@ -98,8 +111,81 @@ export function CredentialsStep({
       navigator.clipboard.writeText(copilotDeviceCode.userCode).then(() => {
         setCopiedCode(true)
         setTimeout(() => setCopiedCode(false), 2000)
+      }).catch(() => {
+        // The browser refused the clipboard: the code stays on screen to type
       })
     }
+  }
+  // The device code's page as a link (the cloud): only an https address the runner gave
+  const copilotPage = (() => {
+    const uri = copilotDeviceCode?.verificationUri
+    if (!uri) return null
+    try {
+      return new URL(uri).protocol === 'https:' ? uri : null
+    } catch {
+      return null
+    }
+  })()
+
+  // --- ChatGPT in the web app: the address its sign-in page ended on (WEB-06, RUN-11 step 6) ---
+  if (isChatGptOAuth && isWaitingForChatGptAddress) {
+    return (
+      <StepFormLayout
+        title={t("cloud.ai.signIn.chatgpt.title")}
+        description={t("cloud.ai.signIn.chatgpt.description")}
+        actions={
+          <>
+            <BackButton onClick={onCancelOAuth} disabled={status === 'validating'}>{t("common.cancel")}</BackButton>
+            <ContinueButton
+              type="submit"
+              form="chatgpt-address-form"
+              disabled={!chatGptAddress.trim()}
+              loading={status === 'validating'}
+              loadingText={t("common.connecting")}
+              data-testid="chatgpt-address-continue"
+            />
+          </>
+        }
+      >
+        <form
+          id="chatgpt-address-form"
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (chatGptAddress.trim()) onSubmitChatGptAddress?.(chatGptAddress.trim())
+          }}
+        >
+          <ol className="list-decimal space-y-1 rounded-lg bg-sunken p-4 pl-8 text-label text-secondary">
+            <li>{t("cloud.ai.signIn.chatgpt.stepSignIn")}</li>
+            <li>{t("cloud.ai.signIn.chatgpt.stepPageFails")}</li>
+            <li>{t("cloud.ai.signIn.chatgpt.stepCopy")}</li>
+          </ol>
+          <div className="space-y-2">
+            <Label htmlFor="chatgpt-address">{t("cloud.ai.signIn.chatgpt.addressLabel")}</Label>
+            <Input
+              id="chatgpt-address"
+              type="text"
+              inputMode="url"
+              value={chatGptAddress}
+              onChange={(event) => setChatGptAddress(event.target.value)}
+              placeholder="http://localhost:1455/auth/callback?code=…"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              disabled={status === 'validating'}
+              aria-invalid={status === 'error' || undefined}
+              aria-describedby={status === 'error' && errorMessage ? 'chatgpt-address-error' : undefined}
+              data-testid="chatgpt-address"
+            />
+          </div>
+          {status === 'error' && errorMessage && (
+            <div id="chatgpt-address-error">
+              <ErrorNote error={errorMessage} data-testid="setup-error" />
+            </div>
+          )}
+        </form>
+      </StepFormLayout>
+    )
   }
 
   // --- ChatGPT OAuth flow (native browser OAuth) ---
@@ -180,9 +266,34 @@ export function CredentialsStep({
                   {t("onboarding.credentials.copiedToClipboard")}
                 </span>
               </div>
-              <p className="text-tertiary text-label-sm text-center">
-                {t("onboarding.credentials.browserOpenedGitHub")}
-              </p>
+              {cloud ? (
+                // The web app: the runner cannot open a browser here, so the page is a link, and the code a button
+                <div className="flex flex-wrap items-center justify-center gap-2" data-testid="copilot-device-actions">
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="motion-press inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-label text-foreground bg-raised shadow-elev-1 hover:bg-fill-hover"
+                    data-testid="copilot-copy-code"
+                  >
+                    <Copy className="size-3.5" />
+                    {t("cloud.ai.signIn.copilot.copyCode")}
+                  </button>
+                  {copilotPage && <a
+                    href={copilotPage}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-label text-accent underline-offset-2 hover:underline"
+                    data-testid="copilot-verification-link"
+                  >
+                    <ExternalLink className="size-3.5" />
+                    {t("cloud.ai.signIn.copilot.openPage")}
+                  </a>}
+                </div>
+              ) : (
+                <p className="text-tertiary text-label-sm text-center">
+                  {t("onboarding.credentials.browserOpenedGitHub")}
+                </p>
+              )}
             </div>
           ) : (
             <div className="rounded-lg bg-sunken p-4 text-label text-secondary text-center">
@@ -293,9 +404,10 @@ export function CredentialsStep({
           <ContinueButton
             type="submit"
             form="api-key-form"
-            disabled={false}
+            disabled={!canSubmit}
             loading={status === 'validating'}
             loadingText={t("common.validating")}
+            data-testid="credentials-continue"
           />
         </>
       }
@@ -307,6 +419,7 @@ export function CredentialsStep({
         onSubmit={onSubmit}
         providerType={providerType}
         initialValues={editInitialValues}
+        onCanSubmitChange={setCanSubmit}
       />
     </StepFormLayout>
   )

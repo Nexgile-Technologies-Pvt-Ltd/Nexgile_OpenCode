@@ -163,7 +163,12 @@ export class NotificationStreams {
     set.add(sub)
     this.open += 1
     this.o.metrics?.streamsOpen.set(this.open)
-    if (!this.heartbeat) this.heartbeat = setInterval(() => void this.beat(), this.heartbeatMs)
+    if (!this.heartbeat) {
+      // No ping was sent while no stream was open: the listener gets two beats from now, not from the last ping, or
+      // the first stream after a quiet spell would be told to resync at its first beat
+      this.lastPing = Date.now()
+      this.heartbeat = setInterval(() => void this.beat(), this.heartbeatMs)
+    }
   }
 
   private remove(sub: Sub): void {

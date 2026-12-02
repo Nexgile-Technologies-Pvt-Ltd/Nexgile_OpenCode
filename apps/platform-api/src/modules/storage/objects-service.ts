@@ -9,6 +9,11 @@
  * transaction) or `rejected` and deleted. Downloads are signed GETs, always as an attachment, pinned to the version
  * the job checked, so a signed PUT used again after `ready` changes nothing that is served.
  *
+ * Upload from the server: `putFromServer` streams a body the service already holds. A large body that arrives from
+ * outside (WEB-14: a file the runner sends from the workspace) comes in parts, one request each, so no request holds
+ * more than a part: `beginServerUpload`, `putServerPart` for each part, then `finishServerUpload`, which joins them
+ * and adds the `ready` row (or `abortServerUpload`). `read` takes a byte range, for the same reason.
+ *
  * The service never returns a bucket name, an endpoint other than the signed URL's, or a credential.
  */
 import type { Db, JobQueue, OrgTx, Tx } from '@nexgile/db'
@@ -32,8 +37,9 @@ import {
   type ObjectState,
   type RejectReason,
 } from './classes.ts'
+import { bodyBytesMoved } from './body-gc.ts'
 import { objectKey } from './keys.ts'
-import { type ObjectStore, sanitizeFileName } from './object-store.ts'
+import { type ByteRange, type ObjectStore, type PutResult, sanitizeFileName } from './object-store.ts'
 import type { StorageMetrics } from './metrics.ts'
 import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type StorageQuotaPolicy } from './quota.ts'
 
@@ -79,6 +85,27 @@ export interface PutFromServerInput {
   workspaceId?: string
 }
 
+/** A server upload in parts: the object's id (its key is built from it) and the store's upload id. */
+export interface ServerUploadRef {
+  orgId: string
+  class: ObjectClass
+  objectId: string
+  uploadId: string
+}
+
+export interface FinishServerUploadInput extends ServerUploadRef {
+  partCount: number
+  /** The size the caller expects; the joined object must have it (else it is dropped). */
+  sizeBytes: number
+  /** Lower-case hex SHA-256 of the whole object, from the caller (each part was checked as it arrived). */
+  sha256: string
+  fileName: string
+  contentType: string
+  createdBy: string | null
+  ownerRef?: string
+  workspaceId?: string
+}
+
 export interface VerifyResult {
   state: ObjectState | null
   reason?: RejectReason
@@ -92,8 +119,23 @@ export interface ObjectsService {
   /** `storage.verify`: the checks of step 8 on the stored object. Safe to run twice. */
   verify(orgId: string, objectId: string): Promise<VerifyResult>
   putFromServer(input: PutFromServerInput): Promise<ObjectRow>
-  /** The bytes of a `ready` object (the version that was checked), for server-side processing. */
-  read(orgId: string, objectId: string): Promise<ReadableStream<Uint8Array>>
+  /** Starts a server upload in parts for a class uploaded by the server; nothing is visible until it is finished. */
+  beginServerUpload(input: { orgId: string; class: ObjectClass; contentType: string }): Promise<ServerUploadRef>
+  /**
+   * Stores one part (1-based; every part but the last at least 5 MiB), streamed: exactly `sizeBytes` bytes, or
+   * `PartLengthError` and nothing kept. The same part again replaces it.
+   */
+  putServerPart(ref: ServerUploadRef, partNumber: number, body: ReadableStream<Uint8Array> | Uint8Array, sizeBytes: number): Promise<void>
+  /**
+   * Joins parts 1..`partCount` and adds the `ready` row (quota and audit as `putFromServer`); `onInsert` runs in the
+   * row's transaction. `MultipartIncompleteError` when a part is missing (nothing changes: the caller may send it and
+   * finish again); any later failure drops the joined object.
+   */
+  finishServerUpload(input: FinishServerUploadInput, onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>): Promise<ObjectRow>
+  /** Drops the parts of an unfinished server upload; one already gone is fine. */
+  abortServerUpload(ref: ServerUploadRef): Promise<void>
+  /** The bytes of a `ready` object (the version that was checked), or `range` of them, for server-side processing. */
+  read(orgId: string, objectId: string, opts?: { range?: ByteRange }): Promise<ReadableStream<Uint8Array>>
   /** A row of the transaction's organisation, or null. */
   find(tx: OrgTx, objectId: string): Promise<ObjectRow | null>
   /** A person's own `personal_export` row, or null. */
@@ -223,6 +265,67 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     if (options.auditSink) await options.auditSink.record(event, tx)
   }
 
+  /** A class the server uploads, with the owner its rules ask for and a type it takes (a programming error otherwise). */
+  const serverClass = (input: { class: ObjectClass; orgId: string | null; ownerUserId?: string; contentType: string }) => {
+    const spec = specOf(input.class)
+    if (spec.uploadedBy !== 'server') throw new TypeError(`objects: class ${input.class} is uploaded by a browser (createUpload)`)
+    const personal = input.class === 'personal_export'
+    if (personal ? input.orgId !== null || !input.ownerUserId : !input.orgId) {
+      throw new TypeError('objects: a personal_export has ownerUserId and no orgId; every other class has an orgId')
+    }
+    const mediaType = mediaTypeOf(input.contentType)
+    if (!mediaType || !acceptsType(spec, mediaType)) throw new TypeError(`objects: class ${input.class} does not take ${JSON.stringify(input.contentType)}`)
+    return { spec, mediaType, personal }
+  }
+
+  const serverKey = (ref: Pick<ServerUploadRef, 'class' | 'orgId' | 'objectId'>) => objectKey({ class: ref.class, orgId: ref.orgId, ownerUserId: null, id: ref.objectId })
+
+  /** The `ready` row of bytes the server stored (quota checked and counted, audited as `object.uploaded`). */
+  const insertStored = async (
+    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: PutResult },
+    onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>,
+  ): Promise<ObjectRow> => {
+    const spec = specOf(input.class)
+    const { id, key, put: p } = input
+    const created = new Date(now())
+    const insert = async (tx: Tx) => {
+      const rows = await tx.sql`
+          insert into objects (id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type,
+            size_bytes, sha256, version_id, state, created_by, created_at, ready_at, expires_at)
+          values (${id}, ${input.orgId}, ${input.personal ? input.ownerUserId : null}, ${input.class}, ${spec.bucket}, ${key},
+            ${input.workspaceId ?? null}, ${input.ownerRef ?? null}, ${sanitizeFileName(input.fileName)}, ${input.mediaType}, ${p.sizeBytes},
+            decode(${p.sha256}, 'hex'), ${p.versionId ?? null}, 'ready', ${input.createdBy}, ${created}, ${created},
+            ${expiryOf(spec, created)})
+          returning ${columns(tx)}`
+      const row = objectFromRow((rows as RawRow[])[0]!)
+      await audit(tx, {
+        action: 'object.uploaded',
+        orgId: input.orgId,
+        actor: input.createdBy ? { type: 'user', id: input.createdBy } : { type: 'system', id: 'storage.put_from_server' },
+        target: { type: 'object', id },
+        outcome: 'success',
+        details: { class: input.class, size_bytes: p.sizeBytes },
+      })
+      return row
+    }
+    if (input.personal) return await db.withUser(input.ownerUserId!, insert, { name: 'storage.put_from_server' })
+    const orgId = input.orgId!
+    return await db.withOrg(
+      orgId,
+      async (tx) => {
+        if (spec.countsTowardQuota) {
+          const check = await quota.check(tx, orgId, p.sizeBytes)
+          if (!check.allowed) throw quotaExceeded(check)
+        }
+        const row = await insert(tx)
+        if (spec.countsTowardQuota) await adjustUsage(tx, orgId, p.sizeBytes)
+        if (onInsert) await onInsert(tx, row)
+        return row
+      },
+      { name: 'storage.put_from_server' },
+    )
+  }
+
   const signDownload: ObjectsService['signDownload'] = async (object, opts = {}) => {
     if (object.state !== 'ready') throw notReady()
     const spec = specOf(object.class)
@@ -323,6 +426,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
           for await (const chunk of body) {
             seen += chunk.byteLength
             hash.update(chunk)
+            bodyBytesMoved(chunk.byteLength)
           }
           if (seen !== object.sizeBytes) reason = 'size_mismatch'
           else if (hash.digest('hex') !== object.sha256) reason = 'checksum_mismatch'
@@ -371,6 +475,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
             update objects set state = 'rejected', reject_reason = ${reason}
             where id = ${objectId} and org_id = ${orgId} and state = 'verifying' returning id`
           if (rows.length === 0) return false
+          if (spec.onRejected) await spec.onRejected(tx, object)
           if (counted(spec, 'verifying')) await adjustUsage(tx, orgId, -object.sizeBytes)
           await audit(tx, {
             action: 'object.rejected',
@@ -395,58 +500,12 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     },
 
     async putFromServer(input) {
-      const spec = specOf(input.class)
-      if (spec.uploadedBy !== 'server') throw new TypeError(`objects: class ${input.class} is uploaded by a browser (createUpload)`)
-      const personal = input.class === 'personal_export'
-      if (personal ? input.orgId !== null || !input.ownerUserId : !input.orgId) {
-        throw new TypeError('objects: a personal_export has ownerUserId and no orgId; every other class has an orgId')
-      }
-      const mediaType = mediaTypeOf(input.contentType)
-      if (!mediaType || !acceptsType(spec, mediaType)) throw new TypeError(`objects: class ${input.class} does not take ${JSON.stringify(input.contentType)}`)
+      const { spec, mediaType, personal } = serverClass(input)
       const id = Bun.randomUUIDv7()
       const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: input.ownerUserId ?? null, id })
-      const created = new Date(now())
-      let put: Awaited<ReturnType<ObjectStore['put']>> | null = null
-      const insert = async (tx: Tx) => {
-        if (!put) throw new Error('objects: the object is not stored yet')
-        const p = put
-        const rows = await tx.sql`
-          insert into objects (id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type,
-            size_bytes, sha256, version_id, state, created_by, created_at, ready_at, expires_at)
-          values (${id}, ${input.orgId}, ${personal ? input.ownerUserId : null}, ${input.class}, ${spec.bucket}, ${key},
-            ${input.workspaceId ?? null}, ${input.ownerRef ?? null}, ${sanitizeFileName(input.fileName)}, ${mediaType}, ${p.sizeBytes},
-            decode(${p.sha256}, 'hex'), ${p.versionId ?? null}, 'ready', ${input.createdBy}, ${created}, ${created},
-            ${expiryOf(spec, created)})
-          returning ${columns(tx)}`
-        const row = objectFromRow((rows as RawRow[])[0]!)
-        await audit(tx, {
-          action: 'object.uploaded',
-          orgId: input.orgId,
-          actor: input.createdBy ? { type: 'user', id: input.createdBy } : { type: 'system', id: 'storage.put_from_server' },
-          target: { type: 'object', id },
-          outcome: 'success',
-          details: { class: input.class, size_bytes: p.sizeBytes },
-        })
-        return row
-      }
       try {
-        put = await store.put(spec.bucket, key, limitBytes(input.body, spec.maxBytes), { contentType: mediaType })
-        const stored = put
-        if (personal) return await db.withUser(input.ownerUserId!, insert, { name: 'storage.put_from_server' })
-        const orgId = input.orgId!
-        return await db.withOrg(
-          orgId,
-          async (tx) => {
-            if (spec.countsTowardQuota) {
-              const check = await quota.check(tx, orgId, stored.sizeBytes)
-              if (!check.allowed) throw quotaExceeded(check)
-            }
-            const row = await insert(tx)
-            if (spec.countsTowardQuota) await adjustUsage(tx, orgId, stored.sizeBytes)
-            return row
-          },
-          { name: 'storage.put_from_server' },
-        )
+        const put = await store.put(spec.bucket, key, limitBytes(input.body, spec.maxBytes), { contentType: mediaType })
+        return await insertStored({ ...input, id, key, mediaType, personal, put })
       } catch (err) {
         // No row (or a write that stopped part-way): the stored bytes go too.
         await store.deleteObject(spec.bucket, key).catch(() => {})
@@ -454,11 +513,45 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       }
     },
 
-    async read(orgId, objectId) {
+    async beginServerUpload(input) {
+      const { spec, mediaType } = serverClass({ ...input, orgId: input.orgId })
+      const objectId = Bun.randomUUIDv7()
+      const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: null, id: objectId })
+      const { uploadId } = await store.createMultipart(spec.bucket, key, { contentType: mediaType })
+      return { orgId: input.orgId, class: input.class, objectId, uploadId }
+    },
+
+    async putServerPart(ref, partNumber, body, sizeBytes) {
+      const spec = specOf(ref.class)
+      await store.uploadPart(spec.bucket, serverKey(ref), ref.uploadId, partNumber, body, sizeBytes)
+    },
+
+    async finishServerUpload(input, onInsert) {
+      const { spec, mediaType } = serverClass(input)
+      if (input.sizeBytes > spec.maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes: spec.maxBytes } })
+      const key = serverKey(input)
+      // A missing part throws before anything is joined: the upload stays, so the part can still come.
+      const joined = await store.completeMultipart(spec.bucket, key, input.uploadId, input.partCount)
+      try {
+        if (joined.sizeBytes !== input.sizeBytes) throw new Error(`objects: the joined parts have ${joined.sizeBytes} bytes, not ${input.sizeBytes}`)
+        const put: PutResult = { sizeBytes: joined.sizeBytes, sha256: input.sha256, ...(joined.versionId ? { versionId: joined.versionId } : {}) }
+        return await insertStored({ ...input, id: input.objectId, key, mediaType, personal: false, put }, onInsert)
+      } catch (err) {
+        await store.deleteObject(spec.bucket, key).catch(() => {})
+        throw err
+      }
+    },
+
+    async abortServerUpload(ref) {
+      const spec = specOf(ref.class)
+      await store.abortMultipart(spec.bucket, serverKey(ref), ref.uploadId)
+    },
+
+    async read(orgId, objectId, opts = {}) {
       const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.read' })
       if (!object) throw notFound()
       if (object.state !== 'ready') throw notReady()
-      const body = await store.get(object.bucket, object.key, object.versionId ? { versionId: object.versionId } : {})
+      const body = await store.get(object.bucket, object.key, { ...(object.versionId ? { versionId: object.versionId } : {}), ...(opts.range ? { range: opts.range } : {}) })
       if (!body) throw notFound()
       return body
     },

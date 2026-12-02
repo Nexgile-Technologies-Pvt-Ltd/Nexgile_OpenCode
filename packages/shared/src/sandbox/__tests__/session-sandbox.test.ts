@@ -42,6 +42,13 @@ function run(file: string, args: string[], options: { cwd: string; env?: Record<
   })
 }
 
+/**
+ * The allowed host of the proxy tests, a loopback address the web server answers on. macOS routes only
+ * 127.0.0.1 on its loopback interface (127.0.0.2 does not answer there); Linux keeps 127.0.0.2, apart
+ * from the proxy's own 127.0.0.1.
+ */
+const ALLOWED_IP = process.platform === 'darwin' ? '127.0.0.1' : '127.0.0.2'
+
 /** Talks HTTP/1.1 through a proxy by hand, so the test does not depend on curl. */
 function viaProxy(connect: () => net.Socket, request: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -59,13 +66,13 @@ describe('egress proxy', () => {
   it('lets allowed hosts through (HTTP and CONNECT) and refuses the rest', async () => {
     const decisions: string[] = []
     const proxy = await startEgressProxy({ port: 0 }, {
-      isAllowed: host => host === '127.0.0.2',
+      isAllowed: host => host === ALLOWED_IP,
       upstream: null,
       onDecision: d => decisions.push(`${d.host}:${d.allowed}`),
     })
     const connect = () => net.connect(proxy.port!, '127.0.0.1')
 
-    const allowed = await viaProxy(connect, `GET http://127.0.0.2:${webPort}/plain HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nConnection: close\r\n\r\n`)
+    const allowed = await viaProxy(connect, `GET http://${ALLOWED_IP}:${webPort}/plain HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\nConnection: close\r\n\r\n`)
     expect(allowed).toContain('200 OK')
     expect(allowed).toContain('hello from /plain')
 
@@ -73,7 +80,7 @@ describe('egress proxy', () => {
     expect(blocked).toContain('403')
     expect(blocked).toContain('not on the allow-list')
 
-    const tunnel = await viaProxy(connect, `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\n\r\nGET /tunnel HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
+    const tunnel = await viaProxy(connect, `CONNECT ${ALLOWED_IP}:${webPort} HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\n\r\nGET /tunnel HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
     expect(tunnel).toContain('200 Connection Established')
     expect(tunnel).toContain('hello from /tunnel')
 
@@ -81,7 +88,7 @@ describe('egress proxy', () => {
     expect(refusedTunnel).toContain('403 Forbidden')
 
     expect(hits.some(h => h.includes('/nope'))).toBe(false)
-    expect(decisions).toEqual(['127.0.0.2:true', '127.0.0.3:false', '127.0.0.2:true', 'evil.example:false'])
+    expect(decisions).toEqual([`${ALLOWED_IP}:true`, '127.0.0.3:false', `${ALLOWED_IP}:true`, 'evil.example:false'])
     await proxy.close()
   })
 
@@ -102,7 +109,7 @@ describe('egress proxy', () => {
     expect(seen).toEqual(['chain-check.invalid'])
     expect(out).toContain('502')
     // Loopback never goes upstream
-    const local = await viaProxy(() => net.connect(proxy.port!, '127.0.0.1'), `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\n\r\nGET /local HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
+    const local = await viaProxy(() => net.connect(proxy.port!, '127.0.0.1'), `CONNECT ${ALLOWED_IP}:${webPort} HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\n\r\nGET /local HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
     expect(local).toContain('hello from /local')
     expect(seen).toEqual(['chain-check.invalid'])
     await proxy.close()
@@ -118,24 +125,24 @@ describe('egress proxy: clients and upstream refusals (RUN-06)', () => {
     const asked: string[] = []
     const proxy = await startEgressProxy({ port: 0 }, {
       authorize: req => req.headers['proxy-authorization'] === basic('browser', 'right'),
-      isAllowed: (host) => { asked.push(host); return host === '127.0.0.2' },
+      isAllowed: (host) => { asked.push(host); return host === ALLOWED_IP },
       upstream: null,
       onDecision: d => decisions.push(`${d.host}:${d.allowed}:${d.reason ?? ''}`),
     })
     const connect = () => net.connect(proxy.port!, '127.0.0.1')
-    const plain = await viaProxy(connect, `GET http://127.0.0.2:${webPort}/no-auth HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nConnection: close\r\n\r\n`)
+    const plain = await viaProxy(connect, `GET http://${ALLOWED_IP}:${webPort}/no-auth HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\nConnection: close\r\n\r\n`)
     expect(plain).toContain('407 Proxy Authentication Required')
     expect(plain).toContain('X-Nexgile-Egress-Reason: unauthorized')
-    const wrong = await viaProxy(connect, `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nProxy-Authorization: ${basic('browser', 'wrong')}\r\n\r\n`)
+    const wrong = await viaProxy(connect, `CONNECT ${ALLOWED_IP}:${webPort} HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\nProxy-Authorization: ${basic('browser', 'wrong')}\r\n\r\n`)
     expect(wrong).toContain('407 Proxy Authentication Required')
     expect(asked).toEqual([])
-    const right = await viaProxy(connect, `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nProxy-Authorization: ${basic('browser', 'right')}\r\n\r\nGET /with-auth HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
+    const right = await viaProxy(connect, `CONNECT ${ALLOWED_IP}:${webPort} HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\nProxy-Authorization: ${basic('browser', 'right')}\r\n\r\nGET /with-auth HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
     expect(right).toContain('hello from /with-auth')
     // A throwing check refuses
     const throwing = await startEgressProxy({ port: 0 }, { authorize: () => { throw new Error('boom') }, isAllowed: () => true, upstream: null })
-    expect(await viaProxy(() => net.connect(throwing.port!, '127.0.0.1'), `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\n\r\n`)).toContain('407')
+    expect(await viaProxy(() => net.connect(throwing.port!, '127.0.0.1'), `CONNECT ${ALLOWED_IP}:${webPort} HTTP/1.1\r\nHost: ${ALLOWED_IP}:${webPort}\r\n\r\n`)).toContain('407')
     expect(hits.some(h => h.includes('/no-auth'))).toBe(false)
-    expect(decisions).toEqual([`127.0.0.2:false:unauthorized`, `127.0.0.2:false:unauthorized`, `127.0.0.2:true:`])
+    expect(decisions).toEqual([`${ALLOWED_IP}:false:unauthorized`, `${ALLOWED_IP}:false:unauthorized`, `${ALLOWED_IP}:true:`])
     await throwing.close()
     await proxy.close()
   })
@@ -221,7 +228,8 @@ describe('requireSandbox', () => {
   })
 })
 
-describe('the process cap in front of bubblewrap (RUN-16)', () => {
+// The cloud runner's cap (Linux) and the sandboxes of Linux and macOS, with a short folder in /var/tmp: not on Windows
+describe.skipIf(process.platform === 'win32')('the process cap in front of bubblewrap (RUN-16)', () => {
   const prlimit = PRLIMIT_PATHS.find(path => existsSync(path))
   const withPrlimit = prlimit ? it : it.skip
   const stand = (nproc?: () => number | undefined, kind: 'bwrap' | 'sandbox-exec' = 'bwrap') => new SessionSandbox({

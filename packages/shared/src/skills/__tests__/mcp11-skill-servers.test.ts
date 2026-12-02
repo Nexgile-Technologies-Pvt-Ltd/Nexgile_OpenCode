@@ -10,7 +10,7 @@
  * - The skills policy's allowSkillMcp: false and Enable MCP Servers off start nothing.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,7 +47,8 @@ const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../mcp/__test
 let tmp: string
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'mcp11-'))
+  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and a folder approval is keyed by the real path
+  tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'mcp11-')))
   rmSync(skillMcpApprovalsPath(), { force: true })
   resetSkillMcpRegistryForTests()
 })

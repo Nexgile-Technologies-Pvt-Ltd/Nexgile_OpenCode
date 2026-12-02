@@ -1,0 +1,143 @@
+/**
+ * How pending suggestions look in every mode (SPC-04 step 2 and the accessibility criterion): inserted text is
+ * underlined and deleted text struck through in the colour of who proposed it, every block holding one has a marker in
+ * the margin, and each marked run has an accessible description such as "Suggested insertion by Ben" (also its
+ * tooltip). Never colour alone.
+ *
+ * The names come from the document's suggestion records (`records.ts`); an id without a record yet is described
+ * without a name. The decorations are read again from the whole document when it changes (a change from the shared
+ * document replaces it whole) or when records arrive: a walk over the text, about a millisecond for 500 KB.
+ */
+import type { Editor } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { Suggestion } from '@nexgile/platform-client'
+import { suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
+import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import type { SuggestionRecords } from './records'
+
+/** The presence colours (`colourOf` in platform-api's `specs/collab/socket.ts`: the same list and hash). */
+const COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626']
+
+export function suggestionColour(key: string): string {
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return COLOURS[h % COLOURS.length] as string
+}
+
+/** Who a suggestion is from, in words: the person, "the spec agent", the automation, MCP client or API token. */
+export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourceRef' | 'authorName'>, t: Translate): string {
+  switch (record.source) {
+    case 'agent':
+      return t('specs.suggestions.source.agent')
+    case 'automation':
+      return record.sourceRef.automationName ? t('specs.suggestions.source.automationNamed', { name: record.sourceRef.automationName }) : t('specs.suggestions.source.automation')
+    case 'mcp':
+      return record.sourceRef.clientName ? t('specs.suggestions.source.mcpNamed', { name: record.sourceRef.clientName }) : t('specs.suggestions.source.mcp')
+    case 'api':
+      return record.sourceRef.tokenName ? t('specs.suggestions.source.apiNamed', { name: record.sourceRef.tokenName }) : t('specs.suggestions.source.api')
+    default:
+      return record.authorName ?? t('specs.suggestions.source.someone')
+  }
+}
+
+function colourOf(record: Pick<Suggestion, 'source' | 'authorUserId'> | undefined): string | null {
+  if (!record) return null
+  return suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`)
+}
+
+type Lookup = (id: string) => Pick<Suggestion, 'source' | 'sourceRef' | 'authorName' | 'authorUserId'> | undefined
+
+/** The description of a run carrying these marks ("Suggested insertion by Ben; Suggested deletion by Ann"). */
+export function describeRun(parts: ReadonlyArray<{ kind: 'insert' | 'delete'; id: string }>, lookup: Lookup, t: Translate): string {
+  return parts
+    .map(({ kind, id }) => {
+      const record = lookup(id)
+      const name = record ? suggestionAuthorLabel(record, t) : null
+      if (kind === 'insert') return name ? t('specs.suggestions.marks.insertionBy', { name }) : t('specs.suggestions.marks.insertion')
+      return name ? t('specs.suggestions.marks.deletionBy', { name }) : t('specs.suggestions.marks.deletion')
+    })
+    .join('; ')
+}
+
+export interface MarksState {
+  decorations: DecorationSet
+  ids: ReadonlySet<string>
+}
+
+/** The decorations of every suggestion in `doc`, and the ids found. */
+export function suggestionDecorations(doc: ProseMirrorNode, lookup: Lookup, t: Translate): MarksState {
+  const decos: Decoration[] = []
+  const ids = new Set<string>()
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true
+    let marked = false
+    node.forEach((child, offset) => {
+      const parts: Array<{ kind: 'insert' | 'delete'; id: string }> = []
+      for (const mark of child.marks) {
+        const kind = suggestionPartKind(mark)
+        const id = kind ? suggestionIdOf(mark) : null
+        if (kind && id) parts.push({ kind, id })
+      }
+      if (parts.length === 0) return
+      marked = true
+      for (const p of parts) ids.add(p.id)
+      const from = pos + 1 + offset
+      const kinds = new Set(parts.map((p) => p.kind))
+      const lead = parts.find((p) => p.kind === 'insert') ?? parts[0]!
+      const colour = colourOf(lookup(lead.id))
+      const description = describeRun(parts, lookup, t)
+      decos.push(
+        Decoration.inline(from, from + child.nodeSize, {
+          class: 'spec-suggest-part',
+          'data-suggest-part': kinds.size === 2 ? 'both' : lead.kind,
+          'data-suggestion-ids': parts.map((p) => p.id).join(' '),
+          'aria-description': description,
+          title: description,
+          ...(colour ? { style: `--spec-suggest-colour: ${colour}` } : {}),
+        }),
+      )
+    })
+    if (marked) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'spec-suggest-block' }))
+    return false
+  })
+  return { decorations: decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty, ids }
+}
+
+export const suggestionMarksKey = new PluginKey<MarksState>('specSuggestionMarks')
+
+/** Draws the suggestions of `editor`'s document (every mode); the function returned removes it. */
+export function installSuggestionMarks(editor: Pick<Editor, 'view' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>, options: { records: SuggestionRecords; t: Translate }): () => void {
+  const { records, t } = options
+  const lookup: Lookup = (id) => records.get(id)
+  const read = (state: EditorState) => suggestionDecorations(state.doc, lookup, t)
+  const plugin = new Plugin<MarksState>({
+    key: suggestionMarksKey,
+    state: {
+      init: (_config, state) => read(state),
+      apply: (tr, value, _old, state) => (tr.docChanged || tr.getMeta(suggestionMarksKey) ? read(state) : value),
+    },
+    props: {
+      decorations: (state) => suggestionMarksKey.getState(state)?.decorations ?? DecorationSet.empty,
+      attributes: { 'data-suggest-view': '' },
+    },
+    view(view) {
+      records.want(suggestionMarksKey.getState(view.state)?.ids ?? [])
+      const off = records.subscribe(() => {
+        if (!editor.isDestroyed) view.dispatch(view.state.tr.setMeta(suggestionMarksKey, true))
+      })
+      return {
+        update(v, prev) {
+          const now = suggestionMarksKey.getState(v.state)
+          if (now && now !== suggestionMarksKey.getState(prev)) records.want(now.ids)
+        },
+        destroy: off,
+      }
+    },
+  })
+  editor.registerPlugin(plugin)
+  return () => {
+    if (!editor.isDestroyed) editor.unregisterPlugin(suggestionMarksKey)
+  }
+}

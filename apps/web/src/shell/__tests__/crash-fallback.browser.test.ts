@@ -51,6 +51,8 @@ async function closeBrowser(browser: Browser, ms = 15_000): Promise<void> {
 }
 
 async function chromiumProblem(): Promise<string | null> {
+  // Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout (DSK-06)
+  if (process.platform === 'win32' && typeof Bun !== 'undefined') return "Playwright's Chromium launch never connects under Bun on Windows"
   try {
     const { chromium } = await import('@playwright/test')
     const probe = await chromium.launch()
@@ -90,6 +92,8 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
         }
         // The signed-in person the organisation pages' guards ask for (WEB-03): a member of acme-dev
         if (pathname === '/api/v1/me') return Response.json(SIGNED_IN)
+        // OPS-14: nothing to accept and no changed legal document
+        if (pathname === '/api/v1/legal/required') return Response.json({ required: [], updated: [], csrfToken: SIGNED_IN.csrfToken })
         // Every other path is a page of the shell, as on the dev server
         return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } })
       },

@@ -32,6 +32,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 }
 
 async function browser(): Promise<Browser> {
+  // Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout (DSK-06)
+  if (process.platform === 'win32' && typeof Bun !== 'undefined') throw new Error("Playwright's Chromium launch never connects under Bun on Windows")
   const current = sharedBrowser && (await sharedBrowser.catch(() => null))
   if (current?.isConnected()) return current
   sharedBrowser = import('@playwright/test').then(({ chromium }) => chromium.launch())

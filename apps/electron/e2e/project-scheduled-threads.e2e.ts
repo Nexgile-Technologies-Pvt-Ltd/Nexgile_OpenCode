@@ -156,7 +156,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await screenshot(window, 'thr20-2-tab')
 
   // 2. Run now starts a thread and leaves the next run (and the task) where they were.
-  await window.getByRole('button', { name: `Run ${TASK} now` }).click()
+  await window.getByRole('button', { name: `Run now: ${TASK}`, exact: true }).click()
   await expect(window.getByText(`Started a run of ${TASK} as a new thread`)).toBeVisible()
   await expect(row.getByText(/Last run: .* · (Running|Queued|Finished)/)).toBeVisible({ timeout: 30_000 })
   await expect(row.getByText(/Last run: .* · Finished/)).toBeVisible({ timeout: 60_000 })
@@ -230,7 +230,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await expect(row.getByText('Also on Pull request opened · Continues one thread')).toBeVisible()
 
   // 6. The next run goes to the task's thread, which finds nothing new: History says so.
-  await window.getByRole('button', { name: `Run ${TASK} now` }).click()
+  await window.getByRole('button', { name: `Run now: ${TASK}`, exact: true }).click()
   const historyButton = window.getByRole('button', { name: `History of ${TASK}`, exact: true })
   if (await historyButton.getAttribute('aria-expanded') !== 'true') await historyButton.click()
   await expect(history.getByRole('listitem')).toHaveCount(3, { timeout: 30_000 })

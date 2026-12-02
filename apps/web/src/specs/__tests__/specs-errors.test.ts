@@ -1,0 +1,82 @@
+/**
+ * SPC-16 step 6a: the sentence of every error code SPC-01 lists, and of the platform's own failures. The page shows
+ * the code's sentence (never the server's English `message`), with Retry where a retry can work.
+ */
+import { describe, expect, test } from 'bun:test'
+import { ERROR_CODES } from '@nexgile/platform-client'
+import { specsProblem, SPECS_CODE_KEYS } from '../specs-errors'
+import { en } from './fixtures'
+
+const error = (status: number, code: string, extra: Record<string, unknown> = {}) => ({ status, code, message: `${code} in English`, requestId: 'req_1', ...extra })
+
+describe('specsProblem', () => {
+  test.each([
+    ['key_taken', 409, 'specs.project.errors.keyTaken', 'key'],
+    ['key_locked', 409, 'specs.project.errors.keyLocked', 'key'],
+    ['invalid_key', 422, 'specs.project.errors.invalidKey', 'key'],
+    ['invalid_name', 422, 'specs.project.errors.invalidName', 'name'],
+    ['last_owner', 409, 'specs.project.errors.lastOwner', undefined],
+    ['not_org_member', 422, 'specs.project.errors.notOrgMember', undefined],
+    ['limit_reached', 422, 'specs.project.errors.limitReached', undefined],
+  ])('%s: its sentence, under its field', (code, status, key, field) => {
+    const problem = specsProblem(error(status, code))
+    expect(problem.key).toBe(key)
+    expect(problem.field).toBe(field as 'key' | 'name' | undefined)
+    expect(problem.retryable).toBeUndefined()
+  })
+
+  test('every SPC-01 code has the key ERROR_CODES names, and an English sentence', () => {
+    for (const [code, key] of Object.entries(SPECS_CODE_KEYS)) {
+      expect((ERROR_CODES as Record<string, { i18nKey: string }>)[code]?.i18nKey).toBe(key)
+      expect(en(key)).not.toBe(key)
+    }
+  })
+
+  test('the last owner: "A project needs at least one owner."', () => {
+    expect(en(specsProblem(error(409, 'last_owner')).key).startsWith('A project needs at least one owner.')).toBe(true)
+  })
+
+  test('forbidden (403) and not_found (404): read the project again, or it is gone', () => {
+    expect(specsProblem(error(403, 'forbidden'))).toEqual({ key: 'specs.project.errors.forbidden', notAllowed: true })
+    expect(specsProblem(error(404, 'not_found'))).toEqual({ key: 'specs.project.errors.notFound', gone: true })
+  })
+
+  test('503 unavailable, 429, offline and timeouts can be retried', () => {
+    expect(specsProblem(error(503, 'unavailable'))).toEqual({ key: 'specs.project.errors.unavailable', retryable: true })
+    expect(specsProblem({ status: 503 })).toEqual({ key: 'specs.project.errors.unavailable', retryable: true })
+    expect(specsProblem(error(429, 'rate_limited', { retryAfterSeconds: 12.2 }))).toEqual({ key: 'specs.project.errors.rateLimited', values: { seconds: 13 }, retryable: true })
+    expect(specsProblem({ code: 'network' })).toEqual({ key: 'specs.project.errors.offline', retryable: true })
+    expect(specsProblem({ code: 'timeout' })).toEqual({ key: 'specs.project.errors.offline', retryable: true })
+    expect(en('specs.project.errors.unavailable')).toBe('Specs are not available right now. Try again in a moment.')
+  })
+
+  test('conflicts: a spec name taken (with the suggested name), a repository already connected', () => {
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'slug_taken', suggestedSlug: 'dark-mode-toggle-2' } }))).toEqual({ key: 'specs.project.errors.specNameTaken', field: 'name', suggestedSlug: 'dark-mode-toggle-2' })
+    expect(specsProblem(error(409, 'conflict', { details: { reason: 'repository_connected' } }))).toEqual({ key: 'specs.project.errors.repositoryConnected' })
+  })
+
+  test('validation: the key or the name field, else the text in general', () => {
+    expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.key', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidKey', field: 'key' })
+    expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.name', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidText', field: 'name' })
+    expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.description', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidText' })
+  })
+
+  test('a 401 or a suspension is the session\'s: nothing shown', () => {
+    expect(specsProblem(error(401, 'unauthenticated')).silent).toBe(true)
+    expect(specsProblem(error(403, 'org_suspended')).silent).toBe(true)
+  })
+
+  test('the flag off, and anything else (with the request id when there is one)', () => {
+    expect(specsProblem(error(403, 'feature_disabled'))).toEqual({ key: 'specs.project.errors.disabled' })
+    expect(specsProblem(error(500, 'internal'))).toEqual({ key: 'specs.project.errors.unexpectedWithId', values: { requestId: 'req_1' }, retryable: true })
+    expect(specsProblem(new Error('boom'))).toEqual({ key: 'specs.project.errors.unexpected', retryable: true })
+    expect(specsProblem(error(418, 'teapot', { requestId: '' }))).toEqual({ key: 'specs.project.errors.unexpected', retryable: false })
+  })
+
+  test('the English message of the server is never the sentence', () => {
+    for (const status of [400, 403, 404, 409, 422, 429, 500, 503]) {
+      const problem = specsProblem(error(status, 'whatever'))
+      expect(en(problem.key, problem.values)).not.toContain('in English')
+    }
+  })
+})

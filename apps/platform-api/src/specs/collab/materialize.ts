@@ -5,15 +5,20 @@
  * A room materializes 2 s after the last update, and at most every 10 s while people keep typing, from the
  * updates it has stored (never from text that is not stored yet). A changed Markdown gets `revision + 1`, the
  * activity row `specs.document.changed` (ids and byte counts only) and, after the transaction commits, a call of
- * every `onDocumentMaterialized` handler: SPC-04 marks vanished suggestions outdated, SPC-10 syncs `tasks.md`,
- * SPC-14 re-indexes. A failing handler is logged and never undoes the revision. Markdown over
- * SPECS_MAX_DOCUMENT_BYTES is not written: the room refuses growing updates until the document is small again.
+ * every `onDocumentMaterialized` handler: SPC-10 syncs `tasks.md`, SPC-14 re-indexes. A handler registered with
+ * `{ unchanged: true }` also runs when stored updates left the Markdown as it was (suggestion marks only: SPC-04 marks
+ * vanished suggestions outdated and fills a writer's suggestion from its marks). A failing handler is logged and never
+ * undoes the revision. Markdown over
+ * SPECS_MAX_DOCUMENT_BYTES, or over 256 KB for a product or steering document (`documentByteLimit`, SPC-08), is not
+ * written: the room refuses growing updates until the document is small again. A product or steering document whose
+ * front matter changed also gets `specs.steering.front_matter_changed`, naming the fields, never their values.
  * A room passes the last stored id it holds: when another instance stored a later update (or compacted past it),
  * nothing is written (`behind`) and the room reads what it misses first, so an older state never overwrites a newer
  * copy when two instances hold the document.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { frontMatterChanges, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 
@@ -25,17 +30,22 @@ export interface DocumentMaterialized {
   documentId: string
   kind: SpecDocumentKind
   revision: number
+  /** `false` when stored updates left the Markdown as it was (the revision is the current one); absent or `true` for a new revision. */
+  markdownChanged?: boolean
 }
 
 export type DocumentMaterializedHandler = (e: DocumentMaterialized) => Promise<void>
 
-const HANDLERS = new Map<string, DocumentMaterializedHandler>()
+const HANDLERS = new Map<string, { handle: DocumentMaterializedHandler; unchanged: boolean }>()
 
-/** Registers a handler of new revisions, run after each one commits; a name is registered once. */
-export function onDocumentMaterialized(name: string, handle: DocumentMaterializedHandler): void {
+/**
+ * Registers a handler of new revisions, run after each one commits; a name is registered once. With
+ * `{ unchanged: true }` it also runs after stored updates that left the Markdown as it was (`markdownChanged: false`).
+ */
+export function onDocumentMaterialized(name: string, handle: DocumentMaterializedHandler, options: { unchanged?: boolean } = {}): void {
   if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(name)) throw new Error(`onDocumentMaterialized: "${name.slice(0, 80)}" is not a handler name`)
   if (HANDLERS.has(name)) throw new Error(`onDocumentMaterialized: "${name}" is registered twice`)
-  HANDLERS.set(name, handle)
+  HANDLERS.set(name, { handle, unchanged: options.unchanged === true })
 }
 
 /** Removes a handler (tests). */
@@ -45,7 +55,8 @@ export function offDocumentMaterialized(name: string): void {
 
 /** Runs every handler for a new revision; a failure is logged (`specs.collab.materialize_handler_failed`) and the others still run. */
 export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<void> {
-  for (const [name, handle] of HANDLERS) {
+  for (const [name, { handle, unchanged }] of HANDLERS) {
+    if (e.markdownChanged === false && !unchanged) continue
     try {
       await handle(e)
     } catch (err) {
@@ -56,8 +67,8 @@ export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logg
 
 export type MaterializeOutcome =
   | { status: 'changed'; revision: number; sizeBytes: number; event: DocumentMaterialized }
-  | { status: 'unchanged'; revision: number }
-  | { status: 'too_large'; revision: number; sizeBytes: number }
+  | { status: 'unchanged'; revision: number; event?: DocumentMaterialized }
+  | { status: 'too_large'; revision: number; sizeBytes: number; maxBytes: number }
   | { status: 'gone' }
   | { status: 'behind'; revision: number }
 
@@ -76,8 +87,9 @@ const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).
 
 /** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
-  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean }>`
-    select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted
+  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null }>`
+    select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
+           case when kind in ('product', 'steering') then markdown end as previous
     from spec_documents where id = ${input.documentId} and org_id = ${tx.orgId} for update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
@@ -89,9 +101,12 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     if (later?.behind) return { status: 'behind', revision: current }
   }
   const sha = sha256Hex(input.markdown)
-  if (sha === row.sha) return { status: 'unchanged', revision: current }
+  if (sha === row.sha) {
+    return { status: 'unchanged', revision: current, event: { orgId: tx.orgId, projectId: row.projectId, specId: row.specId, documentId: input.documentId, kind: row.kind, revision: current, markdownChanged: false } }
+  }
   const size = Buffer.byteLength(input.markdown)
-  if (size > input.maxBytes) return { status: 'too_large', revision: current, sizeBytes: size }
+  const maxBytes = Math.min(input.maxBytes, documentByteLimit(row.kind))
+  if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
     update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now()
     where id = ${input.documentId} and org_id = ${tx.orgId}
@@ -108,6 +123,21 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     actorUserId: input.actorUserId,
     data: { project_id: row.projectId, revision, size_bytes: size, previous_size_bytes: row.size },
   })
+  if (row.previous !== null && (row.kind === 'product' || row.kind === 'steering')) {
+    const fields = frontMatterChanges(frontMatterOfMarkdown(row.previous), frontMatterOfMarkdown(input.markdown))
+    if (fields.length > 0) {
+      await recordSpecsEvent(tx, ctx, {
+        projectId: row.projectId,
+        verb: 'specs.steering.front_matter_changed',
+        objectType: 'spec_document',
+        objectId: input.documentId,
+        documentId: input.documentId,
+        source: input.actorUserId ? 'person' : 'system',
+        actorUserId: input.actorUserId,
+        data: { project_id: row.projectId, kind: row.kind, revision, fields },
+      })
+    }
+  }
   return {
     status: 'changed',
     revision,

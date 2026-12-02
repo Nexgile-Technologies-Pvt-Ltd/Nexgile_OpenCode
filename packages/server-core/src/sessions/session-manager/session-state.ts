@@ -6,8 +6,8 @@
  */
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
-import { resolveSessionConnection, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, assertAllowedInEdition } from '@nexgile/shared/config'
+import { resolveSessionConnection, resolveBackendContext, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
+import { getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -128,59 +128,156 @@ export async function setSessionStatus(this: SessionManager, sessionId: string, 
 }
 
 /**
- * Set the LLM connection for a session.
- * Can only be changed before the first message is sent (connection is locked after).
- * This determines which LLM provider/backend will be used for this session.
+ * Set the LLM connection for a session. Any connection can be chosen before the first
+ * message; after it the connection is locked, except for an explicit `switchAccount` to
+ * another Claude subscription account that can continue the chat (OSS #1155).
  */
-export async function setSessionConnection(this: SessionManager, sessionId: string, connectionSlug: string): Promise<void> {
-  const managed = this.sessions.get(sessionId)
-  if (!managed) {
-    sessionLog.warn(`setSessionConnection: session ${sessionId} not found`)
-    throw new Error(`Session ${sessionId} not found`)
+export async function setSessionConnection(this: SessionManager, sessionId: string, connectionSlug: string, switchAccount = false): Promise<void> {
+  if (switchAccount) return switchClaudeAccount.call(this, sessionId, connectionSlug)
+
+  // Serialized with sends, so a first message can't be admitted while the connection changes.
+  await this.sendInSlot(this.reserveAdmission(sessionId), async () => {
+    const managed = this.sessions.get(sessionId)
+    if (!managed) {
+      sessionLog.warn(`setSessionConnection: session ${sessionId} not found`)
+      throw new Error(`Session ${sessionId} not found`)
+    }
+
+    // Messages load lazily: a started session whose messages aren't loaded would look empty.
+    await this.ensureMessagesLoaded(managed)
+    if (managed.messages.length > 0 || hasConversationStarted(managed)) {
+      sessionLog.warn(`setSessionConnection: cannot change connection after session has started (${sessionId})`)
+      throw new Error('Cannot change connection after session has started')
+    }
+
+    const connection = getLlmConnection(connectionSlug)
+    if (!connection) {
+      sessionLog.warn(`setSessionConnection: connection "${connectionSlug}" not found`)
+      throw new Error(`LLM connection "${connectionSlug}" not found`)
+    }
+
+      managed.llmConnection = connectionSlug
+      const modelChanged = !!connection.defaultModel && !!managed.model
+        && !connection.models?.some(model => (typeof model === 'string' ? model : model.id) === managed.model)
+      if (modelChanged) managed.model = connection.defaultModel
+      // Picking a profile binds it to the session's mode (MSH-04)
+      rememberModeProfile.call(this, managed, connectionSlug)
+      // A profile carries its reasoning effort (PRV-03): choosing it sets the session's level,
+      // which the session's thinking picker can still change afterwards.
+      const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
+      const profileThinkingLevel = getProfileReasoningEffort(connection)
+      if (profileThinkingLevel) {
+        managed.thinkingLevel = profileThinkingLevel
+        managed.agent?.setThinkingLevel(profileThinkingLevel)
+      }
+      // Persist in-memory state directly to avoid race with pending queue writes
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+      sessionLog.info(`Set LLM connection for session ${sessionId} to ${connectionSlug}`)
+
+      // Notify UI that connection changed (triggers capabilities refresh)
+      this.sendEvent({
+        type: 'connection_changed',
+        sessionId,
+        connectionSlug,
+        supportsBranching: resolveSupportsBranching(managed),
+        ...(profileThinkingLevel ? { thinkingLevel: profileThinkingLevel } : {}),
+      }, managed.workspace.id)
+      if (modelChanged) this.sendEvent({ type: 'session_model_changed', sessionId, model: managed.model ?? null }, managed.workspace.id)
+  })
+}
+
+/**
+ * Move a started chat to another Claude subscription account (OSS #1155), e.g. when the
+ * current one hit its usage limit. The transcript (SDK session id), model and draft stay;
+ * the next turn runs on the new account. Refused while the chat has work in flight, or
+ * when the account can't continue it (`canSwitchClaudeAccount`).
+ */
+async function switchClaudeAccount(this: SessionManager, sessionId: string, connectionSlug: string): Promise<void> {
+  const target = getLlmConnection(connectionSlug)
+  if (!target) throw new Error(`LLM connection "${connectionSlug}" not found`)
+  if (this.sessions.get(sessionId)?.llmConnection === connectionSlug) return
+
+  // Before taking the admission slot: this may refresh the token over the network, and
+  // the user's sends would wait on a slot held meanwhile. It reads the connection's own
+  // sign-in, including the legacy slot a default connection may run on.
+  const token = await this.getClaudeAccountToken(connectionSlug)
+  if (!token.accessToken) {
+    throw new Error(token.transientRefreshError
+      ? `Couldn't refresh the sign-in of ${target.name}: ${token.transientRefreshError}`
+      : `${target.name} is not signed in`)
   }
 
-  // Only allow changing connection before first message (session hasn't started)
-  if (managed.messages && managed.messages.length > 0) {
-    sessionLog.warn(`setSessionConnection: cannot change connection after session has started (${sessionId})`)
-    throw new Error('Cannot change connection after session has started')
-  }
+  await this.sendInSlot(this.reserveAdmission(sessionId), async () => {
+    const managed = this.sessions.get(sessionId)
+    if (!managed) throw new Error(`Session ${sessionId} not found`)
+    if (managed.llmConnection === connectionSlug) return
 
-  // Validate connection exists
-  const { getLlmConnection } = await import('@nexgile/shared/config/storage')
-  const connection = getLlmConnection(connectionSlug)
-  if (!connection) {
-    sessionLog.warn(`setSessionConnection: connection "${connectionSlug}" not found`)
-    throw new Error(`LLM connection "${connectionSlug}" not found`)
-  }
+    const busy = accountSwitchBlocker.call(this, managed)
+    if (busy) {
+      sessionLog.info(`switchClaudeAccount: refused for ${sessionId}: ${busy}`)
+      throw new Error(busy)
+    }
 
-  managed.llmConnection = connectionSlug
-  const modelChanged = !!connection.defaultModel && !!managed.model
-    && !connection.models?.some(model => (typeof model === 'string' ? model : model.id) === managed.model)
-  if (modelChanged) managed.model = connection.defaultModel
-  // Picking a profile binds it to the session's mode (MSH-04)
-  rememberModeProfile.call(this, managed, connectionSlug)
-  // A profile carries its reasoning effort (PRV-03): choosing it sets the session's level,
-  // which the session's thinking picker can still change afterwards.
-  const { getProfileReasoningEffort } = await import('@nexgile/shared/config/profile-settings')
-  const profileThinkingLevel = getProfileReasoningEffort(connection)
-  if (profileThinkingLevel) {
-    managed.thinkingLevel = profileThinkingLevel
-    managed.agent?.setThinkingLevel(profileThinkingLevel)
-  }
-  // Persist in-memory state directly to avoid race with pending queue writes
-  this.persistSession(managed)
-  await this.flushSession(managed.id)
-  sessionLog.info(`Set LLM connection for session ${sessionId} to ${connectionSlug}`)
+    // The model the chat runs now (normalized, else its connection's default), so the new
+    // account continues with it instead of switching to its own default.
+    const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
+    const { connection: current, resolvedModel } = resolveBackendContext({
+      sessionConnectionSlug: managed.llmConnection,
+      workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
+      managedModel: managed.model,
+    })
+    if (!canSwitchClaudeAccount(current, target, resolvedModel)) {
+      throw new Error(`${target.name} can't continue this chat`)
+    }
 
-  // Notify UI that connection changed (triggers capabilities refresh)
-  this.sendEvent({
-    type: 'connection_changed',
-    sessionId,
-    connectionSlug,
-    supportsBranching: resolveSupportsBranching(managed),
-    ...(profileThinkingLevel ? { thinkingLevel: profileThinkingLevel } : {}),
-  }, managed.workspace.id)
-  if (modelChanged) this.sendEvent({ type: 'session_model_changed', sessionId, model: managed.model ?? null }, managed.workspace.id)
+    // A keep-alive agent keeps its CLI, started with the old account's credentials, open
+    // between turns and reports isProcessing() all along, so tryRefreshAgentRuntime would
+    // never restart it. Dispose it: the next turn starts a CLI with the new account and
+    // resumes the same SDK session (transcripts don't depend on the account).
+    if (managed.agent) await this.disposeManagedAgentRuntime(managed, 'Claude account switch')
+
+    const previousSlug = managed.llmConnection
+    const modelChanged = managed.model !== resolvedModel
+    managed.llmConnection = connectionSlug
+    managed.model = resolvedModel
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    sessionLog.info(`Switched session ${sessionId} from connection ${previousSlug} to ${connectionSlug} (model ${resolvedModel})`)
+
+    this.sendEvent({
+      type: 'connection_changed',
+      sessionId,
+      connectionSlug,
+      supportsBranching: resolveSupportsBranching(managed),
+    }, managed.workspace.id)
+    if (modelChanged) {
+      this.sendEvent({ type: 'session_model_changed', sessionId, model: resolvedModel }, managed.workspace.id)
+    }
+  })
+}
+
+/** Why the chat can't switch accounts now, or null: a switch replaces the agent, which would cut off work in flight. */
+function accountSwitchBlocker(this: SessionManager, managed: ManagedSession): string | null {
+  if (managed.isProcessing || managed.isAsyncOperationOngoing || managed.pendingActivationResend || managed.autoRetryTimer) {
+    return 'Wait for the chat to finish before switching accounts'
+  }
+  if (managed.messageQueue.length > 0 || managed.pendingQueueReplays) {
+    return 'Wait for the queued messages to be sent before switching accounts'
+  }
+  if (managed.pendingHandoffSummary) {
+    return 'Wait for the handoff summary before switching accounts'
+  }
+  if (this.keepBackgroundTasksAlive && [...managed.backgroundTaskRegistry.values()].some(task => task.status === 'running')) {
+    return 'Stop the running background tasks before switching accounts'
+  }
+  return null
+}
+
+/** The connection's own Claude sign-in, refreshed when expired (a test seam). */
+export async function getClaudeAccountToken(connectionSlug: string): Promise<{ accessToken: string | null; transientRefreshError?: string }> {
+  const { getValidClaudeOAuthToken } = await import('@nexgile/shared/auth')
+  return getValidClaudeOAuthToken(connectionSlug)
 }
 
 // ============================================

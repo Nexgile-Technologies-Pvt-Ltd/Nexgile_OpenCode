@@ -1,0 +1,275 @@
+/**
+ * Tracked suggestions on spec documents (SPC-04).
+ *
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions            specs.suggestions.create     specs.document.suggest (201; Idempotency-Key)
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/register   specs.suggestions.register   specs.document.edit
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/suggestions            specs.suggestions.list       specs.document.read
+ * GET    /api/v1/orgs/:orgId/suggestions/:suggestionId                    specs.suggestions.get        specs.document.read
+ * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/accept             specs.suggestions.accept     specs.suggestion.decide
+ * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/reject             specs.suggestions.reject     specs.suggestion.decide
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide     specs.suggestions.decide     specs.suggestion.decide (bulk)
+ * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw           specs.suggestions.withdraw   the author
+ *
+ * A suggestion is marks in the document (`suggestionInsert` and `suggestionDelete`, both with the suggestion's id)
+ * plus this record. `create` is for everyone who may only suggest and for programs (agents, automations, MCP
+ * clients, API tokens): the server finds the anchor in the current text and writes the marks. `register` is for
+ * people who edit the live document in Suggesting mode: their editor writes the marks and registers the id when the
+ * first one is written. The Markdown of a document holds its text as if every pending suggestion were rejected.
+ *
+ * `source` and `sourceRef` come from the authenticated caller, never from a request body.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+
+export const SUGGESTION_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
+export type SuggestionSource = (typeof SUGGESTION_SOURCES)[number]
+
+export const SUGGESTION_KINDS = ['insert', 'delete', 'replace'] as const
+export type SuggestionKindName = (typeof SUGGESTION_KINDS)[number]
+
+export const SUGGESTION_STATUSES = ['pending', 'accepted', 'rejected', 'outdated', 'withdrawn'] as const
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number]
+
+/** Limits of SPC-04 step 9. */
+export const SUGGESTION_LIMITS = {
+  /** UTF-8 bytes of the text to insert. */
+  textBytes: 65_536,
+  /** The first part of the before and after texts kept on the record (UTF-8 bytes); the document holds the rest. */
+  displayBytes: 16_384,
+  noteChars: 2000,
+  /** Pending suggestions of one document (SPECS_MAX_PENDING_SUGGESTIONS may lower it). */
+  pendingPerDocument: 500,
+  /** Suggestions one source (an agent run, automation, MCP client or token) may create in one document in an hour. */
+  perSourceHourly: 200,
+  /** Creations a minute of one API token or MCP client (a person's own are the route's 60). */
+  programPerMinute: 30,
+  /** Suggestions one bulk decision may decide. */
+  bulkMax: 500,
+  quoteExact: 4000,
+  quoteContext: 64,
+} as const
+
+/** Where a suggestion goes, as the text: `exact` with the text just before and after it. */
+export const SuggestionQuote = z.strictObject({
+  exact: z.string().min(1).max(SUGGESTION_LIMITS.quoteExact),
+  prefix: z.string().max(SUGGESTION_LIMITS.quoteContext).optional(),
+  suffix: z.string().max(SUGGESTION_LIMITS.quoteContext).optional(),
+})
+export type SuggestionQuote = z.infer<typeof SuggestionQuote>
+
+const CrdtId = z.strictObject({ client: z.number().int().min(0), clock: z.number().int().min(0) })
+/** A Yjs relative position as `Y.relativePositionToJSON` writes it. */
+export const SuggestionRelativePosition = z.strictObject({
+  type: CrdtId.nullable().optional(),
+  tname: z.string().max(200).nullable().optional(),
+  item: CrdtId.nullable().optional(),
+  assoc: z.number().int().min(-1).max(0).optional(),
+})
+
+/**
+ * The anchor of a new suggestion: a quote (the unique occurrence of `prefix + exact + suffix` in the current text),
+ * or the relative positions of the range (with its quote, if known, which decides when the positions no longer
+ * resolve).
+ * An insertion goes right after the anchored text.
+ */
+export const SuggestionAnchorInput = z.union([
+  z.strictObject({ quote: SuggestionQuote }),
+  z.strictObject({ relative: z.strictObject({ start: SuggestionRelativePosition, end: SuggestionRelativePosition }), quote: SuggestionQuote.optional() }),
+])
+export type SuggestionAnchorInput = z.infer<typeof SuggestionAnchorInput>
+
+/**
+ * What the source of a suggestion is, for its badge: the agent run and model (SAG-01), the automation and its run
+ * (SAG-04), the MCP client (HND-01), the API token (PLT-14). Empty for a person.
+ */
+export const SuggestionSourceRef = z.strictObject({
+  agentRunId: z.string().max(100).optional(),
+  model: z.string().max(100).optional(),
+  automationId: z.string().max(100).optional(),
+  automationName: z.string().max(200).optional(),
+  runId: z.string().max(100).optional(),
+  clientName: z.string().max(200).optional(),
+  clientVersion: z.string().max(50).optional(),
+  tokenId: z.string().max(100).optional(),
+  tokenName: z.string().max(200).optional(),
+})
+export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
+
+export const Suggestion = z.strictObject({
+  id: Id,
+  projectId: Id,
+  documentId: Id,
+  /** The person, or the person the source acts for; null once that person's account is deleted. */
+  authorUserId: Id.nullable(),
+  authorName: z.string().max(200).nullable(),
+  source: z.enum(SUGGESTION_SOURCES),
+  sourceRef: SuggestionSourceRef,
+  kind: z.enum(SUGGESTION_KINDS),
+  /** The anchored text when the suggestion was made. */
+  quote: z.strictObject({ exact: z.string().max(SUGGESTION_LIMITS.quoteExact), prefix: z.string().max(64), suffix: z.string().max(64) }),
+  /** The text it proposes to delete and the text it inserts (the first 16 KB of each; `truncated` when either was cut). */
+  beforeText: z.string(),
+  afterText: z.string(),
+  truncated: z.boolean(),
+  note: z.string().max(SUGGESTION_LIMITS.noteChars).nullable(),
+  status: z.enum(SUGGESTION_STATUSES),
+  decidedBy: Id.nullable(),
+  decidedByName: z.string().max(200).nullable(),
+  decidedAt: Timestamp.nullable(),
+  /** What the person who accepted or rejected it wrote. */
+  decisionNote: z.string().max(SUGGESTION_LIMITS.noteChars).nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type Suggestion = z.infer<typeof Suggestion>
+
+export const SuggestionList = z.strictObject({
+  items: z.array(Suggestion).max(SUGGESTION_LIMITS.pendingPerDocument),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+
+export const CreateSuggestionBody = z.strictObject({
+  kind: z.enum(SUGGESTION_KINDS),
+  anchor: SuggestionAnchorInput,
+  /** The text to insert: required for `insert` and `replace`, absent for `delete`. At most 64 KB (UTF-8). */
+  text: z.string().max(SUGGESTION_LIMITS.textBytes).optional(),
+  note: z.string().max(SUGGESTION_LIMITS.noteChars).optional(),
+  /** The revision the caller read (`SpecDocument.revision`); an older one is accepted while the anchor still resolves. */
+  baseRevision: z.number().int().min(1).optional(),
+})
+export type CreateSuggestionBody = z.input<typeof CreateSuggestionBody>
+
+/** A writer's editor registers a suggestion when it writes its first mark; `id` is the marks' `suggestionId`. */
+export const RegisterSuggestionBody = z.strictObject({
+  id: Id,
+  kind: z.enum(SUGGESTION_KINDS),
+  anchor: SuggestionAnchorInput,
+})
+export type RegisterSuggestionBody = z.input<typeof RegisterSuggestionBody>
+
+/** The body of accept and reject; it may be left out. */
+export const DecideSuggestionBody = z.strictObject({ note: z.string().max(SUGGESTION_LIMITS.noteChars).optional() })
+
+/**
+ * A bulk decision (`POST …/documents/:documentId/suggestions/decide`): the document's pending suggestions with these ids,
+ * or by this author, or from this source (the filters that are given all apply; none is every pending one), at most
+ * `SUGGESTION_LIMITS.bulkMax`, applied in one change, all or none.
+ */
+export const DecideSuggestionsBody = z
+  .strictObject({
+    decision: z.enum(['accept', 'reject']),
+    ids: z.array(Id).min(1).max(SUGGESTION_LIMITS.bulkMax).optional(),
+    authorUserId: Id.optional(),
+    source: z.enum(SUGGESTION_SOURCES).optional(),
+  })
+export type DecideSuggestionsBody = z.input<typeof DecideSuggestionsBody>
+
+/**
+ * Why a suggestion of a bulk decision was left as it was: `changed_after_proposal` (a program's suggestion someone typed
+ * in since; it can only be accepted on its own), `outdated` (its text is gone), `already_decided`.
+ */
+export const BULK_SKIP_REASONS = ['changed_after_proposal', 'outdated', 'already_decided'] as const
+export type BulkSkipReason = (typeof BULK_SKIP_REASONS)[number]
+
+export const DecideSuggestionsResult = z.strictObject({
+  decided: z.array(Suggestion).max(SUGGESTION_LIMITS.bulkMax),
+  skipped: z.array(z.strictObject({ id: Id, reason: z.enum(BULK_SKIP_REASONS) })).max(SUGGESTION_LIMITS.bulkMax),
+})
+export type DecideSuggestionsResult = z.infer<typeof DecideSuggestionsResult>
+
+export const ListSuggestionsQuery = z.strictObject({
+  /** `decided` is accepted, rejected and withdrawn; `all` is every status. */
+  status: z.enum(['pending', 'outdated', 'decided', 'all']).default('pending'),
+  limit: z.coerce.number().int().min(1).max(SUGGESTION_LIMITS.pendingPerDocument).default(SUGGESTION_LIMITS.pendingPerDocument),
+  cursor: z.string().min(1).max(512).optional(),
+  /** By when they were made: `asc` (the default) oldest first, `desc` newest first (the panel's Decided list). */
+  order: z.enum(['asc', 'desc']).optional(),
+})
+
+const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const SuggestionParams = z.strictObject({ orgId: Id, suggestionId: Id })
+
+export const SPECS_SUGGESTIONS_ROUTES = {
+  'specs.suggestions.create': defineRoute({
+    id: 'specs.suggestions.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions',
+    params: DocumentParams,
+    body: CreateSuggestionBody,
+    response: Suggestion,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 131_072,
+  }),
+  'specs.suggestions.register': defineRoute({
+    id: 'specs.suggestions.register',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions/register',
+    params: DocumentParams,
+    body: RegisterSuggestionBody,
+    response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.list': defineRoute({
+    id: 'specs.suggestions.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions',
+    params: DocumentParams,
+    query: ListSuggestionsQuery,
+    response: SuggestionList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.get': defineRoute({
+    id: 'specs.suggestions.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/suggestions/:suggestionId',
+    params: SuggestionParams,
+    response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.accept': defineRoute({
+    id: 'specs.suggestions.accept',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/suggestions/:suggestionId/accept',
+    params: SuggestionParams,
+    body: DecideSuggestionBody.optional(),
+    response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.reject': defineRoute({
+    id: 'specs.suggestions.reject',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/suggestions/:suggestionId/reject',
+    params: SuggestionParams,
+    body: DecideSuggestionBody.optional(),
+    response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.decide': defineRoute({
+    id: 'specs.suggestions.decide',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions/decide',
+    params: DocumentParams,
+    body: DecideSuggestionsBody,
+    response: DecideSuggestionsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.withdraw': defineRoute({
+    id: 'specs.suggestions.withdraw',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw',
+    params: SuggestionParams,
+    response: Suggestion,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

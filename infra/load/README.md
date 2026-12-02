@@ -53,11 +53,15 @@ under the staging one, is refused before anything is sent.
   (`cloud-workspace:trust-repository` at the HEAD its summary shows, RUN-05), as in the web app; in an untrusted folder
   every command would wait for a person.
 
-**Known gap (RUN-09, #501).** On `main`, platform-api starts every runner container with `security: { profile:
-'none' }` (`apps/platform-api/src/modules/runners/env.ts`), so the Docker provider applies none of RUN-09's
-`dockerRunArgs()`. On Docker Engine for Linux the runner's sandbox (RUN-16) then cannot create a user namespace, the
-runner never becomes ready and every gateway connection closes with 4103 `upstream_failed`: L2 and L3 fail locally
-until RUN-09 wires its profile in. L1 is not affected.
+**Runner containers.** Since 6d90486b (RUN-16, #474) platform-api starts each runner with RUN-09's security profile,
+so local runners become ready and L2 and L3 run on `main`. Commands inside a runner's sandbox still fail until the
+Docker provider keeps the bootstrap folder for the container's life (reported on #474: `onRunning` deletes it, and
+bubblewrap cannot hide a mount point whose folder is gone): L3's scripted `bash` steps then show as tool errors
+(`runners.tool_errors`), the turns still complete.
+
+**Room for the runners.** Each organisation runs at most `PLATFORM_DEFAULT_MAX_RUNNING` (3) workspaces. A run counts
+what each one already runs besides its `load-<n>` workspaces, stops load workspaces it does not need, and stops with
+"N runners do not fit" when the others leave too little room (OPS-12's `isolation-*` workspaces, for one).
 
 **Between runs.** platform-api runs with `bun --watch` locally, so changing one of its files restarts it and drops
 every gateway connection (L2 then reports them as unexpected disconnects). A dead instance's connections still count

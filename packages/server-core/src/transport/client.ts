@@ -800,6 +800,11 @@ export class WsRpcClient implements RpcClient {
       return
     }
 
+    // A listener told of this close may have started the next attempt itself (`reconnectNow`, as the web app's
+    // workspace page does on the gateway's `runner_disconnected`). A backoff attempt on top of it would replace that
+    // socket once it fires, connected or not, and the calls sent on it would wait for answers until they time out.
+    if (this.ws) return
+
     if (!this.destroyed && !this.permanentlyClosed && this.autoReconnect) {
       this.scheduleReconnect()
     }

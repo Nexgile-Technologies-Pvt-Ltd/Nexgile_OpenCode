@@ -87,10 +87,11 @@ describe('providerBaseUrlOverride (OpenAI EU / US, PRV-05)', () => {
   it('moves the openai models to the region in the registry, and back when removed', async () => {
     const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, modelsStore: new InMemoryModelsStore() } as never);
     const registry = new ModelRegistry(runtime);
-    expect(registry.find('openai', 'gpt-4')?.baseUrl).toBe('https://api.openai.com/v1');
+    // gpt-4o: Pi SDK 1.6.1 retired gpt-4 from its OpenAI registry
+    expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://api.openai.com/v1');
     registry.registerProvider('openai', { baseUrl: 'https://eu.api.openai.com/v1' });
-    expect(registry.find('openai', 'gpt-4')?.baseUrl).toBe('https://eu.api.openai.com/v1');
+    expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://eu.api.openai.com/v1');
     registry.unregisterProvider('openai');
-    expect(registry.find('openai', 'gpt-4')?.baseUrl).toBe('https://api.openai.com/v1');
+    expect(registry.find('openai', 'gpt-4o')?.baseUrl).toBe('https://api.openai.com/v1');
   });
 });

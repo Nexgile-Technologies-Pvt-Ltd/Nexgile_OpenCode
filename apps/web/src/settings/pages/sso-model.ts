@@ -1,0 +1,159 @@
+/**
+ * The rules of the single sign-on settings page (PLT-18 step 9), kept apart from the page so they are tested without a
+ * browser: which buttons a provider shows in each state, whether enforcement can be turned on, the result of a test
+ * that came back to the page (`?test=succeeded` or `?test=failed&reason=<code>`), and the words for the refusals of
+ * PLT-18's routes (by `code` and `details.reason`, never the English message).
+ */
+import { SIGN_IN_ERRORS, type SsoDomain, type SsoProvider } from '@nexgile/platform-client'
+import { codeOf, reasonOf } from '../../shell/errors'
+import { settingsProblem, type SettingsProblem } from '../settings-errors'
+
+export type ProviderAction = 'test' | 'activate' | 'disable' | 'remove'
+
+/**
+ * The buttons of a provider: a draft is tested; a tested one is activated when no other is active; the active one can
+ * be tested again and disabled; a disabled one can only be removed (add it again to use it).
+ */
+export function providerActions(provider: Pick<SsoProvider, 'state'>, otherActive: boolean): ProviderAction[] {
+  switch (provider.state) {
+    case 'draft':
+      return ['test', 'remove']
+    case 'tested':
+      return otherActive ? ['test', 'remove'] : ['test', 'activate', 'remove']
+    case 'active':
+      return ['test', 'disable', 'remove']
+    case 'disabled':
+      return ['remove']
+  }
+}
+
+/** The active provider, if any (the server keeps at most one). */
+export function activeProviderOf(providers: readonly SsoProvider[]): SsoProvider | null {
+  return providers.find(p => p.state === 'active') ?? null
+}
+
+/** Why enforcement cannot be turned on yet (the server answers the same as 409 `conflict`), or null. */
+export function enforcementBlocker(providers: readonly SsoProvider[], domains: readonly Pick<SsoDomain, 'state'>[]): 'no_active_provider' | 'no_verified_domain' | null {
+  if (!activeProviderOf(providers)) return 'no_active_provider'
+  if (!domains.some(d => d.state === 'verified')) return 'no_verified_domain'
+  return null
+}
+
+export type TestOutcome = { outcome: 'succeeded' } | { outcome: 'failed'; reason: string }
+
+/** The test that brought the owner back to the page (`?test=…`), or null. An unknown reason reads as `unknown`. */
+export function testOutcomeFromQuery(search: string): TestOutcome | null {
+  const params = new URLSearchParams(search)
+  const test = params.get('test')
+  if (test === 'succeeded') return { outcome: 'succeeded' }
+  if (test !== 'failed') return null
+  const reason = params.get('reason') ?? ''
+  return { outcome: 'failed', reason: TEST_FAILURE_REASONS.has(reason) ? reason : 'unknown' }
+}
+
+/** The reasons a test can fail with: the sign-in error codes, the SAML checks and a configuration changed meanwhile. */
+export const TEST_FAILURE_REASONS: ReadonlySet<string> = new Set<string>([
+  ...SIGN_IN_ERRORS,
+  'signature_invalid',
+  'audience_mismatch',
+  'expired',
+  'replayed',
+  'not_in_response_to',
+  'config_changed',
+])
+
+/** The words of a failed test's reason. */
+export function testFailureKey(reason: string): string {
+  return TEST_FAILURE_REASONS.has(reason) ? `web.sso.testFailed.${reason}` : 'web.sso.testFailed.unknown'
+}
+
+/** PLT-18's `conflict` reasons (domains, providers, settings) with their words. */
+export const SSO_CONFLICT_KEYS: Readonly<Record<string, string>> = {
+  domain_limit: 'web.sso.conflict.domain_limit',
+  domain_exists: 'web.sso.conflict.domain_exists',
+  provider_active: 'web.sso.conflict.provider_active',
+  not_tested: 'web.sso.conflict.not_tested',
+  active_provider_exists: 'web.sso.conflict.active_provider_exists',
+  provider_disabled: 'web.sso.conflict.provider_disabled',
+  provider_limit: 'web.sso.conflict.provider_limit',
+  certificate_expiring: 'web.sso.conflict.certificate_expiring',
+  no_active_provider: 'web.sso.conflict.no_active_provider',
+  no_verified_domain: 'web.sso.conflict.no_verified_domain',
+}
+
+/** The words for a refused call of the page: PLT-18's own codes and reasons first, then the settings pages' rules. */
+export function ssoProblem(error: unknown): SettingsProblem {
+  const code = codeOf(error)
+  if (code === 'domain_taken') return { key: 'cloud.errors.domainTaken' }
+  if (code === 'domain_not_allowed') return { key: 'cloud.errors.domainNotAllowed' }
+  if (code === 'conflict') {
+    const reason = reasonOf(error)
+    if (reason && Object.hasOwn(SSO_CONFLICT_KEYS, reason)) return { key: SSO_CONFLICT_KEYS[reason]! }
+  }
+  if (code === 'quota_exceeded') return { key: 'web.sso.planNeeded', usageLink: true }
+  return settingsProblem(error)
+}
+
+/** A domain's state as the page names it. */
+export const DOMAIN_STATE_KEYS: Readonly<Record<SsoDomain['state'], string>> = {
+  pending: 'web.sso.domains.state.pending',
+  verified: 'web.sso.domains.state.verified',
+  lapsed: 'web.sso.domains.state.lapsed',
+}
+
+/** A provider's state as the page names it. */
+export const PROVIDER_STATE_KEYS: Readonly<Record<SsoProvider['state'], string>> = {
+  draft: 'web.sso.providers.state.draft',
+  tested: 'web.sso.providers.state.tested',
+  active: 'web.sso.providers.state.active',
+  disabled: 'web.sso.providers.state.disabled',
+}
+
+/** The new provider form, before it is sent. */
+export interface ProviderDraft {
+  kind: 'oidc' | 'saml'
+  displayName: string
+  oidcIssuer: string
+  oidcClientId: string
+  oidcClientSecret: string
+  samlMetadataXml: string
+}
+
+export const EMPTY_DRAFT: ProviderDraft = { kind: 'oidc', displayName: '', oidcIssuer: '', oidcClientId: '', oidcClientSecret: '', samlMetadataXml: '' }
+
+export type DraftField = 'displayName' | 'oidcIssuer' | 'oidcClientId' | 'oidcClientSecret' | 'samlMetadataXml'
+
+/** The fields of the draft that are missing or too long (the server checks them again). */
+export function draftFaults(draft: ProviderDraft): DraftField[] {
+  const faults: DraftField[] = []
+  const name = draft.displayName.trim()
+  if (name.length === 0 || name.length > 80) faults.push('displayName')
+  if (draft.kind === 'oidc') {
+    if (!/^https?:\/\/\S+$/.test(draft.oidcIssuer.trim()) || draft.oidcIssuer.length > 2048) faults.push('oidcIssuer')
+    if (draft.oidcClientId.trim().length === 0 || draft.oidcClientId.length > 512) faults.push('oidcClientId')
+    if (draft.oidcClientSecret.length === 0 || draft.oidcClientSecret.length > 512) faults.push('oidcClientSecret')
+  } else if (draft.samlMetadataXml.trim().length === 0 || draft.samlMetadataXml.length > 262_144) {
+    faults.push('samlMetadataXml')
+  }
+  return faults
+}
+
+/** The body of `sso.providers.create` for a draft without faults. */
+export function createBody(draft: ProviderDraft) {
+  const attributeMap = { email: 'email', name: 'name' }
+  if (draft.kind === 'oidc') {
+    return { kind: 'oidc' as const, displayName: draft.displayName.trim(), oidcIssuer: draft.oidcIssuer.trim(), oidcClientId: draft.oidcClientId.trim(), oidcClientSecret: draft.oidcClientSecret, attributeMap }
+  }
+  return { kind: 'saml' as const, displayName: draft.displayName.trim(), samlMetadataXml: draft.samlMetadataXml, attributeMap }
+}
+
+/** Hours a single sign-on session may last (the server's limits). */
+export const SESSION_HOURS_MIN = 1
+export const SESSION_HOURS_MAX = 168
+
+/** A session lifetime the owner typed, or null when it is not a whole number of hours in range. */
+export function sessionHours(value: string): number | null {
+  if (!/^\d{1,3}$/.test(value.trim())) return null
+  const n = Number.parseInt(value.trim(), 10)
+  return n >= SESSION_HOURS_MIN && n <= SESSION_HOURS_MAX ? n : null
+}

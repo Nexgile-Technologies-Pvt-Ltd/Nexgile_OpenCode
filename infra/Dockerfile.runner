@@ -40,6 +40,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protocol/package.json packages/protocol/
 COPY packages/server/package.json packages/server/
 COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
@@ -80,6 +81,18 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     test -x "node_modules/@anthropic-ai/claude-agent-sdk-linux-${sdk}/claude"; \
     test ! -e node_modules/electron; \
     chmod -R go-w /prod
+
+# ---------------------------------------------------------------------------------------------------------
+# notices (OPS-14, infra/tests/image-notices.test.ts): LICENSE, NOTICE, TRADEMARK.md and THIRD_PARTY_LICENSES.txt, every
+# npm package of the production install above with its licence texts (the Claude Agent SDK's among them), checked
+# against scripts/licenses/policy.json (a denied or unreviewed licence fails the build). /prod itself is unchanged.
+FROM prod-deps AS notices
+COPY LICENSE NOTICE TRADEMARK.md /prod/
+COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json /prod/scripts/licenses/
+# Run from /: the root bunfig.toml's preload (the network interceptor, whose source this stage does not have) applies
+# to a run from /prod only
+WORKDIR /
+RUN bun /prod/scripts/licenses/collect.ts --entry apps/cloud-runner --check --out /licenses
 
 # ---------------------------------------------------------------------------------------------------------
 # build: the Pi agent server bundle and the bundled resources (with the artifact kit's built files), then
@@ -155,7 +168,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # SHASUMS256.txt (README, "Node.js"), in /opt/node, with `node` linked into /usr/local/bin, which is on PATH before
 # the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 runs the TypeScript language server and
 # the programs it debugs on it too, and Playwright's installer below runs on it. Its C headers (include/, 65 MB) go:
-# they are for building native add-ons, and the image has no compiler.
+# they are for building native add-ons, and the image has no compiler. So do the npm, npx and corepack it ships: only
+# `node` is on PATH and nothing runs them, and npm's own dependencies (cross-spawn 7.0.6, CVE-2026-137199) failed the
+# image scan of OPS-03 on their own.
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
@@ -168,7 +183,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c -; \
     mkdir /opt/node; \
     tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 --no-same-owner; \
-    rm -rf /opt/node/include; \
+    rm -rf /opt/node/include /opt/node/lib/node_modules/npm /opt/node/lib/node_modules/corepack \
+      /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/corepack; \
+    test "$(ls /opt/node/lib/node_modules | wc -l)" = 0; \
     ln -s /opt/node/bin/node /usr/local/bin/node; \
     test "$(/usr/local/bin/node --version)" = "v${NODE_VERSION}"; \
     chmod -R go-w /opt/node; \
@@ -239,7 +256,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # The application: sources and the build's output from `build`, the production install from `prod-deps`.
 COPY --from=build /app /app
 COPY --from=prod-deps /prod/ /app/
-COPY LICENSE NOTICE TRADEMARK.md /usr/share/doc/nexgile-runner/
+# OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
+# installs one: Playwright's --with-deps above)
+COPY --from=notices /licenses/ /usr/share/doc/nexgile/
+RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
+    sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
 # RUN-03: Git's credential helper and the gh wrapper (first on PATH, before /usr/bin/gh), and the system Git
 # rules, which name no host (the runner writes the host's part into $HOME/.gitconfig at start).
 COPY --chmod=0755 infra/runner/bin/git-credential-nexgile infra/runner/bin/gh /opt/nexgile/bin/
@@ -280,10 +301,10 @@ RUN set -eu; \
     install -D -m 0755 /app/apps/cloud-runner/bin/chromium /opt/nexgile/libexec/chromium; \
     prlimit --version > /dev/null; \
     NEXGILE_COMMAND_NPROC=4096 /opt/nexgile/libexec/chromium --version | grep -Eq ' [0-9]+\.[0-9]+\.[0-9]+'; \
-    test -z "$(find /app /opt /usr/local/bin /usr/share/doc/nexgile-runner -xdev ! -type l \( ! -user 0 -o -perm /022 \) -print -quit)"; \
+    test -z "$(find /app /opt /usr/local/bin /usr/share/doc/nexgile -xdev ! -type l \( ! -user 0 -o -perm /022 \) -print -quit)"; \
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
     test -z "$(find / -xdev -perm /6000 -type f)"; \
-    cmp /app/LICENSE /usr/share/doc/nexgile-runner/LICENSE; \
+    cmp /app/LICENSE /usr/share/doc/nexgile/LICENSE; \
     cd /app/apps/electron/dist/resources/scripts; \
     sha256sum --quiet -c /opt/uv/doc-scripts.sha256; \
     for script in *.py; do test -s "$script.lock"; done; \
@@ -335,4 +356,5 @@ LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-P
       org.opencontainers.image.revision="${GIT_SHA}" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
       org.opencontainers.image.title="Nexgile cloud runner"

@@ -195,6 +195,19 @@ describe('status, staging and commits', () => {
     expect(await fileDiff(dir, 'sub/c.txt', true)).toEqual({ path: 'sub/c.txt', original: 'three\n', modified: '' })
   })
 
+  it("shows an untracked file's original side as empty, whatever git makes of its name as a path (DSK-12 step 7)", async () => {
+    // `git show :<name>` of a file that is not in the index is no revision, and without `--` git takes the name as a
+    // path and shows HEAD's commit instead: git 2.55 (the macOS 15 runner) always, older versions when HEAD changed a
+    // file the name matches as a pattern ("b o.txt" for "b [glob].txt"). The diff view showed that as the original.
+    const dir = freshRepo('untracked-name')
+    writeFileSync(join(dir, 'b o.txt'), 'tracked\n')
+    sh(dir, 'add', 'b o.txt')
+    sh(dir, 'commit', '-q', '-m', 'feat: add b o')
+    writeFileSync(join(dir, 'b [glob].txt'), 'two\n')
+    expect(await fileDiff(dir, 'b [glob].txt', false)).toEqual({ path: 'b [glob].txt', original: '', modified: 'two\n' })
+    expect(await fileDiff(dir, 'b [glob].txt', true)).toEqual({ path: 'b [glob].txt', original: '', modified: '' })
+  })
+
   it('shows renames with their old name, and flags binary files', async () => {
     const dir = freshRepo('rename')
     writeFileSync(join(dir, 'old.txt'), 'content\n')

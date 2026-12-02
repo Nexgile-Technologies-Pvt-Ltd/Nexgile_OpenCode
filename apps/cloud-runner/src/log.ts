@@ -51,6 +51,8 @@ export type RunnerLogEvent =
   | 'runner.process_limits'
   | 'runner.sandbox_bridge'
   | 'runner.disk'
+  // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
+  | 'runner.file_transfer'
   | 'runner.session_reaped'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body
   | 'egress.listening'
@@ -64,6 +66,7 @@ export type RunnerLogEvent =
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'
+  | 'code_index.refresh'
   // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
   | 'trust.changed'
   | 'trust.files_changed'
@@ -98,6 +101,19 @@ export type RunnerLogEvent =
   | 'usage.marks'
   // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
   | 'browser.panel_call_failed'
+  // Settings > Browser (browser-settings.ts, RUN-18): test accounts by key name and project files by path in their
+  // repository, results and reasons, never a value or a file's content
+  | 'browser.secret_saved'
+  | 'browser.project_file'
+  // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
+  // the result, never a value
+  | 'browser.secret_typed'
+  // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
+  // file name or a page
+  | 'browser.recording'
+  // Recorded workflows (browser-workflows.ts, RUN-18): what happened, a browser's id and a step count, never a
+  // workflow's name or a file
+  | 'browser.workflow'
   // The sandbox for commands (RUN-16): the process hardening, the bubblewrap probe and refusals; a purpose, a reason
   // or a path class, never a command line, a path or a file's text
   | 'runner.hardened'
@@ -134,6 +150,17 @@ export type RunnerLogEvent =
   // folder, debug types, results and seconds, never a path, a document's text, a program's output or a value
   | 'lsp.server_state'
   | 'debug.session'
+  // Source sign-ins (sources/, WEB-16): `source.signin` (step `start` or `complete`, the source's slug, the flow id,
+  // the result and a reason code, the caller's or acted-for `sub`), never a state, code, token or URL;
+  // `source.folder_refused` (a local folder source outside the workspace, the caller's `sub`, never the path)
+  | 'source.signin'
+  | 'source.folder_refused'
+  // The organisation's AI settings (providers/org-ai-settings.ts, WEB-17; component `providers`): `apply` (result,
+  // `settings_version`, counts, the managed policy keys), `fetch` (a failure's status and code) and `restore` (what a
+  // restart wrote again), never a key, a model list, an address or a glob
+  | 'org_ai_settings.apply'
+  | 'org_ai_settings.fetch'
+  | 'org_ai_settings.restore'
 
 export type LogLevel = RunnerLogLevel
 
@@ -177,7 +204,7 @@ export function redact(value: string): string {
 }
 
 /** Components named otherwise than their events' first part (RUN-11's `provider.*` events are `providers`). */
-const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers' }
+const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers', org_ai_settings: 'providers' }
 
 /** The event's component: its name's first part (`volume.claim` → `volume`). */
 const componentOf = (event: string) => {

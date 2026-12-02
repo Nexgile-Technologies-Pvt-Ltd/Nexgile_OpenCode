@@ -96,11 +96,14 @@ test('stays within the runtime performance budgets', async ({ launch }, testInfo
   await window.keyboard.press('Escape')
   await expect(window.getByRole('listbox', { name: 'Results' })).toBeHidden()
 
-  // Code editor (Monaco is loaded on first open).
+  // Code editor (Monaco is loaded on first open). Its title row is drawn when Close editor is: that
+  // button stays at every width, while a narrow editor (as on the Windows runner) folds Open file
+  // into the row's ⋯ menu.
   metrics.editorOpenMs = await timed(async () => {
     await window.keyboard.press(`${MOD}+e`)
-    await expect(window.getByTestId('workbench')).toBeVisible()
-    await expect(window.getByRole('button', { name: 'Open file' })).toBeVisible()
+    const workbench = window.getByTestId('workbench')
+    await expect(workbench).toBeVisible()
+    await expect(workbench.getByRole('button', { name: 'Close editor' })).toBeVisible()
   })
   await window.keyboard.press(`${MOD}+e`)
 

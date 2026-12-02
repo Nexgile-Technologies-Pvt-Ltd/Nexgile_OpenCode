@@ -318,6 +318,7 @@ import type {
   SessionCommand,
   ShareResult,
   RefreshTitleResult,
+  ProjectMoveResult,
   FileSearchResult,
   SessionSearchResult,
   LlmConnectionSetup,
@@ -401,6 +402,8 @@ export interface ElectronAPI {
   getUnreadSummary(): Promise<UnreadSummary>
   markAllSessionsRead(workspaceId: string): Promise<void>
   getSessionMessages(sessionId: string): Promise<Session | null>
+  /** One session without its messages (servers before `sessions:getMetadata` reject it). */
+  getSessionMetadata(sessionId: string): Promise<Session | null>
   createSession(workspaceId: string, options?: CreateSessionOptions): Promise<Session>
   deleteSession(sessionId: string): Promise<void>
   sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<void>
@@ -450,7 +453,9 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setAdditionalDirectories' }>): Promise<{ dirs: string[] }>
   /** Editor commands (MSH-09): the result for the request's kind */
   sessionCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(sessionId: string, command: { type: 'editorCommand'; request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }> }): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'planPreviewEdit' | 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  /** `undefined` from a server older than project families (it moved only `sessionId`). */
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setProjectId' | 'restoreProjectIds' }>): Promise<ProjectMoveResult | undefined>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'planPreviewEdit' | 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' | 'setProjectId' | 'restoreProjectIds' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
   // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>
@@ -461,6 +466,8 @@ export interface ElectronAPI {
   getDefaultZoomLevel?(): Promise<number>
   /** Saves and applies the default zoom; resolves to the stored (snapped) level. */
   setDefaultZoomLevel?(level: number): Promise<number>
+  /** Nexgile Assist, the system-wide helper (internally `crafty`; Electron on macOS only; see `shared/crafty.ts`). */
+  crafty?: import('./crafty').CraftyApi
 
   // Session transfer between local workspaces (main-process orchestrated)
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>
@@ -519,7 +526,8 @@ export interface ElectronAPI {
   readFilePreviewDataUrl(path: string, maxSize?: number): Promise<string>
   /** A file's size, change time and kind, without reading it (WEB-09: the web host checks a read's size first) */
   statFile(path: string): Promise<import('@nexgile/shared/protocol').FileStat>
-  openFileDialog(): Promise<string[]>
+  /** The file chooser; `{ purpose: 'library' }` for a project Library's pick (WEB-14: the web app checks its limits first) */
+  openFileDialog(options?: import('@nexgile/shared/protocol').OpenFileDialogOptions): Promise<string[]>
   readFileAttachment(path: string): Promise<FileAttachment | null>
   /** Re-read a user-attached file by absolute path (bypasses workspace-dir validation).
    *  Used only by draft hydration for paths the user explicitly picked via OS dialog / drag. */
@@ -655,7 +663,14 @@ export interface ElectronAPI {
   deferSetup(): Promise<{ success: boolean }>
 
   // ChatGPT OAuth (for Codex chatgptAuthTokens mode)
-  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string }>
+  /**
+   * Signs in to ChatGPT for the connection. On the desktop the tokens are stored when it answers. In the web app
+   * (WEB-06) the browser cannot reach the sign-in's registered `localhost` address, so it answers `pastedAddress`
+   * once the sign-in page opened: the person pastes the address it ended on into `completeChatGptOAuthFromUrl`.
+   */
+  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string; pastedAddress?: { flowId: string } }>
+  /** Finishes a ChatGPT sign-in from the address its last page ended on (RUN-11 step 6; the web app's flow). */
+  completeChatGptOAuthFromUrl(flowId: string, pastedUrl: string): Promise<{ success: boolean; error?: string }>
   cancelChatGptOAuth(): Promise<{ success: boolean }>
   getChatGptAuthStatus(connectionSlug: string): Promise<{ authenticated: boolean; expiresAt?: number; hasRefreshToken?: boolean }>
   chatGptLogout(connectionSlug: string): Promise<{ success: boolean }>
@@ -738,10 +753,23 @@ export interface ElectronAPI {
   // OAuth (server-owned credentials, client-orchestrated flow). One flow per workspace + source:
   // a call while another session's sign-in for the source is live waits for that one instead.
   // `restart` replaces the live sign-in (its browser window was closed or lost).
-  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean }): Promise<{ success: boolean; error?: string; email?: string }>
+  // `onSignInLink`: the browser blocked the sign-in's window (web app, WEB-16), so the card shows this provider address
+  // as a "Continue sign-in" link.
+  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean; onSignInLink?: (authUrl: string) => void }): Promise<{ success: boolean; error?: string; email?: string }>
   /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
   submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
   oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
+  /**
+   * Which of these hosts a cloud workspace's network allow-list lets through (WEB-16, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts.
+   */
+  checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[] }>
+  /**
+   * RUN-11's provider policy of a cloud workspace (WEB-06, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:get-provider-policy')`): the sign-ins offered now and whether members may add
+   * the workspace's own AI connections.
+   */
+  getCloudProviderPolicy(): Promise<import('@nexgile/shared/config/provider-availability').CloudProviderPolicy>
 
   // Session content search (full-text search via ripgrep)
   searchSessionContent(workspaceId: string, query: string, searchId?: string): Promise<SessionSearchResult[]>
@@ -1338,6 +1366,21 @@ export interface ElectronAPI {
     onStateChanged(callback: (info: BrowserInstanceInfo) => void): () => void
     onRemoved(callback: (id: string) => void): () => void
     onInteracted(callback: (id: string) => void): () => void
+    /**
+     * The live view of a cloud browser (RUN-14), which the web app's Browser panel draws (WEB-08, `LiveBrowserView`).
+     * The desktop's main process answers none of these (its panel is a real browser view): its host says they are
+     * unavailable (`CLOUD_LIVE_VIEW_METHODS`).
+     */
+    /** Frames of the browser for this client, at most `options`' size; the answer is the size they come in now. */
+    watch(id: string, options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(id: string): Promise<void>
+    /** The frame `seq` is drawn: the next one may come. */
+    frameAck(id: string, seq: number): Promise<void>
+    /** The person's mouse, wheel, keys and text, in the frame's pixels; at most 50 events a call. */
+    input(id: string, events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    /** Lay the page out at this size (CSS pixels): the holder's panel, after Take over. */
+    setViewSize(id: string, size: import('@nexgile/shared/protocol').BrowserPanelViewSize): Promise<import('@nexgile/shared/protocol').BrowserPanelViewSize>
+    onFrame(callback: (id: string, frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
   // Cookie import into the built-in browser (issue #74)
@@ -1495,7 +1538,8 @@ export interface ElectronAPI {
     approveProjectFile(workspaceId: string, digest: string): Promise<BrowserProjectFileInfo>
     revokeProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
     createProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
-    openProjectFile(workspaceId: string): Promise<string>
+    /** The desktop opens the file in the person's editor and answers its path; the runner answers `{ path }` for the web app to open (WEB-09) */
+    openProjectFile(workspaceId: string): Promise<string | { path: string }>
     /** Which of these `secret:` keys have a value saved in the keychain */
     getSavedSecrets(keys: string[]): Promise<string[]>
     setSecret(key: string, value: string): Promise<void>
@@ -1701,7 +1745,7 @@ export interface ElectronAPI {
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
   /** ART-68: the page a version of a page artifact shows: an app's built page, an html version's content */
-  getArtifactPage(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
+  getArtifactPage(workspaceId: string, id: string, n?: number, options?: import('@nexgile/shared/artifacts/page-types').ArtifactPageOptions): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
   /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
   getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
   /** Runs the render check on version `n` (one the person wrote); the result arrives as a `checked` change. */

@@ -205,7 +205,8 @@ describe('dev mode', () => {
     expect(names.filter(n => /RUNNER_CREDENTIAL|DEV_TOKEN|SERVER_TOKEN/.test(n))).toEqual([])
   })
 
-  it('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
+  // Windows has no signals between processes: kill('SIGTERM') ends the runner at once (exit 143)
+  it.skipIf(process.platform === 'win32')('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
     // A runner of its own, as in the next test: stopping the shared one left none for the tests that a random
     // order (`bun test --randomize`) puts after this one (DSK-13)
     let own = await spawnRunner({ mode: 'dev' })
@@ -254,7 +255,8 @@ describe('dev mode', () => {
     }
   }, 60_000)
 
-  it('exits 130 on a second signal during the stop', async () => {
+  // Windows has no signals between processes: kill('SIGTERM') ends the runner at once (exit 143)
+  it.skipIf(process.platform === 'win32')('exits 130 on a second signal during the stop', async () => {
     // A runner of its own (see above), with a session as the shared one has after the other tests
     const own = await spawnRunner({ mode: 'dev' })
     try {

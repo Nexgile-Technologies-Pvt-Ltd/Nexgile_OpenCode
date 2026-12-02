@@ -1,9 +1,10 @@
 /**
  * The organisation switcher in the shell's header (WEB-03 step 8): the current organisation's name
  * and the person's role; its menu lists every membership (name and role, the current one checked),
- * then Create organisation, Account and Sign out. Choosing an organisation navigates to its Agents
- * home; `OrgRoute` makes the switch. Radix's menu (through `@nexgile/ui`): `aria-expanded` on the
- * button, arrow keys, Home and End, typeahead, Enter, Escape.
+ * then the current organisation's Settings (WEB-07), Create organisation, Account and Sign out.
+ * Choosing an organisation navigates to its Agents home (its Specs home from the Specs area,
+ * `org-switch.ts`); `OrgRoute` makes the switch. Radix's menu (through `@nexgile/ui`):
+ * `aria-expanded` on the button, arrow keys, Home and End, typeahead, Enter, Escape.
  *
  * It shows only once the tab knows who is signed in; it never asks for the session itself, so a
  * page that does not need it (the not-found page, the development runner) sends no request.
@@ -12,7 +13,8 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { nameProps, shortName } from './display'
-import { navigateShell } from './router'
+import { orgSwitchPath } from './org-switch'
+import { currentPath, navigateShell } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
 
 const ROLE_KEYS = {
@@ -52,7 +54,7 @@ export function OrgSwitcher() {
             <DropdownMenuPrimitive.Label className="px-2 pt-1 pb-0.5 text-label-sm text-foreground/60">{t('web.orgs.switcher.heading')}</DropdownMenuPrimitive.Label>
             <DropdownMenuPrimitive.RadioGroup value={currentOrgId ?? ''} onValueChange={orgId => {
               const org = memberships.find(m => m.orgId === orgId)
-              if (org) navigateShell(`/o/${encodeURIComponent(org.slug)}/agents`)
+              if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
             }}
             >
               {memberships.map(org => (
@@ -72,6 +74,11 @@ export function OrgSwitcher() {
             </DropdownMenuPrimitive.RadioGroup>
             <StyledDropdownMenuSeparator />
           </>
+        )}
+        {current && (
+          <StyledDropdownMenuItem onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
+            {t('web.orgs.switcher.settings')}
+          </StyledDropdownMenuItem>
         )}
         <StyledDropdownMenuItem onSelect={() => navigateShell('/orgs/new')}>{t('web.orgs.switcher.create')}</StyledDropdownMenuItem>
         <StyledDropdownMenuItem onSelect={() => navigateShell('/account')}>{t('web.orgs.switcher.account')}</StyledDropdownMenuItem>

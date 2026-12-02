@@ -1,13 +1,15 @@
 /**
  * Keep `main` green (FND-02 step 10, docs/ci.md): run by .github/workflows/main-health.yml
- * after each Validate or Tests run of a push to `main`, and after each scheduled
- * Linux packages run (DSK-03), which tests `main` once a week.
+ * after each Validate or Tests run of a push to `main`, after each scheduled
+ * Linux packages run (DSK-03), which tests `main` once a week, and after the
+ * nightly Tests run (DSK-12 step 8), the only one with the macOS end-to-end shards.
  *
  * - A failed run on `main` opens one issue titled "main is failing" (label
  *   `ci: main-health`) with the run, the failing jobs and the commit, or comments
  *   on the issue that is already open.
  * - A passing run closes that issue once the latest `main` run of every watched
- *   workflow passes (a passing Tests run does not close it while Validate fails).
+ *   workflow and event passes (a passing Tests run does not close it while Validate,
+ *   or the last nightly Tests run, fails).
  * - Cancelled, skipped and other runs change nothing.
  *
  * It reads only the triggering run's metadata through the REST API and never
@@ -22,12 +24,23 @@ import { readFileSync } from 'fs'
 
 export const ISSUE_TITLE = 'main is failing'
 export const ISSUE_LABEL = 'ci: main-health'
-/** The workflows whose runs on `main` are watched (their `name:`), their files and the event whose runs count. */
-export const WATCHED_WORKFLOWS: Record<string, { file: string; event: 'push' | 'schedule' }> = {
+/**
+ * The workflows whose runs on `main` are watched (their `name:`), their files and the event whose runs count;
+ * `nightly` counts the workflow's scheduled runs as well.
+ */
+export const WATCHED_WORKFLOWS: Record<string, { file: string; event: 'push' | 'schedule'; nightly?: true }> = {
   Validate: { file: 'validate.yml', event: 'push' },
-  Tests: { file: 'test.yml', event: 'push' },
+  // The nightly run is the only one with the macOS end-to-end shards (DSK-12 step 8)
+  Tests: { file: 'test.yml', event: 'push', nightly: true },
   'Cloud CI': { file: 'cloud-ci.yml', event: 'push' },
   'Linux packages': { file: 'linux-packages.yml', event: 'schedule' },
+}
+
+/** The events whose runs of a watched workflow count. */
+export function watchedEvents(workflow: string): ('push' | 'schedule')[] {
+  const watched = Object.hasOwn(WATCHED_WORKFLOWS, workflow) ? WATCHED_WORKFLOWS[workflow] : undefined
+  if (!watched) return []
+  return watched.nightly && watched.event !== 'schedule' ? [watched.event, 'schedule'] : [watched.event]
 }
 
 export type Action = 'open' | 'comment' | 'close' | 'none'
@@ -39,7 +52,7 @@ export interface DecisionInput {
   conclusion: string | null | undefined
   /** The open "main is failing" issue, if there is one. */
   openIssue: number | undefined
-  /** Another watched workflow's latest run on `main` failed (keeps the issue open on a success). */
+  /** The latest run on `main` of another watched workflow, or of the same one for its other event, failed (keeps the issue open on a success). */
   otherWorkflowFailing?: boolean
 }
 
@@ -116,14 +129,19 @@ async function failingJobs(api: Api, repo: string, runId: number): Promise<strin
   return jobs.filter(j => j.conclusion !== 'success' && j.conclusion !== 'skipped').map(j => `${j.name} (${j.conclusion ?? 'not finished'})`)
 }
 
-/** Whether the latest completed run on `main` (of its watched event) of another watched workflow failed. */
-async function otherWorkflowFailing(api: Api, repo: string, current: string): Promise<boolean> {
-  for (const [name, { file, event }] of Object.entries(WATCHED_WORKFLOWS)) {
-    if (name === current) continue
-    const { workflow_runs: runs } = await api.get<{ workflow_runs: WorkflowRun[] }>(
-      `/repos/${repo}/actions/workflows/${file}/runs?branch=main&event=${event}&status=completed&per_page=1`,
-    )
-    if (runs[0] && FAILING.has(runs[0].conclusion ?? '')) return true
+/**
+ * Whether the latest completed run on `main` of another watched workflow and event failed: Tests' nightly run
+ * counts apart from its push runs, so a green push run does not hide a red nightly one.
+ */
+async function otherWorkflowFailing(api: Api, repo: string, current: { workflow: string; event: string }): Promise<boolean> {
+  for (const [name, { file }] of Object.entries(WATCHED_WORKFLOWS)) {
+    for (const event of watchedEvents(name)) {
+      if (name === current.workflow && event === current.event) continue
+      const { workflow_runs: runs } = await api.get<{ workflow_runs: WorkflowRun[] }>(
+        `/repos/${repo}/actions/workflows/${file}/runs?branch=main&event=${event}&status=completed&per_page=1`,
+      )
+      if (runs[0] && FAILING.has(runs[0].conclusion ?? '')) return true
+    }
   }
   return false
 }
@@ -150,6 +168,7 @@ export interface Environment {
 
 export async function main(env: Environment, api: Api = restApi(env.token)): Promise<Action> {
   let run: RunSummary
+  let event = ''
   let othersFailing = false
   if (env.simulate) {
     if (env.simulate !== 'failure' && env.simulate !== 'success') throw new Error(`simulate must be failure or success, not ${env.simulate}`)
@@ -157,16 +176,16 @@ export async function main(env: Environment, api: Api = restApi(env.token)): Pro
   } else {
     const wr = env.event.workflow_run
     if (!wr) throw new Error(`No workflow_run in the ${env.eventName} event (dispatch with simulate to test)`)
-    const watched = WATCHED_WORKFLOWS[wr.name]
-    if (wr.head_branch !== 'main' || !watched || wr.event !== watched.event) {
+    if (wr.head_branch !== 'main' || !watchedEvents(wr.name).includes(wr.event as 'push' | 'schedule')) {
       console.log(`Not a watched run on main (${wr.name}: ${wr.event} on ${wr.head_branch}); nothing to do.`)
       return 'none'
     }
+    event = wr.event
     run = { workflow: wr.name, conclusion: wr.conclusion ?? '', url: wr.html_url, sha: wr.head_sha, failingJobs: FAILING.has(wr.conclusion ?? '') ? await failingJobs(api, env.repo, wr.id) : [] }
   }
 
   const openIssue = await findOpenIssue(api, env.repo)
-  if (!run.simulated && run.conclusion === 'success' && openIssue !== undefined) othersFailing = await otherWorkflowFailing(api, env.repo, run.workflow)
+  if (!run.simulated && run.conclusion === 'success' && openIssue !== undefined) othersFailing = await otherWorkflowFailing(api, env.repo, { workflow: run.workflow, event })
   const action = decide({ conclusion: run.conclusion, openIssue, otherWorkflowFailing: othersFailing })
   console.log(`${run.workflow} on main: ${run.conclusion}; open issue: ${openIssue ? `#${openIssue}` : 'none'}; action: ${action}${env.dryRun ? ' (dry run)' : ''}`)
   if (env.dryRun || action === 'none') return action

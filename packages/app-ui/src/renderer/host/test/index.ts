@@ -16,7 +16,7 @@ import { normalizeThreadsSettings } from '@nexgile/shared/threads/settings'
 import { EMPTY_MANAGED_SETTINGS_STATE } from '@nexgile/shared/managed-settings/types'
 import { DEFAULT_COMPUTER_USE_SETTINGS } from '@nexgile/shared/computer-use/types'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
-import type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostLogger } from '../types'
+import type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostLogger, WorkspaceAccess } from '../types'
 import type { ActionOverrides } from '../../actions/registry'
 import { InMemoryRpcClient, type TestAnswer } from './rpc-stub'
 
@@ -44,6 +44,8 @@ export const TEST_CAPABILITIES: HostCapabilities = Object.freeze({
   computerUse: false,
   localOAuthCallback: false,
   localSpeechModel: false,
+  providerHost: 'desktop',
+  browserPageView: 'native',
   isMethodAvailable: () => true,
   isSettingsPageAvailable: () => true,
 })
@@ -194,6 +196,8 @@ export interface TestHostOptions {
   crash?: CrashReporter
   filesPlatform?: FilesPlatform
   hotkeyDefaults?: ActionOverrides
+  /** The person's role in the workspace (WEB-05); unset reads as `'owner'`, as on the desktop. */
+  workspaceAccess?: WorkspaceAccess
   /** Client methods replaced on the API. */
   api?: Partial<ElectronAPI>
 }
@@ -234,6 +238,7 @@ export function createTestHost(options: TestHostOptions = {}): TestHost {
     crash: options.crash ?? NOOP_CRASH_REPORTER,
     filesPlatform: options.filesPlatform ?? 'posix',
     ...(options.hotkeyDefaults ? { hotkeyDefaults: options.hotkeyDefaults } : {}),
+    ...(options.workspaceAccess ? { workspaceAccess: options.workspaceAccess } : {}),
     rpc,
   }
 }

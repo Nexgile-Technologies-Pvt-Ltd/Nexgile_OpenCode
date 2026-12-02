@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useState, useCallback } from "react"
-import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2, LayoutGrid } from "lucide-react"
+import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2, LayoutGrid, LogOut, UserRound } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
 import { toast } from "sonner"
@@ -52,7 +52,7 @@ export function CompactWorkspaceSwitcher(props: CompactWorkspaceSwitcherProps) {
 /** The host's workspace menu (WEB-04 step 6) as the bottom sheet. */
 function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
   const { t } = useTranslation()
-  const { items, allHref, newHref } = menu.useItems()
+  const { items, allHref, newHref, accountHref, signOut } = menu.useItems()
   const current = items.find(item => item.current)
   const go = (href: string) => window.location.assign(href)
   const row = "flex items-center gap-3 px-3 min-h-row-touch py-2 rounded-md text-left hover:bg-fill-hover transition-[background-color] duration-micro ease-out-subtle hover:duration-instant"
@@ -64,9 +64,12 @@ function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
           data-workspace-switcher="topbar"
           data-host-menu=""
           className="titlebar-no-drag ml-1 h-9 min-w-0 max-w-full flex items-center justify-start gap-2 pl-1 pr-2 rounded-md text-label-lg font-medium text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover cursor-pointer"
-          aria-label={t('workspace.selectWorkspace')}
         >
-          <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} className="size-6 rounded-sm shadow-elev-0" fallbackClassName="rounded-full text-[11px]" />
+          {/* The name is the visible text, so it is also the accessible name (after the hidden "Select Workspace") */}
+          <span aria-hidden className="contents">
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} className="size-6 rounded-sm shadow-elev-0" fallbackClassName="rounded-full text-[11px]" />
+          </span>
+          <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
           <span className="truncate min-w-0 flex-1 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
           <ChevronDown data-slot="chevron" className="h-3 w-3 text-tertiary shrink-0" />
         </button>
@@ -92,6 +95,18 @@ function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
             <button type="button" onClick={() => go(newHref)} className={row}>
               <FolderPlus className="size-4 text-secondary" />
               <span className="text-copy font-medium">{t('cloud.agents.newWorkspace')}</span>
+            </button>
+          )}
+          {accountHref && (
+            <button type="button" onClick={() => go(accountHref)} className={cn(row, "mt-1")} data-host-menu-item="account">
+              <UserRound className="size-4 text-secondary" />
+              <span className="text-copy font-medium">{t('cloud.agents.switcher.account')}</span>
+            </button>
+          )}
+          {signOut && (
+            <button type="button" onClick={() => signOut()} className={row} data-host-menu-item="sign-out">
+              <LogOut className="size-4 text-secondary" />
+              <span className="text-copy font-medium">{t('cloud.agents.switcher.signOut')}</span>
             </button>
           )}
         </div>

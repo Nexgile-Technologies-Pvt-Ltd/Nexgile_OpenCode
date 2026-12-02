@@ -1,0 +1,876 @@
+/**
+ * Threaded comments on spec documents (SPC-05). Comments are stored outside the document (`spec_comment_threads`,
+ * `spec_comments`, `spec_comment_reads`): commenting needs no write access and adds no CRDT change.
+ *
+ * - A thread points at a range (CRDT relative positions and the quoted text, SPC-15's `anchorAt`, so it follows
+ *   concurrent edits) or at the whole document. The editor sends the range it took from the selection; an agent or MCP
+ *   client sends a quote alone, found in the live document (`findQuote`: 409 `anchor_ambiguous` with `details.count`,
+ *   409 `anchor_not_found`) and turned into a range there.
+ * - Orphans: after each new revision (SPC-02's `onDocumentMaterialized('comments.orphaned')`), the open threads of the
+ *   document are placed with `resolveAnchors`; a thread whose text is gone gets `orphaned_at` (and loses it again when
+ *   the text comes back). It stays listed and can still be resolved.
+ * - Rights: reading needs `specs.document.read`; a new thread or a reply `specs.document.comment`; editing is the
+ *   author's, within 7 days (403 `edit_window_closed`); deleting is the author's or `specs.comment.moderate`'s; resolving
+ *   and reopening the thread author's or `specs.comment.moderate`'s. A reply reopens a resolved thread only with
+ *   `reopen: true` (the same right as reopening).
+ * - Bodies: Markdown of at most 4,000 characters; mentions `@[Name](user:<uuid>)` of people who can read the document
+ *   (422 `mention_not_member`), at most 10 (422 `too_many_mentions`). A body that `findSecretsInContent` flags is refused
+ *   with 422 `secret_in_comment` naming the rule, never the value, and nothing is stored.
+ * - Limits: 200 comments a thread and 2,000 threads a document (422 `limit_reached`), 30 comments (threads and replies)
+ *   a minute per person (429 `rate_limited` with `Retry-After`, counted in the routes' rate-limit store).
+ * - Deleting a comment overwrites its body and mentions in the database; the row keeps its author and time, so the
+ *   thread still reads "Comment deleted". Nothing of the text is kept.
+ * - Notifications (PLT-12 through `SpecsNotifier`, in the comment's transaction, ids only): `specs.comment.mentioned`
+ *   to the people a comment mentions (an edit: only those it newly mentions), `specs.comment.replied` to the others who
+ *   wrote in the thread, `specs.comment.resolved` to the thread's author. One notification per person per thread per
+ *   5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never about one's own comment.
+ *
+ * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned`, with ids,
+ * source and counts, never the text. The project event stream carries them as `comment.changed`.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import {
+  COMMENT_LIMITS,
+  commentMentions,
+  type CommentAnchor,
+  type CommentAnchorInput,
+  type CommentSource,
+  type CommentThreadStatus,
+  type SPECS_COMMENTS_ROUTES,
+  type SuggestionSourceRef,
+} from '@nexgile/platform-client'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
+import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
+import type { Logger } from '../observability/logger.ts'
+import type { Counter } from '../observability/metrics.ts'
+import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
+import { allowedSpecsActions, documentAccess, findLiveProject, specsResolver } from './authz.ts'
+import { readLiveDocument } from './collab/index.ts'
+import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
+import { actorOf, documentResource, OWN_AUDIT, READS, traceProject, WRITES } from './http.ts'
+import type { SpecsChangeActor } from './store.ts'
+
+/** The caller of a comment change: a person, or a program acting for one, with what to show on its badge. */
+export interface CommentActor extends SpecsChangeActor {
+  /** The agent run, MCP client or API token behind a non-person source (shown on the badge). */
+  sourceDetails?: SuggestionSourceRef
+}
+
+/** A comment can be edited by its author this long after it was written. */
+export const EDIT_WINDOW_MS = COMMENT_LIMITS.editDays * 86_400_000
+/** One notification per person per thread in each window of this length. */
+export const NOTIFY_WINDOW_MS = 5 * 60_000
+/** Comments (threads and replies) per person a minute, counted across both routes. */
+export const COMMENT_WRITES = { limit: COMMENT_LIMITS.perMinute, windowSeconds: 60 } as const
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** A Postgres uuid[] literal (Bun binds a JS array as comma text). */
+function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('spec_comments: not an id')
+  return `{${ids.join(',')}}`
+}
+
+// ── resolvers ───────────────────────────────────────────────────────────────
+
+/** `spec_comment_thread` and `spec_comment`: their document's project, null once the document or its spec is deleted. */
+export function registerCommentResolvers(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  if (!registry.get('spec_comment_thread')) {
+    registry.register(
+      specsResolver('spec_comment_thread', async (tx, id) => {
+        const rows = await tx.named('specs.authz.comment_thread')<{ projectId: string; deleted: boolean }>`
+          select t.project_id as "projectId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
+          from spec_comment_threads t join spec_documents d on d.id = t.document_id and d.org_id = t.org_id
+          left join specs sp on sp.id = d.spec_id
+          where t.id = ${id} and t.org_id = ${tx.orgId}`
+        const row = rows[0]
+        return row && !row.deleted ? { projectId: row.projectId } : null
+      }),
+    )
+  }
+  if (!registry.get('spec_comment')) {
+    registry.register(
+      specsResolver('spec_comment', async (tx, id) => {
+        const rows = await tx.named('specs.authz.comment')<{ projectId: string; deleted: boolean }>`
+          select t.project_id as "projectId", (d.deleted_at is not null or sp.deleted_at is not null) as deleted
+          from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+          join spec_documents d on d.id = t.document_id and d.org_id = t.org_id
+          left join specs sp on sp.id = d.spec_id
+          where c.id = ${id} and c.org_id = ${tx.orgId}`
+        const row = rows[0]
+        return row && !row.deleted ? { projectId: row.projectId } : null
+      }),
+    )
+  }
+}
+
+export const threadResource = (i: { params: { orgId: string; threadId: string } }): ResourceRef => ({ type: 'spec_comment_thread', id: i.params.threadId, orgId: i.params.orgId })
+export const commentResource = (i: { params: { orgId: string; commentId: string } }): ResourceRef => ({ type: 'spec_comment', id: i.params.commentId, orgId: i.params.orgId })
+
+// ── records ─────────────────────────────────────────────────────────────────
+
+export interface ThreadRow {
+  id: string
+  projectId: string
+  documentId: string
+  anchor: CommentAnchor
+  status: CommentThreadStatus
+  orphanedAt: Date | null
+  resolvedBy: string | null
+  resolvedByName: string | null
+  resolvedAt: Date | null
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export interface CommentRow {
+  id: string
+  threadId: string
+  authorUserId: string | null
+  authorName: string | null
+  source: CommentSource
+  sourceRef: SuggestionSourceRef | null
+  body: string
+  mentions: string[]
+  editedAt: Date | null
+  deletedAt: Date | null
+  createdAt: Date
+}
+
+const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
+  t.id, t.project_id as "projectId", t.document_id as "documentId", t.anchor, t.status, t.orphaned_at as "orphanedAt",
+  t.resolved_by as "resolvedBy", ur.display_name as "resolvedByName", t.resolved_at as "resolvedAt",
+  t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt"`
+
+const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
+  c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
+  c.source_ref as "sourceRef", c.body, c.mentions::text[] as mentions, c.edited_at as "editedAt", c.deleted_at as "deletedAt",
+  c.created_at as "createdAt"`
+
+async function readThread(tx: OrgTx, id: string): Promise<ThreadRow | null> {
+  const rows = await tx.named('specs.comments.thread')<ThreadRow>`
+    select ${THREAD_COLUMNS(tx)}
+    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by
+    where t.id = ${id} and t.org_id = ${tx.orgId}`
+  return rows[0] ?? null
+}
+
+async function readComment(tx: OrgTx, id: string): Promise<CommentRow | null> {
+  const rows = await tx.named('specs.comments.comment')<CommentRow>`
+    select ${COMMENT_COLUMNS(tx)} from spec_comments c left join users u on u.id = c.author_user_id
+    where c.id = ${id} and c.org_id = ${tx.orgId}`
+  return rows[0] ?? null
+}
+
+/** The comments of these threads, in the order they arrived. */
+async function commentsOf(tx: OrgTx, threadIds: readonly string[]): Promise<Map<string, CommentRow[]>> {
+  const out = new Map<string, CommentRow[]>()
+  if (threadIds.length === 0) return out
+  const rows = await tx.named('specs.comments.of_threads')<CommentRow>`
+    select ${COMMENT_COLUMNS(tx)} from spec_comments c left join users u on u.id = c.author_user_id
+    where c.org_id = ${tx.orgId} and c.thread_id = any(${uuidArray(threadIds)}::uuid[])
+    order by c.thread_id, c.seq`
+  for (const r of rows) out.set(r.threadId, [...(out.get(r.threadId) ?? []), r])
+  return out
+}
+
+/** Which of these threads someone else wrote in since `userId` last opened them. */
+async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Set<string>> {
+  if (threadIds.length === 0) return new Set()
+  const rows = await tx.named('specs.comments.unread')<{ threadId: string }>`
+    select c.thread_id as "threadId"
+    from spec_comments c
+    left join spec_comment_reads r on r.org_id = c.org_id and r.thread_id = c.thread_id and r.user_id = ${userId}
+    where c.org_id = ${tx.orgId} and c.thread_id = any(${uuidArray(threadIds)}::uuid[]) and c.deleted_at is null
+      and c.author_user_id is distinct from ${userId}::uuid and c.created_at > coalesce(r.last_read_at, '-infinity'::timestamptz)
+    group by c.thread_id`
+  return new Set(rows.map((r) => r.threadId))
+}
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+export function commentJson(c: CommentRow) {
+  return {
+    id: c.id,
+    threadId: c.threadId,
+    authorUserId: c.authorUserId,
+    authorName: c.authorName,
+    source: c.source,
+    sourceRef: c.sourceRef ?? {},
+    body: c.body,
+    mentions: c.mentions ?? [],
+    editedAt: iso(c.editedAt),
+    deletedAt: iso(c.deletedAt),
+    createdAt: c.createdAt.toISOString(),
+  }
+}
+
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean) {
+  return {
+    id: t.id,
+    projectId: t.projectId,
+    documentId: t.documentId,
+    anchor: t.anchor,
+    status: t.status,
+    orphanedAt: iso(t.orphanedAt),
+    resolvedBy: t.resolvedBy,
+    resolvedByName: t.resolvedByName,
+    resolvedAt: iso(t.resolvedAt),
+    createdBy: t.createdBy,
+    createdByName: t.createdByName,
+    createdAt: t.createdAt.toISOString(),
+    updatedAt: t.updatedAt.toISOString(),
+    unread,
+    comments: comments.map(commentJson),
+  }
+}
+
+export type ThreadView = ReturnType<typeof threadJson>
+
+async function threadView(tx: OrgTx, userId: string, id: string): Promise<ThreadView> {
+  const t = await readThread(tx, id)
+  if (!t) throw new ApiError('not_found')
+  const comments = await commentsOf(tx, [id])
+  const unread = await unreadOf(tx, userId, [id])
+  return threadJson(t, comments.get(id) ?? [], unread.has(id))
+}
+
+// ── the service ─────────────────────────────────────────────────────────────
+
+export interface CommentsMetrics {
+  created: Pick<Counter, 'inc'>
+  orphaned: Pick<Counter, 'inc'>
+  refused: Pick<Counter, 'inc'>
+}
+
+/** What the comment functions need: the database, the audit sink, the clock, metrics, logs and the live documents. */
+export interface CommentsEnv {
+  db: Db
+  events: SpecsEventContext
+  now: () => number
+  metrics: CommentsMetrics
+  logger: Logger
+  /** SPC-02's `readLiveDocument` (tests may pass another). */
+  readLiveDocument?: typeof readLiveDocument
+  /** The routes' rate-limit store, for `COMMENT_WRITES`; without one nobody is limited by it. */
+  rateLimits?: Pick<RateLimitStore, 'hit'>
+  /** PLT-12's notifier for `specs.*` types; without one nobody is notified. */
+  notifier?: SpecsNotifier
+}
+
+export function commentsEnv(deps: AppDeps): CommentsEnv {
+  const m = deps.metrics
+  return {
+    db: deps.db,
+    events: { audit: deps.auditSink, onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
+    now: deps.now,
+    metrics: { created: m.specsCommentsCreated, orphaned: m.specsCommentThreadsOrphaned, refused: m.specsCommentsRefused },
+    logger: deps.logger,
+    rateLimits: deps.rateLimitStore,
+    notifier: createSpecsNotifier(deps.notifier),
+  }
+}
+
+type RefusalReason = 'secret' | 'mention_not_member' | 'too_many_mentions' | 'limit'
+
+function refuse(env: CommentsEnv, reason: RefusalReason, ids: Record<string, string>, err: ApiError): ApiError {
+  env.metrics.refused.inc({ reason })
+  env.logger.info('Comment refused', { event: 'specs.comment.refused', reason, ...ids })
+  return err
+}
+
+/**
+ * A body's mentions, after the checks that need no database: what looks like a credential (422 `secret_in_comment`
+ * naming the rule) and more than 10 mentions (422 `too_many_mentions`).
+ */
+export function checkBody(env: CommentsEnv, body: string, ids: Record<string, string>): string[] {
+  const found = findSecretsInContent(body)
+  if (found.length > 0) {
+    const first = found[0]!
+    throw refuse(env, 'secret', ids, new ApiError('secret_in_comment', `The comment looks like it holds a credential (${first.label}); it was not posted.`, { details: { rule: first.rule } }))
+  }
+  const mentions = commentMentions(body)
+  if (mentions.length > COMMENT_LIMITS.mentionsPerComment) {
+    throw refuse(env, 'too_many_mentions', ids, new ApiError('too_many_mentions', undefined, { details: { max: COMMENT_LIMITS.mentionsPerComment, count: mentions.length } }))
+  }
+  return mentions
+}
+
+/** 422 `mention_not_member` when a mentioned person cannot read the document. */
+async function checkMentions(env: CommentsEnv, tx: OrgTx, documentId: string, mentions: readonly string[], ids: Record<string, string>): Promise<void> {
+  const outside: string[] = []
+  for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none') outside.push(userId)
+  if (outside.length > 0) throw refuse(env, 'mention_not_member', ids, new ApiError('mention_not_member', undefined, { details: { userIds: outside } }))
+}
+
+/** 429 `rate_limited` past `COMMENT_WRITES` for the person. */
+async function checkRate(env: CommentsEnv, actor: CommentActor): Promise<void> {
+  if (!env.rateLimits) return
+  const hit = await env.rateLimits.hit(`specs.comments.write:user:${actor.userId}`, COMMENT_WRITES.limit, COMMENT_WRITES.windowSeconds)
+  if (hit.allowed) return
+  const seconds = Math.max(1, Math.ceil((hit.resetAt - env.now()) / 1000))
+  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
+}
+
+/** The badge details of a source, as stored (empty for a person). */
+function sourceRefOf(actor: CommentActor): SuggestionSourceRef | null {
+  if (actor.source === 'person') return null
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
+}
+
+interface DocumentInfo {
+  id: string
+  projectId: string
+  specId: string | null
+  kind: SpecDocumentKind
+}
+
+async function readDocument(tx: OrgTx, documentId: string): Promise<DocumentInfo | null> {
+  const rows = await tx.named('specs.comments.document')<DocumentInfo & { deleted: boolean }>`
+    select d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, (d.deleted_at is not null or s.deleted_at is not null) as deleted
+    from spec_documents d left join specs s on s.id = d.spec_id
+    where d.id = ${documentId} and d.org_id = ${tx.orgId}`
+  const row = rows[0]
+  return row && !row.deleted ? row : null
+}
+
+const toQuote = (q: { exact: string; prefix?: string | undefined; suffix?: string | undefined }) => ({ exact: q.exact, prefix: q.prefix ?? '', suffix: q.suffix ?? '' })
+
+/**
+ * The stored anchor of a new thread. A quote is found in the live document (409 `anchor_ambiguous` or
+ * `anchor_not_found`) and turned into a range there.
+ */
+async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<CommentAnchor> {
+  if (input.type === 'document') return { type: 'document' }
+  if (input.type === 'range') return { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor
+  const read = env.readLiveDocument ?? readLiveDocument
+  const anchor = await read(orgId, documentId, ({ doc, adapter, kind }): SpecAnchor => {
+    const found = adapter.findQuote(doc, kind, toQuote(input.quote))
+    if (found.count > 1) throw new ApiError('anchor_ambiguous', 'The quoted text occurs more than once in the document; add text before or after it.', { details: { count: found.count } })
+    if (found.count !== 1 || found.from === undefined || found.to === undefined) throw new ApiError('anchor_not_found', 'The quoted text is not in the document.', { details: { reason: 'not_found' } })
+    return adapter.anchorAt(doc, kind, found.from, found.to)
+  })
+  if (!anchor) throw new ApiError('not_found')
+  return { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor
+}
+
+/** What a notification names a document by (its link is built from these; SPC-16 step 9). */
+interface DocumentLink {
+  projectKey: string
+  specSlug: string | null
+  documentKind: SpecDocumentKind
+  documentId: string
+}
+
+async function documentLink(tx: OrgTx, documentId: string): Promise<DocumentLink | null> {
+  const rows = await tx.named('specs.comments.document_link')<DocumentLink>`
+    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId"
+    from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id
+    where d.id = ${documentId} and d.org_id = ${tx.orgId}`
+  return rows[0] ?? null
+}
+
+type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'
+
+/**
+ * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first. Never
+ * the actor; PLT-12 leaves out anyone who cannot read the document.
+ */
+async function notify(env: CommentsEnv, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
+  if (!env.notifier) return
+  const told = new Set<string>([actor.userId])
+  const sends: Array<{ type: CommentNoticeType; userId: string }> = []
+  for (const n of notices) {
+    for (const userId of n.to) {
+      if (told.has(userId)) continue
+      told.add(userId)
+      sends.push({ type: n.type, userId })
+    }
+  }
+  if (sends.length === 0) return
+  const link = await documentLink(tx, thread.documentId)
+  if (!link) return
+  const names = await tx.named('specs.comments.actor_name')<{ name: string | null }>`select display_name as name from users where id = ${actor.userId}`
+  const actorName = names[0]?.name ? names[0].name.slice(0, 200) : null
+  const window = Math.floor(env.now() / NOTIFY_WINDOW_MS)
+  for (const s of sends) {
+    await env.notifier.notify(tx, {
+      type: s.type,
+      orgId: tx.orgId,
+      recipients: [s.userId],
+      payload: { ...link, threadId: thread.id, actorName },
+      actorId: actor.userId,
+      dedupeKey: `comment:${thread.id}:${s.userId}:${window}`,
+    })
+  }
+}
+
+/** The people who wrote in a thread (not deleted comments). */
+async function participants(tx: OrgTx, threadId: string): Promise<string[]> {
+  const rows = await tx.named('specs.comments.participants')<{ userId: string }>`
+    select distinct author_user_id as "userId" from spec_comments
+    where org_id = ${tx.orgId} and thread_id = ${threadId} and deleted_at is null and author_user_id is not null`
+  return rows.map((r) => r.userId).sort()
+}
+
+type CommentVerb = 'specs.comment.thread_created' | 'specs.comment.replied' | 'specs.comment.edited' | 'specs.comment.deleted' | 'specs.comment.resolved' | 'specs.comment.reopened' | 'specs.comment.orphaned'
+
+interface EventData {
+  thread: Pick<ThreadRow, 'id' | 'projectId' | 'documentId' | 'anchor'>
+  specId: string | null
+  /** The comment the event is about (absent for resolve, reopen and orphaned). */
+  comment?: { id: string; source: CommentSource; body: string; mentions: readonly string[] }
+}
+
+function commentEvent(verb: CommentVerb, e: EventData) {
+  const onComment = e.comment !== undefined && verb !== 'specs.comment.thread_created'
+  return {
+    projectId: e.thread.projectId,
+    verb,
+    objectType: onComment ? 'spec_comment' : 'spec_comment_thread',
+    objectId: onComment ? e.comment!.id : e.thread.id,
+    documentId: e.thread.documentId,
+    ...(e.specId ? { specId: e.specId } : {}),
+    data: {
+      project_id: e.thread.projectId,
+      document_id: e.thread.documentId,
+      thread_id: e.thread.id,
+      anchor: e.thread.anchor.type,
+      ...(e.comment ? { comment_id: e.comment.id, source: e.comment.source, body_chars: e.comment.body.length, mentions: e.comment.mentions.length } : {}),
+    },
+  } as const
+}
+
+async function specIdOf(tx: OrgTx, documentId: string): Promise<string | null> {
+  const rows = await tx.named('specs.comments.spec_of')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${documentId} and org_id = ${tx.orgId}`
+  return rows[0]?.specId ?? null
+}
+
+/** A new thread with its first comment. */
+export async function createThread(env: CommentsEnv, actor: CommentActor, orgId: string, documentId: string, input: { anchor: CommentAnchorInput; body: string }): Promise<ThreadView> {
+  const ids = { document_id: documentId }
+  const body = input.body.trim()
+  const mentions = checkBody(env, body, ids)
+  await checkRate(env, actor)
+  const anchor = await anchorOf(env, orgId, documentId, input.anchor)
+  const view = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const doc = await readDocument(tx, documentId)
+      if (!doc) throw new ApiError('not_found')
+      // one creation at a time per document, so the limit holds
+      await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+      const count = await tx.named('specs.comments.thread_count')<{ n: number }>`
+        select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId}`
+      if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.threadsPerDocument) {
+        throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This document has as many comment threads as it may.', { details: { limit: 'threads_per_document', max: COMMENT_LIMITS.threadsPerDocument } }))
+      }
+      await checkMentions(env, tx, documentId, mentions, ids)
+      const now = new Date(env.now())
+      const threadId = Bun.randomUUIDv7()
+      const commentId = Bun.randomUUIDv7()
+      await tx.named('specs.comments.insert_thread')`
+        insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, created_by, created_at, updated_at)
+        values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${actor.userId}, ${now}, ${now})`
+      await tx.named('specs.comments.insert')`
+        insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+        values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+      const thread = { id: threadId, projectId: doc.projectId, documentId, anchor }
+      await recordSpecsEvent(tx, env.events, {
+        ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
+        ...eventActor(actor),
+        meta: actor.meta,
+      })
+      await notify(env, tx, actor, thread, [{ type: 'specs.comment.mentioned', to: mentions }])
+      return threadView(tx, actor.userId, threadId)
+    },
+    { userId: actor.userId, name: 'specs.comments.create_thread' },
+  )
+  env.metrics.created.inc({ source: actor.source })
+  return view
+}
+
+/** Locks a thread for a change (404 when it or its document is gone). */
+async function lockThread(tx: OrgTx, id: string): Promise<ThreadRow & { specId: string | null }> {
+  const rows = await tx.named('specs.comments.lock_thread')<{ id: string }>`select id from spec_comment_threads where id = ${id} and org_id = ${tx.orgId} for update`
+  if (!rows[0]) throw new ApiError('not_found')
+  const t = await readThread(tx, id)
+  if (!t || !(await readDocument(tx, t.documentId))) throw new ApiError('not_found')
+  return { ...t, specId: await specIdOf(tx, t.documentId) }
+}
+
+/** The author, or someone with `specs.comment.moderate` on the project (403 otherwise). */
+async function checkAuthorOrModerator(tx: OrgTx, actor: CommentActor, authorId: string | null, projectId: string): Promise<void> {
+  if (authorId !== null && authorId === actor.userId) return
+  const project = await findLiveProject(tx, projectId)
+  const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
+  if (!allowed.includes('comment.moderate')) throw new ApiError('forbidden')
+}
+
+async function setStatus(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, to: CommentThreadStatus): Promise<boolean> {
+  if (t.status === to) return false
+  const now = new Date(env.now())
+  if (to === 'resolved') {
+    await tx.named('specs.comments.resolve')`
+      update spec_comment_threads set status = 'resolved', resolved_by = ${actor.userId}, resolved_at = ${now}, updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
+  } else {
+    await tx.named('specs.comments.reopen')`
+      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
+  }
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+  return true
+}
+
+/** A reply, in the order it arrived; it reopens a resolved thread only with `reopen: true`. */
+export async function replyToThread(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, input: { body: string; reopen?: boolean | undefined }): Promise<ThreadView> {
+  const ids = { thread_id: threadId }
+  const body = input.body.trim()
+  const mentions = checkBody(env, body, ids)
+  await checkRate(env, actor)
+  const view = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const t = await lockThread(tx, threadId)
+      if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+      const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
+      if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
+        throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
+      }
+      await checkMentions(env, tx, t.documentId, mentions, ids)
+      const before = await participants(tx, threadId)
+      const now = new Date(env.now())
+      const commentId = Bun.randomUUIDv7()
+      await tx.named('specs.comments.insert')`
+        insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+        values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+      await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
+      await recordSpecsEvent(tx, env.events, {
+        ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
+        ...eventActor(actor),
+        meta: actor.meta,
+      })
+      if (input.reopen) await setStatus(env, tx, actor, t, 'open')
+      await notify(env, tx, actor, t, [
+        { type: 'specs.comment.mentioned', to: mentions },
+        { type: 'specs.comment.replied', to: before },
+      ])
+      return threadView(tx, actor.userId, threadId)
+    },
+    { userId: actor.userId, name: 'specs.comments.reply' },
+  )
+  env.metrics.created.inc({ source: actor.source })
+  return view
+}
+
+/** Locks a comment for a change (404 when it, its thread or its document is gone). */
+async function lockComment(tx: OrgTx, id: string): Promise<{ comment: CommentRow; thread: ThreadRow & { specId: string | null } }> {
+  const rows = await tx.named('specs.comments.lock_comment')<{ threadId: string }>`
+    select thread_id as "threadId" from spec_comments where id = ${id} and org_id = ${tx.orgId}`
+  if (!rows[0]) throw new ApiError('not_found')
+  // the thread first, as every change of a thread takes it, then the comment
+  const thread = await lockThread(tx, rows[0].threadId)
+  await tx.named('specs.comments.lock_comment_row')`select id from spec_comments where id = ${id} and org_id = ${tx.orgId} for update`
+  const comment = await readComment(tx, id)
+  if (!comment) throw new ApiError('not_found')
+  return { comment, thread }
+}
+
+/** The author changes their comment within 7 days; only the people it newly mentions are told. */
+export async function editComment(env: CommentsEnv, actor: CommentActor, orgId: string, commentId: string, input: { body: string }): Promise<CommentRow> {
+  const ids = { comment_id: commentId }
+  const body = input.body.trim()
+  const mentions = checkBody(env, body, ids)
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const { comment, thread } = await lockComment(tx, commentId)
+      if (comment.deletedAt) throw new ApiError('not_found')
+      if (comment.authorUserId !== actor.userId) throw new ApiError('forbidden')
+      if (env.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) throw new ApiError('edit_window_closed')
+      await checkMentions(env, tx, thread.documentId, mentions, ids)
+      const added = mentions.filter((id) => !comment.mentions.includes(id))
+      const now = new Date(env.now())
+      await tx.named('specs.comments.edit')`
+        update spec_comments set body = ${body}, mentions = ${uuidArray(mentions)}::uuid[], edited_at = ${now} where id = ${commentId} and org_id = ${tx.orgId}`
+      await recordSpecsEvent(tx, env.events, {
+        ...commentEvent('specs.comment.edited', { thread, specId: thread.specId, comment: { id: commentId, source: comment.source, body, mentions } }),
+        ...eventActor(actor),
+        meta: actor.meta,
+      })
+      await notify(env, tx, actor, thread, [{ type: 'specs.comment.mentioned', to: added }])
+      return (await readComment(tx, commentId)) as CommentRow
+    },
+    { userId: actor.userId, name: 'specs.comments.edit' },
+  )
+}
+
+/** Overwrites the body and mentions (the row keeps author and time: "Comment deleted"). The author, or a moderator. */
+export async function deleteComment(env: CommentsEnv, actor: CommentActor, orgId: string, commentId: string): Promise<CommentRow> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const { comment, thread } = await lockComment(tx, commentId)
+      await checkAuthorOrModerator(tx, actor, comment.authorUserId, thread.projectId)
+      if (comment.deletedAt) return comment
+      const now = new Date(env.now())
+      await tx.named('specs.comments.delete')`
+        update spec_comments set body = '', mentions = '{}', deleted_at = ${now} where id = ${commentId} and org_id = ${tx.orgId}`
+      await recordSpecsEvent(tx, env.events, {
+        ...commentEvent('specs.comment.deleted', { thread, specId: thread.specId, comment: { id: commentId, source: comment.source, body: '', mentions: [] } }),
+        ...eventActor(actor),
+        meta: actor.meta,
+      })
+      return (await readComment(tx, commentId)) as CommentRow
+    },
+    { userId: actor.userId, name: 'specs.comments.delete' },
+  )
+}
+
+/** Resolves or reopens a thread: its author, or a moderator. The same status again changes nothing. */
+export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, to: CommentThreadStatus): Promise<ThreadView> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const t = await lockThread(tx, threadId)
+      await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+      const changed = await setStatus(env, tx, actor, t, to)
+      if (changed && to === 'resolved' && t.createdBy) await notify(env, tx, actor, t, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
+      return threadView(tx, actor.userId, threadId)
+    },
+    { userId: actor.userId, name: to === 'resolved' ? 'specs.comments.resolve' : 'specs.comments.reopen' },
+  )
+}
+
+/** The caller opened the thread: its unread dot clears. */
+export async function markThreadRead(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, userId: string, threadId: string): Promise<void> {
+  const found = await tx.named('specs.comments.thread_exists')<{ id: string }>`select id from spec_comment_threads where id = ${threadId} and org_id = ${tx.orgId}`
+  if (!found[0]) throw new ApiError('not_found')
+  const now = new Date(env.now())
+  await tx.named('specs.comments.mark_read')`
+    insert into spec_comment_reads (org_id, thread_id, user_id, last_read_at) values (${tx.orgId}, ${threadId}, ${userId}, ${now})
+    on conflict (org_id, thread_id, user_id) do update set last_read_at = greatest(spec_comment_reads.last_read_at, excluded.last_read_at)`
+}
+
+export interface ListThreadsQuery {
+  status: 'open' | 'resolved' | 'all'
+  limit: number
+  cursor?: string | undefined
+}
+
+const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+
+export function encodeThreadCursor(t: Pick<ThreadRow, 'createdAt' | 'id'>): string {
+  return Buffer.from(`t.${t.createdAt.toISOString()}.${t.id}`, 'utf8').toString('base64url')
+}
+
+export function decodeThreadCursor(cursor: string | undefined): { at: Date; id: string } | null {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^t\.(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.([0-9a-f-]{36})$/.exec(text)
+  if (!m) throw badCursor()
+  const at = new Date(m[1] as string)
+  if (Number.isNaN(at.getTime())) throw badCursor()
+  return { at, id: m[2] as string }
+}
+
+/** A document's threads of a status with their comments, oldest first (the panel sorts them by where they point). */
+export async function listThreads(tx: OrgTx, userId: string, documentId: string, query: ListThreadsQuery): Promise<{ items: ThreadView[]; nextCursor: string | null }> {
+  const after = decodeThreadCursor(query.cursor)
+  const statuses = query.status === 'all' ? '{open,resolved}' : `{${query.status}}`
+  const rows = await tx.named('specs.comments.list')<ThreadRow>`
+    select ${THREAD_COLUMNS(tx)}
+    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = any(${statuses}::text[])
+      and (${after?.at ?? null}::timestamptz is null or (t.created_at, t.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
+    order by t.created_at, t.id
+    limit ${query.limit + 1}`
+  const more = rows.length > query.limit
+  const page = rows.slice(0, query.limit)
+  const threadIds = page.map((t) => t.id)
+  const comments = await commentsOf(tx, threadIds)
+  const unread = await unreadOf(tx, userId, threadIds)
+  const last = page[page.length - 1]
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
+}
+
+// ── orphans ─────────────────────────────────────────────────────────────────
+
+/**
+ * The `comments.orphaned` handler: places the document's open range threads in the live document; a thread whose
+ * text is gone gets `orphaned_at` (recorded as `specs.comment.orphaned`), one whose text is back loses it.
+ */
+export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ orphaned: number; restored: number }> {
+  const open = await env.db.withOrg(
+    e.orgId,
+    (tx) =>
+      tx.named('specs.comments.open_ranges')<{ id: string; projectId: string; anchor: CommentAnchor; orphanedAt: Date | null }>`
+        select id, project_id as "projectId", anchor, orphaned_at as "orphanedAt" from spec_comment_threads
+        where org_id = ${tx.orgId} and document_id = ${e.documentId} and status = 'open' and anchor->>'type' = 'range'`,
+    { name: 'specs.comments.open_ranges' },
+  )
+  if (open.length === 0) return { orphaned: 0, restored: 0 }
+  const read = env.readLiveDocument ?? readLiveDocument
+  const placed = await read(e.orgId, e.documentId, ({ doc, adapter, kind }) =>
+    adapter.resolveAnchors(
+      doc,
+      kind,
+      open.map((t) => t.anchor as Extract<CommentAnchor, { type: 'range' }>),
+    ),
+  )
+  if (!placed) return { orphaned: 0, restored: 0 }
+  const gone = open.filter((t, i) => placed[i] === null && t.orphanedAt === null)
+  const back = open.filter((t, i) => placed[i] !== null && t.orphanedAt !== null)
+  if (gone.length === 0 && back.length === 0) return { orphaned: 0, restored: 0 }
+  const out = await env.db.withOrg(
+    e.orgId,
+    async (tx) => {
+      const now = new Date(env.now())
+      const orphaned = gone.length
+        ? await tx.named('specs.comments.orphan')<{ id: string }>`
+            update spec_comment_threads set orphaned_at = ${now}, updated_at = ${now}
+            where org_id = ${tx.orgId} and id = any(${uuidArray(gone.map((t) => t.id))}::uuid[]) and orphaned_at is null and status = 'open'
+            returning id`
+        : []
+      if (back.length) {
+        await tx.named('specs.comments.unorphan')`
+          update spec_comment_threads set orphaned_at = null, updated_at = ${now}
+          where org_id = ${tx.orgId} and id = any(${uuidArray(back.map((t) => t.id))}::uuid[])`
+      }
+      const byId = new Map(gone.map((t) => [t.id, t]))
+      for (const { id } of orphaned) {
+        const t = byId.get(id)!
+        await recordSpecsEvent(tx, env.events, {
+          ...commentEvent('specs.comment.orphaned', { thread: { id, projectId: t.projectId, documentId: e.documentId, anchor: t.anchor }, specId: e.specId }),
+          source: 'system',
+          actorUserId: null,
+        })
+      }
+      return { orphaned: orphaned.length, restored: back.length }
+    },
+    { name: 'specs.comments.reconcile' },
+  )
+  if (out.orphaned > 0) env.metrics.orphaned.inc({}, out.orphaned)
+  return out
+}
+
+/** Registers `comments.orphaned` (main.ts, where the co-editing service runs). Returns a function that removes it. */
+export function startComments(env: CommentsEnv): () => void {
+  onDocumentMaterialized('comments.orphaned', async (e) => {
+    try {
+      await reconcileOrphans(env, e)
+    } catch (err) {
+      env.logger.warn('Comment orphan check failed', { event: 'specs.comment.orphan_check_failed', document_id: e.documentId, error_name: err instanceof Error ? err.name : typeof err })
+    }
+  })
+  return () => offDocumentMaterialized('comments.orphaned')
+}
+
+// ── routes ──────────────────────────────────────────────────────────────────
+
+type R = typeof SPECS_COMMENTS_ROUTES
+
+function commentActorOf(ctx: RequestContext): CommentActor {
+  return actorOf(ctx)
+}
+
+export function commentHandlers(deps: AppDeps): Handlers<R> {
+  const env = () => commentsEnv(deps)
+  return {
+    'specs.comments.listThreads': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return listThreads(orgScope(ctx).tx, commentActorOf(ctx).userId, params.documentId, query as ListThreadsQuery)
+      },
+    },
+
+    'specs.comments.createThread': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const view = await createThread(env(), commentActorOf(ctx), params.orgId, params.documentId, body)
+        traceProject(ctx, view.projectId)
+        return view
+      },
+    },
+
+    'specs.comments.reply': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const view = await replyToThread(env(), commentActorOf(ctx), params.orgId, params.threadId, body)
+        traceProject(ctx, view.projectId)
+        return view
+      },
+    },
+
+    'specs.comments.edit': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return commentJson(await editComment(env(), commentActorOf(ctx), params.orgId, params.commentId, body))
+      },
+    },
+
+    'specs.comments.delete': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        return commentJson(await deleteComment(env(), commentActorOf(ctx), params.orgId, params.commentId))
+      },
+    },
+
+    'specs.comments.resolve': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'resolved')
+        traceProject(ctx, view.projectId)
+        return view
+      },
+    },
+
+    'specs.comments.reopen': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const view = await setThreadStatus(env(), commentActorOf(ctx), params.orgId, params.threadId, 'open')
+        traceProject(ctx, view.projectId)
+        return view
+      },
+    },
+
+    'specs.comments.markRead': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: threadResource },
+      // a write of the caller's own row: the state-changing bound
+      rateLimit: WRITES,
+      audit: { none: 'marks a thread read for the caller only (its unread dot); nothing anyone else sees changes' },
+      async handle(ctx, { params }) {
+        await markThreadRead(deps, orgScope(ctx).tx, commentActorOf(ctx).userId, params.threadId)
+        return undefined
+      },
+    },
+  }
+}

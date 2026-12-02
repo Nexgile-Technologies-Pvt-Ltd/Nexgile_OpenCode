@@ -34,11 +34,15 @@ export interface RunnerVolumeSpec {
   mountPath: '/data'
 }
 
-/** Proposed; RUN-09 fills it. */
+/** How a runner is confined, from the provider's `runnerSecurity` (`runnerSpec` in env.ts). */
 export type RunnerSecuritySpec =
-  /** Until RUN-09 lands: only the tmpfs mounts and limits of the provider. */
+  /** Only the tmpfs mounts and limits of the provider: providers that start no container (the fake one), and tests. */
   | { profile: 'none' }
-  /** RUN-09's `dockerRunArgs()` output; no limits or volume (the provider adds them). */
+  /**
+   * RUN-09's `dockerRunArgs()` output; no limits or volume (the provider adds them). The Docker provider's runners get
+   * it (providers/docker-security.ts): without it bubblewrap cannot start, and since RUN-16 such a runner never becomes
+   * ready.
+   */
   | { profile: 'runner'; dockerArgs: readonly string[] }
 
 export interface RunnerSpec {
@@ -91,6 +95,11 @@ export interface RunnerProvider {
    * `registered` waits for it. True when not set; `FakeRunnerProvider` says false unless a test registers for it.
    */
   readonly registers?: boolean
+  /**
+   * The security every runner spec of this provider gets (`runnerSpec`); `{ profile: 'none' }` when not set. The
+   * Docker provider sets RUN-09's profile; the hosted provider applies its own whatever the spec says.
+   */
+  readonly runnerSecurity?: RunnerSecuritySpec
   ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }>
   create(spec: RunnerSpec): Promise<{ providerRef: string }>
   start(providerRef: string): Promise<void>
@@ -100,6 +109,11 @@ export interface RunnerProvider {
   /** The runner only; the volume stays. */
   delete(providerRef: string): Promise<void>
   deleteVolume(volumeRef: string): Promise<void>
+  /**
+   * Optional: the ref `ensureVolume` gives the workspace's volume, without asking the host (OPS-07's deletion job finds
+   * a volume, and its snapshots, after PLT-07 cleared `workspaces.volume_ref`).
+   */
+  volumeRefOf?(workspaceId: string): string
   status(providerRef: string): Promise<RunnerStatus>
   /** Every runner this provider manages (label `nexgile.managed=1`), with the ids of its labels. */
   listManaged(): Promise<ManagedRunner[]>

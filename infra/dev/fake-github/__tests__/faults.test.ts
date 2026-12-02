@@ -16,7 +16,8 @@ beforeAll(async () => {
   gh = await startFakeGitHub({ port: 0 })
   const res = await fetch(`${gh.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${signAppJwt(gh.privateKeyPem, { iss: gh.appId })}` }, body: '{}' })
   token = ((await res.json()) as { token: string }).token
-})
+  // Building the fixture repositories runs git about 25 times: over 5 s on Windows
+}, 60_000)
 afterAll(async () => { await gh.stop() })
 afterEach(async () => { await fetch(`${gh.apiUrl}/_dev/faults`, { method: 'DELETE' }) })
 
@@ -45,7 +46,8 @@ describe('POST /_dev/faults', () => {
     const cleared = await faults({ method: 'DELETE' })
     expect(await cleared.json()).toEqual({ cleared: 1 })
     expect((await lsRemote('acme-dev/hello-world')).code).toBe(0)
-  })
+    // Four `git ls-remote` runs: over 5 s on Windows
+  }, 30_000)
 
   it('answers the status on every Git path, before authentication, without case; the API of the repository is not touched', async () => {
     await setFault({ kind: 'git', repository: 'ACME-DEV/Hello-World', status: 500 })

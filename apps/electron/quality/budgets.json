@@ -34,7 +34,14 @@
     "editorOpenMs": 3000,
     "searchPaletteOpenMs": 1000,
     "keystrokeToPaintMs": 50,
-    "totalMemoryMb": 1400
+    "totalMemoryMb": 1400,
+    "byPlatform": {
+      "win32": {
+        "$reason": "Windows medians of three green runs of performance.e2e.ts on the same commit (1 Dec 2026, runs 46589326749, 46593884151, 46602552725): cold start 7,040 ms (70% of the common 10,000) and memory 842 MB (60.1% of 1,400) are above 60%, so each gets about 2 to 3 times its median (docs/quality.md, \"Per-OS runtime numbers\").",
+        "coldStartToOnboardingMs": 18000,
+        "totalMemoryMb": 1700
+      }
+    }
   },
   "installer": {
     "$comment": "Measured in the Release dry run https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46274085563 (29 Nov 2026) plus 10%, rounded up to a whole MiB. maxDownloadMb is the installer file, maxInstalledMb the unpacked app; MB is MiB. Checked by scripts/check-installer-budgets.ts after the signature check of each Release build job. See docs/quality.md before raising one.",

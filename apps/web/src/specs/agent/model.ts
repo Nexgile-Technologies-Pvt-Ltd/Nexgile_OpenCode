@@ -1,0 +1,188 @@
+/**
+ * What the agent's buttons and job panel show (SAG-01 step 8), without React: which document an agent job may target,
+ * when the buttons show, the passage Ask agent sends (quoted as SPC-04 and the server's `findQuote` read the document),
+ * the job's status, error and cost words, and the sentence of a refused request.
+ *
+ * The words are `specs.agent.*` keys, never the API's English `message` (PLT-01).
+ */
+import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
+import { codeOf, detailString, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
+import type { SpecDocumentContext } from '../editor/registries'
+
+/** The side panel tab of the job panel. */
+export const AGENT_PANEL_ID = 'agent'
+
+/** The spec documents an agent drafts; a project's steering documents by name. */
+const SPEC_TARGETS = new Set<string>(['requirements', 'bugfix', 'design', 'tasks'])
+const STEERING_NAMES = new Set<string>(['product', 'tech', 'structure'])
+
+/** The job target of the open document, or null when the agent cannot work on it (another project document). */
+export function agentTargetOf(ctx: Pick<SpecDocumentContext, 'kind' | 'specId' | 'name'>): AgentJobTarget | null {
+  if (ctx.specId) return SPEC_TARGETS.has(ctx.kind) ? (ctx.kind as AgentJobTarget) : null
+  if (ctx.kind === 'steering' && ctx.name && STEERING_NAMES.has(ctx.name)) return `steering-${ctx.name}` as AgentJobTarget
+  return null
+}
+
+/** Draft with agent, Refine with agent and Ask agent show to people who may edit, while they are not only viewing. */
+export function agentActionsShown(ctx: Pick<SpecDocumentContext, 'kind' | 'specId' | 'name' | 'allowed' | 'mode'>): boolean {
+  return ctx.mode !== 'viewing' && ctx.allowed.includes('document.edit') && agentTargetOf(ctx) !== null
+}
+
+/** The body fields that name the target: `specId` for a spec's document, `documentId` for a steering document. */
+export function targetBody(ctx: Pick<SpecDocumentContext, 'kind' | 'specId' | 'name' | 'documentId'>): { target: AgentJobTarget; specId?: string; documentId?: string } | null {
+  const target = agentTargetOf(ctx)
+  if (!target) return null
+  return ctx.specId ? { target, specId: ctx.specId } : { target, documentId: ctx.documentId }
+}
+
+// ── the passage of Ask agent ────────────────────────────────────────────────
+
+const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff
+const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff
+
+/** The last `max` UTF-16 units of `s`, never starting inside a surrogate pair. */
+export function lastChars(s: string, max: number): string {
+  if (s.length <= max) return s
+  let out = s.slice(s.length - max)
+  if (out.length > 0 && isLow(out.charCodeAt(0))) out = out.slice(1)
+  return out
+}
+
+/** The first `max` UTF-16 units of `s`, never ending inside a surrogate pair. */
+export function firstChars(s: string, max: number): string {
+  if (s.length <= max) return s
+  let out = s.slice(0, max)
+  if (out.length > 0 && isHigh(out.charCodeAt(out.length - 1))) out = out.slice(0, -1)
+  return out
+}
+
+/** What a quote is read from: a ProseMirror document (only what is used here). */
+export interface QuotableDoc {
+  resolve(pos: number): { start(): number; end(): number }
+  textBetween(from: number, to: number, blockSeparator?: string, leafText?: string | ((leaf: { type: { name: string } }) => string)): string
+}
+
+/** An inline leaf as the server's quote text has it (spec-editor's `docText`): a line break is a newline, others U+FFFC. */
+const leafText = (leaf: { type: { name: string } }) => (leaf.type.name === 'hardBreak' ? '\n' : '￼')
+
+export type SelectionQuote = { ok: true; selection: AgentJobSelection } | { ok: false; reason: 'empty' | 'tooLong' }
+
+/**
+ * The selected passage as Ask agent sends it: its text (textblocks joined by a newline, as the server reads the
+ * document) with up to 64 characters before and after it in its blocks, as SPC-04 quotes a suggestion. A passage over
+ * 2,000 characters is refused, not cut: the agent would work on another passage than the one selected.
+ */
+export function selectionQuote(doc: QuotableDoc, range: { from: number; to: number }): SelectionQuote {
+  const from = Math.min(range.from, range.to)
+  const to = Math.max(range.from, range.to)
+  const exact = doc.textBetween(from, to, '\n', leafText)
+  if (exact.trim() === '') return { ok: false, reason: 'empty' }
+  if (exact.length > AGENT_JOB_LIMITS.selectionExactChars) return { ok: false, reason: 'tooLong' }
+  const before = doc.textBetween(doc.resolve(from).start(), from, '\n', leafText)
+  const after = doc.textBetween(to, doc.resolve(to).end(), '\n', leafText)
+  const prefix = lastChars(before, AGENT_JOB_LIMITS.selectionContextChars)
+  const suffix = firstChars(after, AGENT_JOB_LIMITS.selectionContextChars)
+  return { ok: true, selection: { exact, ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}) } }
+}
+
+// ── the job ─────────────────────────────────────────────────────────────────
+
+export const STATUS_KEYS: Readonly<Record<AgentJobStatus, string>> = {
+  queued: 'specs.agent.status.queued',
+  dispatched: 'specs.agent.status.dispatched',
+  running: 'specs.agent.status.running',
+  succeeded: 'specs.agent.status.succeeded',
+  failed: 'specs.agent.status.failed',
+  canceled: 'specs.agent.status.canceled',
+  refused: 'specs.agent.status.refused',
+}
+
+export const KIND_KEYS: Readonly<Record<string, string>> = {
+  draft: 'specs.agent.panel.kindDraft',
+  refine: 'specs.agent.panel.kindRefine',
+}
+
+export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
+  return job !== null && !isFinalAgentJobStatus(job.status)
+}
+
+/** The sentence of a job that ended without its suggestions (`errorCode`), or null. */
+export function jobErrorKey(job: Pick<AgentJob, 'status' | 'errorCode'>): string | null {
+  if (job.status === 'succeeded' || !isFinalAgentJobStatus(job.status)) return null
+  const code = job.errorCode
+  if (code && Object.hasOwn(AGENT_JOB_ERRORS, code)) return AGENT_JOB_ERRORS[code as keyof typeof AGENT_JOB_ERRORS]
+  return job.status === 'canceled' ? AGENT_JOB_ERRORS.canceled : AGENT_JOB_ERRORS.turn_failed
+}
+
+/** Whole seconds the job has run (from its start, or from its request while queued) until it ended or `now`. */
+export function elapsedSeconds(job: Pick<AgentJob, 'createdAt' | 'startedAt' | 'finishedAt'>, now: number): number {
+  const from = Date.parse(job.startedAt ?? job.createdAt)
+  const until = job.finishedAt ? Date.parse(job.finishedAt) : now
+  if (!Number.isFinite(from) || !Number.isFinite(until)) return 0
+  return Math.max(0, Math.floor((until - from) / 1000))
+}
+
+/** "45 s", "2 min 05 s", "1 h 02 min". */
+export function durationWords(seconds: number, t: (key: string, values?: Record<string, unknown>) => string): string {
+  if (seconds < 60) return t('specs.agent.panel.seconds', { s: seconds })
+  if (seconds < 3600) return t('specs.agent.panel.minutes', { m: Math.floor(seconds / 60), s: String(seconds % 60).padStart(2, '0') })
+  return t('specs.agent.panel.hours', { h: Math.floor(seconds / 3600), m: String(Math.floor((seconds % 3600) / 60)).padStart(2, '0') })
+}
+
+/** US dollars with 2 to 4 decimals ("$0.0123", "$1.20"). */
+export function costWords(usd: number, locale: string): string {
+  const options: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 }
+  try {
+    return new Intl.NumberFormat(locale, options).format(usd)
+  } catch {
+    return new Intl.NumberFormat('en', options).format(usd)
+  }
+}
+
+/** Whether `userId` may cancel the job: the person who asked, or a project Admin (the server checks the same). */
+export function canCancel(job: Pick<AgentJob, 'status' | 'requestedBy'>, userId: string | null, allowed: readonly string[]): boolean {
+  if (!isActive(job)) return false
+  return (userId !== null && job.requestedBy === userId) || allowed.includes('project.manage')
+}
+
+/** The pending suggestions an agent job made (its `agentRunId`). */
+export function suggestionsOfRun(pending: readonly Suggestion[], jobId: string): Suggestion[] {
+  return pending.filter(s => s.status === 'pending' && s.source === 'agent' && s.sourceRef.agentRunId === jobId)
+}
+
+// ── a refused request ───────────────────────────────────────────────────────
+
+export interface AgentProblem {
+  key: string
+  values?: Record<string, string | number>
+  /** Pressing the button again may work (a 5xx, 503, the network). */
+  retryable?: boolean
+  /** A 401 and the like: the session shows what happens next. */
+  silent?: boolean
+}
+
+/** The create route's own refusals, with the sentence `ERROR_CODES` names for each. */
+const CREATE_CODES = ['invalid_target', 'document_too_large', 'phase_gate', 'phase_approved'] as const
+
+/** The sentence of a failed create or cancel call. */
+export function agentProblem(error: unknown): AgentProblem {
+  if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (code && (CREATE_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CREATE_CODES)[number]].i18nKey }
+  if (code === 'job_running') {
+    const name = detailString(error, 'requestedByName')
+    return name ? { key: 'specs.agent.errors.jobRunningBy', values: { name } } : { key: ERROR_CODES.job_running.i18nKey }
+  }
+  if (code === 'feature_disabled') return { key: AGENT_JOB_ERRORS.feature_disabled }
+  if (code === 'quota_exceeded' || status === 402) {
+    return detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? { key: 'specs.agent.errors.jobsDaily' } : { key: 'specs.agent.errors.dailyCost' }
+  }
+  if (code === 'rate_limited' || status === 429) return { key: 'specs.agent.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
+  if (code === 'validation_failed') return { key: 'specs.agent.errors.invalidInput' }
+  if (code === 'forbidden' || status === 403) return { key: 'specs.agent.errors.forbidden' }
+  if (code === 'not_found' || status === 404) return { key: 'specs.agent.errors.gone' }
+  if (code === 'network' || code === 'timeout') return { key: 'specs.agent.errors.offline', retryable: true }
+  if (code === 'unavailable' || status === 503) return { key: 'specs.agent.errors.unavailable', retryable: true }
+  return { key: 'specs.agent.errors.unexpected', retryable: true }
+}

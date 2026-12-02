@@ -17,7 +17,9 @@
  *   updates only (`stored`, kept encoded: stored-state.ts), so it never holds text that is not stored; an `auto` version after 2 minutes
  *   without a change and at least every 30 minutes of change (`versions.ts`). Past SPECS_MAX_DOCUMENT_BYTES the room
  *   refuses updates that add content (4413) until deletions bring it under again.
- * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once.
+ * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once. The
+ *   change is made on a copy and stored before the room's document takes it, so a change that cannot be stored is
+ *   seen by no connection and leaves the document as it was (SPC-04: a decision is applied whole or not at all).
  * - Other instances (step 6): each group commit also reads, under the document's row lock, what other instances
  *   stored after the room's last id, and `catchUp()` reads it when a notification or the poll says there is more;
  *   both apply it with origin `remote` (broadcast, never stored again). `lastStoredId` is always a prefix: every
@@ -26,7 +28,8 @@
  * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
  *   only the awareness ids it used first, and a state over 8 KB is dropped. Local changes go to the other
  *   instances (`publishAwareness`), theirs come in through `applyRemoteAwareness`.
- * - Unload 60 s after the last connection closes, after a last flush.
+ * - Unload 60 s after the last connection closes, after a last flush. A server change or a live read holds the room
+ *   (`hold`, `release`), so a room without connections never unloads under one.
  */
 import type { Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
@@ -100,6 +103,21 @@ export type ServerChangeMutate = (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; 
 /** The CRDT origin of a server change (so the room stores it as `server`). */
 class ServerOrigin {
   constructor(readonly source: ServerChangeSource) {}
+}
+
+/** The origin of a server change applied after it was stored: broadcast to the connections, never queued again. */
+const STORED_SERVER_CHANGE = 'stored'
+
+/**
+ * A server change that was stored and broadcast, but whose Markdown copy is not written yet (another instance is
+ * ahead; the copy follows): 503 `unavailable` for a caller that only needs the copy, while a caller that records the
+ * change (SPC-04) treats it as made.
+ */
+export class ServerChangeStoredError extends ApiError {
+  constructor() {
+    super('unavailable', 'The change was stored but its Markdown copy was not written yet.')
+    this.name = 'ServerChangeStoredError'
+  }
 }
 
 export interface CollabMetricsSink {
@@ -185,7 +203,7 @@ export interface RoomHost {
   buffered(delta: number): number
   /** Called once the room has unloaded (it is then removed from the service). */
   unloaded(room: Room): void
-  /** A new revision of the room's Markdown committed: run the `onDocumentMaterialized` handlers. */
+  /** A new revision of the room's Markdown committed, or stored updates left it as it was: run the `onDocumentMaterialized` handlers. */
   materialized(e: DocumentMaterialized): void
   /** Awareness ids of this room's connections that changed, for the other instances. */
   publishAwareness?(room: Room, ids: readonly number[]): void
@@ -257,6 +275,8 @@ export class Room {
   private compacting = false
   private readonly flushTimer: ReturnType<typeof setInterval>
   private unloadTimer: ReturnType<typeof setTimeout> | null = null
+  /** Server changes and live reads using the room now (`hold`): it does not unload while one runs. */
+  private holds = 0
   private unloadDone: Promise<void> | null = null
   /** Stored changes the Markdown copy does not hold yet, and the last person who made one. */
   private dirty = false
@@ -340,9 +360,7 @@ export class Room {
     const mine = [...conn.awarenessIds].filter((id) => this.awarenessOwners.get(id) === conn)
     for (const id of mine) this.awarenessOwners.delete(id)
     if (mine.length > 0) removeAwarenessStates(this.awareness, mine, null)
-    if (this.conns.size === 0 && !this.closing) {
-      this.unloadTimer = setTimeout(() => void this.unload('idle'), this.host.config.roomUnloadMs)
-    }
+    this.releaseIfUnused()
   }
 
   /** Turns a connection read-only (a role or lock change, SPC-02 step 10) or back to write. */
@@ -679,6 +697,8 @@ export class Room {
         case 'unchanged':
           this.revision = out.revision
           this.tooLarge = false
+          // stored updates that left the Markdown as it was (suggestion marks): the handlers that asked for these
+          if (out.event) this.host.materialized(out.event)
           return out.revision
         case 'too_large':
           if (!this.tooLarge) this.log.info('Document over the size limit: growing updates refused', { event: 'specs.collab.too_large', size_bytes: out.sizeBytes })
@@ -729,29 +749,76 @@ export class Room {
   // ── server changes and remote updates ────────────────────────────────────
 
   /**
-   * A server change (step 9): `mutate` runs in one CRDT transaction on the room's document, the update is broadcast,
-   * stored and materialized at once. Resolves with the new revision (the current one when `mutate` changed nothing).
+   * A server change (step 9): `mutate` runs in one CRDT transaction on a copy of the room's document, the update is
+   * stored, then applied to the room's document (broadcast) and materialized at once. What the room had queued is
+   * stored first, so the change follows the updates it builds on. When storing fails (or `mutate` throws) no
+   * connection sees the change and the document is as it was; the call rejects. Resolves with the new revision (the
+   * current one when `mutate` changed nothing).
    */
   async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number; changed: boolean }> {
     if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
-    const origin = new ServerOrigin(source)
-    let changed = false
-    const seen = (_u: Uint8Array, o: unknown) => {
-      if (o === origin) changed = true
-    }
-    this.doc.on('update', seen)
-    try {
-      this.doc.transact(() => mutate({ doc: this.doc, adapter: yjsAdapter, kind: this.kind }), origin)
-    } finally {
-      this.doc.off('update', seen)
-    }
-    if (!changed) return { revision: this.revision, changed: false }
     await this.flush()
-    if (this.pending.length > 0) await this.flush()
-    if (this.closing || this.pending.length > 0) throw new ApiError('unavailable', 'The change could not be stored; try again.')
+    if (this.closing || this.pending.length > 0) throw new ApiError('unavailable', 'The document could not be stored; try again.')
+    const copy = new Y.Doc()
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc), 'load')
+    const origin = new ServerOrigin(source)
+    const made: Uint8Array[] = []
+    copy.on('update', (u: Uint8Array, o: unknown) => {
+      if (o === origin) made.push(u)
+    })
+    try {
+      copy.transact(() => mutate({ doc: copy, adapter: yjsAdapter, kind: this.kind }), origin)
+    } finally {
+      copy.destroy()
+    }
+    if (made.length === 0) return { revision: this.revision, changed: false }
+    const update = made.length === 1 ? (made[0] as Uint8Array) : Y.mergeUpdates(made)
+    await this.storeServerChange({ update, actorUserId: source.actorUserId ?? null, source: 'server', sourceRef: { kind: source.kind, ...(source.ref ? { ref: source.ref } : {}) }, at: this.host.now(), wall: Date.now() })
     const revision = await this.materialize()
-    if (revision === null) throw new ApiError('unavailable', 'The change was stored but its Markdown copy was not written yet.')
+    if (revision === null) throw new ServerChangeStoredError()
     return { revision, changed: true }
+  }
+
+  /**
+   * Stores a server change on its own (no group commit runs meanwhile), then applies it to the room's document with
+   * origin `stored` (broadcast, not queued again). Throws when it is not stored.
+   */
+  private async storeServerChange(p: Pending): Promise<void> {
+    while (this.flushing) await this.flushing
+    const started = performance.now()
+    const run = this.host.storage.store(this.orgId, this.documentId, mergeRuns([p]), [], this.lastStoredId, p.wall)
+    const guard = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.flushing = guard
+    let res: StoreResult
+    try {
+      res = await run
+    } catch (err) {
+      this.host.metrics.persistFailed()
+      this.log.warn('Server change not stored', { event: 'specs.collab.server_change_failed', kind: (p.sourceRef as { kind?: string } | null)?.kind, err })
+      throw new ApiError('unavailable', 'The change could not be stored; try again.', { cause: err })
+    } finally {
+      if (this.flushing === guard) this.flushing = null
+    }
+    if (!res.stored) {
+      if (res.reason === 'gone') this.gone()
+      throw new ApiError(res.reason === 'gone' ? 'not_found' : 'unavailable', res.reason === 'gone' ? 'The document does not exist.' : 'The change could not be stored; try again.')
+    }
+    if (res.remote) this.applyStored(res.remote)
+    if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
+    this.stored.apply(p.update)
+    Y.applyUpdate(this.doc, p.update, STORED_SERVER_CHANGE)
+    this.stateBytes += p.update.byteLength
+    // dirty even in a room that started closing meanwhile, so the copy that follows holds the change
+    this.dirty = true
+    this.changed()
+    this.sinceSnapshot.count += res.count
+    this.sinceSnapshot.bytes += res.bytes
+    this.host.metrics.persisted(performance.now() - started, res.count, res.bytes)
+    const cfg = this.host.config
+    if (this.sinceSnapshot.count > cfg.compactAfterUpdates || this.sinceSnapshot.bytes > cfg.compactAfterBytes) void this.compact()
   }
 
   /**
@@ -856,9 +923,27 @@ export class Room {
 
   /** No connection and nothing else holds the room: it unloads after SPECS roomUnloadMs (a room a server change loaded). */
   releaseIfUnused(): void {
-    if (this.conns.size === 0 && !this.closing && !this.unloadTimer) {
+    if (this.conns.size === 0 && this.holds === 0 && !this.closing && !this.unloadTimer) {
       this.unloadTimer = setTimeout(() => void this.unload('idle'), this.host.config.roomUnloadMs)
     }
+  }
+
+  /**
+   * A server change or a live read uses the room (the service, right after it got the room): the idle unload waits
+   * until `release`, so a change is never stored by a room that is unloading meanwhile.
+   */
+  hold(): void {
+    this.holds++
+    if (this.unloadTimer) {
+      clearTimeout(this.unloadTimer)
+      this.unloadTimer = null
+    }
+  }
+
+  /** The end of `hold`: without connections or other holds, the idle unload is due again. */
+  release(): void {
+    if (this.holds > 0) this.holds--
+    this.releaseIfUnused()
   }
 
   // ── unload ───────────────────────────────────────────────────────────────

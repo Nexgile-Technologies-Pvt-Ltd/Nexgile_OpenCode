@@ -1,0 +1,113 @@
+/**
+ * The organisation settings registry (WEB-07 step 1): the pages of `/o/:orgSlug/settings/:page`. Each issue that adds a
+ * page registers it with one line in `pages/index.ts` (WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`,
+ * `billing`, `audit`, `activity`, OPS-07 `data`, PLT-18 `sso`, SPC pages from order 200); the frame
+ * (`OrgSettingsPage.tsx`) lists the pages the person's role may see, in `order`.
+ *
+ * The web app keeps no copy of PLT-04's matrix: a page that declares an `action` is shown when PLT-04's `ROLE_ACTIONS`
+ * (`@nexgile/platform-client`, kept equal to the server's policy by its own test) gives that action to the role; only
+ * a page without one compares the role with `minRole` (viewer < editor < admin < owner). The server still decides
+ * every request, and a 403 shows `web.settings.notAllowed`.
+ */
+import type { ComponentType } from 'react'
+import { ORG_ROLES, roleAllows, type OrgRole } from '@nexgile/platform-client'
+
+export interface OrgSettingsPageDef {
+  /** The `:page` segment, for example `members`: lowercase letters, digits and inner dashes. */
+  id: string
+  /** The i18n key of its title in the navigation and its heading. */
+  titleKey: string
+  /** Its place in the navigation; default: `KNOWN_PAGE_ORDER` for the ids there, else 1000. */
+  order?: number
+  /** The PLT-04 action needed to see the page; none: every member (or `minRole`). */
+  action?: string
+  /** Only for a page without an `action`; default `viewer`. */
+  minRole?: OrgRole
+  load: () => Promise<{ default: ComponentType }>
+}
+
+/** The order of the pages the plan names (WEB-07 step 1); SPC pages register from 200. */
+export const KNOWN_PAGE_ORDER: Readonly<Record<string, number>> = {
+  general: 10,
+  data: 15,
+  members: 20,
+  workspaces: 30,
+  git: 40,
+  secrets: 45,
+  ai: 50,
+  network: 60,
+  'api-tokens': 70,
+  usage: 80,
+  billing: 90,
+  audit: 100,
+  activity: 110,
+}
+
+export const DEFAULT_PAGE_ORDER = 1000
+
+const PAGE_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
+
+/** Viewer < editor < admin < owner (`ORG_ROLES` lists them from the most rights). */
+export function roleRank(role: OrgRole): number {
+  return ORG_ROLES.length - 1 - ORG_ROLES.indexOf(role)
+}
+
+/** The page's place in the navigation. */
+export function pageOrder(def: Pick<OrgSettingsPageDef, 'id' | 'order'>): number {
+  return def.order ?? KNOWN_PAGE_ORDER[def.id] ?? DEFAULT_PAGE_ORDER
+}
+
+/** Whether `role` may see the page: its action when it has one, else `minRole`. */
+export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'minRole'>, role: OrgRole): boolean {
+  if (def.action) return roleAllows(role, def.action)
+  return roleRank(role) >= roleRank(def.minRole ?? 'viewer')
+}
+
+export class OrgSettingsRegistry {
+  private readonly pages = new Map<string, OrgSettingsPageDef>()
+
+  /** Adds a page. A second page with the same id is a mistake in `pages/index.ts` and throws. */
+  register(def: OrgSettingsPageDef): void {
+    if (!PAGE_ID.test(def.id)) throw new Error(`settings page id "${def.id}" must be 1 to 40 lowercase letters, digits and inner dashes`)
+    if (this.pages.has(def.id)) throw new Error(`settings page "${def.id}" is registered twice`)
+    if (def.minRole && !(ORG_ROLES as readonly string[]).includes(def.minRole)) throw new Error(`settings page "${def.id}" has an unknown minRole "${def.minRole}"`)
+    this.pages.set(def.id, def)
+  }
+
+  /** The page with this id, whatever the role, or undefined. */
+  page(id: string): OrgSettingsPageDef | undefined {
+    return this.pages.get(id)
+  }
+
+  /** Every registered page, in navigation order (then by id, so equal orders never swap). */
+  all(): OrgSettingsPageDef[] {
+    return [...this.pages.values()].sort((a, b) => pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id))
+  }
+
+  /** The pages `role` may see, in navigation order. */
+  allowedPages(role: OrgRole): OrgSettingsPageDef[] {
+    return this.all().filter(def => pageAllowed(def, role))
+  }
+}
+
+/** The web app's registry: `pages/index.ts` fills it. */
+export const orgSettingsRegistry = new OrgSettingsRegistry()
+
+export function registerOrgSettingsPage(def: OrgSettingsPageDef): void {
+  orgSettingsRegistry.register(def)
+}
+
+export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
+  return orgSettingsRegistry.allowedPages(role)
+}
+
+/**
+ * Settings pages other issues build that the plan already links to (a quota message links to `usage`): until their
+ * issue registers them, their address shows WEB-01's placeholder naming that issue, not the not-found page.
+ */
+export const PENDING_PAGES: Readonly<Record<string, string>> = {}
+
+/** The settings page's address. */
+export function settingsPath(orgSlug: string, page: string, hash = ''): string {
+  return `/o/${encodeURIComponent(orgSlug)}/settings/${encodeURIComponent(page)}${hash}`
+}

@@ -135,6 +135,29 @@ describe('onDocumentMaterialized', () => {
       for (const n of ['test.first', 'test.broken', 'test.last']) offDocumentMaterialized(n)
     }
   })
+
+  test('stored updates that leave the Markdown as it was reach only the handlers registered with unchanged (SPC-04)', async () => {
+    const seen: string[] = []
+    onDocumentMaterialized('test.revisions', async (e) => {
+      seen.push(`revisions ${e.revision} ${e.markdownChanged ?? 'new'}`)
+    })
+    onDocumentMaterialized(
+      'test.every',
+      async (e) => {
+        seen.push(`every ${e.revision} ${e.markdownChanged ?? 'new'}`)
+      },
+      { unchanged: true },
+    )
+    try {
+      const { logger } = createCapturingLogger({ env: 'test', version: 'test' })
+      const e: DocumentMaterialized = { orgId: ORG, projectId: PROJECT, specId: SPEC, documentId: DOC, kind: KIND, revision: 4 }
+      await runMaterializedHandlers(e, logger)
+      await runMaterializedHandlers({ ...e, markdownChanged: false }, logger)
+      expect(seen).toEqual(['revisions 4 new', 'every 4 new', 'every 4 false'])
+    } finally {
+      for (const n of ['test.revisions', 'test.every']) offDocumentMaterialized(n)
+    }
+  })
 })
 
 describe('automatic versions', () => {

@@ -89,13 +89,6 @@ const REPLACED_UNTIL = (until: string): Disposition => ({ kind: 'hidden', reason
 const LATER = (until: string): Disposition => ({ kind: 'hidden', reason: 'later-issue', until })
 /** Shown once the runner offers the method's own channel (filled in by `withChannel`). */
 const RUNNER_CHANNEL = (until: string): Disposition => ({ kind: 'hidden', reason: 'runner-channel', until })
-/** Signing in with a Claude, ChatGPT or Copilot account (RUN-10's notes for these speak to developers). */
-const SIGN_IN_LATER: Disposition = {
-  kind: 'hidden',
-  reason: 'later-issue',
-  until: 'WEB-06',
-  note: 'Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in.',
-}
 
 /**
  * Local-only channels (`LOCAL_ONLY_CHANNELS`): the desktop's main process answers them. Grouped by
@@ -103,7 +96,8 @@ const SIGN_IN_LATER: Disposition = {
  */
 export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, Disposition>>> = {
   // about (1)
-  openNotices: LATER('OPS-14'),
+  // OPS-14: the web app's notices page, /legal/notices, in a new tab (methods/open-url.ts)
+  openNotices: BROWSER,
   // account (5)
   getNexgileAccountStatus: REPLACED_UNTIL('WEB-03'),
   startNexgileSignIn: REPLACED_UNTIL('WEB-03'),
@@ -137,18 +131,18 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserCookies.import': DESKTOP_ONLY,
   // browser-empty-state (1)
   'browserPane.emptyStateLaunch': RUNNER,
-  // browser-pane (27)
+  // browser-pane (33)
   'browserPane.create': RUNNER,
   'browserPane.destroy': RUNNER,
   'browserPane.closeSession': RUNNER,
   'browserPane.takeover': RUNNER,
   'browserPane.answerPageCard': RUNNER,
-  'browserPane.signIn': RUNNER_CHANNEL('RUN-18'),
+  'browserPane.signIn': RUNNER,
   'browserPane.diagnostics': RUNNER,
   'browserPane.clearDiagnostics': RUNNER,
   'browserPane.steps': RUNNER,
   'browserPane.openStepArtifact': RUNNER,
-  'browserPane.record': RUNNER_CHANNEL('RUN-18'),
+  'browserPane.record': RUNNER,
   'browserPane.pickElement': RUNNER,
   'browserPane.cancelPick': RUNNER,
   'browserPane.elementAt': RUNNER,
@@ -165,28 +159,35 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserPane.onStateChanged': RUNNER,
   'browserPane.onRemoved': RUNNER,
   'browserPane.onInteracted': RUNNER,
+  // RUN-14's live view: the Browser panel draws the runner's browser and sends the person's input (WEB-08)
+  'browserPane.watch': RUNNER,
+  'browserPane.unwatch': RUNNER,
+  'browserPane.frameAck': RUNNER,
+  'browserPane.input': RUNNER,
+  'browserPane.setViewSize': RUNNER,
+  'browserPane.onFrame': RUNNER,
   // browser-settings (15)
-  'browserSettings.get': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.set': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.onChanged': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.checkBrowser': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.getProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.approveProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.revokeProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.createProjectFile': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.openProjectFile': DESKTOP_ONLY,
-  'browserSettings.getSavedSecrets': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.setSecret': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.deleteSecret': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.listSignIns': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.forgetSignIn': RUNNER_CHANNEL('RUN-18'),
-  'browserSettings.forgetAllSignIns': RUNNER_CHANNEL('RUN-18'),
+  'browserSettings.get': RUNNER,
+  'browserSettings.set': RUNNER,
+  'browserSettings.onChanged': RUNNER,
+  'browserSettings.checkBrowser': RUNNER,
+  'browserSettings.getProjectFile': RUNNER,
+  'browserSettings.approveProjectFile': RUNNER,
+  'browserSettings.revokeProjectFile': RUNNER,
+  'browserSettings.createProjectFile': RUNNER,
+  'browserSettings.openProjectFile': RUNNER,
+  'browserSettings.getSavedSecrets': RUNNER,
+  'browserSettings.setSecret': RUNNER,
+  'browserSettings.deleteSecret': RUNNER,
+  'browserSettings.listSignIns': RUNNER,
+  'browserSettings.forgetSignIn': RUNNER,
+  'browserSettings.forgetAllSignIns': RUNNER,
   // browser-workflow (5)
-  'browserWorkflow.start': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.stop': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.status': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.save': RUNNER_CHANNEL('RUN-18'),
-  'browserWorkflow.saveTest': RUNNER_CHANNEL('RUN-18'),
+  'browserWorkflow.start': RUNNER,
+  'browserWorkflow.stop': RUNNER,
+  'browserWorkflow.status': RUNNER,
+  'browserWorkflow.save': RUNNER,
+  'browserWorkflow.saveTest': RUNNER,
   // caching (4)
   getExtendedPromptCache: RUNNER,
   setExtendedPromptCache: RUNNER,
@@ -382,8 +383,8 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // settings (6)
   getNetworkProxySettings: DESKTOP_ONLY,
   setNetworkProxySettings: DESKTOP_ONLY,
-  getBrowserSitePolicy: RUNNER_CHANNEL('RUN-18'),
-  setBrowserSitePolicy: RUNNER_CHANNEL('RUN-18'),
+  getBrowserSitePolicy: RUNNER,
+  setBrowserSitePolicy: RUNNER,
   getMcpApprovedEnvVars: RUNNER,
   setMcpApprovedEnvVars: RUNNER,
   // shell (3)
@@ -491,13 +492,6 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
  * see `derivedDisposition`).
  */
 export const REMOTE_OVERRIDES: Readonly<Partial<Record<ChannelMapMethod, Disposition>>> = {
-  // The provider sign-ins' start: the runner answers them since RUN-11 (refused until the terms review
-  // allows each), and WEB-06 builds their screens (see KNOWN_RUN10_DIFFERENCES)
-  startClaudeOAuth: SIGN_IN_LATER,
-  exchangeClaudeCode: SIGN_IN_LATER,
-  startChatGptOAuth: SIGN_IN_LATER,
-  startCopilotOAuth: SIGN_IN_LATER,
-  onCopilotDeviceCode: SIGN_IN_LATER,
   // The client's own event after a reconnect (no server channel)
   onReconnected: RUNNER,
 }
@@ -517,9 +511,9 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   getDefaultZoomLevel: BROWSER,
   setConfirmDialogHandler: BROWSER,
   setDefaultZoomLevel: { kind: 'hidden', reason: 'desktop-only', note: 'The browser\'s own zoom applies to the page.' },
-  // Source sign-ins: WEB-16 hosts the callback in platform-api
-  performOAuth: { kind: 'hidden', reason: 'later-issue', until: 'WEB-16', note: 'Source sign-ins need a callback the cloud hosts.' },
-  submitOAuthCode: { kind: 'hidden', reason: 'later-issue', until: 'WEB-16', note: 'Source sign-ins need a callback the cloud hosts.' },
+  // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback (`source-oauth.ts`)
+  performOAuth: BROWSER,
+  submitOAuthCode: BROWSER,
   revealSessionPopup: { kind: 'hidden', reason: 'desktop-only', note: 'Session pop-up windows of the desktop app.' },
   showBrowserPanelMenu: { kind: 'hidden', reason: 'later-issue', until: 'WEB-08', note: 'The browser panel\'s menu comes with the panel.' },
   removeWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', until: 'WEB-04', note: 'Cloud workspaces are removed in the workspace list.' },
@@ -531,14 +525,7 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
  * Channels where this table knowingly differs from RUN-10's (channel → link to the comment on
  * RUN-10 that says why). The coverage test skips them, prints them, and fails once RUN-10 agrees.
  */
-export const KNOWN_RUN10_DIFFERENCES: Readonly<Record<string, string>> = {
-  // RUN-11 serves the provider sign-ins; their screens come with WEB-06
-  'onboarding:startClaudeOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'onboarding:exchangeClaudeCode': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'chatgpt:startOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'copilot:startOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'copilot:deviceCode': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-}
+export const KNOWN_RUN10_DIFFERENCES: Readonly<Record<string, string>> = {}
 
 /** What RUN-10's entry for a remote-eligible channel means for its method. */
 export function derivedDisposition(channel: string): Disposition {

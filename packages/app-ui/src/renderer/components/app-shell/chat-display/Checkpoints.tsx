@@ -294,7 +294,8 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
         variant="ghost"
         size="sm"
         className="-mr-2 shrink-0"
-        aria-label={t("chat.checkpoint.revertAria")}
+        // The accessible name holds the visible "Undo" (WCAG 2.5.3, axe's label-content-name-mismatch)
+        aria-label={t("chat.checkpoint.undoAria")}
         title={t("chat.checkpoint.revertTooltip")}
         disabled={disabled || reverting}
         onClick={handleRevert}

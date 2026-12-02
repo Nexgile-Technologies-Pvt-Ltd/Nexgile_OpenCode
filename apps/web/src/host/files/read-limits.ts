@@ -15,9 +15,16 @@
  * A runner without `file:stat` (older) is read as before. The desktop is not touched: only the web
  * host wraps these methods.
  *
+ * With the platform behind the page (WEB-14), a file over the limit can still be downloaded through
+ * object storage (`large-files.ts`): the error then says so (`downloadable`, up to
+ * `WORKSPACE_DOWNLOAD_MAX_BYTES`), and `readFileBinary` (the PDF preview) reads a file up to
+ * `WORKSPACE_PREVIEW_MAX_BYTES` that way instead of refusing it; above that the preview keeps the
+ * too-large state, with that limit, and Download.
+ *
  * Observability: a `file_too_large` breadcrumb (kind and size in MB) and a `file_read_failed` one
  * (the RPC error code) with `area: 'files'`, never a path or a file name.
  */
+import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_PREVIEW_MAX_BYTES } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import {
   DEFAULT_MAX_MESSAGE_BYTES,
@@ -59,7 +66,7 @@ export class HostFileTooLargeError extends Error implements FileTooLargeDetail {
 
 /** A breadcrumb for the crash reporter (only codes and rounded sizes). */
 export interface FileBreadcrumb {
-  message: 'file_too_large' | 'file_read_failed'
+  message: 'file_too_large' | 'file_read_failed' | 'file_transfer_failed'
   data: Record<string, string | number>
 }
 
@@ -81,6 +88,12 @@ export interface LimitedReadDeps {
   /** The handshake's `maxMessageBytes` */
   maxMessageBytes(): number | undefined
   breadcrumb(crumb: FileBreadcrumb): void
+  /**
+   * WEB-14's transfers through object storage, when the page has the platform behind it: a read of
+   * a larger file into memory (up to `WORKSPACE_PREVIEW_MAX_BYTES`), and whether a large file can be
+   * downloaded
+   */
+  large?: () => { readLarge(path: string): Promise<Uint8Array> } | undefined
 }
 
 export interface LimitedReads {
@@ -106,8 +119,8 @@ export interface LimitedReads {
 export function createLimitedReads(deps: LimitedReadDeps): LimitedReads {
   const limit = () => readLimitBytes(deps.maxMessageBytes())
 
-  const tooLarge = (size: number, use: FileUse) => {
-    const error = new HostFileTooLargeError(size, limit(), use)
+  const tooLarge = (size: number, use: FileUse, shownLimit = limit()) => {
+    const error = new HostFileTooLargeError(size, shownLimit, use, deps.large?.() !== undefined && size <= WORKSPACE_DOWNLOAD_MAX_BYTES)
     deps.breadcrumb({ message: 'file_too_large', data: { area: 'files', kind: use, sizeMb: sizeMb(size) } })
     return error
   }
@@ -137,12 +150,33 @@ export function createLimitedReads(deps: LimitedReadDeps): LimitedReads {
     }
   }
 
+  // A preview over the limit through object storage (WEB-14), up to its own limit
+  const readFileBinary = async (path: string): Promise<Uint8Array> => {
+    const large = deps.large?.()
+    if (!large || !deps.canStat()) return read(path, 'preview', () => deps.readBinary(path))
+    let found: FileStat
+    try {
+      found = await deps.stat(path)
+    } catch {
+      // `read` asks again and notes the failure
+      return read(path, 'preview', () => deps.readBinary(path))
+    }
+    if (found.kind !== 'file' || found.size <= limit()) return read(path, 'preview', () => deps.readBinary(path), found)
+    if (found.size > WORKSPACE_PREVIEW_MAX_BYTES) throw tooLarge(found.size, 'preview', WORKSPACE_PREVIEW_MAX_BYTES)
+    try {
+      return await large.readLarge(path)
+    } catch (error) {
+      deps.breadcrumb({ message: 'file_transfer_failed', data: { area: 'files', direction: 'download', phase: 'read', code: errorCodeOf(error), sizeMb: sizeMb(found.size) } })
+      throw error
+    }
+  }
+
   return {
     limit,
     stat: path => (deps.canStat() ? deps.stat(path) : Promise.resolve(null)),
     check,
     read,
-    readFileBinary: path => read(path, 'preview', () => deps.readBinary(path)),
+    readFileBinary,
     readFileDataUrl: path => read(path, 'preview', () => deps.readDataUrl(path)),
     readFile: path => read(path, 'preview', () => deps.readText(path)),
   }

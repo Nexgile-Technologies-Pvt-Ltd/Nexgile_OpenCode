@@ -5,8 +5,9 @@
  * Chromium is `infra/runner/browser-live-smoke.ts`.
  *
  * Covers: the roles of the table (A5a: a viewer's input and set-view-size are FORBIDDEN_ROLE and never reach
- * the host, its watch does; C17: a viewer's takeover), the member each call names, sign-in and record
- * NOT_OFFERED_IN_CLOUD until RUN-18 (A6), dock, undock and focus doing nothing (C23), every RUN-14 channel
+ * the host, its watch does; C17: a viewer's takeover), the member each call names, sign-in reaching the host
+ * through its own check for an editor and refused to a viewer (RUN-18), record the same way (RUN-18's
+ * recordings), dock, undock and focus doing nothing (C23), every available channel
  * answering an owner (A6), frames pushed to one client and the state to every client, a client that leaves
  * taken off every watch list (C6), and a failed call's log line without the page's path or query (C20).
  */
@@ -173,11 +174,46 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
     expect(calls).toEqual([{ method: 'checkPanelCall', args: ['browser-1', browserPane.NAVIGATE, { clientId: 'client-owner', sub: 'owner-1', name: 'Olivia Owner', role: 'owner' }] }])
   })
 
-  it('answers sign-in and record NOT_OFFERED_IN_CLOUD until RUN-18, even to the owner (A6, C31)', async () => {
-    const { calls, codeOf } = await setup()
-    expect(await codeOf(owner, browserPane.SIGN_IN, 'browser-1', 'save')).toBe('NOT_OFFERED_IN_CLOUD')
-    expect(await codeOf(owner, browserPane.RECORD, 'browser-1', 'start')).toBe('NOT_OFFERED_IN_CLOUD')
+  it('an editor\'s sign-in reaches the host after its own check; a viewer\'s never does (RUN-18)', async () => {
+    const { calls, call, codeOf } = await setup({ signInAction: () => ({ ok: true }) })
+    expect(await codeOf(viewer, browserPane.SIGN_IN, 'browser-1', 'save')).toBe('FORBIDDEN_ROLE')
     expect(calls).toEqual([])
+
+    expect(await call(memberA, browserPane.SIGN_IN, 'browser-1', 'save')).toEqual({ ok: true })
+    const caller = { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' }
+    expect(calls).toEqual([
+      { method: 'checkPanelCall', args: ['browser-1', browserPane.SIGN_IN, caller] },
+      { method: 'signInAction', args: ['browser-1', 'save'] },
+    ])
+  })
+
+  it('a sign-in the host refuses (another member has the browser) never reaches signInAction', async () => {
+    const refusal = Object.assign(new Error('Member A has this browser: only they can use it now.'), { code: 'FORBIDDEN_ROLE' })
+    const { calls, call } = await setup({ checkPanelCall: () => { throw refusal } })
+    await expect(call(owner, browserPane.SIGN_IN, 'browser-1', 'forget')).rejects.toBe(refusal)
+    expect(calls.map(c => c.method)).toEqual(['checkPanelCall'])
+  })
+
+  it('an editor\'s record reaches the host after its own check; a viewer\'s never does (RUN-18)', async () => {
+    // `start` answers null; `stop` answers the saved file
+    const recording = { path: '/data/config/browser/artifacts/chat-1/recording/recording-1.gif', sidecarPath: '/data/config/browser/artifacts/chat-1/recording/recording-1.json', format: 'gif', bytes: 1024, durationMs: 4000, frames: 8, width: 800, height: 500, chapters: 0 }
+    const { calls, call, codeOf } = await setup({ panelRecording: () => recording })
+    expect(await codeOf(viewer, browserPane.RECORD, 'browser-1', 'start')).toBe('FORBIDDEN_ROLE')
+    expect(calls).toEqual([])
+
+    expect(await call(memberA, browserPane.RECORD, 'browser-1', 'stop')).toEqual(recording)
+    const caller = { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' }
+    expect(calls).toEqual([
+      { method: 'checkPanelCall', args: ['browser-1', browserPane.RECORD, caller] },
+      { method: 'panelRecording', args: ['browser-1', 'stop'] },
+    ])
+  })
+
+  it('a record the host refuses (another member has the browser) never reaches panelRecording', async () => {
+    const refusal = Object.assign(new Error('Member A has this browser: only they can use it now.'), { code: 'FORBIDDEN_ROLE' })
+    const { calls, call } = await setup({ checkPanelCall: () => { throw refusal } })
+    await expect(call(owner, browserPane.RECORD, 'browser-1', 'stop')).rejects.toBe(refusal)
+    expect(calls.map(c => c.method)).toEqual(['checkPanelCall'])
   })
 
   it('dock, undock and focus resolve and do nothing: the runner has no window (C23)', async () => {
@@ -189,8 +225,8 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
   })
 
   it(`answers every RUN-14 channel of the table for the owner (A6: ${RUN14_CHANNELS.length} channels)`, async () => {
-    // The desktop's 32 handled channels without sign-in and record (RUN-18), and the live view's 5
-    expect(RUN14_CHANNELS.length).toBe(35)
+    // The desktop's 32 handled channels without sign-in and record, the live view's 5, and sign-in and record (RUN-18)
+    expect(RUN14_CHANNELS.length).toBe(37)
     const { codeOf } = await setup({
       captureForAnnotate: () => ({ dataUrl: '', width: 1, height: 1 }),
       screenshot: () => ({ imageBuffer: Buffer.from(''), imageFormat: 'png', metadata: {} }),
@@ -208,6 +244,8 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
       [browserPane.SET_VIEW_SIZE]: ['browser-1', { width: 390, height: 844 }],
       [browserPane.INPUT]: ['browser-1', { kind: 'text', text: 'x' }],
       [browserPane.FRAME_ACK]: ['browser-1', 1],
+      [browserPane.SIGN_IN]: ['browser-1', 'save'],
+      [browserPane.RECORD]: ['browser-1', 'stop'],
     }
     const refused: string[] = []
     for (const channel of RUN14_CHANNELS) {
@@ -238,6 +276,80 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
       expect(guard.canReceivePush(person('viewer', 'v', 'V'), channel)).toBe(true)
       expect(guard.canReceivePush({ ...person('viewer', 'platform:test', ''), kind: 'platform' } as Principal, channel)).toBe(false)
     }
+  })
+})
+
+/** A page the recorder can use, with its listeners and the scripts it was given. */
+function fakeContents(url = 'https://staging.example.com/tasks') {
+  const listeners = new Map<string, Set<(...args: any[]) => void>>()
+  const scripts: string[] = []
+  const contents = {
+    getURL: () => url,
+    isDestroyed: () => false,
+    executeJavaScriptInIsolatedWorld: async (_world: number, list: Array<{ code: string }>) => { scripts.push(...list.map(s => s.code)) },
+    on: (event: string, listener: (...args: any[]) => void) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)); return contents },
+    removeListener: (event: string, listener: (...args: any[]) => void) => { listeners.get(event)?.delete(listener); return contents },
+  }
+  const emit = (event: string, ...args: unknown[]) => { for (const listener of listeners.get(event) ?? []) listener(...args) }
+  return { contents, listeners, scripts, emit }
+}
+
+describe('recorded workflows on the runner (RUN-18 step 6)', () => {
+  const memberB = ctxOf(person('editor', 'member-b', 'Member B'), 'client-b')
+  const browserWorkflow = RPC_CHANNELS.browserWorkflow
+
+  it('a viewer\'s start is FORBIDDEN_ROLE and never reaches the browser; their status is an empty one', async () => {
+    const { calls, call, codeOf } = await setup({ workflowContents: () => fakeContents().contents })
+    expect(await codeOf(viewer, browserWorkflow.START, 'browser-1')).toBe('FORBIDDEN_ROLE')
+    for (const channel of [browserWorkflow.STOP, browserWorkflow.SAVE, browserWorkflow.SAVE_TEST]) expect(await codeOf(viewer, channel, {})).toBe('FORBIDDEN_ROLE')
+    expect(await call(viewer, browserWorkflow.STATUS)).toEqual({ recording: false, instanceId: null, steps: [] })
+    expect(calls).toEqual([])
+  })
+
+  it('each member has a recorder of their own: the page is asked for with the member, and Stop ends only theirs', async () => {
+    const page = fakeContents()
+    const { calls, call } = await setup({ workflowContents: () => page.contents })
+    const started = await call(memberA, browserWorkflow.START, 'browser-1', 'test') as { recording: boolean; mode: string; steps: unknown[] }
+    expect(started).toMatchObject({ recording: true, instanceId: 'browser-1', mode: 'test', steps: [{ type: 'navigate', url: 'https://staging.example.com/tasks', at: 0 }] })
+    expect(calls).toEqual([{ method: 'workflowContents', args: ['browser-1', { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' }] }])
+    // Member B records nothing, and their Stop leaves A's recording going
+    expect(await call(memberB, browserWorkflow.STATUS)).toEqual({ recording: false, instanceId: null, steps: [] })
+    expect(await call(memberB, browserWorkflow.STOP)).toEqual([])
+    expect((await call(memberA, browserWorkflow.STATUS) as { recording: boolean }).recording).toBe(true)
+    // A's step, from the script's signal
+    const signal = /const SIGNAL = "([^"]+)"/.exec(page.scripts[0]!)![1]!
+    page.emit('console-message', { message: `${signal}${JSON.stringify({ type: 'click', target: { role: 'button', name: 'New task' } })}`, level: 0 })
+    const steps = await call(memberA, browserWorkflow.STOP) as Array<{ type: string }>
+    expect(steps.map(step => step.type)).toEqual(['navigate', 'click'])
+    expect((await call(memberA, browserWorkflow.STATUS) as { recording: boolean }).recording).toBe(false)
+  })
+
+  it('a browser that is gone or that another member has is refused with the host\'s answer, and nothing records', async () => {
+    const refusal = Object.assign(new Error('Member B has this browser: only they can use it now.'), { code: 'FORBIDDEN_ROLE' })
+    const gone = await setup({ workflowContents: () => Promise.reject(new Error('That browser tab is closed')) })
+    await expect(gone.call(memberA, browserWorkflow.START, 'browser-9')).rejects.toThrow('That browser tab is closed')
+    const held = await setup({ workflowContents: () => Promise.reject(refusal) })
+    await expect(held.call(memberA, browserWorkflow.START, 'browser-1')).rejects.toBe(refusal)
+    expect((await held.call(memberA, browserWorkflow.STATUS) as { recording: boolean }).recording).toBe(false)
+  })
+
+  it('Record test needs the chat\'s folder; the log names what happened, never a name or a file', async () => {
+    const { call } = await setup({ workflowContents: () => fakeContents().contents })
+    lines.length = 0
+    await call(memberA, browserWorkflow.START, 'browser-1')
+    await call(memberA, browserWorkflow.STOP)
+    await expect(call(memberA, browserWorkflow.SAVE_TEST, { sessionId: 'chat-9', name: 'Pay the invoice', steps: [{ type: 'navigate', url: 'https://staging.example.com/', at: 0 }] }))
+      .rejects.toThrow('This chat has no folder')
+    const events = lines.filter(line => line.includes('browser.workflow'))
+    expect(events.length).toBe(2)
+    expect(events[0]).toContain('"action":"started"')
+    expect(events[0]).toContain('"browser":"browser-1"')
+    expect(events[1]).toContain('"action":"stopped"')
+    const { workflowLogFields } = await import('../browser-workflows.ts')
+    expect(workflowLogFields('[browser-workflow] saved test e2e/pay-the-invoice.spec.ts (3 steps)')).toEqual({ action: 'saved_test', steps: 3 })
+    expect(workflowLogFields('[browser-workflow] saved pay-the-invoice (4 steps) in /data/workspace')).toEqual({ action: 'saved_skill', steps: 4 })
+    expect(workflowLogFields('[browser-workflow] stopped with 0 steps')).toEqual({ action: 'stopped', steps: 0 })
+    expect(workflowLogFields('[browser-workflow] something else /secret/path')).toEqual({ action: 'other' })
   })
 })
 

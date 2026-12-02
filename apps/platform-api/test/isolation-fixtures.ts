@@ -14,11 +14,16 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import { createHash } from 'node:crypto'
-import type { RouteId } from '@nexgile/platform-client'
+import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
+import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
+import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
+import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 export interface FixtureRequest {
@@ -36,6 +41,11 @@ export interface FixtureSetup {
   mixed?: FixtureRequest
   /** What a member of B gets (default 404). */
   expect?: number
+  /**
+   * A `session` redirect route with `signedOut` (bind-routes.ts, WEB-16's source callback): what the signed-out pass
+   * gets instead of 401, a redirect to a page that says the person is signed out.
+   */
+  signedOutRedirect?: { status: number; location: string }
 }
 
 export type IsolationFixture =
@@ -50,8 +60,37 @@ export type IsolationFixture =
       signedOut?: { request: FixtureRequest; status: number; code: string }
     }
 
+/** An OAuth authorization request of the first-party client, claimed by A's owner (HND-06). */
+async function aOAuthRequest(ctx: TwoOrgContext, body: unknown): Promise<FixtureSetup> {
+  const id = Bun.randomUUIDv7()
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into oauth_requests (id, client_id, user_id, redirect_uri, scopes, resources, code_challenge, created_at, expires_at)
+    values (${id}, 'nexgile-desktop-cloud', ${ctx.members.A.owner.userId}, 'http://localhost:6477/callback', '{specs:read}', '{/mcp}',
+      ${'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'}, ${at}, ${new Date(at.getTime() + 600_000)})`
+  return { input: { params: { requestId: id }, ...(body === undefined ? {} : { body }) }, ids: [id] }
+}
+
+/** A live OAuth grant of A's owner to the first-party client (HND-06): the same grant each time, extended. */
+async function aOAuthGrant(ctx: TwoOrgContext): Promise<string> {
+  const g = await issueTestGrant({ db: ctx.world.t.db, userId: ctx.members.A.owner.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(ctx.world.clock.now) })
+  return g.grantId
+}
+
 let n = 0
 const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
+
+/** A ready export of organisation A (asked by its owner), or a personal export of A's owner. */
+async function anExport(ctx: TwoOrgContext, kind: 'org' | 'personal'): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const owner = ctx.members.A.owner.userId
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into data_exports (id, kind, org_id, owner_user_id, requested_by, status, object_id, file_name, size_bytes, counts, created_at, finished_at, expires_at)
+    values (${id}, ${kind}, ${kind === 'org' ? ctx.orgA.id : null}, ${kind === 'personal' ? owner : null}, ${owner}, 'ready', ${Bun.randomUUIDv7()},
+      'nexgile-export-a.zip', 100, '{"members": 4}'::jsonb, ${at}, ${at}, ${new Date(at.getTime() + 7 * 86_400_000)})`
+  return id
+}
 
 /**
  * An open invitation of A, as A's admin would make it (inserted directly: the suite makes a few dozen, more than the
@@ -151,6 +190,39 @@ async function aConnection(ctx: TwoOrgContext): Promise<{ id: string; host: stri
   return { id, host, repoId, fullName }
 }
 
+/** A verified domain of A (PLT-18); its token is random bytes here, because no call of B ever reads it. */
+async function aDomain(ctx: TwoOrgContext): Promise<{ id: string; domain: string }> {
+  const id = Bun.randomUUIDv7()
+  const domain = `sso-a-iso-${++n}-${Date.now().toString(36)}.a.test`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at, last_checked_at, created_by, created_at)
+    values (${id}, ${ctx.orgA.id}, ${domain}, ${createHash('sha256').update(id).digest()}, ${crypto.getRandomValues(new Uint8Array(64))}, 'verified', ${now}, ${now},
+      ${ctx.members.A.owner.userId}, ${now})`
+  return { id, domain }
+}
+
+/** An OIDC identity provider of A (PLT-18), tested; its secret is random bytes here, because no call of B reads it. */
+async function aProvider(ctx: TwoOrgContext): Promise<{ id: string; name: string }> {
+  const id = Bun.randomUUIDv7()
+  const name = `Acme iso provider ${++n}`
+  await ctx.world.t.admin`
+    insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, created_by, created_at)
+    values (${id}, ${ctx.orgA.id}, 'oidc', ${name}, 'tested', ${`https://idp-${n}.a.test`}, ${`client-a-${n}`}, ${crypto.getRandomValues(new Uint8Array(64))},
+      ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
+  return { id, name }
+}
+
+/** A route on A's provider, and the same with B's organisation (the mixed-ids pass). */
+function providerFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aProvider(ctx)
+      return { input: { params: { orgId: A(ctx), providerId: p.id } }, ids: [p.id, p.name], mixed: { params: { orgId: B(ctx), providerId: p.id } } }
+    },
+  }
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
   const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
@@ -166,6 +238,20 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
  * A stopped workspace of A owned by A's owner, with one repository of A (rows written directly, as the create route
  * and the reconciler would), so B's calls name A's workspace id, name and repository.
  */
+/** WEB-17: a shared AI connection of A (for every workspace), made through the service with A's owner. */
+async function aAiConnection(ctx: TwoOrgContext): Promise<{ id: string; slug: string }> {
+  const owner = ctx.members.A.owner.userId
+  const slug = `iso-a-${++n}`
+  const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
+  const service = new AiSettingsService({ keys: ctx.world.deps.keys, audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, env: 'test' })
+  const connection = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' }),
+    { userId: owner },
+  )
+  return { id: connection.id, slug }
+}
+
 async function aWorkspace(ctx: TwoOrgContext): Promise<{ id: string; name: string; repoId: string; fullName: string }> {
   const inst = await aInstallation(ctx)
   const id = Bun.randomUUIDv7()
@@ -250,6 +336,112 @@ function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Re
   }
 }
 
+/** SPC-04: a suggestion A's owner registered on A's document (its id), with the project's ids. */
+async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const noop = { inc() {} }
+  const env: SuggestionsEnv = {
+    db: ctx.world.t.db,
+    events: { audit: ctx.world.deps.auditSink },
+    now: () => ctx.world.clock.now,
+    metrics: { created: noop, decided: noop, outdated: noop, anchorFailures: noop, applyFailures: noop, paused: noop },
+    logger: ctx.world.deps.logger,
+  }
+  const row = await registerSuggestion(env, { userId: ctx.members.A.owner.userId, source: 'person' }, ctx.orgA.id, p.documentIds[0] as string, {
+    id: crypto.randomUUID(),
+    kind: 'insert',
+    anchor: { quote: { exact: 'A secret suggestion' } },
+  })
+  return { id: row.id, ids: [...p.ids, row.id, 'A secret suggestion'] }
+}
+
+/** A fixture of a route that names A's suggestion in its path. */
+function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aSuggestion(ctx)
+      const input = make(s.id, ctx)
+      return { input, ids: s.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-08: a steering document A's owner made in A's project (its id), with the project's ids and the document's name. */
+async function aProjectDoc(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const doc = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'steering', name: `a-secret-${p.key.toLowerCase()}`, title: 'A secret steering' }), { userId: owner })
+  return { id: doc.id, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
+}
+
+function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const d = await aProjectDoc(ctx)
+      const input = make(d.id, ctx)
+      return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SAG-01: an agent job A's owner asked for on A's requirements document (inserted as the dispatcher would find it). */
+async function anAgentJob(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const id = crypto.randomUUID()
+  const instruction = 'A secret instruction for the agent'
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.agent_job')`
+      insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, status, instruction, base_versions, max_cost_usd)
+      values (${id}, ${tx.orgId}, ${p.projectId}, ${p.specId}, ${p.documentIds[0] as string}, 'draft', 'requirements', 'person', ${ctx.members.A.owner.userId}, 'queued', ${instruction},
+              ${[{ documentId: p.documentIds[0], revision: 1 }]}::jsonb, 1)`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, ids: [...p.ids, id, instruction] }
+}
+
+/** A fixture of a route that names A's agent job in its path. */
+function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const j = await anAgentJob(ctx)
+      const input = make(j.id, ctx)
+      return { input, ids: j.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-05: a thread on A's document (on the whole document, so no live document is needed) with its first comment. */
+async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; commentId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const noop = { inc() {} }
+  const env: CommentsEnv = {
+    db: ctx.world.t.db,
+    events: { audit: ctx.world.deps.auditSink },
+    now: () => ctx.world.clock.now,
+    metrics: { created: noop, orphaned: noop, refused: noop },
+    logger: ctx.world.deps.logger,
+  }
+  const view = await createThread(env, { userId: ctx.members.A.owner.userId, source: 'person' }, ctx.orgA.id, p.documentIds[0] as string, {
+    anchor: { type: 'document' },
+    body: 'A secret comment',
+  })
+  const commentId = view.comments[0]!.id
+  return { threadId: view.id, commentId, ids: [...p.ids, view.id, commentId, 'A secret comment'] }
+}
+
+/** A fixture of a route that names A's comment thread, or one of its comments, in its path. */
+function commentFixture(make: (c: { threadId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aCommentThread(ctx)
+      const input = make(c, ctx)
+      return { input, ids: c.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
@@ -268,6 +460,38 @@ async function aObject(ctx: TwoOrgContext): Promise<string> {
     }),
   )
   return r.object.id
+}
+
+/**
+ * WEB-14: a running workspace of A (rows as aWorkspace writes them, then `running`) with an upload transfer of A's owner
+ * (row written directly, as the create route would after `createUpload`), and their ids.
+ */
+async function aTransfer(ctx: TwoOrgContext): Promise<{ workspaceId: string; transferId: string; fileName: string }> {
+  const ws = await aWorkspace(ctx)
+  await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+  const transferId = Bun.randomUUIDv7()
+  const fileName = `a-only-dataset-${++n}.csv`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into file_transfers (id, org_id, workspace_id, direction, object_id, requested_by, file_name, size_bytes, sha256, state, created_at, expires_at)
+    values (${transferId}, ${A(ctx)}, ${ws.id}, 'upload', null, ${ctx.members.A.owner.userId}, ${fileName}, 94371840,
+      decode(${createHash('sha256').update(fileName).digest('hex')}, 'hex'), 'awaiting_upload', ${now}, ${new Date(now.getTime() + 86_400_000)})`
+  return { workspaceId: ws.id, transferId, fileName }
+}
+
+/**
+ * WEB-16: a sign-in A's owner started for a source of an A workspace (as the runner records it), and its state. Each
+ * call of the callback consumes one, so `setup` makes a new one every time.
+ */
+async function aSourceSignIn(ctx: TwoOrgContext): Promise<{ workspaceId: string; state: string; slug: string }> {
+  const ws = await aWorkspace(ctx)
+  const state = `iso-state-${++n}-${Math.random().toString(36).slice(2)}`
+  const slug = `a-private-source-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into source_sign_ins (state_hash, org_id, workspace_id, user_id, flow_id, source_slug, created_at, expires_at)
+    values (${createHash('sha256').update(state).digest()}, ${A(ctx)}, ${ws.id}, ${ctx.members.A.owner.userId}, ${`iso-flow-${n}`}, ${slug}, ${now}, ${new Date(now.getTime() + 300_000)})`
+  return { workspaceId: ws.id, state, slug }
 }
 
 /** PLT-12: an in-app notification of A's owner in A (a new member joined), and its id. */
@@ -332,6 +556,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
 
   'me.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  // OPS-14: the caller's own acceptances; no organisation's data
+  'legal.required': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  'legal.accept': { setup: async () => ({ input: { body: [{ document: 'terms', version: currentLegalVersion('terms').version }] }, ids: [], expect: 200 }) },
   // PLT-14: B lists only its own tokens; A's tokens cannot be created, listed or revoked from B.
   'me.apiTokens.list': { setup: async (ctx) => ({ input: { query: { limit: '100' } }, ids: [(await aToken(ctx, 'personal')).id], expect: 200 }) },
   'me.apiTokens.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', scopes: ['org:read'] } }, ids: [] }) },
@@ -381,6 +608,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.egress.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.egress.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { allowedHosts: ['evil.example.com'] } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
+  'orgs.restore': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'me.delete': { exempt: "deletes the caller's own account and takes no id (the signed-out pass covers it; privacy.integration.ts)" },
+  // OPS-07 exports. A's exports as B's member: 404 (also under B's organisation with A's export id); B's member's own
+  // personal export list never holds A's owner's, and A's owner's personal export is 404 to them.
+  'orgs.exports.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.exports.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await anExport(ctx, 'org')] }) },
+  'orgs.exports.get': {
+    setup: async (ctx) => {
+      const id = await anExport(ctx, 'org')
+      return { input: { params: { orgId: A(ctx), exportId: id } }, ids: [id], mixed: { params: { orgId: B(ctx), exportId: id } } }
+    },
+  },
+  'me.export.create': { setup: async () => ({ input: {}, ids: [], expect: 202 }) },
+  'me.export.list': { setup: async (ctx) => ({ input: {}, ids: [await anExport(ctx, 'personal')], expect: 200 }) },
+  'me.export.get': {
+    setup: async (ctx) => {
+      const id = await anExport(ctx, 'personal')
+      return { input: { params: { exportId: id } }, ids: [id] }
+    },
+  },
   'orgs.transfer': {
     setup: async (ctx) => ({
       input: { params: { orgId: A(ctx) }, body: { toUserId: ctx.members.A.viewer.userId } },
@@ -467,7 +714,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.gitCredentials': { exempt: "a runner's session token names its workspace and organisation; repository ids of another workspace are 403 (runner-control.integration.ts)" },
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.aiSettings': { exempt: "a runner's session token names its workspace and organisation; takes no id (ai-settings.integration.ts: another organisation's and another workspace's connections never reach it)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
+  'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.create': { exempt: "a runner's session token names its workspace and organisation; a requestedBy who is not on that workspace's access list is 403 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
+  'ops.launchStatus': { exempt: 'operator route on the internal listener: takes no id and answers counts and times only, never an id (launch-status.integration.ts)' },
   'billing.webhook': {
     exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
     // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
@@ -584,6 +840,54 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
 
+  // WEB-17: the organisation's AI connections and policy. B's members get 404 for A's organisation, and A's connection
+  // id under B's organisation is no connection there.
+  'ai.connections.list': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [c.id, c.slug] }
+    },
+  },
+  'ai.connections.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { slug: `iso-b-${++n}`, name: 'Intruder', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } },
+      ids: [],
+    }),
+  },
+  'ai.connections.update': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      const body = { expectedVersion: 1, name: 'Renamed by B' }
+      return { input: { params: { orgId: A(ctx), connectionId: c.id }, body }, ids: [c.id, c.slug], mixed: { params: { orgId: B(ctx), connectionId: c.id }, body } }
+    },
+  },
+  'ai.connections.rotateKey': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), connectionId: c.id }, body: { apiKey: guardedValue() } },
+        ids: [c.id, c.slug],
+        mixed: { params: { orgId: B(ctx), connectionId: c.id }, body: { apiKey: guardedValue() } },
+      }
+    },
+  },
+  'ai.connections.delete': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      return { input: { params: { orgId: A(ctx), connectionId: c.id } }, ids: [c.id, c.slug], mixed: { params: { orgId: B(ctx), connectionId: c.id } } }
+    },
+  },
+  'ai.policy.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'ai.policy.put': {
+    setup: async (ctx) => ({
+      input: {
+        params: { orgId: A(ctx) },
+        body: { expectedVersion: 0, allowedModels: ['intruder-*'], allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: false, defaultConnectionSlug: null },
+      },
+      ids: [],
+    }),
+  },
+
   'workspaces.create': {
     setup: async (ctx) => {
       const inst = await aInstallation(ctx)
@@ -637,6 +941,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const ws = await aWorkspace(ctx)
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, query: { limit: '100' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  // SAG-07: the code index of a workspace's repositories
+  'workspaces.codeIndex.get': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.codeIndex.rebuild': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const body = { repositoryId: ws.repoId }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
     },
   },
   'workspaces.access.list': {
@@ -728,12 +1047,64 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.notificationPreferences.put': {
     setup: async (ctx) => ({ input: { body: { items: [{ orgId: A(ctx), type: 'thread.finished', channel: 'email', enabled: true }] } }, ids: [] }),
   },
+  // WEB-15: resetting A's switches as B's member is 404, as the PUT is.
+  'me.notificationPreferences.reset': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx) } }, ids: [] }) },
 
   // PLT-17. A's object by B's members: 404 (also under B's organisation with A's object id).
   'objects.complete': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'objects.get': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'objects.downloadUrl': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'storage.usage': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // WEB-14. Starting an upload into A's workspace, or reading A's transfer, by B's members: 404 (also under B's
+  // organisation with A's ids).
+  'fileTransfers.create': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const body = { fileName: 'b-upload.bin', contentType: 'application/octet-stream', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'fileTransfers.get': {
+    setup: async (ctx) => {
+      const t = await aTransfer(ctx)
+      return {
+        input: { params: { orgId: A(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+        ids: [t.transferId, t.fileName],
+        mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+      }
+    },
+  },
+  // Cancelling A's upload by B's members: 404, and the upload is left as it was (the suite checks A's rows after).
+  'fileTransfers.cancel': {
+    setup: async (ctx) => {
+      const t = await aTransfer(ctx)
+      return {
+        input: { params: { orgId: A(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+        ids: [t.transferId, t.fileName],
+        mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+      }
+    },
+  },
+  // WEB-16: A's sign-in link opened by B's members (and B's tokens) is wrong_account: 303 to /oauth/done without A's
+  // source slug or workspace, and the code is never used.
+  'sourceSignIns.callback': {
+    setup: async (ctx) => {
+      const s = await aSourceSignIn(ctx)
+      return {
+        input: { query: { state: s.state, code: 'iso-code' } },
+        ids: [s.workspaceId, s.slug],
+        expect: 303,
+        signedOutRedirect: { status: 303, location: '/oauth/done?result=signed_out' },
+      }
+    },
+  },
+  'sourceSignIns.listSources': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
   // PLT-11: usage of A that names one of A's workspaces; B's members get 404 and never that id.
   'usage.summary': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'current' } }, ids: [await aUsageRow(ctx)] }) },
   'usage.daily': {
@@ -772,9 +1143,112 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'notifications.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: acts only on the person and organisation its signed token names (test/unsubscribe.integration.ts)' },
   'notifications.unsubscribe.describe': { exempt: 'public: describes only what its signed token names, and changes nothing (test/unsubscribe.integration.ts)' },
   'specs.collab.ticket': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  // SPC-04: A's document and a suggestion on it (registered, so no live document is needed).
+  'specs.suggestions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { kind: 'delete', anchor: { quote: { exact: 'Introduction' } } } })),
+  'specs.suggestions.register': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { id: crypto.randomUUID(), kind: 'insert', anchor: { quote: { exact: 'Introduction' } } } })),
+  'specs.suggestions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { status: 'all' } })),
+  'specs.suggestions.get': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  'specs.suggestions.accept': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
+  'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
+  'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
+  'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  // SPC-05: A's document and a thread on it.
+  'specs.comments.listThreads': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { status: 'all' } })),
+  'specs.comments.createThread': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { anchor: { type: 'document' }, body: 'B was here' } })),
+  'specs.comments.reply': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId }, body: { body: 'B was here' } })),
+  'specs.comments.edit': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId }, body: { body: 'B was here' } })),
+  'specs.comments.delete': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId } })),
+  'specs.comments.resolve': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
+  'specs.comments.reopen': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
+  'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A
+  'specs.projectDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projectDocs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'steering', name: 'made-by-b', title: 'Made by B' } })),
+  'specs.projectDocs.starterSet': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
+  'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // SAG-01: agent jobs on A's spec documents.
+  'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
+  'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.agentJobs.get': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  // SPC-08: the checks of A's spec and of A's steering document; B's owner gets 404 and no text of A
+  'specs.checks.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.document.checks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.traceability.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',
+  },
+  // PLT-18: A's verified domain. B's owner gets 404 for it under B's organisation before the plan or DNS is looked at.
+  'sso.domains.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [(await aDomain(ctx)).domain] }) },
+  'sso.domains.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { domain: `iso-new-${++n}.a.test` } }, ids: [] }) },
+  'sso.domains.verify': {
+    setup: async (ctx) => {
+      const d = await aDomain(ctx)
+      return { input: { params: { orgId: A(ctx), domainId: d.id } }, ids: [d.id, d.domain], mixed: { params: { orgId: B(ctx), domainId: d.id } } }
+    },
+  },
+  'sso.domains.delete': {
+    setup: async (ctx) => {
+      const d = await aDomain(ctx)
+      return { input: { params: { orgId: A(ctx), domainId: d.id } }, ids: [d.id, d.domain], mixed: { params: { orgId: B(ctx), domainId: d.id } } }
+    },
+  },
+  // PLT-18 M2: A's identity provider. B's owner gets 404 for it under B's organisation before the plan is looked at.
+  'sso.providers.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [(await aProvider(ctx)).id] }) },
+  'sso.providers.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { kind: 'oidc', displayName: `iso ${++n}`, oidcIssuer: `https://idp-new-${n}.a.test`, oidcClientId: 'c', oidcClientSecret: 's' } },
+      ids: [],
+    }),
+  },
+  'sso.providers.get': providerFixture(),
+  'sso.providers.delete': providerFixture(),
+  'sso.providers.test': providerFixture(),
+  'sso.providers.activate': providerFixture(),
+  'sso.providers.disable': providerFixture(),
+  'sso.providers.update': {
+    setup: async (ctx) => {
+      const p = await aProvider(ctx)
+      return {
+        input: { params: { orgId: A(ctx), providerId: p.id }, body: { displayName: 'changed by B' } },
+        ids: [p.id, p.name],
+        mixed: { params: { orgId: B(ctx), providerId: p.id }, body: { displayName: 'changed by B' } },
+      }
+    },
+  },
+  // PLT-18 M4: A's settings as B's owner: 404 before the plan or the active provider is looked at.
+  'sso.settings.update': {
+    setup: async (ctx) => {
+      const p = await aProvider(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { jitEnabled: true } }, ids: [p.id] }
+    },
+  },
+  'sso.auth.start': { exempt: "public start of a sign-in through an organisation's provider; an unknown slug and one without a provider answer alike" },
+  'sso.auth.discover': { exempt: 'public; answers sso or default only, never an organisation' },
+  'sso.auth.oidcCallback': { exempt: "an organisation provider's redirect back; bound to the browser's sign-in attempt" },
+  'sso.auth.samlAcs': { exempt: "the SAML identity provider's post; checks nothing and answers only a page that posts it on" },
+  'sso.auth.samlContinue': { exempt: "a SAML provider's response; bound to the browser's sign-in attempt" },
+  'sso.auth.samlMetadata': { exempt: "public: this service's SAML metadata for a provider id, which names no organisation" },
+  // HND-06: the OAuth discovery documents and registration belong to no organisation (GLOBAL_TABLES.md).
+  'oauth.serverMetadata': { exempt: 'public OAuth discovery document (RFC 8414); no organisation data' },
+  'oauth.resourceMetadataMcp': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },
+  'oauth.resourceMetadataApi': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },
+  'oauth.register': { exempt: 'public dynamic client registration (RFC 7591); a client belongs to no organisation' },
+  'oauth.authorize': { exempt: 'public OAuth authorization request (RFC 6749 §4.1.1); it stores a request that belongs to no one yet' },
+  'oauth.token': { exempt: 'public OAuth token endpoint: the code or refresh token is the credential, and tokens carry no organisation access' },
+  'oauth.revoke': { exempt: 'public OAuth token revocation (RFC 7009): whoever holds a token may end it; no organisation data' },
+  // HND-06: an authorization request a member of A opened is theirs; a member of B neither sees nor decides it.
+  'oauth.requests.get': { setup: async (ctx) => aOAuthRequest(ctx, undefined) },
+  'oauth.requests.decide': { setup: async (ctx) => aOAuthRequest(ctx, { allow: true }) },
+  // Connected apps: B's member sees only their own grants (none of A's), and A's owner's grant is "not found" to them
+  'me.oauthGrants.list': { setup: async (ctx) => ({ input: {}, ids: [await aOAuthGrant(ctx)], expect: 200 }) },
+  'me.oauthGrants.revoke': {
+    setup: async (ctx) => {
+      const id = await aOAuthGrant(ctx)
+      return { input: { params: { grantId: id } }, ids: [id] }
+    },
   },
 }

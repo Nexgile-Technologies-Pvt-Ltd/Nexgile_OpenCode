@@ -124,7 +124,7 @@ const MAX_DEPTH = 12
 /** Built files keep their path: stack traces need it, and it holds no person's data. */
 const BUILT_FILE = /^\/(?:assets\/|@vite\/|@fs\/|node_modules\/|src\/)|\.(?:js|mjs|cjs|css|map|wasm|json|png|svg|ico|woff2?|ttf|html)$/
 const URL_IN_TEXT = /\b(?:https?|wss?):\/\/[^\s"'<>`]+/g
-const FRAGMENT_TOKEN = /#[^\s"'<>`]*\btoken=[^\s"'<>`]*/gi
+const FRAGMENT_TOKEN = /#[^\s"'<>`]*\b(?:token|t)=[^\s"'<>`]*/gi
 
 export interface CrashRoute {
   pattern: string

@@ -1,0 +1,126 @@
+/**
+ * The limits of agent jobs (SAG-01 step 7), checked in the transaction that inserts the job, under the organisation's
+ * agent-jobs lock (`lockOrgAgentJobs`), so two requests cannot both take the last slot or the last dollar:
+ *
+ * - per person (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`, jobs with `source = 'person'` in the last hour): 429
+ *   `rate_limited` with `Retry-After` (when the oldest of them is an hour old);
+ * - per organisation and UTC day (`SPECS_AGENT_ORG_DAILY_COST_USD`): `agentSpendToday` (what finished jobs cost today,
+ *   plus the cap of every job not final yet, a reservation) plus the new job's cap must stay within it, else 402
+ *   `quota_exceeded` with `details.limitKey: 'specs.agent.daily_cost'`;
+ * - concurrency (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) is not a refusal: the dispatcher leaves a job `queued` while the
+ *   organisation has that many `dispatched` or `running` (`activeRunningJobs`).
+ *
+ * The decisions are pure functions of what the queries count (`personRateDecision`, `dailyCostDecision`), so the
+ * limits and the UTC day boundary are unit-tested without a database (`__tests__/limits.test.ts`). SAG-09 adds its
+ * chat turns to `agentSpendToday`.
+ */
+import type { OrgTx } from '@nexgile/db'
+
+export const HOUR_MS = 3_600_000
+export const DAY_MS = 86_400_000
+
+/** The limit keys of `specs_agent_limit_refusals_total{limit}` and the `specs.agent_job.refused` log line. */
+export type AgentLimit = 'person_rate' | 'daily_cost' | 'jobs_daily'
+
+/** The `details.limitKey` of the daily cost refusal (the PLT-11 keys of the plan's checks are their own). */
+export const DAILY_COST_LIMIT_KEY = 'specs.agent.daily_cost'
+
+/**
+ * Organisations refused at the day's cost limit in the last hour, in this process: `specs_agent_daily_cost_orgs` (the
+ * alert "more than 3 organisations in an hour" counts them without an organisation label). Holds org ids only.
+ */
+const dailyCostRefusals = new Map<string, number>()
+
+export function noteDailyCostRefusal(orgId: string, nowMs: number): void {
+  dailyCostRefusals.delete(orgId)
+  dailyCostRefusals.set(orgId, nowMs)
+  dailyCostRefusedOrgs(nowMs)
+}
+
+/** How many organisations were refused at the day's cost limit in the hour before `nowMs` (older entries are dropped). */
+export function dailyCostRefusedOrgs(nowMs: number): number {
+  // insertion order is refusal order, so the oldest go first
+  for (const [orgId, at] of dailyCostRefusals) {
+    if (at > nowMs - HOUR_MS) break
+    dailyCostRefusals.delete(orgId)
+  }
+  let n = 0
+  for (const at of dailyCostRefusals.values()) if (at <= nowMs) n++
+  return n
+}
+
+/** Forgets the refusals (tests). */
+export function resetDailyCostRefusals(): void {
+  dailyCostRefusals.clear()
+}
+
+/** Midnight UTC of the day `nowMs` is in, and of the next day. */
+export function utcDay(nowMs: number): { start: Date; end: Date } {
+  const start = Math.floor(nowMs / DAY_MS) * DAY_MS
+  return { start: new Date(start), end: new Date(start + DAY_MS) }
+}
+
+/** Dollars kept to 4 decimals (the `numeric(10, 4)` of the table), so sums of many small costs compare exactly. */
+export const toCents4 = (usd: number): number => Math.round(usd * 10_000)
+
+export type RateDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number; resetsAt: Date }
+
+/**
+ * The per-person rate: `startedAt` are the creation times of the person's own jobs in the last hour (any order).
+ * Refused when there are `limit` or more; the next one is allowed when the `limit`-th newest is an hour old.
+ */
+export function personRateDecision(startedAt: readonly Date[], nowMs: number, limit: number): RateDecision {
+  const inWindow = startedAt.map((d) => d.getTime()).filter((t) => t > nowMs - HOUR_MS && t <= nowMs).sort((a, b) => b - a)
+  if (inWindow.length < limit) return { allowed: true }
+  const freesAt = inWindow[limit - 1]! + HOUR_MS
+  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((freesAt - nowMs) / 1000)), resetsAt: new Date(freesAt) }
+}
+
+export type CostDecision = { allowed: true; spentUsd: number } | { allowed: false; spentUsd: number; limitUsd: number; resetsAt: Date }
+
+/** The daily cost: `spentUsd` (from `agentSpendToday`) plus the new job's cap must be at most the day's limit. */
+export function dailyCostDecision(spentUsd: number, jobCapUsd: number, limitUsd: number, nowMs: number): CostDecision {
+  if (toCents4(spentUsd) + toCents4(jobCapUsd) <= toCents4(limitUsd)) return { allowed: true, spentUsd }
+  return { allowed: false, spentUsd, limitUsd, resetsAt: utcDay(nowMs).end }
+}
+
+/**
+ * Serializes the agent-job decisions of one organisation until the transaction ends: the limits of a new job and the
+ * concurrency check of the dispatcher (`pg_advisory_xact_lock(hashtext('agent-jobs:' || org_id))`).
+ */
+export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
+  await tx.named('specs.agent_jobs.org_lock')`select pg_advisory_xact_lock(hashtext(${`agent-jobs:${tx.orgId}`}))`
+}
+
+/**
+ * What the organisation's agent jobs cost in the UTC day of `nowMs`, in US dollars: the cost of the jobs that
+ * finished that day (as the runner reported it; nothing for a job that never reached a runner), plus the cap of every
+ * job not final yet (a reservation, so many jobs started at once cannot pass the limit together). SAG-09 adds its chat turns here.
+ */
+export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number): Promise<number> {
+  if (tx.orgId !== orgId) throw new Error('agentSpendToday: the transaction is for another organisation')
+  const { start, end } = utcDay(nowMs)
+  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null }>`
+    select
+      (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs
+        where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}) as finished,
+      (select coalesce(sum(max_cost_usd), 0)::text from agent_jobs
+        where org_id = ${orgId} and status in ('queued', 'dispatched', 'running')) as reserved`
+  const row = rows[0]
+  return (toCents4(Number(row?.finished ?? 0)) + toCents4(Number(row?.reserved ?? 0))) / 10_000
+}
+
+/** The creation times of the jobs `userId` started (`source = 'person'`) in the hour before `nowMs`. */
+export async function personJobsLastHour(tx: OrgTx, userId: string, nowMs: number): Promise<Date[]> {
+  const rows = await tx.named('specs.agent_jobs.person_hour')<{ createdAt: Date }>`
+    select created_at as "createdAt" from agent_jobs
+    where org_id = ${tx.orgId} and requested_by = ${userId} and source = 'person' and created_at > ${new Date(nowMs - HOUR_MS)}`
+  return rows.map((r) => r.createdAt)
+}
+
+/** Jobs of the organisation that hold a runner slot now (`dispatched` or `running`). */
+export async function activeRunningJobs(tx: OrgTx): Promise<number> {
+  const rows = await tx.named('specs.agent_jobs.running_count')<{ n: number }>`
+    select count(*)::int as n from agent_jobs where org_id = ${tx.orgId} and status in ('dispatched', 'running')`
+  return rows[0]?.n ?? 0
+}

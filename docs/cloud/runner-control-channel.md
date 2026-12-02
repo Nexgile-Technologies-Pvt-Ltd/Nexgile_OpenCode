@@ -98,6 +98,13 @@ installation tokens).
 | `GET /internal/v1/runner/protector-key` | session | 30 per hour | `runner.protector_key_delivered` (key ids only) |
 | `GET /internal/v1/runner/secrets` | session | 30 per hour | `secret.delivered` (names only), once per instance and version |
 | `POST /internal/v1/runner/events` | session | 120 per minute | the security event types through PLT-10's sink (`repository.trusted`, `repository.untrusted`) |
+| `GET /internal/v1/runner/file-transfers/:transferId/content?offset=n` | session | 6,000 per minute (with the parts) | none (reads only) |
+| `POST /internal/v1/runner/file-transfers/:transferId/claimed` | session | 120 per minute | `workspace.file_uploaded` (the person as actor) |
+| `POST /internal/v1/runner/file-transfers` | session | 60 per minute | none until the download is stored |
+| `PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber` | session | 6,000 per minute (with the content reads) | none (a part shows nothing) |
+| `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
+| `POST /internal/v1/runner/source-sign-ins` | session | 120 per minute | none: a recorded sign-in changes no setting; how it ends is `source.signed_in` ([sources.md](sources.md#routes)) |
+| `GET /internal/v1/runner/ai-settings` | session | 120 per hour | `ai_connection.delivered` (connection ids only), once per instance and version that hands out a key ([organisation-ai.md](organisation-ai.md#the-runners-side)) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -167,7 +174,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 answer:
 
 ```json
-{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "disabledFeatures": ["cloud.tasks.start"] }
+{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"] }
 ```
 
 - `desiredState: 'stopped'` tells the runner to drain (RUN-08 finishes or saves its work, then exits) before the
@@ -176,6 +183,9 @@ answer:
   `repositoriesVersion` as above; `protectorKeyId` is the workspace's current protector key. The runner refetches only
   when one changes (RUN-03, RUN-04). A workspace without a protector key answers 503 `unavailable`
   (`details.reason: protector_key_missing`) and logs `runner_protector_key_missing`.
+- `aiSettingsVersion` is the organisation's AI settings version (WEB-17, `org_ai_settings.version`; 0 before the
+  organisation's first change). It moves with every change to a shared AI connection or the AI policy, and the runner
+  fetches `ai-settings` again when it differs from the version it applied ([organisation-ai.md](organisation-ai.md)).
 - `disabledFeatures` comes from `registerDisabledFeaturesSource(source)` (`heartbeat.ts`): OPS-16 registers its flag
   evaluation there, `(orgId, workspaceId) => Promise<readonly string[]>`, so a kill switch such as
   `cloud.tasks.start` reaches the runner within one heartbeat. With no source the field is left out. A source that
@@ -330,6 +340,38 @@ log }`, runs inside the transaction that stores the event (so it writes nothing 
 finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
 wires PLT-10's audit and activity sinks itself, before the registered ones.
 
+### file transfers
+
+WEB-14 moves large files between a person's browser and the workspace through object storage
+([files-in-the-browser.md](files-in-the-browser.md)); these five routes are the runner's half. No request carries more
+than one part, `TRANSFER_PART_BYTES` (5 MiB, S3's smallest part), because Bun 1.3.10 takes a request body off the
+socket before the handler reads it: platform-api's memory grows with the part size times the parts in flight, not
+with the file. The schemas are in `packages/platform-client/src/internal/file-transfers.ts`; a transfer of another
+workspace answers 404.
+
+- **Importing an upload.** `GET …/content?offset=n` answers at most one part from `offset` (`application/octet-stream`,
+  `Content-Length`), with `X-Transfer-Size` (the whole file), `X-Content-Sha256` (the SHA-256 the browser declared
+  and `storage.verify` checked) and `X-Transfer-Name` (the file name the browser gave, percent-encoded). The runner reads piece after piece until it has `X-Transfer-Size` bytes, checks the
+  hash, and reports `POST …/claimed { workspacePath, sha256 }`; the object is then deleted. An offset past the end is
+  400 `offset_out_of_range`; a transfer that is not `stored` is 409 with the state.
+- **Exporting a download.** `POST /internal/v1/runner/file-transfers { direction: 'download', fileName, sizeBytes,
+  requestedBy }` (`requestedBy` a member of the workspace, else 403; at most 2 GiB, else 413) answers `{ id,
+  partBytes, partCount }` and starts a multipart upload in the storage service. The runner sends each part with `PUT
+  …/parts/:n`, the part's SHA-256 in `X-Content-Sha256`, exactly `partBytes` bytes (the last part what is left; an
+  empty file is one empty part), in any order; sending a part again replaces it. A part of another length is 400
+  `part_size`, a part number past `partCount` 400 `part_out_of_range`, a missing hash 400 `part_sha256_missing`, and a
+  hash that does not match fails the transfer (422 `checksum_mismatch`) and drops its parts. `POST …/complete
+  { sha256 }` joins the parts and, in one transaction, adds the `workspace_download` object (`ready`), marks the
+  transfer `stored` and writes `workspace.file_downloaded`; a missing part is 409 `parts_missing` (send it, then
+  complete again), and a second complete answers the same.
+- The hourly `file_transfers.sweep` job expires transfers that did not finish within a day and drops the parts of a
+  download that was still arriving.
+- After every 16 MiB these routes move, and every 16 MiB storage reads while it checks an upload's hash, the process
+  runs a full collection (`Bun.gc(true)`, about 25 ms, `storage/body-gc.ts`): Bun 1.3.10 frees body buffers only when
+  its collector runs. With four imports and four exports of 90 MB at once this keeps
+  platform-api about 30 MB above an idle process that has moved files before, and about 55 MB above a fresh one
+  (`test/file-transfers.integration.ts`).
+
 ### Clean-up
 
 The daily job `runner.control_cleanup` (`control-cleanup.ts`, registered by the worker role even without a runner
@@ -410,7 +452,9 @@ Each call:
    waits for it up to `RUNNER_START_TIMEOUT_SECONDS`; with `wake: false` a workspace that is not running now answers
    `workspace_unavailable` (`not_running`) and is left as it is;
 3. connects to the runner's RPC endpoint (from the provider) with a `WsRpcClient` and a platform-call token, or reuses
-   the open connection of the same runner instance, service and `act.sub`. A connection never reconnects by itself
+   the open connection of the same runner instance, service and `act.sub`; callers that ask while that connection is
+   still being opened share it too, so a subscription and the call made right after it are on one connection (a
+   runner answers some calls with a push to the connection that asked, such as SAG-01's `specs:agentJobFinished`). A connection never reconnects by itself
    (a token is used once at the runner) and is closed after 60 s without a call or a subscription. A runner opens
    its RPC listener a moment after it registers and answers health (RUN-01's runner loads its engine first; about a
    second after the workspace is `running` in the live check), so during the first 30 s after the instance became
@@ -443,7 +487,9 @@ JWKS; one per connection) carries `PlatformCallClaims` (`@nexgile/platform-clien
 `act.sub` is the person's id or `automation:<id>`; `exp - iat` is 60 s. RUN-01 checks the signature against the JWKS,
 `typ`, `iss`, `aud`, `ws`, `rid` (its own instance), that `jti` was not used, and that the service is in the same
 `PLATFORM_SERVICES`; the connection may then call only the service's `channels` and receives only its `pushes`, and
-the runner logs `act.sub`.
+the runner logs `act.sub`. The handshake names no workspace: the runner serves one engine workspace, so it gives the
+connection that one (OPS-07), and a channel that reads the request's workspace (`sessions:export`) answers as it does
+for a person after `window:switchWorkspace`.
 
 ### Adding a service's allow-list entry
 

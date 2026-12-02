@@ -1,0 +1,71 @@
+/**
+ * SPC-16 step 1: the Specs area's addresses. WEB-01's shell hands the rest of `/o/:orgSlug/specs/*` to
+ * `matchSpecsRoute`; an address that cannot exist is the not-found page without a request; built paths are encoded.
+ */
+import { describe, expect, test } from 'bun:test'
+import { matchShellRoute } from '../../shell/router'
+import { matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectPath, projectSettingsPath, specPath, specsHomePath, workItemPath } from '../paths'
+
+describe('matchSpecsRoute', () => {
+  test.each([
+    ['', { page: 'home' }],
+    ['new', { page: 'newProject' }],
+    ['NEX', { page: 'project', key: 'NEX' }],
+    ['NC', { page: 'project', key: 'NC' }],
+    ['NEX/settings', { page: 'settings', key: 'NEX', tab: null }],
+    ['NEX/settings/general', { page: 'settings', key: 'NEX', tab: 'general' }],
+    ['NEX/settings/members', { page: 'settings', key: 'NEX', tab: 'members' }],
+    ['NEX/settings/repositories', { page: 'settings', key: 'NEX', tab: 'repositories' }],
+    ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
+    ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
+    ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
+    ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
+    ['NEX/items/NEX-12', { page: 'item', key: 'NEX', itemKey: 'NEX-12' }],
+    // SPC-08: product and steering documents by name
+    ['NEX/product', { page: 'product', key: 'NEX' }],
+    ['NEX/product/tech', { page: 'projectDoc', key: 'NEX', name: 'tech' }],
+    ['NEX/product/api-rules', { page: 'projectDoc', key: 'NEX', name: 'api-rules' }],
+    [`NEX/product/0${'a'.repeat(63)}`, { page: 'projectDoc', key: 'NEX', name: `0${'a'.repeat(63)}` }],
+  ])('%p', (rest, route) => {
+    expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
+  })
+
+  test.each([
+    'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
+    'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
+    'NEX/items', 'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
+    'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
+  ])('%p is not found', (rest) => {
+    expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
+  })
+
+  test("the shell's specs row gives the area everything after /specs", () => {
+    expect(matchShellRoute('/o/acme-dev/specs')).toMatchObject({ name: 'specs', params: { orgSlug: 'acme-dev', '*': '' } })
+    expect(matchShellRoute('/o/acme-dev/specs/NEX/s/demo/tasks')).toMatchObject({ name: 'specs', params: { '*': 'NEX/s/demo/tasks' } })
+    expect(matchSpecsRoute(matchShellRoute('/o/acme-dev/specs/NEX/settings').params['*']!)).toEqual({ page: 'settings', key: 'NEX', tab: null })
+  })
+})
+
+describe('paths', () => {
+  test('the pages and the organisation pages the area links to', () => {
+    expect(specsHomePath('acme-dev')).toBe('/o/acme-dev/specs')
+    expect(projectPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX')
+    expect(projectSettingsPath('acme-dev', 'NEX', 'members')).toBe('/o/acme-dev/specs/NEX/settings/members')
+    expect(specPath('acme-dev', 'NEX', 'demo')).toBe('/o/acme-dev/specs/NEX/s/demo')
+    expect(specPath('acme-dev', 'NEX', 'demo', 'design')).toBe('/o/acme-dev/specs/NEX/s/demo/design')
+    expect(specPath('acme-dev', 'NEX', 'demo', 'design', 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo/design?thread=th_1')
+    expect(workItemPath('acme-dev', 'NEX', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
+    expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
+    expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
+    expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
+  })
+
+  test('a thread needs a document; every part is encoded', () => {
+    expect(specPath('acme-dev', 'NEX', 'demo', null, 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo')
+    const odd = specPath('a/b', '../K', '../../evil?x=1#y', null)
+    expect(odd).toBe('/o/a%2Fb/specs/..%2FK/s/..%2F..%2Fevil%3Fx%3D1%23y')
+    expect(new URL(odd, 'https://app.example.test').pathname.startsWith('/o/a%2Fb/specs/')).toBe(true)
+    expect(specPath('acme-dev', 'NEX', 'demo', 'tasks', 'a&b=c')).toBe('/o/acme-dev/specs/NEX/s/demo/tasks?thread=a%26b%3Dc')
+  })
+})

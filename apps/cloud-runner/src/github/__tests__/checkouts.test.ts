@@ -37,6 +37,9 @@ const broker = {
   allows: (name: string) => connected.has(name.toLowerCase()),
 }
 const lines: string[] = []
+// The Git credential socket is a Unix socket that the runner's helper scripts reach by its path. The runner runs in
+// its Linux image; Windows has no such socket (a path names no pipe there).
+const UNIX_SOCKETS = process.platform !== 'win32'
 let restore: () => void
 let env: NodeJS.ProcessEnv
 
@@ -46,8 +49,8 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'checkouts-'))
   const t = fake.state.createInstallationToken(1001, ['hello-world'])
   access = { token: t.token, expiresAt: t.expiresAt, repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
-  const sock = join(mkdtempSync('/tmp/co-'), 'git.sock')
-  socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
+  const sock = UNIX_SOCKETS ? join(mkdtempSync('/tmp/co-'), 'git.sock') : ''
+  if (UNIX_SOCKETS) socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1' }
 }, 60_000)
@@ -153,7 +156,7 @@ describe('classifyGitError and lastLine', () => {
   })
 })
 
-describe('Checkouts', () => {
+describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
   test('clones a connected repository with no token in .git/config, then fetches it; one log line each', async () => {
     const root = freshRoot('clone')
     const { checkouts, changes } = make(root)

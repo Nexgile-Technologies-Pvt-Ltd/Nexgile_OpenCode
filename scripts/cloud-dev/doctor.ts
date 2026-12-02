@@ -49,6 +49,12 @@ export interface DoctorProbe {
   freeDiskBytes(path: string): number | null
   kernelRelease(): string
   imagePresent(image: string): Promise<boolean>
+  /**
+   * RUN-09's AppArmor profile on the Docker host, which every runner container asks for (PLT-07's provider):
+   * `none` when the daemon has no AppArmor (Docker ignores the option), else whether a container of `image` starts
+   * with `apparmor=nexgile-runner`.
+   */
+  runnerAppArmor(image: string): Promise<'none' | 'loaded' | 'not-loaded'>
 }
 
 export interface DoctorOptions {
@@ -152,6 +158,17 @@ export async function runDoctor(opts: DoctorOptions): Promise<CheckResult[]> {
     } else {
       const present = await probe.imagePresent(RUNNER_IMAGE)
       results.push({ check: 'Runner image', status: present ? 'ok' : 'fail', found: present ? 'present' : 'missing', required: `${RUNNER_IMAGE} (NEXGILE_DEV_RUNNERS=provider)`, hint: present ? undefined : 'build it with `bun run runner:image` (RUN-02)' })
+      if (present) {
+        // Without the profile loaded, a host with AppArmor starts no runner container at all (RUN-09, RUN-16).
+        const apparmor = await probe.runnerAppArmor(RUNNER_IMAGE)
+        results.push({
+          check: 'Runner AppArmor profile',
+          status: apparmor === 'not-loaded' ? 'fail' : 'ok',
+          found: apparmor === 'none' ? 'the Docker host has no AppArmor' : apparmor === 'loaded' ? 'nexgile-runner loaded' : 'nexgile-runner not loaded',
+          required: 'nexgile-runner loaded, on a Docker host with AppArmor',
+          hint: apparmor === 'not-loaded' ? 'run `sudo infra/runner/security/load-apparmor.sh` (once after each boot; RUN-09)' : undefined,
+        })
+      }
     }
   } else if (runnersMode !== 'host') {
     results.push({ check: 'NEXGILE_DEV_RUNNERS', status: 'fail', found: runnersMode, required: 'host or provider', hint: 'set NEXGILE_DEV_RUNNERS to host or provider' })
@@ -230,6 +247,12 @@ export function realProbe(): DoctorProbe {
     async imagePresent(image) {
       const r = await exec(['docker', 'image', 'inspect', image, '--format', '{{.Id}}'], { timeoutMs: 10_000 })
       return r.code === 0
+    },
+    async runnerAppArmor(image) {
+      const info = await exec(['docker', 'info', '--format', '{{json .SecurityOptions}}'], { timeoutMs: 10_000 })
+      if (!info.stdout.includes('name=apparmor')) return 'none'
+      const r = await exec(['docker', 'run', '--rm', '--network', 'none', '--security-opt', 'apparmor=nexgile-runner', '--entrypoint', 'true', image], { timeoutMs: 60_000 })
+      return r.code === 0 ? 'loaded' : 'not-loaded'
     },
   }
 }

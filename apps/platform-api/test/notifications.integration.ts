@@ -329,6 +329,31 @@ describe('the in-app routes', () => {
     expect((await w.t.admin`select count(*)::int as n from notification_preferences where user_id = ${who.userId} and org_id = ${ctx.orgB.id}`)[0]!.n).toBe(0)
   })
 
+  test('reset (WEB-15): the organisation\'s rows go, the global ones stay; audited with the values now in force; nothing to remove writes no audit row; another organisation is 404', async () => {
+    const { who } = await person(0, 'editor')
+    await w.call(who, 'PUT', '/api/v1/me/notification-preferences', {
+      items: [
+        { orgId: null, type: 'thread.failed', channel: 'email', enabled: false },
+        { orgId: A(), type: 'thread.failed', channel: 'email', enabled: true },
+        { orgId: A(), type: 'thread.finished', channel: 'in_app', enabled: false },
+      ],
+    })
+    const before = (await w.t.admin`select count(*)::int as n from audit_events where action = 'notification.preferences_changed' and actor_id = ${who.userId}`)[0]!.n as number
+    const reset = await w.call(who, 'DELETE', `/api/v1/me/notification-preferences?orgId=${A()}`)
+    expect(reset.status).toBe(200)
+    expect(reset.body.items).toEqual([{ orgId: null, type: 'thread.failed', channel: 'email', enabled: false }])
+    const audit = (await w.t.admin`select org_id, details from audit_events where action = 'notification.preferences_changed' and actor_id = ${who.userId}`) as Array<Record<string, unknown>>
+    // thread.failed email follows the global row (off); thread.finished in-app follows the default (on)
+    expect(audit).toHaveLength(before + 1)
+    expect(audit).toContainEqual({ org_id: A(), details: { changes: [{ type: 'thread.failed', channel: 'email', enabled: false }, { type: 'thread.finished', channel: 'in_app', enabled: true }] } })
+    const again = await w.call(who, 'DELETE', `/api/v1/me/notification-preferences?orgId=${A()}`)
+    expect(again.status).toBe(200)
+    expect((await w.t.admin`select count(*)::int as n from audit_events where action = 'notification.preferences_changed' and actor_id = ${who.userId}`)[0]!.n).toBe(before + 1)
+    const elsewhere = await w.call(who, 'DELETE', `/api/v1/me/notification-preferences?orgId=${ctx.orgB.id}`)
+    expect(elsewhere.status).toBe(404)
+    expect((await w.call(null, 'DELETE', `/api/v1/me/notification-preferences?orgId=${A()}`)).status).toBe(401)
+  })
+
   test('signed out, every route answers 401', async () => {
     const id = Bun.randomUUIDv7()
     for (const [method, path, body] of [

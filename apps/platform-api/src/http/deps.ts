@@ -18,6 +18,10 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
+import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
+import { withOAuthTokens } from '../modules/oauth/auth.ts'
+import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
+import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
@@ -32,6 +36,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
+import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
 import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
@@ -136,6 +141,23 @@ export interface AppDeps {
    * through `safeFetch` with PLATFORM_ALLOW_PRIVATE_GIT_HOSTS, `git_token_validations_total`.
    */
   gitTokens: GitTokenDeps
+  /**
+   * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
+   * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
+   */
+  sso: SsoServices
+  /**
+   * The OAuth authorization server (HND-06): its `oauth_*` metrics and `verifier.verifyAccessToken(raw, resource)`,
+   * the only way other modules (HND-01's `/mcp`) read OAuth tokens; every route already gets `oauth` principals,
+   * because `authenticator` is wrapped with it.
+   */
+  oauth: { metrics: OAuthMetrics; verifier: OAuthVerifier }
+  /**
+   * The legal documents (OPS-14): `requireLegalAcceptance` asks it on every route a person calls (the binder) and on
+   * the gateway upgrade; legal.required and legal.accept answer with its versions. test/helpers/test-app.ts passes
+   * `ALLOW_ALL_LEGAL_GATE` unless a test asks for the real one.
+   */
+  legal: LegalGate
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -157,7 +179,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const authorizer =
     overrides.authorizer ??
-    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) })
+    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }), ssoEnforcementOff: config.sso.enforcementOff })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
   const notifier =
@@ -174,6 +196,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     sessionCookie: cookieNames(config).session,
   }
   const apiTokens = overrides.apiTokens ?? createApiTokenAuth(apiTokenDeps)
+  // HND-06: OAuth access tokens on `oauth` and `session_or_token` routes, in front of API tokens.
+  const oauthMetrics = overrides.oauth?.metrics ?? createOAuthMetrics(metrics.registry)
+  const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
   const runners =
@@ -231,7 +256,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       }),
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
-    authenticator: withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps),
+    authenticator: withOAuthTokens(withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps), oauth.verifier, {
+      rateLimitStore,
+      now,
+      publicUrl: config.publicUrl,
+      sessionCookie: apiTokenDeps.sessionCookie,
+    }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
@@ -263,5 +293,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     apiTokens,
     billing,
     gitTokens,
+    sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
+    oauth,
+    legal: overrides.legal ?? createLegalGate({ db, now }),
   }
 }

@@ -52,6 +52,8 @@ export default defineConfig({
         'browser-empty-state': resolve(__dirname, '../../packages/app-ui/src/renderer/browser-empty-state.html'),
         // Open in browser: a creation in the person's default browser (main/artifact-web-server.ts)
         'artifact-web': resolve(__dirname, '../../packages/app-ui/src/renderer/artifact-web.html'),
+        // Crafty (spike): the transparent companion/panel window
+        crafty: resolve(__dirname, '../../packages/app-ui/src/renderer/crafty.html'),
       }
     }
   },

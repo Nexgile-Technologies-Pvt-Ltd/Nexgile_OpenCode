@@ -1,12 +1,12 @@
 /**
- * `/account` (WEB-03 step 10; WEB-15 makes it `/account/:tab` with this as its first tab, profile):
+ * `/account` (WEB-03 step 10; WEB-15's `AccountLayout` shows it as its first tab, "Profile and sessions"):
  * the person's name and email (with whether it is verified), where they are signed in
  * (`me.sessions.list`: when, last used, browser and system, the network's prefix, "This session"),
  * "Sign out of this session" on every other row, "Sign out of all other sessions" after a
  * confirmation, and "Sign out". Name and email are changed at the Nexgile account (decision D4):
  * the link shows when the build sets `NEXGILE_WEB_PUBLIC_ACCOUNT_URL`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SessionListItem } from '@nexgile/platform-client'
 import { nameProps } from '../shell/display'
@@ -20,7 +20,12 @@ import { summariseUserAgent } from './user-agent'
 
 type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; requestId?: string }
 
-export default function AccountPage() {
+export interface AccountPageProps {
+  /** Inside WEB-15's account layout, which draws the column and the heading. */
+  embedded?: boolean
+}
+
+export default function AccountPage({ embedded = false }: AccountPageProps) {
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
   const { session } = useSession()
@@ -109,9 +114,10 @@ export default function AccountPage() {
 
   const user = session?.user
   const items = sessions.status === 'done' ? sessions.items : []
+  const Column = embedded ? EmbeddedColumn : PageColumn
   return (
-    <PageColumn wide>
-      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.account.title')}</h1>
+    <Column wide>
+      {!embedded && <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.account.title')}</h1>}
 
       <section aria-labelledby="account-profile" className="flex flex-col gap-3">
         <h2 id="account-profile" className="text-label font-semibold">{t('web.account.profile.heading')}</h2>
@@ -196,6 +202,11 @@ export default function AccountPage() {
           <DangerButton onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>
         </div>
       </section>
-    </PageColumn>
+    </Column>
   )
+}
+
+/** The page's sections inside the account layout's column. */
+function EmbeddedColumn({ children }: { children: ReactNode; wide?: boolean }) {
+  return <div className="flex flex-col gap-4">{children}</div>
 }

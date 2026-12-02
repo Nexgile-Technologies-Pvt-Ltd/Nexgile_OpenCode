@@ -1,0 +1,279 @@
+/**
+ * `/o/<slug>/settings/git` (WEB-07 step 5): the organisation's Git installations and their repositories. Every member
+ * sees them (`repo.list`); owners and admins (`git.installation.manage`) install the GitHub App on another account,
+ * refresh an installation's repositories from GitHub (`repositories.sync`, once per 5 minutes: a 429 says when it can
+ * run again) and remove an installation after typing its account login (`git.installations.detach`), after which the
+ * page shows where to uninstall the App on GitHub (detaching does not uninstall it).
+ *
+ * PLT-05's install callback lands here: `?installed=1` shows a banner with "Create a workspace", `?error=<code>` the
+ * words of `cloud.github.installError.<code>` (never an unknown value as it came) with Try again; the query is then
+ * taken out of the address, so a reload does not say it again. This page replaces WEB-04's install return page.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { GitInstallation, Repository } from '@nexgile/platform-client'
+import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
+import { InstallButton } from '../../cloud/agents/InstallButton'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { nameProps } from '../../shell/display'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
+import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
+import { useCountdown } from '../components/use-countdown'
+import { usePagedList } from '../components/use-paged-list'
+import { formatDate } from '../format'
+import type { SettingsProblem } from '../settings-errors'
+import { gitControls, gitProblem, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
+
+/** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
+export const SYNC_REREAD_MS = 3_000
+
+interface Removed {
+  account: string
+  github: boolean
+  url: string | null
+  repositories: number
+}
+
+export default function GitPage() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const { canManage } = gitControls(org.role)
+  const [returned] = useState(() => installReturnOf(window.location.search))
+  const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
+  const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
+  const [round, setRound] = useState(0)
+  const [removing, setRemoving] = useState<GitInstallation | null>(null)
+  const [removed, setRemoved] = useState<Removed | null>(null)
+
+  // Said once: a reload of the page does not repeat the banner or the error
+  useEffect(() => {
+    const clean = withoutInstallReturn(window.location.href)
+    if (clean) window.history.replaceState(window.history.state, '', clean)
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    setLoadProblem(null)
+    platform.call('git.installations.list', { params: { orgId: org.orgId } }).then(
+      (answer) => { if (live) setInstallations(answer.items) },
+      (error: unknown) => { if (live) setLoadProblem(gitProblem(error)) },
+    )
+    return () => {
+      live = false
+    }
+  }, [org.orgId, round])
+
+  const count = installations?.length ?? 0
+
+  return (
+    <SettingsColumn>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.git.title')}>{t('web.settings.git.description')}</SettingsPageHeading>
+        {canManage && returned.kind !== 'error' && installations !== null && (
+          <InstallButton orgId={org.orgId} client={platform} secondary={count > 0} label={count > 0 ? t('web.settings.git.installAnother') : t('cloud.github.install')} />
+        )}
+      </div>
+
+      {returned.kind === 'installed' && (
+        <div className="flex flex-col items-start gap-3 rounded-md border border-border bg-foreground/[0.03] p-4" role="status" data-git-installed="">
+          <div className="flex flex-col gap-1 text-label-sm">
+            <p className="font-semibold">{t('cloud.github.installed.title')}</p>
+            <p className="text-foreground/70">{t('cloud.github.installed.description')}</p>
+          </div>
+          {canCreateWorkspace(org.role) && (
+            <PrimaryButton onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
+          )}
+        </div>
+      )}
+      {returned.kind === 'error' && (
+        <div className="flex flex-col items-start gap-3" data-git-install-error="">
+          <Notice>
+            {t(returned.key)}
+            {returned.account && <> <span className="font-mono" {...nameProps(returned.account)} /></>}
+          </Notice>
+          {canManage && <InstallButton orgId={org.orgId} client={platform} label={t('cloud.common.tryAgain')} />}
+        </div>
+      )}
+
+      {removed && (
+        <Notice tone="info">
+          <span data-git-removed="">
+            {t('web.settings.git.removed', { account: removed.account, count: removed.repositories })}
+          </span>
+          {removed.url && (
+            <>
+              {' '}
+              <a href={removed.url} target="_blank" rel="noopener noreferrer" className="font-medium underline" data-uninstall-url={removed.url}>
+                {removed.github ? t('web.settings.git.uninstallLink') : t('web.settings.git.revokeTokenLink')}
+              </a>
+            </>
+          )}
+        </Notice>
+      )}
+
+      {loadProblem && (
+        <div className="flex flex-col items-start gap-2">
+          <ProblemNotice problem={loadProblem} />
+          <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
+        </div>
+      )}
+      {!loadProblem && installations === null && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {installations && installations.length === 0 && (
+        <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border p-6 text-label-sm" data-git-empty="">
+          <p>{t('cloud.github.installations.none')}</p>
+          {!canManage && <p className="text-foreground/70">{t('web.settings.git.askAdmin')}</p>}
+        </div>
+      )}
+      {installations?.map(inst => (
+        <InstallationSection key={inst.id} inst={inst} canManage={canManage} onRemove={() => setRemoving(inst)} />
+      ))}
+
+      {removing && (
+        <ConfirmByTyping
+          name="remove-installation"
+          title={t('web.settings.git.removeTitle', { account: removing.accountLogin })}
+          description={
+            <>
+              <p>{t('web.settings.git.removeDescription')}</p>
+              {removing.provider === 'github' && <p className="text-foreground/70">{t('web.settings.git.removeKeepsApp')}</p>}
+            </>
+          }
+          expected={removing.accountLogin}
+          typeLabel={t('web.settings.git.removeType')}
+          confirmLabel={t('web.settings.git.remove')}
+          busyLabel={t('web.settings.git.removing')}
+          describe={gitProblem}
+          onClose={() => setRemoving(null)}
+          onConfirm={async (typed) => {
+            const inst = removing
+            const answer = await platform.call('git.installations.detach', { params: { orgId: org.orgId, id: inst.id }, body: { confirm: typed } })
+            setInstallations(items => items?.filter(i => i.id !== inst.id) ?? null)
+            setRemoved({ account: inst.accountLogin, github: inst.provider === 'github', url: safeExternalUrl(answer.uninstallUrl), repositories: answer.repositoriesRemoved })
+            setRemoving(null)
+          }}
+        />
+      )}
+    </SettingsColumn>
+  )
+}
+
+/** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
+function InstallationSection({ inst, canManage, onRemove }: { inst: GitInstallation; canManage: boolean; onRemove(): void }) {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const locale = i18n.language || 'en'
+  const titleId = `installation-${inst.id}`
+  const [repositories, list] = usePagedList<Repository>(`repositories:${org.orgId}:${inst.id}`, cursor =>
+    platform.call('repositories.list', { params: { orgId: org.orgId }, query: { installationId: inst.id, limit: 50, ...(cursor ? { cursor } : {}) } }),
+  )
+  const [syncing, setSyncing] = useState(false)
+  const [syncNotice, setSyncNotice] = useState(false)
+  const [problem, setProblem] = useState<SettingsProblem | null>(null)
+  const wait = useCountdown()
+  const reread = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (reread.current) clearTimeout(reread.current)
+  }, [])
+
+  async function sync() {
+    if (syncing || wait.left > 0) return
+    setSyncing(true)
+    setProblem(null)
+    setSyncNotice(false)
+    try {
+      await platform.call('repositories.sync', { params: { orgId: org.orgId }, body: { installationId: inst.id } })
+      setSyncNotice(true)
+      if (reread.current) clearTimeout(reread.current)
+      reread.current = setTimeout(() => void list.refresh(), SYNC_REREAD_MS)
+    } catch (error) {
+      const found = gitProblem(error)
+      if (found.retryAfterSeconds) wait.hold(found.retryAfterSeconds)
+      else setProblem(found)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const fixUrl = inst.suspended ? suspendedFixUrl(inst, repositories.items[0]?.htmlUrl) : null
+  const selection = selectionKey(inst.repositorySelection)
+  const created = formatDate(inst.createdAt, locale)
+  const credential = inst.connection && inst.connection.credentialState !== 'valid' ? inst.connection.credentialState : null
+
+  const columns: Column<Repository>[] = [
+    {
+      key: 'name',
+      header: t('web.settings.git.columnRepository'),
+      cell: r => (
+        <div className="flex min-w-0 flex-col">
+          <span className="break-all font-mono" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
+          {r.archived && <span className="text-foreground/60">{t('web.settings.git.archived')}</span>}
+        </div>
+      ),
+    },
+    { key: 'branch', header: t('web.settings.git.columnDefaultBranch'), wideOnly: true, className: 'break-all font-mono', cell: r => r.defaultBranch ?? '' },
+    { key: 'visibility', header: t('web.settings.git.columnVisibility'), cell: r => (r.private ? t('web.settings.git.private') : t('web.settings.git.public')) },
+    { key: 'pushed', header: t('web.settings.git.columnPushed'), wideOnly: true, cell: r => (r.pushedAt ? formatDate(r.pushedAt, locale) ?? '' : '') },
+  ]
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-lg border border-border p-4" data-installation={inst.accountLogin}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id={titleId} className="break-all font-mono text-label-lg font-semibold" {...nameProps(inst.accountLogin)} />
+          <p className="text-label-sm text-foreground/70">
+            {t(installationTypeKey(inst))}
+            {inst.connection && <> · <span className="break-all">{inst.connection.host}</span></>}
+            {selection && <> · {t(selection)}</>}
+            {created && <> · {t('web.settings.git.connectedOn', { date: created })}</>}
+          </p>
+          {inst.suspended && (
+            <p className="text-label-sm text-destructive" data-installation-suspended="">
+              {t('cloud.github.suspended')}
+              {'. '}
+              {fixUrl
+                ? <a href={fixUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline">{t('web.settings.git.suspendedFix')}</a>
+                : t('web.settings.git.suspendedFixText')}
+            </p>
+          )}
+          {credential && (
+            <p className="text-label-sm text-destructive">{t(credential === 'expired' ? 'web.settings.git.credentialExpired' : 'web.settings.git.credentialInvalid')}</p>
+          )}
+        </div>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton
+              disabled={syncing || wait.left > 0}
+              aria-disabled={syncing || wait.left > 0}
+              aria-label={t('web.settings.git.syncOf', { account: inst.accountLogin })}
+              onClick={() => void sync()}
+            >
+              {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
+            </SecondaryButton>
+            <SecondaryButton onClick={onRemove} aria-label={t('web.settings.git.removeOf', { account: inst.accountLogin })}>
+              {t('web.settings.git.remove')}
+            </SecondaryButton>
+          </div>
+        )}
+      </div>
+      {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
+      {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued')}</p>}
+      <ProblemNotice problem={problem} />
+      <SettingsTable
+        name={`repositories-${inst.accountLogin}`}
+        caption={t('web.settings.git.repositoriesCaption', { account: inst.accountLogin })}
+        columns={columns}
+        snapshot={repositories}
+        rowKey={r => r.id}
+        rowLabel={r => r.fullName}
+        emptyText={t('web.settings.git.noRepositories')}
+        onLoadMore={() => void list.loadMore()}
+        onRetry={() => void (repositories.status === 'error' ? list.load() : list.loadMore())}
+      />
+    </section>
+  )
+}

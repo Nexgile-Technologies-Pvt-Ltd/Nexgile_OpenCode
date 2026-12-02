@@ -194,6 +194,10 @@ export interface SpawnSessionRequest {
   projectId?: string;
   /** Mode the spawned session works in (MSH-02: an orchestrator delegates to Tester, Reviewer, …) */
   modeSlug?: string;
+  /** Overrides the inherited Coding mode */
+  codingMode?: boolean;
+  /** Existing git worktree to work in; implies Coding mode */
+  worktreePath?: string;
   attachments?: Array<{ path: string; name?: string }>;
 }
 
@@ -203,6 +207,8 @@ export interface SpawnSessionResult {
   status: 'started';
   connection?: string;
   model?: string;
+  workingDirectory?: string;
+  codingMode?: boolean;
 }
 
 export interface SpawnSessionHelpResult {
@@ -3029,6 +3035,10 @@ ${formattedMessages}
         : undefined,
       projectId: input.projectId as string | undefined,
       modeSlug: typeof input.mode === 'string' && input.mode.trim() ? input.mode.trim() : undefined,
+      codingMode: typeof input.codingMode === 'boolean' ? input.codingMode : undefined,
+      worktreePath: typeof input.worktreePath === 'string' && input.worktreePath
+        ? expandPath(input.worktreePath)
+        : undefined,
       attachments: input.attachments as SpawnSessionRequest['attachments'],
     };
 

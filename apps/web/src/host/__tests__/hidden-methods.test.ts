@@ -32,7 +32,10 @@ function lookup(api: Record<string, unknown>, method: string): (...args: unknown
 describe('every hidden method on a cloud runner', () => {
   test('there are hidden methods of every reason', () => {
     const reasons = new Set(hiddenEntries.map(([, d]) => (d as Extract<Disposition, { kind: 'hidden' }>).reason))
-    expect([...reasons].sort()).toEqual(['desktop-only', 'later-issue', 'replaced-by-cloud', 'runner-channel'])
+    // `runner-channel` methods exist while RUN-10's table still plans a runner channel (WEB-16 made the last ones
+    // available); the reason itself is checked with a channel of its own below
+    const plannedRunner = Object.values(CLOUD_CHANNELS).some(e => e.host === 'runner' && e.status === 'planned')
+    expect([...reasons].sort()).toEqual(['desktop-only', 'later-issue', 'replaced-by-cloud', ...(plannedRunner ? ['runner-channel' as const] : [])])
   })
 
   test('rejects within 100 ms with host_unavailable and its name, asks the runner nothing, and logs one line', async () => {
@@ -70,7 +73,8 @@ describe('every hidden method on a cloud runner', () => {
     }
     expect(problems).toEqual([])
     expect(client.invoked).toEqual([])
-    expect(client.pushListeners.size).toBe(0)
+    // No listener for a hidden method: only the host's own (the workspace again after a stale reconnect)
+    expect([...client.pushListeners.keys()]).toEqual(['__transport:reconnected'])
     const nonListeners = hiddenEntries.filter(([method]) => !isListenerMethod(method)).map(([method]) => method)
     const lines = logged.map(([message]) => message)
     expect(lines).toHaveLength(nonListeners.length)
@@ -94,21 +98,31 @@ describe('a hidden method that comes back', () => {
   const runnerAvailable: CloudChannelEntry = { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'test' }
 
   test('runner-channel: offered once the table marks the channel available and the runner registered it', () => {
-    const disposition = METHOD_DISPOSITIONS['browserSettings.get']
-    expect(disposition).toMatchObject({ kind: 'hidden', reason: 'runner-channel', showWhenChannel: 'browser-settings:get' })
+    // As browserSettings.get was until RUN-18 served it (now `runner`): a table where its channel is still planned
+    const disposition: Disposition = { kind: 'hidden', reason: 'runner-channel', until: 'RUN-18', showWhenChannel: 'browser-settings:get' }
+    const runnerPlanned: CloudChannelEntry = { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'viewer', kind: 'invoke', note: 'test' }
     const registered = new Set<string>()
     const runner = { isChannelAvailable: (channel: string) => registered.has(channel) }
 
-    const today = createAvailability(runner, 'cloud-runner')
+    const today = createAvailability(runner, 'cloud-runner', { ...CLOUD_CHANNELS, 'browser-settings:get': runnerPlanned })
     registered.add('browser-settings:get')
-    expect(today.isMethodAvailable('browserSettings.get')).toBe(false)
-    expect(today.isChannelAvailable('browser-settings:get')).toBe(false)
+    expect(today.isHiddenShown('browserSettings.get', disposition)).toBe(false)
 
     const later = createAvailability(runner, 'cloud-runner', { ...CLOUD_CHANNELS, 'browser-settings:get': runnerAvailable })
-    expect(later.isMethodAvailable('browserSettings.get')).toBe(true)
-    expect(later.isChannelAvailable('browser-settings:get')).toBe(true)
+    expect(later.isHiddenShown('browserSettings.get', disposition)).toBe(true)
     registered.delete('browser-settings:get')
-    expect(later.isMethodAvailable('browserSettings.get')).toBe(false)
+    expect(later.isHiddenShown('browserSettings.get', disposition)).toBe(false)
+  })
+
+  test('RUN-18: Settings > Browser goes to the runner, as its channels are offered and registered', () => {
+    expect(METHOD_DISPOSITIONS['browserSettings.get']).toEqual({ kind: 'runner' })
+    expect(METHOD_DISPOSITIONS['browserSettings.openProjectFile']).toEqual({ kind: 'runner' })
+    const registered = new Set<string>(['browser-settings:get'])
+    const availability = createAvailability({ isChannelAvailable: (channel: string) => registered.has(channel) }, 'cloud-runner')
+    expect(availability.isMethodAvailable('browserSettings.get')).toBe(true)
+    expect(availability.isChannelAvailable('browser-settings:get')).toBe(true)
+    // Not registered (an older runner): not offered
+    expect(availability.isMethodAvailable('browserSettings.setSecret')).toBe(false)
   })
 
   test('the method then goes to the runner as the channel map builds it', async () => {

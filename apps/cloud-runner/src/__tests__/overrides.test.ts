@@ -5,7 +5,7 @@
  * The running-runner cases are in `runner-channels.test.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
@@ -28,7 +28,8 @@ const posix = process.platform !== 'win32'
 
 // A layout like the runner's, outside the temporary folder (which the confinement allows) so the
 // "outside" cases mean something: /var/tmp is not tmpdir() on Linux, and the runner's own folder never is.
-const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? '/var/tmp' : join(import.meta.dir, '..', '..')
+// Its real path: on macOS /var is a link to /private/var, and the override reads a file by its real path.
+const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? realpathSync('/var/tmp') : join(import.meta.dir, '..', '..')
 const base = join(outsideTmp, `runner-overrides-${process.pid}-${Date.now()}`)
 const config = join(base, 'config')
 const home = join(base, 'home')
@@ -251,7 +252,7 @@ describe.skipIf(!posix)('confined path channels', () => {
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, and trust:add and trust:remove', () => {
+  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, trust:add and trust:remove, the providers\', Settings > Browser\'s and the source sign-in\'s', () => {
     const expected = new Set([
       RPC_CHANNELS.file.READ_USER_ATTACHMENT,
       ...Object.keys(CONFINED_PATH_CHANNELS),
@@ -265,6 +266,14 @@ describe('runnerOverrides', () => {
       ...Object.keys(providerOverrides()),
       // WEB-09: the settings files the app's editor opens
       ...Object.keys(CONFIG_FILE_CHANNELS),
+      // RUN-18: the test accounts' limits and the browser_secret.* and browser_project_file.* events
+      RPC_CHANNELS.browserSettings.SET_SECRET,
+      RPC_CHANNELS.browserSettings.DELETE_SECRET,
+      RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE,
+      RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE,
+      // WEB-16: oauth:start's hosted-callback wrapper and the local folder check of sources:create
+      RPC_CHANNELS.oauth.START,
+      RPC_CHANNELS.sources.CREATE,
     ])
     expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([...expected].sort())
   })
@@ -386,6 +395,9 @@ describe('working folders (RUN-03)', () => {
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml('/h') }])).toEqual(['/h'])
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml() }])).toEqual([])
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: ': not yaml [' }])).toEqual([])
+    // SAG-01: an agent job's session works in the project's checkout; a project without one sends none
+    expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: '/data/workspace/acme/app' }])).toEqual(['/data/workspace/acme/app'])
+    expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).toEqual([])
   })
 
   it.skipIf(!posix)('takes a folder inside the checkouts folder or the temporary folder', async () => {
@@ -395,6 +407,9 @@ describe('working folders (RUN-03)', () => {
       expect(r.calls).toHaveLength(1)
     }
     expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'none' }])).refused).toBeNull()
+    const job = await call(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: repo }])
+    expect([job.refused, job.calls.length]).toEqual([null, 1])
+    expect((await call(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).refused).toBeNull()
   })
 
   it.skipIf(!posix)('refuses the config folder, the home folder, /, a link out, ~, a relative path and a non-string, logging the channel only', async () => {
@@ -412,6 +427,8 @@ describe('working folders (RUN-03)', () => {
       [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', config]],
       [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', 42]],
       [RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: taskYaml(config) }]],
+      [RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: config }]],
+      [RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: home }]],
     ] as const
     for (const [channel, args] of refusals) {
       lines = []

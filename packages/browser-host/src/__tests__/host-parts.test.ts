@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
-import { CRASH_LOOP, ChromiumHost, CrashLoopError, crashLoopMessage } from '../chromium'
+import { bundledChromiumVersion, CRASH_LOOP, ChromiumHost, CrashLoopError, crashLoopMessage } from '../chromium'
 import { chromeVersionOf, cdpEmulationOf } from '../emulation'
 import {
   MAX_CONSOLE_LOG_ENTRIES,
@@ -101,7 +101,10 @@ describe('the Chromium process (RUN-06)', () => {
     }
     // As ChromiumHost starts Chromium: the four with extra pipes kept, the plain one not, no listener lost
     expect(run('keep')).toEqual({ kept: 4, listeners: 16, closed: 0 })
-    const bare = run('bare')
+    // The control: without it Bun closes some. When Bun collects the ended children depends on the machine's load,
+    // so a busy machine gets up to three tries before the control counts as not shown
+    let bare = run('bare')
+    for (let attempt = 1; attempt < 3 && bare.closed === 0; attempt++) bare = run('bare')
     expect(bare.kept).toBe(0)
     if (Bun.version === '1.3.10') expect(bare.closed).toBeGreaterThan(0)
     else console.log(`[browser-host] Bun ${Bun.version} without keepBunChildPipes: ${bare.closed} of ${bare.listeners} listeners closed (1.3.10 closes 2)`)
@@ -174,6 +177,19 @@ describe('the Chromium process (RUN-06)', () => {
     expect(host.isRunning()).toBe(true)
   })
 
+  test('RUN-18: its version is the running Chromium\'s, else the one Playwright installs, without starting it', async () => {
+    const fake = fakeLauncher()
+    const host = new ChromiumHost({ log: SILENT_LOG, launch: fake.launch })
+    const bundled = bundledChromiumVersion()
+    expect(bundled).toMatch(/^\d+\.\d+\.\d+\.\d+$/)
+    expect(host.version()).toBe(bundled)
+    expect(fake.launched).toHaveLength(0)
+    await host.get()
+    expect(host.version()).toBe('158.0.8127.36')
+    fake.launched[0]!.crash()
+    expect(host.version()).toBe(bundled)
+  })
+
   test('the pause message counts minutes up', () => {
     expect(crashLoopMessage(4, 600_000, 1_000 + 61_000, 1_000)).toContain('2 more minutes')
     expect(crashLoopMessage(4, 600_000, 2_000, 1_000)).toContain('1 more minute.')
@@ -199,10 +215,17 @@ describe('which files a page may be given (RUN-06)', () => {
     for (const path of ['/proc/self/environ', '/proc/1/cmdline', '/sys/kernel/mm', '/run/nexgile/token', '/run/nexgile-bootstrap/key', join(root, 'engine', 'settings.json'), join(configDir, 'secrets', 'token')]) {
       await expect(checkUploadPaths([path], rules)).rejects.toThrow(`Access denied: ${path} is one of the runner's own files`)
     }
-    symlinkSync('/proc/self/environ', join(workspace, 'innocent.txt'))
-    await expect(checkUploadPaths([join(workspace, 'innocent.txt')], rules)).rejects.toThrow(/runner's own files/)
+    // A link to /proc, which exists only on Linux (the runner image)
+    if (process.platform === 'linux') {
+      symlinkSync('/proc/self/environ', join(workspace, 'innocent.txt'))
+      await expect(checkUploadPaths([join(workspace, 'innocent.txt')], rules)).rejects.toThrow(/runner's own files/)
+    }
     symlinkSync(join(configDir, 'secrets', 'token'), join(workspace, 'token-link'))
     await expect(checkUploadPaths([join(workspace, 'token-link')], rules)).rejects.toThrow(/runner's own files/)
+    // The config folder named through a link (DSK-12: on macOS every temp folder is one): the real path of the
+    // link is still inside it
+    symlinkSync(configDir, join(root, 'config-link'))
+    await expect(checkUploadPaths([join(workspace, 'token-link')], { ...rules, configDir: join(root, 'config-link') })).rejects.toThrow(/runner's own files/)
   })
 
   test('keys and credentials never are, wherever they are', async () => {

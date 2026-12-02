@@ -4,6 +4,7 @@
  * design tokens, so the sign-in page's first load stays small.
  */
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { LegalLinks } from '../legal/LegalLinks'
 
 const BUTTON = 'inline-flex items-center justify-center rounded-md px-4 py-1.5 text-label font-medium disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
@@ -67,7 +68,11 @@ export function Notice({ tone = 'error', children, id }: { tone?: 'error' | 'inf
   )
 }
 
-/** The empty area at the bottom of the sign-in and sign-up pages: OPS-14 puts its legal links here. */
+/** The bottom of the sign-in and sign-up pages: the links to the legal pages (OPS-14). */
 export function AuthFooter() {
-  return <footer className="mt-auto min-h-8 w-full" data-auth-footer="" />
+  return (
+    <footer className="mt-auto min-h-8 w-full pt-6" data-auth-footer="">
+      <LegalLinks />
+    </footer>
+  )
 }

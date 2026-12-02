@@ -100,7 +100,7 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
-import { useHostCapabilities } from "@/host"
+import { useHostCapabilities, useRoleAllows } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
@@ -117,6 +117,7 @@ import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
 import { useTerminalListSync } from "@/hooks/useTerminalListSync"
+import { useChannelAvailable } from "@/hooks/useChannelAvailable"
 import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
@@ -219,6 +220,7 @@ import {
 } from "./panel-constants"
 import { hasOpenOverlay } from "@/lib/overlay-detection"
 import { clearSourceIconCaches } from "@/lib/icon-cache"
+import { moveSessionsToProject, undoProjectMove, type ProjectCommandSender } from "@/lib/project-move"
 import { dispatchFocusInputEvent } from "./input/focus-input-events"
 
 /**
@@ -302,6 +304,8 @@ function AppShellContent({
   } = contextValue
 
   const { t } = useTranslation()
+  // Adding a source changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayAddSource = useRoleAllows('sources:create')
 
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
@@ -473,6 +477,14 @@ function AppShellContent({
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   // Dev servers the agent starts open the session's terminal panel on their tab (issue #30)
   useTerminalListSync()
+  // The terminal and the Browser panel only where the server offers them (the web app: the runner's RUN-07 and RUN-06
+  // channels, WEB-08). A workspace viewer is offered only their read channels, which show them watch-only
+  const terminalOpenable = useChannelAvailable('terminal:open')
+  const terminalReadable = useChannelAvailable('terminal:getOutput')
+  const terminalAvailable = terminalOpenable || terminalReadable
+  const browserOpenable = useChannelAvailable('browser-pane:create')
+  const browserWatchable = useChannelAvailable('browser-pane:list')
+  const browserAvailable = browserOpenable || browserWatchable
   // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
   useBrowserPaneSync(!isAutoCompact)
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
@@ -820,14 +832,35 @@ function AppShellContent({
     () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
     [projects],
   )
-  const handleSessionProjectChange = useCallback(async (sessionId: string, projectId: string | null) => {
+  // Single-chat menu and multi-select "Move to Project": the chats nested under the moved ones follow
+  // on the server, so the toast says how many moved and offers to put them all back.
+  const handleSetSessionProjects = useCallback(async (sessionIds: string[], projectId: string | null) => {
+    if (sessionIds.length === 0) return
+    const send: ProjectCommandSender = (sessionId, command) => window.electronAPI.sessionCommand(sessionId, command)
     try {
-      await window.electronAPI.sessionCommand(sessionId, { type: 'setProjectId', projectId })
+      const moved = await moveSessionsToProject(send, sessionIds, projectId)
+      if (!moved?.length) return
+      toast(t('toast.movedChats', { count: moved.length }), {
+        duration: 8000,
+        action: {
+          label: t('toast.undo'),
+          onClick: () => {
+            undoProjectMove(send, moved).catch((err: unknown) => {
+              console.error('[AppShell] Failed to undo the project move:', err)
+              toast.error(t('toast.failedToUpdateProject'))
+            })
+          },
+        },
+      })
     } catch (err) {
       console.error('[AppShell] Failed to update session project:', err)
       toast.error(t('toast.failedToUpdateProject'))
     }
   }, [t])
+
+  const handleSessionProjectChange = useCallback((sessionId: string, projectId: string | null) => {
+    return handleSetSessionProjects([sessionId], projectId)
+  }, [handleSetSessionProjects])
 
   // Whether local MCP servers are enabled (affects stdio source status)
   const [localMcpEnabled, setLocalMcpEnabled] = React.useState(true)
@@ -1219,7 +1252,7 @@ function AppShellContent({
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
     if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
-  }, { enabled: () => !!effectiveSessionId && !isAutoCompact })
+  }, { enabled: () => !!effectiveSessionId && !isAutoCompact && terminalAvailable })
 
   // The status bar along the bottom of the window (desktop)
   const showStatusBar = statusBarVisible && !isAutoCompact
@@ -1803,6 +1836,8 @@ function AppShellContent({
     specsWorkingDirectory,
     labels: displayLabelConfigs,
     onSessionLabelsChange: handleSessionLabelsChange,
+    projectMenuOptions,
+    onSetSessionProjects: handleSetSessionProjects,
     enabledModes,
     sessionStatuses: effectiveSessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
@@ -1822,7 +1857,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -2861,7 +2896,7 @@ function AppShellContent({
                     />
                   )}
                   {/* Add Source button (only for sources mode) - uses filter-aware edit config */}
-                  {isSourcesNavigation(navState) && activeWorkspace && (
+                  {isSourcesNavigation(navState) && activeWorkspace && mayAddSource && (
                     <EditPopover
                       trigger={
                         <HeaderIconButton
@@ -3189,6 +3224,8 @@ function AppShellContent({
             <TitleBarActions
               browserOpen={!!effectiveSessionId && browserDockSessions.has(effectiveSessionId)}
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
+              browserAvailable={browserAvailable}
+              terminalAvailable={terminalAvailable}
               editorOpen={workbenchOpen}
               onToggleEditor={() => toggleWorkbench()}
               sourceControlOpen={!!effectiveSessionId && sourceControlDockSessions.has(effectiveSessionId)}

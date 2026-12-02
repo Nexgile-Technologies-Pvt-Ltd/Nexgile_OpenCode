@@ -14,7 +14,7 @@ A security incident is at least **SEV2**. It is **SEV1** when data of many custo
 | Role | Who | Does |
 |---|---|---|
 | Incident lead | The on-call engineer who declares, until a security owner takes over | Runs the incident, decides containment, keeps the timeline |
-| Security owner | Aryan, until the security owners in `.github/CODEOWNERS` are named | Leads the security steps below, decides on customer and legal notice with OPS-07's breach procedure |
+| Security owner | Aryan, until the security owners in `.github/CODEOWNERS` are named | Leads the security steps below, decides on customer and legal notice with OPS-07's breach procedure ([data-breach.md](data-breach.md)) |
 | Scribe | Anyone in the channel the lead names | Writes every action and its time in the timeline |
 
 Rules for everyone:
@@ -39,14 +39,14 @@ Before anything is cleaned up, restarted, redeployed or deleted:
 2. Rotate it as `docs/cloud/infrastructure.md` (OPS-02) and `docs/runbooks/restore-secrets.md` (OPS-06) say: create the new value, deploy it, then revoke the old one. Write the time the old value stopped working.
 3. Revoke what it issued: sessions and runner tokens signed with a leaked signing key (remove its key id from the verifying set, PLT-09), GitHub installation tokens minted with a leaked App key, and anything else the secret could create.
 4. Search the logs and the audit log, from the exposure time, for its use: its key id, the tokens it signed, requests from addresses outside the platform.
-5. If it was used by someone else, continue with the case that matches what they reached.
+5. If it was used by someone else, continue with the case that matches what they reached; if it reached personal data, [data-breach.md](data-breach.md) as well.
 
 ### A suspected cross-tenant exposure
 
 1. Pause sign-ups and invitations by OPS-10's pause rule (`admin flags kill cloud.signup`, recorded in `docs/launch/<product>.md`).
 2. Stop the exposure: turn off the feature with its kill switch (OPS-16, `docs/runbooks/kill-switches.md`), or block the route at the edge (OPS-13).
 3. Keep the evidence, then find the scope from the audit log: which organisations, which records, which people, and the time window.
-4. If personal data may have been exposed, follow OPS-07's breach procedure (`docs/runbooks/data-breach.md`) for who decides and who is told, and by when.
+4. If personal data may have been exposed, follow OPS-07's breach procedure ([`docs/runbooks/data-breach.md`](data-breach.md)) for who decides and who is told, and by when.
 5. Fix it as a critical finding ([vulnerability management](../security/vulnerability-management.md)), add the case to OPS-12's tenant-isolation suites, and record the restart decision where the pause was recorded.
 
 ### A compromised CI or deploy role

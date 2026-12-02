@@ -6,9 +6,10 @@
  * links in new tabs and the creation drawn on the frames origin (WEB-13). Open in chat and the gallery
  * load the workspace page on that route in this tab.
  *
- * The route: `/o/:orgSlug/agents/w/:workspaceId/creation` in the cloud, with the connection WEB-05's
- * connector gives the workspace page (`shell/routes.tsx` keeps the placeholder until it is there),
- * and `/__dev/runner/creation` on the development server (`dev/DevRunnerPage.tsx`).
+ * The route: `/__dev/runner/creation` on the development server (`dev/DevRunnerPage.tsx`). In the
+ * cloud, `/o/:orgSlug/agents/w/:workspaceId/creation` is the workspace page with `view="creation"`
+ * (`WorkspaceCreationPage` in `WorkspacePage.tsx`, WEB-05): the same view on the connection the
+ * platform's connector gives.
  */
 import type { ReactNode } from 'react'
 import type { RunnerConnection, WebHost } from '../../host/create-web-host'

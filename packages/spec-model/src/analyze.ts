@@ -13,7 +13,7 @@
  *     edit the file until the user agrees.
  * Pure: no filesystem access.
  */
-import { lintEarsRequirements, parseRequirementsMd, type AcceptanceCriterion, type ParsedRequirementsMd, type Requirement } from './ears.ts';
+import { lintEarsRequirements, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
 export type FindingSeverity = 'error' | 'warning' | 'info';
@@ -106,12 +106,11 @@ const EDGE_CASES: Array<{ id: string; when: RegExp; covered: RegExp; message: st
 
 const STOP = new Set('a an the to of and or in on for with by is are be when then if while where shall system user users it its that this as at from into'.split(' '));
 
+/** The words of `text` but the stop words: each run of letters a to z and digits, in lower case. */
 function words(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w && !STOP.has(w));
+  const out: string[] = [];
+  for (const w of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) if (!STOP.has(w)) out.push(w);
+  return out;
 }
 
 function jaccard(a: string[], b: string[]): number {
@@ -151,11 +150,212 @@ function quantities(text: string): Array<{ value: number; unit: string }> {
   return out;
 }
 
+/** `jaccard` of two word sets made once per criterion. */
+function jaccardOfSets(A: ReadonlySet<string>, B: ReadonlySet<string>): number {
+  if (!A.size && !B.size) return 1;
+  let inter = 0;
+  for (const w of A) if (B.has(w)) inter++;
+  return inter / (A.size + B.size - inter);
+}
+
+/** How alike two conditions must be (Jaccard of their words) for their criteria to be compared. */
+const LOOSE_CONDITION = 0.75;
+
+/** What the pair checks read of a criterion, worked out once. */
+export interface PreparedCriterion {
+  /** The normalised text: equal texts say the same thing. */
+  text: string;
+  ears: boolean;
+  /** SHALL NOT. */
+  negative: boolean;
+  /** The trigger, condition, state and feature, each normalised: equal keys are the same condition. */
+  conditionKey: string;
+  condition: Set<string>;
+  response: Set<string>;
+  quantities: Array<{ value: number; unit: string }>;
+}
+
+export function prepareCriterion(c: AcceptanceCriterion): PreparedCriterion {
+  const e = c.ears;
+  return {
+    text: norm(c.text),
+    ears: Boolean(e),
+    negative: Boolean(e?.negative),
+    conditionKey: e ? [norm(e.trigger), norm(e.condition), norm(e.state), norm(e.feature)].join('\u0000') : '',
+    condition: new Set(e ? words([e.trigger, e.condition, e.state].join(' ')) : []),
+    response: new Set(e ? words(e.response) : []),
+    quantities: quantities(c.text),
+  };
+}
+
+/** A similarity threshold as a fraction, so the prefix lengths below are worked out without rounding. */
+interface Threshold {
+  num: number;
+  den: number;
+}
+
+const ceilDiv = (a: number, b: number) => Math.floor((a + b - 1) / b);
+
+/** The words of `set` rarest first (by `count`, then alphabetically), one order for every set. */
+function rarestFirst(set: ReadonlySet<string>, count: ReadonlyMap<string, number>): string[] {
+  return [...set].sort((x, y) => count.get(x)! - count.get(y)! || (x < y ? -1 : x > y ? 1 : 0));
+}
+
+function wordCounts(sets: ReadonlyArray<ReadonlySet<string>>, members: readonly number[]): Map<string, number> {
+  const count = new Map<string, number>();
+  for (const k of members) for (const w of sets[k]!) count.set(w, (count.get(w) ?? 0) + 1);
+  return count;
+}
+
+/**
+ * Calls `pair(i, j)` (i < j) for the sets of `members` that may be at least `t` alike (Jaccard), and for others
+ * too, never fewer. PPJoin's prefix filter (Xiao et al., 2008): with the words of every set in one order, rarest
+ * first, and the sets taken from the smallest, a set's first |A| - ceil(t|A|) + 1 words meet one of the first
+ * |B| - ceil(2t/(1+t)|B|) + 1 words of each smaller or equal set B at least `t` alike. Empty sets are alike (1)
+ * only to each other.
+ */
+function similarSets(sets: ReadonlyArray<ReadonlySet<string>>, members: readonly number[], t: Threshold, pair: (i: number, j: number) => void): void {
+  if (members.length < 2) return;
+  const count = wordCounts(sets, members);
+  const empty = members.filter((k) => sets[k]!.size === 0);
+  for (let x = 0; x < empty.length; x++) for (let y = x + 1; y < empty.length; y++) pair(empty[x]!, empty[y]!);
+  const bySize = members.filter((k) => sets[k]!.size > 0).sort((a, b) => sets[a]!.size - sets[b]!.size || a - b);
+  const index = new Map<string, number[]>();
+  for (const k of bySize) {
+    const words = rarestFirst(sets[k]!, count);
+    const size = words.length;
+    const probe = size - ceilDiv(t.num * size, t.den) + 1;
+    const indexed = size - ceilDiv(2 * t.num * size, t.num + t.den) + 1;
+    const met = new Set<number>();
+    for (let p = 0; p < probe; p++) {
+      for (const other of index.get(words[p]!) ?? []) {
+        if (met.has(other)) continue;
+        met.add(other);
+        pair(Math.min(other, k), Math.max(other, k));
+      }
+    }
+    for (let p = 0; p < indexed; p++) {
+      const list = index.get(words[p]!);
+      if (list) list.push(k);
+      else index.set(words[p]!, [k]);
+    }
+  }
+}
+
+/**
+ * {@link similarSets} between two groups: `pair(i, j)` (i < j) for each set of `left` and set of `right` that may be
+ * at least `t` alike. Two sets at least `t` alike share at least ceil(t|A|) and ceil(t|B|) words, so their first
+ * |A| - ceil(t|A|) + 1 and |B| - ceil(t|B|) + 1 words in one order meet.
+ */
+function similarAcross(sets: ReadonlyArray<ReadonlySet<string>>, left: readonly number[], right: readonly number[], t: Threshold, pair: (i: number, j: number) => void): void {
+  if (left.length === 0 || right.length === 0) return;
+  const count = wordCounts(sets, [...left, ...right]);
+  const prefix = (k: number) => {
+    const words = rarestFirst(sets[k]!, count);
+    return words.slice(0, words.length - ceilDiv(t.num * words.length, t.den) + 1);
+  };
+  const emptyRight = right.filter((k) => sets[k]!.size === 0);
+  const index = new Map<string, number[]>();
+  for (const k of right) {
+    for (const w of prefix(k)) {
+      const list = index.get(w);
+      if (list) list.push(k);
+      else index.set(w, [k]);
+    }
+  }
+  for (const k of left) {
+    if (sets[k]!.size === 0) {
+      for (const other of emptyRight) pair(Math.min(other, k), Math.max(other, k));
+      continue;
+    }
+    const met = new Set<number>();
+    for (const w of prefix(k)) {
+      for (const other of index.get(w) ?? []) {
+        if (met.has(other)) continue;
+        met.add(other);
+        pair(Math.min(other, k), Math.max(other, k));
+      }
+    }
+  }
+}
+
+/**
+ * The pairs (i < j, in the order the pair loop of `analyzeRequirements` meets them) that can give an inconsistency,
+ * and maybe others. A pair gives one only when the two criteria have the same normalised text, or are both EARS
+ * with conditions at least {@link LOOSE_CONDITION} alike (Jaccard; two without condition words are alike, one with
+ * and one without never are) and, besides:
+ * - a contradiction: one SHALL and one SHALL NOT, responses at least 60% alike;
+ * - a clash of limits: both name a quantity, responses at least 40% alike;
+ * - a merge: the same condition, responses at least 85% alike.
+ * Each kind's pairs are found from what it needs, so a document of many criteria under one condition costs no more
+ * than its findings. Every other pair gives no finding, so leaving it out changes nothing; the loop still judges
+ * each pair it is given in full.
+ */
+export function inconsistencyPairs(prepared: readonly PreparedCriterion[], options: { exhaustive?: boolean } = {}): Array<[number, number]> {
+  const n = prepared.length;
+  if (options.exhaustive) {
+    const all: Array<[number, number]> = [];
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) all.push([i, j]);
+    return all;
+  }
+  const partners = new Map<number, Set<number>>();
+  const pair = (i: number, j: number) => {
+    const set = partners.get(i);
+    if (set) set.add(j);
+    else partners.set(i, new Set([j]));
+  };
+  const sameText = new Map<string, number[]>();
+  prepared.forEach((p, k) => {
+    if (!p.text) return;
+    const list = sameText.get(p.text);
+    if (list) list.push(k);
+    else sameText.set(p.text, [k]);
+  });
+  for (const list of sameText.values()) for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) pair(list[x]!, list[y]!);
+
+  const conditions = prepared.map((p) => p.condition);
+  const responses = prepared.map((p) => p.response);
+  const ears = prepared.flatMap((p, k) => (p.ears ? [k] : []));
+  const withWords = ears.filter((k) => conditions[k]!.size > 0);
+  const withoutWords = ears.filter((k) => conditions[k]!.size === 0);
+  /** Pairs found by their conditions, kept when their responses are alike enough too. */
+  const ifResponses = (min: number) => (i: number, j: number) => {
+    if (jaccardOfSets(responses[i]!, responses[j]!) >= min) pair(i, j);
+  };
+  const negative = (k: number) => prepared[k]!.negative;
+  const counted = (k: number) => prepared[k]!.quantities.length > 0;
+
+  // A contradiction: SHALL against SHALL NOT. Those with condition words by their conditions, those without by their
+  // responses; then the other half of the test.
+  similarAcross(conditions, withWords.filter(negative), withWords.filter((k) => !negative(k)), { num: 3, den: 4 }, ifResponses(0.6));
+  similarAcross(responses, withoutWords.filter(negative), withoutWords.filter((k) => !negative(k)), { num: 3, den: 5 }, pair);
+  // A clash of limits: both name a quantity
+  similarSets(conditions, withWords.filter(counted), { num: 3, den: 4 }, ifResponses(0.4));
+  similarSets(responses, withoutWords.filter(counted), { num: 2, den: 5 }, pair);
+  // A merge: the same condition, responses at least 85% alike
+  const byCondition = new Map<string, number[]>();
+  for (const k of ears) {
+    const list = byCondition.get(prepared[k]!.conditionKey);
+    if (list) list.push(k);
+    else byCondition.set(prepared[k]!.conditionKey, [k]);
+  }
+  for (const group of byCondition.values()) similarSets(responses, group, { num: 17, den: 20 }, pair);
+
+  const out: Array<[number, number]> = [];
+  for (const i of [...partners.keys()].sort((x, y) => x - y)) for (const j of [...partners.get(i)!].sort((x, y) => x - y)) out.push([i, j]);
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Analysis
 // ---------------------------------------------------------------------------
 
-export function analyzeRequirements(input: string | ParsedRequirementsMd): RequirementsAnalysis {
+/**
+ * `allPairs` compares every pair of criteria one by one, as before SPC-08 made it pick the pairs that can give a
+ * finding; tests use it to check that the pick leaves no finding out. `earsIssues`: `lintEarsRequirements` of this
+ * same parsed document, when the caller has it already (SPC-08's checks), so it is not worked out twice.
+ */
+export function analyzeRequirements(input: string | ParsedRequirementsMd, options: { allPairs?: boolean; earsIssues?: readonly EarsLintIssue[] } = {}): RequirementsAnalysis {
   const doc = typeof input === 'string' ? parseRequirementsMd(input) : input;
   const findings: Omit<RequirementsFinding, 'id'>[] = [];
   const add = (f: Omit<RequirementsFinding, 'id'>) => findings.push(f);
@@ -207,8 +407,10 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd): Requi
   }
 
   // --- EARS form ---
-  for (const issue of lintEarsRequirements(doc)) {
-    const req = doc.requirements.find((r) => r.criteria.some((c) => c.id === issue.criterionId));
+  const requirementOf = new Map<string, Requirement>();
+  for (const r of doc.requirements) for (const c of r.criteria) if (!requirementOf.has(c.id)) requirementOf.set(c.id, r);
+  for (const issue of options.earsIssues ?? lintEarsRequirements(doc)) {
+    const req = requirementOf.get(issue.criterionId);
     add({ category: 'ears', severity: issue.severity, requirementId: req?.id, criterionId: issue.criterionId, line: issue.line, message: issue.message });
   }
 
@@ -249,55 +451,52 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd): Requi
   }
 
   // --- inconsistencies across criteria ---
-  for (let i = 0; i < allCriteria.length; i++) {
-    for (let j = i + 1; j < allCriteria.length; j++) {
-      const a = allCriteria[i]!.c;
-      const b = allCriteria[j]!.c;
-      const reqId = allCriteria[i]!.req.id === allCriteria[j]!.req.id ? allCriteria[i]!.req.id : undefined;
-      if (norm(a.text) && norm(a.text) === norm(b.text)) {
-        add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} say the same thing.` });
-        continue;
-      }
-      if (!a.ears || !b.ears) continue;
-      const sameCondition =
-        norm(a.ears.trigger) === norm(b.ears.trigger) &&
-        norm(a.ears.condition) === norm(b.ears.condition) &&
-        norm(a.ears.state) === norm(b.ears.state) &&
-        norm(a.ears.feature) === norm(b.ears.feature);
-      const looseCondition =
-        sameCondition ||
-        jaccard(words([a.ears.trigger, a.ears.condition, a.ears.state].join(' ')), words([b.ears.trigger, b.ears.condition, b.ears.state].join(' '))) >= 0.75;
-      if (!looseCondition) continue;
-      const overlap = jaccard(words(a.ears.response), words(b.ears.response));
-      if (a.ears.negative !== b.ears.negative && overlap >= 0.6) {
-        add({
-          category: 'inconsistency',
-          severity: 'error',
-          requirementId: reqId,
-          criterionId: b.id,
-          line: b.line,
-          message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says SHALL and the other SHALL NOT "${b.ears.response}".`,
-        });
-        continue;
-      }
-      const qa = quantities(a.text);
-      const qb = quantities(b.text);
-      const clash = qa.find((x) => qb.some((y) => y.unit === x.unit && y.value !== x.value));
-      if (clash && overlap >= 0.4) {
-        add({
-          category: 'inconsistency',
-          severity: 'error',
-          requirementId: reqId,
-          criterionId: b.id,
-          line: b.line,
-          message: `Criteria ${a.id} and ${b.id} give different limits for the same behaviour.`,
-          suggestion: 'keep one value',
-        });
-        continue;
-      }
-      if (overlap >= 0.85 && sameCondition) {
-        add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} overlap almost entirely; merge them.` });
-      }
+  // Each pair of criteria is still judged as below, but only the pairs that can give a finding are looked at
+  // (`inconsistencyPairs`): a document of 1,600 criteria took 13 s pair by pair (SPC-08's checks run on every edit).
+  const prepared = allCriteria.map(({ c }) => prepareCriterion(c));
+  for (const [i, j] of inconsistencyPairs(prepared, { exhaustive: options.allPairs })) {
+    const a = allCriteria[i]!.c;
+    const b = allCriteria[j]!.c;
+    const pa = prepared[i]!;
+    const pb = prepared[j]!;
+    const reqId = allCriteria[i]!.req.id === allCriteria[j]!.req.id ? allCriteria[i]!.req.id : undefined;
+    if (pa.text && pa.text === pb.text) {
+      add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} say the same thing.` });
+      continue;
+    }
+    if (!a.ears || !b.ears) continue;
+    const sameCondition = pa.conditionKey === pb.conditionKey;
+    const looseCondition = sameCondition || jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION;
+    if (!looseCondition) continue;
+    const overlap = jaccardOfSets(pa.response, pb.response);
+    if (a.ears.negative !== b.ears.negative && overlap >= 0.6) {
+      add({
+        category: 'inconsistency',
+        severity: 'error',
+        requirementId: reqId,
+        criterionId: b.id,
+        line: b.line,
+        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says SHALL and the other SHALL NOT "${b.ears.response}".`,
+      });
+      continue;
+    }
+    const qa = pa.quantities;
+    const qb = pb.quantities;
+    const clash = qa.find((x) => qb.some((y) => y.unit === x.unit && y.value !== x.value));
+    if (clash && overlap >= 0.4) {
+      add({
+        category: 'inconsistency',
+        severity: 'error',
+        requirementId: reqId,
+        criterionId: b.id,
+        line: b.line,
+        message: `Criteria ${a.id} and ${b.id} give different limits for the same behaviour.`,
+        suggestion: 'keep one value',
+      });
+      continue;
+    }
+    if (overlap >= 0.85 && sameCondition) {
+      add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} overlap almost entirely; merge them.` });
     }
   }
 
@@ -317,6 +516,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd): Requi
   }
 
   // --- missing edge cases (per requirement) ---
+  const withEdgeCase = new Set<string>();
   for (const req of doc.requirements) {
     if (req.criteria.length === 0) continue;
     const subject = [req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' ');
@@ -331,11 +531,12 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd): Requi
           message: `Requirement ${req.id} ${ec.message}.`,
           suggestion: ec.suggestion,
         });
+        withEdgeCase.add(req.id);
       }
     }
     const hasHappyPath = req.criteria.some((c) => c.ears && (c.ears.pattern === 'event' || c.ears.pattern === 'complex'));
     const hasUnwanted = req.criteria.some((c) => c.ears?.condition !== undefined);
-    if (hasHappyPath && !hasUnwanted && !findings.some((f) => f.requirementId === req.id && f.category === 'missing-edge-case')) {
+    if (hasHappyPath && !hasUnwanted && !withEdgeCase.has(req.id)) {
       add({
         category: 'missing-edge-case',
         severity: 'info',

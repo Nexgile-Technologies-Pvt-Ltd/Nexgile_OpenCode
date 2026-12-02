@@ -119,10 +119,11 @@ export async function signLinuxPackages(releaseDir: string, arch: string, env: E
   const session = openGpgSession(env)
   try {
     console.log(`  Signing ${rpm} with key ${session.fingerprint}...`)
-    const signed = spawnSync('rpmsign', ['--addsign', '-v', ...rpmSignMacros(session), rpmPath], { encoding: 'utf-8', env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
+    // --resign: rpm 6's --addsign adds a signature next to any already there, rpm 4's replaces it (as --resign does in both)
+    const signed = spawnSync('rpmsign', ['--resign', '-v', ...rpmSignMacros(session), rpmPath], { encoding: 'utf-8', env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
     const said = `${signed.stdout ?? ''}${signed.stderr ?? ''}`.trim()
     if (signed.error) throw new Error(`rpmsign failed: ${signed.error.message}`)
-    if (signed.status !== 0) throw new Error(`rpmsign --addsign failed (exit ${signed.status}):\n${said}`)
+    if (signed.status !== 0) throw new Error(`rpmsign --resign failed (exit ${signed.status}):\n${said}`)
     const problems = checkRpmSignature(rpmPath, exportPublicKey(session))
     // rpmsign can end with 0 and leave the package as it was (GitHub's Linux runners): say what it said
     if (problems.length) throw new Error([...problems, `rpmsign said: ${said || '(nothing)'}`].join('\n'))
@@ -132,6 +133,17 @@ export async function signLinuxPackages(releaseDir: string, arch: string, env: E
     session.close()
   }
 }
+
+/**
+ * rpmbuild's --define that makes rpm 6 build an RPM v4 package (electron-builder.yml passes it through fpm). rpm 6
+ * (Ubuntu 26.04, GitHub's `ubuntu-latest`) builds v6 packages, and signs them only in the OPENPGP tag, which rpm 4
+ * does not read: RHEL 9 (rpm 4.16) and openSUSE Leap 16 (4.20) then found the .rpm unsigned, and zypper refused
+ * it ("Package header is not signed!", Linux packages run 46677222642). rpm 4 ignores the macro.
+ */
+export const RPM_V4_FORMAT_DEFINE = '_rpmformat 4'
+
+/** The signature tags rpm 4 reads */
+const RPM_V4_SIGNATURE_TAGS = ['RSAHEADER', 'DSAHEADER'] as const
 
 /** The rpm header tags that hold signatures, in the order they are read */
 const RPM_SIGNATURE_TAGS = ['RSAHEADER', 'DSAHEADER', 'SIGPGP', 'SIGGPG', 'OPENPGP'] as const
@@ -165,13 +177,31 @@ export function rpmSignatureKeyIds(rpmPath: string): string[] {
   return rpmSignatureKeyIdsFrom(run('rpm', ['-qp', '--nosignature', '--qf', format, rpmPath]))
 }
 
+/** Key IDs of the signatures rpm 4 can see (RSAHEADER, DSAHEADER): empty for an .rpm signed only in OPENPGP. */
+export function rpmV4SignatureKeyIds(rpmPath: string): string[] {
+  const format = RPM_V4_SIGNATURE_TAGS.map(tag => `%{${tag}:pgpsig}\\n`).join('')
+  return rpmSignatureKeyIdsFrom(run('rpm', ['-qp', '--nosignature', '--qf', format, rpmPath]))
+}
+
 /**
- * Problems with an rpm's signature (empty = good). With a public key, checks the
- * signature verifies against it in a throwaway rpm database.
+ * Whether `rpmkeys --checksig -v` failed: a non-zero exit, or one of rpm's failure verdicts as a whole upper-case
+ * word. rpm 6 prints the signing key's whole fingerprint in lower-case hex, which can hold "bad" (8d19...bcbadf0da2...
+ * in Linux packages run 46691527955), so the verdicts are matched by case and word.
+ */
+export function rpmChecksigFailed(status: number | null, output: string): boolean {
+  return status !== 0 || /\b(NOKEY|BAD|NOT OK|NOTTRUSTED|NOTFOUND)\b/.test(output)
+}
+
+/**
+ * Problems with an rpm's signature (empty = good): unsigned, or signed where rpm 4 does not look. With a public
+ * key, checks the signature verifies against it in a throwaway rpm database.
  */
 export function checkRpmSignature(rpmPath: string, publicKey?: string): string[] {
   const keyIds = rpmSignatureKeyIds(rpmPath)
   if (keyIds.length === 0) return [`${rpmPath}: not signed`]
+  if (rpmV4SignatureKeyIds(rpmPath).length === 0) {
+    return [`${rpmPath}: signed only in rpm 6's OPENPGP tag, which rpm 4 (RHEL 9, openSUSE Leap 16) does not read, so it looks unsigned there: build it as an RPM v4 package (rpmbuild --define '${RPM_V4_FORMAT_DEFINE}')`]
+  }
   if (!publicKey) return []
   const db = mkdtempSync(join(tmpdir(), 'nexgile-rpmdb-'))
   try {
@@ -180,7 +210,7 @@ export function checkRpmSignature(rpmPath: string, publicKey?: string): string[]
     run('rpmkeys', ['--dbpath', db, '--import', keyFile])
     const result = spawnSync('rpmkeys', ['--dbpath', db, '--checksig', '-v', rpmPath], { encoding: 'utf-8' })
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
-    if (result.status !== 0 || /NOKEY|BAD|NOT OK/i.test(output)) return [`${rpmPath}: signature does not verify:\n${output.trim()}`]
+    if (rpmChecksigFailed(result.status, output)) return [`${rpmPath}: signature does not verify:\n${output.trim()}`]
     return []
   } finally {
     rmSync(db, { recursive: true, force: true })

@@ -19,6 +19,8 @@ export interface ErrorCodeInfo {
 export const ERROR_CODES = {
   bad_request: { status: 400, i18nKey: 'cloud.errors.badRequest' },
   validation_failed: { status: 400, i18nKey: 'cloud.errors.validationFailed' },
+  /** A public email domain (gmail.com and the like) cannot be verified by an organisation (PLT-18). */
+  domain_not_allowed: { status: 400, i18nKey: 'cloud.errors.domainNotAllowed' },
   /** A destructive action's confirmation (for example the organisation's slug typed again) does not match (PLT-04). */
   confirm_mismatch: { status: 400, i18nKey: 'cloud.errors.confirmMismatch' },
   unauthenticated: { status: 401, i18nKey: 'cloud.errors.unauthenticated' },
@@ -35,11 +37,30 @@ export const ERROR_CODES = {
   account_suspended: { status: 403, i18nKey: 'cloud.errors.accountSuspended' },
   /** The organisation is suspended by an operator (OPS-13): every route of it answers this, and nothing of it runs. */
   org_suspended: { status: 403, i18nKey: 'cloud.errors.orgSuspended' },
+  /**
+   * The organisation requires single sign-on through its identity provider and this session did not come from it
+   * (PLT-18 enforcement): `details.signInUrl` starts a sign-in through the organisation's provider.
+   */
+  sso_required: { status: 403, i18nKey: 'cloud.errors.ssoRequired' },
+  /**
+   * The person has not accepted the current terms, acceptable use policy or privacy notice (OPS-14): every route but
+   * `legal.required`, `legal.accept` and sign-out answers this, with `details.required` (`LegalNotAcceptedDetails`).
+   */
+  legal_not_accepted: { status: 403, i18nKey: 'cloud.errors.legalNotAccepted' },
   /** The workspace is suspended by an operator (OPS-13): it does not start or wake. */
   workspace_suspended: { status: 403, i18nKey: 'cloud.errors.workspaceSuspended' },
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },
   method_not_allowed: { status: 405, i18nKey: 'cloud.errors.methodNotAllowed' },
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },
+  /** Another organisation verified this email domain (PLT-18); the answer never names it. */
+  domain_taken: { status: 409, i18nKey: 'cloud.errors.domainTaken' },
+  /**
+   * `DELETE /api/v1/me` for the only owner of an organisation that has other members (OPS-07): `details.orgs` lists
+   * them (`{ id, name }`); the person transfers ownership or deletes the organisation first.
+   */
+  sole_owner: { status: 409, i18nKey: 'web.privacy.delete.soleOwner' },
+  /** `legal.accept` with a version that is not the document's current one (OPS-14): `details.current` names it. */
+  legal_version_outdated: { status: 409, i18nKey: 'cloud.errors.legalVersionOutdated' },
   gone: { status: 410, i18nKey: 'cloud.errors.gone' },
   /** A conditional request's precondition failed: `PUT` with `If-None-Match: *` on a name that exists (PLT-09). */
   precondition_failed: { status: 412, i18nKey: 'cloud.errors.preconditionFailed' },
@@ -61,6 +82,50 @@ export const ERROR_CODES = {
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
+  // SPC-04: tracked suggestions.
+  /** The suggestion's anchor is not in the document's current text. */
+  anchor_not_found: { status: 409, i18nKey: 'specs.suggestions.errors.anchorNotFound' },
+  /** The quote occurs more than once (`details.count`): add `prefix` or `suffix`. */
+  anchor_ambiguous: { status: 409, i18nKey: 'specs.suggestions.errors.anchorAmbiguous' },
+  /** Someone decided it first (`details`: `status`, `decidedBy`, `decidedAt`). */
+  already_decided: { status: 409, i18nKey: 'specs.suggestions.errors.alreadyDecided' },
+  /** The text it changed is gone from the document; it is now `outdated`. */
+  suggestion_outdated: { status: 409, i18nKey: 'specs.suggestions.errors.outdated' },
+  /** Another person registered a suggestion with this id. */
+  suggestion_id_taken: { status: 409, i18nKey: 'specs.suggestions.errors.idTaken' },
+  /** The document is approved and no rule lets this person decide on it (SPC-07). */
+  document_locked: { status: 409, i18nKey: 'specs.suggestions.errors.documentLocked' },
+  /** This source made too many suggestions in this document in the last hour; `Retry-After` says when it may again. */
+  suggestions_paused: { status: 429, i18nKey: 'specs.suggestions.errors.paused' },
+  // SPC-08: product and steering documents.
+  /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
+  name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
+  /** The document has been exported to a repository, where its name is its file name: it can no longer change. */
+  name_locked: { status: 409, i18nKey: 'specs.productDocs.errors.nameLocked' },
+  // SAG-01: agent jobs (the job's own error codes are AGENT_JOB_ERRORS of schemas/specs-agent-jobs.ts).
+  /** The agent job's target is not a document it can draft: no such spec or steering document, or the wrong kind. */
+  invalid_target: { status: 422, i18nKey: 'specs.agent.errors.invalidTarget' },
+  /** A refine without a selection on a document longer than the agent can return (`details.max` characters). */
+  document_too_large: { status: 422, i18nKey: 'specs.agent.errors.documentTooLarge' },
+  /** The spec's flow does not let this document be written yet (`message` is `gateBlockReason`'s text, `details.waitingFor` the phase). */
+  phase_gate: { status: 409, i18nKey: 'specs.agent.errors.phaseGate' },
+  /** The document's phase is approved: reopen it first (SPC-07). */
+  phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
+  /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
+  job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  // SPC-05: threaded comments.
+  /** A mentioned person cannot read the document (`details.userIds`). */
+  mention_not_member: { status: 422, i18nKey: 'specs.comments.errors.mentionNotMember' },
+  /** More than `COMMENT_LIMITS.mentionsPerComment` (10) people mentioned in one comment. */
+  too_many_mentions: { status: 422, i18nKey: 'specs.comments.errors.tooManyMentions' },
+  /** The comment is older than `COMMENT_LIMITS.editDays` (7 days) and can no longer be edited. */
+  edit_window_closed: { status: 403, i18nKey: 'specs.comments.errors.editWindowClosed' },
+  /** The comment holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
+  secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
+  /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
+  checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
+  /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */
+  scope_not_requested: { status: 422, i18nKey: 'web.oauth.errors.scopeNotRequested' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
   /** HND-01's MCP endpoint while `specs.mcp` is off, with `Retry-After: 60` (OPS-16; HND-03's client shows it as off for now). */

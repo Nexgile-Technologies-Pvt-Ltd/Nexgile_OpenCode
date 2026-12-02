@@ -1,9 +1,9 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
-import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
 import { roleAllows } from '../policy.ts'
-import { actionsOfScopes, isScope, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
+import { actionsOfScopes, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
 
 describe('scope registry', () => {
   test('names match ^[a-z_]+:[a-z_]+$, every scope maps to at least one known action, and API_TOKEN_SCOPES lists the same scopes', () => {
@@ -15,6 +15,17 @@ describe('scope registry', () => {
     }
     expect([...API_TOKEN_SCOPE_NAMES].sort() as string[]).toEqual(Object.keys(SCOPES).sort())
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
+  })
+
+  test('the OAuth scopes (HND-06): specs:read and specs:write, apart from the API token scopes, each mapping to spec actions', () => {
+    expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
+    for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
+      expect(name).toMatch(SCOPE_NAME)
+      expect(isScope(name)).toBe(false)
+      for (const a of actions) expect([name, a, isAction(a), a.startsWith('specs.')]).toEqual([name, a, true, true])
+    }
+    expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
   })
 
   test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {

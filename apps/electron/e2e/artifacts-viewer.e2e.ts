@@ -196,7 +196,15 @@ test('artifact fullscreen hides native window controls and restores the window o
   await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
 
   for (const theme of ['dark', 'light'] as const) {
-    await app.evaluate(({ BrowserWindow }, width) => { BrowserWindow.getAllWindows()[0]!.setSize(width, 800) }, theme === 'dark' ? 1280 : 900)
+    // Inside the screen's work area: a window that fills it, or is larger, is zoomed for macOS, and Electron keeps no
+    // frame of a zoomed window to go back to after fullscreen. On the 1024 x 768 macOS runner the window came back at
+    // an earlier size (DSK-12); on larger screens this is 1280 x 800 and 900 x 800, as before
+    await app.evaluate(({ BrowserWindow, screen }, wanted) => {
+      const area = screen.getPrimaryDisplay().workArea
+      const width = Math.min(wanted, area.width - 100)
+      const height = Math.min(800, area.height - 60)
+      BrowserWindow.getAllWindows()[0]!.setBounds({ x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height })
+    }, theme === 'dark' ? 1280 : 900)
     const toggle = window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })
     if (await toggle.isVisible()) await toggle.click()
     const previousBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())

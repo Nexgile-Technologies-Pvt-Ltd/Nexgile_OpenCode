@@ -65,10 +65,10 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
   // KR-108: Revert undoes the latest turn's file change and keeps the conversation.
   // The turn's changes card ("Edited 1 file") carries the Undo
   await expect(window.getByRole('group', { name: 'Edited 1 file' })).toBeVisible()
-  await window.getByRole('button', { name: 'Revert changes' }).click()
+  await window.getByRole('button', { name: 'Undo: revert changes' }).click()
   await expect.poll(() => readFileSync(notes, 'utf-8')).toBe('first version\n')
   await expect(window.getByText(/Reverted the latest turn’s changes to 1 file/)).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Revert changes' })).toBeHidden()
+  await expect(window.getByRole('button', { name: 'Undo: revert changes' })).toBeHidden()
   await expect(transcriptMessage(window, UPDATE_PROMPT)).toBeVisible()
 
   // The box already holds the prompt (as an earlier restore leaves it): Restore replaces the

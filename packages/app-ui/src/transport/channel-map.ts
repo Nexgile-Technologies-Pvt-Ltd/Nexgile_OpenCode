@@ -22,6 +22,7 @@ export const CHANNEL_MAP = {
   getUnreadSummary: invoke(RPC_CHANNELS.sessions.GET_UNREAD_SUMMARY),
   markAllSessionsRead: invoke(RPC_CHANNELS.sessions.MARK_ALL_READ),
   getSessionMessages: invoke(RPC_CHANNELS.sessions.GET_MESSAGES),
+  getSessionMetadata: invoke(RPC_CHANNELS.sessions.GET_METADATA),
   createSession: invoke(RPC_CHANNELS.sessions.CREATE),
   deleteSession: invoke(RPC_CHANNELS.sessions.DELETE),
   sendMessage: invoke(RPC_CHANNELS.sessions.SEND_MESSAGE),
@@ -178,6 +179,7 @@ export const CHANNEL_MAP = {
 
   // ChatGPT OAuth
   startChatGptOAuth: invoke(RPC_CHANNELS.chatgpt.START_OAUTH),
+  completeChatGptOAuthFromUrl: invoke(RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL),
   cancelChatGptOAuth: invoke(RPC_CHANNELS.chatgpt.CANCEL_OAUTH),
   getChatGptAuthStatus: invoke(RPC_CHANNELS.chatgpt.GET_AUTH_STATUS),
   chatGptLogout: invoke(RPC_CHANNELS.chatgpt.LOGOUT),
@@ -335,6 +337,10 @@ export const CHANNEL_MAP = {
 
   // OAuth (server-owned credentials)
   oauthRevoke: invoke(RPC_CHANNELS.oauth.REVOKE),
+  // Cloud runner only (WEB-16): the network allow-list's answer for a source's hosts
+  checkEgress: invoke(RPC_CHANNELS.cloudWorkspace.CHECK_EGRESS),
+  // Cloud runner only (WEB-06): the sign-ins offered now and whether members add the workspace's own AI connections
+  getCloudProviderPolicy: invoke(RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY),
 
   // Sources change listener
   onSourcesChanged: listener(RPC_CHANNELS.sources.CHANGED),
@@ -792,6 +798,13 @@ export const CHANNEL_MAP = {
   'browserPane.onStateChanged': listener(RPC_CHANNELS.browserPane.STATE_CHANGED),
   'browserPane.onRemoved': listener(RPC_CHANNELS.browserPane.REMOVED),
   'browserPane.onInteracted': listener(RPC_CHANNELS.browserPane.INTERACTED),
+  // The live view of a cloud browser (RUN-14), for the web app's Browser panel (WEB-08); the desktop answers none
+  'browserPane.watch': invoke(RPC_CHANNELS.browserPane.WATCH),
+  'browserPane.unwatch': invoke(RPC_CHANNELS.browserPane.UNWATCH),
+  'browserPane.frameAck': invoke(RPC_CHANNELS.browserPane.FRAME_ACK),
+  'browserPane.input': invoke(RPC_CHANNELS.browserPane.INPUT),
+  'browserPane.setViewSize': invoke(RPC_CHANNELS.browserPane.SET_VIEW_SIZE),
+  'browserPane.onFrame': listener(RPC_CHANNELS.browserPane.FRAME),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),

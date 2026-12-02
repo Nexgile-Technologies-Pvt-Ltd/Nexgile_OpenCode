@@ -17,11 +17,13 @@
  */
 import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { parseCidr } from './http/safe-fetch.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
+import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
 export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
@@ -69,6 +71,12 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /**
+   * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
+   * organisation whose owners all have an email on one of them as internal, not external, and people with such an
+   * email as staff; empty counts every organisation and person as external.
+   */
+  staffEmailDomains: readonly string[]
 }
 
 export interface InternalTlsConfig {
@@ -116,6 +124,12 @@ export interface PlatformConfig {
    * but 1 is refused in staging and production.
    */
   rateLimitFactor: number
+  /**
+   * PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS (OPS-07): the privacy jobs and the restore deadline see the clock this many days
+   * ahead (0 to 400, default 0), to try a deletion's grace period and the retention rules without waiting. Refused in
+   * staging and production.
+   */
+  privacyClockOffsetDays: number
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
@@ -134,6 +148,7 @@ export interface PlatformConfig {
   backups: BackupsConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
+  specsAgent: SpecsAgentConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
@@ -148,6 +163,44 @@ export interface PlatformConfig {
   billing: BillingConfig
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
+  /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
+  sso: SsoConfig
+  /** The OAuth authorization server for MCP clients and the desktop app (HND-06, docs/cloud/oauth.md). */
+  oauth: OAuthConfig
+}
+
+export interface OAuthConfig {
+  /** OAUTH_ACCESS_TOKEN_TTL_SECONDS: how long an access token works (3600; 60 to 86400). */
+  accessTokenTtlSeconds: number
+  /** OAUTH_REFRESH_IDLE_DAYS: a refresh token unused this long stops working (30; 1 to 365). */
+  refreshIdleDays: number
+  /** OAUTH_REFRESH_ABSOLUTE_DAYS: a token family ends this long after its code exchange, used or not (90; 1 to 365, at least the idle days). */
+  refreshAbsoluteDays: number
+  /**
+   * OAUTH_EXTRA_REDIRECT_SCHEMES: private-use redirect URI schemes (RFC 8252 §7.1, reverse domain form such as
+   * `com.example.app`) allowed besides https and loopback http, for a client whose HND-04 record shows it needs one.
+   * Empty by default.
+   */
+  extraRedirectSchemes: readonly string[]
+}
+
+export const SSO_DNS_RESOLVERS = ['system', 'dev-test-tld'] as const
+export type SsoDnsResolverKind = (typeof SSO_DNS_RESOLVERS)[number]
+
+export interface SsoConfig {
+  /**
+   * PLATFORM_SSO_DNS_RESOLVER: `system` (DNS through `node:dns`) or `dev-test-tld` (development and test only: answers
+   * the expected record for any domain under `.test` and nothing else, so `acme.test` verifies without DNS).
+   */
+  dnsResolver: SsoDnsResolverKind
+  /** PLATFORM_SSO_DNS_SERVERS: the DNS servers of `system` (`1.1.1.1`, `[2606:4700::1111]:53`); empty: the system's. */
+  dnsServers: readonly string[]
+  /**
+   * PLATFORM_SSO_ENFORCEMENT_OFF=1: the kill switch of single sign-on enforcement (an incident where enforcement locks
+   * members out). No organisation's enforcement applies, `enforced` stays as the owners set it, and single sign-on
+   * itself keeps working; logged `sso_enforcement_off` at `warn` at startup.
+   */
+  enforcementOff: boolean
 }
 
 export interface GitHostsConfig {
@@ -332,7 +385,15 @@ export interface DockerRunnerConfig {
    * (default `../../infra/.data/fake-github/tls/cert.pem` from the folder platform-api runs from). An absolute path.
    */
   devGhCaFile: string
+  /**
+   * RUNNER_DOCKER_SECURITY_DIR: RUN-09's folder (`profile.json`, `seccomp-runner.json`) whose profile every runner
+   * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
+   */
+  securityDir: string
 }
+
+/** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
+export const DEFAULT_RUNNER_DOCKER_SECURITY_DIR = resolvePath(import.meta.dir, '../../../infra/runner/security')
 
 /** The audit log and activity feed (PLT-10). */
 export interface AuditConfig {
@@ -435,6 +496,25 @@ export interface SpecsConfig {
   maxDocumentBytes: number
   /** SPECS_MAX_TITLE_CHARS: spec titles, at most 200 (the database's check); default 200. */
   maxTitleChars: number
+  /** SPECS_MAX_PENDING_SUGGESTIONS: pending suggestions of one document (SPC-04), at most 500; default 500 (also when unset here). */
+  maxPendingSuggestions?: number
+}
+
+/**
+ * Agent jobs (SAG-01 step 7): the defaults of every organisation; PLT-11 plans may lower them per organisation. The
+ * per-person rate counts jobs people start (`source = 'person'`); the daily cost and the concurrency count every job.
+ */
+export interface SpecsAgentConfig {
+  /** SPECS_AGENT_JOB_MAX_COST_USD: the cap of one job; the runner stops the turn at it. Default 1.00. */
+  jobMaxCostUsd: number
+  /** SPECS_AGENT_JOB_TIMEOUT_MS: the wall time of one job. Default 600000 (10 minutes). */
+  jobTimeoutMs: number
+  /** SPECS_AGENT_ORG_DAILY_COST_USD: what an organisation's jobs may cost in a UTC day (unfinished jobs reserve their cap). Default 25.00. */
+  orgDailyCostUsd: number
+  /** SPECS_AGENT_ORG_CONCURRENT_JOBS: jobs `dispatched` or `running` at once per organisation (others wait `queued`). Default 3. */
+  orgConcurrentJobs: number
+  /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
+  personJobsPerHour: number
 }
 
 /** The largest message Bun's WebSocket takes (`BUN_WS_MAX_MESSAGE_BYTES`), so the most GATEWAY_MAX_MESSAGE_BYTES may be. */
@@ -607,6 +687,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_VALIDATE_RESPONSES',
   'PLATFORM_RATE_LIMIT_STORE',
   'PLATFORM_RATE_LIMIT_FACTOR',
+  'PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS',
   'PLATFORM_JOBS_POLL_MS',
   'PLATFORM_JOBS_CONCURRENCY',
   'PLATFORM_JOBS_LOCK_SECONDS',
@@ -616,6 +697,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SESSION_IDLE_DAYS',
   'PLATFORM_SESSION_MAX_DAYS',
   'PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS',
+  'PLATFORM_STAFF_EMAIL_DOMAINS',
   'PLATFORM_MAX_ORGS_PER_USER',
   'PLATFORM_DEFAULT_MAX_MEMBERS',
   'PLATFORM_AUDIT_RETENTION_DAYS',
@@ -646,6 +728,9 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_BILLING_ALLOWED_ORIGINS',
   'PLATFORM_BILLING_APPLY_PAUSED',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
+  'PLATFORM_SSO_DNS_RESOLVER',
+  'PLATFORM_SSO_DNS_SERVERS',
+  'PLATFORM_SSO_ENFORCEMENT_OFF',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -667,6 +752,14 @@ const int = (min: number, max: number) =>
     .regex(/^\d+$/, 'must be a whole number')
     .transform((v) => Number(v))
     .pipe(z.number().int().min(min).max(max))
+
+/** US dollars with up to 4 decimals (the `numeric(10, 4)` of SAG-01's costs), above 0 and at most `max`. */
+const usd = (max: number) =>
+  z
+    .string()
+    .regex(/^\d+(\.\d{1,4})?$/, 'must be an amount in US dollars, such as 1.50')
+    .transform((v) => Number(v))
+    .pipe(z.number().positive().max(max))
 
 const bool = z
   .enum(['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'])
@@ -711,6 +804,7 @@ const EnvSchema = z.object({
   DATABASE_ACQUIRE_TIMEOUT_MS: int(1, 600_000).default(5000),
   PLATFORM_RATE_LIMIT_STORE: z.enum(RATE_LIMIT_STORES).optional(),
   PLATFORM_RATE_LIMIT_FACTOR: int(1, 1000).default(1),
+  PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: int(0, 400).default(0),
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
   PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
@@ -724,6 +818,7 @@ const EnvSchema = z.object({
   PLATFORM_SESSION_IDLE_DAYS: int(1, 365).default(7),
   PLATFORM_SESSION_MAX_DAYS: int(1, 365).default(30),
   PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: z.string().max(8192).optional(),
+  PLATFORM_STAFF_EMAIL_DOMAINS: z.string().max(8192).optional(),
   PLATFORM_MAX_ORGS_PER_USER: int(1, 10_000).default(10),
   PLATFORM_DEFAULT_MAX_MEMBERS: int(1, 1_000_000).default(50),
   // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
@@ -785,6 +880,12 @@ const EnvSchema = z.object({
   SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
+  SPECS_MAX_PENDING_SUGGESTIONS: int(1, 500).default(500),
+  SPECS_AGENT_JOB_MAX_COST_USD: usd(100).default(1),
+  SPECS_AGENT_JOB_TIMEOUT_MS: int(10_000, 3_600_000).default(600_000),
+  SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
+  SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
+  SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
   GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
   GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: int(1, 100_000).default(20),
   GATEWAY_MAX_CONNECTIONS_PER_ORG: int(1, 1_000_000).default(200),
@@ -813,6 +914,7 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
   RUNNER_DOCKER_BOOTSTRAP_DIR: z.string().max(4096).default('.data/runner-bootstrap'),
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
+  RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
@@ -829,6 +931,13 @@ const EnvSchema = z.object({
   PLATFORM_BILLING_ALLOWED_ORIGINS: z.string().max(4096).optional(),
   PLATFORM_BILLING_APPLY_PAUSED: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
+  PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
+  PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
+  PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
+  OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
+  OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
+  OAUTH_EXTRA_REDIRECT_SCHEMES: z.string().max(1024).optional(),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -941,6 +1050,15 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const bootstrapDir = dockerPath('RUNNER_DOCKER_BOOTSTRAP_DIR')
   const devGhCaFile = dockerPath('RUNNER_DOCKER_DEV_GH_CA_FILE')
+  // From this file, not the working folder: platform-api is not always started from apps/platform-api (tests, scripts).
+  const securityDir = e.RUNNER_DOCKER_SECURITY_DIR?.trim() ? resolvePath(cwd, e.RUNNER_DOCKER_SECURITY_DIR.trim()) : DEFAULT_RUNNER_DOCKER_SECURITY_DIR
+  if (provider === 'docker') {
+    try {
+      loadDockerRunnerSecurity(securityDir)
+    } catch (err) {
+      problems.push(err instanceof Error ? err.message : String(err))
+    }
+  }
 
   return {
     provider,
@@ -963,6 +1081,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       platformUrl,
       bootstrapDir,
       devGhCaFile,
+      securityDir,
     },
   }
 }
@@ -1146,6 +1265,47 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
   return { allowPrivateAddresses: Object.freeze(out) }
 }
 
+/** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */
+export function isDnsServer(value: string): boolean {
+  if (isIP(value) !== 0) return true
+  const m = /^(?:\[([0-9A-Fa-f:.]+)\]|([0-9.]+)):(\d{1,5})$/.exec(value)
+  if (!m) return false
+  const port = Number(m[3])
+  return port >= 1 && port <= 65_535 && (m[1] !== undefined ? isIP(m[1]) === 6 : isIP(m[2] ?? '') === 4)
+}
+
+/** PLATFORM_SSO_DNS_RESOLVER and PLATFORM_SSO_DNS_SERVERS (PLT-18 step 3), PLATFORM_SSO_ENFORCEMENT_OFF (step 7). */
+function parseSso(e: z.infer<typeof EnvSchema>, problems: string[]): SsoConfig {
+  const dnsResolver = e.PLATFORM_SSO_DNS_RESOLVER
+  if (dnsResolver === 'dev-test-tld' && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
+    problems.push(`PLATFORM_SSO_DNS_RESOLVER: dev-test-tld is refused in ${e.NEXGILE_ENV} (it verifies any .test domain without DNS; for development and tests only)`)
+  }
+  const dnsServers: string[] = []
+  for (const raw of (e.PLATFORM_SSO_DNS_SERVERS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    if (isDnsServer(raw)) dnsServers.push(raw)
+    else problems.push(`PLATFORM_SSO_DNS_SERVERS: "${raw.slice(0, 60)}" is not an IP address, <IPv4>:<port> or [<IPv6>]:<port>`)
+  }
+  if (dnsServers.length > 0 && dnsResolver !== 'system') problems.push('PLATFORM_SSO_DNS_SERVERS: only used with PLATFORM_SSO_DNS_RESOLVER=system')
+  return { dnsResolver, dnsServers: Object.freeze(dnsServers), enforcementOff: e.PLATFORM_SSO_ENFORCEMENT_OFF === '1' }
+}
+
+/** The OAuth section (HND-06): token lifetimes and the private-use redirect schemes allowed. */
+function parseOAuth(e: z.infer<typeof EnvSchema>, problems: string[]): OAuthConfig {
+  if (e.OAUTH_REFRESH_ABSOLUTE_DAYS < e.OAUTH_REFRESH_IDLE_DAYS) problems.push('OAUTH_REFRESH_ABSOLUTE_DAYS: must be at least OAUTH_REFRESH_IDLE_DAYS')
+  const schemes: string[] = []
+  for (const raw of (e.OAUTH_EXTRA_REDIRECT_SCHEMES ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const scheme = raw.toLowerCase()
+    if (/^[a-z][a-z0-9+-]*(\.[a-z0-9+-]+)+$/.test(scheme) && scheme.length <= 100) schemes.push(scheme)
+    else problems.push(`OAUTH_EXTRA_REDIRECT_SCHEMES: "${raw.slice(0, 60)}" is not a private-use scheme in reverse domain form (for example com.example.app)`)
+  }
+  return {
+    accessTokenTtlSeconds: e.OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+    refreshIdleDays: e.OAUTH_REFRESH_IDLE_DAYS,
+    refreshAbsoluteDays: e.OAUTH_REFRESH_ABSOLUTE_DAYS,
+    extraRedirectSchemes: Object.freeze(schemes),
+  }
+}
+
 /** The billing section (PLT-16 step 10). */
 function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOrigin: string): BillingConfig {
   const provider = e.PLATFORM_BILLING_PROVIDER
@@ -1272,21 +1432,27 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
   if (e.PLATFORM_SESSION_IDLE_DAYS > e.PLATFORM_SESSION_MAX_DAYS) {
     problems.push('PLATFORM_SESSION_IDLE_DAYS: must not be more than PLATFORM_SESSION_MAX_DAYS')
   }
-  const allowedEmailDomains: string[] = []
-  for (const raw of (e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS ?? '').split(',')) {
-    const domain = raw.trim().toLowerCase().replace(/^@/, '')
-    if (domain === '') continue
-    if (!EMAIL_DOMAIN.test(domain)) problems.push(`PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "${domain.slice(0, 100)}" is not a domain like example.com`)
-    else if (!allowedEmailDomains.includes(domain)) allowedEmailDomains.push(domain)
-  }
   return {
     issuer,
     clientId,
     clientSecret: e.PLATFORM_OIDC_CLIENT_SECRET ?? null,
     sessionIdleDays: e.PLATFORM_SESSION_IDLE_DAYS,
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
-    allowedEmailDomains,
+    allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
+    staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
   }
+}
+
+/** A comma-separated list of email domains: trimmed, lower case, without a leading `@`, each once; a bad entry is named. */
+function emailDomains(name: string, value: string | undefined, problems: string[]): string[] {
+  const domains: string[] = []
+  for (const raw of (value ?? '').split(',')) {
+    const domain = raw.trim().toLowerCase().replace(/^@/, '')
+    if (domain === '') continue
+    if (!EMAIL_DOMAIN.test(domain)) problems.push(`${name}: "${domain.slice(0, 100)}" is not a domain like example.com`)
+    else if (!domains.includes(domain)) domains.push(domain)
+  }
+  return domains
 }
 
 /** A postgres:// or postgresql:// URL with a host. */
@@ -1554,6 +1720,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
   if (strict && e.PLATFORM_RATE_LIMIT_FACTOR !== 1) problems.push(`PLATFORM_RATE_LIMIT_FACTOR: must be 1 in ${e.NEXGILE_ENV} (it raises every rate limit, for the local stack's end-to-end tests only)`)
+  if (strict && e.PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS !== 0) problems.push(`PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in ${e.NEXGILE_ENV} (it moves the deletion and retention clock, for development and tests only)`)
   const internalTls = parseInternalTransport(e, problems, process.cwd())
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
@@ -1564,6 +1731,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const email = parseEmail(e, problems, process.cwd())
   const billing = parseBilling(e, problems, publicOrigin)
   const gitHosts = parseGitHosts(e, problems)
+  const sso = parseSso(e, problems)
+  const oauth = parseOAuth(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
@@ -1600,6 +1769,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     },
     rateLimitStore,
     rateLimitFactor: e.PLATFORM_RATE_LIMIT_FACTOR,
+    privacyClockOffsetDays: e.PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS,
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
@@ -1618,6 +1788,14 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxDocumentsPerProject: e.SPECS_MAX_DOCUMENTS_PER_PROJECT,
       maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
       maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
+      maxPendingSuggestions: e.SPECS_MAX_PENDING_SUGGESTIONS,
+    },
+    specsAgent: {
+      jobMaxCostUsd: e.SPECS_AGENT_JOB_MAX_COST_USD,
+      jobTimeoutMs: e.SPECS_AGENT_JOB_TIMEOUT_MS,
+      orgDailyCostUsd: e.SPECS_AGENT_ORG_DAILY_COST_USD,
+      orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
+      personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
     },
     gateway: {
       maxConnectionsPerUser: e.GATEWAY_MAX_CONNECTIONS_PER_USER,
@@ -1634,6 +1812,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     specsCollab,
     billing,
     gitHosts,
+    sso,
+    oauth,
   }
 }
 
@@ -1666,6 +1846,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     database_acquire_timeout_ms: config.database.acquireTimeoutMs,
     rate_limit_store: config.rateLimitStore,
     rate_limit_factor: config.rateLimitFactor,
+    privacy_clock_offset_days: config.privacyClockOffsetDays,
     jobs_poll_ms: config.jobs.pollMs,
     jobs_concurrency: config.jobs.concurrency,
     jobs_lock_seconds: config.jobs.lockSeconds,
@@ -1675,6 +1856,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     session_idle_days: config.identity.sessionIdleDays,
     session_max_days: config.identity.sessionMaxDays,
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
+    staff_email_domains: config.identity.staffEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,
@@ -1726,6 +1908,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_max_documents_per_project: config.specs.maxDocumentsPerProject,
     specs_max_document_bytes: config.specs.maxDocumentBytes,
     specs_max_title_chars: config.specs.maxTitleChars,
+    specs_max_pending_suggestions: config.specs.maxPendingSuggestions,
+    specs_agent_job_max_cost_usd: config.specsAgent.jobMaxCostUsd,
+    specs_agent_job_timeout_ms: config.specsAgent.jobTimeoutMs,
+    specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
+    specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
+    specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,
@@ -1765,6 +1953,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     billing_allowed_origins: config.billing.allowedOrigins,
     billing_apply_paused: config.billing.applyPaused,
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
+    sso_dns_resolver: config.sso.dnsResolver,
+    sso_dns_servers: config.sso.dnsServers,
+    sso_enforcement_off: config.sso.enforcementOff,
+    oauth_access_token_ttl_seconds: config.oauth.accessTokenTtlSeconds,
+    oauth_refresh_idle_days: config.oauth.refreshIdleDays,
+    oauth_refresh_absolute_days: config.oauth.refreshAbsoluteDays,
+    oauth_extra_redirect_schemes: config.oauth.extraRedirectSchemes,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

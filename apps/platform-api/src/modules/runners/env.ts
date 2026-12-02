@@ -17,6 +17,7 @@
  * and `NEXGILE_WORKSPACE_ROOT` keep the image's `/data/...` defaults (RUN-02 step 4). Only ids and settings: no value
  * a person typed (the workspace's or a repository's name) is ever part of the spec.
  */
+import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
 import { newRunnerToken } from './credentials.ts'
 import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
@@ -122,7 +123,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_RUNNER_ID: ctx.runnerInstanceId,
     NEXGILE_PLATFORM_URL: provider.runnerPlatformUrl,
     NEXGILE_RUNNER_TOKEN_ISSUER: config.publicUrl,
-    NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}/api/v1/oauth/source-callback`,
+    NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}${SOURCE_CALLBACK_PATH}`,
     NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
     NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
     NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList(ctx).join(','),
@@ -175,7 +176,7 @@ export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws:
     volume: volumeSpec(ws.resourceClass),
     env: runnerEnv(config, provider, { ...ctx, runnerInstanceId: instance.id }),
     bootstrapToken: newBootstrapToken(),
-    security: { profile: 'none' },
+    security: provider.runnerSecurity ?? { profile: 'none' },
     labels: runnerLabels({ orgId: ws.orgId, workspaceId: ws.id, runnerInstanceId: instance.id }),
   }
 }

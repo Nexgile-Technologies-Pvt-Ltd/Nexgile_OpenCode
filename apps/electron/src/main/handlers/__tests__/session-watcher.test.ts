@@ -95,6 +95,22 @@ function createTestHarness(sessionPaths: Map<string, string>) {
   return { server, deps, handlers, pushCalls }
 }
 
+/**
+ * Waits until a push matches (the watcher debounces 100 ms), or 3 s passed, making the change again every 500 ms
+ * meanwhile. A fixed 300 ms was too short on the macOS runner: client A's push had not arrived (DSK-12). FSEvents
+ * tells a change later, and Bun before 1.3.14 can drop a watcher's first events (docs/ci.md); the app runs this
+ * watcher in Electron's Node.js.
+ */
+async function pushSeen(pushCalls: PushCall[], matches: (p: PushCall) => boolean, change: () => void): Promise<void> {
+  change()
+  const until = Date.now() + 3_000
+  let again = Date.now() + 500
+  while (Date.now() < until && !pushCalls.some(matches)) {
+    await new Promise(r => setTimeout(r, 25))
+    if (Date.now() >= again && !pushCalls.some(matches)) { change(); again = Date.now() + 500 }
+  }
+}
+
 function makeCtx(clientId: string, workspaceId = 'ws-1'): RequestContext {
   return { clientId, workspaceId, webContentsId: null }
 }
@@ -127,11 +143,11 @@ describe('session file watcher isolation', () => {
     await watchHandler(makeCtx('client-a'), 's1')
     await watchHandler(makeCtx('client-b'), 's2')
 
-    // Trigger a change in s1
-    writeFileSync(join(dir1, 'output.txt'), 'hello')
-
-    // Wait for debounce + fs.watch delay
-    await new Promise(r => setTimeout(r, 300))
+    // Trigger a change in s1 (once the watchers have started); wait for debounce + fs.watch delay, then a while
+    // longer for a push client B must not get
+    await new Promise(r => setTimeout(r, 50))
+    await pushSeen(pushCalls, p => p.target?.clientId === 'client-a', () => writeFileSync(join(dir1, 'output.txt'), `hello ${Date.now()}`))
+    await new Promise(r => setTimeout(r, 150))
 
     // Only client-a should have received the notification
     const clientAPushes = pushCalls.filter(p => p.target?.clientId === 'client-a')
@@ -150,8 +166,7 @@ describe('session file watcher isolation', () => {
     pushCalls.length = 0
 
     // Trigger a change in s2
-    writeFileSync(join(dir2, 'data.json'), '{}')
-    await new Promise(r => setTimeout(r, 300))
+    await pushSeen(pushCalls, p => p.target?.clientId === 'client-b', () => writeFileSync(join(dir2, 'data.json'), `{"at":${Date.now()}}`))
 
     // Client B should still receive notifications
     const clientBAfter = pushCalls.filter(p => p.target?.clientId === 'client-b')
@@ -194,8 +209,7 @@ describe('session file watcher isolation', () => {
     expect(s1Pushes.length).toBe(0)
 
     // Write to s2 — should trigger notification
-    writeFileSync(join(dir2, 'new.txt'), 'fresh')
-    await new Promise(r => setTimeout(r, 300))
+    await pushSeen(pushCalls, p => p.args[0] === 's2' && p.channel === RPC_CHANNELS.sessions.FILES_CHANGED, () => writeFileSync(join(dir2, 'new.txt'), `fresh ${Date.now()}`))
 
     const s2Pushes = pushCalls.filter(p =>
       p.args[0] === 's2' && p.channel === RPC_CHANNELS.sessions.FILES_CHANGED
@@ -224,8 +238,7 @@ describe('session file watcher isolation', () => {
     expect(pushCalls.length).toBe(0)
 
     // Write a normal file — should trigger notification
-    writeFileSync(join(dir, 'result.txt'), 'output')
-    await new Promise(r => setTimeout(r, 300))
+    await pushSeen(pushCalls, () => true, () => writeFileSync(join(dir, 'result.txt'), `output ${Date.now()}`))
 
     expect(pushCalls.length).toBeGreaterThanOrEqual(1)
 

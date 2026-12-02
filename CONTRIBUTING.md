@@ -1,6 +1,6 @@
-# Contributing to Craft Agents
+# Contributing to Nexgile Code
 
-Thank you for your interest in contributing to Craft Agents! This document provides guidelines and instructions for contributing.
+Thank you for your interest in contributing to Nexgile Code, which is based on Craft Agents (see [NOTICE](NOTICE) and [TRADEMARK.md](TRADEMARK.md))! This document provides guidelines and instructions for contributing.
 
 ## Getting Started
 
@@ -14,8 +14,8 @@ Thank you for your interest in contributing to Craft Agents! This document provi
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/craft-ai-agents/craft-agents-oss.git
-   cd craft-agents-oss
+   git clone https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git
+   cd Nexgile_OpenCode
    ```
 
 2. Install dependencies:
@@ -136,6 +136,29 @@ runner has: `sandbox.e2e.ts` needs WSL 2 with bubblewrap, `computer-use-cursor.e
 and `office-addins.e2e.ts` a person to choose Yes in Windows' certificate warning (`$env:NEXGILE_E2E_OFFICE_TRUST
 = "1"`).
 
+### Running the tests on a Mac
+
+You need macOS 14 or later (Apple silicon; CI's `macos-latest` is arm64), the Xcode command line tools
+(`xcode-select --install`), Git, Bun 1.3.10 (CI's version: `curl -fsSL https://bun.com/install | bash -s
+"bun-v1.3.10"`), Node 22, Python 3 and uv (for `test:doc-tools`):
+
+```bash
+bun install --frozen-lockfile
+npx playwright install chromium
+bun run test 2>&1 | tee mac-unit.log
+bun run electron:build
+PLAYWRIGHT_JSON_OUTPUT_NAME=mac-e2e.json bun run test:e2e -- --reporter=list,json
+```
+
+The e2e app starts with Chromium's mock keychain (`--use-mock-keychain`, as Electron's own tests do): the
+unsigned development build would otherwise ask the Keychain for its encryption key in a dialog, and the window
+never shows until someone answers it. Set `NEXGILE_E2E_REAL_KEYCHAIN=1` to test against your login Keychain,
+and answer the dialog. `sandbox.e2e.ts` runs with the macOS sandbox (`sandbox-exec`) there, and the browser and
+GitHub CLI stand-ins of [docs/ci.md](docs/ci.md#windows-dsk-06) work on a Mac too. Some tests need what a hosted
+runner cannot grant: `computer-use.e2e.ts` runs its desktop part only with `NEXGILE_E2E_COMPUTER_USE=1`, after
+you give the test runner's app Accessibility and Screen Recording in System Settings > Privacy & Security.
+[docs/ci.md](docs/ci.md#macos-dsk-12) lists what differs on macOS.
+
 ## Pull Request Process
 
 1. **Title**: Use a clear, descriptive title
@@ -162,7 +185,7 @@ How you tested these changes
 ## Project Structure
 
 ```
-craft-agents-oss/
+Nexgile_OpenCode/
 ├── apps/
 │   ├── electron/                   # Desktop GUI (primary interface)
 │   └── cli/                        # Internal test client for the headless server (not shipped)

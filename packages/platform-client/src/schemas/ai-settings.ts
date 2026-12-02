@@ -1,0 +1,245 @@
+/**
+ * An organisation's AI settings for its cloud workspaces (WEB-17, docs/cloud/organisation-ai.md): shared AI
+ * connections, whose API keys the platform keeps encrypted (PLT-09) and hands only to the runners of the workspaces in
+ * their scope, and the policies every cloud workspace of the organisation follows.
+ *
+ * GET    /api/v1/orgs/:orgId/ai-connections                ai.connections.list       org.read
+ * POST   /api/v1/orgs/:orgId/ai-connections                ai.connections.create     secret.org.manage
+ * PATCH  /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.update     secret.org.manage
+ * PUT    /api/v1/orgs/:orgId/ai-connections/:connectionId/key  ai.connections.rotateKey  secret.org.manage
+ * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.delete     secret.org.manage
+ * GET    /api/v1/orgs/:orgId/ai-policy                     ai.policy.get             org.read
+ * PUT    /api/v1/orgs/:orgId/ai-policy                     ai.policy.put             org.update
+ *
+ * The key is write-only: no answer carries it. Owners and admins see its last four characters (`keyLast4`); other
+ * members see `null` there, and the name, provider, models and scope of each connection.
+ *
+ * Concurrent edits: `PATCH` and `PUT ai-policy` take `expectedVersion` (the `version` the page read; 0 for a policy
+ * never saved). A different current version answers 409 `conflict` with `details: { reason: 'version_conflict',
+ * currentVersion }` and changes nothing.
+ *
+ * Beyond these schemas the server checks the preset and the base URL with RUN-11's `providerAvailability` and
+ * `checkCloudEndpointUrl` (`orgConnectionProblems` of `@nexgile/shared/config/org-ai-connections`): 400
+ * `validation_failed` whose `message` is the reason key (`cloud.ai.url.privateAddress`, …). The 51st connection answers
+ * 402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+
+/** Connections an organisation may hold. */
+export const AI_CONNECTIONS_PER_ORG = 50
+/** Entries of an allowed-models or allowed-MCP-servers list. */
+export const AI_POLICY_LIST_MAX = 100
+/** Characters of one glob of those lists. */
+export const AI_POLICY_GLOB_MAX = 200
+/** Characters of an API key. */
+export const AI_API_KEY_MIN = 8
+export const AI_API_KEY_MAX = 4096
+/** Models a connection lists. */
+export const AI_CONNECTION_MODELS_MAX = 100
+/** Workspaces a connection with `workspaceScope: 'selected'` names. */
+export const AI_CONNECTION_WORKSPACES_MAX = 500
+/** A connection's slug; a workspace's runner names it `org-<slug>`. */
+export const AI_CONNECTION_SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/
+/** What a workspace's runner puts before an organisation connection's slug (workspaces cannot use it themselves). */
+export const ORG_CONNECTION_SLUG_PREFIX = 'org-'
+
+/** The engine's provider types (`LlmProviderType` of `@nexgile/shared`). */
+export const AI_PROVIDER_TYPES = ['anthropic', 'pi', 'pi_compat'] as const
+/** The engine's permission modes (`PermissionMode` of `@nexgile/shared`). */
+export const AI_PERMISSION_MODES = ['safe', 'ask', 'accept-edits', 'guarded', 'allow-all'] as const
+export const AI_WORKSPACE_SCOPES = ['all', 'selected'] as const
+
+export type AiProviderType = (typeof AI_PROVIDER_TYPES)[number]
+export type AiPermissionMode = (typeof AI_PERMISSION_MODES)[number]
+export type AiWorkspaceScope = (typeof AI_WORKSPACE_SCOPES)[number]
+
+const NoControl = /^[^\u0000-\u001f\u007f]+$/
+
+export const AiConnectionSlug = z.string().regex(AI_CONNECTION_SLUG, 'lower-case letters, digits and -, starting with a letter or digit, at most 40 characters')
+export const AiModelId = z.string().min(1).max(200).regex(/^[^\s\u0000-\u001f\u007f]+$/, 'no spaces or control characters')
+export const AiPresetId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'a provider preset id')
+const AiConnectionName = z.string().trim().min(1).max(100).regex(NoControl, 'no control characters')
+const AiBaseUrl = z.string().min(1).max(2048)
+export const AiApiKey = z
+  .string()
+  .min(AI_API_KEY_MIN, `at least ${AI_API_KEY_MIN} characters`)
+  .max(AI_API_KEY_MAX, `at most ${AI_API_KEY_MAX} characters`)
+  .regex(/^[\x21-\x7e]+$/, 'printable characters without spaces')
+/** One glob of an allowed-models or allowed-MCP-servers list. */
+export const AiPolicyGlob = z
+  .string()
+  .min(1)
+  .max(AI_POLICY_GLOB_MAX, `at most ${AI_POLICY_GLOB_MAX} characters`)
+  .regex(/^\S(?:[^\u0000-\u001f\u007f]*\S)?$/, 'no control characters, and no space at either end')
+const AiPolicyList = z.array(AiPolicyGlob).max(AI_POLICY_LIST_MAX, `at most ${AI_POLICY_LIST_MAX} entries`)
+const ExpectedVersion = z.number().int().min(0).max(2_147_483_647)
+
+export const AiConnection = z.strictObject({
+  id: Id,
+  slug: AiConnectionSlug,
+  name: z.string().max(100),
+  providerType: z.enum(AI_PROVIDER_TYPES),
+  presetId: AiPresetId,
+  baseUrl: AiBaseUrl.nullable(),
+  models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX),
+  defaultModel: AiModelId.nullable(),
+  /** The key's last four characters for owners and admins (`secret.org.manage`); null for everyone else. */
+  keyLast4: z.string().max(4).nullable(),
+  workspaceScope: z.enum(AI_WORKSPACE_SCOPES),
+  /** The workspaces of a `selected` scope (empty for `all`). */
+  workspaceIds: z.array(Id).max(AI_CONNECTION_WORKSPACES_MAX),
+  version: z.number().int().min(1),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type AiConnection = z.infer<typeof AiConnection>
+
+export const AiConnectionsList = z.strictObject({
+  items: z.array(AiConnection).max(AI_CONNECTIONS_PER_ORG),
+  /** The most connections the organisation may hold. */
+  limit: z.number().int().min(0),
+})
+
+export const CreateAiConnectionBody = z.strictObject({
+  slug: AiConnectionSlug,
+  name: AiConnectionName,
+  presetId: AiPresetId,
+  providerType: z.enum(AI_PROVIDER_TYPES),
+  baseUrl: AiBaseUrl.optional(),
+  models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX).optional(),
+  defaultModel: AiModelId.optional(),
+  apiKey: AiApiKey,
+  workspaceScope: z.enum(AI_WORKSPACE_SCOPES),
+  workspaceIds: z.array(Id).max(AI_CONNECTION_WORKSPACES_MAX).optional(),
+})
+export type CreateAiConnectionBody = z.input<typeof CreateAiConnectionBody>
+
+/** Everything but the slug and the key; a field left out keeps its value, `null` clears an optional one. */
+export const UpdateAiConnectionBody = z.strictObject({
+  expectedVersion: ExpectedVersion,
+  name: AiConnectionName.optional(),
+  presetId: AiPresetId.optional(),
+  providerType: z.enum(AI_PROVIDER_TYPES).optional(),
+  baseUrl: AiBaseUrl.nullable().optional(),
+  models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX).optional(),
+  defaultModel: AiModelId.nullable().optional(),
+  workspaceScope: z.enum(AI_WORKSPACE_SCOPES).optional(),
+  workspaceIds: z.array(Id).max(AI_CONNECTION_WORKSPACES_MAX).optional(),
+})
+export type UpdateAiConnectionBody = z.input<typeof UpdateAiConnectionBody>
+
+export const RotateAiKeyBody = z.strictObject({ apiKey: AiApiKey })
+export type RotateAiKeyBody = z.input<typeof RotateAiKeyBody>
+
+export const AiConnectionAnswer = z.strictObject({ connection: AiConnection })
+
+export const AiPolicy = z.strictObject({
+  /** Model ids (globs, `*` any characters) workspaces may use; null: not managed; empty: none. */
+  allowedModels: AiPolicyList.nullable(),
+  /** MCP servers workspaces may start (globs on the name, `url:` or `command:`); null: not managed; empty: none. */
+  allowedMcpServers: AiPolicyList.nullable(),
+  /** The permission mode new sessions start in; null: not managed. */
+  defaultPermissionMode: z.enum(AI_PERMISSION_MODES).nullable(),
+  /** Whether members may add their own AI connections in their workspaces. */
+  allowWorkspaceConnections: z.boolean(),
+  /** The shared connection a workspace without a default connection uses (its slug, without `org-`). */
+  defaultConnectionSlug: AiConnectionSlug.nullable(),
+  /** 0 until the policy is saved the first time. */
+  version: z.number().int().min(0),
+  updatedAt: Timestamp.nullable(),
+})
+export type AiPolicy = z.infer<typeof AiPolicy>
+
+export const PutAiPolicyBody = z.strictObject({
+  expectedVersion: ExpectedVersion,
+  allowedModels: AiPolicyList.nullable(),
+  allowedMcpServers: AiPolicyList.nullable(),
+  defaultPermissionMode: z.enum(AI_PERMISSION_MODES).nullable(),
+  allowWorkspaceConnections: z.boolean(),
+  defaultConnectionSlug: AiConnectionSlug.nullable(),
+})
+export type PutAiPolicyBody = z.input<typeof PutAiPolicyBody>
+
+export const AiPolicyAnswer = z.strictObject({ policy: AiPolicy })
+
+/** `details` of the 409 a write with an old `expectedVersion` answers. */
+export const AiVersionConflictDetails = z.object({ reason: z.literal('version_conflict'), currentVersion: z.number().int().min(0) })
+
+export const AiConnectionParams = z.strictObject({ orgId: Id, connectionId: Id })
+
+const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
+
+export const AI_SETTINGS_ROUTES = {
+  'ai.connections.list': defineRoute({
+    id: 'ai.connections.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/ai-connections',
+    params: z.strictObject({ orgId: Id }),
+    response: AiConnectionsList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.connections.create': defineRoute({
+    id: 'ai.connections.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/ai-connections',
+    params: z.strictObject({ orgId: Id }),
+    body: CreateAiConnectionBody,
+    response: AiConnectionAnswer,
+    status: 201,
+    idempotency: { refuse: KEY_IN_BODY },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.connections.update': defineRoute({
+    id: 'ai.connections.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/ai-connections/:connectionId',
+    params: AiConnectionParams,
+    body: UpdateAiConnectionBody,
+    response: AiConnectionAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.connections.rotateKey': defineRoute({
+    id: 'ai.connections.rotateKey',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/ai-connections/:connectionId/key',
+    params: AiConnectionParams,
+    body: RotateAiKeyBody,
+    response: AiConnectionAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.connections.delete': defineRoute({
+    id: 'ai.connections.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/ai-connections/:connectionId',
+    params: AiConnectionParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.policy.get': defineRoute({
+    id: 'ai.policy.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/ai-policy',
+    params: z.strictObject({ orgId: Id }),
+    response: AiPolicyAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.policy.put': defineRoute({
+    id: 'ai.policy.put',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/ai-policy',
+    params: z.strictObject({ orgId: Id }),
+    body: PutAiPolicyBody,
+    response: AiPolicyAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

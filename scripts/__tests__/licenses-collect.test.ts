@@ -352,16 +352,17 @@ describe('the list', () => {
   it('parses its command line', () => {
     expect(parseCliArgs(['--entry', 'apps/electron', '--check'])).toMatchObject({ entries: ['apps/electron'], check: true, requireApproved: false })
     expect(parseCliArgs(['--entry=apps/electron', '--out=x', '--require-approved'])).toMatchObject({ out: 'x', check: true, requireApproved: true })
-    expect(() => parseCliArgs([])).toThrow('--entry apps/electron')
+    expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, ')
     expect(() => parseCliArgs(['--entry'])).toThrow('--entry needs a value')
     expect(() => parseCliArgs(['--entry', 'apps/electron', '--nope'])).toThrow('Unknown option --nope')
     const output = captureConsole()
     try {
-      expect(main(['--entry', 'apps/web'], root)).toBe(1)
+      expect(main(['--entry', 'apps/cli'], root)).toBe(1)
     } finally {
       output.restore()
     }
-    expect(output.lines()).toContain('only apps/electron is supported (OPS-14 adds')
+    // The cloud entries (OPS-14) are scripts/licenses/__tests__/collect.test.ts's
+    expect(output.lines()).toContain('--entry apps/cli: not an app this script lists (apps/electron, apps/platform-api, apps/cloud-runner, apps/web)')
   })
 })
 

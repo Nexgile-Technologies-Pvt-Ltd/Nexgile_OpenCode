@@ -24,13 +24,71 @@ in chat** there goes back to the workspace, in that tab.
 ## How large a file can be
 
 The browser and the runner talk through one connection, and one answer on it carries at most about **11.7 MB** of a file.
+Larger files go through the platform's storage instead (below, "Large files").
 
-- A file larger than that shows **Too large to preview** with its size and the limit, and the app does not read it.
-- Its **Download** button is turned off for now: downloads and uploads above the limit come with WEB-14, which moves large
-  files through the platform's storage instead of the connection.
+- A picture, text or Office file larger than that shows **Too large to preview** with its size and the limit, and the app
+  does not read it. Its **Download** button saves it through storage.
+- A PDF up to **200 MiB** opens in the preview through storage; a larger one shows **Too large to preview** with Download.
 - An export of a creation that comes out larger is refused with its size and the limit, and so is a PDF that comes out
   larger. Export fewer slides or pages at a time.
 - Anything shown in a frame (a creation, a page, a preview) can be at most 20 MB; a file stops earlier, at the read limit.
+
+## Large files
+
+A file larger than one answer travels between your browser and the workspace's runner through the platform's object
+storage, never through the connection (WEB-14, #400). The connection to a development runner has no platform behind it, so
+there the 11.7 MB limit stays.
+
+| | Largest file | How |
+|---|---|---|
+| Upload (a Library's **Add files**, a project chat's paperclip, the app's other file choosers) | **480 MiB** (503,316,480 bytes) | Hashed in your browser, sent to storage, checked, then copied into the workspace |
+| Download (**Download**, opening a file) | **2 GiB** | Copied from the workspace to storage, then saved by the browser from a signed link |
+| PDF preview | **200 MiB** | As a download, read into the page |
+
+**An upload**, file by file, with a notice that shows the file's name and its phase:
+
+1. **Checking the file**: your browser works out the file's SHA-256 in the background, 8 MiB at a time, so even a 480 MiB
+   file is never all in memory.
+2. **Uploading**: the browser sends the file straight to storage with a signed link that is valid for 15 minutes and only
+   for that size, type and hash. The percentage is the browser's own count of bytes sent.
+3. **Adding it to the workspace**: storage checks the size, type and hash; the runner then copies the file into the
+   workspace's `.nexgile/uploads/` folder, checks the hash again, and the copy in storage is deleted.
+
+**Cancel** stops the upload until the runner starts copying it; nothing is added to the workspace. The app also tells the
+platform, which deletes whatever reached storage and frees the upload's place at once, so it no longer counts toward the 4
+in flight. The same happens when an upload fails on the way (a refused or unanswered request, a stored copy that does not
+match, the runner refusing it). Once the runner has started copying, the file is added anyway. A project Library's **Add files** first checks the Library's own limits (100
+files, 480 MB each, 2 GB in all) and refuses the whole pick with the Library's words before anything is sent.
+
+**When it does not work**, the notice says why:
+
+| The notice says | Why | What to do |
+|---|---|---|
+| Too many uploads at once. Try again in N seconds. | You have 4 uploads in flight (an upload is in flight from its start until the runner has it, or until it is cancelled or fails), or the workspace had 60 in the last hour (or the runner is busy with 10) | **Retry** after the wait |
+| File storage is not available right now | Storage or the platform did not answer | **Retry**; the notice's reference (`Reference: …`) is what support asks for |
+| The workspace is out of space | The workspace's disk is full | Delete files in the workspace, then add the file again |
+| … changed on the way and was not added | The stored copy is not the file you picked | Add it again |
+| The workspace stopped before … was added | The workspace stopped during the upload | Start the workspace, then **Retry** |
+| This feature is turned off for now | Uploads are switched off for your organisation (`cloud.uploads`) | Downloads still work |
+
+While a notice with **Retry** is up, the screen that asked for the files waits; closing the notice leaves that file out.
+
+A chat's own attachments (the paperclip or a drop in a chat's message box) keep the desktop app's limit and do not go
+through storage. To give a chat a larger file, add it to the project's Library or the workspace and name it in the message.
+
+**A download** shows "Preparing the download…" while the runner copies the file to storage; the browser's own download then
+saves it to disk without the page holding it in memory. A file over 2 GiB is refused before anything is copied. A text or
+code file too large for the editor opens there as "This file is too large to open in the editor"; its menu in Session
+Files, **Show in …**, gives the notice with **Download**.
+
+**How long copies stay in storage**: an upload's copy is deleted as soon as the runner has it, or as soon as the upload is
+cancelled or fails; anything left over (an upload the browser never finished or cancelled, for example because the tab was
+closed, and a download) expires after **one day** and does not count toward your organisation's storage. Only the
+person who started a transfer can read its copy.
+
+The web app's Content Security Policy allows the storage origin (`NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN`, the origin of
+`OBJECT_STORAGE_PUBLIC_ENDPOINT`) in `connect-src` and `img-src`, for the uploads and the PDF previews; the local stack sets
+it to its S3 server.
 
 ## An HTML page and its files
 

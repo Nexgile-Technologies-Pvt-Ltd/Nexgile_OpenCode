@@ -285,6 +285,9 @@ export function handleSubprocessEvent(this: PiAgent, event: Record<string, unkno
 
   // Detect session MCP tool completions (same pattern as in-process version)
   const eventType = event.type as string;
+  // A retried or recovered run starts again with its own agent_start.
+  if (eventType === 'agent_start') this.agentRunActive = this._isProcessing;
+  else if (eventType === 'agent_end') this.agentRunActive = false;
   // Manual /compact uses an RPC-owned generator rather than the event queue.
   // Its SDK end arrives before compact_result; only the correlated response
   // may report success (including after a timeout/stop discarded the request).

@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils"
 import { Check, ChevronDown, Eye, EyeOff, Loader2 } from "lucide-react"
 import { catalogTierDefaults, resolveTierModels, type PiModelInfo } from "./tier-models"
 import {
+  getPresetForUrl,
   resolveCustomEndpointPayload,
   resolvePiAuthProviderForSubmit,
   resolvePresetStateForBaseUrlChange,
@@ -37,6 +38,10 @@ import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connec
 import { CLOUDFLARE_AI_GATEWAY_PROVIDER, CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE, parseCloudflareGatewayUrl } from '@config/cloudflare-gateway'
 import { isTaaEdition } from '@config/taa'
 import { OPENAI_COMPAT_CUSTOM_URL_PRESETS, presetsForProviderType, type ProviderPreset } from '@config/provider-presets'
+import { cloudDefaultBaseUrl } from '@config/provider-availability'
+import { useDevEndpointHosts, useProviderHost } from '@/host'
+import { availabilityFor, cloudFormCheck, TOO_LONG_KEY, URL_HINT_KEY } from './cloud-setup'
+import { DesktopOnlyGroup, type DesktopOnlyItem } from './DesktopOnlyGroup'
 import {
   QWEN_CODE_DEFAULT_CREDENTIALS_PATH,
   VERTEX_DEFAULT_REGION,
@@ -146,6 +151,11 @@ export interface ApiKeyInputProps {
    * the form takes it as if picked from its own Endpoint menu, which is then not shown.
    */
   preset?: string
+  /**
+   * Whether the form can be sent now (WEB-06, the cloud): false while the key or a required address is empty, or a
+   * value is one the cloud refuses. The parent disables its submit button with it. Always true on the desktop.
+   */
+  onCanSubmitChange?: (canSubmit: boolean) => void
   /** Pre-fill values when editing an existing connection */
   initialValues?: {
     apiKey?: string
@@ -196,12 +206,9 @@ export function filterPresets<T extends { label: string }>(presets: T[], query: 
 
 const getPresetsForProvider = presetsForProviderType
 
-function getPresetForUrl(url: string, presets: Preset[]): PresetKey {
-  // Catalog providers are picked from the list, never guessed from a URL (LM Studio's
-  // localhost URL would otherwise claim every local server).
-  const match = presets.find(p => p.key !== 'custom' && !p.catalog && p.url === url)
-  return match?.key ?? 'custom'
-}
+/** The key form lists API-key providers only: no sign-in is one of its presets. */
+const NO_SIGN_INS: ReadonlySet<never> = new Set()
+
 
 /** An example for the Default Model field that fits the endpoint's protocol. */
 export function defaultModelPlaceholder(preset: string, customApi: CustomEndpointApi): string {
@@ -229,11 +236,27 @@ export function ApiKeyInput({
   providerType = 'anthropic',
   initialValues,
   preset: chosenPreset,
+  onCanSubmitChange,
 }: ApiKeyInputProps) {
   const connectionSlug = initialValues?.connectionSlug
+  // In the cloud (WEB-06): RUN-11's availability and address check, and the runner's limits, before anything is sent
+  const providerHost = useProviderHost()
+  const cloud = providerHost === 'cloud'
+  const devEndpointHosts = useDevEndpointHosts()
   // Get presets based on provider type
-  const presets = getPresetsForProvider(providerType)
-  const defaultPreset = presets[0]
+  const allPresets = getPresetsForProvider(providerType)
+  // The form's own Endpoint menu lists what a hosted runner can use; the rest is in "Only in the desktop app"
+  const presetAvailability = (preset: Preset) => availabilityFor({ preset: preset.key, ...(preset.catalog ? { catalogId: preset.catalog.id } : {}) }, providerHost, NO_SIGN_INS)
+  const presets = cloud ? allPresets.filter(preset => presetAvailability(preset).available) : allPresets
+  const desktopOnlyPresets: DesktopOnlyItem[] = cloud
+    ? allPresets.flatMap(preset => {
+        const availability = presetAvailability(preset)
+        return availability.available ? [] : [{ id: preset.key, label: preset.label, reasonKey: availability.reasonKey }]
+      })
+    : []
+  const defaultPreset = presets[0] ?? allPresets[0]
+  /** A preset's address as the form pre-fills it: none in the cloud for one on the person's own computer. */
+  const presetUrl = (url: string | undefined) => cloudDefaultBaseUrl(url, providerHost) ?? ''
 
   // Compute initial preset: explicit (Pi piAuthProvider), derived from URL, or default
   const initialPreset = initialValues?.activePreset
@@ -242,7 +265,7 @@ export function ApiKeyInput({
   const { t } = useTranslation()
   const [apiKey, setApiKey] = useState(initialValues?.apiKey ?? '')
   const [showValue, setShowValue] = useState(false)
-  const [baseUrl, setBaseUrl] = useState(initialValues?.baseUrl ?? defaultPreset.url)
+  const [baseUrl, setBaseUrl] = useState(initialValues?.baseUrl ?? presetUrl(defaultPreset.url))
   const [activePreset, setActivePreset] = useState<PresetKey>(initialPreset)
   const [lastNonCustomPreset, setLastNonCustomPreset] = useState<PresetKey | null>(
     initialPreset !== 'custom' ? initialPreset : defaultPreset.key
@@ -383,6 +406,58 @@ export function ApiKeyInput({
   const DEFAULT_ENDPOINT_PROVIDERS = new Set(['anthropic', 'openai', 'pi', 'google'])
   const isDefaultProviderPreset = DEFAULT_ENDPOINT_PROVIDERS.has(activePreset)
 
+  // --- The cloud's checks (WEB-06): nothing on the desktop ---
+  /** The base URL field is on screen (the same condition as its input below). */
+  const baseUrlFieldShown = presets.length > 1 && !isDefaultProviderPreset && !isBedrock && activePreset !== 'zai' && showsBaseUrlField
+  // A provider whose only default address is the person's computer (LiteLLM, LM Studio, OpenAI compatible) needs one
+  const needsAddress = cloud && baseUrlFieldShown && (
+    !availabilityFor({ preset: activePreset, ...(catalog ? { catalogId: catalog.id } : {}), hasBaseUrl: false }, providerHost, NO_SIGN_INS).available
+    || (catalog?.baseUrlMode === 'custom-toggle' && useCustomBaseUrl)
+  )
+  // Editing in the cloud shows the stored key masked, with "Replace key" (step 3)
+  const [replacingKey, setReplacingKey] = useState(!(cloud && connectionSlug && initialValues?.apiKey))
+  const keyMasked = !replacingKey
+  const {
+    canSubmit,
+    urlProblem,
+    addressMissing,
+    keyTooLong: apiKeyTooLong,
+    otherCredentialTooLong: awsKeyTooLong,
+    serviceAccountJsonTooLong: vertexJsonTooLong,
+  } = cloudFormCheck({
+    host: providerHost,
+    allowHosts: devEndpointHosts,
+    baseUrlShown: baseUrlFieldShown,
+    needsAddress,
+    baseUrl,
+    // Bedrock's key is its own field below; Foundry keeps its stored key when editing
+    keyRequired: showsApiKey && catalog?.apiKey !== 'optional' && !(isFoundry && !!connectionSlug),
+    keyMasked,
+    apiKey: showsApiKey ? apiKey : '',
+    otherCredentials: isBedrock ? [awsAccessKeyId, awsSecretAccessKey, awsSessionToken, bedrockApiKey] : [],
+    serviceAccountJson: catalog?.route === 'vertex' ? vertexValues.credentialsJson : '',
+  })
+  const keyTooLong = apiKeyTooLong
+  useEffect(() => {
+    onCanSubmitChange?.(canSubmit)
+  }, [canSubmit, onCanSubmitChange])
+  // In the cloud, Bedrock's AWS profile and environment credentials and Foundry's Entra ID read the person's own
+  // computer: not offered, listed in "Only in the desktop app"
+  const authAvailable = (preset: string, authType: string) => availabilityFor({ preset, authType }, providerHost, NO_SIGN_INS).available
+  const bedrockAuthOptions: Array<{ value: BedrockAuthMethod; label: string }> = [
+    { value: 'iam_credentials', label: t('apiSetup.provider.awsAuthIam') },
+    { value: 'profile', label: t('apiSetup.provider.awsAuthProfile') },
+    { value: 'api_key', label: t('apiSetup.provider.awsAuthApiKey') },
+    { value: 'environment', label: t('apiSetup.provider.awsAuthEnvironment') },
+  ]
+  const bedrockDesktopOnly: DesktopOnlyItem[] = bedrockAuthOptions
+    .filter(({ value }) => !authAvailable('amazon-bedrock', value))
+    .map(({ value, label }) => ({ id: `bedrock-${value}`, label, reasonKey: 'cloud.ai.environmentAuth' }))
+  const foundryAuthAvailable = (auth: string) => authAvailable('microsoft-foundry', auth)
+  const foundryDesktopOnly: DesktopOnlyItem[] = foundryAuthAvailable('entra_id')
+    ? []
+    : [{ id: 'foundry-entra_id', label: t('apiSetup.provider.foundryAuthEntraId'), reasonKey: 'cloud.ai.environmentAuth' }]
+
   // Provider-specific placeholders from the active preset
   const activePresetObj = presets.find(p => p.key === activePreset)
   const apiKeyPlaceholder = activePresetObj?.placeholder
@@ -470,9 +545,10 @@ export function ApiKeyInput({
     }
   }, [connectionSlug, initialPreset, initialValues?.models])
 
-  // A keyless local server (LM Studio) lists its models as soon as it is picked.
+  // A keyless local server (LM Studio) lists its models as soon as it is picked. In the cloud its address is not
+  // pre-filled, so it lists them once the person entered one (Refresh models).
   useEffect(() => {
-    if (catalog?.models.kind === 'fetch' && catalog.apiKey === 'none') {
+    if (catalog?.models.kind === 'fetch' && catalog.apiKey === 'none' && !cloud) {
       void refreshCatalogModels(catalog, baseUrl, '')
     }
     // Only when the provider changes; later changes use the Refresh models button.
@@ -495,7 +571,7 @@ export function ApiKeyInput({
     if (preset.key === 'custom') {
       setBaseUrl('')
     } else {
-      setBaseUrl(preset.url)
+      setBaseUrl(presetUrl(preset.url))
     }
     setModelError(null)
     setOptionsError(null)
@@ -623,6 +699,8 @@ export function ApiKeyInput({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setOptionsError(null)
+    // The cloud's checks keep Finish disabled; Enter in a field submits too
+    if (!canSubmit) return
 
     const effectivePiAuthProvider = isPiApiKeyFlow
       ? resolvePiAuthProviderForSubmit(activePreset, lastNonCustomPreset)
@@ -796,7 +874,7 @@ export function ApiKeyInput({
           family: vertexValues.family,
           projectId: vertexValues.projectId.trim(),
           region: vertexValues.region || VERTEX_DEFAULT_REGION,
-          ...(vertexValues.keyFile.trim() ? { keyFile: vertexValues.keyFile.trim() } : {}),
+          ...(vertexValues.keyFile.trim() && !cloud ? { keyFile: vertexValues.keyFile.trim() } : {}),
           ...(vertexValues.family === 'claude' && vertexValues.enable1MContext ? { enable1MContext: true } : {}),
         }
       : undefined
@@ -886,8 +964,26 @@ export function ApiKeyInput({
               : 'API Key'}
           {catalog?.apiKey === 'optional' && <span className="font-normal text-tertiary"> · {t('apiSetup.provider.optional')}</span>}
         </Label>
+        {keyMasked ? (
+          // The cloud keeps the key on the runner: only its masked form comes back (WEB-06 step 3)
+          <div className="flex items-center gap-2">
+            <div className="field-surface flex h-control min-w-0 flex-1 items-center rounded-md px-3 font-mono text-label text-secondary" data-testid="masked-api-key" aria-label={t('cloud.ai.savedKey')}>
+              <span className="truncate">{initialValues?.apiKey}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setReplacingKey(true); setApiKey('') }}
+              disabled={isDisabled}
+              className="h-control shrink-0 rounded-md px-3 text-label-sm font-medium text-foreground ring-1 ring-inset ring-border hover:bg-fill-hover disabled:opacity-50"
+              data-testid="replace-api-key"
+            >
+              {t('cloud.ai.replaceKey')}
+            </button>
+          </div>
+        ) : (
         <div className={cn(
-          "field-surface relative rounded-md"
+          "field-surface relative rounded-md",
+          keyTooLong && "ring-1 ring-destructive/40"
         )}>
           <Input
             id="api-key"
@@ -900,6 +996,11 @@ export function ApiKeyInput({
               status === 'error' && "focus-visible:ring-destructive"
             )}
             disabled={isDisabled}
+            // A key is never offered for autofill, kept by the browser, or sent to a spelling service (WEB-06)
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={keyTooLong || undefined}
+            aria-describedby={keyTooLong ? 'api-key-error' : undefined}
             autoFocus
           />
           <button
@@ -916,6 +1017,10 @@ export function ApiKeyInput({
             )}
           </button>
         </div>
+        )}
+        {keyTooLong && (
+          <p id="api-key-error" role="alert" className="text-xs text-destructive" data-testid="api-key-error">{t(TOO_LONG_KEY)}</p>
+        )}
         {catalog && <CatalogKeyHelp provider={catalog} />}
       </div>)}
 
@@ -994,6 +1099,8 @@ export function ApiKeyInput({
           </DropdownMenu>
         </div>
         )}
+        {/* In the cloud: the providers a hosted runner cannot use, with why (WEB-06) */}
+        {!chosenPreset && <DesktopOnlyGroup items={desktopOnlyPresets} data-testid="desktop-only-presets" />}
         {catalog?.baseUrlMode === 'custom-toggle' && (
           <label className="flex items-center gap-2 text-label-sm text-secondary">
             <input
@@ -1001,7 +1108,7 @@ export function ApiKeyInput({
               checked={useCustomBaseUrl}
               onChange={(e) => {
                 setUseCustomBaseUrl(e.target.checked)
-                if (!e.target.checked) setBaseUrl(catalog.defaultBaseUrl ?? '')
+                if (!e.target.checked) setBaseUrl(presetUrl(catalog.defaultBaseUrl))
               }}
               disabled={isDisabled}
               data-testid="use-custom-base-url"
@@ -1029,7 +1136,16 @@ export function ApiKeyInput({
               placeholder={activePresetObj?.urlPlaceholder ?? "https://your-api-endpoint.com"}
               className="border-0 bg-transparent shadow-none"
               disabled={isDisabled}
+              aria-invalid={urlProblem ? true : undefined}
+              aria-describedby={urlProblem ? 'base-url-error' : undefined}
             />
+          </div>
+        )}
+        {/* The cloud's address check (RUN-11): why a hosted runner cannot use it; Finish stays disabled */}
+        {baseUrlFieldShown && urlProblem && (
+          <div id="base-url-error" role="alert" className="space-y-0.5" data-testid="base-url-error" data-reason={urlProblem}>
+            <p className="text-xs text-destructive">{t(urlProblem)}</p>
+            <p className="text-label-sm text-tertiary">{t(URL_HINT_KEY)}</p>
           </div>
         )}
       </div>
@@ -1150,6 +1266,9 @@ export function ApiKeyInput({
           }}
           disabled={isDisabled}
           hasStoredCredentials={initialValues?.hasVertexCredentials && initialPreset === 'vertex'}
+          // In the cloud only a pasted JSON: a key file path names a file on the person's computer (RUN-11)
+          keyFileOffered={!cloud}
+          credentialsError={vertexJsonTooLong ? t(TOO_LONG_KEY) : null}
         />
       )}
       {isFoundry && (
@@ -1161,13 +1280,16 @@ export function ApiKeyInput({
           }}
           disabled={isDisabled}
           error={modelError}
+          authOffered={foundryAuthAvailable}
         />
       )}
+      {isFoundry && <DesktopOnlyGroup items={foundryDesktopOnly} data-testid="desktop-only-foundry-auth" />}
       {catalog?.models.kind === 'fetch' && (
         <RefreshModelsControl
           state={refreshState}
-          onRefresh={() => void refreshCatalogModels(catalog, showsBaseUrlField ? baseUrl : '', apiKey)}
-          disabled={isDisabled}
+          onRefresh={() => void refreshCatalogModels(catalog, showsBaseUrlField ? baseUrl : '', keyMasked ? '' : apiKey)}
+          // In the cloud, not before an address the runner can use is entered
+          disabled={isDisabled || addressMissing || !!urlProblem}
         />
       )}
 
@@ -1182,12 +1304,7 @@ export function ApiKeyInput({
               "bg-foreground-2",
               isDisabled && "opacity-50 pointer-events-none"
             )}>
-              {([
-                { value: 'iam_credentials' as const, label: t('apiSetup.provider.awsAuthIam') },
-                { value: 'profile' as const, label: t('apiSetup.provider.awsAuthProfile') },
-                { value: 'api_key' as const, label: t('apiSetup.provider.awsAuthApiKey') },
-                { value: 'environment' as const, label: t('apiSetup.provider.awsAuthEnvironment') },
-              ]).map(({ value, label }) => (
+              {bedrockAuthOptions.filter(({ value }) => authAvailable('amazon-bedrock', value)).map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"
@@ -1209,6 +1326,8 @@ export function ApiKeyInput({
               ))}
             </div>
           </div>
+
+          <DesktopOnlyGroup items={bedrockDesktopOnly} data-testid="desktop-only-bedrock-auth" />
 
           {/* IAM Credential Fields */}
           {bedrockAuthMethod === 'iam_credentials' && (
@@ -1243,6 +1362,8 @@ export function ApiKeyInput({
                     placeholder={t("apiSetup.secretAccessKey")}
                     className="pr-10 border-0 bg-transparent shadow-none"
                     disabled={isDisabled}
+                    autoComplete="off"
+                    spellCheck={false}
                   />
                   <button
                     type="button"
@@ -1317,6 +1438,8 @@ export function ApiKeyInput({
                   placeholder={t('apiSetup.provider.awsApiKeyPlaceholder')}
                   className="pr-10 border-0 bg-transparent shadow-none"
                   disabled={isDisabled}
+                  autoComplete="off"
+                  spellCheck={false}
                   data-testid="aws-bedrock-api-key"
                 />
                 <button
@@ -1373,6 +1496,10 @@ export function ApiKeyInput({
 
       {optionsError && (
         <p className="text-xs text-destructive" data-testid="provider-options-error">{optionsError}</p>
+      )}
+      {/* An AWS access key, secret or session token over the cloud's limit (WEB-06) */}
+      {isBedrock && awsKeyTooLong && (
+        <p role="alert" className="text-xs text-destructive" data-testid="aws-key-error">{t(TOO_LONG_KEY)}</p>
       )}
 
       {/* Model Selection — 3 tier dropdowns for Pi providers, text input for custom/compat */}

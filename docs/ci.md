@@ -18,11 +18,13 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
-| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `merge-reports` per OS |
+| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
-| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish`, `github-release`; see `docs/release.md` |
-| Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
+| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`, DSK-15), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
+| Rollout | `rollout.yml` | by hand only (inputs `version`, `percent`, `point_latest_to`, `channel`, `edition`) | `rollout`: raises, halts (0) or takes back (`point_latest_to`) a release on the live feed with `scripts/release/rollout.ts`, in the `release` environment and concurrency group, within 10 minutes (DSK-05); see `docs/release.md` "Staged rollout" and "A bad release" |
+| Update end-to-end | `update-e2e.yml` | after each release candidate (started by Release), by hand (inputs `signed`, `wrong_publisher`, `only`) | `plan` (the runners, `scripts/release/update-e2e.ts`); `update` on `macos-15`, `macos-15-intel`, `windows-latest` and `windows-11-arm`: builds A and B (signed; B's `SHA256SUMS` signed with a throwaway update key A trusts, DSK-15), installs A and runs `installed-package.e2e.ts` to update it to B (DSK-05); see `docs/release.md` "Update tests on macOS and Windows" |
+| Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build` (A and B, and a throwaway update key that signs B's `SHA256SUMS`, DSK-15), `install` (19 distribution, format and architecture cells; from Release, A must refuse B's foreign signature), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
 | Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security` or `breakout` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `breakout`: the break-out suite against the image (`infra/runner/breakout/run.sh`); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
@@ -32,9 +34,11 @@ set this up. The accessibility and performance budgets the jobs check are in
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
-`security-events: write` and `report` adds `issues: write`) and every job has a
+`security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
+and `update-e2e` has only `actions: write`, to start Update end-to-end) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel. Tests, Cloud CI,
+branch (`cancel-in-progress: true`); Release, Rollout (both in the `release` group, so a rollout
+never changes a feed while a release publishes it), Update end-to-end and Main health never cancel. Tests, Cloud CI,
 Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend
@@ -62,20 +66,33 @@ to `main` a group of its own commit and runs every one of them.
 
 ## Tests (`test.yml`)
 
-- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 30 minutes,
-  `fail-fast: false`): `bun run test`, which is `bun test` followed by
+- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 60 minutes,
+  `fail-fast: false`): uv (for the Office export tools), then `bun run test`, which
+  builds the Pi agent bundle, runs `bun test` and then
   `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
   test ./<file>` process). The macOS and Windows jobs have
   `continue-on-error: true` until DSK-12 (macOS) and DSK-06 (Windows) fix the
   OS-specific failures. When the job fails it lists the failing test files in
   the job summary and uploads them (`unit-failures-<os>`, 14 days), using
-  `scripts/ci/failing-test-files.ts` on the saved output.
+  `scripts/ci/failing-test-files.ts` on the saved output. A run started by hand
+  with the **unit-os** input (`macos-15-intel` for DSK-12's Intel run,
+  `windows-11-arm` for DSK-06's; `all` is the usual run) runs only this job, on
+  that runner image, and skips the e2e jobs and reports:
+  `gh workflow run Tests --ref main -f unit-os=macos-15-intel`.
+- **macOS end-to-end is nightly** (DSK-12 step 8, decided on 2 Dec 2026 under the owner's go-ahead): `e2e-build`, `e2e`,
+  `merge-reports` and `perf-report` run on Linux and Windows for every pull request and push, and on macOS as
+  well only in the nightly run on `main` (`schedule`, 03:41 UTC) and in runs by hand. A macOS minute costs about
+  ten Linux minutes and the macOS shards take about 355 of them a run (see [Owner actions](#owner-actions),
+  "Cost"). The macOS `unit` job still runs for every pull request and push. The nightly run has a concurrency
+  group of its own (`…-nightly`), so a push waiting on `main` never drops it, and Main health watches it as it
+  watches the push runs. Run macOS end-to-end on a branch by hand:
+  `gh workflow run Tests --ref <branch>` (optionally `-f e2e-files="<file> …"`).
 - **`e2e-build`** (each OS, 30 minutes): builds the app once
   (`bun run electron:build`), packs `apps/electron/dist` and
   `packages/pi-agent-server/dist` into a tar (zips lose the executable bit of
   `dist/resources/bin/*`) and uploads it (`e2e-build-<os>`, 1 day, about 270 MB).
-- **`e2e`** (each OS × shards 1 to 4, 45 minutes, `fail-fast: false`): unpacks
-  the build and runs `bun run test:e2e -- --shard=<n>/4` (under `xvfb-run` on
+- **`e2e`** (each OS × shards 1 to 8, 45 minutes, `fail-fast: false`): unpacks
+  the build and runs `bun run test:e2e -- --shard=<n>/8` (under `xvfb-run` on
   Linux). In CI the Playwright config writes a blob report
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
   Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
@@ -106,26 +123,42 @@ to `main` a group of its own commit and runs every one of them.
 ### Shards
 
 With `fullyParallel: false` Playwright hands out whole files, balanced by test
-count. On `main` at cc05c931 `--list --shard=<n>/4` gives:
+count. On `main` at f5d53d93 `--list --shard=<n>/8` gives (760 tests; `performance.e2e.ts`
+runs on its own first in shard 1):
 
 | Shard | Tests | Files |
 |---|---|---|
-| 1 | 182 | 54 |
-| 2 | 182 | 67 |
-| 3 | 182 | 90 |
-| 4 | 180 | 114 |
+| 1 | 95 | 33 |
+| 2 | 95 | 24 |
+| 3 | 95 | 27 |
+| 4 | 96 | 48 |
+| 5 | 94 | 44 |
+| 6 | 95 | 37 |
+| 7 | 96 | 55 |
+| 8 | 94 | 60 |
 
 Target: the slowest shard of each OS finishes in under 35 minutes (10 minutes
 under the 45-minute job timeout). Measured times:
 
 | OS | Slowest shard | Notes |
 |---|---|---|
-| Linux | *pending* | |
-| macOS | *pending* | |
-| Windows | *pending* | |
+| Linux | 44 min (shard 6); shard 7 reached 45 | 8 shards, Tests run 46784581908 on be6ed021 (2 Dec): the other six took 22 to 35 minutes. 73 tests failed in the seven shards that finished |
+| macOS | 45 min (shards 1, 3, 6 and 7 reached the limit) | same run; macOS jobs waited up to 22 minutes for a runner, and the four shards that reached the limit had each failed 12 to 25 tests by then |
+| Windows | 42 min (shards 1 and 6); shards 2 and 7 reached 45 | same run: the other four took 33 to 39 minutes. 55 tests failed in the six shards that finished, 48 of them the same tests as on Linux |
 
-If a shard goes over 35 minutes, raise the shard count in `test.yml` (the
-`shard` list and the `/4` in both run steps) and update this table.
+With 4 shards (Tests run 46730050153 on 2a915374, 1 Dec) every shard reached 45 minutes: Linux
+shard 1 had run 181 of its 190 tests after 43 minutes, 17 of them failing twice, and Windows
+shard 1 124 of 190 after 38 minutes, 13 of them failing twice. (Windows logs mark a failure `x`,
+not `✘`; an earlier count here missed them.)
+
+Each test that fails waits out its timeout and then runs once more (`retries: 1` in CI), so
+the failing tests cost the most time: the fastest Linux shard (shard 5, 8 failures) took 22
+minutes, and each failing test can add up to four minutes (a 2-minute timeout, run twice).
+With 8 shards the time is over 35 minutes because of the failing tests, not the number of
+tests, so the next step is fixing them (most fail on Linux and Windows alike), not more shards. When a shard goes over
+35 minutes with few failures, raise the shard count in `test.yml` (the `shard` list, the job
+name and the `/8` in both run steps, which `tests-workflow.test.ts` keeps equal) and update
+these tables.
 
 ## Tests skipped on older Bun
 
@@ -147,7 +180,7 @@ folders) can miss changes in the same way.
 | `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` | "reports create, save and delete", "skips node_modules and ignored paths" | 1.3.14 | `fs.watch` drops events that arrive close together, and in about one run in five the first file written in a subfolder just after the watch starts. |
 | `packages/server-core/src/handlers/rpc/mode-file-watcher.test.ts` | "notifies on agent files, .roomodes, rules folders and custom_modes.yaml…" | 1.3.14 | `fs.watch` drops events that arrive close together. |
 | `packages/server-core/src/handlers/rpc/skill-file-watcher.test.ts` | "waits for a skills folder that does not exist yet in its parent" | 1.4.0 | `fs.watch` drops events that arrive close together. |
-| `apps/electron/src/main/debug/__tests__/node-adapter.test.ts` | "turns a Windows script URL into a Windows path" | 1.4.0 | `fileURLToPath(url, { windows: true })` ignores the `windows` option off Windows. |
+| `packages/server-core/src/debug/__tests__/node-adapter.test.ts` | "turns a Windows script URL into a Windows path" off Windows, and on Windows the POSIX URL of "turns script URLs into paths" | 1.4.0 | `fileURLToPath(url, { windows })` ignores the `windows` option, so it reads a URL as the OS it runs on does. |
 | `apps/electron/src/main/__tests__/browser-pane-manager.test.ts` | "a script that does not compile names its syntax error: nothing ran" | 1.4.0 | `new vm.Script(code)` compiles only when the script runs, so it never throws a `SyntaxError` and the agent's `evaluate` cannot tell a script that does not compile from one that threw. |
 | `apps/electron/src/main/browser-cookie-import/__tests__/cookie-import.test.ts` | the 11 that open a cookie database | 1.4.0 | No `node:sqlite` (`process.getBuiltinModule('node:sqlite')` is `undefined`). The tests that check it is loaded only when a database is opened still run. |
 
@@ -174,6 +207,15 @@ Seven differences were fixed in the tests instead, so they run on every Bun:
   (`scripts/__tests__/build-nexgile-site.test.ts`, `build-edition.test.ts`,
   `packages/platform-client/test/browser-safe.test.ts`) timed out after 5 s whenever `--randomize` put them after
   one of these. Both tests now let a timer run between starting a watcher and closing it.
+- The web dev-runner suite (`apps/web/e2e/dev-runner`) in Cloud CI's `web-e2e` job, about one run in two since
+  2026-12-01: in whichever browser ran last, `files.e2e.ts`, `frames.e2e.ts`, `host-methods.e2e.ts` and
+  `security.e2e.ts` timed out on runner calls (`sessions:getFiles`, `artifacts:list`, `sessions:sendMessage`,
+  30 s). On Bun 1.3.10 a recursive `fs.watch` closed soon after it opened (even a task later), while folders are
+  made or removed under it, stops every file system call of the process for good; the Session files card watches
+  and unwatches the chat's folder each time it opens and closes, several times a second in those tests, while the
+  chat writes its files. A chat folder now has one watcher, shared by every client and closed only after
+  `SESSION_FOLDER_WATCH_IDLE_MS` (10 s) without one (`packages/server-core/src/handlers/rpc/sessions.ts`).
+  `session-file-watch.test.ts` "the card opened and closed 600 times…" stalled the old code in 5 of 6 runs.
 - `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
   save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
   a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
@@ -243,13 +285,21 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `credentials-keychain.e2e.ts` | Needs a keychain the test can switch off (the Linux test keyring) |
 | `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is exercised through the Linux AppImage updater (DSK-05) |
 | `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
-| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks" | Making a symbolic link needs a privilege Windows does not grant by default |
-| `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM" | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
-| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 checks of `events-outbox.test.ts` and `fake-platform.test.ts` | POSIX permission bits, which Windows does not have |
+| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks", the linked folder of `sentry-sourcemaps.test.ts` | Making a symbolic link needs a privilege Windows does not grant by default |
+| `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM", the cloud runner's dev-mode SIGTERM tests in `runner-boot.test.ts` | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 and 0700 checks of the cloud runner (`events-outbox`, `fake-platform`, `volume`, `terminal`, `tool-env`), the read-only credential folder of `secrets.test.ts`, the 0600 `.eml` file of platform-api `providers.test.ts` and the 0600 export zip of its `export.test.ts`, the cloud runner's 0600 policy file (`org-ai-settings.test.ts`), the pentest seed's users-file warning (`seed-staging.test.ts`) | POSIX permission bits, which Windows does not have |
 | The cloud runner's platform-mode starts (`providers-run`, `telemetry-run`, `runner-channels`, `credentials-boot`, `runner-boot` in `apps/cloud-runner`) | Platform mode refuses to start where it cannot make itself non-dumpable (`prctl`): it runs only in the Linux runner image |
-| The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch |
+| The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) and `packages/browser-host`'s (its probes in `sealed-helpers.ts` and five integration files) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch (under Bun on Windows a launch waits out playwright-core's 3-minute timeout) |
+| `cloud-path-guard.test.ts` "the deny list" and two `cloudFileToolRefusal` tests | The guard runs only in the cloud runner's Linux image, and its deny list is Linux paths (`/proc`, `/data/...`), which Windows resolves to `D:\data` and the like |
+| `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
+| Two `spec-agent-jobs.test.ts` tests that pass a working folder | `specs:runAgentJob` runs only on the cloud runner (Linux) and takes a POSIX folder; a Windows temporary folder is refused as not absolute |
+| `apps/cli` `client.test.ts` "connects over wss:// with TLS" | The openssl on the runner's PATH cannot write its certificate to `/dev/stdout`, so the test returned at its first line on every Windows run; once that failing openssl took 8.6 s and the test timed out |
+| `@img/sharp-win32-*` in the licence check of the cloud entries (`scripts/licenses/collect.test.ts`) | The images are Linux. sharp's Windows build carries libvips inside it (Apache-2.0 AND LGPL-3.0-or-later); no image installs it, and the Linux build loads libvips from `@img/sharp-libvips-*`, which the policy covers. `bun run licenses:check` on a Windows checkout still reports it |
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
+| The cloud runner's Git credential socket (`credential-socket.test.ts`, the `Checkouts` tests of `checkouts.test.ts`) | A Unix socket that the runner's helper scripts reach by its path; the runner runs only in its Linux image |
+| `port-router.test.ts` "with the real bridge script"; the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp` |
+| The Chromium tests that use `test-browser.ts` (in `packages/shared`, `packages/server-core`, `packages/ui` and the desktop app), `packages/ui`'s `browser-sandbox.ts` (its Markdown, SVG, icon and preview checks), `mount.browser.test.ts`, the web app's `crash-fallback.browser.test.ts`, browser-host's `browser-features.integration.test.ts` and the journeys' `run-journeys-sandbox.test.ts` | Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout; the launch now fails at once and those tests return early, as where no Chromium is installed. The app draws its pages in Electron's Chromium |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
 first Windows unit run, which says which still fail): `skill-shell.test.ts` `runSkillShellProcess`,
@@ -258,6 +308,24 @@ first Windows unit run, which says which still fail): `skill-shell.test.ts` `run
 script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
 shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`), and
 fake-github's `server.test.ts` "without openssl" (a PATH of symlinks found with `sh -c command -v`).
+
+**Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a
+`bun` for its sockets. In the whole run Bun 1.3.10 crashed there on macOS (a socket poll used after it
+was freed, `us_internal_dispatch_ready_poll`) and, before its non-HTTP listener stopped ending at once,
+on Windows; alone it never has. `packages/spec-editor`'s `imports.test.ts` builds the package for the
+browser with `Bun.build` in a Bun of its own (`browser-bundle.ts`): on Windows, Bun 1.3.10's bundler
+panicked there inside `bun test` ("Expected pretty file path to have only forward slashes", on a
+spec-model file reached through the workspace link `node_modules\@nexgile\spec-model`), which ended
+the whole unit run after 11 minutes (runs 46563891032 and 46570710604). The build now names workspace
+packages by their real path.
+
+**Awaited, not `expect().rejects`.** Under Bun 1.3.10 on Windows, `expect(promise).rejects` on a promise
+that waits for a socket's reply did not see the reply: `apps/cli`'s `client.test.ts` got the server's error
+only after the request's own timeout, and the Node inspector's answer to evaluating `missingName` in
+`debug-session.integration.test.ts` never came before the adapter's 15 s timeout, while plain `await`s just
+before it in the same tests worked. A 20 ms timer kept running did not help. Both tests now await the rejection
+(`.then(() => null, e => e)`) and check its message; written that way the CLI test passed on Windows (branch
+run 46687238133). The CLI is not shipped, and the desktop app runs the debug adapter in Electron's Node.js.
 
 **Line endings.** `.gitattributes` checks text out with LF on every OS (`*.cmd` and `*.bat` with
 CRLF), so the tests that read the repository's docs, Dockerfiles, workflows and scripts see the same
@@ -270,8 +338,88 @@ bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the 
 stopped at its `tar` step, so no e2e shard ran on any OS. A diagnostic branch run on 30 Nov (run
 46517386342) did not crash: in its 30 minutes it ran 3,513 tests, of which 170 failed in 31 files
 (line endings, path separators, file modes, signals and the Linux-only cloud runner); DSK-06 M2 fixes
-those, and the job still needs more than 30 minutes to reach the rest. The closing comment of #456 links the three
+those, and the job still needs more than 30 minutes to reach the rest. On 1 Dec a branch run (46625491729) ended
+after 4 minutes in another Bun 1.3.10 crash ("panic: integer overflow") as `object-storage-buckets.test.ts`
+started, a file the run before passed. Git is slow on Windows, so the fake GitHub's `server.test.ts` and the
+`github-fixtures` seed's tests, which build fixture repositories with it, wait 30 s, not 5. The closing comment of #456 links the three
 green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
+
+The first Windows unit job to reach the end (branch run 46687238133, with the 60-minute limit) ran 25,701 tests
+in 1,843 files in 52 minutes, and 16 tests in 7 files failed. Eight of its files had each waited 3 minutes for a
+Chromium launch that never connects; they now give up at once, as the table above says. With that, branch run 46704692848 ran the
+whole Windows unit suite (25,786 tests in 1,852 files) in 18 minutes with no failure. On the e2e side,
+`artifacts-app-edges.e2e.ts` failed on Windows and macOS: an app opened after a hung app stayed blank there,
+because Chromium (on those two OSes only) keeps a closed frame's process for 10 s and gave it to the next app
+frame, the hung one too (#555). The app now starts with `SubframeProcessShutdownDelay:delay_seconds/0`
+(`apps/electron/src/main/chromium-features.ts`), so the process ends with its last frame as on Linux; branch run
+46721188796 passed the file on all three OSes, the app after the looping one running in 310 ms on Windows,
+1.3 s on macOS and 320 ms on Linux.
+
+## macOS (DSK-12)
+
+The `unit` job (every pull request and push) and the e2e shards (nightly on `main` and by hand, see
+[Tests](#tests-testyml)) run on `macos-latest` (Apple silicon); until DSK-12 is done the macOS unit job
+has `continue-on-error`. **Push or nightly** (DSK-12 step 8): macOS end-to-end runs nightly, because required
+checks are not available on the current plan (see [Required checks](#required-checks)) and a run of the macOS
+shards costs about $22 against about $7 for everything else in a Tests run; a macOS regression in end-to-end
+shows up in Main health the morning after the push, and a pull request that touches macOS code can run it by
+hand. To run the suites on a Mac, see
+[CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests-on-a-mac).
+
+**Measured on macOS.** On 3df073b6 (CI branch run 46563891032, image `macos26` 20261123.0526.1) the unit job ran
+the whole suite, 24,871 tests in 1,793 files, in 22 minutes (`bun test` 1,328 s): 24,246 passed, 586 were
+skipped and 39 failed, with 6 errors between tests. DSK-12 fixes all of them; every failure had one of these causes:
+
+| Cause | Tests | Fix |
+|---|---|---|
+| `/var` and `/tmp` are links into `/private`, and a path that did not exist yet kept the link while its folder was resolved | the permission checks (`always-ask`, `claude-code-permission-modes`, `plan-asks`, `folder-trust-scope`, `thread-approvals`, `dev-server-mode-rules`, `export-artifact-permissions`): a new file in a working folder under `/var/folders` asked "Writes outside the connected folders" | App: `normalizeFolderPath` resolves the nearest folder that exists |
+| The same, elsewhere in the app | `extension-host.test.ts` (an extension in a linked folder got no API of its own, so no providers and no prompts), `host-parts.test.ts` (a link into the runner's config folder was given to a page), `run-journeys.test.ts` (Playwright reports real paths: the grid lost its rows), `licenses-collect.test.ts` | App: compare real paths with real folders |
+| A test compared a temp path with the real path the code reports | `sentry-sourcemaps`, `ui-preview-save`, `debug-session`, `mcp11-skill-servers`, `github-host-hooks`, cloud runner `overrides` | Tests: `realpathSync` of the temp folder |
+| macOS routes only 127.0.0.1 on loopback | the egress proxy tests of `session-sandbox.test.ts` (127.0.0.2) | Tests: 127.0.0.1 on macOS |
+| macOS's own conventions | `components.test.ts` Select (the arrow keys open the list instead of picking), `terminal.test.ts` (dev servers run `/bin/bash` on macOS) | Tests: pick from the list; expect `/bin/bash` |
+| Timing | `components.test.ts` Accordion (the other part closed after 30 ms); `code-tokens.test.ts` (one or two of 100 chunks took 145 ms, the others about 6 ms) | Tests: wait for the state; the median chunk under 20 ms and at most 5 of 100 at 50 ms or more, after a garbage collection |
+| macOS's TMPDIR is a folder of `/var/folders`, not `/tmp` | `pre-tool-use-checks.isolated.ts` (a script's `/tmp/…` path asked "Writes outside the connected folders" in Execute) | App: `/tmp` counts as a temp folder off Windows, as `thread-own-cleanup.ts` already counted it |
+| Linux-only | cloud runner `namespace-smoke` (platform mode needs `prctl`), `breakout-compose` (no `docker` on the runner: `Bun.spawnSync` threw) | Tests: Linux only; look for `docker` first |
+| The host | the prompt budgets of `system.test.ts` (macOS's ## Environment has a line for the BSD tools) | Tests: measured with Linux's ## Environment on every OS |
+| The runner's PATH | `workspace-secrets.test.ts` (the Android SDK's `platform-tools` folder matched the word `platform-`) | Tests: look for each value |
+
+**End to end.** The e2e app starts with Chromium's mock keychain (`--use-mock-keychain`, as Electron's own
+tests do, electron/electron#53790): an e2e profile's home is a temp folder with no login keychain, so the
+unsigned development build asked the Keychain in a dialog nobody can answer on a runner, and
+`electron.launch` waited out its timeout. The first test of `credentials-keychain.e2e.ts` therefore checks the
+app's `safeStorage` path against the mock keychain on CI; `NEXGILE_E2E_REAL_KEYCHAIN=1` keeps the login
+Keychain for a run by hand. `sandbox.e2e.ts` runs with the macOS sandbox (`sandbox-exec`) as with bubblewrap;
+there the allowed host is `localhost` and the refused one 127.0.0.1 (the egress proxy decides by the name in
+the request). Seatbelt matches resolved paths, so the profile names each path and, when it differs, its real
+path (`seatbeltPaths` in `packages/shared/src/sandbox/backends.ts`). Under the Claude Agent SDK backend a
+command on macOS reaches a local port directly (the test expects `DIRECT-OK` there): the SDK's Seatbelt
+profile allows localhost while local binding is on (`allowLocalBinding` in `claude-sdk.ts`, so a dev server a
+command starts can listen and be reached), and macOS has no network namespace to keep that loopback apart.
+Every other host still goes through the egress proxy and the network setting. On Linux the SDK's bubblewrap
+has a loopback of its own, and the Pi backend's own Seatbelt profile allows only the egress port. On macOS the app takes its login
+shell's environment (`shell-env.ts`), asked with the profile's home, and that shell's PATH has no Bun: the
+development build then ran the Pi server with Electron (`__require is not a function`) and onboarding's
+connection test timed out at "Validating..." (run 46594213083). The app now keeps the entries of the PATH it
+was started with that the shell's lacks, after the shell's (`shell-path.ts`); a packaged app runs its own Bun.
+
+**Skipped on macOS, and why.** Besides the Windows-only tests and the tools a hosted runner lacks (the same
+on Linux):
+
+| Tests | Reason |
+|---|---|
+| The cloud runner's platform-mode starts (`credentials-boot`, `providers-run`, `runner-boot`, `runner-channels`, `telemetry-run`, `namespace-smoke`), `harden-process`, `tool-env`, `telemetry-overhead` | The runner is the Linux image: platform mode needs `prctl` |
+| The Chromium tests of the cloud runner and of `packages/browser-host` | The runner's Chromium is the Linux image's |
+| `session-sandbox.test.ts` (bubblewrap), `bridge-inbound`, `bridge-runtime`, `cloud-spawns`, `extra-paths`, the cloud runner's sandbox tests (`sandbox-launcher`, `sandbox-start`, `terminal.integration`, `editor-services.integration`, `durable-threads`, `trust-threads`, `github-fake`, `sandbox-github`) | bubblewrap and Linux namespaces; macOS's own sandbox is checked end to end by `sandbox.e2e.ts` |
+| `docker-egress`, `docker-profile`, `breakout-compose`'s compose checks, fake-github's `gh-cli` | Docker is not on the macOS runner |
+| `installers`, `install-app`, `linux-packages-workflow`, `server-lock` | Linux packages and Linux-only locks |
+| `credentials-keychain.e2e.ts` second test | Needs a keychain the test can switch off (the Linux test keyring) |
+| `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is the Linux AppImage updater (DSK-05) |
+| `background.e2e.ts` "closing the window quits the app" | By design: macOS apps stay open without windows |
+| `mcp-config.e2e.ts` argv links | By design: macOS delivers links through `open-url`, which the same file tests |
+| The desktop part of `computer-use.e2e.ts` | Needs Accessibility and Screen Recording granted: by hand with `NEXGILE_E2E_COMPUTER_USE=1` |
+
+The closing comment of #417 links the three green runs of each macOS job, the `macos-15-intel` unit run and
+the by-hand logs.
 
 ## CI guards
 
@@ -400,17 +548,19 @@ There are no required checks on `main` today (see
 [Required checks](#required-checks)), so this workflow is the signal that a push
 broke it.
 
-- After a Validate or Tests run of a **push to `main`**, or a **scheduled** Linux
-  packages run (it tests `main` once a week), ends in failure
+- After a Validate or Tests run of a **push to `main`**, a **scheduled** Linux
+  packages run (it tests `main` once a week) or the **nightly** Tests run (the only
+  run with macOS end-to-end, DSK-12 step 8) ends in failure
   (`failure`, `timed_out`, `startup_failure`), it opens one issue titled
   **"main is failing"** with the label `ci: main-health`, listing the run, the
   failing jobs and the commit. If that issue is already open it adds a comment
   instead, so there is never a second one.
 - After a successful run it closes the issue, but only when the latest `main`
-  run of every watched workflow passed (a green Tests run does not close it
-  while Validate or the last scheduled Linux packages run is red). Cancelled and
-  skipped runs, and Linux packages runs started by hand or by Release, change
-  nothing.
+  run of every watched workflow and event passed (a green Tests run does not close it
+  while Validate, the last scheduled Linux packages run or the last nightly Tests run
+  is red; the nightly run and the push runs of Tests count apart). Cancelled and
+  skipped runs, and Linux packages or Tests runs started by hand or by Release,
+  change nothing.
 - **Rule: whoever pushed the failing commit fixes or reverts it the same day.**
 - It runs one at a time (`concurrency: main-health`, never cancelled), has
   `permissions: { issues: write, actions: read }` only and a 5-minute timeout.
@@ -454,7 +604,7 @@ the job printed (for example `ubuntu-24.04`, `macos-15`, `windows-2025`).
 | Label | Image and version | Run |
 |---|---|---|
 | `ubuntu-latest` | *pending* | |
-| `macos-latest` | *pending* | |
+| `macos-latest` | `macos26` 20261123.0526.1 (macOS 26, arm64) | 46563891032 (unit, 1 Dec 2026) |
 | `windows-latest` | *pending* | |
 | `windows-11-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
 | `ubuntu-24.04-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
@@ -499,12 +649,16 @@ pass (pick them by the names GitHub lists in the branch rule):
 
 - `Validate / validate` and `Validate / lint`
 - `Tests / Unit tests (ubuntu-latest)`
-- `Tests / End-to-end (ubuntu-latest, shard 1/4)` to `shard 4/4`
+- `Tests / End-to-end (ubuntu-latest, shard 1/8)` to `shard 8/8`
 
-The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
+The Windows and macOS jobs become required when DSK-06 and DSK-12 are done; on macOS that is the unit job
+only, since macOS end-to-end runs nightly, not on pull requests (DSK-12 step 8).
 OPS-05 adds the five scan jobs of Security: `Security / sast`,
 `Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
 `Security / workflows` (OPS-05 leaves `iac` advisory).
+OPS-14 adds `Cloud CI / licenses` (`bun run licenses:check`: every package of
+the web app, the API image and the runner image against
+`scripts/licenses/policy.json`).
 
 ## Owner actions
 
@@ -529,9 +683,17 @@ manager):
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute
 costs about ten Linux minutes. A run of Tests uses one unit job, one build and
-four shards per OS; with the measured times above filled in, the minutes per
-run are: unit + build + 4 × shard per OS. *Pending: minutes per run from the
-first runs, so the owner can set the spending limit.*
+eight shards per OS. Measured on Tests run 46784581908 (be6ed021, 2 Dec 2026, every job ran; several
+shards stopped at the 45-minute limit, so these are close to the most a run takes):
+
+| OS | Unit | Build | 8 shards | Minutes | Cost |
+|---|---|---|---|---|---|
+| Linux | 37 | 3 | 270 | 310 | about $1.90 |
+| Windows | 28 | 11 | 323 | 361 | about $3.60 |
+| macOS | 25 | 5 | 352 | 382 | about $23.70 |
+
+So a push with every job costs about $29, and without the macOS build and shards (the nightly choice,
+DSK-12 step 8) about $7; the nightly macOS end-to-end adds about $22 a night, some $670 a month.
 
 ## A test that passes alone and fails in the full run
 

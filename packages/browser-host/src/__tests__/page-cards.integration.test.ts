@@ -36,6 +36,9 @@ import { NO_SITE_RULES } from '../site-policy'
  * here), so the tests take full Chromium (`channel: 'chromium'`) when it is installed.
  */
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; channel?: 'chromium'; reason?: string }> {
+  // browser-host serves the cloud runner, whose Chromium is the Linux image's; off Linux a launch under Bun can
+  // wait out playwright-core's 3-minute timeout (twice for the sandbox fallback) before failing
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the cloud runner image)' }
   let reason = ''
   for (const channel of ['chromium', undefined] as const) {
     for (const sandbox of [true, false]) {

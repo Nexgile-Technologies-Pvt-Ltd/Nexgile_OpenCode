@@ -4,6 +4,8 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
+import { codeIndexHandlers } from './code-index/handlers.ts'
+import { aiSettingsHandlers } from './modules/ai-settings/handlers.ts'
 import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
@@ -16,6 +18,12 @@ import { orgHandlers } from './modules/orgs/handlers.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
+import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
+import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
+import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
+import { ssoHandlers } from './modules/sso/handlers.ts'
+import { ssoProviderHandlers } from './modules/sso/provider-handlers.ts'
+import { ssoSamlHandlers } from './modules/sso/saml-handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
@@ -23,6 +31,11 @@ import { usageHandlers } from './modules/usage/handlers.ts'
 import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
 import { billingHandlers } from './modules/billing/handlers.ts'
 import { openApiHandlers } from './http/openapi.ts'
+import { privacyExportHandlers } from './privacy/export-handlers.ts'
+import { privacyHandlers } from './privacy/handlers.ts'
+import { oauthHandlers } from './modules/oauth/handlers.ts'
+import { legalHandlers } from './legal/handlers.ts'
+import { opsHandlers } from './admin/ops-handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -34,9 +47,12 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...workspaceHandlers(deps),
+    ...codeIndexHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
     ...storageHandlers(deps),
+    ...fileTransferHandlers(deps),
+    ...sourceSignInHandlers(deps),
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),
@@ -44,5 +60,15 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...billingHandlers(deps),
     ...openApiHandlers(),
     ...flagHandlers(deps),
+    ...ssoHandlers(deps),
+    ...ssoProviderHandlers(deps),
+    ...ssoAuthHandlers(deps),
+    ...ssoSamlHandlers(deps),
+    ...privacyHandlers(deps),
+    ...privacyExportHandlers(deps),
+    ...oauthHandlers(deps),
+    ...legalHandlers(deps),
+    ...aiSettingsHandlers(deps),
+    ...opsHandlers(deps),
   }
 }

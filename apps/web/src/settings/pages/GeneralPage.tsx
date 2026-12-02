@@ -1,0 +1,289 @@
+/**
+ * `/o/<slug>/settings/general` (WEB-07 step 2): the organisation's name and URL name (owners and admins change them;
+ * everyone else reads them), Transfer ownership (owners), Leave (every member) and Delete (owners, after typing the URL
+ * name). The rules and the words of each refusal are in `general-model.ts`.
+ *
+ * After a new URL name is saved, the session is read again and the page moves to the new address; after a delete,
+ * the owner lands on `/welcome`, which says so. A 401 `reauth_required` (transfer, delete) goes through WEB-03's
+ * platform client: the person signs in again and comes back here.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Member } from '@nexgile/platform-client'
+import { ORG_NAME_MAX } from '../../pages/create-org'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
+import { sessionStore, useSession } from '../../shell/session'
+import { SLUG_MAX_CHARS } from '../../shell/slug'
+import { allMembers } from '../all-members'
+import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
+import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsColumn, SettingsPageHeading, SettingsSection } from '../components/SettingsPageHeading'
+import { settingsPath } from '../registry'
+import { deletedWelcomePath } from '../deleted-notice'
+import { checkGeneral, generalControls, generalProblem, type GeneralProblem } from './general-model'
+
+const NAME_FAULT_KEYS = {
+  required: 'web.orgs.create.nameRequired',
+  tooLong: 'web.orgs.create.nameTooLong',
+  invalid: 'web.orgs.create.nameInvalid',
+} as const
+const SLUG_FAULT_KEYS = {
+  required: 'web.orgs.create.slugRequired',
+  invalid: 'web.orgs.create.slugInvalid',
+} as const
+
+export default function GeneralPage() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const { session } = useSession()
+  const controls = generalControls(org.role)
+  const [dialog, setDialog] = useState<'leave' | 'delete' | null>(null)
+  // Kept here: after a transfer the person is an admin and the Transfer section is gone
+  const [transferredTo, setTransferredTo] = useState<string | null>(null)
+  // Kept here too: a new name comes back through the session, which gives the form its new values
+  const [saved, setSaved] = useState(false)
+  const userId = session?.user.id ?? ''
+
+  return (
+    <SettingsColumn>
+      <SettingsPageHeading title={t('web.settings.general.title')}>{t('web.settings.general.description')}</SettingsPageHeading>
+      <SettingsSection id="settings-general-details" title={t('web.settings.general.details')}>
+        {controls.canEdit ? <DetailsForm key={`${org.orgId}:${org.name}:${org.slug}`} saved={saved} onSaved={setSaved} /> : <DetailsReadOnly />}
+      </SettingsSection>
+      {transferredTo && <Notice tone="info">{t('web.settings.general.transferred', { name: transferredTo })}</Notice>}
+      {controls.canTransfer && (
+        <SettingsSection id="settings-general-transfer" title={t('web.settings.general.transferTitle')}>
+          <TransferOwnership userId={userId} onTransferred={setTransferredTo} />
+        </SettingsSection>
+      )}
+      {controls.canLeave && (
+        <SettingsSection id="settings-general-leave" title={t('web.settings.general.leaveTitle')}>
+          <p className="text-label-sm text-foreground/70">{t('web.settings.general.leaveDescription')}</p>
+          <div>
+            <SecondaryButton onClick={() => setDialog('leave')} disabled={!userId}>{t('web.settings.general.leaveAction')}</SecondaryButton>
+          </div>
+        </SettingsSection>
+      )}
+      {controls.canDelete && (
+        <SettingsSection id="settings-general-delete" title={t('web.settings.general.deleteTitle')} danger>
+          <p className="text-label-sm text-foreground/70">{t('web.settings.general.deleteDescription')}</p>
+          <div>
+            <DangerButton onClick={() => setDialog('delete')}>{t('web.settings.general.deleteAction')}</DangerButton>
+          </div>
+        </SettingsSection>
+      )}
+      {dialog === 'leave' && <LeaveOrgDialog org={org} userId={userId} onClose={() => setDialog(null)} />}
+      {dialog === 'delete' && (
+        <ConfirmByTyping
+          name="delete-org"
+          title={t('web.settings.general.deleteConfirmTitle', { org: org.name })}
+          description={<p>{t('web.settings.general.deleteDescription')}</p>}
+          expected={org.slug}
+          typeLabel={t('web.settings.general.deleteTypeLabel')}
+          confirmLabel={t('web.settings.general.deleteAction')}
+          busyLabel={t('web.settings.general.deleting')}
+          onClose={() => setDialog(null)}
+          onConfirm={async (typed) => {
+            // OPS-07 adds `hardDeleteAfter` to PLT-04's `{ deletedAt }`; read it when the answer has it
+            const answer: object = await platform.call('orgs.delete', { params: { orgId: org.orgId }, body: { confirmSlug: typed } })
+            await sessionStore.refresh().catch(() => {})
+            navigateShell(deletedWelcomePath(org.name, answer), { replace: true })
+          }}
+        />
+      )}
+    </SettingsColumn>
+  )
+}
+
+/** Name and URL name, read only (editors and viewers). */
+function DetailsReadOnly() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  return (
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-label-sm">
+        <dt className="font-medium">{t('web.orgs.create.name')}</dt>
+        <dd className="min-w-0 break-words" data-org-name="">{org.name}</dd>
+        <dt className="font-medium">{t('web.orgs.create.slug')}</dt>
+        <dd className="min-w-0 break-all font-mono" data-org-slug="">{org.slug}</dd>
+      </dl>
+      <p className="text-label-sm text-foreground/70">{t('web.settings.general.readOnly')}</p>
+    </div>
+  )
+}
+
+/** Rename and change the URL name (`org.update`). */
+function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolean): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const [name, setName] = useState(org.name)
+  const [slug, setSlug] = useState(org.slug)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<GeneralProblem | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const slugRef = useRef<HTMLInputElement>(null)
+  const { faults, body } = checkGeneral({ name, slug }, { name: org.name, slug: org.slug })
+  const nameError = faults.name ? t(NAME_FAULT_KEYS[faults.name], { max: ORG_NAME_MAX }) : problem?.field === 'name' ? t(problem.key, problem.values) : null
+  const slugError = faults.slug ? t(SLUG_FAULT_KEYS[faults.slug], { max: SLUG_MAX_CHARS }) : problem?.field === 'slug' ? t(problem.key, problem.values) : null
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    if (faults.name || faults.slug) {
+      ;(faults.name ? nameRef : slugRef).current?.focus()
+      return
+    }
+    if (!body) return
+    setBusy(true)
+    setProblem(null)
+    onSaved(false)
+    try {
+      const answer = await platform.call('orgs.update', { params: { orgId: org.orgId }, body })
+      await sessionStore.refresh().catch(() => {})
+      onSaved(true)
+      if (answer.org.slug !== org.slug) navigateShell(settingsPath(answer.org.slug, 'general'), { replace: true })
+    } catch (error) {
+      const found = generalProblem(error)
+      setProblem(found)
+      if (found.field === 'slug') slugRef.current?.focus()
+      else if (found.field === 'name') nameRef.current?.focus()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const disabled = busy || !body || !!faults.name || !!faults.slug
+  return (
+    <form noValidate onSubmit={event => void submit(event)} className="flex max-w-md flex-col gap-4" aria-labelledby="settings-general-details" data-general-form="">
+      <TextField
+        ref={nameRef}
+        id="settings-org-name"
+        name="name"
+        autoComplete="organization"
+        label={t('web.orgs.create.name')}
+        value={name}
+        error={nameError}
+        onChange={(event) => {
+          setName(event.target.value)
+          onSaved(false)
+          if (problem?.field === 'name') setProblem(null)
+        }}
+      />
+      <TextField
+        ref={slugRef}
+        id="settings-org-slug"
+        name="slug"
+        autoComplete="off"
+        spellCheck={false}
+        autoCapitalize="none"
+        label={t('web.orgs.create.slug')}
+        hint={t('web.settings.general.slugHint', { slug: slug || org.slug })}
+        value={slug}
+        error={slugError}
+        onChange={(event) => {
+          setSlug(event.target.value)
+          onSaved(false)
+          if (problem?.field === 'slug') setProblem(null)
+        }}
+      />
+      {problem && !problem.field && <ProblemNotice problem={problem} />}
+      {saved && <Notice tone="info">{t('web.settings.general.saved')}</Notice>}
+      <div>
+        <PrimaryButton type="submit" disabled={disabled} aria-disabled={disabled}>{busy ? t('web.settings.general.saving') : t('web.settings.general.save')}</PrimaryButton>
+      </div>
+    </form>
+  )
+}
+
+/** Every other member, for Transfer ownership. */
+async function otherMembers(orgId: string, userId: string): Promise<Member[]> {
+  return (await allMembers(orgId)).filter(m => m.userId !== userId)
+}
+
+function memberName(member: Pick<Member, 'displayName' | 'email' | 'userId'>): string {
+  return member.displayName || member.email || member.userId
+}
+
+/** Transfer ownership (owners): pick a member; they become an owner, the person an admin. */
+function TransferOwnership({ userId, onTransferred }: { userId: string; onTransferred(name: string): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const id = useId()
+  const [members, setMembers] = useState<Member[] | null>(null)
+  const [loadProblem, setLoadProblem] = useState<GeneralProblem | null>(null)
+  const [round, setRound] = useState(0)
+  const [to, setTo] = useState('')
+  const [confirming, setConfirming] = useState(false)
+
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    setLoadProblem(null)
+    otherMembers(org.orgId, userId).then(
+      (found) => { if (!cancelled) setMembers(found) },
+      (error: unknown) => { if (!cancelled) setLoadProblem(generalProblem(error)) },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [org.orgId, userId, round])
+
+  const target = useMemo(() => members?.find(m => m.userId === to) ?? null, [members, to])
+
+  if (loadProblem) {
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <ProblemNotice problem={loadProblem} />
+        <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
+      </div>
+    )
+  }
+  if (!members) return <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-label-sm text-foreground/70">{t('web.settings.general.transferDescription')}</p>
+      {members.length === 0 ? (
+        <p className="text-label-sm text-foreground/70">{t('web.settings.general.transferNoMembers')}</p>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('web.settings.general.transferTo')}</label>
+            <select
+              id={`${id}-to`}
+              value={to}
+              onChange={event => setTo(event.target.value)}
+              className="h-9 max-w-xs rounded-md border border-border bg-background px-2 text-label-sm"
+            >
+              <option value="">{t('web.settings.general.transferChoose')}</option>
+              {members.map(m => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}
+            </select>
+          </div>
+          <SecondaryButton onClick={() => setConfirming(true)} disabled={!target} aria-disabled={!target}>{t('web.settings.general.transferAction')}</SecondaryButton>
+        </div>
+      )}
+      {confirming && target && (
+        <ConfirmDialog
+          name="transfer"
+          title={t('web.settings.general.transferTitle')}
+          description={<p>{t('web.settings.general.transferConfirm', { name: memberName(target), org: org.name })}</p>}
+          confirmLabel={t('web.settings.general.transferAction')}
+          busyLabel={t('web.settings.general.transferring')}
+          describe={generalProblem}
+          onClose={() => setConfirming(false)}
+          onConfirm={async () => {
+            await platform.call('orgs.transfer', { params: { orgId: org.orgId }, body: { toUserId: target.userId } })
+            setConfirming(false)
+            onTransferred(memberName(target))
+            // The person is an admin now: the session gives the new role, and the page drops this section
+            await sessionStore.refresh().catch(() => {})
+          }}
+        />
+      )}
+    </div>
+  )
+}

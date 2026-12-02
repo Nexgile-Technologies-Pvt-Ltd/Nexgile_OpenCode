@@ -8,7 +8,7 @@
  * - the name matches `^[a-z_]+(\.[a-z_]+)+$`;
  * - `details` is a `z.strictObject`; ids, codes, counts and hashes only: never a person's name, email address,
  *   secret or token (no key named `email`, `name`, `displayName`, `token`, `secret`, `password`, `key` or `value`);
- *   every string has a `max()` of at most 200 (host names: 253, the length of a DNS name);
+ *   every string has a `max()` of at most 200 (host names and domains: 253, the length of a DNS name);
  * - `sample` passes the schema and comes through `redactSensitiveValues` unchanged;
  * - `activity` (optional) puts a successful event in the activity feed every member reads (activity.ts, M4).
  *
@@ -19,10 +19,21 @@
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
 import {
+  ACCEPTED_DOCUMENTS,
+  AI_PERMISSION_MODES,
+  AI_POLICY_GLOB_MAX,
+  AI_POLICY_LIST_MAX,
+  AI_PROVIDER_TYPES,
+  AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
+  LEGAL_VERSION_PATTERN,
+  OAUTH_CLIENT_KINDS,
+  OAUTH_DONE_RESULTS,
+  OAUTH_RESOURCE_PATHS,
+  OAUTH_SCOPES,
   ORG_ROLES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
@@ -55,6 +66,62 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const ProjectDocKind = z.enum(['product', 'steering'])
+/** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
+export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
+/** SPC-05: what every comment thread event says about it. */
+const CommentThreadDetails = z.strictObject({
+  project_id: z.uuid(),
+  document_id: z.uuid(),
+  thread_id: z.uuid(),
+  anchor: z.enum(['range', 'document']),
+})
+/** SPC-05: a comment's event also names the comment, its source and sizes (never its text). */
+const CommentDetails = CommentThreadDetails.extend({
+  comment_id: z.uuid(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  body_chars: Count,
+  mentions: Count,
+})
+
+/** SPC-04: what every suggestion event says about it. */
+const SuggestionDetails = z.strictObject({
+  project_id: z.uuid(),
+  document_id: z.uuid(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  kind: z.enum(['insert', 'delete', 'replace']),
+  before_bytes: Count,
+  after_bytes: Count,
+})
+/** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
+const AgentJobDetails = z.strictObject({
+  project_id: Uuid,
+  spec_id: Uuid.optional(),
+  document_id: Uuid.optional(),
+  kind: z.string().max(40).regex(/^[a-z][a-z0-9_]{0,39}$/),
+  target: z.enum(['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure']).optional(),
+  source: z.enum(['person', 'automation']),
+  status: z.enum(['queued', 'dispatched', 'running', 'succeeded', 'failed', 'canceled', 'refused']),
+  error_code: Code.optional(),
+  has_instruction: z.boolean().optional(),
+  has_selection: z.boolean().optional(),
+  max_cost_usd: z.number().min(0).max(1_000_000),
+  cost_usd: z.number().min(0).max(1_000_000).optional(),
+  /** The model's input and output tokens (named units: keys holding `token` are redacted as secrets). */
+  input_units: Count.optional(),
+  output_units: Count.optional(),
+  suggestion_count: Count.optional(),
+  skipped_count: Count.optional(),
+  duration_ms: Count.optional(),
+})
+/** HND-06: the client an OAuth action is about, and what it was given or why it lost it. */
+const OAuthDetails = z.strictObject({
+  client_id: z.string().min(1).max(200),
+  client_kind: z.enum(OAUTH_CLIENT_KINDS),
+  scopes: z.array(z.enum(OAUTH_SCOPES)).max(OAUTH_SCOPES.length).optional(),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length).optional(),
+  reason: Code.optional(),
+})
 const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
@@ -96,6 +163,11 @@ const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
 const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
+/** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
+const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
+const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'workspace_scope', 'workspaces'] as const
+const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -134,6 +206,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({}),
     description: 'A person signed out.',
     sample: {},
+  },
+  'legal.accepted': {
+    targetType: 'user',
+    details: z.strictObject({ document: z.enum(ACCEPTED_DOCUMENTS), version: z.string().max(10).regex(LEGAL_VERSION_PATTERN) }),
+    description: 'A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14).',
+    sample: { document: 'terms', version: '2026-12-02' },
   },
   'auth.session.revoked': {
     targetType: 'session',
@@ -498,6 +576,31 @@ export const AUDIT_ACTIONS = {
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
   },
+  // WEB-14: a large file reached the workspace from a person's browser, or a workspace file was stored for a person
+  // to download, through object storage (never the file's name or path). The actor is the person.
+  'workspace.file_uploaded': {
+    targetType: 'workspace',
+    details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes, sha256: z.string().regex(/^[0-9a-f]{64}$/).max(64) }),
+    description: "A file a person uploaded through object storage was written into the workspace by its runner (the transfer, the size and the SHA-256).",
+    sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 94_371_840, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
+  'workspace.file_downloaded': {
+    targetType: 'workspace',
+    details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes }),
+    description: 'A workspace file a person asked to download was stored in object storage for them (the transfer and the size).',
+    sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 314_572_800 },
+  },
+  'source.signed_in': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      source_slug: z.string().max(100).regex(/^[a-z0-9-]{1,100}$/),
+      result: z.enum(OAUTH_DONE_RESULTS),
+      provider_error: z.string().max(64).regex(/^[a-z_]{1,64}$/).optional(),
+    }),
+    description:
+      "A person came back from a source's OAuth sign-in through the hosted callback (WEB-16): the source, how it ended (ok, denied, error, expired, workspace_unavailable) and the provider's standard OAuth error code when it gave one; never the code, the state or a token.",
+    sample: { source_slug: 'google-drive', result: 'ok' },
+  },
   'runner.failed': {
     targetType: 'workspace',
     details: z.strictObject({ reason: z.enum(WORKSPACE_FAILURE_REASONS), runner_instance_id: Uuid.optional(), restarts: Count }),
@@ -637,11 +740,61 @@ export const AUDIT_ACTIONS = {
     description: 'An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason.',
     sample: { target_kind: 'organization', org_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'reviewed with the customer, false positive' },
   },
+  // OPS-07 step 8: an operator sent the breach notice (`bun run admin breach-notice --send`) to the organisation's
+  // owners, in the organisation's own transaction, so its owners and admins see it in their audit log. The incident's
+  // reference, how many owners were told and the kinds of data; never a name or an email.
+  'admin.breach_notice_sent': {
+    targetType: 'organization',
+    details: z.strictObject({
+      incident: z.string().max(64),
+      owners: Count,
+      data: z.array(z.enum(['personal', 'customer-content', 'credential'])).max(3),
+    }),
+    description: "An operator told the organisation's owners that a security incident affected its data (OPS-07, data-breach.md): the incident's reference, how many owners and which kinds of data.",
+    sample: { incident: 'INC-2026-12-01', owners: 2, data: ['personal', 'credential'] },
+  },
   'waitlist.joined': {
     targetType: null,
     details: z.strictObject({}),
     description: 'Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way.',
     sample: {},
+  },
+
+  // OPS-07: deletion requests. The target is the organisation, the workspace or the person; the details hold the
+  // request id and never a name or an email. An organisation's own rows go with it at its hard deletion, so a request's
+  // completion is its tombstone in deletion_requests and the `privacy.deletion.done` log line, not an audit row.
+  'privacy.deletion_requested': {
+    targetType: null,
+    details: z.strictObject({
+      request_id: Uuid,
+      subject_type: z.enum(['user', 'org', 'workspace']),
+      source: z.enum(['api', 'retention', 'operator', 'account']),
+      hard_delete_after: IsoTime,
+      /** The support ticket of an operator's request (`bun run admin delete --reason`). */
+      reason: z.string().max(200).optional(),
+    }),
+    description: 'Deleting an organisation, a workspace or an account was requested; its data goes after hard_delete_after (OPS-07). An operator\'s request carries its ticket as the reason.',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org', source: 'api', hard_delete_after: '2026-12-08T10:00:00.000Z' },
+  },
+  'privacy.deletion_cancelled': {
+    targetType: null,
+    details: z.strictObject({ request_id: Uuid, subject_type: z.enum(['user', 'org', 'workspace']) }),
+    description: 'A deletion request was cancelled before its data went: an owner restored the organisation (OPS-07).',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org' },
+  },
+  // OPS-07: data exports. The target is the organisation (kind org) or the person (kind personal); the details hold the
+  // export id, never a name or an email. A personal export's rows are in the person's own log (no organisation).
+  'privacy.export_requested': {
+    targetType: null,
+    details: z.strictObject({ export_id: Uuid, kind: z.enum(['org', 'personal']) }),
+    description: "An export of an organisation's data (owners and admins) or of a person's own data was requested; the privacy.export job builds it (OPS-07).",
+    sample: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2', kind: 'org' },
+  },
+  'privacy.export_downloaded': {
+    targetType: null,
+    details: z.strictObject({ export_id: Uuid, kind: z.enum(['org', 'personal']), object_id: Uuid }),
+    description: 'A download link of an export was issued to the person who requested it (valid 24 hours; OPS-07).',
+    sample: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2', kind: 'org', object_id: '01a2273d-97a2-7000-9e62-918f72541ca3' },
   },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
@@ -673,6 +826,33 @@ export const AUDIT_ACTIONS = {
     details: RunnerEventDetails.extend({ slug: z.string().max(100).optional(), provider_type: Code.optional(), access_method: Code.optional(), host: Host.optional() }),
     description: "A cloud workspace's AI connection was removed with its credentials (RUN-11).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c80', runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' },
+  },
+  // RUN-18: the cloud browser's test accounts and project file (PLT-15 runner events, auditRunnerEventSink).
+  // actor = { type: 'runner', id: the member }; never a value or the file's content. Field names avoid "key" and
+  // "secret", which the audit writer would redact: the test account's key name is `test_account`.
+  'browser_secret.set': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ test_account: z.string().max(100).optional() }),
+    description: "A member saved the value of a cloud workspace's browser test account (`secret:<key>` of a project's .nexgile/browser.json): its key name, never the value (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c81', runner_instance_id: 'ri_1', test_account: 'staging-admin' },
+  },
+  'browser_secret.deleted': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ test_account: z.string().max(100).optional() }),
+    description: "A member deleted the value of a cloud workspace's browser test account (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c82', runner_instance_id: 'ri_1', test_account: 'staging-admin' },
+  },
+  'browser_project_file.approved': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
+    description: "The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
+  },
+  'browser_project_file.revoked': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
+    description: "The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
   },
 
   // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
@@ -768,6 +948,149 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, revision: z.number().int().min(1), size_bytes: Count, previous_size_bytes: Count }),
     description: "A document's Markdown copy has a new revision (live editing or a server change; never its text).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', revision: 7, size_bytes: 2048, previous_size_bytes: 1990 },
+  },
+
+  // SPC-04: tracked suggestions (ids, source, kind and byte counts; never their text).
+  'specs.suggestion.created': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was proposed on a document (by a person, an agent, an automation, an MCP client or an API token).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.accepted': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was accepted: its change is now in the document.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.rejected': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was rejected: the document keeps its text.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.withdrawn': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The author took their suggestion back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.outdated': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+
+  // SPC-08: product and steering documents (ids, kinds and field names; never a name, title, text or front matter value).
+  'specs.project_document.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count }),
+    description: 'A product or steering document was created (its kind, whether from a starter template, and its size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
+  },
+  'specs.project_document.renamed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
+    description: "A product or steering document's name (its file name in a repository) or title changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
+  },
+  'specs.project_document.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
+    description: 'A product or steering document was deleted; it is purged after 30 days and its name stays taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
+  },
+  'specs.steering.front_matter_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, revision: z.number().int().min(1), fields: z.array(z.enum(FRONT_MATTER_FIELDS)).min(1).max(FRONT_MATTER_FIELDS.length) }),
+    description: "A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', revision: 4, fields: ['inclusion', 'fileMatchPattern'] },
+    },
+
+  // SPC-05: threaded comments (ids, source and counts; never their text).
+  'specs.comment.thread_created': {
+    targetType: 'spec_comment_thread',
+    details: CommentDetails,
+    description: 'A comment thread was started on a document (by a person, an agent, an MCP client or an API token).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.replied': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'A reply was added to a comment thread.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.edited': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'The author changed their comment.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.deleted': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'A comment was deleted: its text and mentions are gone, its author and time stay.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 0, mentions: 0 },
+  },
+  'specs.comment.resolved': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'A comment thread was resolved.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.reopened': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'A resolved comment thread was opened again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.orphaned': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'The text a comment thread was on was removed from the document; the thread stays listed with its quote.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  // SAG-07: Rebuild index (ids only).
+  'code_index.rebuild_requested': {
+    targetType: 'workspace',
+    details: z.strictObject({ workspace_id: Uuid, repository_id: Uuid }),
+    description: "Someone asked a workspace's runner to read every file of a repository's code index again (Rebuild index).",
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c95', repository_id: '01a2273d-97a2-7000-9e62-918f72541c96' },
+  },
+  // SAG-01: agent jobs (ids, kind, target, status, codes, counts and cost; never the instruction, the document or the answer).
+  'specs.agent_job.requested': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: "Someone asked the project's agent to draft or refine a spec document (its answer becomes suggestions).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'draft', target: 'requirements', source: 'person', status: 'queued', has_instruction: false, has_selection: false, max_cost_usd: 1 },
+  },
+  'specs.agent_job.canceled': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: 'Someone cancelled an agent job before it ended; it made no suggestion.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'refine', target: 'design', source: 'person', status: 'canceled', error_code: 'canceled', max_cost_usd: 1 },
+  },
+  'specs.agent_job.finished': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: 'An agent job ended: succeeded with its suggestions, failed, cancelled, or refused by the kill switch.',
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      spec_id: '01a2273d-97a2-7000-9e62-918f72541c92',
+      document_id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      kind: 'draft',
+      target: 'requirements',
+      source: 'person',
+      status: 'succeeded',
+      max_cost_usd: 1,
+      cost_usd: 0.0123,
+      input_units: 5400,
+      output_units: 1200,
+      suggestion_count: 3,
+      skipped_count: 0,
+      duration_ms: 42000,
+    },
   },
 
   // PLT-10: the audit log itself.
@@ -922,6 +1245,222 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),
     description: "OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts).",
     sample: { objects: 3, versions: 6, replica_versions: 6, rows: 3 },
+  },
+  // PLT-18: verified domains of single sign-on (the domain is the organisation's, never a person's address).
+  'sso.domain.added': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host }),
+    description: 'An owner added an email domain to verify for single sign-on (PLT-18); it is pending until its TXT record is found.',
+    sample: { domain: 'acme.com' },
+  },
+  'sso.domain.verified': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, previous_state: z.enum(['pending', 'lapsed']) }),
+    description: "An owner's Verify found the domain's TXT record: the organisation owns the domain (PLT-18).",
+    sample: { domain: 'acme.com', previous_state: 'pending' },
+  },
+  'sso.domain.lapsed': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, missing_days: Count, missing_since: z.iso.datetime({ offset: true }) }),
+    description: "The daily re-check missed a verified domain's TXT record 7 days in a row; the domain is no longer verified and its owners were told (PLT-18).",
+    sample: { domain: 'acme.com', missing_days: 7, missing_since: '2026-11-24T03:00:00.000Z' },
+  },
+  'sso.domain.removed': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, state: z.enum(['pending', 'verified', 'lapsed']), reason: z.enum(['removed', 'org_deleted']) }),
+    description: 'An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18).',
+    sample: { domain: 'acme.com', state: 'verified', reason: 'removed' },
+  },
+  // PLT-18 M2: an organisation's identity providers (never the client secret, a token or a claim's value).
+  'sso.provider.created': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ kind: z.enum(['oidc', 'saml']), host: Host }),
+    description: "An owner added an identity provider for single sign-on, as a draft, with the host of its issuer (OIDC) or SSO URL (SAML) (PLT-18).",
+    sample: { kind: 'oidc', host: 'acme.okta.com' },
+  },
+  'sso.provider.updated': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ fields: z.array(Code).max(10), reset: z.boolean() }),
+    description:
+      'An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret, or SAML entity id, SSO URL or certificates, made it a draft again (PLT-18).',
+    sample: { fields: ['oidc_client_secret'], reset: true },
+  },
+  'sso.provider.tested': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ reason: Code.nullable() }),
+    description: "An owner's test sign-in through an identity provider; on success a draft becomes tested, otherwise the sign-in error code (PLT-18).",
+    sample: { reason: null },
+  },
+  'sso.provider.activated': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({}),
+    description: "An owner activated a tested identity provider; sign-ins of the organisation's verified domains go to it (PLT-18).",
+    sample: {},
+  },
+  'sso.provider.disabled': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ previous_state: z.enum(['draft', 'tested', 'active']) }),
+    description: 'An owner disabled an identity provider; the sessions it made are revoked (PLT-18).',
+    sample: { previous_state: 'active' },
+  },
+  'sso.provider.removed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ kind: z.enum(['oidc', 'saml']), state: z.enum(['draft', 'tested', 'active', 'disabled']), reason: z.enum(['removed', 'org_deleted']) }),
+    description: 'An owner removed an identity provider, or its organisation was deleted (`reason`); the sessions it made are revoked (PLT-18).',
+    sample: { kind: 'oidc', state: 'disabled', reason: 'removed' },
+  },
+  'auth.sso.sign_in.succeeded': {
+    targetType: 'session',
+    details: z.strictObject({
+      provider_id: Uuid,
+      user_id: Uuid,
+      created: z.boolean(),
+      linked: z.boolean(),
+      jit: z.enum(['added', 'member', 'off', 'skipped']),
+      jit_skipped: z.enum(['removed']).optional(),
+    }),
+    description:
+      "A person signed in through the organisation's identity provider: whether the account was made or linked by its verified email, and what just-in-time membership did (PLT-18).",
+    sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', created: true, linked: false, jit: 'added' },
+  },
+  'auth.sso.sign_in.failed': {
+    targetType: 'user',
+    details: z.strictObject({ provider_id: Uuid, reason: Code }),
+    description:
+      "A sign-in through the organisation's identity provider was refused, with the sign-in error code, or for SAML the check that refused it (signature_invalid, audience_mismatch, expired, replayed, not_in_response_to, attribute_missing); the person is named when known (PLT-18).",
+    sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', reason: 'token_invalid' },
+  },
+  'sso.member.jit_added': {
+    targetType: 'user',
+    details: z.strictObject({ role: z.enum(['editor', 'viewer']), provider_id: Uuid }),
+    activity: { verb: 'member.joined', visibility: 'org' },
+    description: "Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18).",
+    sample: { role: 'viewer', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
+  },
+  // PLT-18 M4: enforcement.
+  'sso.settings.changed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ fields: z.array(Code).max(4), enforced: z.boolean() }),
+    description:
+      "An owner changed the single sign-on settings of the active identity provider: the names of the fields, and whether enforcement is on afterwards (PLT-18).",
+    sample: { fields: ['enforced'], enforced: true },
+  },
+  'sso.break_glass_used': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ via: z.enum(['session', 'api_token', 'oauth']) }),
+    description:
+      "An owner reached the organisation without its enforced identity provider (the default sign-in, a personal API token or an OAuth token): recorded once per session, token or grant, and the other owners are told (PLT-18, HND-06).",
+    sample: { via: 'session' },
+  },
+
+  // HND-06: the OAuth authorization server. These rows belong to a person or to no one, never to an organisation
+  // (`orgId` null); the details name the client and what it was given, never a token, a code or a redirect URI.
+  'oauth.client_registered': {
+    targetType: 'oauth_client',
+    details: OAuthDetails,
+    description: 'An app registered itself as an OAuth client (RFC 7591), anonymously from the address in the row; it may ask for the MCP endpoint only (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', resources: ['/mcp'] },
+  },
+  'oauth.grant_created': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'A person allowed an OAuth client to act for them on the consent page: the scopes and resources it got (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read'], resources: ['/mcp'] },
+  },
+  'oauth.grant_extended': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: "A person allowed an OAuth client more than its grant had: the grant's scopes and resources after the change (HND-06).",
+    sample: { client_id: 'nexgile-desktop-cloud', client_kind: 'first_party', scopes: ['specs:read', 'specs:write'], resources: ['/mcp', '/api'] },
+  },
+  'oauth.grant_revoked': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description:
+      'An OAuth grant and every token of it stopped working: `reason` person (Connected apps), refresh_reuse, grant_limit (the 51st grant of a person ended the one used longest ago), admin (an operator revoked the client) or account_deleted (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', reason: 'refresh_reuse' },
+  },
+  'oauth.refresh_reuse': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'A refresh token that had already been used came back more than 10 seconds later, so it may have been stolen: the grant was revoked (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered' },
+  },
+  'oauth.client_changed': {
+    targetType: 'oauth_client',
+    details: z.strictObject({
+      client_id: z.string().min(1).max(200),
+      client_kind: z.enum(OAUTH_CLIENT_KINDS),
+      /** Whether the client is turned off after the change. */
+      disabled: z.boolean(),
+      /** Live grants revoked by the change (each also has its `oauth.grant_revoked`). */
+      grants_revoked: Count,
+      /** The operator's reason (`--reason`, a ticket or incident). */
+      reason: z.string().max(200),
+    }),
+    description:
+      'An operator revoked every grant of an OAuth client, and may have turned it off or back on (`bun run admin oauth revoke-client` or `enable-client`, docs/runbooks/oauth.md) (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', disabled: true, grants_revoked: 12, reason: 'INC-42: client leaks tokens' },
+  },
+  'oauth.consent_denied': {
+    targetType: 'oauth_client',
+    details: OAuthDetails,
+    description: 'A person chose Cancel on the consent page of an OAuth client (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] },
+  },
+
+  // WEB-17: the organisation's AI connections and policies for its cloud workspaces (docs/cloud/organisation-ai.md).
+  // Never the key, its last characters, a base URL or a connection's name; field names avoid "key", which the audit
+  // writer would replace with [REDACTED].
+  'ai_connection.created': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({
+      slug: AiSlug,
+      preset_id: Code,
+      provider_type: z.enum(AI_PROVIDER_TYPES),
+      workspace_scope: z.enum(AI_WORKSPACE_SCOPES),
+      workspaces: Count,
+      models: Count,
+    }),
+    description: 'An admin added a shared AI connection for the organisation\'s cloud workspaces (its slug, preset and scope; never the API key).',
+    sample: { slug: 'acme-openai', preset_id: 'openai', provider_type: 'pi', workspace_scope: 'all', workspaces: 0, models: 2 },
+  },
+  'ai_connection.updated': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug, changed: z.array(z.enum(AI_CONNECTION_FIELDS)).max(AI_CONNECTION_FIELDS.length), workspace_scope: z.enum(AI_WORKSPACE_SCOPES), workspaces: Count }),
+    description: 'An admin changed a shared AI connection (which fields, and its scope after the change; never the API key).',
+    sample: { slug: 'acme-openai', changed: ['models', 'workspace_scope', 'workspaces'], workspace_scope: 'selected', workspaces: 2 },
+  },
+  'ai_connection.key_rotated': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug }),
+    description: "An admin replaced a shared AI connection's API key (never the key).",
+    sample: { slug: 'acme-openai' },
+  },
+  'ai_connection.deleted': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug }),
+    description: 'An admin deleted a shared AI connection; runners remove it from their workspaces at their next heartbeat.',
+    sample: { slug: 'acme-openai' },
+  },
+  'ai_connection.delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: Uuid, version: Count, connection_ids: z.array(Uuid).max(50), count: Count }),
+    description: "A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c81', version: 4, connection_ids: ['01a2273d-97a2-7000-9e62-918f72541c82'], count: 1 },
+  },
+  'ai_policy.updated': {
+    targetType: ORG,
+    details: z.strictObject({
+      changed: z.array(z.enum(AI_POLICY_FIELDS)).max(AI_POLICY_FIELDS.length),
+      allowed_models: AiGlobs.optional(),
+      allowed_mcp_servers: AiGlobs.optional(),
+      default_permission_mode: z.enum(AI_PERMISSION_MODES).nullable().optional(),
+      allow_workspace_connections: z.boolean().optional(),
+      default_connection_slug: AiSlug.nullable().optional(),
+    }),
+    description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
+    sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

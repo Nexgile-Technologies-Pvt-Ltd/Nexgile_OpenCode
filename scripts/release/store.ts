@@ -8,7 +8,7 @@
  *   NEXGILE_SITE_URL to try a release before publishing it.
  */
 
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 
 export interface PutOptions {
@@ -26,6 +26,8 @@ export interface ReleaseStore {
   putText(key: string, content: string, options: PutOptions): Promise<void>
   /** Server-side copy (no re-upload). */
   copy(fromKey: string, toKey: string, options: PutOptions): Promise<void>
+  /** Delete one object; nothing happens when it does not exist. */
+  remove(key: string): Promise<void>
 }
 
 export class DirectoryStore implements ReleaseStore {
@@ -68,6 +70,11 @@ export class DirectoryStore implements ReleaseStore {
 
   async copy(fromKey: string, toKey: string, options: PutOptions): Promise<void> {
     await this.putFile(toKey, this.resolve(fromKey), options)
+  }
+
+  async remove(key: string): Promise<void> {
+    rmSync(this.resolve(key), { force: true })
+    this.headers.delete(key)
   }
 }
 
@@ -181,6 +188,11 @@ export class S3Store implements ReleaseStore {
       ContentType: options.contentType,
       CacheControl: options.cacheControl,
     }))
+  }
+
+  async remove(key: string): Promise<void> {
+    const { client, sdk } = await this.s3()
+    await client.send(new sdk.DeleteObjectCommand({ Bucket: this.config.bucket, Key: this.key(key) }))
   }
 }
 

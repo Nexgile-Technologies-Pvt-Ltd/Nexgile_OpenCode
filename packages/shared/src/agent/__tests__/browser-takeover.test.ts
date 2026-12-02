@@ -10,7 +10,7 @@ import { BrowserRequestTakeoverSchema } from '@nexgile/session-tools-core'
 import type { BrowserPaneFns } from '../browser-tools'
 import { createBrowserTools } from '../browser-tools'
 import { executeBrowserTakeoverRequest, executeBrowserToolCommand } from '../browser-tool-runtime'
-import { PageHealthTally, formatPageHealth } from '../../protocol/browser-page-health'
+import { PageHealthTally, formatPageHealth } from '@nexgile/protocol/browser-page-health'
 import {
   browserTakeoverMinutes,
   normalizeBrowserTakeoverReason,
@@ -18,7 +18,7 @@ import {
   type BrowserTakeoverEnded,
   type BrowserTakeoverState,
   type BrowserTakeoverStatus,
-} from '../../protocol/browser-takeover'
+} from '@nexgile/protocol/browser-takeover'
 
 beforeAll(() => {
   process.env.NEXGILE_BROWSER_TAKEOVER_POLL_MS = '5'

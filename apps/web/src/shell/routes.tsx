@@ -16,7 +16,7 @@ import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -78,22 +78,11 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
   return { name, pattern, page, signIn, area, owner, ...(flag ? { flag } : {}) }
 }
 
+const AccountLayout = lazy(() => import('../account/AccountLayout'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
-const GitInstallReturnPage = lazy(() => import('../cloud/agents/GitInstallReturnPage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
-
-/**
- * `/o/:orgSlug/settings/:page` (WEB-07's row): WEB-04's Git page on `settings/git`, where PLT-05's install callback
- * returns the person; every other settings page is still WEB-07's placeholder. WEB-07 replaces the whole row.
- */
-function orgSettingsRow(): ShellRouteDefinition {
-  const row = placeholder('orgSettings', '/o/:orgSlug/settings/:page', 'WEB-07', true, 'settings')
-  const Placeholder = row.page
-  const page = (props: ShellPageProps) => (props.params.page === 'git' ? <GitInstallReturnPage {...props} /> : <Placeholder {...props} />)
-  // Still WEB-07's placeholder for every page but git, so it keeps the placeholder's name and owner
-  page.displayName = `${(Placeholder as { displayName?: string }).displayName}+git`
-  return { ...row, page }
-}
+const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
+const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
@@ -111,28 +100,35 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'signUp', pattern: '/sign-up', page: lazy(() => import('../pages/SignUpPage')), signIn: false, area: 'auth' },
   { name: 'welcome', pattern: '/welcome', page: lazy(() => import('../pages/WelcomePage')), signIn: true, area: 'auth' },
   { name: 'orgNew', pattern: '/orgs/new', page: lazy(() => import('../pages/CreateOrgPage')), signIn: true, area: 'auth' },
-  placeholder('oauthDone', '/oauth/done', 'WEB-16', true, 'auth'),
+  // WEB-16: where the hosted source callback sends the sign-in's popup; no session needed (`signed_out` is a result)
+  { name: 'oauthDone', pattern: '/oauth/done', page: lazy(() => import('../pages/OAuthDonePage')), signIn: false, area: 'auth' },
   // The invitation token is in the fragment (#token=…), as PLT-04's acceptUrl builds it
   // Signed out, it keeps the token and offers the sign-in itself (WEB-03 step 9)
   { name: 'invite', pattern: '/invite', page: lazy(() => import('../pages/InvitePage')), signIn: false, area: 'auth' },
-  // WEB-15 turns it into /account/:tab, with this page as its first tab (profile)
-  { name: 'account', pattern: '/account', page: lazy(() => import('../pages/AccountPage')), signIn: true, area: 'account' },
-  placeholder('accountTab', '/account/:tab', 'WEB-15', true, 'account'),
-  placeholder('inbox', '/inbox', 'WEB-15', true, 'account'),
-  placeholder('unsubscribe', '/unsubscribe', 'WEB-15', false, 'account'),
+  // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
+  { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
+  { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },
+  { name: 'inbox', pattern: '/inbox', page: lazy(() => import('../notifications/InboxPage')), signIn: true, area: 'account' },
+  // An email's unsubscribe link (#t=…): works signed out, changes nothing until confirmed
+  { name: 'unsubscribe', pattern: '/unsubscribe', page: lazy(() => import('../notifications/UnsubscribePage')), signIn: false, area: 'account' },
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   // OPS-16: creating a workspace and the Specs area each have their flag
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
-  placeholder('workspace', '/o/:orgSlug/agents/w/:workspaceId', 'WEB-05', true, 'workspace'),
-  // WEB-09 built the page (cloud/agents/CreationPage.tsx, on the development server at /__dev/runner/creation);
-  // WEB-05 gives it the workspace's runner connection, as it does the workspace page above
-  placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-05', true, 'frames'),
-  // Pages from WEB-04, WEB-07, WEB-16, WEB-17, WEB-18, OPS-07 (data), PLT-18 (sso), PLT-05 (git), PLT-16 (billing)
-  orgSettingsRow(),
-  placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),
-  placeholder('oauthConsent', '/oauth/consent', 'HND-06', true, 'auth'),
-  placeholder('oauthError', '/oauth/error', 'HND-06', false, 'auth'),
+  // WEB-05: the shared app on the workspace's runner (the start-up view draws its own frame)
+  { name: 'workspace', pattern: '/o/:orgSlug/agents/w/:workspaceId', page: WorkspacePage, signIn: true, area: 'workspace', fullScreen: true },
+  // A creation's own tab (WEB-09's Open in browser): the workspace page above with only the creation's view, on the
+  // same runner connection (on the development server: /__dev/runner/creation)
+  { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
+  // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
+  // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
+  { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
+  // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
+  { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: lazy(() => import('../specs/routes')), signIn: true, area: 'specs', flag: 'specs.enabled' },
+  // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
+  { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
+  { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },
   placeholder('feedbackForm', '/f/:orgId/:token', 'SAG-05', false, 'shell'),
-  placeholder('legal', '/legal/:document', 'OPS-14', false, 'shell'),
+  // OPS-14: the terms, acceptable use policy, privacy notice, subprocessors, cookies, DPA and notices, without signing in
+  { name: 'legal', pattern: '/legal/:document', page: lazy(() => import('../legal/LegalPage')), signIn: false, area: 'shell' },
   ...DEV_ROUTES,
 ]

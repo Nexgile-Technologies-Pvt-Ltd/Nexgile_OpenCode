@@ -15,7 +15,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { RESULTS_VAR } from '../infra/tests/isolation/helpers/cases.ts'
 import { buildResultFile, runFailed, summaryLines, type FileRun, type ResultFile } from '../infra/tests/isolation/helpers/results.ts'
 import { isolationTarget, type IsolationTarget } from '../infra/tests/isolation/helpers/target.ts'
@@ -25,12 +25,12 @@ export const ISOLATION_DIR = join(ROOT, 'infra', 'tests', 'isolation')
 export const RESULTS_DIR = join(ISOLATION_DIR, 'results')
 export const START_THE_STACK = 'start the stack: bun run cloud:dev'
 
-/** The suite files of `dir`, sorted, as paths relative to the repository root. */
+/** The suite files of `dir`, sorted, as paths relative to the repository root (with `/` on every OS, as the result file keeps them). */
 export function isolationFiles(dir = ISOLATION_DIR, root = ROOT): string[] {
   return readdirSync(dir)
     .filter((name) => name.endsWith('.isolation.ts'))
     .sort()
-    .map((name) => relative(root, join(dir, name)))
+    .map((name) => relative(root, join(dir, name)).split(sep).join('/'))
 }
 
 export interface RunDeps {

@@ -16,6 +16,10 @@
  * Who may see the picture is asked of `mayView` for each frame (RUN-14 step 5: while a member signs
  * in, only their clients get it); `refreshViewers` sends the newest frame to those who may see it
  * again.
+ *
+ * A recording (RUN-18) takes its frames from the same screencast with `tap`: while it lasts the
+ * screencast runs (watched or not, and never stopped as stalled), in a box that fits the recording's
+ * size as well as the watchers', and each whole frame reaches it as it comes. `untap` lets it go.
  */
 
 import {
@@ -101,9 +105,26 @@ interface Frame {
   at: number
 }
 
+/** A frame as a tap gets it: the JPEG, its size, and the page's size in CSS pixels it shows. */
+export interface LiveViewTapFrame {
+  data: string
+  width: number
+  height: number
+  pageWidth: number
+  pageHeight: number
+  at: number
+}
+
+interface Tap {
+  box: { maxWidth: number; maxHeight: number }
+  onFrame(frame: LiveViewTapFrame): void
+}
+
 interface Cast {
   instanceId: string
   watchers: Map<string, Watcher>
+  /** Recordings that take every frame (RUN-18), by their id. */
+  taps: Map<string, Tap>
   /** The screencast runs (or is starting) with this box. */
   box: { maxWidth: number; maxHeight: number } | null
   starting: Promise<void> | null
@@ -199,7 +220,7 @@ export class BrowserLiveView {
     if (!watcher) {
       const watching = [...this.casts.values()].filter(other => other.watchers.has(clientId)).length
       if (cast.watchers.size >= this.limits.watchersPerBrowser || watching >= this.limits.watchedPerClient) {
-        if (cast.watchers.size === 0) this.dropCast(cast)
+        if (!this.inUse(cast)) this.dropCast(cast)
         throw new Error(BROWSER_LIVE_VIEW_MESSAGES.tooManyWatchers)
       }
       watcher = { clientId, asked: {}, awaiting: null, sentSeq: 0, lastSentAt: Number.NEGATIVE_INFINITY, timer: null }
@@ -224,6 +245,39 @@ export class BrowserLiveView {
     this.offer(cast, watcher)
     const page = this.options.source.pageSize(instanceId) ?? BROWSER_LIVE_VIEW_LIMITS.view
     return { ok: true, ...fitFrame(page, cast.box ?? frameBox(page, asked)) }
+  }
+
+  /**
+   * A recording takes the browser's frames (RUN-18): the screencast runs, in a box that fits `box`
+   * too, until `untap`. Throws "This browser is no longer open." like `watch`.
+   */
+  async tap(instanceId: string, tapId: string, onFrame: (frame: LiveViewTapFrame) => void, box: { maxWidth: number; maxHeight: number }): Promise<void> {
+    if (!this.options.source.exists(instanceId)) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.closed)
+    const cast = this.casts.get(instanceId) ?? this.newCast(instanceId)
+    const tap: Tap = { box: { ...box }, onFrame }
+    cast.taps.set(tapId, tap)
+    cast.paused = false
+    if (cast.linger !== null) {
+      this.clock.clearTimeout(cast.linger)
+      cast.linger = null
+    }
+    try {
+      await this.ensureRunning(cast)
+    } catch (error) {
+      if (cast.taps.get(tapId) === tap) this.untap(instanceId, tapId)
+      throw error
+    }
+  }
+
+  /** The recording is over: it takes no more frames, and the screencast stops once nobody watches. */
+  untap(instanceId: string, tapId: string): void {
+    const cast = this.casts.get(instanceId)
+    if (!cast || !cast.taps.delete(tapId)) return
+    this.lingerIfUnused(cast)
+  }
+
+  isTapped(instanceId: string): boolean {
+    return (this.casts.get(instanceId)?.taps.size ?? 0) > 0
   }
 
   unwatch(clientId: string, instanceId: string): void {
@@ -258,6 +312,7 @@ export class BrowserLiveView {
     for (const watcher of cast.watchers.values()) if (watcher.timer !== null) this.clock.clearTimeout(watcher.timer)
     const hadWatchers = cast.watchers.size
     cast.watchers.clear()
+    cast.taps.clear()
     this.dropCast(cast)
     this.countWatchers()
     if (hadWatchers > 0) this.log.info(`browser.watch instance=${instanceId} watchers=0 reason=closed`)
@@ -282,7 +337,7 @@ export class BrowserLiveView {
    */
   async restart(instanceId: string): Promise<void> {
     const cast = this.casts.get(instanceId)
-    if (!cast || cast.watchers.size === 0) return
+    if (!cast || !this.inUse(cast)) return
     cast.box = null
     cast.latest = null
     cast.cutFrames = 0
@@ -330,7 +385,7 @@ export class BrowserLiveView {
   // -- Inside ----------------------------------------------------------------
 
   private newCast(instanceId: string): Cast {
-    const cast: Cast = { instanceId, watchers: new Map(), box: null, starting: null, latest: null, seq: 0, linger: null, generation: 0, cutFrames: 0, recapture: null, paused: false }
+    const cast: Cast = { instanceId, watchers: new Map(), taps: new Map(), box: null, starting: null, latest: null, seq: 0, linger: null, generation: 0, cutFrames: 0, recapture: null, paused: false }
     this.casts.set(instanceId, cast)
     return cast
   }
@@ -363,21 +418,30 @@ export class BrowserLiveView {
     cast.watchers.delete(watcher.clientId)
     this.countWatchers()
     this.log.info(`browser.watch instance=${cast.instanceId} watchers=${cast.watchers.size}`)
-    if (cast.watchers.size > 0 || cast.linger !== null) return
-    // The last one left: the screencast goes on a while, for a panel that opens again
+    this.lingerIfUnused(cast)
+  }
+
+  /** A watcher or a recording takes the screencast's frames. */
+  private inUse(cast: Cast): boolean {
+    return cast.watchers.size > 0 || cast.taps.size > 0
+  }
+
+  /** The last one left: the screencast goes on a while, for a panel that opens again. */
+  private lingerIfUnused(cast: Cast): void {
+    if (this.inUse(cast) || cast.linger !== null) return
     cast.linger = this.clock.setTimeout(() => {
       cast.linger = null
-      if (cast.watchers.size === 0) this.dropCast(cast)
+      if (!this.inUse(cast)) this.dropCast(cast)
     }, this.limits.lingerMs)
   }
 
-  /** The box every watcher's frames fit: the largest any of them asked for, within the limit. */
+  /** The box every watcher's (and recording's) frames fit: the largest any of them asked for, within the limit. */
   private wantedBox(cast: Cast): { maxWidth: number; maxHeight: number } {
     const page = this.options.source.pageSize(cast.instanceId) ?? BROWSER_LIVE_VIEW_LIMITS.view
     let maxWidth = 0
     let maxHeight = 0
-    for (const watcher of cast.watchers.values()) {
-      const box = frameBox(page, watcher.asked)
+    for (const asked of [...[...cast.watchers.values()].map(watcher => watcher.asked), ...[...cast.taps.values()].map(tap => tap.box)]) {
+      const box = frameBox(page, asked)
       maxWidth = Math.max(maxWidth, box.maxWidth)
       maxHeight = Math.max(maxHeight, box.maxHeight)
     }
@@ -429,6 +493,14 @@ export class BrowserLiveView {
       at: frame.at,
     }
     for (const watcher of cast.watchers.values()) this.offer(cast, watcher)
+    const { data, width, height, pageWidth, pageHeight, at } = cast.latest
+    for (const tap of cast.taps.values()) {
+      try {
+        tap.onFrame({ data, width, height, pageWidth, pageHeight, at })
+      } catch (error) {
+        this.log.warn(`[browser-host] a recording's frame failed instance=${cast.instanceId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     this.pauseIfStalled(cast)
   }
 
@@ -437,7 +509,8 @@ export class BrowserLiveView {
    * (a stalled or hidden client): the newest frame is kept for the first one to acknowledge.
    */
   private pauseIfStalled(cast: Cast): void {
-    if (cast.paused || cast.watchers.size === 0 || cast.box === null || cast.starting !== null) return
+    // A recording never stalls: it takes each frame as it comes
+    if (cast.paused || cast.watchers.size === 0 || cast.taps.size > 0 || cast.box === null || cast.starting !== null) return
     const now = this.clock.now()
     for (const watcher of cast.watchers.values()) {
       if (watcher.awaiting === null || now - watcher.lastSentAt < STALLED_PAUSE_MS) return
@@ -463,7 +536,7 @@ export class BrowserLiveView {
     if (cast.recapture !== null) return
     cast.recapture = this.clock.setTimeout(() => {
       cast.recapture = null
-      if (this.casts.get(cast.instanceId) !== cast || cast.watchers.size === 0 || cast.paused) return
+      if (this.casts.get(cast.instanceId) !== cast || !this.inUse(cast) || cast.paused) return
       cast.box = null
       void this.ensureRunning(cast).catch((error) => {
         this.log.warn(`[browser-host] live view not started again instance=${cast.instanceId}: ${error instanceof Error ? error.message : String(error)}`)

@@ -409,8 +409,9 @@ describe('upgrade checks (answered before the upgrade)', () => {
     expect([r.status, JSON.parse(r.body).error.code]).toEqual([429, 'rate_limited'])
     expect(Number(r.headers['retry-after'])).toBeGreaterThan(0)
     expect(r.headers['ratelimit-limit']).toBe('30') // PLATFORM_RATE_LIMIT_FACTOR 1 here; the header shows the scaled limit otherwise
-    // the other instance shares nothing in memory, but the limit store is the world's: still refused there
-    w.clock.now += 61_000
+    // The limit is a sliding window: the last minute's count still weighs on the next minute in part (31 upgrades
+    // made early in a minute are still over 29 a second into the next one), so the clock moves two minutes
+    w.clock.now += 121_000
     const again = await upgrade(gwA, viewer, A(), wsId)
     expect(isRefused(again)).toBe(false)
     if (!isRefused(again)) again.destroy()
@@ -1144,7 +1145,9 @@ describe('lifecycle', () => {
       },
       createCapturingLogger({ env: 'test', version: 'test' }).logger,
       {
-        deps: { db: w.t.db, now: () => w.clock.now, runners, keys: w.deps.keys, lifecycle: new Lifecycle(), authorizer: dbAuthorizer(w.t.db) },
+        // legal: the world's allow-all gate, since its people signed in on its app and accepted nothing (OPS-14's gate on
+        // the upgrade is acceptance.integration.ts's case)
+        deps: { db: w.t.db, now: () => w.clock.now, runners, keys: w.deps.keys, lifecycle: new Lifecycle(), authorizer: dbAuthorizer(w.t.db), legal: w.deps.legal },
         keyStartup: false,
         gateway: { instanceId: 'gw-main', timers: false },
       },

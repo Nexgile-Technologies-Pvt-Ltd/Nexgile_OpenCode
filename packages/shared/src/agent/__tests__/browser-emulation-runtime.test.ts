@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'bun:test'
 import type { BrowserPaneFns } from '../browser-tools'
 import { executeBrowserToolCommand, getBrowserToolHelp, parseEmulationCommand, takeDeviceFlag } from '../browser-tool-runtime'
-import type { BrowserEmulationAction } from '../../protocol/browser-devices'
-import { captionForBrowserCommand } from '../../protocol/browser-steps'
+import type { BrowserEmulationAction } from '@nexgile/protocol/browser-devices'
+import { captionForBrowserCommand } from '@nexgile/protocol/browser-steps'
 
 function browser(options: { emulation?: boolean } = {}) {
   const calls: string[] = []

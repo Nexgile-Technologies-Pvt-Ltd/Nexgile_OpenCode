@@ -84,7 +84,8 @@ describe('workspace secrets', () => {
       const env = buildClaudeSubprocessEnv({})
       expect(env.DEPLOY_TOKEN).toBe('run04-secret-value-1234')
       for (const name of Object.keys(answer.platformEnv)) expect(env[name]).toBeUndefined()
-      expect(JSON.stringify(env)).not.toContain('platform-')
+      // Each value, not the word: the macOS runner's PATH holds the Android SDK's platform-tools folder
+      for (const value of Object.values(answer.platformEnv)) expect(JSON.stringify(env)).not.toContain(value)
     } finally {
       setExtraCommandEnv(null)
     }
@@ -99,6 +100,21 @@ describe('workspace secrets', () => {
     await secrets.refresh()
     expect(secrets.commandEnv()).toEqual({ A: 'aaaa' })
     expect(secrets.platformEnv()).toEqual({})
+  })
+
+  it('hands platformEnv to onPlatformEnv after each fetch and {} at clear (WEB-16: the engine\'s built-in OAuth clients); a failed fetch hands nothing', async () => {
+    let answer: Record<string, unknown> = { env: {}, platformEnv: { SLACK_OAUTH_CLIENT_ID: 'slack-id-1' }, version: '1' }
+    let fail = false
+    const p = platformWith([() => (fail ? new Response('down', { status: 500 }) : Response.json(answer))])
+    const handed: Array<Record<string, string>> = []
+    const secrets = createWorkspaceSecrets({ api: p.api, token: () => 'nrs_t', reserved: RESERVED, onPlatformEnv: env => handed.push({ ...env }) })
+    await secrets.refresh()
+    answer = { env: {}, platformEnv: { SLACK_OAUTH_CLIENT_ID: 'slack-id-2', GOOGLE_OAUTH_CLIENT_ID: 'g-id' }, version: '2' }
+    await secrets.refresh()
+    fail = true
+    await expect(secrets.refresh()).rejects.toThrow()
+    secrets.clear()
+    expect(handed).toEqual([{ SLACK_OAUTH_CLIENT_ID: 'slack-id-1' }, { SLACK_OAUTH_CLIENT_ID: 'slack-id-2', GOOGLE_OAUTH_CLIENT_ID: 'g-id' }, {}])
   })
 
   it('keeps the old set when a refetch fails', async () => {

@@ -21,6 +21,8 @@ import { Input } from '@/components/ui/input'
 import { PLUGIN_SERVER_ERROR_KEYS, isSignInError, summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import type { ServerErrorSummary } from '@nexgile/shared/mcp-config/server-error'
 import type { McpServerRow } from '@nexgile/shared/mcp-config/servers'
+import { useRoleAllows } from '@/host'
+import { ContinueSignInLink } from '@/components/sources/SourceSignIn'
 
 /**
  * The i18n key of a failure's sentence. A plugin's server has the plugin's config, so advice to
@@ -53,6 +55,8 @@ export interface McpServerAuthState {
   /** The pasted text was not a code, or no sign-in was waiting for it. */
   codeRejected: boolean
   submitCode: () => void
+  /** The browser blocked the sign-in window (web app, WEB-16): the provider's address for "Continue sign-in". */
+  signInLink: string | null
 }
 
 /** Authenticate's state for a row; `onSignedIn` starts the server again and reloads. */
@@ -65,11 +69,14 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
   const [code, setCodeValue] = React.useState('')
   const [codeSubmitting, setCodeSubmitting] = React.useState(false)
   const [codeRejected, setCodeRejected] = React.useState(false)
+  const [signInLink, setSignInLink] = React.useState<string | null>(null)
   const setCode = (value: string) => { setCodeValue(value); setCodeRejected(false) }
+  // A workspace's viewers never sign a server in (WEB-16, D11); always true on desktop
+  const maySignIn = useRoleAllows('oauth:start')
 
   // Only a 401-shaped failure is something signing in can fix; offering it on every error
   // would send people to a browser that cannot help them.
-  const needsAuth = row.enabled && row.status === 'disconnected' && !!row.signIn && isSignInError(row.error)
+  const needsAuth = maySignIn && row.enabled && row.status === 'disconnected' && !!row.signIn && isSignInError(row.error)
 
   React.useEffect(() => {
     if (needsAuth) return
@@ -85,9 +92,10 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
       return
     }
     setOpening(true)
+    setSignInLink(null)
     void (async () => {
       try {
-        const result = await window.electronAPI.performOAuth({ sourceSlug: row.slug })
+        const result = await window.electronAPI.performOAuth({ sourceSlug: row.slug, onSignInLink: setSignInLink })
         if (!result.success) {
           setError(result.error ?? '')
           return
@@ -97,6 +105,7 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
         setError(err instanceof Error ? err.message : String(err))
       } finally {
         setOpening(false)
+        setSignInLink(null)
         setCodeValue('')
         setCodeSubmitting(false)
         setCodeRejected(false)
@@ -137,7 +146,7 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
     })()
   }
 
-  return { needsAuth, opening, tokenStarted, submitting, error, token, setToken, begin, submitToken, code, setCode, codeSubmitting, codeRejected, submitCode }
+  return { needsAuth, opening, tokenStarted, submitting, error, token, setToken, begin, submitToken, code, setCode, codeSubmitting, codeRejected, submitCode, signInLink }
 }
 
 /** The Authenticate button beside the server's name. */
@@ -179,6 +188,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
       {auth.opening && (
         <p className="text-caption text-tertiary" data-testid="mcp-server-auth-waiting">{t('mcpServers.serverAuth.waiting')}</p>
       )}
+      {auth.opening && <ContinueSignInLink url={auth.signInLink} className="text-caption text-foreground" />}
       {auth.opening && (
         <div className="flex items-center gap-2">
           <label htmlFor={codeId} className="sr-only">{t('mcpServers.serverAuth.codeLabel')}</label>

@@ -9,6 +9,7 @@ export { pruneJourneyRuns, JOURNEY_RUNS_KEPT } from './prune.ts'
 export { attachJourneyPictures, JOURNEY_PICTURE_MODES, type JourneyPicturesAnswer } from './pictures.ts'
 export {
   buildRerunConfig,
+  defaultExecute,
   findNode,
   findPlaywrightTest,
   journeyProjectName,
@@ -16,6 +17,8 @@ export {
   picturesOfRun,
   runJourneys,
   JOURNEY_BROWSERS,
+  JOURNEY_PROXY_VARIABLE,
+  JOURNEYS_NO_LAUNCHER,
   JOURNEY_DEVICES,
   RERUN_SECRET_VARIABLES,
   RUN_JOURNEYS_PICTURES_MAX,

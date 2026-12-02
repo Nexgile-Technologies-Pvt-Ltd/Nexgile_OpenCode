@@ -4,7 +4,8 @@
  * new type adds it here with its schema and a sample in `test/internal/runner-events.test.ts` (PLT-15 step 2).
  * RUN-05 started the file with its three repository trust types; PLT-15 added the launch types (the thread notices,
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
- * `llm_connection.deleted`. RUN-18 and HND-02 add theirs.
+ * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
+ * `browser_project_file.*`). HND-02 adds its own.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -130,6 +131,29 @@ export const LlmConnectionChangedData = z.strictObject({
   host: z.string().min(1).max(253).optional(),
 })
 
+// --- RUN-18 ---------------------------------------------------------------------------------------------------------
+
+/**
+ * RUN-18: a member saved a test account's value (`browser_secret.set`) or deleted it (`browser_secret.deleted`) in
+ * Settings > Browser. `testAccount` is the key a project's `.nexgile/browser.json` names as `secret:<key>`; never the
+ * value. Audit rows of the same names; the event's `userId` is the member.
+ */
+export const BrowserSecretChangedData = z.strictObject({
+  testAccount: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),
+})
+
+/**
+ * RUN-18: the workspace owner approved a project's `.nexgile/browser.json` (its sites then open for every member) or
+ * took the approval back. The file's path inside its repository (inside the project folder when it is in none; left
+ * out when longer than 200 characters) and the SHA-256 the approval is bound to; never the file's content. Audit rows
+ * of the same names.
+ */
+export const BrowserProjectFileChangedData = z.strictObject({
+  repository: RepositoryName.optional(),
+  path: CheckoutPath.optional(),
+  contentHash: z.string().regex(/^[0-9a-f]{64}$/),
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -148,6 +172,10 @@ export const RUNNER_EVENT_TYPES = {
   'runner.warning': RunnerWarningData,
   'llm_connection.saved': LlmConnectionChangedData,
   'llm_connection.deleted': LlmConnectionChangedData,
+  'browser_secret.set': BrowserSecretChangedData,
+  'browser_secret.deleted': BrowserSecretChangedData,
+  'browser_project_file.approved': BrowserProjectFileChangedData,
+  'browser_project_file.revoked': BrowserProjectFileChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

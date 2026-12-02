@@ -242,7 +242,8 @@ describe('TaskRunner stall watchdog', () => {
 
   describe('node timeout (seconds)', () => {
     it('fails a step still running after its timeout, even while it shows activity', async () => {
-      saveTaskSpec(root, specOf({ id: 'to', title: 'To', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.15 }] }));
+      // 0.5 s: the activity below takes about 105 ms, and a busy runner made that more than 0.15 s (DSK-06)
+      saveTaskSpec(root, specOf({ id: 'to', title: 'To', goal: 'g', nodes: [{ id: 'a', prompt: 'do a', timeout: 0.5 }] }));
       const r = runner(0); // the stall check is off: only the deadline applies
       r.run('to', { runId: 'r1' });
       await wait(5);
@@ -254,7 +255,12 @@ describe('TaskRunner stall watchdog', () => {
         host.emitActivity(sid!);
       }
       expect(r.getRunState('to', 'r1')!.nodes[0]!.state).toBe('running');
-      await wait(150);
+      // Activity goes on until the deadline stops the step
+      const end = Date.now() + 3_000;
+      while (r.getRunState('to', 'r1')!.nodes[0]!.state === 'running' && Date.now() < end) {
+        await wait(25);
+        host.emitActivity(sid!);
+      }
       const snap = r.getRunState('to', 'r1')!;
       expect(snap.nodes[0]!.state).toBe('failed');
       expect(snap.status).toBe('failed');

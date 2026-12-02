@@ -74,7 +74,7 @@ import {
   type BrowserMouseButton,
   type BrowserNetworkRequestPart,
   type BrowserPageToolRequest,
-} from '../protocol/browser-page-tools.ts';
+} from '@nexgile/protocol/browser-page-tools';
 import type { BrowserPaneFns } from './browser-tools.ts';
 
 /** One row of the table above, for tests and the help text. */

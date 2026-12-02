@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DebugOutput, DebugSessionState } from '@nexgile/shared/protocol'
@@ -59,7 +59,8 @@ class Recorder {
 }
 
 let dir: string
-beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'kr13-debug-')) })
+// The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and Node's debugger gives real paths
+beforeAll(() => { dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kr13-debug-'))) })
 afterAll(() => { rmSync(dir, { recursive: true, force: true }) })
 
 describe.skipIf(!hasNode())('Node debug session', () => {
@@ -106,7 +107,10 @@ describe.skipIf(!hasNode())('Node debug session', () => {
     expect(nested).toEqual([{ name: 'deep', value: 'true', type: 'boolean', variablesReference: 0 }])
 
     expect((await rec.manager.evaluate('k', 'a * 10', stepped.frames[0]!.id)).result).toBe('20')
-    await expect(rec.manager.evaluate('k', 'missingName', stepped.frames[0]!.id)).rejects.toThrow('missingName is not defined')
+    // Awaited, not expect().rejects: under Bun 1.3.10 on Windows, expect().rejects on a promise that waits for the
+    // inspector's reply never saw it, and the adapter's 15 s timeout answered instead; a plain await does (DSK-06)
+    const missing = await rec.manager.evaluate('k', 'missingName', stepped.frames[0]!.id).then(() => null, (e: Error) => e)
+    expect(missing?.message).toContain('missingName is not defined')
 
     // Step out to the caller, then run to the end.
     const beforeOut = rec.states.length

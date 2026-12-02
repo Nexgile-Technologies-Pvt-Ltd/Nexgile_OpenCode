@@ -1,0 +1,87 @@
+/**
+ * Alerting the person of a new notification (WEB-15 step 5).
+ *
+ * - Only for a notification no tab of this browser saw before, never on a first load, and only in
+ *   the tab that holds the stream (the leader): three open tabs give one alert.
+ * - Tab visible: a toast with the title, the subject and "View".
+ * - Tab hidden, WEB-02's switch on and permission granted: one browser notification
+ *   (`tag: 'nexgile-notification-<id>'`) whose body is the subject only. A click focuses the tab,
+ *   marks the item read and opens its page.
+ * - PLT-12's batched types (a thread finished or finished a turn, a member joined) are not urgent:
+ *   a toast only, never a browser notification.
+ * - The inbox never asks for permission; the Notifications tab's button does, from the click.
+ *
+ * Breadcrumb `notifications_alert_shown` with the kind and type only, never a title.
+ */
+import type { CenterEvent } from './stream'
+import type { InboxItem } from './inbox-store'
+
+/** PLT-12's batched types: a toast, never a browser notification. */
+export const TOAST_ONLY_TYPES: ReadonlySet<string> = new Set(['thread.finished', 'thread.turn_finished', 'member.joined'])
+
+export interface Alert {
+  item: InboxItem
+  title: string
+  subject: string | null
+  link: string | null
+}
+
+export interface AlertDeps {
+  isLeader(): boolean
+  isVisible(): boolean
+  /** WEB-02's switch is on and the browser granted permission. */
+  browserNotificationsAllowed(): boolean
+  /** Whether the type shows in the app (not email only). */
+  shownInApp(type: string): boolean
+  describe(item: InboxItem): Omit<Alert, 'item'>
+  toast(alert: Alert): void
+  /** Shows a browser notification; false when the browser refused it. */
+  browserNotification(alert: Alert): boolean
+  breadcrumb?(message: string, data: Record<string, string | number>): void
+}
+
+export type AlertKind = 'toast' | 'browser' | null
+
+/** What alerts an event: nothing, a toast or a browser notification. */
+export function alertKindFor(event: CenterEvent, deps: Pick<AlertDeps, 'isLeader' | 'isVisible' | 'browserNotificationsAllowed' | 'shownInApp'>): AlertKind {
+  if (event.kind !== 'notification' || !event.fresh || !deps.isLeader()) return null
+  if (event.item.readAt !== null || !deps.shownInApp(event.item.type)) return null
+  if (deps.isVisible()) return 'toast'
+  if (!TOAST_ONLY_TYPES.has(event.item.type) && deps.browserNotificationsAllowed()) return 'browser'
+  return 'toast'
+}
+
+/** Alerts the person of `event` when it calls for it; returns what was shown. */
+export function alertOf(event: CenterEvent, deps: AlertDeps): AlertKind {
+  const kind = alertKindFor(event, deps)
+  if (kind === null || event.kind !== 'notification') return null
+  const alert: Alert = { item: event.item, ...deps.describe(event.item) }
+  if (kind === 'browser' && deps.browserNotification(alert)) {
+    deps.breadcrumb?.('notifications_alert_shown', { kind: 'browser', type: event.item.type })
+    return 'browser'
+  }
+  deps.toast(alert)
+  deps.breadcrumb?.('notifications_alert_shown', { kind: 'toast', type: event.item.type })
+  return 'toast'
+}
+
+/** The browser's `Notification` as the alert uses it. */
+export interface NotificationConstructor {
+  new (title: string, options: { body: string; tag: string }): { onclick: ((this: unknown, ev: unknown) => unknown) | null; close(): void }
+  readonly permission: string
+}
+
+/** `new Notification(title, { body: subject, tag })`; a click calls `onClick`. False when the browser refused it. */
+export function showBrowserNotification(api: NotificationConstructor | undefined, alert: Alert, onClick: () => void): boolean {
+  if (!api || api.permission !== 'granted') return false
+  try {
+    const shown = new api(alert.title, { body: alert.subject ?? '', tag: `nexgile-notification-${alert.item.id}` })
+    shown.onclick = () => {
+      shown.close()
+      onClick()
+    }
+    return true
+  } catch {
+    return false
+  }
+}

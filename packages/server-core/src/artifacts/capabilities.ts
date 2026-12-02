@@ -347,10 +347,32 @@ export type { ArtifactCapabilityCallRequest, ArtifactCapabilityCallResult }
 /** What an exported page answers to a row write (ART-46): it is a copy. */
 export const EXPORTED_ROWS_READ_ONLY = 'This is an exported copy of the page: its rows can be read here, but changed only in the app.'
 
+/** What a page drawn in Compare answers to a row write (#550): both versions show the rows kept now. */
+export const COMPARED_ROWS_READ_ONLY = 'This version is shown to compare: its rows can be read here, but changed only in the app.'
+
 /**
- * A page's HTML for an export (ART-36), with what it declared working read-only (ART-46): `db`
- * reads the rows kept now, every write answers `read_only`, and the other capabilities
- * `unavailable`. A page that declares nothing is returned as it is.
+ * A page's HTML (as built, without the viewer's script) with what it declared working read-only
+ * (ART-46): `db` reads the rows kept now, every write answers `readOnly`, and the other
+ * capabilities `unavailable`. A page that declares nothing is returned as it is. `rows` counts the
+ * rows it holds.
+ */
+export async function pageWithKeptRows(
+  workspace: ArtifactWorkspace,
+  config: Pick<ArtifactConfig, 'id' | 'type' | 'capabilities'>,
+  page: string,
+  service: Pick<ArtifactService, 'readRows'>,
+  readOnly: string,
+): Promise<{ html: string; rows: number }> {
+  const html = stripCapabilityShim(page)
+  const declared = declaredCapabilities(config, html)
+  if (declared.length === 0) return { html, rows: 0 }
+  const kept = declared.includes('db') ? await service.readRows(workspace, config.id) : { collections: [] }
+  const rows = kept.collections.reduce((sum, collection) => sum + collection.rows.length, 0)
+  return { html: injectCapabilityShim(html, declared, { collections: kept.collections, readOnly }), rows }
+}
+
+/**
+ * A page's HTML for an export (ART-36), with what it declared working read-only (`pageWithKeptRows`).
  */
 export async function pageHtmlForExport(
   workspace: ArtifactWorkspace,
@@ -362,9 +384,6 @@ export async function pageHtmlForExport(
   if ('error' in read) throw new Error(`Version ${read.version} of artifact "${id}" cannot be read.`)
   if (!isPageType(read.config.type)) return read.content
   // ART-65: an app's page is its built page (throws ArtifactPageNotBuiltError when it has none)
-  const html = stripCapabilityShim(await readArtifactPageContent(workspace.rootPath, read.config, { n: read.version.n, content: read.content }))
-  const declared = declaredCapabilities(read.config, html)
-  if (declared.length === 0) return html
-  const rows = declared.includes('db') ? await service.readRows(workspace, id) : { collections: [] }
-  return injectCapabilityShim(html, declared, { collections: rows.collections, readOnly: EXPORTED_ROWS_READ_ONLY })
+  const page = await readArtifactPageContent(workspace.rootPath, read.config, { n: read.version.n, content: read.content })
+  return (await pageWithKeptRows(workspace, read.config, page, service, EXPORTED_ROWS_READ_ONLY)).html
 }

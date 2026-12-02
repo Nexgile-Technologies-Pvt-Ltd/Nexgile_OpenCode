@@ -257,6 +257,98 @@ describe('client:openFileDialog', () => {
   })
 })
 
+describe('client:openFileDialog with large files (WEB-14)', () => {
+  const MiB = 1024 * 1024
+  /** A browser file of `size` bytes that is never in memory. */
+  const largeFile = (name: string, size: number): PickedFile => ({ name, size, type: 'application/octet-stream', arrayBuffer: async () => { throw new Error('a large file is never read whole') }, slice: () => new Blob([]) })
+
+  function withLarge(available = true) {
+    const sent: string[] = []
+    const large = {
+      available: () => available,
+      uploadLarge: async (picked: { name: string }, options: { onProgress?: (p: { phase: 'hashing' | 'uploading' | 'importing'; percent?: number }) => void } = {}) => {
+        sent.push(picked.name)
+        options.onProgress?.({ phase: 'hashing', percent: 0 })
+        return { path: `/work/.nexgile/uploads/l${sent.length}/${picked.name}`, sha256: 'f'.repeat(64) }
+      },
+    }
+    return { sent, largeFiles: () => large as unknown as NonNullable<ReturnType<NonNullable<ClientCapabilityDeps['largeFiles']>>> }
+  }
+
+  test('over the message limit goes through storage with its notice; within it through the RPC upload as before', async () => {
+    const { sent, largeFiles } = withLarge()
+    const { call, pick, uploads, page } = setup({ largeFiles })
+    pick([file('small.txt', 'hi'), largeFile('dataset.csv', 90 * 1_000_000)])
+    const answer = await call(CLIENT_OPEN_FILE_DIALOG, { properties: ['multiSelections'] })
+    expect(answer).toEqual({ canceled: false, filePaths: ['/work/.nexgile/uploads/u1/small.txt', '/work/.nexgile/uploads/l1/dataset.csv'] })
+    expect(uploads.map(([, upload]) => upload.name)).toEqual(['small.txt'])
+    expect(sent).toEqual(['dataset.csv'])
+    expect(page.toasts.some(toast => toast.message === 'dataset.csv' && toast.sticky)).toBe(true)
+  })
+
+  test('over WORKSPACE_UPLOAD_MAX_BYTES (not a Library pick): web.files.upload.tooLarge with the limit, nothing sent', async () => {
+    const { sent, largeFiles } = withLarge()
+    const { call, pick, page } = setup({ largeFiles })
+    pick([largeFile('disk.img', 481 * MiB)])
+    expect(await call(CLIENT_OPEN_FILE_DIALOG, {})).toEqual({ canceled: true, filePaths: [] })
+    expect(sent).toEqual([])
+    expect(page.toasts[0]!.message).toBe(en['web.files.upload.tooLarge'].replace('{{name}}', 'disk.img').replace('{{limit}}', formatAttachmentBytes(480 * MiB)))
+  })
+
+  test('without the platform (a development runner) a large file is refused as before', async () => {
+    const { sent, largeFiles } = withLarge(false)
+    const { call, pick, page } = setup({ largeFiles })
+    pick([largeFile('dataset.csv', 90 * 1_000_000)])
+    expect(await call(CLIENT_OPEN_FILE_DIALOG, {})).toEqual({ canceled: true, filePaths: [] })
+    expect(sent).toEqual([])
+    expect(page.toasts[0]!.message.startsWith('dataset.csv is larger than')).toBe(true)
+    expect(page.toasts[0]!.message).toBe(en['web.host.fileTooLarge'].replace('{{name}}', 'dataset.csv').replace('{{limit}}', formatAttachmentBytes(maxAttachmentBytes(16 * 1024 * 1024))))
+  })
+
+  test('a Library pick over its limits is refused whole before any byte, with the Library\'s own words', async () => {
+    const cases: Array<[PickedFile[], string]> = [
+      [[largeFile('huge.bin', 481 * MiB)], 'huge.bin is larger than 480 MB, the most one file can be.'],
+      [Array.from({ length: 101 }, (_, i) => file(`f${i}.txt`, 'x')), 'Pick at most 100 files at a time.'],
+      [[largeFile('a.bin', 480 * MiB), largeFile('b.bin', 480 * MiB), largeFile('c.bin', 480 * MiB), largeFile('d.bin', 480 * MiB), largeFile('e.bin', 200 * MiB)], 'These files come to more than 2 GB, the most one pick can be.'],
+    ]
+    for (const [files, words] of cases) {
+      const { sent, largeFiles } = withLarge()
+      const { call, pick, uploads, page, logged } = setup({ largeFiles })
+      pick(files)
+      expect(await call(CLIENT_OPEN_FILE_DIALOG, { properties: ['multiSelections'], purpose: 'library' })).toEqual({ canceled: true, filePaths: [] })
+      expect(sent).toEqual([])
+      expect(uploads).toEqual([])
+      expect(page.toasts).toEqual([{ kind: 'error', message: words }])
+      expect(logged.some(line => line.includes('A Library pick was refused'))).toBe(true)
+    }
+  })
+
+  test('a Library pick within its limits uploads as any pick; the limits are not checked for other picks', async () => {
+    const { sent, largeFiles } = withLarge()
+    const { call, pick } = setup({ largeFiles })
+    pick([largeFile('exact.bin', 480 * MiB), file('note.txt', 'n')])
+    const answer = await call(CLIENT_OPEN_FILE_DIALOG, { properties: ['multiSelections'], purpose: 'library' })
+    expect(answer.filePaths).toHaveLength(2)
+    expect(sent).toEqual(['exact.bin'])
+
+    const other = setup()
+    other.pick(Array.from({ length: 101 }, (_, i) => file(`f${i}.txt`, 'x')))
+    expect((await other.call(CLIENT_OPEN_FILE_DIALOG, { properties: ['multiSelections'] })).filePaths).toHaveLength(101)
+  })
+
+  test('a large upload that did not make it is left out; the others still go', async () => {
+    const failing = {
+      available: () => true,
+      uploadLarge: async () => { throw Object.assign(new Error('full'), { code: 'DISK_FULL' }) },
+    }
+    const { call, pick, page } = setup({ largeFiles: () => failing as never })
+    pick([largeFile('dataset.csv', 90 * 1_000_000), file('ok.txt', 'ok')])
+    const answer = await call(CLIENT_OPEN_FILE_DIALOG, { properties: ['multiSelections'] })
+    expect(answer).toEqual({ canceled: false, filePaths: ['/work/.nexgile/uploads/u1/ok.txt'] })
+    expect(page.toasts.some(toast => toast.kind === 'error' && toast.message === en['web.files.upload.outOfSpace'].replace('{{name}}', 'dataset.csv') && !toast.action)).toBe(true)
+  })
+})
+
 describe('helpers', () => {
   test('accept from the dialog filters', () => {
     expect(acceptFromFilters(undefined)).toBeUndefined()

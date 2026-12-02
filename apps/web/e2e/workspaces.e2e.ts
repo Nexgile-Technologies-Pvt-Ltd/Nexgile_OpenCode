@@ -4,9 +4,9 @@
  * and an admin who was not added see; polling while the server fails and while the tab is hidden; 200 workspaces;
  * names with HTML as text; axe at 1280 px and 390 px.
  *
- * The switcher inside the shared app and the workspace URL of another organisation need WEB-05's workspace page:
- * `test.fixme('needs WEB-05 M1')`. The tests that wait for a running workspace need runner containers
- * (`NEXGILE_DEV_RUNNERS=provider`, `support/runners.ts`) and skip in the default host mode.
+ * The switcher inside the shared app and the workspace URL of another organisation use WEB-05's workspace page. The
+ * tests that wait for a running workspace need runner containers (`NEXGILE_DEV_RUNNERS=provider`,
+ * `support/runners.ts`) and skip in the default host mode.
  */
 import type { Page } from '@playwright/test'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
@@ -16,6 +16,8 @@ import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+import { runnerCall, trustAndOpen, upgradeStatus } from './support/workspace.ts'
 
 /** The owner's platform client for the test, closed after it. */
 async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => Promise<T>): Promise<T> {
@@ -251,20 +253,92 @@ test.describe('size', () => {
       return route.fulfill({ json: cursor ? { items: items.slice(100), nextCursor: null } : { items: items.slice(0, 100), nextCursor: 'page-2' } })
     })
     await page.goto(`/o/${org.slug}/agents`)
-    await expect(page.locator('[data-group="yours"] tbody tr')).toHaveCount(200)
-    const ms = Date.now() - answeredAt
+    // Checked in the page on every frame: `toHaveCount` polls at 100, 250, 500 and 1000 ms gaps, so its time added
+    // up to half a second of waiting to the render and failed on CI at 600 and 717 ms. Both clocks are the machine's.
+    const shown = await page.waitForFunction(
+      () => document.querySelectorAll('[data-group="yours"] tbody tr').length === 200 && Date.now(),
+      undefined,
+      { polling: 'raf', timeout: 30_000 },
+    )
+    const ms = (await shown.jsonValue() as number) - answeredAt
     console.log(`[web-04] 200 workspaces shown ${ms} ms after the second page`)
     expect(ms).toBeLessThan(500)
   })
 })
 
-test.describe('needs the workspace page', () => {
-  test('inside the shared app, the switcher lists the workspaces and New workspace, and has no Add or Remove workspace', async () => {
-    test.fixme(true, 'needs WEB-05 M1')
+test.describe('on the workspace page', () => {
+  let installed: InstalledApp
+
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test.beforeEach(async ({ org, fakeGithub }) => {
+    installed = await fakeGithub.installApp(org)
   })
 
-  test('a workspace of another organisation is the not-found page, with no name and no WebSocket', async () => {
-    test.fixme(true, 'needs WEB-05 M1')
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('inside the shared app, the switcher lists the workspaces and New workspace, and has no Add or Remove workspace', async ({ page, org, fakeModel }) => {
+    page.on('dialog', dialog => { throw new Error(`a dialog opened: ${dialog.message()}`) })
+    const ws = await createWorkspace(org, installed)
+    const other = await createWorkspace(org, installed, '<img src=x onerror=alert(1)>', [installed.repositories[1]!.id])
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, fakeModel)
+    await expectNoSeriousViolations(page)
+
+    // axe runs with the menu closed: an open menu hides the rest of the page from assistive technology on purpose
+    await page.locator('[data-workspace-switcher]').first().click()
+    const menu = page.getByRole('menu')
+    await expect(menu.locator(`[data-workspace-item="${ws.id}"]`)).toContainText('hello-world')
+    await expect(menu.locator(`[data-workspace-item="${ws.id}"]`).getByLabel(en('cloud.agents.switcher.current'))).toBeVisible()
+    await expect(menu.locator(`[data-workspace-item="${other.id}"]`)).toContainText('<img src=x onerror=alert(1)>')
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.switcher.all') })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.newWorkspace') })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.switcher.account') })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.switcher.signOut') })).toBeVisible()
+    await expect(menu.getByText(en('workspace.addWorkspace'))).toHaveCount(0)
+    await expect(menu.getByText(en('workspace.removeWorkspace'))).toHaveCount(0)
+
+    // Another workspace is a full page load of its own workspace page
+    await menu.locator(`[data-workspace-item="${other.id}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/${other.id}$`))
+    await expect(page.locator('[data-startup] h2')).toHaveText('<img src=x onerror=alert(1)>')
+  })
+
+  test('a workspace of another organisation is the not-found page, with no name and no WebSocket', async ({ page, org, addMember, signInAs, consoleGuard }) => {
+    // The browser logs the platform's 404 for the workspace, which is what this test is about
+    consoleGuard.allow(/status of 404/)
+    const ws = await createWorkspace(org, installed, 'secret-project')
+    const sockets: string[] = []
+    page.on('websocket', socket => sockets.push(socket.url()))
+    const notFound = async () => {
+      await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByText('secret-project')).toHaveCount(0)
+      expect(await page.title()).not.toContain('secret-project')
+    }
+
+    // A member of another organisation, with their own organisation's slug and with this one's
+    await signInAs(page, 'member@globex.test', `/o/globex-dev/agents/w/${ws.id}`)
+    await notFound()
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await notFound()
+
+    // An admin of this organisation who was not added (`myAccess: 'manage'`)
+    await addMember(org, 'admin@acme.test', 'admin')
+    await signInAs(page, 'admin@acme.test', `/o/${org.slug}/agents/w/${ws.id}`)
+    await notFound()
+    await expectNoSeriousViolations(page)
+    expect(sockets.filter(url => /\/rpc(\?|$)/.test(url))).toEqual([])
+
+    // A WebSocket opened by hand with the admin's cookie is refused before the upgrade: PLT-08 answers 403, which the
+    // page only sees as a close with 1006 (and the browser logs)
+    consoleGuard.allow(/WebSocket connection to .*\/rpc' failed/)
+    const byHand = await runnerCall(page, { orgId: org.id, workspaceId: ws.id }, 'cloud-workspace:get-status')
+    expect(byHand).toMatchObject({ kind: 'closed', code: 1006 })
+    const rpcUrl = `${stack.web}/api/v1/orgs/${org.id}/workspaces/${ws.id}/rpc`
+    expect(await upgradeStatus(rpcUrl, await page.context().cookies(stack.web))).toBe(403)
   })
 })
 

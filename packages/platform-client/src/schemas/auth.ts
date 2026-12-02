@@ -27,6 +27,11 @@ export const SIGN_IN_ERRORS = [
   'signup_limited',
   // OPS-13: an operator suspended the account (no session is made; the page names support).
   'account_suspended',
+  // PLT-18: `GET /api/v1/auth/sso/<orgSlug>` for an organisation without an active provider (or no such slug), the
+  // organisation's provider sent no email address, and just-in-time membership found no free seat.
+  'sso_unavailable',
+  'attribute_missing',
+  'seats_full',
 ] as const
 export type SignInError = (typeof SIGN_IN_ERRORS)[number]
 

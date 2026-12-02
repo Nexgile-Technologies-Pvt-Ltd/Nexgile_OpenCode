@@ -44,7 +44,7 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
 })
 
 /** Names of the limits as `details.limit` of `limit_reached` and the label of `specs_limit_reached_total`. */
-export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs_per_project' | 'documents_per_project' | 'document_bytes' | 'title_chars'
+export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs_per_project' | 'documents_per_project' | 'document_bytes' | 'title_chars' | 'project_documents_per_project'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void
@@ -265,7 +265,8 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await touchProject(tx, projectId, at)
 }
 
-async function touchProject(tx: OrgTx, projectId: string, at: Date): Promise<void> {
+/** Moves the project's `updated_at` to `at` (never back). */
+export async function touchProject(tx: OrgTx, projectId: string, at: Date): Promise<void> {
   await tx.named('specs.project.touch')`update spec_projects set updated_at = greatest(updated_at, ${at}) where id = ${projectId}`
 }
 
@@ -309,7 +310,7 @@ export interface CreatedSpec {
 }
 
 /** The documents that count against `maxDocumentsPerProject`: not deleted, and not of a deleted spec. */
-function liveDocumentCount(tx: OrgTx, projectId: string) {
+export function liveDocumentCount(tx: OrgTx, projectId: string) {
   return tx.fragment`
     select count(*)::int from spec_documents d left join specs s on s.id = d.spec_id
     where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`

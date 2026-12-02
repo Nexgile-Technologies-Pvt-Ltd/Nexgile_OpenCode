@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import {
   buildNexgileSite,
   checkSecurityTxt,
@@ -11,6 +11,7 @@ import {
   securityTxt,
   SECURITY_TXT_MIN_DAYS_LEFT,
   SECURITY_TXT_VALID_DAYS,
+  SITE_NOTICE_FILES,
 } from '../build-nexgile-site'
 import { DOCS, GET_HELP_PAGE, INSTALLING_PAGE, getDocTarget, type DocFeature } from '../../packages/shared/src/docs/doc-links'
 import { DOWNLOAD_PAGE_CSP, installerFileName } from '../nexgile-site/download-site'
@@ -255,7 +256,8 @@ describe('buildNexgileSite', () => {
         for (const url of urls(html)) {
           if (/^(https?:|mailto:)/.test(url)) continue
           const [path, anchor] = url.split('#') as [string, string | undefined]
-          const target = path === '' ? join(outDir, 'docs', page, 'index.html') : join(outDir, 'docs', page, path, 'index.html')
+          // A page is a folder's index.html; a file (OPS-14's NOTICE.txt and LICENSE.txt in the footer) is itself
+          const target = path === '' ? join(outDir, 'docs', page, 'index.html') : /\.\w+$/.test(path) ? join(outDir, 'docs', page, path) : join(outDir, 'docs', page, path, 'index.html')
           expect({ page, url, exists: existsSync(target) }).toEqual({ page, url, exists: true })
           if (anchor) expect({ page, url, anchor: readFileSync(target, 'utf-8').includes(`id="${anchor}"`) }).toEqual({ page, url, anchor: true })
         }
@@ -267,6 +269,32 @@ describe('buildNexgileSite', () => {
       const help = readFileSync(join(outDir, 'docs', GET_HELP_PAGE, 'index.html'), 'utf-8')
       expect(help).toContain('Export Logs')
       expect(help).toContain('[REDACTED]')
+    })
+  })
+
+  it('publishes LICENSE.txt and NOTICE.txt as the repository has them, linked from the footer of every docs and policy page (OPS-14)', async () => {
+    await withSite(async outDir => {
+      const repo = join(import.meta.dir, '..', '..')
+      const result = await buildNexgileSite({ outDir })
+      expect(result.notices).toEqual([join(outDir, 'LICENSE.txt'), join(outDir, 'NOTICE.txt')])
+      expect(Object.keys(SITE_NOTICE_FILES)).toEqual(['LICENSE.txt', 'NOTICE.txt'])
+      for (const [name, source] of Object.entries(SITE_NOTICE_FILES)) {
+        expect({ name, same: readFileSync(join(outDir, name)).equals(readFileSync(join(repo, source))) }).toEqual({ name, same: true })
+      }
+      expect(readFileSync(join(outDir, 'NOTICE.txt'), 'utf-8')).toContain('Craft Agents')
+      const pages = [
+        ...result.pages.map(page => join(outDir, 'docs', page, 'index.html')),
+        join(outDir, 'docs', 'index.html'),
+        ...result.policyPages,
+      ]
+      for (const file of pages) {
+        const html = readFileSync(file, 'utf-8')
+        const footer = /<footer>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? ''
+        const links = [...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(m => [m[2], m[1]] as const)
+        expect({ file, names: links.map(([name]) => name) }).toEqual({ file, names: ['Notices', 'License'] })
+        for (const [, href] of links) expect({ file, href, exists: existsSync(join(dirname(file), href)) }).toEqual({ file, href, exists: true })
+        expect(join(dirname(file), links[0]![1])).toBe(join(outDir, 'NOTICE.txt'))
+      }
     })
   })
 

@@ -67,6 +67,7 @@ describe('the catalogue', () => {
       'runner_egress_decisions_total', 'runner_egress_bytes_total', 'runner_egress_open_tunnels',
       'runner_busy', 'runner_idle_stop_total', 'runner_auto_resume_total', 'runner_schedule_missed_total', 'runner_wake_seconds', 'runner_heartbeat_failures_total',
       'runner_browser_watchers', 'runner_browser_frames_sent_total', 'runner_browser_frames_dropped_total', 'runner_browser_input_total', 'runner_browser_takeovers_total',
+      'runner_browser_secret_types_total', 'runner_browser_signin_restores_total', 'runner_browser_recordings_total',
       'runner_terminals', 'runner_terminal_output_dropped_bytes_total', 'runner_dev_servers_started_total', 'runner_pty_host_restarts_total',
     ]) expect(names).toContain(name)
   })
@@ -267,10 +268,26 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'lsp.server_state', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'code_index.refresh', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'lsp.server_state', 'org_ai_settings.apply', 'org_ai_settings.restore', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'source.signin', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
+  it('WEB-17 runner_org_ai_settings_apply_total{result} and runner_org_ai_settings_version', () => {
+    const ok = counted('org_ai_settings.apply', { result: 'ok', settings_version: 7, previous: 6 })
+    expect([ok.value('runner_org_ai_settings_apply_total', { result: 'ok' }), ok.value('runner_org_ai_settings_version')]).toEqual([1, 7])
+    // A failed apply is counted and leaves the version gauge alone
+    const failed = counted('org_ai_settings.apply', { result: 'failed', settings_version: 8, previous: 7, error: 'x' })
+    expect([failed.value('runner_org_ai_settings_apply_total', { result: 'failed' }), failed.value('runner_org_ai_settings_version')]).toEqual([1, undefined])
+    expect(counted('org_ai_settings.apply', { result: 'somewhere/else' }).value('runner_org_ai_settings_apply_total', { result: 'other' })).toBe(1)
+    // A restart sets the gauge to the kept version before any fetch
+    expect(counted('org_ai_settings.restore', { settings_version: 4, connections: 1 }).value('runner_org_ai_settings_version')).toBe(4)
+  })
+  it('WEB-16 runner_source_oauth_total{step,result}', () => {
+    expect(counted('source.signin', { step: 'start', sourceSlug: 'docs', flowId: 'f-1', result: 'recorded', sub: randomUUID() }).value('runner_source_oauth_total', { step: 'start', result: 'recorded' })).toBe(1)
+    expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_oauth_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)
+    // A step outside the two is other, never a free text
+    expect(counted('source.signin', { step: 'somewhere/else', result: 'ok' }).value('runner_source_oauth_total', { step: 'other', result: 'ok' })).toBe(1)
+  })
   it('RUN-10 runner_rpc_refused_total{code}', () => {
     expect(counted('rpc.refused', { channel: 'x:y', code: 'FORBIDDEN_ROLE', sub: randomUUID() }).value('runner_rpc_refused_total', { code: 'FORBIDDEN_ROLE' })).toBe(1)
   })

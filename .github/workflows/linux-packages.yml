@@ -10,7 +10,11 @@ name: Linux packages
 # Runs weekly, by hand, and from the Release workflow (workflow_call), which passes
 # `release-artifacts: true` so the packages it built and signed are the ones tested.
 # No job here reads the release key: other runs sign with a throwaway key made in
-# the job (scripts/__tests__/linux-packages-workflow.test.ts checks this).
+# the job (scripts/__tests__/linux-packages-workflow.test.ts checks this). The same goes
+# for the update key (DSK-15): build B's SHA256SUMS is signed with a throwaway update
+# key whose public part builds A and B hold; with `release-artifacts`, A is the Release
+# run's build, which holds only the release's update keys, so the cells check that it
+# refuses B and stays A.
 
 on:
   workflow_dispatch:
@@ -63,12 +67,22 @@ jobs:
       - name: Make a throwaway signing key (the release key is never read here)
         run: |
           bun scripts/ci/linux-packages.ts throwaway-key > "$RUNNER_TEMP/throwaway.asc"
+          # Masked line by line before it reaches the environment, which every later step prints:
+          # a run log never shows a private key, throwaway or not (docs/release.md checks for one)
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then echo "::add-mask::$line"; fi
+          done < "$RUNNER_TEMP/throwaway.asc"
           {
             echo 'NEXGILE_LINUX_GPG_PRIVATE_KEY<<NEXGILE_THROWAWAY_KEY'
             cat "$RUNNER_TEMP/throwaway.asc"
             echo 'NEXGILE_THROWAWAY_KEY'
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/pkgs/a" "$RUNNER_TEMP/pkgs/b"
+
+      # DSK-15: the app checks every update against its release's signed SHA256SUMS. Builds A and B of
+      # this run trust this key (its public part in resources/update-keys); the step masks the private key
+      - name: Make a throwaway update key (the release's update key is never read here)
+        run: bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"
 
       - name: Build A (this commit, signed with the throwaway key)
         if: ${{ !inputs.release-artifacts }}
@@ -104,6 +118,8 @@ jobs:
           echo "$version_b" > "$RUNNER_TEMP/pkgs/b/VERSION"
           cp apps/electron/release/Nexgile-Code-${{ matrix.arch }}.{AppImage,deb,rpm,pacman} apps/electron/release/latest-linux*.yml "$RUNNER_TEMP/pkgs/b/"
           bun scripts/ci/linux-packages.ts public-key > "$RUNNER_TEMP/pkgs/b/signing-key.asc"
+          # SHA256SUMS and SHA256SUMS.sig, which A checks the update against before installing it (DSK-15)
+          bun scripts/release/update-key.ts sign "$RUNNER_TEMP/pkgs/b" "$version_b"
 
       - name: Package sizes
         run: |
@@ -185,8 +201,12 @@ jobs:
             -v "$(command -v bun):/usr/local/bin/bun:ro" \
             -v "$(dirname "$(dirname "$(command -v node)")"):/opt/node:ro" \
             -e CI=true -e CELL_SUMMARY=/src/cell-summary.md -e CELL_START_REPORT=/src/packaged-start.json \
+            -e CELL_UPDATE_EXPECT \
             "${{ matrix.image }}" \
             bash scripts/ci/linux-package-cell.sh ${{ matrix.format }} /pkgs/a /pkgs/b
+        env:
+          # DSK-15: the Release run's build A holds only the release's update keys, so it must refuse B
+          CELL_UPDATE_EXPECT: ${{ inputs.release-artifacts && 'refused-signature' || '' }}
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -272,12 +292,17 @@ jobs:
         with:
           bun-version: "1.3.10"
 
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Set up as test.yml's unit job, so a failure here is arm64's: without Chromium, BRW-09's
+      # run_journeys test found its journeys not checked; uv runs the Office export tests
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
 
       - name: Unit tests
         run: |
