@@ -8,7 +8,7 @@
  * as `bun run upstream:check` does, and must leave the working tree, the index
  * and every ref exactly as they were. Needs only `git` (2.38 or newer).
  */
-import { afterAll, describe, expect, it } from 'bun:test'
+import { afterAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { delimiter, dirname, join } from 'path'
@@ -38,6 +38,9 @@ writeFileSync(EMPTY_GITCONFIG, '')
 afterAll(() => {
   rmSync(TEMP_ROOT, { recursive: true, force: true })
 })
+
+// A test runs Git 10 to 20 times: about 1.2 s on the Windows runner, and once a single merge there took over 4 s (DSK-06)
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 /** Git and the script run without the developer's own Git config, in English. */
 const HERMETIC_ENV: Record<string, string> = {

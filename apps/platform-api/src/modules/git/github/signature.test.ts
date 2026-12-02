@@ -74,15 +74,21 @@ describe('checkSignature', () => {
     const right = signatureOf(SECRET, body)
     const nearly = right.slice(0, -2) + (right.slice(-2) === '00' ? '01' : '00')
     const far = `sha256=${(right.slice(7, 8) === '0' ? '1' : '0').repeat(64)}`
+    // The least of 20 short alternating rounds: a busy machine takes the CPU away from some rounds (one round of 2000
+    // made a Windows runner measure 19 times, DSK-06), seldom from all of them
     const time = (header: string) => {
       const started = performance.now()
-      for (let i = 0; i < 2000; i++) checkSignature(body, header, [SECRET])
+      for (let i = 0; i < 500; i++) checkSignature(body, header, [SECRET])
       return performance.now() - started
     }
     time(nearly)
     time(far)
-    const a = time(nearly)
-    const b = time(far)
+    let a = Number.POSITIVE_INFINITY
+    let b = Number.POSITIVE_INFINITY
+    for (let round = 0; round < 20; round++) {
+      a = Math.min(a, time(nearly))
+      b = Math.min(b, time(far))
+    }
     expect(Math.max(a, b) / Math.min(a, b)).toBeLessThan(3)
   })
 })
