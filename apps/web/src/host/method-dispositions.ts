@@ -89,13 +89,6 @@ const REPLACED_UNTIL = (until: string): Disposition => ({ kind: 'hidden', reason
 const LATER = (until: string): Disposition => ({ kind: 'hidden', reason: 'later-issue', until })
 /** Shown once the runner offers the method's own channel (filled in by `withChannel`). */
 const RUNNER_CHANNEL = (until: string): Disposition => ({ kind: 'hidden', reason: 'runner-channel', until })
-/** Signing in with a Claude, ChatGPT or Copilot account (RUN-10's notes for these speak to developers). */
-const SIGN_IN_LATER: Disposition = {
-  kind: 'hidden',
-  reason: 'later-issue',
-  until: 'WEB-06',
-  note: 'Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in.',
-}
 
 /**
  * Local-only channels (`LOCAL_ONLY_CHANNELS`): the desktop's main process answers them. Grouped by
@@ -491,13 +484,6 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
  * see `derivedDisposition`).
  */
 export const REMOTE_OVERRIDES: Readonly<Partial<Record<ChannelMapMethod, Disposition>>> = {
-  // The provider sign-ins' start: the runner answers them since RUN-11 (refused until the terms review
-  // allows each), and WEB-06 builds their screens (see KNOWN_RUN10_DIFFERENCES)
-  startClaudeOAuth: SIGN_IN_LATER,
-  exchangeClaudeCode: SIGN_IN_LATER,
-  startChatGptOAuth: SIGN_IN_LATER,
-  startCopilotOAuth: SIGN_IN_LATER,
-  onCopilotDeviceCode: SIGN_IN_LATER,
   // The client's own event after a reconnect (no server channel)
   onReconnected: RUNNER,
 }
@@ -531,14 +517,7 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
  * Channels where this table knowingly differs from RUN-10's (channel → link to the comment on
  * RUN-10 that says why). The coverage test skips them, prints them, and fails once RUN-10 agrees.
  */
-export const KNOWN_RUN10_DIFFERENCES: Readonly<Record<string, string>> = {
-  // RUN-11 serves the provider sign-ins; their screens come with WEB-06
-  'onboarding:startClaudeOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'onboarding:exchangeClaudeCode': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'chatgpt:startOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'copilot:startOAuth': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-  'copilot:deviceCode': 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/387#issuecomment-7278667005',
-}
+export const KNOWN_RUN10_DIFFERENCES: Readonly<Record<string, string>> = {}
 
 /** What RUN-10's entry for a remote-eligible channel means for its method. */
 export function derivedDisposition(channel: string): Disposition {

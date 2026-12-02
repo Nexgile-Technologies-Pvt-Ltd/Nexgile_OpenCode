@@ -230,6 +230,14 @@ workspace's runner, through the platform's gateway. The person-facing guide is `
   shown as it came. In development builds `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` (`bun run cloud:dev` sets the fake
   model's `127.0.0.1:4120,host.docker.internal:4120`) lists the exact `host:port` addresses the form accepts although
   they are local, matching the runner's `NEXGILE_DEV_ENDPOINT_HOSTS` (`src/host/dev-endpoint-hosts.ts`, `AppHost.devEndpointHosts`).
+  The subscription sign-ins (`src/host/sign-ins.ts`) are listed only while the policy's `enabledSignIns` names them
+  (RUN-11's `CLOUD_SIGNIN_POLICY` has none yet): Claude's popup is opened within the click before `startClaudeOAuth`
+  answers, and its code is pasted as on the desktop; ChatGPT's popup goes to `chatgpt:startOAuth`'s address and the
+  person pastes the address its last page ended on (`http://localhost:1455/auth/callback?…`), sent unchanged with
+  `completeChatGptOAuthFromUrl(flowId, address)`; Copilot's device code shows with Copy code and a link to GitHub's
+  page, and the tab asks `copilot:getAuthStatus` every 3 s (15 minutes at most) because the request can time out
+  first. A blocked popup becomes a notice whose button opens the page, and `NOT_OFFERED_IN_CLOUD` (the `cloud.signin`
+  kill switch) reads `web.flags.disabled`.
 
 Tests: unit tests in `src/host/connectors/__tests__/` (close codes, the watch with a fake client, platform and clock,
 the connector) and `src/host/__tests__/` (the `FORBIDDEN_ROLE` toast, `workspaceAccess`); e2e on the local stack with

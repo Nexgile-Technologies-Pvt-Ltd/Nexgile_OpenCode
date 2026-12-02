@@ -222,9 +222,9 @@ export async function readCloudProviderPolicy(api: PolicyApi | undefined): Promi
 /** The last policy read in this page: a screen that mounts again starts from it while it reads the policy again. */
 let lastPolicy: CloudProviderPolicy = { ...DEFAULT_PROVIDER_POLICY, enabledSignIns: [], orgConnectionSlugs: [] }
 
-/** Only for tests: forget the last policy read. */
-export function resetCloudProviderPolicyForTests(): void {
-  lastPolicy = { ...DEFAULT_PROVIDER_POLICY, enabledSignIns: [], orgConnectionSlugs: [] }
+/** Only for tests: forget the last policy read, or start the screens from `policy` (a static render runs no read). */
+export function resetCloudProviderPolicyForTests(policy?: unknown): void {
+  lastPolicy = policy === undefined ? { ...DEFAULT_PROVIDER_POLICY, enabledSignIns: [], orgConnectionSlugs: [] } : normalisePolicy(policy)
 }
 
 /**

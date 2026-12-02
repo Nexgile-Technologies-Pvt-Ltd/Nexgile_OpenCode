@@ -2000,6 +2000,8 @@ export default function AiSettingsPage() {
               onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
               onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
               copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
+              isWaitingForChatGptAddress={apiSetupOnboarding.isWaitingForChatGptAddress}
+              onSubmitChatGptAddress={apiSetupOnboarding.handleSubmitChatGptAddress}
               editInitialValues={editInitialValues}
               inline
             />

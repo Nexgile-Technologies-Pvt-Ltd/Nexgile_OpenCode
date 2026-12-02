@@ -10,6 +10,7 @@
  * 5. Complete
  */
 import { useState, useCallback, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import type {
   OnboardingState,
   OnboardingStep,
@@ -21,7 +22,7 @@ import type { ApiKeySubmitData } from '@/components/apisetup'
 import type { CustomEndpointConfig } from '@config/llm-connections'
 import type { BedrockAuthMethod } from '@config/provider-options'
 import { getCatalogProvider } from '@config/provider-catalog'
-import { hostOffersMethod } from '@/host'
+import { hostOffersMethod, useProviderHost } from '@/host'
 import type { SetupNeeds, LlmConnectionSetup, ClaudeOAuthIdentityDto } from '../../shared/types'
 
 interface UseOnboardingOptions {
@@ -72,6 +73,10 @@ interface UseOnboardingReturn {
 
   // Copilot device code (displayed during device flow)
   copilotDeviceCode?: { userCode: string; verificationUri: string }
+
+  // ChatGPT in the web app (WEB-06): the sign-in page opened, and the address it ended on is to be pasted
+  isWaitingForChatGptAddress: boolean
+  handleSubmitChatGptAddress: (address: string) => void
 
   // Git Bash (Windows)
   handleBrowseGitBash: () => Promise<string | null>
@@ -590,6 +595,12 @@ export function useOnboarding({
   // Copilot device code (displayed during device flow)
   const [copilotDeviceCode, setCopilotDeviceCode] = useState<{ userCode: string; verificationUri: string } | undefined>()
 
+  // ChatGPT in the web app (WEB-06): its sign-in waits for the address the sign-in page ended on
+  const [chatGptAddressFlow, setChatGptAddressFlow] = useState<{ flowId: string; connectionSlug: string; isReauth: boolean } | null>(null)
+  // In the cloud a sign-in opens its page in a popup, which a browser allows only within the person's click
+  const providerHost = useProviderHost()
+  const { t } = useTranslation()
+
   // Start OAuth flow (Claude or ChatGPT depending on selected method)
   const handleStartOAuth = useCallback(async (methodOverride?: ApiSetupMethod, connectionSlugOverride?: string) => {
     const effectiveMethod = methodOverride ?? state.apiSetupMethod
@@ -623,7 +634,11 @@ export function useOnboarding({
         const connectionSlug = apiSetupMethodToConnectionSetup(effectiveMethod, {}, effectiveEditingSlug, existingSlugs).slug
         const result = await window.electronAPI.startChatGptOAuth(connectionSlug)
 
-        if (result.success) {
+        if (result.success && result.pastedAddress) {
+          // The web app: the sign-in page is open; the person pastes the address it ends on
+          setChatGptAddressFlow({ flowId: result.pastedAddress.flowId, connectionSlug, isReauth })
+          setState(s => ({ ...s, credentialStatus: 'idle' }))
+        } else if (result.success) {
           await saveAndValidateConnection(connectionSlug, effectiveMethod, undefined, isReauth)
         } else {
           setState(s => ({
@@ -724,10 +739,13 @@ export function useOnboarding({
 
     // OAuth methods start immediately
     if (choice === 'claude' || choice === 'chatgpt' || choice === 'copilot') {
+      // In the cloud within this click, so the browser lets the sign-in open its window (WEB-06); handleStartOAuth
+      // takes the method itself
+      if (providerHost === 'cloud') handleStartOAuth(method)
       // Defer to next tick so state is updated before handleStartOAuth reads it
-      setTimeout(() => handleStartOAuth(method), 0)
+      else setTimeout(() => handleStartOAuth(method), 0)
     }
-  }, [handleStartOAuth])
+  }, [handleStartOAuth, providerHost])
 
   // Submit authorization code (second step of OAuth flow)
   const handleSubmitAuthCode = useCallback(async (code: string) => {
@@ -765,6 +783,28 @@ export function useOnboarding({
     }
   }, [saveAndValidateConnection, editingSlug, existingSlugs])
 
+  // The address a ChatGPT sign-in page ended on, pasted in the web app (WEB-06, RUN-11 step 6)
+  const handleSubmitChatGptAddress = useCallback(async (address: string) => {
+    const flow = chatGptAddressFlow
+    if (!flow) return
+    if (!address.trim()) {
+      setState(s => ({ ...s, credentialStatus: 'error', errorMessage: t('cloud.ai.signIn.chatgpt.addressMissing') }))
+      return
+    }
+    setState(s => ({ ...s, credentialStatus: 'validating', errorMessage: undefined }))
+    try {
+      const result = await window.electronAPI.completeChatGptOAuthFromUrl(flow.flowId, address.trim())
+      if (result.success) {
+        setChatGptAddressFlow(null)
+        await saveAndValidateConnection(flow.connectionSlug, 'pi_chatgpt_oauth', undefined, flow.isReauth)
+      } else {
+        setState(s => ({ ...s, credentialStatus: 'error', errorMessage: result.error || t('cloud.ai.signIn.failed') }))
+      }
+    } catch (error) {
+      setState(s => ({ ...s, credentialStatus: 'error', errorMessage: error instanceof Error ? error.message : t('cloud.ai.signIn.failed') }))
+    }
+  }, [chatGptAddressFlow, saveAndValidateConnection, t])
+
   // Submit local model configuration (Ollama or any OpenAI-compatible local server)
   const handleSubmitLocalModel = useCallback(async (data: LocalModelSubmitData) => {
     setState(s => ({ ...s, credentialStatus: 'validating', errorMessage: undefined }))
@@ -796,6 +836,7 @@ export function useOnboarding({
   // Cancel OAuth flow
   const handleCancelOAuth = useCallback(async () => {
     setIsWaitingForCode(false)
+    setChatGptAddressFlow(null)
     setState(s => ({ ...s, credentialStatus: 'idle', errorMessage: undefined }))
     // Clear OAuth state on backend
     await window.electronAPI.clearClaudeOAuthState()
@@ -887,6 +928,7 @@ export function useOnboarding({
       errorMessage: undefined,
     })
     setIsWaitingForCode(false)
+    setChatGptAddressFlow(null)
     // Clean up any pending OAuth state
     window.electronAPI.clearClaudeOAuthState().catch(() => {
       // Ignore errors - state may not exist
@@ -908,6 +950,9 @@ export function useOnboarding({
     handleCancelOAuth,
     // Copilot device code
     copilotDeviceCode,
+    // ChatGPT's pasted address (web app)
+    isWaitingForChatGptAddress: chatGptAddressFlow !== null,
+    handleSubmitChatGptAddress,
     // Git Bash (Windows)
     handleBrowseGitBash,
     handleUseGitBashPath,

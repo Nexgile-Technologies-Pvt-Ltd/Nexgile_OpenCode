@@ -8,7 +8,8 @@
  *   Finish disabled; the key field is kept from autofill and spelling services; the local stack's fake model address
  *   passes (`NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`), and Finish adds the connection through the form: the runner
  *   tests it on the fake model and the app opens;
- * - Skip for now: the composer says a connection is needed and links to Settings > AI, where the owner adds one;
+ * - Skip for now: the composer says a connection is needed and links to Settings > AI, where the owner adds one; a
+ *   provider sign-in started anyway is refused by the runner (none is offered yet) and reads `web.flags.disabled`;
  * - an editor and a viewer: on a workspace with no connection, the owner's note and Continue to the workspace; on
  *   Settings > AI, the list read only with `cloud.ai.ownerManages` (an editor keeps Validate Connection), and a
  *   change sent anyway answers `FORBIDDEN_ROLE` with the owner's words in the toast.
@@ -206,6 +207,31 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expect(settings.getByRole('button', { name: en('settings.ai.addConnection') })).toBeVisible({ timeout: 30_000 })
     await expect(settings.getByTestId('ai-settings-notice')).toHaveCount(0)
     await settled(page)
+
+    // A sign-in started anyway (RUN-11 offers none yet): the runner refuses each with NOT_OFFERED_IN_CLOUD, the page
+    // says web.flags.disabled, and a sign-in window it opened is closed again
+    const popups: Page[] = []
+    page.on('popup', popup => { popups.push(popup) })
+    const answers = await page.evaluate(async () => {
+      const api = (window as unknown as {
+        electronAPI: {
+          startClaudeOAuth(): Promise<unknown>
+          exchangeClaudeCode(code: string, slug: string): Promise<unknown>
+          startChatGptOAuth(slug: string): Promise<unknown>
+          completeChatGptOAuthFromUrl(flowId: string, address: string): Promise<unknown>
+          startCopilotOAuth(slug: string): Promise<unknown>
+        }
+      }).electronAPI
+      return [
+        await api.startClaudeOAuth(),
+        await api.exchangeClaudeCode('pasted-code', 'claude-max'),
+        await api.startChatGptOAuth('chatgpt-plus'),
+        await api.completeChatGptOAuthFromUrl('flow-1', 'http://localhost:1455/auth/callback?code=c&state=s'),
+        await api.startCopilotOAuth('github-copilot'),
+      ]
+    })
+    expect(answers).toEqual(Array(5).fill({ success: false, error: en('web.flags.disabled') }))
+    for (const popup of popups) await expect.poll(() => popup.isClosed()).toBe(true)
   })
 
   test('an editor and a viewer: the owner\'s note on a workspace with no connection; Settings > AI read only; a change sent anyway is refused in the owner\'s words', async ({ page, browser, org, fakeModel, addMember }) => {

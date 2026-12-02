@@ -1,7 +1,7 @@
 import { useContext, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Check, ChevronDown, ExternalLink, Key, Monitor } from "lucide-react"
+import { Check, ChevronDown, ExternalLink, Github, Key, Monitor } from "lucide-react"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
 import {
   DropdownMenu,
@@ -10,7 +10,8 @@ import {
   StyledDropdownMenuItem,
 } from "@/components/ui/styled-dropdown"
 import { presetsForProviderType } from "@config/provider-presets"
-import type { ProviderAvailabilityInput } from "@config/provider-availability"
+import type { CloudSignInKind, ProviderAvailabilityInput, ProviderHostKind } from "@config/provider-availability"
+import type { TFunction } from "i18next"
 import { useProviderHost, useWorkspaceAccessOrOwner } from "@/host"
 import { ApiKeyInput, type ApiKeyStatus, type ApiKeySubmitData } from "../apisetup"
 import { filterPresets } from "../apisetup/ApiKeyInput"
@@ -29,7 +30,7 @@ import openaiIcon from "@/assets/provider-icons/openai.svg"
  */
 export type ProviderChoice = 'claude' | 'chatgpt' | 'copilot' | 'api_key' | 'local'
 
-type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt'>
+type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt' | 'copilot'>
 
 /** What the API Provider list has chosen: a subscription, a local model, or an API-key provider (by preset). */
 type Selection =
@@ -38,7 +39,7 @@ type Selection =
   | { kind: 'key'; preset: string }
 
 /** One entry of the API Provider list. */
-interface ProviderEntry {
+export interface ProviderEntry {
   id: string
   label: string
   group: 'subscription' | 'key' | 'local'
@@ -52,6 +53,41 @@ interface ProviderEntry {
 const SUBSCRIPTION_ICONS: Record<Subscription, React.ReactNode> = {
   claude: <ProviderMark src={claudeIcon} />,
   chatgpt: <ProviderMark src={openaiIcon} mono />,
+  copilot: <Github className="size-4" strokeWidth={1.75} />,
+}
+
+/**
+ * The API Provider list: the entries this host can use, and the rest for "Only in the desktop app" with each reason
+ * (WEB-06, by RUN-11's table). The web app lists GitHub Copilot's device sign-in once RUN-11's policy offers it; the
+ * desktop's list has none, so it is left out there and while the cloud does not offer it.
+ */
+export function providerList(t: TFunction, providerHost: ProviderHostKind, enabledSignIns: readonly CloudSignInKind[]): { entries: ProviderEntry[]; desktopOnly: DesktopOnlyItem[] } {
+  const all: ProviderEntry[] = [
+    { id: 'claude', label: t("onboarding.providerSelect.claudeProMax"), group: 'subscription', icon: SUBSCRIPTION_ICONS.claude, selection: { kind: 'subscription', choice: 'claude' }, availability: { preset: 'claude-max' } },
+    { id: 'chatgpt', label: t("onboarding.providerSelect.codexChatGPT"), group: 'subscription', icon: SUBSCRIPTION_ICONS.chatgpt, selection: { kind: 'subscription', choice: 'chatgpt' }, availability: { preset: 'chatgpt-plus' } },
+    ...(providerHost === 'cloud' && enabledSignIns.includes('copilot')
+      ? [{ id: 'copilot', label: t("onboarding.providerSelect.githubCopilot"), group: 'subscription', icon: SUBSCRIPTION_ICONS.copilot, selection: { kind: 'subscription', choice: 'copilot' }, availability: { preset: 'github-copilot' } } satisfies ProviderEntry]
+      : []),
+    // The same providers, in the same order, as the key form's own list (the edition's filter applied)
+    ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
+      id: `key:${preset.key}`,
+      label: preset.label,
+      group: 'key',
+      selection: { kind: 'key', preset: preset.key },
+      availability: { preset: preset.key, ...(preset.catalog ? { catalogId: preset.catalog.id } : {}) },
+    })),
+    // A model on this computer (Ollama): an address the person's own computer serves
+    { id: 'local', label: t("onboarding.providerSelect.localModel"), group: 'local', icon: <Monitor className="size-4" strokeWidth={1.75} />, selection: { kind: 'local' }, availability: { preset: 'custom', hasBaseUrl: false } },
+  ]
+  const enabled = new Set(enabledSignIns)
+  const entries: ProviderEntry[] = []
+  const desktopOnly: DesktopOnlyItem[] = []
+  for (const entry of all) {
+    const availability = availabilityFor(entry.availability, providerHost, enabled)
+    if (availability.available) entries.push(entry)
+    else desktopOnly.push({ id: entry.id, label: entry.label, reasonKey: availability.reasonKey })
+  }
+  return { entries, desktopOnly }
 }
 
 interface ProviderSelectStepProps {
@@ -104,31 +140,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   const access = useWorkspaceAccessOrOwner()
   const readOnly = providerHost === 'cloud' && access !== 'owner'
 
-  const allEntries = useMemo<ProviderEntry[]>(() => [
-    { id: 'claude', label: t("onboarding.providerSelect.claudeProMax"), group: 'subscription', icon: SUBSCRIPTION_ICONS.claude, selection: { kind: 'subscription', choice: 'claude' }, availability: { preset: 'claude-max' } },
-    { id: 'chatgpt', label: t("onboarding.providerSelect.codexChatGPT"), group: 'subscription', icon: SUBSCRIPTION_ICONS.chatgpt, selection: { kind: 'subscription', choice: 'chatgpt' }, availability: { preset: 'chatgpt-plus' } },
-    // The same providers, in the same order, as the key form's own list (the edition's filter applied)
-    ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
-      id: `key:${preset.key}`,
-      label: preset.label,
-      group: 'key',
-      selection: { kind: 'key', preset: preset.key },
-      availability: { preset: preset.key, ...(preset.catalog ? { catalogId: preset.catalog.id } : {}) },
-    })),
-    // A model on this computer (Ollama): an address the person's own computer serves
-    { id: 'local', label: t("onboarding.providerSelect.localModel"), group: 'local', icon: <Monitor className="size-4" strokeWidth={1.75} />, selection: { kind: 'local' }, availability: { preset: 'custom', hasBaseUrl: false } },
-  ], [t])
-  const { entries, desktopOnly } = useMemo(() => {
-    const enabledSignIns = new Set(policy.enabledSignIns)
-    const shownEntries: ProviderEntry[] = []
-    const hidden: DesktopOnlyItem[] = []
-    for (const entry of allEntries) {
-      const availability = availabilityFor(entry.availability, providerHost, enabledSignIns)
-      if (availability.available) shownEntries.push(entry)
-      else hidden.push({ id: entry.id, label: entry.label, reasonKey: availability.reasonKey })
-    }
-    return { entries: shownEntries, desktopOnly: hidden }
-  }, [allEntries, providerHost, policy.enabledSignIns])
+  const { entries, desktopOnly } = useMemo(() => providerList(t, providerHost, policy.enabledSignIns), [t, providerHost, policy.enabledSignIns])
 
   const chosen = selection ? entries.find(entry => sameSelection(entry.selection, selection)) : undefined
   const shown = filterPresets(entries, query)
@@ -146,7 +158,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   }
 
   const signInLabel = selection?.kind === 'subscription'
-    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : "onboarding.credentials.signInChatGPT")
+    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : selection.choice === 'copilot' ? "onboarding.credentials.signInGitHub" : "onboarding.credentials.signInChatGPT")
     : ''
 
   return (

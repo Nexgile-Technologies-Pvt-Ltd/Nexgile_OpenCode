@@ -656,7 +656,14 @@ export interface ElectronAPI {
   deferSetup(): Promise<{ success: boolean }>
 
   // ChatGPT OAuth (for Codex chatgptAuthTokens mode)
-  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string }>
+  /**
+   * Signs in to ChatGPT for the connection. On the desktop the tokens are stored when it answers. In the web app
+   * (WEB-06) the browser cannot reach the sign-in's registered `localhost` address, so it answers `pastedAddress`
+   * once the sign-in page opened: the person pastes the address it ended on into `completeChatGptOAuthFromUrl`.
+   */
+  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string; pastedAddress?: { flowId: string } }>
+  /** Finishes a ChatGPT sign-in from the address its last page ended on (RUN-11 step 6; the web app's flow). */
+  completeChatGptOAuthFromUrl(flowId: string, pastedUrl: string): Promise<{ success: boolean; error?: string }>
   cancelChatGptOAuth(): Promise<{ success: boolean }>
   getChatGptAuthStatus(connectionSlug: string): Promise<{ authenticated: boolean; expiresAt?: number; hasRefreshToken?: boolean }>
   chatGptLogout(connectionSlug: string): Promise<{ success: boolean }>

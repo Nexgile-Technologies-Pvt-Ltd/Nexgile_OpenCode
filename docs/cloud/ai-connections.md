@@ -45,7 +45,25 @@ desktop app**, closed at first, each with its reason:
 | A local model (Ollama on your computer) | Your computer is not reachable from the cloud. |
 | Qwen Code | Its sign-in is a file on your computer. |
 | Amazon Bedrock with an AWS profile or the environment's credentials, Microsoft Foundry with Microsoft Entra ID | They read your computer's own sign-in. Use Bedrock's access keys or API key, or Foundry's API key. |
-| Claude Pro or Max, ChatGPT and GitHub Copilot sign-ins | Not offered in the cloud yet: each needs its provider's terms reviewed first ([`docs/cloud-providers.md`](../cloud-providers.md#terms-review-run-11-step-1)). Use an API key. |
+| Claude Pro or Max and ChatGPT sign-ins (GitHub Copilot's is listed only once offered) | Not offered in the cloud yet: each needs its provider's terms reviewed first ([`docs/cloud-providers.md`](../cloud-providers.md#terms-review-run-11-step-1)). Use an API key. |
+
+## Signing in with a Claude, ChatGPT or GitHub Copilot account
+
+These sign-ins are listed only once the cloud offers each (today none is: their terms are being reviewed). While an
+organisation's sign-ins are switched off, they leave the list the next time it opens, and a sign-in that was open says
+"This feature is turned off for now."; connections already signed in keep working. When one is offered:
+
+- **Claude Pro or Max:** a window opens on Claude's sign-in page. Sign in, copy the code the page shows, and paste it
+  into the code field.
+- **ChatGPT:** a window opens on ChatGPT's sign-in page. ChatGPT sends its sign-in back to an address on your own
+  computer (`http://localhost:1455/auth/callback`), which the cloud cannot receive, so the last page does not load.
+  Copy the whole address from that window's address bar and paste it into **Address of the last page**. An address of
+  another sign-in is refused ("this address belongs to another sign-in. Start again.").
+- **GitHub Copilot:** the app shows a code with **Copy code** and **Open GitHub's sign-in page**. Enter the code on
+  GitHub's page; the app goes on by itself once GitHub accepts it (within 15 minutes).
+
+If your browser blocks the sign-in window, a notice offers **Continue sign-in**, which opens the page in a new tab.
+The tokens a sign-in gives are kept on the runner, as a key is.
 
 LM Studio and LiteLLM stay in the list: they work with a public `https://` address of your own, and the form does not
 pre-fill their `localhost` one. Vertex AI works with a pasted service-account JSON; the key file field is not offered,

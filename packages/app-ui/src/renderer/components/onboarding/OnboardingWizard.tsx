@@ -55,6 +55,10 @@ interface OnboardingWizardProps {
   // Copilot device flow
   copilotDeviceCode?: { userCode: string; verificationUri: string }
 
+  // ChatGPT in the web app (WEB-06): the address its sign-in page ended on
+  isWaitingForChatGptAddress?: boolean
+  onSubmitChatGptAddress?: (address: string) => void
+
   // Git Bash (Windows)
   onBrowseGitBash?: () => Promise<string | null>
   onUseGitBashPath?: (path: string) => void
@@ -121,6 +125,9 @@ export function OnboardingWizard({
   onCancelOAuth,
   // Copilot device flow
   copilotDeviceCode,
+  // ChatGPT in the web app
+  isWaitingForChatGptAddress,
+  onSubmitChatGptAddress,
   // Git Bash (Windows)
   onBrowseGitBash,
   onUseGitBashPath,
@@ -197,6 +204,8 @@ export function OnboardingWizard({
             editInitialValues={editInitialValues}
             onCancelOAuth={onCancelOAuth}
             copilotDeviceCode={copilotDeviceCode}
+            isWaitingForChatGptAddress={isWaitingForChatGptAddress}
+            onSubmitChatGptAddress={onSubmitChatGptAddress}
           />
         )
 

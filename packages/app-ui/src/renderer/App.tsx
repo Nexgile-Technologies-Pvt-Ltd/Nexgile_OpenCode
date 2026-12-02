@@ -2377,6 +2377,8 @@ export default function App() {
             onSubmitAuthCode={onboarding.handleSubmitAuthCode}
             onCancelOAuth={onboarding.handleCancelOAuth}
             copilotDeviceCode={onboarding.copilotDeviceCode}
+            isWaitingForChatGptAddress={onboarding.isWaitingForChatGptAddress}
+            onSubmitChatGptAddress={onboarding.handleSubmitChatGptAddress}
             onBrowseGitBash={onboarding.handleBrowseGitBash}
             onUseGitBashPath={onboarding.handleUseGitBashPath}
             onRecheckGitBash={onboarding.handleRecheckGitBash}
