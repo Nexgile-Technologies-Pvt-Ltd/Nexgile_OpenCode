@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -213,7 +213,9 @@ describe('signed out', () => {
     h.store.unauthorized(null)
     expect(h.store.snapshot()).toEqual({ state: 'signed-out' })
     expect(h.csrf).toEqual(['csrf-1', null])
-    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    // the platform ended it (not the person): `ended`, still a sign-out for every tab
+    expect(h.posted).toEqual([SESSION_ENDED_MESSAGE])
+    expect(SESSION_ENDED_MESSAGE.type).toBe(SIGNED_OUT_MESSAGE.type)
     // A second 401 (another call in flight) posts nothing more
     h.store.unauthorized(null)
     expect(h.posted).toHaveLength(1)
@@ -229,6 +231,13 @@ describe('signed out', () => {
     h.deliver({ type: 'signed-out' })
     expect(h.store.snapshot().state).toBe('signed-out')
     expect(h.posted).toEqual([])
+    // a session another tab saw end signs this one out too
+    const ended = harness()
+    ended.answer(me())
+    await ended.store.ensureLoaded()
+    ended.deliver(SESSION_ENDED_MESSAGE)
+    expect(ended.store.snapshot().state).toBe('signed-out')
+    expect(ended.posted).toEqual([])
     h.deliver('something else')
     h.deliver(null)
     expect(h.store.snapshot().state).toBe('signed-out')

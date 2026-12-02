@@ -7,9 +7,11 @@
  *   organisation change. Pages that do not need it (the development runner, the not-found page)
  *   send nothing. Its `csrfToken` goes to the platform client and nowhere else (memory only).
  * - A 401 (`platform.ts`) clears the state; when the tab was signed in it posts
- *   `{ type: 'signed-out' }` on `BroadcastChannel('nexgile-session')`, and every tab that gets it
- *   clears its own. A signed-in route then goes to `/sign-in?returnTo=<its path and query>`
- *   (`SignedInRoute.tsx`); a public page stays where it is.
+ *   `{ type: 'signed-out', ended: true }` on `BroadcastChannel('nexgile-session')` (a sign-out
+ *   posts `{ type: 'signed-out' }`), and every tab that gets either clears its own. `ended` tells a
+ *   session the platform ended from one the person signed out of: SPC-03 keeps the person's unsent
+ *   spec edits for the first, to send once they sign in again. A signed-in route then goes to
+ *   `/sign-in?returnTo=<its path and query>` (`SignedInRoute.tsx`); a public page stays where it is.
  * - A 401 `reauth_required` keeps the session: the tab shows `web.signIn.reauthRequired`, then goes
  *   to the answer's sign-in address. A 403 `sso_required` (PLT-18) does the same with
  *   `web.signIn.ssoRequired`, through the organisation's own identity provider, back to the page.
@@ -49,6 +51,8 @@ export interface SessionSnapshot {
 /** The message every tab of the browser gets when one of them is signed out. */
 export const SESSION_CHANNEL = 'nexgile-session'
 export const SIGNED_OUT_MESSAGE = { type: 'signed-out' } as const
+/** The same for a session the platform ended (a 401): every tab signs out alike (see the file comment). */
+export const SESSION_ENDED_MESSAGE = { type: 'signed-out', ended: true } as const
 
 /** A refresh on `visibilitychange` happens when the last answer is older than this. */
 export const REFRESH_AFTER_MS = 5 * 60_000
@@ -183,7 +187,8 @@ export class SessionStore {
     this.first = Promise.resolve()
     if (broadcast && wasSignedIn) {
       try {
-        this.deps.channel?.postMessage(SIGNED_OUT_MESSAGE)
+        // `browserData` is the person's own sign-out
+        this.deps.channel?.postMessage(browserData ? SIGNED_OUT_MESSAGE : SESSION_ENDED_MESSAGE)
       } catch {
         // A closed channel: the other tabs find out at their next request
       }

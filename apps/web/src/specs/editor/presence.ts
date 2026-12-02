@@ -1,0 +1,263 @@
+/**
+ * Who is in a document, from SPC-02's awareness (SPC-03 step 6): the server sets each state's `user` to the person's
+ * id, display name and colour, so the page shows what it says. A person with two tabs open counts once. Also the
+ * polite announcement of where others edit ("Asha is editing Requirement 2"), at most once per 10 s, the outline's
+ * headings, and the awareness the remote carets are drawn from (`coalescedAwareness`). Pure, so it is tested without
+ * a browser.
+ */
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { N } from '@nexgile/spec-editor'
+
+export interface PresentPerson {
+  id: string
+  name: string
+  color: string
+  self: boolean
+}
+
+/** At most this many avatars; the rest are counted. */
+export const MAX_AVATARS = 8
+
+function userOf(state: unknown): { id: string; name: string; color: string } | null {
+  const user = (state as { user?: unknown } | null)?.user as { id?: unknown; name?: unknown; color?: unknown } | undefined
+  if (!user || typeof user.id !== 'string' || user.id === '') return null
+  return {
+    id: user.id,
+    name: typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?',
+    color: typeof user.color === 'string' ? user.color : '',
+  }
+}
+
+/**
+ * The people of `states` (awareness client id → state), each once, the person themself first. The person's own
+ * entry comes from their own client id (the server's name for them may not have come back yet), else from `self`.
+ */
+export function presentPeople(states: ReadonlyMap<number, unknown>, selfClientId: number, self: { id: string; name: string; color: string }): PresentPerson[] {
+  const people = new Map<string, PresentPerson>()
+  people.set(self.id, { ...self, self: true })
+  for (const [clientId, state] of states) {
+    const user = userOf(state)
+    if (!user) continue
+    if (clientId === selfClientId || user.id === self.id) continue
+    if (!people.has(user.id)) people.set(user.id, { ...user, self: false })
+  }
+  return [...people.values()]
+}
+
+/** The first letters of a name for an avatar (one or two). */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  const first = Array.from(words[0]!)[0] ?? '?'
+  const last = words.length > 1 ? Array.from(words[words.length - 1]!)[0] ?? '' : ''
+  return (first + last).toUpperCase()
+}
+
+// ── Outline ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface OutlineEntry {
+  level: number
+  text: string
+  /** Where the heading starts in the editor's document. */
+  pos: number
+}
+
+/** The document's headings, in order (headings inside lists or quotes are not part of the outline). */
+export function outlineOf(doc: ProseMirrorNode): OutlineEntry[] {
+  const entries: OutlineEntry[] = []
+  doc.forEach((node, offset) => {
+    if (node.type.name !== N.heading) return
+    const text = node.textContent.trim()
+    if (text) entries.push({ level: Number(node.attrs.level) || 1, text: text.slice(0, 200), pos: offset })
+  })
+  return entries
+}
+
+/** The heading a position is under (the nearest one before it), or null before the first. */
+export function sectionAt(outline: readonly OutlineEntry[], pos: number): string | null {
+  let found: string | null = null
+  for (const entry of outline) {
+    if (entry.pos > pos) break
+    found = entry.text
+  }
+  return found
+}
+
+// ── Announcements ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** At most one announcement of others' carets every 10 s. */
+export const ANNOUNCE_EVERY_MS = 10_000
+
+export interface CaretAnnouncer {
+  /** Where each person was last announced. */
+  readonly where: Map<string, string>
+  lastAt: number
+}
+
+export function createAnnouncer(): CaretAnnouncer {
+  return { where: new Map(), lastAt: Number.NEGATIVE_INFINITY }
+}
+
+/**
+ * The announcement to make now, if any: the first person whose caret moved to another section since they were last
+ * announced, when the last announcement is 10 s old.
+ */
+export function nextAnnouncement(announcer: CaretAnnouncer, carets: ReadonlyArray<{ id: string; name: string; section: string | null }>, now: number): { name: string; section: string } | null {
+  if (now - announcer.lastAt < ANNOUNCE_EVERY_MS) return null
+  for (const caret of carets) {
+    if (!caret.section || announcer.where.get(caret.id) === caret.section) continue
+    announcer.where.set(caret.id, caret.section)
+    announcer.lastAt = now
+    return { name: caret.name, section: caret.section }
+  }
+  return null
+}
+
+// ── Remote carets ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The carets are drawn again, and the person's own caret is sent, at most this often (ms). */
+export const CARET_REDRAW_MS = 50
+
+/** What TipTap's CollaborationCaret and y-tiptap's caret plugin use of SPC-02's awareness. */
+export interface CaretAwareness {
+  readonly clientID: number
+  readonly states: Map<number, Record<string, unknown>>
+  getStates(): Map<number, Record<string, unknown>>
+  getLocalState(): Record<string, unknown> | null
+  setLocalState(state: Record<string, unknown> | null): void
+  setLocalStateField(field: string, value: unknown): void
+  on(event: 'change' | 'update', listener: (...args: never[]) => void): void
+  off(event: 'change' | 'update', listener: (...args: never[]) => void): void
+}
+
+export interface CaretTimers {
+  set(run: () => void, ms: number): unknown
+  clear(timer: unknown): void
+}
+
+const realTimers: CaretTimers = { set: (run, ms) => setTimeout(run, ms), clear: timer => clearTimeout(timer as ReturnType<typeof setTimeout>) }
+
+/** The clients an awareness `change` or `update` event names. */
+function changedClients(args: unknown[]): number[] {
+  const changes = args[0] as { added?: number[]; updated?: number[]; removed?: number[] } | undefined
+  return [...(changes?.added ?? []), ...(changes?.updated ?? []), ...(changes?.removed ?? [])]
+}
+
+/**
+ * The awareness the carets go through, both ways.
+ *
+ * - In: y-tiptap draws every caret again, and finds where each one is in the document, on each awareness `change`;
+ *   20 carets that move every 100 ms would redraw 200 times a second and slow the person's own typing (SPC-03 AC8).
+ *   Here each event reaches its listeners at once and then at most once per `wait` ms with the latest arguments, and
+ *   a `change` that is only the person's own caret (which is not drawn) is not passed on.
+ * - Out: y-tiptap writes the person's caret on every keystroke, and each write is a message on SPC-02's socket next to
+ *   the keystroke's own; a fast typist or a held key would pass the socket's 60 messages a second and be cut off
+ *   (4429). Here the first write goes out at once, later ones at most once per `wait` ms with the latest state, and
+ *   `getLocalState` answers with that latest state meanwhile, so y-tiptap sees what it wrote. The last write goes out
+ *   when the editor lets go (its last listener leaves); `setLocalState(null)` goes out at once.
+ *
+ * Everything else goes straight to `awareness`.
+ */
+export function coalescedAwareness(awareness: CaretAwareness, wait = CARET_REDRAW_MS, timers: CaretTimers = realTimers): CaretAwareness {
+  type Listener = (...args: unknown[]) => void
+  interface Channel {
+    listeners: Set<Listener>
+    forward: Listener
+    timer: unknown
+    waiting: unknown[] | null
+  }
+  const channels = new Map<'change' | 'update', Channel>()
+  const deliver = (channel: Channel, args: unknown[]) => {
+    for (const listener of [...channel.listeners]) listener(...args)
+  }
+  const open = (event: 'change' | 'update'): Channel => {
+    const channel: Channel = { listeners: new Set(), timer: null, waiting: null, forward: () => undefined }
+    const settle = () => {
+      channel.timer = null
+      if (channel.waiting === null) return
+      const args = channel.waiting
+      channel.waiting = null
+      channel.timer = timers.set(settle, wait)
+      deliver(channel, args)
+    }
+    channel.forward = (...args: unknown[]) => {
+      if (event === 'change' && changedClients(args).every(client => client === awareness.clientID)) return
+      if (channel.timer !== null) {
+        channel.waiting = args
+        return
+      }
+      channel.timer = timers.set(settle, wait)
+      deliver(channel, args)
+    }
+    return channel
+  }
+  // the person's own state: written at once, then at most once per `wait` ms
+  let sendTimer: unknown = null
+  let unsent: Record<string, unknown> | null = null
+  const sendSettle = () => {
+    sendTimer = null
+    if (unsent === null) return
+    const state = unsent
+    unsent = null
+    sendTimer = timers.set(sendSettle, wait)
+    awareness.setLocalState(state)
+  }
+  const flushUnsent = () => {
+    if (sendTimer !== null) timers.clear(sendTimer)
+    sendTimer = null
+    if (unsent === null) return
+    const state = unsent
+    unsent = null
+    awareness.setLocalState(state)
+  }
+  const localState = () => unsent ?? awareness.getLocalState()
+  const setLocalState = (state: Record<string, unknown> | null) => {
+    if (state === null) {
+      if (sendTimer !== null) timers.clear(sendTimer)
+      sendTimer = null
+      unsent = null
+      awareness.setLocalState(null)
+      return
+    }
+    if (sendTimer !== null) {
+      unsent = state
+      return
+    }
+    sendTimer = timers.set(sendSettle, wait)
+    awareness.setLocalState(state)
+  }
+  return {
+    get clientID() {
+      return awareness.clientID
+    },
+    get states() {
+      return awareness.states
+    },
+    getStates: () => awareness.getStates(),
+    getLocalState: localState,
+    setLocalState,
+    setLocalStateField(field, value) {
+      const current = localState()
+      if (current !== null) setLocalState({ ...current, [field]: value })
+    },
+    on(event, listener) {
+      let channel = channels.get(event)
+      if (!channel) {
+        channel = open(event)
+        channels.set(event, channel)
+        awareness.on(event, channel.forward)
+      }
+      channel.listeners.add(listener as Listener)
+    },
+    off(event, listener) {
+      const channel = channels.get(event)
+      if (!channel) return
+      channel.listeners.delete(listener as Listener)
+      if (channel.listeners.size > 0) return
+      awareness.off(event, channel.forward)
+      if (channel.timer !== null) timers.clear(channel.timer)
+      channels.delete(event)
+      if (channels.size === 0) flushUnsent()
+    },
+  }
+}

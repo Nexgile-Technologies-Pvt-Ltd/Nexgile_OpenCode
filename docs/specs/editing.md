@@ -1,7 +1,7 @@
 # Editing specs together
 
-How several people edit one spec document at the same time (SPC-02), for support and for the web app's help link.
-The editor itself is SPC-03's; the service behind it is the "Collaboration" section of
+How several people edit one spec document at the same time, for support and for the web app's help link. The
+editor is SPC-03's (`apps/web/src/specs/editor/`); the service behind it (SPC-02) is the "Collaboration" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#collaboration), and the browser side is
 `createCollabProvider` of [`packages/spec-editor`](../../packages/spec-editor/README.md#connecting-live-co-editing).
 
@@ -19,6 +19,78 @@ The editor itself is SPC-03's; the service behind it is the "Collaboration" sect
 - Edits are saved on the server within a moment. The Markdown copy of the document (what export, agents and
   `GET …/documents/:id/markdown` read) follows within 2 to 10 seconds.
 
+## The editor
+
+A spec document opens at `/o/<org>/specs/<project>/s/<spec>/<document>` (for example `…/requirements`). The page
+shows, from top to bottom: the mode picker, the status line, the people in the document, any banner, the document
+itself, and beside it the outline (one entry per heading; choosing one puts the cursor there) and the side panels.
+
+### Modes
+
+| Mode | What it does | Who gets it |
+|---|---|---|
+| Editing | Typing changes the document for everyone | Editors and above, on a document that is not approved, while co-editing is on |
+| Suggesting | Typing proposes changes that others accept or reject (SPC-04) | Commenters and above, also while co-editing is turned off |
+| Viewing | Read only | Everyone |
+
+- A person starts in Editing if they may edit, else Suggesting, else Viewing. The browser remembers the last mode
+  each person chose on each document (a convenience only: the server decides what is saved).
+- Shortcuts: Ctrl+Alt+E, Ctrl+Alt+S and Ctrl+Alt+V (Cmd+Option on macOS) switch to Editing, Suggesting and Viewing.
+  A mode that is not offered is not in the picker; a mode change is announced to screen readers.
+- Until SPC-04 ships, Suggesting shows "(Coming soon)" and cannot be chosen.
+- An approved document shows "Approved on <date>. Changes are suggestions until someone reopens it." and offers
+  Suggesting and Viewing only, to Editors too.
+- When the server holds someone read-only, the page says why: their role only lets them read, their role changed
+  while the document was open, or the document is approved. The page never decides rights itself; it shows what the
+  server says.
+
+### People and cursors
+
+- The avatars above the document show who has it open (a person with two tabs counts once; past eight, the rest are
+  counted). Each other person's cursor shows in the text with their name, in a colour chosen so the name stays
+  readable. Cursors are redrawn at most every 50 ms, however often they move, and your own cursor is sent at most
+  every 50 ms (the text itself is sent at once).
+- Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
+  seconds.
+
+### Task lists
+
+In a tasks document each task line has a box that shows its state (Not started, In progress, Done, Queued). Clicking
+the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not started, In progress, Done, and back.
+
+- Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
+  of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level.
+- If two people press Enter at the same moment they can get the same id. The second one is marked "Duplicate id 2.3"
+  with a **Use next free id** button that renumbers it. Nobody else's text changes.
+- `_Requirements: 1.2_`-style lines under a task show as chips; Enter on a selected chip edits it.
+
+### Pasting and limits
+
+A paste adds at most 256 KB, and a document holds at most 512 KB of Markdown; a larger paste is refused with "That
+paste is too large…" and nothing changes. Pasted images and files are dropped (a spec holds text), and links with a scheme
+other than `http`, `https` or `mailto` (`javascript:` for one) are removed; relative links stay. Markdown the editor cannot show as formatted text (raw HTML, unusual
+blocks) is kept exactly as written, in a monospace box.
+
+### The status line
+
+| It says | Meaning |
+|---|---|
+| Connecting… | Opening the connection |
+| Saving… | Changes are on their way to the server |
+| Saved | Everything typed is on the server |
+| Offline. Your changes are kept on this device and sent when you are back. | No connection; typing goes on |
+| Read only | The server lets this person read only (the reason is shown) |
+| You were signed out. Sign in again to send your changes. | The session ended; **Sign in again** comes back to this document |
+| You no longer have access | The person was removed from the project |
+| This document reached its size limit (512 KB) | Adding text is refused until something is deleted |
+| This document was changed by a newer version of the app. Reload to keep editing. | See below |
+
+If the editor cannot open a document at all, the page says "This document could not be opened." with a link that
+downloads the document's Markdown.
+
+**A newer version's content.** If someone on a newer version of the app adds something this version cannot show,
+this version keeps it as it is for everyone, stops editing, and asks to reload. It never removes what it cannot show.
+
 ## Working offline
 
 When the connection drops, people keep typing: the edits stay in the browser and go out when it is back, merged
@@ -30,6 +102,12 @@ to discard them.
 
 If the document turns read-only while someone has edits that were never saved (it was approved, their role was
 lowered, or co-editing was turned off), the editor keeps what they had typed as text they can copy, and shows the saved document.
+The banner says "Some of your changes could not be saved because this document changed or your role changed." with
+**Copy my unsent text**.
+
+If the session ends while someone types (it expired, or was revoked), the editor says "You were signed out." and
+keeps what they type in the offline copy. When the same person signs in again, those edits are sent. If a different
+person signs in on that browser, the first person's offline copies are deleted first.
 
 ## What stays on the device
 
@@ -37,7 +115,9 @@ To keep offline edits through a closed tab or a crash, the browser keeps a copy 
 the browser's storage (IndexedDB, one database per person and document, named `nexgile-spec-<userId>-<documentId>`).
 That copy holds the document's text, including edits not saved yet, on the person's device. It is deleted:
 
-- when the person signs out (`clearOfflineCopies`);
+- when the person signs out (`clearOfflineCopies`), in this tab or another one; a session that merely ended (it
+  expired or was revoked) keeps the copies, so that the same person's unsent edits are sent once they sign in again;
+- when a different person signs in on that browser;
 - when they lose access to the document, or it is deleted;
 - when they discard old offline edits at the 14-day prompt;
 - when they clear the site's data in the browser.

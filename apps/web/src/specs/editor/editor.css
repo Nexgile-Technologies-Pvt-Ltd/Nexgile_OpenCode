@@ -1,0 +1,138 @@
+/*
+ * The spec editor's document (SPC-03): headings, lists, task lines, meta chips, monospace blocks, the duplicate-id
+ * chip and remote carets. Colours come from the shared tokens, so light and dark themes both work; caret label colours
+ * are set per person in script (status.ts, `caretLabelColours`).
+ */
+.spec-editor .spec-editor-content {
+  min-height: 16rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  padding: 1rem 1.25rem;
+  line-height: 1.6;
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.spec-editor .spec-editor-content:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-solid);
+}
+
+.spec-editor .spec-editor-content[contenteditable="false"] {
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+}
+
+.spec-editor .spec-editor-content h1 { font-size: 1.5rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.spec-editor .spec-editor-content h2 { font-size: 1.25rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.spec-editor .spec-editor-content h3 { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.25rem; }
+.spec-editor .spec-editor-content h4,
+.spec-editor .spec-editor-content h5,
+.spec-editor .spec-editor-content h6 { font-weight: 600; margin: 0.5rem 0 0.25rem; }
+.spec-editor .spec-editor-content p { margin: 0.25rem 0; }
+.spec-editor .spec-editor-content ul:not([data-type]) { list-style: disc; padding-inline-start: 1.5rem; }
+.spec-editor .spec-editor-content ol { list-style: decimal; padding-inline-start: 1.5rem; }
+.spec-editor .spec-editor-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 0.75rem; }
+.spec-editor .spec-editor-content code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.9em; }
+.spec-editor .spec-editor-content a { color: var(--accent-text); text-decoration: underline; }
+.spec-editor .spec-editor-content pre {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.85rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  white-space: pre-wrap;
+}
+
+/* Task lines: the box, id and labels sit before the title, indented by level */
+.spec-editor ul[data-type="spec-task-list"] { list-style: none; padding: 0; margin: 0.25rem 0; }
+.spec-editor li.spec-task,
+.spec-editor li.spec-meta,
+.spec-editor li[data-type="spec-line"] {
+  margin-inline-start: calc(var(--spec-task-level, 0) * 1.5rem);
+}
+.spec-editor li.spec-task { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.125rem 0; }
+.spec-editor li.spec-line { display: flex; gap: 0.5rem; padding: 0.125rem 0 0.125rem 1.6rem; }
+.spec-editor .spec-line-bullet { flex-shrink: 0; user-select: none; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+.spec-editor .spec-line-text { flex: 1; min-width: 0; }
+.spec-editor .spec-task-gutter { display: inline-flex; gap: 0.375rem; align-items: baseline; flex-shrink: 0; user-select: none; }
+.spec-editor .spec-task-gutter > [hidden] { display: none; }
+.spec-editor .spec-task-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 60%, transparent);
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1;
+  align-self: center;
+}
+.spec-editor .spec-task-box[aria-checked="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: #ffffff; }
+.spec-editor .spec-task-box[aria-checked="mixed"] { border-color: var(--accent-solid); color: var(--accent-text); }
+.spec-editor .spec-task-box[aria-disabled="true"] { cursor: default; }
+.spec-editor .spec-task-id { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+.spec-editor .spec-task-optional,
+.spec-editor .spec-task-queued {
+  font-size: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.375rem;
+}
+.spec-editor .spec-task-title { flex: 1; min-width: 0; }
+.spec-editor li.spec-task[data-task-state="x"] .spec-task-title,
+.spec-editor li.spec-task[data-task-state="X"] .spec-task-title { color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+
+/* Meta lines as chips */
+.spec-editor li.spec-meta { padding: 0.125rem 0 0.125rem 1.6rem; }
+.spec-editor .spec-meta-chip {
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.spec-editor li.spec-meta.is-selected .spec-meta-chip { box-shadow: 0 0 0 2px var(--accent-solid); }
+.spec-editor .spec-meta-input { font-size: 0.8rem; border: 1px solid var(--accent-solid); border-radius: 0.25rem; padding: 0.05rem 0.375rem; min-width: 12rem; background: var(--background); }
+
+/* Raw blocks and front matter: text, labelled */
+.spec-editor .spec-text-block { position: relative; margin: 0.5rem 0; }
+.spec-editor .spec-text-block-label { display: block; font-size: 0.7rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); user-select: none; }
+
+/* Duplicate task ids */
+.spec-editor li.spec-task-duplicate .spec-task-id { color: var(--destructive-text); }
+.spec-editor .spec-duplicate-chip {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-inline-start: 0.5rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--destructive);
+  color: var(--destructive-text);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  user-select: none;
+}
+.spec-editor .spec-duplicate-fix { text-decoration: underline; color: var(--foreground); }
+.spec-editor .spec-duplicate-fix[aria-disabled="true"] { display: none; }
+
+/* Remote carets (TipTap's CollaborationCaret) */
+.spec-editor .collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline-start: 2px solid;
+  pointer-events: none;
+  word-break: normal;
+}
+.spec-editor .collaboration-carets__label {
+  position: absolute;
+  top: -1.35em;
+  left: -2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  white-space: nowrap;
+  user-select: none;
+}

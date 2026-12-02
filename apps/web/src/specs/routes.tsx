@@ -14,7 +14,7 @@ import { matchSpecsRoute } from './paths'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage, { WithProject } from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
-import SpecPage from './pages/SpecPage'
+import SpecPage from './editor/SpecPage'
 import SpecsHomePage from './pages/SpecsHomePage'
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'

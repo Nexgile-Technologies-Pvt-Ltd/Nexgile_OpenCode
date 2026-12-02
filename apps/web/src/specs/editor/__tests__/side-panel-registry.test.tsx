@@ -1,0 +1,157 @@
+/**
+ * SPC-03 step 7: the page's extension points. Ids are unique (a second registration throws), registering returns the
+ * function that removes it, a `visible` that throws hides the item and is reported, selection actions show only with
+ * a selection, Suggesting waits for SPC-04's controller (one at most), and the side panel draws the registered tabs.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { DocumentToolbar, SelectionMenu } from '../DocumentActions'
+import { registerSpecDocumentAction, registerSpecSidePanel, registerSuggestModeController, shownActions, suggestModeController, documentActions, sidePanels, isShown, type SpecDocumentAction, type SpecDocumentContext, type SpecSidePanel } from '../registries'
+import { SidePanel, shownPanels } from '../SidePanel'
+import { render, textOf } from '../../__tests__/fixtures'
+
+const ctx = (overrides: Partial<SpecDocumentContext> = {}): SpecDocumentContext => ({
+  orgId: 'o1',
+  projectId: 'p1',
+  specId: 's1',
+  documentId: 'd1',
+  kind: 'requirements',
+  editor: null,
+  selection: null,
+  allowed: ['document.read', 'document.edit'],
+  mode: 'editing',
+  ...overrides,
+})
+
+const action = (overrides: Partial<SpecDocumentAction> = {}): SpecDocumentAction => ({
+  id: 'test.action',
+  labelKey: 'specs.editor.mode.editing',
+  placement: 'selection',
+  visible: () => true,
+  run: () => undefined,
+  ...overrides,
+})
+
+const panel = (overrides: Partial<SpecSidePanel> = {}): SpecSidePanel => ({
+  id: 'test.panel',
+  titleKey: 'specs.editor.outline.title',
+  component: () => createElement('p', { 'data-test-panel': '' }, 'panel body'),
+  visible: () => true,
+  ...overrides,
+})
+
+const cleanups: Array<() => void> = []
+const keep = (remove: () => void) => {
+  cleanups.push(remove)
+  return remove
+}
+afterEach(() => {
+  while (cleanups.length) cleanups.pop()!()
+})
+
+describe('registering', () => {
+  test('the same id twice throws; removing it frees the id', () => {
+    const remove = registerSpecDocumentAction(action())
+    expect(() => registerSpecDocumentAction(action())).toThrow('already registered')
+    remove()
+    keep(registerSpecDocumentAction(action()))
+    expect(documentActions.list().map(a => a.id)).toEqual(['test.action'])
+    keep(registerSpecSidePanel(panel()))
+    expect(() => registerSpecSidePanel(panel())).toThrow('already registered')
+  })
+
+  test('ids are lower-case words with dots or hyphens, and an action needs a known placement', () => {
+    expect(() => registerSpecDocumentAction(action({ id: 'Bad Id' }))).toThrow('lower-case')
+    expect(() => registerSpecSidePanel(panel({ id: '' }))).toThrow('lower-case')
+    expect(() => registerSpecDocumentAction(action({ id: 'sag.draft', placement: 'menu' as never }))).toThrow('placement')
+    expect(documentActions.list()).toEqual([])
+  })
+
+  test('removing twice or after another registration changes nothing else', () => {
+    const remove = registerSpecSidePanel(panel({ id: 'a' }))
+    keep(registerSpecSidePanel(panel({ id: 'b' })))
+    remove()
+    remove()
+    expect(sidePanels.list().map(p => p.id)).toEqual(['b'])
+  })
+
+  test('listeners hear each change (the page shows a later registration at once)', () => {
+    let heard = 0
+    const stop = documentActions.subscribe(() => heard++)
+    const remove = registerSpecDocumentAction(action({ id: 'x' }))
+    remove()
+    stop()
+    keep(registerSpecDocumentAction(action({ id: 'y' })))
+    expect(heard).toBe(2)
+  })
+})
+
+describe('what shows', () => {
+  test('a selection action shows only with selected text and while visible says so; run gets the text', async () => {
+    const got: string[] = []
+    const a = action({ visible: c => c.mode === 'editing', run: c => void got.push(c.selection?.text ?? '') })
+    const report = () => undefined
+    expect(shownActions([a], 'selection', ctx(), report)).toEqual([])
+    const selected = ctx({ selection: { from: 3, to: 8, text: 'hello' } })
+    expect(shownActions([a], 'selection', selected, report)).toEqual([a])
+    expect(shownActions([a], 'selection', { ...selected, mode: 'viewing' }, report)).toEqual([])
+    expect(shownActions([a], 'toolbar', selected, report)).toEqual([])
+    await a.run(selected)
+    expect(got).toEqual(['hello'])
+  })
+
+  test('a toolbar action shows without a selection', () => {
+    const t = action({ id: 't', placement: 'toolbar' })
+    expect(shownActions([t], 'toolbar', ctx(), () => undefined)).toEqual([t])
+  })
+
+  test('a visible that throws hides the item and is reported with its id', () => {
+    const reported: string[] = []
+    const broken = action({ id: 'broken', placement: 'toolbar', visible: () => { throw new Error('boom') } })
+    expect(shownActions([broken], 'toolbar', ctx(), (_e, id) => reported.push(id))).toEqual([])
+    expect(reported).toEqual(['broken'])
+    // a truthy value that is not true does not count
+    expect(isShown(action({ visible: () => 'yes' as unknown as boolean }), ctx(), () => undefined)).toBe(false)
+  })
+})
+
+describe('Suggesting', () => {
+  test('one controller at most; until then none', () => {
+    expect(suggestModeController()).toBeNull()
+    const controller = { enable: () => undefined, disable: () => undefined }
+    const remove = keep(registerSuggestModeController(controller))
+    expect(suggestModeController()).toBe(controller)
+    expect(() => registerSuggestModeController({ enable: () => undefined, disable: () => undefined })).toThrow('already registered')
+    remove()
+    expect(suggestModeController()).toBeNull()
+  })
+})
+
+describe('drawn', () => {
+  test('the side panel shows registered panels as tabs, the first open; none registered draws nothing', () => {
+    expect(render(createElement(SidePanel, { ctx: ctx() }))).toBe('')
+    keep(registerSpecSidePanel(panel()))
+    keep(registerSpecSidePanel(panel({ id: 'hidden', visible: () => false })))
+    const html = render(createElement(SidePanel, { ctx: ctx() }))
+    expect(html).toContain('role="tablist"')
+    expect(html).toContain('data-side-panel-tab="test.panel"')
+    expect(html).not.toContain('data-side-panel-tab="hidden"')
+    expect(html).toContain('aria-selected="true"')
+    expect(textOf(html)).toContain('panel body')
+    expect(shownPanels(sidePanels.list(), ctx()).map(p => p.id)).toEqual(['test.panel'])
+  })
+
+  test('the toolbar and the selection menu draw their actions with their names', () => {
+    keep(registerSpecDocumentAction(action({ id: 'tool', placement: 'toolbar', labelKey: 'specs.editor.mode.viewing' })))
+    keep(registerSpecDocumentAction(action({ id: 'sel', placement: 'selection', labelKey: 'specs.editor.mode.suggesting' })))
+    const toolbar = render(createElement(DocumentToolbar, { ctx: ctx() }))
+    expect(toolbar).toContain('role="toolbar"')
+    expect(toolbar).toContain('data-document-action="tool"')
+    expect(toolbar).not.toContain('data-document-action="sel"')
+    expect(textOf(toolbar)).toContain('Viewing')
+    expect(render(createElement(SelectionMenu, { ctx: ctx(), place: null }))).toBe('')
+    const menu = render(createElement(SelectionMenu, { ctx: ctx({ selection: { from: 1, to: 2, text: 'x' } }), place: { top: 10, left: 20 } }))
+    expect(menu).toContain('data-document-action="sel"')
+    expect(textOf(menu)).toContain('Suggesting')
+  })
+})

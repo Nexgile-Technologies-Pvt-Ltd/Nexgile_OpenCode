@@ -1,0 +1,272 @@
+/**
+ * The spec editor's helpers for SPC-03's journeys (`specs-editor-*.e2e.ts`), on SPC-16's `specs-fixtures.ts`:
+ *
+ * - `editorSpec(team, roles)`: a project with the members in their project roles and a Requirements-First feature
+ *   spec ("Dark mode toggle"), with its documents' ids by kind.
+ * - `openDocument(page, team, spec, kind, query?)`: the spec's document, once the editor is ready (`synced`, or the
+ *   offline copy shown).
+ * - `storedMarkdown`, `untilStored`: what `GET …/documents/:id/markdown` answers (SPC-02 writes it 2 s after the last
+ *   change, at most every 10 s), read as the organisation's owner.
+ * - `seedDocument`, `lockDocument`: platform-api's `scripts/spec-document.ts` (no API writes a document's text, and
+ *   SPC-07 approves documents): the text before anyone opened the document, and its stored lock.
+ * - `remoteCarets`: that script's other people, whose carets move every 100 ms (AC8).
+ * - `editorMarkdown(page, kind)`: what the page's editor shows, serialized with SPC-15's codec. TipTap keeps the
+ *   editor on its element (`.editor`), which the page does not otherwise expose.
+ * - `pasteHtml`, `dropFile`: a paste and a drop as the browser sends them (`ClipboardEvent`, `DragEvent` with a
+ *   `DataTransfer`), which ProseMirror reads like the real ones.
+ * - `databases`, `offlineCopySaved`: the page's offline copies in IndexedDB, and a wait until one holds what was typed.
+ */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import type { Spec, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
+import { serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { platformScript } from '../../support/admin.ts'
+import { REPO_ROOT } from '../../support/people.ts'
+import { stack } from '../../support/stack.ts'
+import { steady } from '../../support/waits.ts'
+import { addProjectMember, createProject, createSpec, expect, openSpec, type SpecsTeam } from './specs-fixtures.ts'
+
+export const SPEC_NAME = 'Dark mode toggle'
+
+export interface EditorSpec {
+  project: SpecProjectDetail
+  spec: Spec
+  /** The documents' ids by kind. */
+  documents: Record<string, string>
+}
+
+/** A project (key `key`) with each member in their role, and a feature spec with its starter documents. */
+export async function editorSpec(team: SpecsTeam, roles: Record<string, SpecsRole>, key = 'ED'): Promise<EditorSpec> {
+  const project = await createProject(team, { name: `Editor ${key}`, key })
+  for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
+  const spec = await createSpec(team, project.id, { name: SPEC_NAME, type: 'feature' })
+  return { project, spec, documents: Object.fromEntries(spec.documents.map(d => [d.kind, d.id])) }
+}
+
+export const editorContent = (page: Page) => page.locator('[data-spec-editor-content]')
+export const collabStatus = (page: Page) => page.locator('[data-collab-status]')
+export const editorArea = (page: Page) => page.locator('[data-editor-ready]')
+
+/** Opens the document and waits until the editor is ready (`?perf=1` and others with `query`). */
+export async function openDocument(page: Page, team: SpecsTeam, target: EditorSpec, kind: SpecDocumentKind, query = ''): Promise<void> {
+  if (query) {
+    await page.goto(`/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}/${kind}${query}`)
+    await expect(page.locator(`[data-spec-page="${target.spec.slug}"]`)).toBeVisible()
+  } else {
+    await openSpec(page, team, target.project.key, target.spec.slug, kind)
+  }
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+}
+
+/** The stored Markdown, read as the organisation's owner. */
+export async function storedMarkdown(team: SpecsTeam, documentId: string): Promise<string> {
+  const response = await team.owner.request.get(`${stack.web}/api/v1/orgs/${team.orgId}/documents/${documentId}/markdown`)
+  expect(response.status(), 'GET …/markdown').toBe(200)
+  return await response.text()
+}
+
+/** Waits until the stored Markdown passes `check` (materialised 2 s after the last change, at most every 10 s). */
+export async function untilStored(team: SpecsTeam, documentId: string, check: (markdown: string) => boolean, what: string, timeout = 30_000): Promise<string> {
+  let last = ''
+  await expect.poll(async () => {
+    last = await storedMarkdown(team, documentId)
+    return check(last)
+  }, { message: `the stored Markdown: ${what}`, timeout, intervals: [250, 500, 1000] }).toBe(true)
+  return last
+}
+
+/** The document's text before anyone opened it (`scripts/spec-document.ts seed`). */
+export async function seedDocument(team: SpecsTeam, documentId: string, markdown: string): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'spec-seed-'))
+  try {
+    const file = join(dir, 'document.md')
+    writeFileSync(file, markdown)
+    await platformScript(['scripts/spec-document.ts', 'seed', '--org', team.orgId, '--document', documentId, '--file', file])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** The document's stored lock (SPC-07 approves; until then the script sets it). Tickets asked for later carry it. */
+export async function lockDocument(team: SpecsTeam, documentId: string, lock: 'approved' | 'none'): Promise<void> {
+  await platformScript(['scripts/spec-document.ts', 'lock', '--org', team.orgId, '--document', documentId, '--lock', lock])
+}
+
+/** A paragraph appended by `email` over SPC-02's protocol from outside the page (a console could do the same). */
+export async function writeFromOutside(team: SpecsTeam, target: EditorSpec, kind: SpecDocumentKind, email: string, text: string): Promise<{ status: string; sent: boolean; changed: boolean; stored: boolean }> {
+  const out = await platformScript(['scripts/spec-document.ts', 'write', '--base', stack.web, '--as', email, '--org', team.orgSlug, '--project', target.project.key, '--spec', target.spec.slug, '--doc', kind, '--text', text])
+  return JSON.parse(out.trim().split('\n').pop() ?? '{}') as { status: string; sent: boolean; changed: boolean; stored: boolean }
+}
+
+/** `count` other connections whose carets move every 100 ms, until `stop()`. */
+export async function remoteCarets(team: SpecsTeam, target: EditorSpec, kind: SpecDocumentKind, emails: string[], count: number, seconds = 120): Promise<{ stop(): Promise<void> }> {
+  const args = ['--env-file=../../infra/.env.local', 'scripts/spec-document.ts', 'carets', '--base', stack.web, '--as', emails.join(','), '--org', team.orgSlug, '--project', target.project.key, '--spec', target.spec.slug, '--doc', kind, '--count', String(count), '--seconds', String(seconds)]
+  const child: ChildProcess = spawn('bun', args, { cwd: join(REPO_ROOT, 'apps', 'platform-api'), env: { ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT }, stdio: ['ignore', 'pipe', 'pipe'] })
+  let output = ''
+  child.stderr!.on('data', (chunk: Buffer) => { output += chunk.toString() })
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`the remote carets were not ready after 60 s: ${output.slice(-500)}`)), 60_000)
+    child.stdout!.on('data', (chunk: Buffer) => {
+      if (chunk.toString().includes(`ready ${count}`)) {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+    child.on('exit', code => {
+      clearTimeout(timer)
+      reject(new Error(`the remote carets stopped (${code}): ${output.slice(-500)}`))
+    })
+  })
+  return {
+    async stop() {
+      if (child.exitCode !== null) return
+      const exited = new Promise(resolve => child.once('exit', resolve))
+      child.kill('SIGTERM')
+      await exited
+    },
+  }
+}
+
+/** What the page's editor shows, serialized with SPC-15's codec. */
+export async function editorMarkdown(page: Page, kind: SpecDocumentKind): Promise<string> {
+  const json = await page.evaluate(() => {
+    const element = document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: { getJSON(): unknown } }) | null
+    return element?.editor?.getJSON() ?? null
+  })
+  if (!json) throw new Error('the page has no editor')
+  return serializeSpecDoc(specSchema(kind).nodeFromJSON(json))
+}
+
+/**
+ * Puts the caret at the end of the text block that contains `text`, through the browser's selection (a click could land
+ * on someone else's caret label, which sits over the text).
+ */
+export async function caretAtEndOf(page: Page, text: string): Promise<void> {
+  await editorContent(page).focus()
+  const found = await page.evaluate((text) => {
+    const root = document.querySelector('[data-spec-editor-content]')!
+    const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code')]
+    const block = blocks.find(b => b.textContent?.includes(text))
+    if (!block) return false
+    // the last text of the block that is the document's (not a caret label or another widget)
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('[contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+    let last: Node | null = null
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) last = n
+    const range = document.createRange()
+    if (last) range.setStart(last, last.textContent?.length ?? 0)
+    else range.setStart(block, 0)
+    range.collapse(true)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    return true
+  }, text)
+  if (!found) throw new Error(`the editor has no block with "${text}"`)
+  // ProseMirror reads the browser's selection on selectionchange: wait until its selection is the browser's
+  await page.waitForFunction(() => {
+    type View = { posAtDOM(node: Node, offset: number): number }
+    const element = document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: { view: View; state: { selection: { head: number } } } }) | null
+    const selection = window.getSelection()
+    if (!element?.editor || !selection?.focusNode) return false
+    try {
+      return element.editor.view.posAtDOM(selection.focusNode, selection.focusOffset) === element.editor.state.selection.head
+    } catch {
+      return false
+    }
+  }, null, { polling: 'raf', timeout: 5_000 })
+}
+
+/** Selects the first `text` in the editor as a mouse selection would (the browser's selection; ProseMirror follows it). */
+export async function selectText(page: Page, text: string): Promise<void> {
+  await editorContent(page).focus()
+  const found = await page.evaluate((text) => {
+    const root = document.querySelector('[data-spec-editor-content]')!
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent?.indexOf(text) ?? -1
+      if (at < 0) continue
+      const range = document.createRange()
+      range.setStart(node, at)
+      range.setEnd(node, at + text.length)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return true
+    }
+    return false
+  }, text)
+  if (!found) throw new Error(`the editor has no text "${text}"`)
+}
+
+/** A paste of `html` (and `text`) into the editor, as the browser sends it. */
+export async function pasteHtml(page: Page, html: string, text = ''): Promise<void> {
+  await page.evaluate(({ html, text }) => {
+    const target = document.querySelector('[data-spec-editor-content]')!
+    const data = new DataTransfer()
+    data.setData('text/html', html)
+    data.setData('text/plain', text)
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, { html, text })
+}
+
+/** A drop of a text file and of text onto the editor, as the browser sends it. */
+export async function dropOnEditor(page: Page, text: string): Promise<void> {
+  await page.evaluate((text) => {
+    const target = document.querySelector('[data-spec-editor-content] p') ?? document.querySelector('[data-spec-editor-content]')!
+    const box = target.getBoundingClientRect()
+    const data = new DataTransfer()
+    data.setData('text/plain', text)
+    data.items.add(new File([text], 'dropped.md', { type: 'text/markdown' }))
+    const at = { clientX: box.left + 5, clientY: box.top + 5, bubbles: true, cancelable: true, dataTransfer: data }
+    target.dispatchEvent(new DragEvent('dragenter', at))
+    target.dispatchEvent(new DragEvent('dragover', at))
+    target.dispatchEvent(new DragEvent('drop', at))
+  }, text)
+}
+
+/** The 95th percentile (nearest rank). */
+export function p95(values: readonly number[]): number {
+  if (values.length === 0) return Number.NaN
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)]!
+}
+
+/** The page's IndexedDB databases whose names start with `prefix`. */
+export async function databases(page: Page, prefix: string): Promise<string[]> {
+  return page.evaluate(async (prefix) => (await indexedDB.databases()).map(d => d.name ?? '').filter(n => n.startsWith(prefix)), prefix)
+}
+
+/**
+ * Resolves once the offline copy `name` holds what the page wrote to it so far: a read of its updates comes after every
+ * write queued before it (IndexedDB runs the transactions of one store in order), and the number of records has stayed
+ * the same for 200 ms. Throws when there is no such copy (opening it would make an empty one).
+ */
+export async function offlineCopySaved(page: Page, name: string): Promise<number> {
+  const records = await steady(() => page.evaluate(async (name) => {
+    if (!(await indexedDB.databases()).some(d => d.name === name)) return -1
+    return await new Promise<number>((resolve, reject) => {
+      const open = indexedDB.open(name)
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const count = db.transaction('updates', 'readonly').objectStore('updates').count()
+        count.onsuccess = () => {
+          db.close()
+          resolve(count.result)
+        }
+        count.onerror = () => {
+          db.close()
+          reject(count.error)
+        }
+      }
+    })
+  }, name), 200, { what: `the offline copy ${name}` })
+  if (records < 0) throw new Error(`there is no offline copy ${name}`)
+  return records
+}
+
+/** Registers extension points through the page's development hook (`registries.ts`), as SPC-04 to SPC-17 will. */
+export const REGISTRIES_GLOBAL = '__nexgileSpecRegistries'

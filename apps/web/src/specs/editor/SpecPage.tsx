@@ -1,31 +1,32 @@
 /**
- * A spec, `/o/:orgSlug/specs/:projectKey/s/:specSlug[/:documentKind]` (SPC-16 step 1). SPC-03's editor replaces this
- * page; until it lands, it shows the spec's documents read-only: one tab per document (in the flow's order), the
- * Markdown of the chosen one as plain text (`GET …/documents/:id`), the spec's type, flow and where it stands.
- * Without a document kind it opens the document waiting for approval (else the first). A `?thread=` link (an inbox
- * comment item) keeps its thread in the address for SPC-05's thread panel, and the page says where the comment is.
+ * A spec, `/o/:orgSlug/specs/:projectKey/s/:specSlug[/:documentKind]` (SPC-16 step 1, SPC-03 step 2): the spec's
+ * title, type, flow and where it stands, one tab per document in the flow's order (`flowPhases`), and the chosen
+ * document in the collaborative editor (`SpecDocumentEditor`). Without a document kind it opens the document waiting
+ * for approval (else the first). A `?thread=` link (an inbox comment item) keeps its thread in the address for
+ * SPC-05's thread panel.
  *
- * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec and the document
- * again when SPC-02's project event stream says something changed.
+ * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
+ * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
+ * details (title, lock) are read here, once per document.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
-import { relativeTime } from '../../cloud/agents/relative-time'
-import { Notice } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentKind, specPath } from '../paths'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
-import { WithProject } from './ProjectHomePage'
+import { SpecDocumentEditor } from './SpecDocumentEditor'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
@@ -54,13 +55,14 @@ export default function SpecPage({ projectKey, specSlug, documentKind, client = 
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => <SpecView key={`${org.orgId}:${project.id}:${specSlug}`} org={org} project={project} specSlug={specSlug} documentKind={documentKind} client={client} />}
+      render={(org, project, controls) => <SpecView key={`${org.orgId}:${project.id}:${specSlug}`} org={org} project={project} specSlug={specSlug} documentKind={documentKind} client={client} onRightsChanged={() => void controls.reload()} />}
     />
   )
 }
 
-function SpecView({ org, project, specSlug, documentKind, client }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; client: SpecsClient }) {
-  const { t, i18n } = useTranslation()
+function SpecView({ org, project, specSlug, documentKind, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; client: SpecsClient; onRightsChanged?: () => void }) {
+  const { t } = useTranslation()
+  const { session } = useSession()
   const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)
@@ -89,7 +91,6 @@ function SpecView({ org, project, specSlug, documentKind, client }: { org: Curre
   const kind = ready ? documentKind ?? defaultDocumentKind(ready) : null
   const summary = ready && kind ? ready.documents.find(d => d.kind === kind) ?? null : null
   const documentId = summary?.id ?? null
-  const revision = summary?.revision ?? 0
 
   const loadDocument = useCallback(async (quiet: boolean) => {
     if (!documentId) return
@@ -105,21 +106,16 @@ function SpecView({ org, project, specSlug, documentKind, client }: { org: Curre
     }
   }, [client, documentId, org.orgId])
 
-  // A newer revision in the spec's answer (after an event) reads the document again, without the skeleton
-  const shownRevision = useRef<{ id: string; revision: number } | null>(null)
+  // The document's details once per document: its text is live (SPC-02), and a lock arrives on the socket too
   useEffect(() => {
-    if (!documentId) return
-    const quiet = shownRevision.current?.id === documentId
-    shownRevision.current = { id: documentId, revision }
-    void loadDocument(quiet)
-  }, [documentId, revision, loadDocument])
+    if (documentId) void loadDocument(false)
+  }, [documentId, loadDocument])
 
   useProjectEvents(org.orgId, project.id, () => void loadSpec(true))
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
 
-  const locale = i18n.language || 'en'
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title}>
@@ -144,7 +140,6 @@ function SpecView({ org, project, specSlug, documentKind, client }: { org: Curre
               <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
             </div>
           </dl>
-          <Notice tone="info">{t('specs.project.spec.readOnly')}</Notice>
           {thread && <p className="text-label-sm text-foreground/70" data-comment-thread={thread}>{t('specs.project.spec.threadLinked')}</p>}
           {specDocumentKinds(ready).length === 0
             ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
@@ -169,18 +164,20 @@ function SpecView({ org, project, specSlug, documentKind, client }: { org: Curre
                   {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
                   {doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
                   {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
-                  {doc.status === 'ready' && (
-                    <article aria-label={doc.value.title} className="flex flex-col gap-2" data-spec-document={doc.value.kind}>
-                      <p className="text-label-sm text-foreground/70">
-                        {t('specs.project.spec.revision', { revision: doc.value.revision })}
-                        {' · '}
-                        <time dateTime={doc.value.updatedAt}>{relativeTime(doc.value.updatedAt, Date.now(), locale) ?? ''}</time>
-                        {doc.value.lock === 'approved' && <> · {t('specs.project.spec.approved')}</>}
-                      </p>
-                      {doc.value.markdown.trim() === ''
-                        ? <p className="text-label-sm text-foreground/70">{t('specs.project.spec.emptyDocument')}</p>
-                        : <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-border bg-foreground/[0.02] p-4 font-mono text-label-sm" data-document-markdown="">{doc.value.markdown}</pre>}
-                    </article>
+                  {doc.status === 'ready' && session && (
+                    <div data-spec-document={doc.value.kind}>
+                      <SpecDocumentEditor
+                        key={doc.value.id}
+                        orgId={org.orgId}
+                        projectId={project.id}
+                        allowed={project.allowed}
+                        specId={ready.id}
+                        document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
+                        approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
+                        user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+                        onRightsChanged={onRightsChanged}
+                      />
+                    </div>
                   )}
                 </>
               )}

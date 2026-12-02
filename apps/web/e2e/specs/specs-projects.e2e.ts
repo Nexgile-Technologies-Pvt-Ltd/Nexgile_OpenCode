@@ -409,7 +409,8 @@ test('the list is what the API returns for the person; switching organisation sw
   expect(await editor.page.evaluate(() => (window as unknown as { __specsLeaks: string[] }).__specsLeaks)).toEqual([])
   await expectSamePage(editor.page)
 
-  // And back
+  // And back, once the menu of the first switch has faded out (a click during its fade-out reopens nothing)
+  await expect(editor.page.locator('[role="menu"]')).toHaveCount(0)
   await editor.page.locator('[data-org-switcher]').click()
   await editor.page.locator(`[data-org-slug="${team.orgSlug}"]`).click()
   await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.home(team.orgSlug)}`)
@@ -628,8 +629,12 @@ test('names and descriptions that are HTML show as text, and no dialog opens', a
   await page.goto(specsPaths.settings(team.orgSlug, 'XS', 'general'))
   await expect(page.getByLabel(en('specs.project.form.name'), { exact: true })).toHaveValue(name)
   await openSpec(page, team, 'XS', spec.slug)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(spec.title)
+  // the page's title (the document's own "# Bugfix Document: …" is a heading of the editor below it)
+  await expect(page.getByRole('heading', { level: 1, name: spec.title, exact: true })).toHaveText(spec.title)
   await expect(page.locator('[data-breadcrumb-project]')).toHaveText(name)
+  // the document the spec started with holds the title too, as text (SPC-03's editor)
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-spec-editor-content] h1')).toHaveText(`Bugfix Document: ${spec.title}`)
 
   expect(await page.locator('img[src="x"]').count()).toBe(0)
   expect(await page.locator('b', { hasText: 'not bold' }).count()).toBe(0)
@@ -746,7 +751,8 @@ test('every Specs page passes axe at 1280 and 360 px and has no horizontal scrol
     { name: 'home', path: specsPaths.home(team.orgSlug), ready: '[data-projects-list][data-ready]' },
     { name: 'new-project', path: specsPaths.newProject(team.orgSlug), ready: '[data-new-project-page]' },
     { name: 'project', path: specsPaths.project(team.orgSlug, 'LONG'), ready: '[data-spec-list][data-ready]' },
-    { name: 'spec', path: specsPaths.spec(team.orgSlug, 'LONG', 'fix-the-login-loop'), ready: '[data-spec-document]' },
+    // the spec page once its editor (SPC-03) has drawn the document
+    { name: 'spec', path: specsPaths.spec(team.orgSlug, 'LONG', 'fix-the-login-loop'), ready: '[data-editor-ready="true"]' },
     { name: 'settings-general', path: specsPaths.settings(team.orgSlug, 'LONG', 'general'), ready: '[data-general-settings]' },
     { name: 'settings-members', path: specsPaths.settings(team.orgSlug, 'LONG', 'members'), ready: '[data-settings-table="project-members"]' },
     { name: 'settings-repositories', path: specsPaths.settings(team.orgSlug, 'LONG', 'repositories'), ready: '[data-connect-repository]' },

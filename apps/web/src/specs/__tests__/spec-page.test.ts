@@ -3,7 +3,7 @@
  * waiting for approval, and an inbox comment link keeps its `?thread=` (an id only).
  */
 import { describe, expect, test } from 'bun:test'
-import { defaultDocumentKind, specDocumentKinds, threadOfSearch } from '../pages/SpecPage'
+import { defaultDocumentKind, specDocumentKinds, threadOfSearch } from '../editor/SpecPage'
 import { spec } from './fixtures'
 
 const at = { approvedAt: '2026-12-01T10:00:00.000Z' }
