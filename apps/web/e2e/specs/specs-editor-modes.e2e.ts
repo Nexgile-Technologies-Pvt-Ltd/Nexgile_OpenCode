@@ -10,15 +10,14 @@
  * - AC15: with `specs.coediting` off for the organisation (OPS-16), the page opens read-only with "This feature is
  *   turned off for now." and no Editing (Suggesting stays, through SPC-04's API); turned on again, a reload offers
  *   Editing.
- * - AC9: axe finds no serious or critical issue in Editing, Suggesting (a test controller registered through the
- *   page's development hook, as SPC-04 will register its own) and Viewing; the modes, the task boxes, the meta chips
- *   and the outline work with the keyboard.
+ * - AC9: axe finds no serious or critical issue in Editing, Suggesting and Viewing; the modes, the task boxes, the
+ *   meta chips and the outline work with the keyboard.
  * - Step 3: shared content this version's schema cannot hold (a node a newer version would add, put into the page's
  *   own Yjs document while it is offline, so the server never gets it) is kept, editing pauses, and the status line
  *   says to reload.
  *
- * Until SPC-04 registers its controller, Suggesting shows "(Coming soon)" and cannot be chosen; the tests say so where
- * a criterion names Suggesting.
+ * Suggesting is SPC-04's (its own suite, `specs-suggestions.e2e.ts`, covers what a suggestion does); here it is one of
+ * the modes offered.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
@@ -26,7 +25,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
-import { caretAtEndOf, collabStatus, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, REGISTRIES_GLOBAL, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -46,18 +45,6 @@ const TASKS = [
   '- [ ] 2. Apply the theme',
   '',
 ].join('\n')
-
-/** A test Suggesting controller, registered through the page's development hook (SPC-04 registers the real one). */
-async function registerTestSuggesting(page: Page): Promise<void> {
-  await page.evaluate((name) => {
-    const w = window as unknown as Record<string, { registerSuggestModeController(c: unknown): () => void }> & { __suggesting?: string[] }
-    w.__suggesting = []
-    w[name]!.registerSuggestModeController({
-      enable: () => void w.__suggesting!.push('enable'),
-      disable: () => void w.__suggesting!.push('disable'),
-    })
-  }, REGISTRIES_GLOBAL)
-}
 
 test('AC5: a Viewer changes nothing by typing, pasting, dropping or an update from outside the page; Viewing is all they are offered', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
@@ -96,27 +83,25 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   const target = await editorSpec(team, { [COMMENTER]: 'commenter', [EDITOR]: 'editor' })
   const commenter = team.people[COMMENTER]!.page
   await openDocument(commenter, team, target, 'requirements')
-  // Suggesting waits for SPC-04's controller: shown, not yet choosable
-  expect(await modes(commenter)).toEqual(['suggesting (disabled)', 'viewing'])
-  await expect(commenter.locator('[data-mode="suggesting"]')).toContainText(en('specs.editor.mode.comingSoon'))
-  expect(await mode(commenter)).toBe('viewing')
-  await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'false')
-  await registerTestSuggesting(commenter)
-  await expect(commenter.locator('[data-mode="suggesting"]')).not.toHaveAttribute('data-mode-disabled', /.*/)
+  // a Commenter opens in Suggesting (SPC-04): what they type becomes a suggestion
   expect(await modes(commenter)).toEqual(['suggesting', 'viewing'])
+  await expect(commenter.locator('[data-mode="suggesting"]')).not.toContainText(en('specs.editor.mode.comingSoon'))
+  expect(await mode(commenter)).toBe('suggesting')
+  await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'true')
 
   // an approved design document (SPC-07 approves; the test sets the lock before it is opened)
   await lockDocument(team, target.documents.design!, 'approved')
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'design')
-  expect(await modes(editor)).toEqual(['suggesting (disabled)', 'viewing'])
-  expect(await mode(editor)).toBe('viewing')
+  // no Editing; Suggesting (an approved document takes suggestions; deciding them is SPC-07's)
+  expect(await modes(editor)).toEqual(['suggesting', 'viewing'])
+  expect(await mode(editor)).toBe('suggesting')
   await expect(editor.locator('[data-approved-banner]')).toContainText(en('specs.editor.approvedBannerNoDate'))
   await expect(editor.locator('[data-read-only-reason="locked"]')).toHaveText(en('specs.editor.readOnly.locked'))
-  await expect(editorContent(editor)).toHaveAttribute('contenteditable', 'false')
+  await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
   // the requirements document of the same spec is not locked
   await openDocument(editor, team, target, 'requirements')
-  expect(await modes(editor)).toEqual(['editing', 'suggesting (disabled)', 'viewing'])
+  expect(await modes(editor)).toEqual(['editing', 'suggesting', 'viewing'])
   expect(await mode(editor)).toBe('editing')
 })
 
@@ -176,11 +161,10 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
       await openDocument(page, team, target, 'requirements')
       await expect(page.locator('[data-collab-status]')).toHaveText(en('web.flags.disabled'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
-    // no Editing; Suggesting stays (SPC-04 suggests through its API while the live document is read-only), shown as
-    // coming soon until SPC-04 registers its controller
-    expect(await modes(page)).toEqual(['suggesting (disabled)', 'viewing'])
-    expect(await mode(page)).toBe('viewing')
-    await expect(editorContent(page)).toHaveAttribute('contenteditable', 'false')
+    // no Editing; Suggesting stays (SPC-04 suggests through its API while the live document is read-only)
+    expect(await modes(page)).toEqual(['suggesting', 'viewing'])
+    expect(await mode(page)).toBe('suggesting')
+    await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
     await expect(page.locator('[data-read-only-reason]')).toHaveCount(0)
   } finally {
     await setFlag('specs.coediting', '--remove-deny-org', team.orgSlug)
@@ -248,23 +232,19 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   const picker = page.locator('[data-mode-picker]')
   await page.locator('[data-mode="editing"]').focus()
   await page.keyboard.press('ArrowRight')
-  // Suggesting is not choosable yet: the arrow skips to Viewing
+  await expect(picker.locator('[aria-checked="true"]')).toHaveAttribute('data-mode', 'suggesting')
+  expect(await mode(page)).toBe('suggesting')
+  await expect(page.locator('[data-editor-announcement]')).toHaveText(en('specs.editor.mode.changed', { mode: en('specs.editor.mode.suggesting') }))
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('ArrowRight')
   await expect(picker.locator('[aria-checked="true"]')).toHaveAttribute('data-mode', 'viewing')
   expect(await mode(page)).toBe('viewing')
   await expect(page.locator('[data-editor-announcement]')).toHaveText(en('specs.editor.mode.changed', { mode: en('specs.editor.mode.viewing') }))
   await expectNoSeriousViolations(page)
-  await page.keyboard.press('Control+Alt+KeyE')
-  expect(await mode(page)).toBe('editing')
-
-  // Suggesting with a controller registered (as SPC-04 will)
-  await registerTestSuggesting(page)
   await page.keyboard.press('Control+Alt+KeyS')
   await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __suggesting: string[] }).__suggesting)).toEqual(['enable'])
-  await expectNoSeriousViolations(page)
   await page.keyboard.press('Control+Alt+KeyE')
   await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __suggesting: string[] }).__suggesting)).toEqual(['enable', 'disable'])
 
   // a task's state with Mod+Enter, from inside its title
   await caretAtEndOf(page, 'Store the choice per person')

@@ -34,6 +34,9 @@ import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
 import { useSuggestModeController, type SpecDocumentContext, type SpecEditorMode } from './registries'
+import { installSuggestionMarks } from '../suggestions/marks-view'
+import { suggestionRecordsFor } from '../suggestions/records'
+import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
 import { readOnlyReasonKey } from './status'
@@ -215,7 +218,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             synced={collab.status === 'synced' || collab.status === 'read-only'}
             contentError={contentError}
             suggest={suggest}
-            access={collab.access}
+            access={collab.access === null ? null : collab.access === 'write' && collab.readOnlyReason === null ? 'write' : 'read'}
             ctx={ctx}
             onEditor={setEditor}
             onSelection={setSelection}
@@ -397,12 +400,27 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (editor.isEditable !== editable) editor.setEditable(editable, false)
   }, [editor, editable])
 
-  // Suggesting hands the editor to SPC-04's controller while it is on
+  // Suggesting hands the editor to SPC-04's controller while it is on: writing straight into the shared document
+  // while the socket lets this person write, else through the API
   useEffect(() => {
     if (!editor || !suggesting || !suggest) return
-    suggest.enable(editor, { documentId: ctx.documentId, access: access ?? 'read', userId: user.id })
+    suggest.enable(editor, {
+      orgId: ctx.orgId,
+      documentId: ctx.documentId,
+      kind,
+      access: access ?? 'read',
+      userId: user.id,
+      t,
+      notify: key => callbacks.current.onRefused(key),
+    })
     return () => suggest.disable(editor)
-  }, [access, ctx.documentId, editor, suggest, suggesting, user.id])
+  }, [access, ctx.documentId, ctx.orgId, editor, kind, suggest, suggesting, t, user.id])
+
+  // Pending suggestions are drawn in every mode, with who proposed each (SPC-04)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    return installSuggestionMarks(editor, { records: suggestionRecordsFor(platform, ctx.orgId, ctx.documentId), t })
+  }, [ctx.documentId, ctx.orgId, editor, t])
 
   // The selection, for the selection menu and the actions' `ctx.selection` (state changes only when text is selected)
   useEffect(() => {

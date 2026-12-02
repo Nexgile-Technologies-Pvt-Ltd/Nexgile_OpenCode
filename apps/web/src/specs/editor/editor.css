@@ -136,3 +136,69 @@
   white-space: nowrap;
   user-select: none;
 }
+
+/*
+ * Suggestions (SPC-04): an insertion is underlined, a deletion struck through, in the colour of who proposed it
+ * (`--spec-suggest-colour`, set per run by `suggestions/marks-view.ts`), and a block holding one has a bar in the margin,
+ * so none of it rests on colour alone. Without that view the marks still show underlined and struck through.
+ */
+.spec-editor ins[data-suggestion-id] {
+  text-decoration: underline 2px var(--accent-solid);
+  text-underline-offset: 0.2em;
+}
+.spec-editor del[data-suggestion-id] {
+  text-decoration: line-through 2px var(--accent-solid);
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor [data-suggest-view] ins[data-suggestion-id],
+.spec-editor [data-suggest-view] del[data-suggestion-id] { text-decoration: none; }
+.spec-editor .spec-suggest-part {
+  --spec-suggest-line: var(--spec-suggest-colour, var(--accent-solid));
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--spec-suggest-line);
+  text-underline-offset: 0.2em;
+}
+.spec-editor .spec-suggest-part[data-suggest-part="insert"] {
+  text-decoration-line: underline;
+  background: color-mix(in srgb, var(--spec-suggest-line) 12%, transparent);
+}
+.spec-editor .spec-suggest-part[data-suggest-part="delete"] {
+  text-decoration-line: line-through;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor .spec-suggest-part[data-suggest-part="both"] { text-decoration-line: underline line-through; }
+.spec-editor .spec-suggest-block { position: relative; }
+.spec-editor .spec-suggest-block::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.1em;
+  inset-inline-start: -0.75rem;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent-solid);
+  pointer-events: none;
+}
+
+/* A draft of someone who may only suggest, until the server has applied it */
+.spec-editor .spec-suggest-draft-delete {
+  text-decoration: line-through 2px dashed var(--accent-solid);
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
+.spec-editor .spec-suggest-draft-insert {
+  text-decoration: underline 2px dashed var(--accent-solid);
+  text-underline-offset: 0.2em;
+}
+.spec-editor .spec-suggest-draft-status {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+  user-select: none;
+}
+.spec-editor .spec-suggest-draft[data-suggest-draft="refused"] .spec-suggest-draft-status { color: var(--destructive-text); }
+.spec-editor .spec-suggest-draft-button {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  color: var(--foreground);
+  user-select: none;
+}

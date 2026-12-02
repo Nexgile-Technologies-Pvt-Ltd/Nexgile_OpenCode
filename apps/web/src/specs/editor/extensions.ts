@@ -18,11 +18,12 @@
  *   TipTap's `enableContentCheck` instead converts and checks the whole document before every Yjs transaction (one
  *   is opened on each remote caret move), which costs about 30 ms a time on a 200 KB document.
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
+ * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
  */
 import { Extension, type AnyExtension } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
-import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type ParseOptions, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
@@ -274,11 +275,36 @@ function ownBlockCaretPlugin(): Plugin {
   })
 }
 
+/**
+ * Reads typing back with a block's line breaks as text. A soft line break in a paragraph, and a suggested line break
+ * (SPC-04), are "\n" text. ProseMirror reads a "\n" it finds in the DOM as the schema's `linebreakReplacement`
+ * (TipTap's hard break), so typing next to one turned it into a hard break: `\` in the Markdown, or a suggestion that
+ * could no longer be tracked. In the editor's own DOM a "\n" is the document's text, so it is read as written
+ * ("full" whitespace, as ProseMirror already reads code blocks). Only the reading of typing in a block changes: a
+ * paste keeps the default reading (`parseSlice`).
+ */
+export class LineBreaksAsText extends DOMParser {
+  constructor(schema: Schema) {
+    super(schema, DOMParser.fromSchema(schema).rules)
+  }
+
+  override parse(dom: globalThis.Node, options: ParseOptions = {}): ProseMirrorNode {
+    const inBlock = options.preserveWhitespace === true && options.topNode?.inlineContent === true
+    return super.parse(dom, inBlock ? { ...options, preserveWhitespace: 'full' } : options)
+  }
+}
+
 const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused'>) =>
   Extension.create({
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
-      return [...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t)] : []), pasteGuardPlugin(setup.onRefused), editableMirrorPlugin(), ownBlockCaretPlugin()]
+      return [
+        ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t)] : []),
+        pasteGuardPlugin(setup.onRefused),
+        editableMirrorPlugin(),
+        ownBlockCaretPlugin(),
+        new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
+      ]
     },
   })
 

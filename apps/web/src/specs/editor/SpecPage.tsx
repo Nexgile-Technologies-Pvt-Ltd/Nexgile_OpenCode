@@ -27,6 +27,8 @@ import { isDocumentKind, specPath } from '../paths'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
+// SPC-04: Suggesting
+import '../suggestions'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {

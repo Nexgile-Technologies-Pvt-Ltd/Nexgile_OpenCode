@@ -49,8 +49,21 @@ export interface SpecDocumentAction {
   run(ctx: SpecDocumentContext): void | Promise<void>
 }
 
+/** What Suggesting is turned on with. */
+export interface SuggestModeContext {
+  orgId: string
+  documentId: string
+  kind: SpecDocumentKind
+  /** `write` while the socket lets this person write (marks go straight into the shared document), else `read`. */
+  access: 'write' | 'read'
+  userId: string
+  t: (key: string, values?: Record<string, unknown>) => string
+  /** A sentence (an i18n key) the page shows and says aloud, such as why a change cannot be suggested. */
+  notify: (key: string) => void
+}
+
 export interface SuggestModeController {
-  enable(editor: Editor, ctx: { documentId: string; access: 'write' | 'read'; userId: string }): void
+  enable(editor: Editor, ctx: SuggestModeContext): void
   disable(editor: Editor): void
 }
 

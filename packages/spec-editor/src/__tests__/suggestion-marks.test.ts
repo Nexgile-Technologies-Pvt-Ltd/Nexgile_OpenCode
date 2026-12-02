@@ -222,3 +222,18 @@ describe('reading suggestions', () => {
     expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
   })
 })
+
+describe('the marks in HTML', () => {
+  it('are drawn as <ins> and <del> with data-suggestion-id, and never read back from HTML (a paste is plain text)', () => {
+    const schema = specSchema(KIND)
+    for (const [name, tag] of [
+      ['suggestionInsert', 'ins'],
+      ['suggestionDelete', 'del'],
+    ] as const) {
+      const type = schema.marks[name]!
+      expect(type.spec.toDOM!(type.create({ suggestionId: 's1' }), true)).toEqual([tag, { 'data-suggestion-id': 's1' }, 0])
+      expect(type.spec.toDOM!(type.create(), true)).toEqual([tag, {}, 0])
+      expect(type.spec.parseDOM ?? []).toEqual([])
+    }
+  })
+})

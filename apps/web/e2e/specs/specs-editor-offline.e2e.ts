@@ -6,7 +6,7 @@
  *   requests fail) shows them from IndexedDB, and they are sent once it can; the status line shows each state.
  * - AC13: a person demoted to Commenter while offline with unsent edits comes back: the banner offers **Copy my
  *   unsent text**, the clipboard holds their text, the stored Markdown does not, and their editor shows the server's
- *   text in Suggesting (a test controller registered through the page's development hook, as SPC-04 will).
+ *   text in Suggesting (SPC-04's).
  * - AC14: the session cookie deleted while the person types shows `signedOut`; signed in again as the same person, the
  *   text typed meanwhile is stored; another person signing in in that browser removes the first one's offline copies.
  */
@@ -16,7 +16,7 @@ import { en } from '../support/session-checks.ts'
 import { signInAs } from '../support/people.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
 import { holds } from '../support/waits.ts'
-import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, REGISTRIES_GLOBAL, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 /** The browser's messages while it is offline or a request is cut on purpose. */
@@ -103,11 +103,6 @@ test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent
   person.consoleGuard.allow(OFFLINE_ERRORS)
   await person.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
   await openDocument(editor, team, target, 'requirements')
-  // SPC-04 registers the real controller; until then a test one makes Suggesting usable
-  await editor.evaluate((name) => {
-    const w = window as unknown as Record<string, { registerSuggestModeController(c: unknown): () => void }>
-    w[name]!.registerSuggestModeController({ enable: () => undefined, disable: () => undefined })
-  }, REGISTRIES_GLOBAL)
   expect(await editor.locator('[data-editor-mode]').getAttribute('data-editor-mode')).toBe('editing')
 
   await caretAtEndOf(editor, 'so that <benefit>')
