@@ -183,9 +183,13 @@ host service and to `docker compose`. Rules:
 | `TEST_DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres` (the admin URL of PLT-02's test harness) | PLT-02 |
 | `DATABASE_SYSTEM_URL` | unset (required outside `development` only; the local superuser URL serves migrations and `Db.system()`) | PLT-02 |
 | `PLATFORM_OIDC_ISSUER`, `PLATFORM_OIDC_CLIENT_ID`, `PLATFORM_OIDC_CLIENT_SECRET` | `http://127.0.0.1:9400`, `nexgile-web-dev`, `dev-only` | PLT-03 |
+| `PLATFORM_SSO_DNS_RESOLVER` | `dev-test-tld`: domain verification finds the expected TXT record for any name under `.test` without DNS, so the single sign-on manual check and its web end-to-end case verify `acme.test` ([single-sign-on.md](single-sign-on.md)). Refused outside `development` and `test` | PLT-18 |
+| `OAUTH_ACCESS_TOKEN_TTL_SECONDS`, `OAUTH_REFRESH_IDLE_DAYS`, `OAUTH_REFRESH_ABSOLUTE_DAYS`, `OAUTH_EXTRA_REDIRECT_SCHEMES` | `3600`, `30`, `90` and empty: platform-api's own defaults, so changing one in `infra/.env.local` tries another lifetime or a private-use redirect scheme ([oauth.md](oauth.md)) | HND-06 |
 | `PLATFORM_MASTER_KEY` | generated | PLT-09 |
 | `PLATFORM_EMAIL_PROVIDER`, `PLATFORM_SMTP_URL` | `smtp`, `smtp://127.0.0.1:1025` (Mailpit) | PLT-12 |
 | `PLATFORM_UNSUBSCRIBE_KEY` | generated | PLT-12 |
+| `PLATFORM_BILLING_PROVIDER` | `fake` (PLT-16's fake provider; its pages are platform-api routes, [billing.md](billing.md)) | PLT-16, WEB-18 |
+| `PLATFORM_BILLING_FAKE_SECRET` | generated | PLT-16 |
 | `GITHUB_API_URL`, `GITHUB_WEB_URL` | `http://127.0.0.1:4110` (the fake GitHub) | PLT-05, RUN-03 |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID` | the fake App: `100001`, `nexgile-dev`, `Iv1.nexgiledev0001`; with `--github=app`, your own App | PLT-05 |
 | `GITHUB_APP_PRIVATE_KEY_FILE` | `infra/.data/fake-github/app-key.pem` (absolute path) | PLT-05 |
@@ -195,6 +199,7 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | `localhost:4112` and `infra/.data/fake-github/tls/cert.pem` (absolute path); `host.docker.internal:4112` and the mounted copy in provider mode | RUN-03 |
 | `RUNNER_PROVIDER`, `RUNNER_IMAGE`, `RUNNER_DOCKER_PLATFORM_URL`, `RUNNER_DOCKER_NETWORK` | unset in the default host mode; with `NEXGILE_DEV_RUNNERS=provider`: `docker`, `nexgile/cloud-runner:dev`, `http://host.docker.internal:4101` and `nexgile-runners` | PLT-07 |
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
+| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1500`: room for a project of 500 specs with their three documents each (SPC-01's default is 1000) | SPC-16 |
 | `OBJECT_STORAGE_DRIVER`, `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `s3`, `http://127.0.0.1:9500`, `http://127.0.0.1:9500` | PLT-17 |
 | `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET`, `OBJECT_STORAGE_FORCE_PATH_STYLE` | `us-east-1`, `nexgile-dev-objects`, `nexgile-dev-exports`, `true` | PLT-17 |
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `nexgile`, `nexgile-dev-s3` (the local server's fixed development key) | PLT-17 |
@@ -422,6 +427,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET /apps/:slug/installations/new` | The App's install page. With `?installation=<id>` (PLT-05) there is no page: it sends the person straight back to the callback URL (`NEXGILE_DEV_GITHUB_SETUP_URL`, default `http://localhost:5180/api/v1/git/github/callback`) as GitHub does after an install with the user authorization on: a new authorization `code`, `installation_id`, `setup_action=install` and the same `state`; `?user=<login>` picks who installed it (default `acme-owner`). Without `installation` (WEB-04) it shows a page, "Install Nexgile Dev (fake GitHub)": an account name (default `e2e-<6 random hex>`) and the fixture repositories as checkboxes (those with content chosen). See "The install page" below. |
 | `POST /apps/:slug/installations/new` | The page's Install (form fields `account`, `repository` (repeated), `state`, `user`): a new installation on that account, ids from `2001` up, with copies of the chosen bare repositories as `<account>/<name>`, then the same redirect as above. A bad account name, no repository or an account of the fixtures shows the page again with the reason (400). |
 | `GET /app`, `GET /app/installations`, `GET /app/installations/:id` | The App and its installations (App JWT). |
+| `DELETE /app/installations/:id` | Uninstalls the App (App JWT; OPS-07's deletion job): 204, the installation and its tokens are gone (404 after), and its id is added to `state.uninstalled`, which tests read. |
 | `GET /login/oauth/authorize`, `POST /login/oauth/access_token`, `GET /user/installations` | The user authorization PLT-05 uses during installation: the authorize page sends the person back to `NEXGILE_DEV_GITHUB_SETUP_URL` with a code (`?login=<user>` picks who, default `acme-owner`); the code gives a `ghu_fake_` token. |
 | `GET /user`, `GET /users/:login` | The token's identity (`nexgile-dev[bot]` for an installation token), a fixture user, the bot or an organisation. |
 | `GET /installation/repositories` | The token's repositories, with `per_page` and `page` and a `Link` header. |
@@ -527,7 +533,7 @@ PLT-05 (install page, installation `1003`, stateless tokens, narrowed permission
 above), WEB-04 (HTML install page,
 `/_dev/faults`, `setFault()` and `clearFaults()`: done, above), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
 route then moves the base branch, which it does not do yet), SAG-06 (`refs/pull/<n>/head`,
-`GET .../pulls/:number`), OPS-07 and OPS-12 (`DELETE /app/installations/:id`, the isolation
+`GET .../pulls/:number`), OPS-07 (`DELETE /app/installations/:id`: done, above) and OPS-12 (the isolation
 fixtures).
 
 ## Test GitHub App (`--github=app`)
@@ -739,7 +745,8 @@ it reuses it. Its global setup waits for platform-api's `/healthz`, the seeds an
 and deletes it at its end; the run fails if one is left. The stack's
 `PLATFORM_RATE_LIMIT_FACTOR=100` (`infra/.env.example`) keeps the suite's many sign-ins and
 organisations under the rate limits; platform-api refuses any other value than 1 outside
-development and test. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
+development and test. Its `SPECS_MAX_DOCUMENTS_PER_PROJECT=1500` makes room for the `@slow` Specs test's
+project of 500 specs (SPC-16); on a stack started without it that test skips and says why. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
 `NEXGILE_E2E_FAKE_LLM_URL` and the other `NEXGILE_E2E_*_URL` variables (`apps/web/e2e/support/stack.ts`),
 with this stack's ports as defaults; the web address must be on `localhost`, the host of
 `PLATFORM_PUBLIC_URL`, or the session cookie is not sent.

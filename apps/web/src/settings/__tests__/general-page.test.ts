@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ORG_ROLES, PlatformApiError } from '@nexgile/platform-client'
 import { deletedNoticeOf, deletedWelcomePath } from '../deleted-notice'
-import { formatDate, formatDateTime } from '../format'
+import { formatDate, formatDateTime, formatShortDateTime } from '../format'
 import { checkGeneral, generalControls, generalProblem } from '../pages/general-model'
 
 const saved = { name: 'Acme Dev', slug: 'acme-dev' }
@@ -105,5 +105,15 @@ describe('after a delete', () => {
   test('an unknown locale falls back to English; a bad date gives null', () => {
     expect(formatDate('2026-12-01T00:00:00.000Z', 'zz-invalid-locale-$$', 'UTC')).toContain('2026')
     expect(formatDate('not a date', 'en')).toBeNull()
+  })
+
+  test('the formatters kept between calls never mix languages, styles or time zones', () => {
+    const iso = '2026-12-31T23:30:00.000Z'
+    for (let i = 0; i < 2; i++) {
+      expect(formatShortDateTime(iso, 'en-GB', 'UTC')).toBe('31 Dec 2026, 23:30')
+      expect(formatShortDateTime(iso, 'en-GB', 'Asia/Kolkata')).toBe('1 Jan 2027, 05:00')
+      expect(formatShortDateTime(iso, 'de-DE', 'UTC')).toBe('31.12.2026, 23:30')
+      expect(formatDate(iso, 'en-GB', 'UTC')).toBe('31 Dec 2026')
+    }
   })
 })

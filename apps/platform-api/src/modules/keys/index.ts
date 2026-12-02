@@ -35,6 +35,8 @@ export interface KeyServices {
   createWorkspaceKey(orgId: string, workspaceId: string): Promise<ProtectorKey>
   workspaceProtectorKey(orgId: string, workspaceId: string): Promise<WorkspaceProtectorKeys>
   deleteWorkspaceSecrets(orgId: string, workspaceId: string): Promise<{ secrets: number; keys: number }>
+  /** OPS-07: a deleted organisation's data keys first (crypto-shredding), then its secrets, protector keys and Git tokens. */
+  deleteOrgSecrets(orgId: string): Promise<{ dataKeys: number; secrets: number; workspaceKeys: number; gitTokens: number }>
   signWithPlatformKey(payload: JWTPayload, opts: SignOptions): Promise<string>
   signRunnerToken(subject: RunnerTokenSubject): Promise<string>
 }
@@ -72,6 +74,7 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
     createWorkspaceKey: (orgId, workspaceId) => workspaceKeys.createWorkspaceKey(orgId, workspaceId),
     workspaceProtectorKey: (orgId, workspaceId) => workspaceKeys.workspaceProtectorKey(orgId, workspaceId),
     deleteWorkspaceSecrets: (orgId, workspaceId) => secrets.deleteWorkspaceSecrets(orgId, workspaceId),
+    deleteOrgSecrets: (orgId) => secrets.deleteOrgSecrets(orgId),
     signWithPlatformKey: (payload, opts) => signing.sign(payload, opts),
     signRunnerToken: (subject) => signing.signRunnerToken(config.publicUrl, subject),
   }

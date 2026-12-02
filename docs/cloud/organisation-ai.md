@@ -1,0 +1,171 @@
+# Organisation AI settings
+
+An organisation's owners and admins can add the company's AI keys once and share them with the organisation's cloud
+workspaces, and set the rules every cloud workspace follows: which models may be used, which MCP servers may start,
+the permission mode new sessions start in, and whether members may add their own AI connections. This page is for
+those admins, and for whoever runs the platform. The issue is WEB-17 (#459); a workspace's own connections are
+[ai-connections.md](ai-connections.md) (WEB-06), and which providers work in the cloud is
+[`docs/cloud-providers.md`](../cloud-providers.md) (RUN-11).
+
+## Who can do what
+
+The organisation role decides ([organisations-and-roles.md](organisations-and-roles.md)).
+
+| | Viewer | Editor | Admin | Owner |
+|---|---|---|---|---|
+| See the shared connections (name, provider, models, workspaces) and the policies | yes | yes | yes | yes |
+| See the last four characters of a shared key | | | yes | yes |
+| Add, change, replace the key of or delete a shared connection (`secret.org.manage`) | | | yes | yes |
+| Change the policies (`org.update`) | | | yes | yes |
+
+Nobody sees a key again once it is saved: no answer carries it, only its last four characters for owners and admins.
+A write the role does not allow answers 403 `forbidden`; another organisation's people get 404 for every route.
+
+## Shared connections
+
+A shared connection is an API key with a provider preset, an optional base URL, the models it offers and a default
+model. Its **slug** (lower-case letters, digits and `-`, at most 40 characters, set once) names it in the workspaces:
+a workspace lists it as `org-<slug>`, a prefix a workspace's own connections cannot use.
+
+**Workspaces.** A connection is for **all workspaces** of the organisation, or for **chosen workspaces** (at least one,
+at most 500, each a workspace of the organisation that is not being deleted). A workspace that is deleted leaves the
+lists it was in.
+
+**Which providers can be shared.** The cloud's own rules (RUN-11's `providerAvailability({ host: 'cloud' })` and
+`checkCloudEndpointUrl`), plus three of WEB-17's, all in `@nexgile/shared/config/org-ai-connections` so the page and
+the API refuse with the same reasons:
+
+| Refused | Reason key |
+|---|---|
+| A subscription sign-in (Claude, ChatGPT, Copilot): it is personal | `web.settings.ai.notShareable` |
+| Vertex AI, Amazon Bedrock, Microsoft Foundry: they need more than a key, an address and models | `web.settings.ai.notShareable` |
+| A provider the cloud does not offer (Qwen Code's local credential file, an unknown preset) | RUN-11's key (`cloud.ai.localCredentialFile`, `cloud.ai.unknownProvider`) |
+| A provider type that is not the preset's (Anthropic is `anthropic`; a custom endpoint `pi_compat` or `anthropic`; a catalog provider reached as OpenAI-compatible `pi_compat`; every other preset `pi`) | `web.settings.ai.providerTypeMismatch` |
+| OpenAI-compatible, LiteLLM or LM Studio without a base URL | `cloud.ai.localAddress` |
+| A base URL that is not `https`, local, private, link-local (the metadata address), or holds a user name, a query or a fragment | `cloud.ai.url.notHttps`, `cloud.ai.url.localAddress`, `cloud.ai.url.privateAddress`, `cloud.ai.url.invalid` |
+| A default model that is not one of the listed models | `web.settings.ai.defaultModelNotListed` |
+
+In development and test only, the local stack's fake model (`127.0.0.1:4120`, `host.docker.internal:4120`) passes the
+address check, as RUN-11's runner and the web app's development builds let it.
+
+Whether a provider's terms allow an organisation's key to be used by its members is RUN-11's terms review (the
+"Organisation key" column of `docs/cloud-providers.md`); every row there is still pending review, so no preset is
+refused for it yet.
+
+**The key** is 8 to 4,096 printable characters without spaces. platform-api encrypts it with the organisation's key
+(PLT-09's `encryptForOrg`, label `org-ai-connection`, bound to the connection's id) and stores only that and its last
+four characters. It is decrypted only for the runner of a workspace in the connection's scope, for one answer. **Replace
+key** stores a new one; the old one is gone at once.
+
+**Deleting** a connection removes it from every workspace at their next fetch; sessions running on it stop working at
+their next call. When it was the policy's default connection, the default is cleared.
+
+## Policies
+
+| Policy | Values | In a workspace |
+|---|---|---|
+| Allowed models | not managed, or up to 100 globs (`*` any characters) of up to 200 characters; empty: none | the model pickers list only matching models; the engine refuses others |
+| Allowed MCP servers | not managed, or up to 100 globs on the server's name, `url:` or `command:`; empty: none | the engine starts only matching servers |
+| Starting permission mode | not managed, or one of the engine's modes (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start in it |
+| Members may add their own AI connections | yes (default) or no | with no, a workspace can use only the shared connections |
+| Default shared connection | none, or a shared connection's slug | a workspace without a default connection uses it |
+
+The first three reach a workspace as its managed settings (Settings > Enterprise), the way an organisation's policies
+reach a desktop computer. A list given twice keeps one of each entry.
+
+## Two admins at once
+
+Every connection and the policy carry a `version`. A change sends the version the page read (`expectedVersion`; 0 for a
+policy never saved); when someone else changed it meanwhile, the answer is 409 `conflict` with
+`details: { reason: 'version_conflict', currentVersion }` and nothing is changed, so nobody overwrites another's
+change without seeing it. Saving the same values again changes nothing and writes no audit row.
+
+## Limits
+
+| Limit | Value | Answer |
+|---|---|---|
+| Shared connections an organisation | 50 | 402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'` |
+| Entries of an allowed-models or allowed-MCP-servers list | 100, each at most 200 characters | 400 `validation_failed` |
+| Models of a connection | 100 | 400 `validation_failed` |
+| Chosen workspaces of a connection | 500 | 400 `validation_failed` |
+| Reads a person | 120 a minute | 429 `rate_limited` |
+| Writes a person | 30 a minute | 429 `rate_limited` |
+| The runner's fetches | 120 an hour a runner instance | 429 `rate_limited` |
+
+[limits.md](limits.md) lists them with every other limit.
+
+## The API
+
+| Route | Action | |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/ai-connections` | `org.read` | `{ items, limit }`; `keyLast4` is null for editors and viewers |
+| `POST /api/v1/orgs/:orgId/ai-connections` | `secret.org.manage` | `{ slug, name, presetId, providerType, baseUrl?, models?, defaultModel?, apiKey, workspaceScope, workspaceIds? }` → 201; `Idempotency-Key` refused (the body holds a key); a taken slug 409 `details.reason: 'slug_taken'` |
+| `PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | `expectedVersion` and any field but the slug and the key; `null` clears `baseUrl` or `defaultModel` |
+| `PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key` | `secret.org.manage` | `{ apiKey }` |
+| `DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | 204 |
+| `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy }`, version 0 and `updatedAt: null` before the first save |
+| `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) |
+
+Every answer is `Cache-Control: no-store`. A refusal of the rules above is 400 `validation_failed` with one
+`{ path, message }` per problem, `message` being the reason key. Schemas: `@nexgile/platform-client`
+`schemas/ai-settings.ts`; the code: `apps/platform-api/src/modules/ai-settings/`.
+
+## The runner's side
+
+Every change to a shared connection or the policy raises the organisation's AI settings version
+(`org_ai_settings.version`). A runner's heartbeat answer carries it as `aiSettingsVersion` (0 before the organisation's
+first change), and the runner fetches `GET /internal/v1/runner/ai-settings` again when it differs from the version it
+applied ([runner-control-channel.md](runner-control-channel.md)). The answer, for the workspace of the runner's
+credential only:
+
+```json
+{
+  "version": 7,
+  "connections": [{ "slug": "org-acme-openai", "name": "Acme OpenAI", "providerType": "pi", "presetId": "openai", "models": ["gpt-4.1"], "defaultModel": "gpt-4.1", "apiKey": "…" }],
+  "policy": { "allowedModels": ["gpt-4.1*"], "allowWorkspaceConnections": false, "defaultConnectionSlug": "org-acme-openai" }
+}
+```
+
+- `connections`: the shared connections whose scope includes the workspace, each with its key decrypted for this
+  answer. A key that fails to decrypt fails the whole answer (503), never a partial list.
+- `policy`: only the policies the organisation manages (a key left out is not managed); `defaultConnectionSlug` only
+  when that connection is in this answer.
+- The answer is `no-store`, never cached by platform-api and never logged: the log line `org_ai_settings_delivered`
+  has the organisation, workspace, runner instance, `settings_version` and the number of connections.
+- `ai_connection.delivered` (the connection ids, at most 50, and their count; never a key) is written once per runner
+  instance and version that hands out at least one key.
+
+## Audit
+
+| Action | Details |
+|---|---|
+| `ai_connection.created` | slug, preset, provider type, scope, number of workspaces and models |
+| `ai_connection.updated` | slug, the fields that changed, scope, number of workspaces |
+| `ai_connection.key_rotated` | slug |
+| `ai_connection.deleted` | slug |
+| `ai_connection.delivered` | runner instance, version, connection ids, count (actor: the runner) |
+| `ai_policy.updated` | the policies that changed and their new values |
+
+No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
+
+## Data
+
+`org_ai_connections` (the key encrypted, its last four characters), `org_ai_connection_workspaces`, `org_ai_policies`
+and `org_ai_settings` (the version) belong to the organisation: row-level security keeps each organisation's rows its
+own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,
+their workspaces and the policy ([`docs/privacy/data-inventory.md`](../privacy/data-inventory.md)). The provider sees a
+workspace's requests as coming from the organisation's account.
+
+## Observability
+
+`org_ai_settings_deliveries_total{result}` (`ok`, `error`) counts the runner route's answers.
+
+## Tests
+
+- `packages/shared/src/config/__tests__/org-ai-connections.test.ts`: which presets, provider types, addresses and
+  default models can be shared.
+- `packages/platform-client/test/ai-settings.test.ts`: the schemas and routes.
+- `apps/platform-api/src/modules/ai-settings/__tests__/validate.test.ts`: the API's checks.
+- `apps/platform-api/test/ai-settings.integration.ts` (`bun run test:platform`): roles, isolation between
+  organisations, the stored key, validation, limits, concurrent edits, the policy, the runner's answer per workspace,
+  the heartbeat version and the delivery audit.

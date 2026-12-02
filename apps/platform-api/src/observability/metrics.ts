@@ -294,6 +294,13 @@ export interface HttpMetrics {
   specsLimitReached: Counter
   /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
   specsActivityJobsEnqueued: Counter
+  /** SPC-04: suggestions created by source, decided by decision, outdated, anchors not found or ambiguous, decisions not applied. */
+  specsSuggestionsCreated: Counter
+  specsSuggestionsDecided: Counter
+  specsSuggestionsOutdated: Counter
+  specsSuggestionsAnchorFailures: Counter
+  specsSuggestionsApplyFailures: Counter
+  specsSuggestionsPaused: Counter
   /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
   specsCollabConnections: Gauge
   specsCollabRooms: Gauge
@@ -374,6 +381,12 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
+    specsSuggestionsCreated: registry.counter('specs_suggestions_created_total', 'Suggestions created, by source (person, agent, automation, mcp, api; SPC-04).', ['source']),
+    specsSuggestionsDecided: registry.counter('specs_suggestions_decided_total', 'Suggestions accepted or rejected, by decision (accept, reject; SPC-04).', ['decision']),
+    specsSuggestionsOutdated: registry.counter('specs_suggestions_outdated_total', 'Suggestions that became outdated because the text they changed is gone (SPC-04).'),
+    specsSuggestionsAnchorFailures: registry.counter('specs_suggestions_anchor_failures_total', 'Suggestions refused because their anchor was not found or occurs more than once, by reason (not_found, ambiguous; SPC-04).', ['reason']),
+    specsSuggestionsApplyFailures: registry.counter('specs_suggestions_apply_failures_total', 'Suggestion decisions whose document change could not be applied (nothing changed; SPC-04).'),
+    specsSuggestionsPaused: registry.counter('specs_suggestions_paused_total', 'Suggestions refused because their source made more than 200 in the document in the last hour, by source (agent, automation, mcp, api; SPC-04).', ['source']),
     specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
     specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
     specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),

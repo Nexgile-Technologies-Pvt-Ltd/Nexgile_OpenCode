@@ -20,7 +20,9 @@
  *
  * A call the gateway or the runner refuses for the person's workspace role (`FORBIDDEN_ROLE`, a viewer's change,
  * WEB-05 step 5) shows the `cloud.workspace.viewOnlyRefused` toast and still rejects, so the screen that made it
- * keeps its own handling; it is never an error screen.
+ * keeps its own handling; it is never an error screen. On an AI connection or sign-in channel the toast says
+ * `cloud.ai.ownerManages` instead (WEB-06, D11), and the runner's AI connection refusals reach the screens worded by
+ * key (`ai-error-keys.ts`). The provider sign-ins are the web's own flows (`sign-ins.ts`, WEB-06 step 5).
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
@@ -33,6 +35,7 @@ import { installCallCounter } from './call-counter'
 import { registerClientCapabilities, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type PickedFile } from './client-capabilities'
 import type { WebCrashReporter } from './crash'
 import { hiddenMethod } from './hidden-methods'
+import { createProviderSignIns, type ProviderSignInDeps, type ProviderSignIns } from './sign-ins'
 import { createWebHostCapabilities } from './host-capabilities'
 import { isListenerMethod, METHOD_DISPOSITIONS, type Disposition } from './method-dispositions'
 import { badgeMethods } from './methods/badge'
@@ -68,6 +71,8 @@ import { downloadWithNotice } from './files/transfer-notices'
 import { platform as tabPlatform } from '../shell/platform'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
+import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
+import { AI_RESULT_METHODS, aiErrorCode, aiFailureCode, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -134,6 +139,12 @@ export interface CreateWebHostDeps {
   platform?: Pick<PlatformClient, 'call'>
   /** WEB-14's transfers, made from the connection (a test passes its own) */
   largeFiles?: LargeFiles
+  /** Opens the source sign-in's popup (WEB-16) and the provider sign-ins' (WEB-06); a test passes its own */
+  openSignInPopup?: () => SignInPopup | null
+  /** The provider sign-ins' waits (WEB-06's Copilot status checks; a test passes a fake clock) */
+  providerSignInTiming?: Pick<ProviderSignInDeps, 'sleep' | 'now' | 'copilotTimeoutMs' | 'copilotStatusIntervalMs'>
+  /** The tab's origin, for the hosted callback (default `location.origin`) */
+  origin?: () => string
   /** Overrides of the transfers' parts (a test passes its PUT, hash and clock) */
   largeFileDeps?: Partial<LargeFilesDeps>
 }
@@ -170,6 +181,9 @@ function getMethod(api: Record<string, unknown>, method: string): unknown {
   return (api[method.slice(0, dot)] as Record<string, unknown> | undefined)?.[method.slice(dot + 1)]
 }
 
+/** The runner methods the web host answers with its own sign-in flows (`sign-ins.ts`, WEB-06). */
+const PROVIDER_SIGN_IN_METHODS: ReadonlyArray<keyof ProviderSignIns> = ['startClaudeOAuth', 'exchangeClaudeCode', 'startChatGptOAuth', 'completeChatGptOAuthFromUrl', 'startCopilotOAuth']
+
 export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = {}): WebHost {
   const options: WsRpcClientOptions = {
     token: conn.token,
@@ -198,7 +212,9 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     invoke: (channel, ...args) =>
       client.invoke(channel, ...args).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
-        if (isForbiddenRole(error)) page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t('cloud.workspace.viewOnlyRefused') })
+        if (isForbiddenRole(error)) {
+          page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(isAiConnectionChannel(channel) ? 'cloud.ai.ownerManages' : 'cloud.workspace.viewOnlyRefused') })
+        }
         return Promise.reject(error)
       }),
     on: (channel, callback) => client.on(channel, callback),
@@ -271,9 +287,52 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   setMethod(api, 'exportArtifact', (workspaceId: string, request: Parameters<ElectronAPI['exportArtifact']>[1]) =>
     runnerExport(workspaceId, request).catch((error: unknown) => { throw exportTooLargeOf(error, breadcrumb) ?? error }))
 
+  // AI connections (WEB-06): the runner's refusals in the person's words, each failure a breadcrumb for the next crash
+  // report with its code only (never a field's value or the runner's text)
+  const word = (key: string) => i18n.t(key)
+  const aiBreadcrumb = (method: string, code: string) => crash.addBreadcrumb?.({ category: 'settings', message: `${method}: ${code}`, data: { area: 'settings', code } })
+  for (const method of AI_RESULT_METHODS) {
+    const runnerMethod = getMethod(api, method) as ((...args: unknown[]) => Promise<unknown>) | undefined
+    if (typeof runnerMethod !== 'function') continue
+    setMethod(api, method, (...args: unknown[]) => runnerMethod(...args).then(
+      (result) => {
+        const code = aiFailureCode(result)
+        if (code) aiBreadcrumb(method, code)
+        return wordAiResult(result, word)
+      },
+      (error: unknown) => {
+        aiBreadcrumb(method, aiErrorCode(error))
+        throw wordAiError(error, word)
+      },
+    ))
+  }
+
+  // Provider sign-ins (WEB-06 step 5): a popup from the person's click, ChatGPT's pasted address, Copilot's device
+  // code with the status asked until it is signed in; each offered only while RUN-11's policy lists it
+  const signIns = createProviderSignIns({
+    invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+    openPopup: deps.openSignInPopup ?? browserSignInPopup,
+    toast: toast => page.toast(toast),
+    openTab: url => page.openTab(url),
+    log,
+    ...deps.providerSignInTiming,
+  })
+  for (const method of PROVIDER_SIGN_IN_METHODS) setMethod(api, method, signIns[method])
+
   // Browser methods
   const confirmDialog = confirmDialogMethods()
   const notifications = createWebNotifications(page, log)
+  // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback
+  const sourceOAuth = createWebSourceOAuth({
+    invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+    openPopup: deps.openSignInPopup ?? browserSignInPopup,
+    origin: deps.origin ?? (() => window.location.origin),
+    broadcastChannel: name => page.broadcastChannel(name),
+    toast: toast => page.toast(toast),
+    dismissToast: id => page.dismissToast(id),
+    openTab: url => page.openTab(url),
+    log,
+  })
   const groups: WebHostMethods[] = [
     runtimeMethods,
     transportMethods,
@@ -295,6 +354,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     updateInfoMethods,
     fileMethods(files),
     exportMethods({ download, breadcrumb }),
+    () => ({ performOAuth: sourceOAuth.performOAuth, submitOAuthCode: sourceOAuth.submitOAuthCode }),
   ]
   const browserMethods = new Set<string>()
   for (const group of groups) {

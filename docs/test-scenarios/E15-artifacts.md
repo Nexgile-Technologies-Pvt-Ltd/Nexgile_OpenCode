@@ -1314,7 +1314,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 279.25 | An exported page (ART-36) | Shows the rows kept at export, read-only; a write answers `read_only`; files unavailable | unit rows.test.ts (server-core) › an exported page (ART-36) shows its rows read-only |
 | 279.26 | Render check of a page that keeps rows | The page gets empty rows; every write it makes with nobody touching it is reported ("The page writes rows as it loads…") | unit artifact-render-check-kit.test.ts › rows at rest |
 | 279.27 | Contract lint `rows` | Flags a page with `db` and a form whose scripts read rows but never write one; nothing once it saves what the person adds | unit contract-lint.test.ts › rows a page keeps |
-| 279.28 | A real-model tracker and habit app from a template | Opens without asking to save before anyone used it; an entry added through the form is still there after reopening | e2e artifacts-template-choice |
+| 279.28 | A real-model tracker and habit app from a template | Opens without asking to save before anyone used it; an entry added through the form (on the page, or the form or dialog its Add button opens, #551) is still there after reopening | e2e artifacts-template-choice |
 
 **Tests:** `apps/electron/e2e/artifacts-capabilities.e2e.ts`, `apps/electron/e2e/artifacts-template-choice.e2e.ts`, `packages/server-core/src/artifacts/__tests__/rows.test.ts`, `packages/shared/src/artifacts/__tests__/rows.test.ts`, `packages/shared/src/artifacts/__tests__/project-files.test.ts`, `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts`, `apps/electron/src/main/__tests__/artifact-render-check-kit.test.ts`.
 
@@ -1524,7 +1524,7 @@ Defects found in the final pass and fixed: #299 (a design's rule findings never 
 | 291.5 | The html quickstart reaches the model | Whole, not summarized | e2e artifacts-design-brief; see #297 |
 | 291.6 | Avoid list rebalanced | Clichés kept out without steering toward bare pages | unit design-guide.test.ts › keeps the clichés out without steering toward bare pages (ART-54) |
 | 291.7 | Real model (DeepSeek) | Reads a template before it writes its page | e2e artifacts-design-brief › a real model reads a template before it writes its page (DeepSeek) |
-| 291.8 | Real model picks the template from a plain request (20 cases) | Reads a fitting template; makes one artifact; the request's facts are on the page; no example sentence of 28+ characters from the template leaks | e2e artifacts-template-choice (needs `DEEPSEEK_API_KEY`). Last recorded result: 19 of 20 cases passed on 213b62a, tracker case re-run under #284 (issue #295 comment) |
+| 291.8 | Real model picks the template from a plain request (20 cases) | Reads a fitting template; makes one artifact (for a tracker or a calculator an `app` from the starter of that name fits too, as the guide asks since ART-72: #552); the request's facts are on the page; no example sentence of 28+ characters from the template (or the starter) leaks | e2e artifacts-template-choice (needs `DEEPSEEK_API_KEY`). Last recorded result: 19 of 20 cases passed on 213b62a, tracker case re-run under #284 (issue #295 comment) |
 
 **Tests:** `apps/electron/e2e/artifacts-design-brief.e2e.ts`, `apps/electron/e2e/artifacts-template-choice.e2e.ts`, `packages/shared/src/artifacts/__tests__/guides.test.ts`, `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`.
 

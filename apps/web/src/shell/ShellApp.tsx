@@ -7,20 +7,24 @@
  * (not a member: the not-found page; else the organisation is made current first). The header
  * carries the organisation switcher, and the re-authentication notice shows above any page. A row
  * with a feature flag (OPS-16) is inside `FlagGate`, which shows `web.flags.disabled` while it is off.
+ *
+ * WEB-15: the header's bell, and the notification runtime (stream, alerts and, on the shell's own pages, the
+ * toaster), all loaded once someone is signed in (`notifications/shell-parts.tsx`).
  */
 import { Suspense, type ReactNode } from 'react'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
+import { NotificationsRuntime } from '../notifications/shell-parts'
 import { ShellErrorBoundary } from './CrashFallback'
 import { FlagGate } from './FlagGate'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
-import { OrgSwitcher } from './OrgSwitcher'
 import { ReauthNotice } from './ReauthNotice'
 import { useShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
 import { ShellFrame } from './ShellFrame'
+import { ShellHeaderEnd } from './ShellHeaderEnd'
 import { SignedInRoute } from './SignedInRoute'
 
 /** The prefix of every organisation page (#367, "Web routes"). */
@@ -54,8 +58,9 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   )
   return (
     <>
-      {definition?.fullScreen ? <div className="h-full">{content}</div> : <ShellFrame headerEnd={<OrgSwitcher />}>{content}</ShellFrame>}
+      {definition?.fullScreen ? <div className="h-full">{content}</div> : <ShellFrame headerEnd={<ShellHeaderEnd />}>{content}</ShellFrame>}
       <ReauthNotice />
+      <NotificationsRuntime toaster={!definition?.fullScreen} />
     </>
   )
 }

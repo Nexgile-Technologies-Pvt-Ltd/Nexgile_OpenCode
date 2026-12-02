@@ -27,7 +27,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       async handle(ctx, { query }) {
         const { tx, role } = orgScope(ctx)
         const page = await listViewableProjects(tx, actorOf(ctx).userId, role, query)
-        return { items: page.items.map((i) => ({ ...projectJson(i.project), myRole: i.myRole })), nextCursor: page.nextCursor }
+        return { items: page.items.map((i) => ({ ...projectJson(i.project), myRole: i.myRole, specsCount: i.specsCount, lastActivityAt: i.lastActivityAt.toISOString() })), nextCursor: page.nextCursor }
       },
     },
 

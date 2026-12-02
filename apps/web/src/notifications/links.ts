@@ -1,0 +1,99 @@
+/**
+ * Where a notification leads (WEB-15 step 6): a small registry of link builders by type prefix.
+ * The longest registered prefix of an item's type wins. This file registers the platform's own
+ * types; other areas register theirs the same way from their own module (SPC-16 the `specs.` links,
+ * SAG-04 `automations.run_as_requested`).
+ *
+ * Every link is a same-origin path built from ids in the payload, each part percent-encoded, never a
+ * URL taken from the payload. A link whose page is not built yet (no route, a placeholder, or a
+ * settings page nobody registered) gives null, and the item shows without a link.
+ */
+import { matchShellRoute } from '../shell/router'
+import { SHELL_ROUTES } from '../shell/routes'
+import { orgSettingsRegistry } from '../settings/pages/index'
+import type { InboxItem } from './inbox-store'
+
+export type NotificationLink = (item: InboxItem, org: { slug: string }) => string | null
+
+const LINKS = new Map<string, NotificationLink>()
+
+/** A prefix is a type (`quota.warning`) or a type family ending in a dot (`thread.`). */
+const PREFIX = /^[a-z_]+(?:\.[a-z_]+)*\.?$/
+
+/** Registers the link of every type starting with `typePrefix`. A second registration of a prefix throws. */
+export function registerNotificationLink(typePrefix: string, link: NotificationLink): void {
+  if (!PREFIX.test(typePrefix)) throw new Error(`notification link prefix "${typePrefix}" is not a type or a type family ending in "."`)
+  if (LINKS.has(typePrefix)) throw new Error(`notification link prefix "${typePrefix}" is registered twice`)
+  LINKS.set(typePrefix, link)
+}
+
+function builderFor(type: string): NotificationLink | undefined {
+  let best: string | null = null
+  for (const prefix of LINKS.keys()) {
+    const matches = prefix.endsWith('.') ? type.startsWith(prefix) : type === prefix
+    if (matches && (best === null || prefix.length > best.length)) best = prefix
+  }
+  return best === null ? undefined : LINKS.get(best)
+}
+
+/** Whether the shell has a built page for `path` (not the not-found page, not a placeholder). */
+export function pageExists(path: string): boolean {
+  if (!path.startsWith('/') || path.startsWith('//')) return false
+  const pathname = path.split(/[?#]/, 1)[0] ?? path
+  const route = matchShellRoute(pathname)
+  if (route.name === 'notFound') return false
+  const definition = SHELL_ROUTES.find(item => item.name === route.name)
+  if (!definition || definition.owner) return false
+  if (route.name === 'orgSettings') return orgSettingsRegistry.page(route.params.page ?? '') !== undefined
+  return true
+}
+
+/** The page an item leads to, or null when it has none (yet). */
+export function linkFor(item: InboxItem, org: { slug: string } | null): string | null {
+  if (!org) return null
+  const build = builderFor(item.type)
+  if (!build) return null
+  let path: string | null
+  try {
+    path = build(item, org)
+  } catch {
+    return null
+  }
+  return path && pageExists(path) ? path : null
+}
+
+const enc = encodeURIComponent
+
+/** A string field of the payload, or null. */
+export function payloadString(item: Pick<InboxItem, 'payload'>, field: string): string | null {
+  const value = item.payload && typeof item.payload === 'object' ? (item.payload as Record<string, unknown>)[field] : undefined
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+function orgPath(org: { slug: string }, rest: string): string {
+  return `/o/${enc(org.slug)}${rest}`
+}
+
+/** The workspace page, opened on a project when the payload names one (the shared app reads `route`). */
+function workspaceLink(item: InboxItem, org: { slug: string }): string | null {
+  const workspaceId = payloadString(item, 'workspaceId')
+  if (!workspaceId) return null
+  const base = orgPath(org, `/agents/w/${enc(workspaceId)}`)
+  const projectSlug = payloadString(item, 'projectSlug')
+  return projectSlug ? `${base}?route=${enc(`projects/project/${projectSlug}`)}` : base
+}
+
+registerNotificationLink('thread.', workspaceLink)
+registerNotificationLink('workspace.', workspaceLink)
+// A service token's notice goes to the organisation's API tokens page (WEB-18), a personal token's to the person's own
+registerNotificationLink('api_token.expiring', (item, org) => (payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
+registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
+registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
+registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))
+registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
+registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
+// OPS-07: the breach notice opens the organisation; the details follow from support by email
+registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))
+// PLT-18: a lapsed domain and an expiring certificate open the single sign-on page; a break-glass use the audit log
+registerNotificationLink('sso.', (_item, org) => orgPath(org, '/settings/sso'))
+registerNotificationLink('sso.break_glass_used', (_item, org) => orgPath(org, '/settings/audit'))

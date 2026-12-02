@@ -13,6 +13,7 @@
  */
 import type { ElectronAPI } from '../../shared/types'
 import type { AppHost, HostCapabilities, HostMethodName, WorkspaceAccess } from './types'
+import type { ProviderHostKind } from '@config/provider-availability'
 
 export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
@@ -68,6 +69,57 @@ export function useHostCapabilities(): HostCapabilities {
  */
 export function useWorkspaceAccess(): WorkspaceAccess {
   return getAppHost().workspaceAccess ?? 'owner'
+}
+
+const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
+
+/**
+ * Whether the person's role may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
+ * `useWorkspaceAccess()`. Screens hide the controls that would be refused (`FORBIDDEN_ROLE`); the runner still decides.
+ * Always true on desktop.
+ */
+export function useRoleAllows(channel: string): boolean {
+  // Read without throwing: screens with these controls are also rendered by tests that install no host
+  return hostRoleAllows(peekAppHost(), channel)
+}
+
+/** `useRoleAllows` for a given host (null: none installed, as on desktop). */
+export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'minRoleOf'> | null, channel: string): boolean {
+  const access = host?.workspaceAccess ?? 'owner'
+  const min = host?.minRoleOf?.(channel) ?? 'viewer'
+  return ACCESS_RANK[access] >= ACCESS_RANK[min]
+}
+
+/**
+ * Where the agent that uses an AI connection runs (WEB-06): the host's `providerHost`, `'desktop'` before a host is
+ * installed (screens rendered by tests that install none). The provider screens pass it to RUN-11's
+ * `providerAvailability`, which answers available for everything on the desktop.
+ */
+export function useProviderHost(): ProviderHostKind {
+  return peekAppHost()?.capabilities.providerHost ?? 'desktop'
+}
+
+const NO_HOSTS: readonly string[] = Object.freeze([])
+
+/** The local stack's model addresses the provider form accepts (WEB-06, development builds of the web app only). */
+export function useDevEndpointHosts(): readonly string[] {
+  return peekAppHost()?.devEndpointHosts ?? NO_HOSTS
+}
+
+/**
+ * The person's role in this workspace, or `'owner'` before a host is installed: `useWorkspaceAccess` for screens that
+ * tests also render without a host (Settings > AI, the provider form, WEB-06).
+ */
+export function useWorkspaceAccessOrOwner(): WorkspaceAccess {
+  return peekAppHost()?.workspaceAccess ?? 'owner'
+}
+
+/**
+ * Whether the app shows a workspace that several people share (the cloud, WEB-05): a source's sign-in then serves
+ * every member, which the sign-in controls say (WEB-16). False on desktop.
+ */
+export function useSharedWorkspace(): boolean {
+  return peekAppHost()?.workspaceAccess !== undefined
 }
 
 /** Only for tests: forget the installed host so the next test can install its own. */

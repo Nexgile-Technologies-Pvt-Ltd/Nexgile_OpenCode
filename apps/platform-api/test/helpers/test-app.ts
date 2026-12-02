@@ -9,6 +9,7 @@ import { createHandlers } from '../../src/handlers.ts'
 import { createInternalApp, createPublicApp, type PlatformApp } from '../../src/http/app.ts'
 import { splitByListener } from '../../src/http/bind-routes.ts'
 import { createDeps, type AppDeps } from '../../src/http/deps.ts'
+import { ALLOW_ALL_LEGAL_GATE } from '../../src/legal/acceptance.ts'
 import { MemoryRateLimitStore } from '../../src/http/middleware/rate-limit.ts'
 import { createSessionAuth } from '../../src/modules/identity/wiring.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -26,6 +27,11 @@ export interface TestAppOptions {
   deps?: Partial<AppDeps>
   /** Authenticate requests with the session cookie (PLT-03), over `deps.db` and `deps.now`, as main.ts does. */
   sessions?: boolean
+  /**
+   * OPS-14: refuse people who have not accepted the legal documents, as main.ts does (the gate over `deps.db`). Off
+   * by default, so tests of other routes need no acceptance; `deps.legal` wins over both.
+   */
+  legalAcceptance?: boolean
 }
 
 export interface TestRequestOptions extends RequestInit {
@@ -55,6 +61,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0 }),
     db,
     ...(sessionAuth ? { authenticator: sessionAuth.authenticator, csrfVerifier: sessionAuth.csrfVerifier } : {}),
+    ...(options.legalAcceptance ? {} : { legal: ALLOW_ALL_LEGAL_GATE }),
     ...options.deps,
   })
   const routes = options.routes ?? ROUTES

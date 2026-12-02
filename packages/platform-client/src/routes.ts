@@ -3,6 +3,7 @@
  * Every endpoint issue adds its schema file under `schemas/` and its routes here (PLT-13 owns the route rules).
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
+import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
 import { AUDIT_ROUTES } from './schemas/audit.ts'
@@ -15,17 +16,22 @@ import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
+import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
+import { OAUTH_ROUTES } from './schemas/oauth.ts'
 import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
+import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
+import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
+import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
@@ -57,6 +63,12 @@ export const ROUTES = {
   ...FLAGS_ROUTES,
   ...RUNNER_ROUTES,
   ...SPECS_COLLAB_ROUTES,
+  ...SPECS_SUGGESTIONS_ROUTES,
+  ...SSO_ROUTES,
+  ...PRIVACY_ROUTES,
+  ...OAUTH_ROUTES,
+  ...LEGAL_ROUTES,
+  ...AI_SETTINGS_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

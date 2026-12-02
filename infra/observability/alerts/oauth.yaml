@@ -1,0 +1,44 @@
+# Alerts as code for the OAuth authorization server (HND-06, docs/cloud/oauth.md). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/oauth.test.yaml.
+#
+# platform-api's counters (apps/platform-api/src/modules/oauth/metrics.ts), each exported at 0 from the start so
+# `increase()` sees an instance's first:
+# - `oauth_registrations_total{result}`: `created`, `refused`, `rate_limited` (the 1,000 a day of everyone, counted by
+#   the handler and logged `oauth_registration_flood`; the 10 an hour of one address is the route's and not counted
+#   here) and `disabled` (the kill switch `specs.oauth_registration` is off);
+# - `oauth_refresh_reuse_total`: rotated refresh tokens presented again after the 10-second grace (the first such use
+#   revokes the grant and writes `oauth.refresh_reuse`);
+# - `oauth_verify_total{outcome}`: `verifyAccessToken` calls; `error` is a database failure, every other outcome a
+#   refusal or `ok`.
+
+groups:
+  - name: oauth
+    rules:
+      - alert: OAuthRegistrationsHigh
+        expr: sum(increase(oauth_registrations_total{job="nexgile-platform-api",result=~"created|rate_limited"}[1d])) > 1000
+        labels: { severity: ticket, owner: HND-06, service: nexgile-platform-api }
+        annotations:
+          title: More than 1,000 OAuth client registrations in a day
+          summary: Apps tried to register more than 1,000 OAuth clients within a day; the daily limit now refuses new registrations.
+          description: 'Look at oauth_registration_flood and oauth_client_registered log lines and the oauth.client_registered audit rows (addresses in ip). A flood from a few addresses is abuse; turn specs.oauth_registration off if it goes on.'
+          runbook_url: docs/runbooks/oauth.md#registration-flood
+      - alert: OAuthRefreshReuseHigh
+        expr: sum(increase(oauth_refresh_reuse_total{job="nexgile-platform-api"}[1h])) > 10
+        labels: { severity: ticket, owner: HND-06, service: nexgile-platform-api }
+        annotations:
+          title: Many OAuth refresh tokens used twice
+          summary: More than 10 rotated refresh tokens came back within an hour; each revoked its grant, and tokens may have been stolen.
+          description: 'Group the oauth.refresh_reuse audit rows and the oauth_token_refused log lines with reason refresh_reused by client_id: one client points at a bug or a leak in that client.'
+          runbook_url: docs/runbooks/oauth.md#refresh-token-reuse
+      - alert: OAuthVerifyErrors
+        expr: |
+          sum(rate(oauth_verify_total{job="nexgile-platform-api",outcome="error"}[5m]))
+            / sum(rate(oauth_verify_total{job="nexgile-platform-api"}[5m])) > 0.01
+        for: 5m
+        labels: { severity: page, owner: HND-06, service: nexgile-platform-api }
+        annotations:
+          title: OAuth token checks are failing
+          summary: More than 1 percent of OAuth access token checks failed on a database error for 5 minutes; MCP clients and the desktop app get 401 or 503.
+          description: 'Look at oauth_verify_failed log lines (err) and the database pool (db_pool_waiting, /readyz checks.database).'
+          runbook_url: docs/runbooks/oauth.md

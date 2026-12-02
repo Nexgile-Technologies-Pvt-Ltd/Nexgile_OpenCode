@@ -589,6 +589,10 @@ export class DockerRunnerProvider implements RunnerProvider {
     if (egress && workspaceId) await egress.stop(workspaceId)
   }
 
+  volumeRefOf(workspaceId: string): string {
+    return volumeName(workspaceId)
+  }
+
   async deleteVolume(volumeRef: string): Promise<void> {
     if (!REF.test(volumeRef)) return
     await this.run(['volume', 'rm', volumeRef], { ok: ['not_found'] })

@@ -19,11 +19,27 @@ export function formatDateTime(at: Date, locale: string, timeZone?: string): str
   return format(at, locale, { dateStyle: 'long', timeStyle: 'short' }, timeZone)
 }
 
-function format(at: Date, locale: string, options: Intl.DateTimeFormatOptions, timeZone?: string): string {
-  const withZone = timeZone ? { ...options, timeZone } : options
-  try {
-    return new Intl.DateTimeFormat(locale, withZone).format(at)
-  } catch {
-    return new Intl.DateTimeFormat('en', withZone).format(at)
+/**
+ * One formatter per language, style and time zone: making an `Intl.DateTimeFormat` costs far more than using one, and
+ * a table formats up to three dates a row (500 secrets took over 500 ms to render in WebKit, most of it here).
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+function formatter(locale: string, options: Intl.DateTimeFormatOptions, timeZone?: string): Intl.DateTimeFormat {
+  const key = `${locale}|${options.dateStyle ?? ''}|${options.timeStyle ?? ''}|${timeZone ?? ''}`
+  let found = formatters.get(key)
+  if (!found) {
+    const withZone = timeZone ? { ...options, timeZone } : options
+    try {
+      found = new Intl.DateTimeFormat(locale, withZone)
+    } catch {
+      found = new Intl.DateTimeFormat('en', withZone)
+    }
+    formatters.set(key, found)
   }
+  return found
+}
+
+function format(at: Date, locale: string, options: Intl.DateTimeFormatOptions, timeZone?: string): string {
+  return formatter(locale, options, timeZone).format(at)
 }

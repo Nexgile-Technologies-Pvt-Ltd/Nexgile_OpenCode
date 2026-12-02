@@ -178,6 +178,7 @@ export const CHANNEL_MAP = {
 
   // ChatGPT OAuth
   startChatGptOAuth: invoke(RPC_CHANNELS.chatgpt.START_OAUTH),
+  completeChatGptOAuthFromUrl: invoke(RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL),
   cancelChatGptOAuth: invoke(RPC_CHANNELS.chatgpt.CANCEL_OAUTH),
   getChatGptAuthStatus: invoke(RPC_CHANNELS.chatgpt.GET_AUTH_STATUS),
   chatGptLogout: invoke(RPC_CHANNELS.chatgpt.LOGOUT),
@@ -335,6 +336,10 @@ export const CHANNEL_MAP = {
 
   // OAuth (server-owned credentials)
   oauthRevoke: invoke(RPC_CHANNELS.oauth.REVOKE),
+  // Cloud runner only (WEB-16): the network allow-list's answer for a source's hosts
+  checkEgress: invoke(RPC_CHANNELS.cloudWorkspace.CHECK_EGRESS),
+  // Cloud runner only (WEB-06): the sign-ins offered now and whether members add the workspace's own AI connections
+  getCloudProviderPolicy: invoke(RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY),
 
   // Sources change listener
   onSourcesChanged: listener(RPC_CHANNELS.sources.CHANGED),

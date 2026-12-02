@@ -104,6 +104,7 @@ installation tokens).
 | `PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber` | session | 6,000 per minute (with the content reads) | none (a part shows nothing) |
 | `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
 | `POST /internal/v1/runner/source-sign-ins` | session | 120 per minute | none: a recorded sign-in changes no setting; how it ends is `source.signed_in` ([sources.md](sources.md#routes)) |
+| `GET /internal/v1/runner/ai-settings` | session | 120 per hour | `ai_connection.delivered` (connection ids only), once per instance and version that hands out a key ([organisation-ai.md](organisation-ai.md#the-runners-side)) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -173,7 +174,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 answer:
 
 ```json
-{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "disabledFeatures": ["cloud.tasks.start"] }
+{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"] }
 ```
 
 - `desiredState: 'stopped'` tells the runner to drain (RUN-08 finishes or saves its work, then exits) before the
@@ -182,6 +183,9 @@ answer:
   `repositoriesVersion` as above; `protectorKeyId` is the workspace's current protector key. The runner refetches only
   when one changes (RUN-03, RUN-04). A workspace without a protector key answers 503 `unavailable`
   (`details.reason: protector_key_missing`) and logs `runner_protector_key_missing`.
+- `aiSettingsVersion` is the organisation's AI settings version (WEB-17, `org_ai_settings.version`; 0 before the
+  organisation's first change). It moves with every change to a shared AI connection or the AI policy, and the runner
+  fetches `ai-settings` again when it differs from the version it applied ([organisation-ai.md](organisation-ai.md)).
 - `disabledFeatures` comes from `registerDisabledFeaturesSource(source)` (`heartbeat.ts`): OPS-16 registers its flag
   evaluation there, `(orgId, workspaceId) => Promise<readonly string[]>`, so a kill switch such as
   `cloud.tasks.start` reaches the runner within one heartbeat. With no source the field is left out. A source that
@@ -481,7 +485,9 @@ JWKS; one per connection) carries `PlatformCallClaims` (`@nexgile/platform-clien
 `act.sub` is the person's id or `automation:<id>`; `exp - iat` is 60 s. RUN-01 checks the signature against the JWKS,
 `typ`, `iss`, `aud`, `ws`, `rid` (its own instance), that `jti` was not used, and that the service is in the same
 `PLATFORM_SERVICES`; the connection may then call only the service's `channels` and receives only its `pushes`, and
-the runner logs `act.sub`.
+the runner logs `act.sub`. The handshake names no workspace: the runner serves one engine workspace, so it gives the
+connection that one (OPS-07), and a channel that reads the request's workspace (`sessions:export`) answers as it does
+for a person after `window:switchWorkspace`.
 
 ### Adding a service's allow-list entry
 

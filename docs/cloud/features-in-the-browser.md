@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (656 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
+run on the cloud runner (664 of the app's 862 client methods go to it). Another 66 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -45,9 +45,13 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   in light / Show in dark switches the page itself. A web page cannot tell a frame from another site that, so in the browser
   a creation follows your browser's light or dark setting (`prefers-color-scheme`, measured in Chromium; Firefox and Safari
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
+- **AI connections are kept on the runner.** Only the workspace's owner adds or changes them, a saved key is shown only
+  masked, and providers a hosted runner cannot reach (a model on your computer, a local key file) are under
+  "Only in the desktop app". Signing in with a Claude, ChatGPT or GitHub Copilot account is offered only once the cloud
+  allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (140 methods)
+## What is not in the browser (132 methods)
 
 The controls for these are not shown in the web app.
 
@@ -200,14 +204,6 @@ The web app adds these in the release named.
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
-| about | `openNotices` | Opens the desktop app's licence notices; the web app's notices are OPS-14's. | OPS-14 |
-| app | `performOAuth` | Source sign-ins need a callback the cloud hosts. | WEB-16 |
 | app | `showBrowserPanelMenu` | The browser panel's menu comes with the panel. | WEB-08 |
-| app | `submitOAuthCode` | Source sign-ins need a callback the cloud hosts. | WEB-16 |
-| chatgpt | `startChatGptOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| copilot | `onCopilotDeviceCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| copilot | `startCopilotOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
-| onboarding | `exchangeClaudeCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| onboarding | `startClaudeOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |

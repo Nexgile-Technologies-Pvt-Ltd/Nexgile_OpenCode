@@ -12,7 +12,8 @@
  *   on iOS outside a home-screen app), nothing is shown and nothing throws: `state()` answers
  *   `unsupported` and Settings > App says so under the switch, as it says `denied` (blocked).
  *
- * Notifications while no tab is open (the inbox, e-mail) are WEB-15's.
+ * Notifications while no tab is open (the inbox, e-mail) are WEB-15's; its alerts read the same
+ * switch and permission (`notifications/runtime.ts`).
  */
 import { NOTIFICATION_KINDS, isNotificationKind, resolveNotificationTypeSettings, type NotificationKind, type NotificationTypeSettings } from '@nexgile/shared/config/notification-types'
 import { readStored, writeStored } from './stored-preference'
@@ -42,7 +43,10 @@ export interface WebNotifications {
   state(): WebNotificationState
 }
 
-export function createWebNotifications(page: WebPage, log: HostLog): WebNotifications {
+/** The parts of the page the notifications use (WEB-15's inbox reads the same switch without the whole host). */
+export type NotificationsPage = Pick<WebPage, 'storage' | 'notificationApi' | 'isHidden' | 'focus'>
+
+export function createWebNotifications(page: NotificationsPage, log: HostLog): WebNotifications {
   const listeners = new Set<NavigateListener>()
   let constructorFailed = false
   // The switches for this page when the browser refuses storage

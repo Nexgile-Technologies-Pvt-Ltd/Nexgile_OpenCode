@@ -101,6 +101,34 @@ export const MAIN_META = {
   outputs: {},
 }
 
+/**
+ * The cloud entries (OPS-14), written over REPO: the platform-api (its tree has a NOTICE package, a "SEE LICENSE IN"
+ * package through a workspace package, and a devDependency that never ships), the runner (with pi-agent-server and
+ * the root package, whose dependency has no licence at all) and the web app (whose tree holds more than its bundle).
+ */
+export const CLOUD: FixtureTree = {
+  'package.json': { name: 'fixture-root', private: true, workspaces: ['apps/*', 'packages/*'], dependencies: { 'sdk-pkg': '1.0.0' } },
+  'apps/platform-api/package.json': { name: '@fixture/platform-api', version: '1.0.0', dependencies: { 'plain-pkg': '1.0.0', '@scope/scoped': '2.0.0', '@fixture/core': 'workspace:*' }, devDependencies: { 'dev-only': '1.0.0' } },
+  // Not linked into node_modules: found as a workspace package
+  'packages/core/package.json': { name: '@fixture/core', version: '1.0.0', dependencies: { 'odd-licences': '1.0.0' }, devDependencies: { 'dev-only': '1.0.0' } },
+  'apps/cloud-runner/package.json': { name: '@fixture/cloud-runner', version: '1.0.0', dependencies: { 'plain-pkg': '1.0.0', '@fixture/pi-agent-server': 'workspace:*' } },
+  'packages/pi-agent-server/package.json': { name: '@fixture/pi-agent-server', version: '1.0.0', dependencies: { 'no-licence': '1.0.0' } },
+  'apps/web/package.json': { name: '@fixture/web', version: '1.0.0', dependencies: { 'plain-pkg': '1.0.0', '@scope/scoped': '2.0.0', 'lib-a': '1.0.0' } },
+  'apps/web/src/main.tsx': 'export {}\n',
+  'node_modules/dev-only/package.json': { name: 'dev-only', version: '1.0.0', license: 'AGPL-3.0' },
+  'node_modules/no-licence/package.json': { name: 'no-licence', version: '0.0.1' },
+  'node_modules/no-licence/index.js': 'module.exports = 0\n',
+  'node_modules/sdk-pkg/package.json': { name: 'sdk-pkg', version: '0.3.0', license: 'SEE LICENSE IN LICENSE.md' },
+  'node_modules/sdk-pkg/LICENSE.md': 'Use of this SDK is governed by the Commercial Terms of Service.\n',
+}
+
+/** The web bundle: two of the tree's packages and a nested copy, not lib-a itself nor agpl-pkg (Rollup ids are absolute). */
+export const WEB_BUNDLE_FILES = [
+  'apps/web/src/main.tsx',
+  'node_modules/plain-pkg/index.js',
+  'node_modules/lib-a/node_modules/nested-pkg/index.js',
+]
+
 export function writeTree(base: string, tree: FixtureTree): void {
   for (const [path, content] of Object.entries(tree)) {
     const file = join(base, ...path.split('/'))

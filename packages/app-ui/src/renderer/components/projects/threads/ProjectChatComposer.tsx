@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
 import { SendButton } from '@/components/app-shell/input/SendButton'
+import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
@@ -355,6 +356,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           </div>
         )}
       >
+        {/* A cloud workspace without an AI connection: the coordinator needs one (WEB-06) */}
+        <NoConnectionNotice className="mx-1.5 mt-1.5" />
         {replyTo && (
           <div className="px-1.5 pt-2.5">
             <ReplyComposerBar replyTo={replyTo} onCancel={cancelReply} />

@@ -60,10 +60,12 @@ describe('periods', () => {
 })
 
 describe('plans files', () => {
-  test('the committed dev-plans.json is valid and holds team-test', () => {
+  test('the committed dev-plans.json is valid and holds team-test, and sso-test (PLT-18) with its limits and features.sso', () => {
     const file = PlansFile.parse(JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../test/fixtures/plans/dev-plans.json'), 'utf8')))
     const team = file.find((p) => p.id === 'team-test')!
     expect(team.limits).toMatchObject({ 'members.max': 10, 'workspaces.max': 3, 'runners.running.max': 2, 'runner.resource_classes': ['small', 'medium'], 'runner.seconds.monthly': 360000 })
+    const sso = file.find((p) => p.id === 'sso-test')!
+    expect([sso.limits, sso.features]).toEqual([team.limits, { sso: true }])
   })
 
   test('refused: unknown limit keys, bad ids, duplicates, a string for a number, an unknown class, a non-boolean feature', () => {

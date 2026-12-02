@@ -33,7 +33,7 @@ import { createDeps, type AppDeps } from './http/deps.ts'
 import { PostgresIdempotencyStore } from './http/middleware/idempotency.ts'
 import { registerPlatformJobs } from './jobs/platform-jobs.ts'
 import { auditSinkHook } from './audit/route-hook.ts'
-import { createAuditSink } from './audit/sink.ts'
+import { auditMetricsFor, createAuditSink } from './audit/sink.ts'
 import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
 import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
@@ -61,13 +61,20 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
+import { registerSsoJobs } from './modules/sso/jobs.ts'
+import { ensureFirstPartyClient, FIRST_PARTY_SEED } from './modules/oauth/clients.ts'
+import { registerOAuthJobs } from './modules/oauth/jobs.ts'
+import { registerOAuthExportPart } from './modules/oauth/export.ts'
+import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
+import { registerSsoHooks } from './modules/sso/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
 import { fakeBillingHandlers, fakeBillingRoutes } from './modules/billing/dev-pages.ts'
 import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/jobs.ts'
@@ -75,6 +82,8 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
+import { privacyMetricsFor } from './privacy/metrics.ts'
 import { startCollab } from './specs/collab/index.ts'
 import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
@@ -193,11 +202,22 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
+  // check does not stop startup (the client's routes answer unknown_client until it is there).
+  if (config.roles.has('api')) {
+    try {
+      if (await ensureFirstPartyClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: FIRST_PARTY_SEED.id })
+    } catch (err) {
+      logger.warn('The first-party OAuth client could not be checked', { event: 'oauth_first_party_check_failed', err })
+    }
+  }
   // OPS-16 and PLT-15: the runner hears of the flags that are off for its organisation in each heartbeat answer.
   const removeDisabledFeatures = registerDisabledFeaturesSource(async (orgId) => deps.flags.disabledKeys(orgId))
   deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
+  // SPC-04: a suggestion resolves to its document's project (idempotent)
+  registerSuggestionResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -248,6 +268,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
   const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
   deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
+  // PLT-18: a deleted organisation's email domains are removed, so another organisation can verify them, and its
+  // identity providers with the sessions they made.
+  const removeSsoHooks = once(() =>
+    registerSsoHooks({
+      auditSink: deps.auditSink,
+      revokeProviderSessions: (id) => sessionAuth.store.revokeProviderSessions(id, 'sso_provider_disabled', { userId: null, ip: null, userAgent: null, requestId: null }),
+    }),
+  )
+  deps.lifecycle.onShutdown('sso.hooks', async () => removeSsoHooks())
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
@@ -255,6 +284,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       })
     }
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
+    // PLT-18's kill switch: single sign-on keeps working, but no organisation's enforcement applies.
+    if (config.sso.enforcementOff) {
+      logger.warn('Single sign-on enforcement is off for every organisation: PLATFORM_SSO_ENFORCEMENT_OFF=1 (members may sign in through the default provider)', {
+        event: 'sso_enforcement_off',
+      })
+    }
   }
 
   // PLT-16: the fake billing provider's pages exist only with PLATFORM_BILLING_PROVIDER=fake (development and test).
@@ -293,6 +328,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     collab = started
     deps.lifecycle.onShutdown('specs.collab', () => started.close())
+    // SPC-04: after each new revision, suggestions whose marks are gone become outdated (where the rooms are)
+    const stopSuggestions = startSuggestions(suggestionsEnv(deps))
+    deps.lifecycle.onShutdown('specs.suggestions', async () => stopSuggestions())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
@@ -339,6 +377,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFileTransferJobs(registry, deps.objects)
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
+    // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
+    registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
+    // HND-06: unused OAuth clients and long-expired requests, codes, tokens and revoked grants go daily; a person's
+    // grants are part of their personal export, and are revoked and deleted with their account (`oauth.person`)
+    registerOAuthJobs(registry)
+    registerOAuthExportPart()
+    registerOAuthDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
@@ -365,6 +410,26 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)
     registerBillingOrgHooks(deps.billing)
+    // OPS-07: deletion requests every 15 minutes (on the privacy clock), the hourly retention job, and data exports
+    const privacyMetrics = privacyMetricsFor(metrics.registry)
+    const privacySnapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config) ?? providerSnapshots(deps.runners.provider)
+    registerPrivacyJobs(registry, () => ({
+      db,
+      config,
+      logger,
+      auditSink: deps.auditSink,
+      now: deps.now,
+      runners: deps.runners,
+      snapshots: privacySnapshots,
+      storageDeletion: deps.storageDeletion,
+      keys: deps.keys,
+      git: deps.git,
+      notifier: deps.notifier,
+      metrics: privacyMetrics,
+      objects: deps.objects,
+      runnerCalls: deps.runnerCalls,
+      auditMetrics: auditMetricsFor(metrics.registry),
+    }))
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

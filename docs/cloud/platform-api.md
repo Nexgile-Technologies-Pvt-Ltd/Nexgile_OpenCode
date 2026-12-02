@@ -103,6 +103,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `DATABASE_ACQUIRE_TIMEOUT_MS` | `5000` | 1–600000; how long a request waits for a free connection before 503 `unavailable` (`db_pool_timeout`) |
 | `PLATFORM_RATE_LIMIT_STORE` | `memory`; `postgres` in `staging` and `production` | `memory` (one instance, sliding window) or `postgres` (shared by every instance, fixed windows); `memory` is refused in `staging` and `production` |
 | `PLATFORM_RATE_LIMIT_FACTOR` | `1` | 1–1000; every rate limit is multiplied by it, the `RateLimit-Limit` header included. The local stack sets `100` (`infra/.env.example`), because the web end-to-end suite (WEB-11) signs in and creates organisations far more often than a person does; set `1` in `infra/.env.local` to try the real limits. Anything but `1` is refused in `staging` and `production` |
+| `PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS` | `0` | 0–400; the privacy jobs (`privacy.deletion`, `privacy.retention`) and the restore deadline see the clock this many days ahead, so a deletion's 7-day grace period and the retention rules can be tried without waiting (OPS-07, `docs/privacy/data-inventory.md`). Refused in `staging` and `production` |
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
@@ -128,6 +129,13 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
 | `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` | empty | Comma list of CIDRs (`10.0.0.0/8,fd00::/8`) whose addresses GitLab and generic Git connections may call although they are private, loopback or link-local; for single-tenant deployments only. A value that is not a CIDR stops startup naming the variable ([git-hosts.md](git-hosts.md)) |
+| `PLATFORM_SSO_DNS_RESOLVER` | `system` | How verified domains are looked up (PLT-18, [single-sign-on.md](single-sign-on.md)): `system` (DNS through `node:dns`) or `dev-test-tld`, which answers the expected TXT record for any domain under `.test` and nothing else, so the local stack and the end-to-end tests verify `acme.test` without DNS. `dev-test-tld` stops startup outside `development` and `test` |
+| `PLATFORM_SSO_DNS_SERVERS` | empty (the system's resolvers) | Comma list of DNS servers for `system` (`1.1.1.1,[2606:4700:4700::1111]:53`): an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. Anything else, or a list with `dev-test-tld`, stops startup naming the variable |
+| `PLATFORM_SSO_ENFORCEMENT_OFF` | `0` | `1` turns single sign-on enforcement off for every organisation (PLT-18's kill switch, [single-sign-on.md](single-sign-on.md#enforcement)): members who signed in through the default provider get in again while each organisation's `enforced` setting stays as it is, and single sign-on itself keeps working. platform-api logs `sso_enforcement_off` at `warn` when it starts with it |
+| `OAUTH_ACCESS_TOKEN_TTL_SECONDS` | `3600` | 60–86400; how long an OAuth access token for `/mcp` or `/api` works (HND-06, [oauth.md](oauth.md)) |
+| `OAUTH_REFRESH_IDLE_DAYS` | `30` | 1–365; an OAuth refresh token unused this long stops working |
+| `OAUTH_REFRESH_ABSOLUTE_DAYS` | `90` | 1–365 and at least `OAUTH_REFRESH_IDLE_DAYS`; a token family ends this long after its code exchange, used or not |
+| `OAUTH_EXTRA_REDIRECT_SCHEMES` | empty | Comma list of private-use redirect URI schemes in reverse domain form (`com.example.app`) that OAuth clients may register besides https and loopback http (RFC 8252 §7.1), for a client whose setup guide shows it needs one. Anything else stops startup naming the variable |
 | `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
 | `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
 | `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
@@ -170,6 +178,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
+| `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
 | `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
 | `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
@@ -241,7 +250,7 @@ export const thingsCreate = defineRoute({
   body: z.strictObject({ name: z.string().min(1).max(100) }),
   response: z.strictObject({ id: z.uuid() }),
   status: 201,
-  auth: 'session',                     // public | session | session_or_token | runner | operator | webhook
+  auth: 'session',                     // public | session | session_or_token | oauth | runner | operator | webhook
   scope: 'org',                        // org | user | none: whose data it is about
   idempotency: 'supported',            // every POST answering 201 or 202 declares it ('supported' or { refuse })
 })
@@ -316,6 +325,9 @@ the startup log shows every exception.
    - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
      binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
      management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - A route that MCP clients call with an OAuth access token (HND-06) is `auth: 'oauth'` with OAuth `scopes`
+     (`specs:read`, `specs:write`); a `session_or_token` route may list OAuth scopes too, for the desktop app's `/api`
+     token ([OAuth](oauth.md#checking-a-token)).
    - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
      it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
    - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.

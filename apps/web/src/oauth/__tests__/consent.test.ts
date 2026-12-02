@@ -1,0 +1,53 @@
+/** HND-06 step 7: what the consent and error pages read from their address, Allow read only, and each refusal's message. */
+import { describe, expect, test } from 'bun:test'
+import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES } from '@nexgile/platform-client'
+import en from '../../../../../packages/shared/src/i18n/locales/en.json'
+import { CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes } from '../consent'
+
+const ID = '0193a0a0-0000-7000-8000-000000000001'
+const strings = en as Record<string, string>
+
+describe('the address', () => {
+  test('the consent page takes a request id that is a UUID, in lower case; anything else is no request', () => {
+    expect(consentRequestId(`?request=${ID}`)).toBe(ID)
+    expect(consentRequestId(`?request=${ID.toUpperCase()}&x=1`)).toBe(ID)
+    for (const search of ['', '?request=', '?request=abc', `?request=${ID}x`, `?other=${ID}`]) expect([search, consentRequestId(search)]).toEqual([search, null])
+  })
+
+  test('the error page shows a known code and invalid_request for anything else', () => {
+    for (const code of OAUTH_ERROR_PAGE_CODES) expect(errorPageCode(`?code=${code}`)).toBe(code)
+    expect(errorPageCode('?code=<script>')).toBe('invalid_request')
+    expect(errorPageCode('')).toBe('invalid_request')
+  })
+})
+
+describe('scopes', () => {
+  test('Allow read only is offered only when the app asks to read and to change', () => {
+    expect(readOnlyScopes(['specs:read', 'specs:write'])).toEqual(['specs:read'])
+    expect(readOnlyScopes(['specs:read'])).toBeNull()
+    expect(readOnlyScopes(['specs:write'])).toBeNull()
+  })
+
+  test('the list follows the registry order, whatever order the request gave', () => {
+    expect(orderedScopes([{ scope: 'specs:write', granted: false }, { scope: 'specs:read', granted: true }])).toEqual([
+      { scope: 'specs:read', granted: true },
+      { scope: 'specs:write', granted: false },
+    ])
+  })
+})
+
+describe('messages', () => {
+  test('a refusal of the consent calls: gone, not requested, rate limited with its seconds, or unexpected with the request id', () => {
+    expect(consentProblem({ code: 'not_found', status: 404 })).toEqual({ kind: 'gone' })
+    expect(consentProblem({ code: 'validation_failed', status: 400 })).toEqual({ kind: 'gone' })
+    expect(consentProblem({ code: 'scope_not_requested', status: 422 })).toEqual({ kind: 'notRequested' })
+    expect(consentProblem({ code: 'rate_limited', status: 429, retryAfterSeconds: 12.2 })).toEqual({ kind: 'rateLimited', seconds: 13 })
+    expect(consentProblem({ code: 'internal', status: 500, requestId: 'r-1' })).toEqual({ kind: 'unexpected', requestId: 'r-1' })
+    expect(consentProblem(new Error('offline'))).toEqual({ kind: 'unexpected' })
+  })
+
+  test('every scope, error page code and problem has its English string', () => {
+    const keys = [...OAUTH_SCOPES.map((s) => OAUTH_SCOPE_KEYS[s]), ...OAUTH_ERROR_PAGE_CODES.map((c) => OAUTH_ERROR_PAGE_KEYS[c]), ...Object.values(CONSENT_PROBLEM_KEYS)]
+    expect(keys.filter((k) => !strings[k])).toEqual([])
+  })
+})

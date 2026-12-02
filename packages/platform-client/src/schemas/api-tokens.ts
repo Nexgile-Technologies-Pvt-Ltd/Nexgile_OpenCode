@@ -65,7 +65,8 @@ export const ApiToken = z.strictObject({
   role: z.enum(API_TOKEN_ROLES).nullable(),
   /** A personal token's owner; null for a service token. */
   owner: Person.nullable(),
-  createdBy: Person,
+  /** Who created it; null once that person's account was deleted (OPS-07), which also revoked their service tokens. */
+  createdBy: Person.nullable(),
   /** Whether the creator is still a member (a service token keeps working when they leave). */
   creatorIsMember: z.boolean(),
   createdAt: Timestamp,

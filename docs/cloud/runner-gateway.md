@@ -27,6 +27,7 @@ any upgrade, in this order:
 | 1 | `Origin` is exactly one of `PLATFORM_ALLOWED_ORIGINS` (a missing `Origin` fails too); `Sec-Fetch-Site`, when sent, is `same-origin` or `same-site` | 403 `forbidden` (cross-site WebSocket hijacking) |
 | 2 | The method is `GET` with `Upgrade: websocket` | 405, or 400 |
 | 3 | A valid session cookie (PLT-03) | 401 `unauthenticated` (a bad cookie is cleared) |
+| 3a | The person accepted the current terms of service, acceptable use policy and privacy notice (OPS-14's `requireLegalAcceptance`) | 403 `legal_not_accepted` with `details.required` |
 | 4 | Upgrades: 30 a minute per person, 60 per address (sliding window, `PLATFORM_RATE_LIMIT_STORE`) | 429 `rate_limited` with `Retry-After` and `details.reason` `too_many_upgrades_user` or `too_many_upgrades_ip` |
 | 5 | `workspace.connect` (PLT-04, PLT-07's grant) | 404 `not_found` for a non-member or another organisation's workspace; 403 `forbidden` for a member without access; 403 `org_suspended` while the organisation is suspended (OPS-13) |
 | 6 | The workspace is not being deleted, deleted or failed | 404; 409 `conflict` with `details.reason: 'workspace_failed'` |
@@ -228,8 +229,8 @@ reason, duration), not to the audit log.
   a reconnect loop costs a counter, not a database transaction.
 - The access channel is PLT-07's existing `workspace_access` (the issue says `workspace_access_changed`); PLT-08 adds
   `membership_changed`.
-- OPS-14's `requireLegalAcceptance` is not called yet: `apps/platform-api/src/legal` is not on `main`. Whichever of
-  PLT-08 and OPS-14 lands second adds the call after the session check.
+- OPS-14's `requireLegalAcceptance` (apps/platform-api/src/legal/acceptance.ts) runs right after the session check
+  (check 3a), so a person who has not accepted the legal documents never gets a connection.
 - `backpressureLimit` is the outbound queue limit plus headroom instead of 4 MiB (see [Limits](#limits)).
 - The probe's default channel is `server:getStatus` when the runner registers it: the first viewer channel of the real
   runner's list (`auth:showDeleteSessionConfirmation`) asks the browser for a dialog, so it can only fail. The probe

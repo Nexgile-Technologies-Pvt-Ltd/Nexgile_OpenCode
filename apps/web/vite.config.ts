@@ -19,10 +19,15 @@ import { webBuildGuards } from './build/guards'
 import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
+import { webLegalDocuments } from './build/legal-documents'
 
 const ROOT = resolve(__dirname, '../..')
 // FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it
 const locale = localeChunk()
+// OPS-14: LICENSE.txt, NOTICE.txt, TRADEMARK.txt and THIRD_PARTY_LICENSES.txt (the bundle's packages, workers included)
+// in dist/, and the same addresses on the development server
+const notices = webThirdPartyLicenses()
 
 export default defineConfig(({ command }): UserConfig => ({
   plugins: [
@@ -40,7 +45,12 @@ export default defineConfig(({ command }): UserConfig => ({
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
     webFontNotices(),
+    notices.plugin(),
+    notices.devPlugin(),
+    // OPS-14: the legal pages' texts (src/legal/*.md), checked when the build starts
+    webLegalDocuments(),
   ],
+  worker: { plugins: () => [notices.workerPlugin()] },
   define: editionViteDefine('standard'),
   root: resolve(__dirname, 'src'),
   publicDir: resolve(__dirname, 'src/public'),

@@ -30,7 +30,8 @@ export default function SignUpPage() {
   const accountSignUp = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL)
 
   useEffect(() => {
-    if (state === 'signed-in') goTo(returnTo)
+    // OPS-14: the page shows the acceptance screen first when the legal documents are to be accepted
+    if (state === 'signed-in' || state === 'legal') goTo(returnTo)
   }, [state, returnTo])
 
   return (

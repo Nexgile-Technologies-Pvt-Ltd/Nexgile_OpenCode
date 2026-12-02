@@ -27,6 +27,15 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}` : page
 }
 
+/**
+ * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
+ * the project's page for a document without a spec (steering).
+ */
+export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string }): string {
+  const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
+  return data.specSlug ? `${project}/s/${enc(data.specSlug)}/${enc(data.documentKind)}` : project
+}
+
 /** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
 function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {
   const title = ctx.detail === 'full' ? data.title : null
@@ -169,6 +178,39 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'sso.domain_lapsed': (data, ctx) => {
+    const params = { orgName: ctx.orgName, domain: data.domain }
+    const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.sso.domain_lapsed.body`, params }],
+      action: { label: { key: `${P}.sso.domain_lapsed.action` }, href: `${orgPath(ctx)}/settings/sso` },
+      reason: reason(ctx),
+    }
+  },
+  'sso.certificate_expiring': (data, ctx) => {
+    const params = { orgName: ctx.orgName, providerName: data.providerName, days: data.days, notAfter: data.notAfter.slice(0, 10), fingerprint: data.fingerprint }
+    const subject: Msg = { key: `${P}.sso.certificate_expiring.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.sso.certificate_expiring.body`, params }],
+      action: { label: { key: `${P}.sso.certificate_expiring.action` }, href: `${orgPath(ctx)}/settings/sso` },
+      reason: reason(ctx),
+    }
+  },
+  'sso.break_glass_used': (data, ctx) => {
+    const params = { orgName: ctx.orgName, ownerName: data.ownerName, providerName: data.providerName }
+    const subject: Msg = { key: `${P}.sso.break_glass_used.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.sso.break_glass_used.body`, params }],
+      action: { label: { key: `${P}.sso.break_glass_used.action` }, href: `${orgPath(ctx)}/settings/audit` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {
@@ -176,6 +218,64 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       heading: subject,
       paragraphs: [{ key: `${P}.workspace.failed.reasons.${failureReason(data.reason)}` }, { key: `${P}.workspace.failed.body` }],
       action: { label: { key: `${P}.workspace.failed.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.retention_warning': (data, ctx) => {
+    const params = { workspaceName: data.workspaceName, days: data.days, date: longDate(data.deleteAfter) }
+    const subject: Msg = { key: `${P}.workspace.retention_warning.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.workspace.retention_warning.body`, params }, { key: `${P}.workspace.retention_warning.repository` }],
+      action: { label: { key: `${P}.workspace.retention_warning.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'org.deletion_scheduled': (data, ctx) => {
+    const params = { orgName: ctx.orgName, date: longDate(data.hardDeleteAfter) }
+    const subject: Msg = { key: `${P}.org.deletion_scheduled.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.org.deletion_scheduled.body`, params }, { key: `${P}.org.deletion_scheduled.restore`, params }],
+      action: { label: { key: `${P}.org.deletion_scheduled.action` }, href: `${orgPath(ctx)}/settings/data#restore=${enc(data.orgId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'privacy.breach_notice': (data, ctx) => {
+    const subject: Msg = { key: `${P}.privacy.breach_notice.subject`, params: { orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.privacy.breach_notice.body`, params: { orgName: ctx.orgName, date: longDate(data.detectedAt), incident: data.incident } },
+        ...data.data.map((kind): Msg => ({ key: `${P}.privacy.breach_notice.data.${kind}` })),
+        { key: `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
+      ],
+      action: { label: { key: `${P}.privacy.breach_notice.action` }, href: orgPath(ctx) },
+      reason: reason(ctx),
+    }
+  },
+  'specs.suggestion.decided': (data, ctx) => {
+    const params = { count: data.count, deciderName: data.deciderName ?? String(ctx.t(`${P}.specs.suggestion.someone`)) }
+    const subject: Msg = { key: `${P}.specs.suggestion.decided.${data.decision}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
+      action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+  'specs.suggestion.proposed': (data, ctx) => {
+    const source = String(ctx.t(`${P}.specs.suggestion.sources.${data.source}`))
+    const subject: Msg = { key: `${P}.specs.suggestion.proposed.${data.reason}.subject`, params: { source } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.specs.suggestion.proposed.${data.reason}.body` }],
+      action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
       reason: reason(ctx),
     }
   },

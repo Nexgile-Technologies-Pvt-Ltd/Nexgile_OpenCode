@@ -28,14 +28,14 @@ const USER = '0195d8a4-6c1e-7a00-8000-000000000001'
 const record = { stateHash: hash('state-1'), flowId: 'flow-1', sourceSlug: 'fake-docs', userId: USER, expiresAt: '2026-12-01T10:05:00.000Z' }
 
 describe('routes', () => {
-  test('the callback is the one route under /api/v1/oauth/, a session 303 redirect (no session still redirects)', () => {
+  test("the callback is the one route under /api/v1/oauth/ besides the authorization server's (HND-06), a session 303 redirect (no session still redirects)", () => {
     const r = ROUTES['sourceSignIns.callback']
     expect(r).toBe(SOURCE_SIGN_IN_ROUTES['sourceSignIns.callback'])
     expect([r.method, r.path, r.status, r.auth, r.scope]).toEqual(['GET', '/api/v1/oauth/source-callback', 303, 'session', 'user'])
     expect(r.response).toEqual({ kind: 'redirect' })
     expect(SOURCE_CALLBACK_PATH).toBe(r.path)
     expect(OAUTH_DONE_PATH).toBe('/oauth/done')
-    expect(Object.values(ROUTES).filter((x) => x.path.startsWith('/api/v1/oauth/')).map((x) => x.id)).toEqual(['sourceSignIns.callback'])
+    expect(Object.values(ROUTES).filter((x) => x.path.startsWith('/api/v1/oauth/') && !x.id.startsWith('oauth.')).map((x) => x.id)).toEqual(['sourceSignIns.callback'])
   })
 
   test('the source list is an organisation route of a workspace for signed-in people', () => {

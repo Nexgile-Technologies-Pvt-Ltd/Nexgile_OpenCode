@@ -11,7 +11,8 @@
  *   2. the provider answers 302 back to `<PLATFORM_PUBLIC_URL>/api/v1/auth/callback?code&state`, which is sent to
  *      `baseUrl` instead (the test server may listen elsewhere than PLATFORM_PUBLIC_URL);
  *   3. the callback answers 302 to `returnTo` and sets the session cookie;
- *   4. `GET /api/v1/me` gives the CSRF token and the user id.
+ *   4. `GET /api/v1/me` gives the CSRF token and the user id (after accepting the legal documents when it answers 403
+ *      `legal_not_accepted`, OPS-14: `acceptLegalDocuments`).
  * The steps are exported one by one for tests of the sign-in itself (identity.integration.ts).
  */
 import type { TestApp } from './test-app.ts'
@@ -37,6 +38,12 @@ export interface SignInOptions {
   cookies?: Record<string, string>
   /** Headers sent with each platform-api request (User-Agent, X-Forwarded-For). */
   headers?: Record<string, string>
+  /**
+   * OPS-14: when `GET /api/v1/me` answers 403 `legal_not_accepted` (an app with the real legal gate, as main.ts has),
+   * accept what it asks for through the acceptance screen's routes and ask again. Default true; false leaves the
+   * person as they are, and `signIn` then throws.
+   */
+  acceptLegal?: boolean
 }
 
 /** The `name=value` pairs of the `Set-Cookie` headers of a response (an empty value means the cookie is cleared). */
@@ -132,9 +139,35 @@ export async function signIn(baseUrl: string, email: string, options: SignInOpti
   const session = Object.entries(setCookies(res)).find(([k, v]) => k.endsWith('nexgile_session') && v !== '')
   if (!session) throw new Error(`sign-in of ${email} set no session cookie`)
   const cookie = `${session[0]}=${session[1]}`
-  const who = await me(baseUrl, cookie, options)
+  let who = await me(baseUrl, cookie, options)
+  if (who.status === 403 && who.body.error?.code === 'legal_not_accepted' && options.acceptLegal !== false) {
+    await acceptLegalDocuments(baseUrl, cookie, options)
+    who = await me(baseUrl, cookie, options)
+  }
   if (who.status !== 200) throw new Error(`GET /api/v1/me after sign-in answered ${who.status}`)
   return { cookie, token: session[1], csrfToken: who.body.csrfToken, userId: who.body.user.id, sessionId: who.body.session.id }
+}
+
+/**
+ * OPS-14: accepts what `GET /api/v1/legal/required` asks the person to (the acceptance screen's two calls); answers
+ * what it accepted (nothing when the person was up to date). The POST is a same-origin request (`Sec-Fetch-Site`, as
+ * the web app's page sends it), since the allowed Origin of a spawned process is not `baseUrl`'s; an `origin` in
+ * `options.headers` is sent instead, and checked against PLATFORM_ALLOWED_ORIGINS.
+ */
+export async function acceptLegalDocuments(baseUrl: string, cookie: string, options: Pick<SignInOptions, 'fetch' | 'headers'> = {}): Promise<Array<{ document: string; version: string }>> {
+  const doFetch = options.fetch ?? fetch
+  const res = await doFetch(`${baseUrl}/api/v1/legal/required`, { headers: { ...options.headers, cookie } })
+  if (res.status !== 200) throw new Error(`GET /api/v1/legal/required answered ${res.status}`)
+  const required = (await res.json()) as { required: Array<{ document: string; version: string }>; csrfToken: string }
+  if (required.required.length === 0) return []
+  const items = required.required.map(({ document, version }) => ({ document, version }))
+  const accept = await doFetch(`${baseUrl}/api/v1/legal/accept`, {
+    method: 'POST',
+    headers: { 'sec-fetch-site': 'same-origin', ...options.headers, cookie, 'x-csrf-token': required.csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify(items),
+  })
+  if (accept.status !== 200) throw new Error(`POST /api/v1/legal/accept answered ${accept.status}: ${await accept.text()}`)
+  return items
 }
 
 /** The headers of an unsafe request of a signed-in person: cookie, Origin and X-CSRF-Token. */

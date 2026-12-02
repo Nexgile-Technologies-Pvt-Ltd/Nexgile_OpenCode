@@ -272,7 +272,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'output:openLogsFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'Opens the logs folder on the computer; the cloud\'s logs are RUN-12\'s.' },
 
   // about (1): Licence notices.
-  'about:openNotices': { host: 'none', status: 'available', kind: 'invoke', note: 'Opens the desktop app\'s licence notices; the web app\'s notices are OPS-14\'s.' },
+  'about:openNotices': { host: 'web', status: 'available', issue: 'OPS-14', kind: 'invoke', note: 'Opens the web app\'s notices page, /legal/notices, in a new tab (OPS-14).' },
 
   // shell (3): Opening links and files goes through the tab's client capabilities.
   'shell:openUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:openExternal), which opens a new browser tab.' },

@@ -41,6 +41,7 @@ import { createFsStore, type DevObjectStore } from '../src/modules/storage/local
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { spawnOnDb } from './helpers/platform-db.ts'
+import { acceptLegalDocuments } from './helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 const MiB = 1024 * 1024
@@ -882,6 +883,8 @@ describe('platform-api memory with 4 imports and 4 exports of 90 MB at once', ()
         const asPerson = (who: Person) => ({ cookie: who.cookie, origin, 'x-csrf-token': who.csrfToken })
         // The verify job runs in the test (the process has no worker role), over the same folder.
         const verifier = newApp({ deps: { objectStore: createFsStore(objectsDir, { baseUrl: BASE }) } })
+        // OPS-14: the world's app lets everyone through; this process has main.ts's legal gate, so they accept first
+        for (const who of [ctx.members.A.owner, ctx.members.A.editor]) await acceptLegalDocuments(pub, who.cookie, { headers: { origin } })
 
         // Four uploads (two people, two each), stored through the process.
         const uploads: Array<{ transferId: string; objectId: string; who: Person; put: { url: string; headers: Record<string, string> } }> = []

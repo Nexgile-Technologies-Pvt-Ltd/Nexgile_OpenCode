@@ -16,7 +16,10 @@ interface Rule {
   labels: { severity: string; owner: string }
   annotations: { summary: string; runbook_url: string }
 }
-const rules = (Bun.YAML.parse(readFileSync(resolve(ROOT, 'infra/observability/alerts/specs.yaml'), 'utf-8')) as { groups: Array<{ rules: Rule[] }> }).groups.flatMap((g) => g.rules)
+// the co-editing group (SPC-04's suggestion rules are checked by src/specs/__tests__/suggestion-alerts.test.ts)
+const rules = (Bun.YAML.parse(readFileSync(resolve(ROOT, 'infra/observability/alerts/specs.yaml'), 'utf-8')) as { groups: Array<{ name: string; rules: Rule[] }> }).groups
+  .filter((g) => g.name === 'specs-collab')
+  .flatMap((g) => g.rules)
 
 describe('co-editing alert rules (SPC-02)', () => {
   test('the five rules, with their severity, owner and wait', () => {

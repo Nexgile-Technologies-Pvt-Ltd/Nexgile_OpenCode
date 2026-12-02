@@ -30,6 +30,7 @@ import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
 import { installWebFrames } from '../host/frames'
 import { sharedAppHost } from '../host/shared-app-host'
+import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -123,7 +124,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
       if (cancelled || !appElement.current) return
-      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess })
+      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, topBarEnd: TopBarNotificationBell })
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
       if (creation) {

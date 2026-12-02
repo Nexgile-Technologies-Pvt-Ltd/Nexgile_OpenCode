@@ -1,0 +1,382 @@
+/**
+ * WEB-15 step 4: the notification center. Leader election with a fake `navigator.locks`, forwarding over a fake
+ * `BroadcastChannel`, the hand-over with `Last-Event-ID`, PLT-12's `retry:`, the 429 wait, the polling fallback after
+ * three failed opens, `resync` on a reopen with nothing to resume from, and sign-out.
+ */
+import { describe, expect, test } from 'bun:test'
+import {
+  DEFAULT_RETRY_MS,
+  FAILURES_BEFORE_POLLING,
+  NOTIFICATIONS_LOCK,
+  NotificationCenter,
+  POLL_INTERVAL_MS,
+  RATE_LIMITED_RETRY_MS,
+  type CenterEvent,
+  type ChannelLike,
+  type LockManagerLike,
+  type NotificationCenterDeps,
+} from '../stream'
+import { item, itemId, refused, settle } from './fixtures'
+
+/** One lock, granted in request order; released when the holder's promise settles. */
+function fakeLocks() {
+  const queue: Array<{ callback: () => Promise<void>; resolve(): void; reject(error: unknown): void; signal?: AbortSignal }> = []
+  let held = false
+  const names: string[] = []
+  const grant = () => {
+    if (held) return
+    const next = queue.shift()
+    if (!next) return
+    held = true
+    void next.callback().finally(() => {
+      held = false
+      next.resolve()
+      grant()
+    })
+  }
+  const locks: LockManagerLike = {
+    request(name, options, callback) {
+      names.push(name)
+      return new Promise((resolve, reject) => {
+        const entry = { callback, resolve: () => resolve(undefined), reject, signal: options.signal }
+        options.signal?.addEventListener('abort', () => {
+          const at = queue.indexOf(entry)
+          if (at >= 0) {
+            queue.splice(at, 1)
+            reject(new DOMException('aborted', 'AbortError'))
+          }
+        })
+        queue.push(entry)
+        grant()
+      })
+    },
+  }
+  return { locks, names, waiting: () => queue.length }
+}
+
+/** BroadcastChannel between the tabs of one test: a message reaches every other open endpoint, later. */
+function fakeHub() {
+  const endpoints = new Set<{ listeners: Array<(event: { data: unknown }) => void> }>()
+  const sent: unknown[] = []
+  const channel = (): ChannelLike => {
+    const me = { listeners: [] as Array<(event: { data: unknown }) => void> }
+    endpoints.add(me)
+    return {
+      postMessage(message) {
+        sent.push(message)
+        const copy = structuredClone(message)
+        for (const other of endpoints) {
+          if (other === me) continue
+          queueMicrotask(() => other.listeners.forEach(listener => listener({ data: copy })))
+        }
+      },
+      addEventListener(_type, listener) {
+        me.listeners.push(listener)
+      },
+      close() {
+        endpoints.delete(me)
+      },
+    }
+  }
+  return { channel, sent }
+}
+
+/** Timers the test moves by hand. */
+function fakeTimers() {
+  let now = 0
+  let nextId = 1
+  const timers = new Map<number, { at: number; fn: () => void; ms: number }>()
+  return {
+    setTimeout(fn: () => void, ms: number) {
+      const id = nextId++
+      timers.set(id, { at: now + ms, fn, ms })
+      return id
+    },
+    clearTimeout(handle: unknown) {
+      timers.delete(handle as number)
+    },
+    pending: () => [...timers.values()].map(t => t.ms),
+    async advance(ms: number) {
+      now += ms
+      for (const [id, timer] of [...timers.entries()].sort((a, b) => a[1].at - b[1].at)) {
+        if (timer.at > now) continue
+        timers.delete(id)
+        timer.fn()
+        await settle(20)
+      }
+    },
+  }
+}
+
+/** A stream body the test writes to. */
+function streamBody() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c
+    },
+  })
+  const encoder = new TextEncoder()
+  return {
+    response: new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    write(text: string) {
+      controller.enqueue(encoder.encode(text))
+    },
+    end() {
+      controller.close()
+    },
+  }
+}
+
+const notificationEvent = (n: number) => `id: ${itemId(n)}\nevent: notification\ndata: ${JSON.stringify(item(n))}\n\n`
+
+interface Tab {
+  center: NotificationCenter
+  events: CenterEvent[]
+  opens: Array<string | null>
+  streams: ReturnType<typeof streamBody>[]
+  crumbs: Array<Record<string, string | number>>
+  polls: { count: number }
+}
+
+function tab(shared: { locks: LockManagerLike | null; hub: ReturnType<typeof fakeHub>; timers: ReturnType<typeof fakeTimers> }, open?: (lastEventId: string | null, n: number) => Promise<Response>, visible = () => true): Tab {
+  const events: CenterEvent[] = []
+  const opens: Array<string | null> = []
+  const streams: ReturnType<typeof streamBody>[] = []
+  const crumbs: Array<Record<string, string | number>> = []
+  const polls = { count: 0 }
+  const deps: NotificationCenterDeps = {
+    open: async lastEventId => {
+      opens.push(lastEventId)
+      if (open) return open(lastEventId, opens.length - 1)
+      const stream = streamBody()
+      streams.push(stream)
+      return stream.response
+    },
+    pollUnread: async () => {
+      polls.count++
+      return 42
+    },
+    locks: shared.locks,
+    channel: shared.hub.channel,
+    setTimeout: shared.timers.setTimeout,
+    clearTimeout: shared.timers.clearTimeout,
+    isVisible: visible,
+    onVisibilityChange: () => () => undefined,
+    breadcrumb: (message, data) => crumbs.push({ message, ...data }),
+  }
+  const center = new NotificationCenter(deps)
+  center.subscribe(event => events.push(event))
+  return { center, events, opens, streams, crumbs, polls }
+}
+
+describe('one stream a browser', () => {
+  test('three tabs: one opens the stream, every tab gets its events, only that one leads', async () => {
+    const { locks, names } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const tabs = [tab(shared), tab(shared), tab(shared)]
+    tabs.forEach(t => t.center.start())
+    await settle(20)
+    expect(names).toEqual([NOTIFICATIONS_LOCK, NOTIFICATIONS_LOCK, NOTIFICATIONS_LOCK])
+    expect(tabs.map(t => t.opens.length)).toEqual([1, 0, 0])
+    expect(tabs.map(t => t.center.isLeader())).toEqual([true, false, false])
+
+    tabs[0]!.streams[0]!.write(notificationEvent(1))
+    tabs[0]!.streams[0]!.write('event: unread\ndata: {"count":1}\n\n')
+    await settle(20)
+    for (const t of tabs) {
+      expect(t.events.filter(e => e.kind === 'notification')).toEqual([{ kind: 'notification', item: item(1), fresh: true }])
+      expect(t.events.filter(e => e.kind === 'unread')).toEqual([{ kind: 'unread', count: 1 }])
+    }
+  })
+
+  test('when the leader closes, the next tab opens the stream with the last event id, and a repeated item is not fresh', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const first = tab(shared)
+    const second = tab(shared)
+    first.center.start()
+    second.center.start()
+    await settle(20)
+    first.streams[0]!.write(notificationEvent(1))
+    await settle(20)
+    first.center.stop()
+    await settle(20)
+    expect(second.center.isLeader()).toBe(true)
+    expect(second.opens).toEqual([itemId(1)])
+    // PLT-12 sends what came after that id; one the tabs saw already comes again from the catch-up
+    second.streams[0]!.write(notificationEvent(1))
+    second.streams[0]!.write(notificationEvent(2))
+    await settle(20)
+    const items = second.events.filter((e): e is Extract<CenterEvent, { kind: 'notification' }> => e.kind === 'notification')
+    expect(items.map(e => [e.item.id, e.fresh])).toEqual([
+      [itemId(1), true],
+      [itemId(1), false],
+      [itemId(2), true],
+    ])
+    // It heard a leader and has an id to resume from: no resync
+    expect(second.events.some(e => e.kind === 'resync')).toBe(false)
+  })
+
+  test('a tab that takes over with nothing to resume from tells every store to read again (resync)', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const first = tab(shared)
+    const second = tab(shared)
+    first.center.start()
+    second.center.start()
+    await settle(20)
+    first.streams[0]!.write('event: unread\ndata: {"count":0}\n\n')
+    await settle(20)
+    first.center.stop()
+    await settle(20)
+    expect(second.opens).toEqual([null])
+    expect(second.events.at(-1)).toEqual({ kind: 'resync' })
+  })
+
+  test('without navigator.locks each tab opens its own stream', async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const a = tab(shared)
+    const b = tab(shared)
+    a.center.start()
+    b.center.start()
+    await settle(20)
+    expect([a.opens.length, b.opens.length]).toEqual([1, 1])
+    expect([a.center.isLeader(), b.center.isLeader()]).toEqual([true, true])
+  })
+})
+
+describe('reconnects', () => {
+  test("a stream that ends opens again after PLT-12's retry:", async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const t = tab(shared)
+    t.center.start()
+    await settle(20)
+    t.streams[0]!.write('retry: 5000\n\n')
+    t.streams[0]!.end()
+    await settle(20)
+    expect(shared.timers.pending()).toEqual([DEFAULT_RETRY_MS])
+    expect(t.crumbs.at(-1)).toEqual({ message: 'notifications_stream_reconnect', status: 0, code: 'closed', failures: 0 })
+    await shared.timers.advance(DEFAULT_RETRY_MS)
+    expect(t.opens).toEqual([null, null])
+    // Reopened with nothing to resume from: the stores read again
+    expect(t.events.filter(e => e.kind === 'resync')).toHaveLength(1)
+  })
+
+  test('a 429 (a sixth stream) waits 60 s and shows nothing', async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const t = tab(shared, async () => {
+      throw refused(429, 'rate_limited')
+    })
+    t.center.start()
+    await settle(20)
+    expect(shared.timers.pending()).toEqual([RATE_LIMITED_RETRY_MS])
+    expect(t.crumbs).toEqual([{ message: 'notifications_stream_reconnect', status: 429, code: 'rate_limited', failures: 1 }])
+    expect(t.events).toEqual([])
+  })
+
+  test('three failed opens in a row: every tab polls the unread count every 60 s while visible; the stream back stops it', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    let down = true
+    const leader = tab(shared, async (_id, n) => {
+      if (down) throw refused(503, 'unavailable')
+      const stream = streamBody()
+      leader.streams.push(stream)
+      void n
+      return stream.response
+    })
+    const follower = tab(shared)
+    leader.center.start()
+    follower.center.start()
+    await settle(20)
+    for (let n = 1; n < FAILURES_BEFORE_POLLING; n++) await shared.timers.advance(DEFAULT_RETRY_MS)
+    expect(leader.opens).toHaveLength(FAILURES_BEFORE_POLLING)
+    expect(leader.center.state.degraded).toBe(true)
+    await settle(20)
+    expect(follower.center.state.degraded).toBe(true)
+    // Polled at once (visible), then every 60 s
+    expect(leader.polls.count).toBe(1)
+    expect(follower.polls.count).toBe(1)
+    expect(leader.events.filter(e => e.kind === 'unread')).toEqual([{ kind: 'unread', count: 42 }])
+    // The fourth open comes after retry:, each one after it waits twice as long
+    expect(shared.timers.pending()).toContain(DEFAULT_RETRY_MS)
+    await shared.timers.advance(DEFAULT_RETRY_MS)
+    expect(leader.opens).toHaveLength(FAILURES_BEFORE_POLLING + 1)
+    expect(shared.timers.pending()).toContain(DEFAULT_RETRY_MS * 2)
+    await shared.timers.advance(POLL_INTERVAL_MS)
+    expect(leader.polls.count).toBeGreaterThanOrEqual(2)
+    down = false
+    await shared.timers.advance(POLL_INTERVAL_MS * 2)
+    await settle(20)
+    expect(leader.center.state.degraded).toBe(false)
+    expect(follower.center.state.degraded).toBe(false)
+    const polls = leader.polls.count
+    await shared.timers.advance(POLL_INTERVAL_MS * 3)
+    expect(leader.polls.count).toBe(polls)
+  })
+
+  test('a 401 is left to the session (it signs the tab out): no retry', async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const t = tab(shared, async () => {
+      throw refused(401, 'unauthenticated')
+    })
+    t.center.start()
+    await settle(20)
+    expect(shared.timers.pending()).toEqual([])
+  })
+})
+
+describe('between tabs and sign-out', () => {
+  test("a tab's read and archive reach its own stores and the other tabs", async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const a = tab(shared)
+    const b = tab(shared)
+    a.center.start()
+    b.center.start()
+    await settle(20)
+    b.center.publish({ kind: 'read', ids: 'all', orgId: null, at: '2026-12-01T12:00:00.000Z' })
+    b.center.publish({ kind: 'archived', id: itemId(3) })
+    await settle(20)
+    for (const t of [a, b]) {
+      expect(t.events).toContainEqual({ kind: 'read', ids: 'all', orgId: null, at: '2026-12-01T12:00:00.000Z' })
+      expect(t.events).toContainEqual({ kind: 'archived', id: itemId(3) })
+    }
+  })
+
+  test('a message that is not the center\'s, or a forwarded item that fails the schema, is ignored', async () => {
+    const { locks } = fakeLocks()
+    const hub = fakeHub()
+    const shared = { locks, hub, timers: fakeTimers() }
+    const a = tab(shared)
+    a.center.start()
+    await settle(20)
+    const stranger = hub.channel()
+    stranger.postMessage({ hello: 1 })
+    stranger.postMessage({ v: 1, event: { kind: 'notification', item: { id: 'x' }, fresh: true } })
+    await settle(20)
+    expect(a.events).toEqual([])
+  })
+
+  test('stop closes the stream, leaves the election and forgets the ids; start again joins again', async () => {
+    const { locks, waiting } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const a = tab(shared)
+    const b = tab(shared)
+    a.center.start()
+    b.center.start()
+    await settle(20)
+    expect(waiting()).toBe(1)
+    b.center.stop()
+    await settle(20)
+    expect(waiting()).toBe(0)
+    a.center.stop()
+    await settle(20)
+    expect(a.center.state.role).toBe('stopped')
+    a.center.start()
+    await settle(20)
+    expect(a.center.isLeader()).toBe(true)
+    expect(a.opens).toEqual([null, null])
+  })
+})

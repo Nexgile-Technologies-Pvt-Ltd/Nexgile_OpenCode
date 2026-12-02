@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { APP_PAGE_ERROR_MESSAGE_TYPE, type ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
+import { APP_PAGE_ERROR_MESSAGE_TYPE, type ArtifactPageOptions, type ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
 import { artifactPaths } from '@nexgile/shared/artifacts/store'
 import type { ArtifactAskToChangeResult } from '@nexgile/shared/artifacts/selection'
 import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/transport'
@@ -26,6 +26,7 @@ let savedConfig: string | null = null
 let root: string
 
 const APP = "import { useState } from 'react'\nexport default function App() {\n  const [n, setN] = useState(0)\n  return <button onClick={() => setN(n + 1)}>Clicked {n} times</button>\n}\n"
+const TASKS_APP = "import { useRows } from '@nexgile/artifact'\nexport default function App() {\n  const { rows } = useRows<{ title: string }>('tasks')\n  return <ul>{rows.map(row => <li key={row.id}>{row.data.title}</li>)}</ul>\n}\n"
 
 interface Sent { sessionId: string; text: string; options: Record<string, unknown> | undefined }
 
@@ -60,7 +61,7 @@ function harness(sessions: Set<string>) {
     },
   } as HandlerDeps)
   const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1 }
-  const page = (id: string, n?: number) => handlers.get(RPC_CHANNELS.artifacts.GET_PAGE)!(ctx, WORKSPACE_ID, id, n) as Promise<ArtifactPageResult>
+  const page = (id: string, n?: number, options?: ArtifactPageOptions) => handlers.get(RPC_CHANNELS.artifacts.GET_PAGE)!(ctx, WORKSPACE_ID, id, n, options) as Promise<ArtifactPageResult>
   const ask = (request: unknown) => handlers.get(RPC_CHANNELS.artifacts.ASK_TO_CHANGE)!(ctx, WORKSPACE_ID, request) as Promise<ArtifactAskToChangeResult>
   return { page, ask, sent }
 }
@@ -119,6 +120,38 @@ describe('app pages in the viewer (ART-68)', () => {
 
     const doc = await create('doc', '# Notes\n')
     expect(await page(doc)).toEqual({ ok: false, n: 1, problem: 'not_a_page', error: 'A doc artifact is not a page.' })
+  })
+
+  it("#550: Compare's page holds the rows the app keeps now, read-only; the viewer's page stays as built", async () => {
+    const { page } = harness(new Set())
+    const app = await create('app', TASKS_APP)
+    await getArtifactService().update({ id: WORKSPACE_ID, rootPath: root }, app, { base: 1, content: TASKS_APP.replace('<ul>', '<ul className="list">') }, { kind: 'user' })
+    await getArtifactService().writeRows({ id: WORKSPACE_ID, rootPath: root }, app, [
+      { op: 'set', collection: 'tasks', id: 't1', data: { title: 'Water plants' } },
+      { op: 'set', collection: 'tasks', id: 't2', data: { title: 'Call mum </script>' } },
+    ], 'user')
+
+    const live = await page(app, 1)
+    expect(live.ok && live.keptRows).toBe(undefined)
+    expect(live.ok && live.html).not.toContain('Water plants')
+    for (const n of [1, 2]) {
+      const kept = await page(app, n, { rows: 'kept' })
+      expect(kept.ok).toBe(true)
+      if (!kept.ok) continue
+      expect(kept.n).toBe(n)
+      expect(kept.keptRows).toBe(2)
+      expect(kept.html).toContain('data-nexgile-capabilities="shim"')
+      expect(kept.html).toContain('Water plants')
+      // The rows are data inside the script: a row's own closing tag cannot end it
+      expect(kept.html).not.toContain('Call mum </script>')
+      expect(kept.html).toContain('This version is shown to compare')
+    }
+
+    // An app that keeps no rows: its page as built, nothing held
+    const counter = await create('app', APP)
+    const plain = await page(counter, 1, { rows: 'kept' })
+    expect(plain.ok && plain.keptRows).toBe(0)
+    expect(plain.ok && plain.html).toBe(readFileSync(artifactPaths(root, counter).builtPage(1), 'utf-8'))
   })
 
   it('builds a missing page again, and says so when it cannot', async () => {

@@ -2,7 +2,7 @@
  * @nexgile/platform-client: the route table and typed client of apps/platform-api (browser-safe).
  *
  * - `ROUTES`, `RouteId` and the route definitions (`defineRoute`, `RouteDef`, PLT-01), with the route rules;
- * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files), `PlatformApiError`, `paginate`;
+ * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files, `events` for event streams), `PlatformApiError`, `paginate`;
  * - the common schemas (`Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`);
  * - organisation roles and what each may do (`ORG_ROLES`, `ROLE_ACTIONS`, PLT-04);
  * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08);
@@ -12,18 +12,22 @@
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
+ * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
- * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16).
+ * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
+ * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
 export * from './define.ts'
 export * from './errors.ts'
 export * from './gateway.ts'
+export * from './legal.ts'
 export * from './pagination.ts'
 export * from './route-rules.ts'
 export * from './routes.ts'
 export * from './schemas/activity.ts'
+export * from './schemas/ai-settings.ts'
 export * from './schemas/audit.ts'
 export * from './schemas/auth.ts'
 export * from './schemas/billing.ts'
@@ -35,18 +39,23 @@ export * from './schemas/git-connections.ts'
 export * from './schemas/health.ts'
 export * from './schemas/invitations.ts'
 export * from './schemas/keys.ts'
+export * from './schemas/legal.ts'
 export * from './schemas/me.ts'
 export * from './schemas/members.ts'
 export * from './schemas/notifications.ts'
 export * from './schemas/usage.ts'
 export * from './schemas/api-tokens.ts'
+export * from './schemas/oauth.ts'
 export * from './schemas/openapi.ts'
 export * from './schemas/objects.ts'
 export * from './schemas/orgs.ts'
+export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
 export * from './schemas/source-sign-ins.ts'
 export * from './schemas/specs.ts'
 export * from './schemas/specs-collab.ts'
+export * from './schemas/specs-suggestions.ts'
+export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

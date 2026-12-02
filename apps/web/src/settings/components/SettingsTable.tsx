@@ -3,8 +3,16 @@
  * list, a loading, an empty and an error state with Retry, and rows the keyboard moves through (Arrow Up and Down,
  * Home and End move the focus from row to row; Tab reaches the row's own controls). An optional filter narrows the
  * rows shown as the person types (Secrets' name filter).
+ *
+ * A row renders again only when its item, its place, its focus, the columns or `rowLabel` change, so "Load more"
+ * renders the new page's rows only where the page keeps `columns` and `rowLabel` the same between renders
+ * (`useMemo`, `useCallback`; WEB-18's audit log, read 25 at a time up to 10,000 events and more).
+ *
+ * "Load more" keeps the keyboard focus as the inbox's does (WEB-15): while a page loads it is `aria-disabled`, not
+ * `disabled` (a focused button that becomes disabled drops the focus to the page in every browser), and when the last
+ * page takes the button away the focus goes to the first new row the filter shows.
  */
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { settingsProblem } from '../settings-errors'
@@ -62,16 +70,44 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     return filter && needle ? snapshot.items.filter(row => filter.match(row, needle)) : snapshot.items
   }, [filter, snapshot.items, text])
   const problem = snapshot.error ? settingsProblem(snapshot.error) : null
+  const count = useRef(0)
+  count.current = rows.length
 
-  function onRowKey(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
+  const more = useRef<HTMLButtonElement>(null)
+  const body = useRef<HTMLTableSectionElement>(null)
+  // The number of items before a "Load more" pressed with the focus on it: the next one is the first it adds
+  const focusFrom = useRef<number | null>(null)
+  const loadMore = () => {
+    if (snapshot.loadingMore) return
+    focusFrom.current = document.activeElement === more.current ? snapshot.items.length : null
+    onLoadMore()
+  }
+  useEffect(() => {
+    const from = focusFrom.current
+    if (from === null || snapshot.loadingMore) return
+    focusFrom.current = null
+    // While there is more (or the page failed), the button is still there and keeps the focus
+    if (snapshot.hasMore || snapshot.status !== 'ready') return
+    const added = new Set(snapshot.items.slice(from).map(rowKey))
+    const index = rows.findIndex(row => added.has(rowKey(row)))
+    const target = index < 0 ? null : body.current?.children[index] as HTMLElement | undefined
+    if (!target) return
+    setActive(index)
+    // It is where the button was, so usually in view: then the page does not scroll
+    const box = target.getBoundingClientRect()
+    target.focus({ preventScroll: box.top >= 0 && box.bottom <= window.innerHeight })
+  }, [snapshot.loadingMore, snapshot.hasMore, snapshot.status, snapshot.items, rows, rowKey])
+
+  const onRowFocus = useCallback((index: number) => setActive(index), [])
+  const onRowKey = useCallback((event: KeyboardEvent<HTMLTableRowElement>, index: number) => {
     if (event.target !== event.currentTarget) return
-    const next = rowFocusTarget(event.key, index, rows.length)
+    const next = rowFocusTarget(event.key, index, count.current)
     if (next === null) return
     event.preventDefault()
     setActive(next)
     const body = event.currentTarget.parentElement
     ;(body?.children[next] as HTMLElement | undefined)?.focus()
-  }
+  }, [])
 
   return (
     <div className="flex flex-col gap-2" data-settings-table={name}>
@@ -108,21 +144,19 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={body}>
               {rows.map((row, index) => (
-                <tr
+                <SettingsRow
                   key={rowKey(row)}
-                  data-row-key={rowKey(row)}
-                  tabIndex={index === Math.min(active, rows.length - 1) ? 0 : -1}
-                  aria-label={rowLabel(row)}
-                  onFocus={(event) => { if (event.target === event.currentTarget) setActive(index) }}
-                  onKeyDown={event => onRowKey(event, index)}
-                  className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                >
-                  {columns.map(column => (
-                    <td key={column.key} className={`px-3 py-2 ${column.wideOnly ? 'hidden md:table-cell' : ''} ${column.className ?? ''}`}>{column.cell(row)}</td>
-                  ))}
-                </tr>
+                  row={row}
+                  rowKey={rowKey(row)}
+                  index={index}
+                  focusable={index === Math.min(active, rows.length - 1)}
+                  columns={columns}
+                  rowLabel={rowLabel}
+                  onRowFocus={onRowFocus}
+                  onRowKey={onRowKey}
+                />
               ))}
             </tbody>
           </table>
@@ -137,7 +171,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
       )}
       {snapshot.status === 'ready' && snapshot.hasMore && (
         <div>
-          <SecondaryButton onClick={onLoadMore} disabled={snapshot.loadingMore} aria-disabled={snapshot.loadingMore}>
+          <SecondaryButton ref={more} onClick={loadMore} aria-disabled={snapshot.loadingMore} className={snapshot.loadingMore ? 'cursor-wait opacity-50' : ''}>
             {snapshot.loadingMore ? t('web.shell.loading') : t('web.settings.table.loadMore')}
           </SecondaryButton>
         </div>
@@ -145,3 +179,34 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     </div>
   )
 }
+
+interface SettingsRowProps<T> {
+  row: T
+  rowKey: string
+  index: number
+  /** The row the Tab key reaches (one row of the table at a time). */
+  focusable: boolean
+  columns: readonly SettingsColumn<T>[]
+  rowLabel(row: T): string
+  onRowFocus(index: number): void
+  onRowKey(event: KeyboardEvent<HTMLTableRowElement>, index: number): void
+}
+
+function SettingsRowView<T>({ row, rowKey, index, focusable, columns, rowLabel, onRowFocus, onRowKey }: SettingsRowProps<T>) {
+  return (
+    <tr
+      data-row-key={rowKey}
+      tabIndex={focusable ? 0 : -1}
+      aria-label={rowLabel(row)}
+      onFocus={(event) => { if (event.target === event.currentTarget) onRowFocus(index) }}
+      onKeyDown={event => onRowKey(event, index)}
+      className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+    >
+      {columns.map(column => (
+        <td key={column.key} className={`px-3 py-2 ${column.wideOnly ? 'hidden md:table-cell' : ''} ${column.className ?? ''}`}>{column.cell(row)}</td>
+      ))}
+    </tr>
+  )
+}
+
+const SettingsRow = memo(SettingsRowView) as typeof SettingsRowView

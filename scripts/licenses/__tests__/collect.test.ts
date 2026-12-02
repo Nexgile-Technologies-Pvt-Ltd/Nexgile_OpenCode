@@ -1,0 +1,213 @@
+/**
+ * OPS-14 (#475): the cloud entries of the licence collector (scripts/licenses/collect.ts): the platform-api and
+ * cloud-runner images (their production dependency trees) and the web app (its bundle), checked against policy.json.
+ * DSK-14's desktop cases are in scripts/__tests__/licenses-collect.test.ts; both use the fixture repository of
+ * scripts/__tests__/fixtures/licenses/tree.ts, written to a temporary folder. No network, no build.
+ */
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { CLOUD_ENTRIES, CLOUD_NOTICE_FILES, collectCloudLicences, main, parseCliArgs, parseThirdPartyList, REPO_ROOT } from '../collect'
+import { CLOUD, REPO, WEB_BUNDLE_FILES, writeTree } from '../../__tests__/fixtures/licenses/tree'
+
+let root: string
+
+function setPolicy(patch: Record<string, unknown>): void {
+  const file = join(root, 'scripts', 'licenses', 'policy.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...patch }))
+}
+
+/** The web bundle's metafile as apps/web/vite-plugins/third-party-licenses.ts writes it */
+function writeWebBundle(files: string[] = WEB_BUNDLE_FILES): void {
+  const file = join(root, CLOUD_ENTRIES['apps/web']!.bundleMeta!)
+  mkdirSync(join(file, '..'), { recursive: true })
+  writeFileSync(file, JSON.stringify({ inputs: Object.fromEntries(files.map(path => [path, {}])) }))
+}
+
+function run(argv: string[]): { code: number; out: string } {
+  const lines: string[] = []
+  const log = spyOn(console, 'log').mockImplementation((...args: unknown[]) => { lines.push(args.join(' ')) })
+  const error = spyOn(console, 'error').mockImplementation((...args: unknown[]) => { lines.push(args.join(' ')) })
+  try {
+    return { code: main(argv, root), out: lines.join('\n') }
+  } finally {
+    log.mockRestore()
+    error.mockRestore()
+  }
+}
+
+const names = (entries: Array<{ name: string; version: string }>) => entries.map(entry => `${entry.name}@${entry.version}`)
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'nexgile-cloud-licences-'))
+  writeTree(root, REPO)
+  writeTree(root, CLOUD)
+})
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('the image lists', () => {
+  it("lists the platform-api's production tree, through workspace packages, never devDependencies", () => {
+    const result = collectCloudLicences({ root, entry: 'apps/platform-api' })
+    expect(result.errors).toEqual([])
+    expect(result.label).toBe('the platform-api image')
+    expect(names(result.entries)).toEqual(['@scope/scoped@2.0.0', 'odd-licences@1.0.0', 'plain-pkg@1.2.3'])
+    expect(result.entries.every(entry => entry.source === 'resource')).toBe(true)
+  })
+
+  it("lists the runner's tree: cloud-runner, pi-agent-server and the root package, as its Dockerfile installs them", () => {
+    const result = collectCloudLicences({ root, entry: 'apps/cloud-runner' })
+    expect(result.errors).toEqual([])
+    expect(names(result.entries)).toEqual(['no-licence@0.0.1', 'plain-pkg@1.2.3', 'sdk-pkg@0.3.0'])
+  })
+
+  it('writes LICENSE, NOTICE, TRADEMARK.md and the list: MIT, Apache with its NOTICE, "SEE LICENSE IN" and a missing licence', () => {
+    const out = join(root, 'out', 'api')
+    const api = collectCloudLicences({ root, entry: 'apps/platform-api', outDir: out })
+    expect(Object.keys(api.written)).toEqual([...CLOUD_NOTICE_FILES])
+    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md']) expect(readFileSync(join(out, file), 'utf8')).toBe(readFileSync(join(root, file), 'utf8'))
+    const text = readFileSync(join(out, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+    expect(text).toContain('based on Craft Agents')
+    expect(text).toContain('The platform-api image includes the open-source packages listed below')
+    expect(text).not.toContain('Electron')
+    const parsed = parseThirdPartyList(text)
+    expect(parsed.map(entry => `${entry.name}@${entry.version} ${entry.licence}`)).toEqual(['@scope/scoped@2.0.0 Apache-2.0', 'odd-licences@1.0.0 SEE LICENSE IN README.md', 'plain-pkg@1.2.3 MIT'])
+    expect(text).toContain('Copyright (c) Plain Author')
+    expect(text).toContain('Scoped NOTICE: includes software by Scope Inc.')
+    expect(text).toContain('Use of this package is subject to the Odd Terms.')
+
+    const runnerOut = join(root, 'out', 'runner')
+    collectCloudLicences({ root, entry: 'apps/cloud-runner', outDir: runnerOut })
+    const runner = readFileSync(join(runnerOut, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+    // The Claude Agent SDK's case: its "SEE LICENSE IN LICENSE.md" text is in the runner image's list
+    expect(runner).toContain('Use of this SDK is governed by the Commercial Terms of Service.')
+    expect(parseThirdPartyList(runner).find(entry => entry.name === 'no-licence')).toMatchObject({ licence: 'UNKNOWN' })
+  })
+
+  it('fails --check on a missing licence and on "SEE LICENSE IN" without an exception, naming each with its chain', () => {
+    const result = collectCloudLicences({ root, entry: 'apps/cloud-runner', check: true })
+    expect(result.policy!.failures.map(finding => `${finding.name} ${finding.licence} ${finding.chain.join(' > ')}`)).toEqual([
+      'no-licence UNKNOWN @fixture/pi-agent-server > no-licence',
+      'sdk-pkg SEE LICENSE IN LICENSE.md fixture-root > sdk-pkg',
+    ])
+    setPolicy({ exceptions: [
+      { package: 'no-licence', licence: 'UNKNOWN', reason: 'fixture: checked by hand', approvedBy: 'owner' },
+      { package: 'sdk-pkg', licence: 'SEE LICENSE IN LICENSE.md', reason: 'fixture: commercial terms', approvedBy: '' },
+    ] })
+    const excepted = collectCloudLicences({ root, entry: 'apps/cloud-runner', check: true })
+    expect(excepted.policy!.failures).toEqual([])
+    expect(excepted.policy!.pending.map(finding => finding.name)).toEqual(['sdk-pkg'])
+    expect(collectCloudLicences({ root, entry: 'apps/cloud-runner', check: true, requireApproved: true }).policy!.failures.map(finding => finding.name)).toEqual(['sdk-pkg'])
+  })
+
+  it('names a walked folder that is missing', () => {
+    rmSync(join(root, 'packages', 'pi-agent-server'), { recursive: true })
+    expect(collectCloudLicences({ root, entry: 'apps/cloud-runner' }).errors).toEqual(["packages/pi-agent-server/package.json is missing: apps/cloud-runner's list walks it"])
+  })
+})
+
+describe('the web list', () => {
+  it("is the bundle's packages exactly when written: not the rest of the tree", () => {
+    writeWebBundle()
+    const out = join(root, 'apps', 'web', 'dist')
+    const result = collectCloudLicences({ root, entry: 'apps/web', outDir: out, check: true })
+    expect(result.errors).toEqual([])
+    // The bundle holds plain-pkg and lib-a's own nested-pkg 2.0.0; lib-a and agpl-pkg are in the tree only
+    expect(names(result.entries)).toEqual(['nested-pkg@2.0.0', 'plain-pkg@1.2.3'])
+    expect(result.entries.every(entry => entry.source === 'bundle')).toBe(true)
+    expect(result.policy!.failures).toEqual([])
+    const text = readFileSync(join(out, 'THIRD_PARTY_LICENSES.txt'), 'utf8')
+    expect(text).toContain('The web app includes the open-source packages listed below')
+    expect(text).toContain('Copyright (c) Nested Two')
+  })
+
+  it('stops when the bundle has not been built', () => {
+    const result = collectCloudLicences({ root, entry: 'apps/web', outDir: join(root, 'out') })
+    expect(result.errors).toEqual(['apps/web/dist/meta/web-bundle.json is missing: build the web app first (bun run --cwd apps/web build)'])
+    expect(result.written).toEqual({})
+  })
+
+  it('checks the whole tree without a build, so a denied package fails before anything bundles it', () => {
+    const result = collectCloudLicences({ root, entry: 'apps/web', check: true })
+    expect(result.metaFiles).toEqual([])
+    expect(names(result.entries)).toEqual(['@scope/scoped@2.0.0', 'agpl-pkg@1.0.0', 'lib-a@1.0.0', 'nested-pkg@2.0.0', 'plain-pkg@1.2.3'])
+    expect(result.policy!.failures.map(finding => `${finding.name} ${finding.licence} ${finding.verdict} ${finding.chain.join(' > ')}`)).toEqual(['agpl-pkg AGPL-3.0 denied @fixture/web > lib-a > agpl-pkg'])
+  })
+
+  it('a denied package in the bundle fails the written list too', () => {
+    writeWebBundle([...WEB_BUNDLE_FILES, 'node_modules/agpl-pkg/index.js'])
+    const result = collectCloudLicences({ root, entry: 'apps/web', fromBundle: true, check: true })
+    expect(result.policy!.failures.map(finding => `${finding.name} ${finding.chain.join(' > ')}`)).toEqual(['agpl-pkg @fixture/web > lib-a > agpl-pkg'])
+  })
+})
+
+describe('the command line (bun run licenses:check)', () => {
+  it('checks the three entries and exits 1 on a denied licence, printing its name and licence', () => {
+    const { code, out } = run(['--entry', 'apps/web', '--entry', 'apps/platform-api', '--entry', 'apps/cloud-runner', '--check'])
+    expect(code).toBe(1)
+    expect(out).toContain('the web app: 5 packages')
+    expect(out).toContain('the platform-api image: 3 packages')
+    expect(out).toContain('the cloud-runner image: 3 packages')
+    expect(out).toContain('agpl-pkg 1.0.0: denied licence "AGPL-3.0" (pulled in by @fixture/web > lib-a > agpl-pkg)')
+    expect(out).toContain('odd-licences 1.0.0: unknown licence "SEE LICENSE IN README.md"')
+  })
+
+  it('passes once every licence is allowed or excepted, and writes nothing without --out', () => {
+    setPolicy({ exceptions: [
+      { package: 'agpl-pkg', licence: 'AGPL-3.0', reason: 'fixture', approvedBy: 'owner' },
+      { package: 'odd-licences', licence: 'SEE LICENSE IN README.md', reason: 'fixture', approvedBy: 'owner' },
+      { package: 'no-licence', licence: 'UNKNOWN', reason: 'fixture', approvedBy: 'owner' },
+      { package: 'sdk-pkg', licence: 'SEE LICENSE IN LICENSE.md', reason: 'fixture', approvedBy: '' },
+    ] })
+    const { code, out } = run(['--entry', 'apps/web', '--entry', 'apps/platform-api', '--entry', 'apps/cloud-runner', '--check'])
+    expect(code).toBe(0)
+    expect(out).toContain('1 licence exception waits')
+    expect(out).not.toContain('written')
+  })
+
+  it('writes one entry with --out (the Dockerfiles), refuses --out with several and names an unknown entry', () => {
+    const { code, out } = run(['--entry', 'apps/platform-api', '--out', 'out/licenses'])
+    expect(code).toBe(0)
+    expect(out).toContain('✓ THIRD_PARTY_LICENSES.txt and 3 notice files written')
+    expect(readFileSync(join(root, 'out', 'licenses', 'NOTICE'), 'utf8')).toBe('Fixture NOTICE\n')
+    expect(() => parseCliArgs(['--entry', 'apps/web', '--entry', 'apps/platform-api', '--out', 'x'])).toThrow('--out takes one --entry')
+    expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, apps/platform-api, apps/cloud-runner, apps/web)')
+    const unknown = run(['--entry', 'apps/cli'])
+    expect(unknown.code).toBe(1)
+    expect(unknown.out).toContain('--entry apps/cli: not an app this script lists')
+  })
+})
+
+describe('the repository', () => {
+  it('has the root script licenses:check for the three cloud entries', () => {
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --check')
+  })
+
+  it("walks the folders each image's Dockerfile installs", () => {
+    const api = readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.api'), 'utf8')
+    const runner = readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.runner'), 'utf8')
+    const filterOf = (folder: string) => (JSON.parse(readFileSync(join(REPO_ROOT, folder, 'package.json'), 'utf8')) as { name: string }).name
+    const filters = (text: string) => [...text.matchAll(/--filter '?([@\w/.-]+)'?/g)].map(match => match[1]).sort()
+    expect(filters(api)).toEqual(CLOUD_ENTRIES['apps/platform-api']!.walk.map(filterOf).sort())
+    expect(filters(runner)).toEqual(CLOUD_ENTRIES['apps/cloud-runner']!.walk.map(filterOf).sort())
+  })
+
+  it('passes the policy for the three cloud entries (bun run licenses:check), quickly', () => {
+    // The images are Linux. A Windows checkout installs sharp's Windows build, @img/sharp-win32-*, which carries
+    // libvips inside it (Apache-2.0 AND LGPL-3.0-or-later); no image installs it, and the Linux build loads libvips
+    // from @img/sharp-libvips-*, which policy.json covers (DSK-06).
+    const inAnImage = (failure: { name: string }) => !(process.platform === 'win32' && failure.name.startsWith('@img/sharp-win32-'))
+    const started = performance.now()
+    for (const entry of Object.keys(CLOUD_ENTRIES)) {
+      const result = collectCloudLicences({ entry, check: true })
+      expect({ entry, errors: result.errors, failures: result.policy!.failures.filter(inAnImage) }).toEqual({ entry, errors: [], failures: [] })
+      expect(result.entries.length).toBeGreaterThan(100)
+    }
+    // The issue's budget is 30 s for the script
+    expect(performance.now() - started).toBeLessThan(30_000)
+  })
+})

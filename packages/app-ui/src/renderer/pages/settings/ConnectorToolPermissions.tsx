@@ -19,6 +19,7 @@ import {
   SettingsSection,
 } from '@/components/settings'
 import type { LoadedSource, McpToolWithPermission } from '../../../shared/types'
+import { useRoleAllows } from '@/host'
 
 type ToolEffect = 'allow' | 'ask' | 'deny'
 type ToolChoice = ToolEffect | 'default'
@@ -50,6 +51,8 @@ function SourceToolsCard({
     { value: 'deny', label: t('settings.permissions.toolBlocked'), description: t('settings.permissions.toolBlockedDesc') },
   ]
 
+  // A tool's permission is set for every member: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayChange = useRoleAllows('sources:setToolPermission')
   const handleChange = async (toolName: string, value: string) => {
     const effect = value === 'default' ? null : (value as ToolEffect)
     const result = await window.electronAPI.setSourceToolPermission(workspaceId, slug, toolName, effect)
@@ -84,6 +87,7 @@ function SourceToolsCard({
                   <div data-testid={`tool-permission-${slug}-${tool.name}`} data-state={choice}>
                     <SettingsMenuSelect
                       value={choice}
+                      disabled={!mayChange}
                       onValueChange={(value) => void handleChange(tool.name, value)}
                       options={options}
                       menuWidth={260}

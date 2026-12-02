@@ -3,6 +3,7 @@
  * `loginHint` signs the person in without a page) followed with a cookie jar, then API calls that carry the session
  * cookie and, for unsafe methods, `Origin` and `X-CSRF-Token` (PLT-01). `upgradeStatus` sends a WebSocket upgrade by
  * hand and reads only the HTTP status line, because the gateway refuses before the upgrade (docs/cloud/runner-gateway.md).
+ * A person signed in for the first time accepts the legal documents (OPS-14) before anything else, as on the web.
  */
 import { randomBytes } from 'node:crypto'
 import { connect } from 'node:net'
@@ -65,11 +66,36 @@ export async function signIn(target: IsolationTarget, email: string): Promise<Se
     break
   }
   const cookie = jar.header(target.web)
-  const me = await fetch(`${target.web}/api/v1/me`, { headers: { cookie }, signal: AbortSignal.timeout(15_000) })
+  let me = await fetch(`${target.web}/api/v1/me`, { headers: { cookie }, signal: AbortSignal.timeout(15_000) })
+  // OPS-14: a new person accepts the legal documents first, as the web app's acceptance screen does
+  if (me.status === 403 && (await legalNotAccepted(me))) {
+    await acceptLegalDocuments(target, cookie)
+    me = await fetch(`${target.web}/api/v1/me`, { headers: { cookie }, signal: AbortSignal.timeout(15_000) })
+  }
   if (me.status !== 200) throw new Error(`signIn ${email}: GET /api/v1/me answered ${me.status} after the sign-in`)
   const body = (await me.json()) as { user: { id: string; email: string | null }; csrfToken: string }
   if ((body.user.email ?? '').toLowerCase() !== email.toLowerCase()) throw new Error(`signIn ${email}: signed in as ${body.user.email}`)
   return { email, userId: body.user.id, cookie, csrfToken: body.csrfToken }
+}
+
+async function legalNotAccepted(res: Response): Promise<boolean> {
+  const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null
+  return body?.error?.code === 'legal_not_accepted'
+}
+
+/** OPS-14: accepts what `GET /api/v1/legal/required` lists, with its CSRF token (`GET /api/v1/me` is refused until then). */
+async function acceptLegalDocuments(target: IsolationTarget, cookie: string): Promise<void> {
+  const res = await fetch(`${target.web}/api/v1/legal/required`, { headers: { cookie }, signal: AbortSignal.timeout(15_000) })
+  if (res.status !== 200) throw new Error(`GET /api/v1/legal/required answered ${res.status}`)
+  const { required, csrfToken } = (await res.json()) as { required: Array<{ document: string; version: string }>; csrfToken: string }
+  if (required.length === 0) return
+  const accept = await fetch(`${target.web}/api/v1/legal/accept`, {
+    method: 'POST',
+    headers: { cookie, origin: target.web, 'x-csrf-token': csrfToken, 'content-type': 'application/json' },
+    body: JSON.stringify(required.map(({ document, version }) => ({ document, version }))),
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (accept.status !== 200) throw new Error(`POST /api/v1/legal/accept answered ${accept.status}`)
 }
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])

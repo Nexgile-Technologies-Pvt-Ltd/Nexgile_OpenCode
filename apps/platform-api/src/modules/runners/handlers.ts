@@ -36,6 +36,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
+import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { checkCapacity } from './capacity.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
@@ -418,6 +419,17 @@ export function workspaceHandlers(deps: AppDeps): {
                 { ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.deleted', details: { from_state: ws.state, volume_retention_days: runners().config.volumeRetentionDays } },
                 tx,
               )
+              // OPS-07: the request that deletes the rest of its data (snapshots, objects, secrets, rows) once the
+              // volume's retention ends.
+              const at = new Date(deps.now())
+              await createWorkspaceDeletionRequest(tx, ws.id, {
+                requestedBy: actor.userId,
+                source: 'api',
+                at,
+                hardDeleteAfter: new Date(at.getTime() + runners().config.volumeRetentionDays * 86_400_000),
+                audit: deps.auditSink,
+                who: { actor: { type: 'user', id: actor.userId }, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
+              })
             }
             return reread(tx, ctx, ws.id, access)
           },

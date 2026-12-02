@@ -100,7 +100,7 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
-import { useHostCapabilities } from "@/host"
+import { useHostCapabilities, useRoleAllows } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
@@ -302,6 +302,8 @@ function AppShellContent({
   } = contextValue
 
   const { t } = useTranslation()
+  // Adding a source changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayAddSource = useRoleAllows('sources:create')
 
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
@@ -2861,7 +2863,7 @@ function AppShellContent({
                     />
                   )}
                   {/* Add Source button (only for sources mode) - uses filter-aware edit config */}
-                  {isSourcesNavigation(navState) && activeWorkspace && (
+                  {isSourcesNavigation(navState) && activeWorkspace && mayAddSource && (
                     <EditPopover
                       trigger={
                         <HeaderIconButton

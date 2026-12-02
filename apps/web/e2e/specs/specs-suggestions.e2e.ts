@@ -1,0 +1,329 @@
+/**
+ * SPC-04's Suggesting mode on the local stack (a fresh organisation per test, SPC-16's `specsTeam`):
+ *
+ * - AC1: an Editor in Suggesting replaces "15 minutes" with "30 minutes" in a criterion; the owner sees the deletion
+ *   struck through and the insertion underlined within 500 ms, described as "Suggested insertion by <the editor>";
+ *   the record is one replacement by the Editor with source Person; the stored Markdown keeps the before-text.
+ * - AC2: a Commenter does the same; their edit is a draft until the server applied it (their socket stays read-only
+ *   and sends nothing), then the owner sees it and the record names the Commenter.
+ * - A refused draft (the request fails) keeps "This change could not be applied. Try again." with Retry, and Retry
+ *   sends it.
+ * - What cannot be suggested is said (formatting); Enter in a paragraph is a suggested line break, and typing after it
+ *   goes on suggesting. A line break is "\n" text, which typing beside it in Editing keeps too (the page reads typing
+ *   back with line breaks as text: `LineBreaksAsText`).
+ * - Accessibility: not colour alone (underline, strikethrough, a margin marker), each run described, and axe finds no
+ *   serious or critical issue on a page with suggestions.
+ */
+import type { Page } from '@playwright/test'
+import type { Suggestion } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+
+const EDITOR = 'editor@acme.test'
+const COMMENTER = 'member@acme.test'
+
+const REQUIREMENTS = [
+  '# Requirements Document',
+  '',
+  '## Introduction',
+  '',
+  'Sign-in links let people in without a password.',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1',
+  '',
+  '**User Story:** As a person, I want a sign-in link, so that I can sign in.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the link is older than 15 minutes THEN the system SHALL refuse it',
+  '',
+].join('\n')
+
+/**
+ * The text of every suggested insertion (or deletion) on the page, joined: the parts the marks view draws inside `<ins>`
+ * and `<del>`, so a remote caret's name label drawn inside the mark is not part of it, and a caret that splits a run
+ * in two does not split the text.
+ */
+const marked = (page: Page, part: 'insert' | 'delete') => editorContent(page).locator(`.spec-suggest-part[data-suggest-part="${part}"]`).allTextContents().then(texts => texts.join(''))
+const inserted = (page: Page) => marked(page, 'insert')
+const deleted = (page: Page) => marked(page, 'delete')
+/** Polls often enough to measure the 500 ms of AC1. */
+const soon = (timeout = 10_000) => ({ timeout, intervals: [20] })
+const mode = (page: Page) => page.locator('[data-editor-mode]').getAttribute('data-editor-mode')
+
+async function pending(team: SpecsTeam, documentId: string): Promise<Suggestion[]> {
+  return (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
+}
+
+async function setUp(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1]): Promise<{ target: EditorSpec; documentId: string }> {
+  const target = await editorSpec(team, roles)
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, REQUIREMENTS)
+  return { target, documentId }
+}
+
+/** Selects `text` and types `typed` over it, as a person does. */
+async function replace(page: Page, text: string, typed: string): Promise<void> {
+  await selectText(page, text)
+  await page.keyboard.type(typed)
+}
+
+test('AC1: an Editor suggests a replacement; the owner sees it struck and underlined within 500 ms, by the Editor, with source Person', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(editor, team, target, 'requirements')
+  expect(await mode(editor)).toBe('editing')
+  // Suggesting is no longer "Coming soon"
+  await expect(editor.locator('[data-mode="suggesting"]')).not.toHaveAttribute('data-mode-disabled', /.*/)
+  await editor.keyboard.press('Control+Alt+KeyS')
+  await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+
+  await replace(editor, '15 minutes', '30 minutes')
+  const typedAt = Date.now()
+  await expect.poll(() => inserted(owner), soon(5_000)).toBe('30 minutes')
+  await expect.poll(() => deleted(owner), soon()).toBe('15 minutes')
+  const seenAfter = Date.now() - typedAt
+  expect(seenAfter, `the owner saw the suggestion ${seenAfter} ms after the last keystroke`).toBeLessThan(500)
+  // the Editor's own page shows the same marks; nothing was edited directly
+  await expect.poll(() => inserted(editor), soon()).toBe('30 minutes')
+  await expect.poll(() => deleted(editor), soon()).toBe('15 minutes')
+
+  // one record: a replacement by the Editor, source Person, its texts filled from the marks
+  await expect.poll(async () => (await pending(team, documentId)).map(s => ({ kind: s.kind, source: s.source, author: s.authorUserId, before: s.beforeText, after: s.afterText })), { timeout: 15_000 }).toEqual([
+    { kind: 'replace', source: 'person', author: team.people[EDITOR]!.userId, before: '15 minutes', after: '30 minutes' },
+  ])
+  const [record] = await pending(team, documentId)
+  // described with who proposed it, and marked in the margin: not colour alone
+  await expect(owner.locator(`[aria-description="${en('specs.suggestions.marks.insertionBy', { name: record!.authorName! })}"]`)).toHaveText('30 minutes', { timeout: 10_000 })
+  await expect(owner.locator(`[aria-description="${en('specs.suggestions.marks.deletionBy', { name: record!.authorName! })}"]`)).toHaveText('15 minutes')
+  await expect(editorContent(owner).locator('.spec-suggest-block')).toHaveCount(1)
+  const looks = await owner.locator('.spec-suggest-part[data-suggest-part="insert"]').first().evaluate(e => getComputedStyle(e).textDecorationLine)
+  expect(looks).toContain('underline')
+  const struck = await owner.locator('.spec-suggest-part[data-suggest-part="delete"]').first().evaluate(e => getComputedStyle(e).textDecorationLine)
+  expect(struck).toContain('line-through')
+  // the Markdown is the text before the suggestion
+  expect(await storedMarkdown(team, documentId)).toBe(REQUIREMENTS)
+  await expectNoSeriousViolations(owner)
+  await expectNoSeriousViolations(editor)
+})
+
+test('AC2: a Commenter suggests the same; it reaches others only once the server applied it, and names the Commenter', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  // a Commenter opens in Suggesting, on a socket that lets them read only
+  expect(await mode(commenter)).toBe('suggesting')
+  await expect(collabStatus(commenter)).toHaveAttribute('data-collab-status', 'read-only')
+  await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'true')
+
+  await replace(commenter, '15 minutes', '30 minutes')
+  // a draft: struck and typed on the Commenter's page only
+  await expect(commenter.locator('.spec-suggest-draft-delete')).toHaveText('15 minutes')
+  await expect(commenter.locator('.spec-suggest-draft-insert')).toHaveText('30 minutes')
+  expect(await inserted(owner)).toBe('')
+  // sent 800 ms after typing stops; the marks come back from the server for everyone
+  await expect.poll(() => inserted(owner), soon()).toBe('30 minutes')
+  await expect.poll(() => deleted(owner), soon()).toBe('15 minutes')
+  await expect.poll(() => inserted(commenter), soon()).toBe('30 minutes')
+  await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  // nothing went over the Commenter's own socket: still read-only, nothing waiting to be sent, no unsent banner
+  await expect(collabStatus(commenter)).toHaveAttribute('data-collab-status', 'read-only')
+  await expect(commenter.locator('[data-unsent-banner]')).toHaveCount(0)
+
+  const items = await pending(team, documentId)
+  expect(items.map(s => ({ kind: s.kind, source: s.source, author: s.authorUserId, before: s.beforeText, after: s.afterText }))).toEqual([
+    { kind: 'replace', source: 'person', author: team.people[COMMENTER]!.userId, before: '15 minutes', after: '30 minutes' },
+  ])
+  await expect(owner.locator(`[aria-description="${en('specs.suggestions.marks.insertionBy', { name: items[0]!.authorName! })}"]`)).toHaveText('30 minutes', { timeout: 10_000 })
+  expect(await storedMarkdown(team, documentId)).toBe(REQUIREMENTS)
+  await expectNoSeriousViolations(commenter)
+})
+
+test('a refused draft keeps its reason with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(commenter, team, target, 'requirements')
+  const create = `**/api/v1/orgs/${team.orgId}/documents/${documentId}/suggestions`
+  await commenter.route(create, route => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback()))
+  team.people[COMMENTER]!.consoleGuard.allow(/suggestions|Failed to load resource|ERR_FAILED/)
+
+  await caretAtEndOf(commenter, 'SHALL refuse it')
+  await commenter.keyboard.type(' and log it')
+  const draft = commenter.locator('[data-suggest-draft="refused"]')
+  await expect(draft).toContainText(en('specs.suggestions.errors.notApplied'), { timeout: 30_000 })
+  await expect(draft.locator('[data-suggest-draft-action="retry"]')).toHaveText(en('specs.suggestions.draft.retry'))
+  expect(await pending(team, documentId)).toEqual([])
+
+  await commenter.unroute(create)
+  await draft.locator('[data-suggest-draft-action="retry"]').click()
+  await expect.poll(() => inserted(commenter), soon()).toBe(' and log it')
+  await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  expect((await pending(team, documentId)).map(s => [s.kind, s.afterText])).toEqual([['insert', ' and log it']])
+})
+
+test('what cannot be suggested is said; Enter in a paragraph is a suggested line break', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const editor = team.people[EDITOR]!.page
+  await openDocument(editor, team, target, 'requirements')
+  await editor.keyboard.press('Control+Alt+KeyS')
+  await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+  await selectText(editor, 'password')
+  await editor.keyboard.press('ControlOrMeta+KeyB')
+  await expect(editor.locator('[data-paste-refused]')).toHaveText(en('specs.suggestions.refused.formatting'))
+  await expect(editorContent(editor).locator('strong')).toHaveCount(1)
+
+  await caretAtEndOf(editor, 'without a password.')
+  await editor.keyboard.press('Enter')
+  await editor.keyboard.type('Links are sent by email.')
+  await expect.poll(() => inserted(editor), soon()).toBe('\nLinks are sent by email.')
+  await expect.poll(async () => (await pending(team, documentId)).map(s => [s.kind, s.afterText]), { timeout: 15_000 }).toEqual([['insert', '\nLinks are sent by email.']])
+  expect(await storedMarkdown(team, documentId)).toBe(REQUIREMENTS)
+})
+
+test('typing beside a soft line break in Editing keeps it a line break, not a hard one', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const documentId = target.documents.requirements!
+  const soft = REQUIREMENTS.replace('let people in without', 'let people in\nwithout')
+  await seedDocument(team, documentId, soft)
+  const owner = team.owner.page
+  await openDocument(owner, team, target, 'requirements')
+  expect(await mode(owner)).toBe('editing')
+  await caretAtEndOf(owner, 'without a password.')
+  await owner.keyboard.type(' Always.')
+  const stored = await untilStored(team, documentId, md => md.includes('Always.'), 'the typed words')
+  expect(stored).toBe(soft.replace('without a password.', 'without a password. Always.'))
+  await expect(editorContent(owner).locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(0)
+})
+
+/** The Suggestions tab of the side panel, opened. */
+async function suggestionsPanel(page: Page) {
+  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  const panel = page.locator('[data-suggestions-panel]')
+  await expect(panel).toBeVisible()
+  return panel
+}
+const pendingItems = (panel: ReturnType<Page['locator']>) => panel.locator('[data-suggestions-pending] > li')
+const decidedItems = (panel: ReturnType<Page['locator']>) => panel.locator('[data-suggestions-decided] > li')
+
+test('the Suggestions panel: in document order with author and source Person; the owner accepts and rejects; Decided says who; axe and the keyboard', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: COMMENTER, orgRole: 'editor' },
+  ])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+  await openDocument(editor, team, target, 'requirements')
+  await editor.keyboard.press('Control+Alt+KeyS')
+  await replace(editor, '15 minutes', '30 minutes')
+  // the Commenter's, through the API as their page sends it
+  await clientOf(team, team.people[COMMENTER]).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'insert', anchor: { quote: { exact: 'without a password' } }, text: ' or a code' } })
+  await expect.poll(async () => (await pending(team, documentId)).map(s => s.afterText).sort(), { timeout: 15_000 }).toEqual([' or a code', '30 minutes'])
+  const records = await pending(team, documentId)
+  const nameOf = (email: string) => records.find(s => s.authorUserId === team.people[email]!.userId)!.authorName!
+
+  await openDocument(owner, team, target, 'requirements')
+  const panel = await suggestionsPanel(owner)
+  const items = pendingItems(panel)
+  await expect(items).toHaveCount(2, { timeout: 15_000 })
+  // document order: the Introduction's insertion before the criterion's replacement
+  await expect(items.nth(0)).toHaveAttribute('data-suggestion-kind', 'insert')
+  await expect(items.nth(0).locator('[data-suggestion-author]')).toHaveText(nameOf(COMMENTER))
+  await expect(items.nth(1)).toHaveAttribute('data-suggestion-kind', 'replace')
+  await expect(items.nth(1).locator('[data-suggestion-author]')).toHaveText(nameOf(EDITOR))
+  for (const i of [0, 1]) await expect(items.nth(i).locator('[data-source-badge="person"]')).toHaveText(en('specs.suggestions.badge.person'))
+  await expect(items.nth(1).locator('[data-suggestion-before]')).toHaveText('15 minutes')
+  await expect(items.nth(1).locator('[data-suggestion-after]')).toHaveText('30 minutes')
+  await expect(panel.locator('h2')).toHaveText(en('specs.suggestions.panel.pendingHeading_other', { count: 2 }))
+  await expectNoSeriousViolations(owner)
+
+  // a click shows it in the document (its text is selected)
+  await items.nth(1).locator('[data-suggestion-show]').click()
+  await expect.poll(() => owner.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('30 minutes')
+
+  // Accept from the keyboard
+  await items.nth(1).locator('[data-suggestion-accept]').focus()
+  await owner.keyboard.press('Enter')
+  await expect(items).toHaveCount(1, { timeout: 10_000 })
+  await expect.poll(() => inserted(owner), soon()).toBe(' or a code')
+  await expect.poll(() => inserted(editor), soon()).toBe(' or a code')
+  await expect(decidedItems(panel)).toHaveCount(1, { timeout: 10_000 })
+  const [accepted] = (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'decided' } })).items
+  await expect(decidedItems(panel).first()).toHaveAttribute('data-suggestion-status', 'accepted')
+  await expect(decidedItems(panel).first().locator('[data-suggestion-decision]')).toHaveText(en('specs.suggestions.panel.acceptedBy', { name: accepted!.decidedByName! }))
+
+  // Reject the Commenter's
+  await items.first().locator('[data-suggestion-reject]').click()
+  await expect(items).toHaveCount(0, { timeout: 10_000 })
+  await expect(panel).toContainText(en('specs.suggestions.panel.empty'))
+  await expect.poll(() => inserted(owner), soon()).toBe('')
+  await expect(decidedItems(panel)).toHaveCount(2, { timeout: 10_000 })
+  await expect(panel.locator('[data-suggestion-status="rejected"] [data-suggestion-decision]')).toHaveText(en('specs.suggestions.panel.rejectedBy', { name: accepted!.decidedByName! }))
+  expect(await untilStored(team, documentId, md => md.includes('30 minutes'), 'the accepted text')).toBe(REQUIREMENTS.replace('15 minutes', '30 minutes'))
+  await expectNoSeriousViolations(owner)
+  // and in the dark theme (C12)
+  await owner.emulateMedia({ colorScheme: 'dark' })
+  await owner.reload()
+  await expect(owner.locator('html')).toHaveClass(/dark/)
+  await expect(decidedItems(await suggestionsPanel(owner))).toHaveCount(2, { timeout: 10_000 })
+  await expectNoSeriousViolations(owner)
+})
+
+test('bulk: "Accept all from" one author accepts only theirs; a bulk that cannot be applied shows notApplied with Retry, and Retry accepts them (AC8, AC15)', async ({ page, browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: COMMENTER, orgRole: 'editor' },
+  ])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const params = { orgId: team.orgId, documentId }
+  const asEditor = clientOf(team, team.people[EDITOR])
+  await asEditor.call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '30 minutes' } })
+  await asEditor.call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: 'password' } }, text: 'secret' } })
+  await clientOf(team, team.people[COMMENTER]).call('specs.suggestions.create', { params, body: { kind: 'insert', anchor: { quote: { exact: 'refuse it' } }, text: ' and log it' } })
+  const editorName = (await pending(team, documentId)).find(s => s.authorUserId === team.people[EDITOR]!.userId)!.authorName!
+
+  await openDocument(page, team, target, 'requirements')
+  const panel = await suggestionsPanel(page)
+  await expect(pendingItems(panel)).toHaveCount(3, { timeout: 15_000 })
+  await panel.getByLabel(en('specs.suggestions.panel.author')).selectOption({ label: editorName })
+  await expect(pendingItems(panel)).toHaveCount(2)
+  const acceptAll = panel.locator('[data-suggestions-bulk-accept]')
+  await expect(acceptAll).toHaveText(en('specs.suggestions.panel.acceptAllFrom', { name: editorName, count: 2 }))
+
+  // the first try cannot be applied (the server answers 503): all stay pending, the sentence comes with Retry
+  const decide = `**/api/v1/orgs/${team.orgId}/documents/${documentId}/suggestions/decide`
+  await page.route(decide, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'The change could not be applied; try again.', requestId: 'e2e' } }) }))
+  consoleGuard.allow(/503|Service Unavailable/)
+  await acceptAll.click()
+  await expect(panel.locator('[data-suggestions-confirm]')).toContainText(en('specs.suggestions.panel.confirmAccept_other', { count: 2 }))
+  await panel.locator('[data-suggestions-confirm-yes]').click()
+  const failed = panel.locator('[data-suggestions-error]')
+  await expect(failed).toContainText(en('specs.suggestions.errors.notApplied'))
+  expect((await pending(team, documentId)).length).toBe(3)
+  await expectNoSeriousViolations(page)
+
+  await page.unroute(decide)
+  await failed.locator('[data-suggestions-retry]').click()
+  await expect(failed).toHaveCount(0)
+  await expect(panel.locator('[data-suggestions-outcome]')).toHaveText(en('specs.suggestions.panel.acceptedCount_other', { count: 2 }))
+  // the Editor has none left: the filter lets the Commenter's show, still pending
+  await expect(pendingItems(panel)).toHaveCount(1, { timeout: 10_000 })
+  await expect(pendingItems(panel).first().locator('[data-suggestion-after]')).toHaveText(' and log it')
+  expect((await pending(team, documentId)).map(s => s.authorUserId)).toEqual([team.people[COMMENTER]!.userId])
+  const stored = await untilStored(team, documentId, md => md.includes('30 minutes') && md.includes('secret'), 'both accepted')
+  expect(stored).toBe(REQUIREMENTS.replace('15 minutes', '30 minutes').replace('password', 'secret'))
+  await expect(decidedItems(panel)).toHaveCount(2, { timeout: 10_000 })
+})

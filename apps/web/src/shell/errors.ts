@@ -65,11 +65,12 @@ export function invalidFields(error: unknown): string[] {
 }
 
 /**
- * An error the session already handles: a 401 (the tab signs out or signs in again), or a 403
- * `org_suspended` (the session is read again and the suspension page shows, OPS-13), so the page
- * shows no message of its own.
+ * An error the session already handles: a 401 (the tab signs out or signs in again), a 403
+ * `org_suspended` (the session is read again and the suspension page shows, OPS-13), a 403
+ * `sso_required` (the tab signs in through the organisation's provider, PLT-18), or a 403
+ * `legal_not_accepted` (the acceptance screen shows, OPS-14), so the page shows no message of its own.
  */
 export function isHandledBySession(error: unknown): boolean {
   const code = codeOf(error)
-  return code === 'unauthenticated' || code === 'reauth_required' || code === 'org_suspended'
+  return code === 'unauthenticated' || code === 'reauth_required' || code === 'org_suspended' || code === 'sso_required' || code === 'legal_not_accepted'
 }

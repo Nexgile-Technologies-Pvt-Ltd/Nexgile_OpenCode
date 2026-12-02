@@ -33,6 +33,14 @@ export const AUDIT_EXPORT_SEQ_WINDOW_FACTOR = 10
 export const AUDIT_EXPORT_MAX_ROWS = 1_000_000
 /** A lock whose heartbeat is older than this belongs to a server that stopped; the next export takes it over. */
 export const AUDIT_EXPORT_LOCK_STALE_SECONDS = 60
+/**
+ * The table and columns each exported record carries (`readRows`), for OPS-07's list of what a data export holds
+ * (privacy/export-tables.ts); the chain id is the organisation's and the previous hash the record before's `hash`.
+ */
+export const AUDIT_EXPORT_COLUMNS = {
+  table: 'audit_events',
+  columns: ['id', 'org_id', 'occurred_at', 'actor_type', 'actor_id', 'action', 'target_type', 'target_id', 'outcome', 'request_id', 'ip', 'user_agent', 'details', 'seq', 'hash'],
+} as const
 
 export type AuditExportResult = 'success' | 'aborted' | 'error'
 

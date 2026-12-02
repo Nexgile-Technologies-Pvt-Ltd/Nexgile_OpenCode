@@ -253,6 +253,10 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     await this.until('delete', async (c) => (await this.host.getSandbox(name, c)) === null)
   }
 
+  volumeRefOf(workspaceId: string): string {
+    return volumeNameOf(workspaceId)
+  }
+
   async deleteVolume(volumeRef: string): Promise<void> {
     if (!volumeRefName(volumeRef)) return
     await this.ignoreNotFound('deleteVolume', (c) => this.host.deleteVolume(volumeRef, c))

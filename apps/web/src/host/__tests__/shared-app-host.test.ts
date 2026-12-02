@@ -4,10 +4,10 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Workspace } from '@nexgile/platform-client'
-import { installAppHost, resetAppHostForTests, useWorkspaceAccess } from '@/host'
+import { hostRoleAllows, installAppHost, resetAppHostForTests, useRoleAllows, useSharedWorkspace, useWorkspaceAccess } from '@/host'
 import type { HostCapabilities, HostWorkspaceMenu } from '@/host/types'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
-import { roleChanged, sharedAppHost, workspaceAccessOf } from '../shared-app-host'
+import { channelMinRole, roleChanged, sharedAppHost, workspaceAccessOf } from '../shared-app-host'
 import { webCrashReporter, webLogger } from '../shell-host'
 
 const web = { api: { probe: true } as unknown as ElectronAPI, capabilities: { kind: 'web' } as unknown as HostCapabilities }
@@ -34,6 +34,38 @@ describe('sharedAppHost', () => {
   test('without a role the shared app reads the owner (the development runner page, as on the desktop)', () => {
     installAppHost(sharedAppHost(web, { workspaceMenu: menu }))
     expect(useWorkspaceAccess()).toBe('owner')
+    expect(useSharedWorkspace()).toBe(false)
+    expect(useRoleAllows('sources:delete')).toBe(true)
+  })
+})
+
+describe('the Sources screens\' controls follow RUN-10\'s roles (WEB-16 step 6, D11)', () => {
+  const allows = (role: 'owner' | 'editor' | 'viewer', channel: string) => hostRoleAllows(sharedAppHost(web, { workspaceAccess: role }), channel)
+
+  test('each channel\'s lowest role is RUN-10\'s', () => {
+    expect(channelMinRole('sources:delete')).toBe('owner')
+    expect(channelMinRole('oauth:start')).toBe('editor')
+    expect(channelMinRole('sources:get')).toBe('viewer')
+    expect(channelMinRole('not-a-channel')).toBeUndefined()
+  })
+
+  test('a viewer reads; an editor signs in to a source that exists; only the owner adds, deletes and installs', () => {
+    const owner = ['sources:delete', 'sources:setToolPermission', 'catalog:install', 'mcpConfig:install', 'mcpConfig:marketplaceInstall', 'marketplaces:add', 'catalog:addRegistry', 'oauth:revoke', 'settings:setMcpApprovedEnvVars', 'mcpConfig:projectDecide']
+    const editor = ['oauth:start', 'oauth:complete', 'oauth:cancel', 'oauth:status', 'sources:saveCredentials', 'mcpConfig:serverStart']
+    const viewer = ['sources:get', 'catalog:list', 'cloud-workspace:check-egress']
+    for (const channel of owner) expect([allows('owner', channel), allows('editor', channel), allows('viewer', channel)]).toEqual([true, false, false])
+    for (const channel of editor) expect([allows('owner', channel), allows('editor', channel), allows('viewer', channel)]).toEqual([true, true, false])
+    for (const channel of viewer) expect([allows('owner', channel), allows('editor', channel), allows('viewer', channel)]).toEqual([true, true, true])
+    installAppHost(sharedAppHost(web, { workspaceAccess: 'editor' }))
+    expect(useRoleAllows('oauth:start')).toBe(true)
+    expect(useRoleAllows('sources:delete')).toBe(false)
+    expect(useSharedWorkspace()).toBe(true)
+  })
+
+  test('without an installed host (a screen\'s own test) every control shows, as on the desktop', () => {
+    resetAppHostForTests()
+    expect(useRoleAllows('sources:delete')).toBe(true)
+    expect(useSharedWorkspace()).toBe(false)
   })
 })
 

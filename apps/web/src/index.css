@@ -11,9 +11,13 @@
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
+/* WEB-18's usage chart (settings/pages/UsageChart.tsx) */
+@source "../../../packages/ui/src/components/charts/ArtifactChart.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
+/* SPC-03's spec editor */
+@import "./specs/editor/editor.css";
 
 /* Shared components own responsive layout. The web host alone follows the
  * visible viewport (keyboard resize/pan), via viewport.ts. Dynamic viewport units

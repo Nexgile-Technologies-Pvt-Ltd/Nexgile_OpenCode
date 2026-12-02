@@ -1,10 +1,12 @@
 # Organisation settings
 
 How an organisation is run from the web app: its name and address, who is in it and with which role, who can open
-each workspace, the Git accounts its workspaces use, and the secrets its workspaces get. The pages are WEB-07's
-(`apps/web/src/settings/`); the server side is PLT-04 ([organisations-and-roles.md](organisations-and-roles.md)),
-PLT-05 ([github-app.md](github-app.md)), PLT-07 ([workspaces-and-runners.md](workspaces-and-runners.md)) and PLT-09
-([secrets-and-keys.md](secrets-and-keys.md)).
+each workspace, the Git accounts its workspaces use, the secrets its workspaces get, its API tokens, what it uses, what
+it pays, and what happened in it. The pages are WEB-07's and WEB-18's (`apps/web/src/settings/`); the server side is
+PLT-04 ([organisations-and-roles.md](organisations-and-roles.md)), PLT-05 ([github-app.md](github-app.md)), PLT-07
+([workspaces-and-runners.md](workspaces-and-runners.md)), PLT-09 ([secrets-and-keys.md](secrets-and-keys.md)), PLT-10
+([audit-log.md](audit-log.md)), PLT-11 ([usage-and-quotas.md](usage-and-quotas.md)), PLT-14
+([api-tokens.md](api-tokens.md)) and PLT-16 ([billing.md](billing.md)).
 
 Open **Settings** from the organisation menu at the top of any page, or go to `/o/<organisation>/settings/general`. On
 a wide screen the pages are listed on the left; on a phone, pick one from the list at the top.
@@ -14,10 +16,16 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Page | Owner | Admin | Editor | Viewer |
 |---|---|---|---|---|
 | General | change, transfer, delete | change | read only | read only |
+| Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove | invite, change roles, remove (not owners) | read only | read only |
 | Workspaces | the workspaces you own or were added to; Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Git | install, remove, refresh | as owner | read only | read only |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
+| API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
+| Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
+| Billing | the subscription, plans, billing email | not shown | not shown | not shown |
+| Audit log | read, filter, export | as owner | not shown | not shown |
+| Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
 
 The server decides every action. If your role changes while a page is open, the page shows "You are not allowed to do
 this" for what you can no longer do. An address of a page your role cannot see says the same.
@@ -30,7 +38,18 @@ this" for what you can no longer do. An address of a page your role cannot see s
 - **Transfer ownership** (owners): pick a member. They become an owner and you become an admin.
 - **Leave organisation** (everyone). The last owner cannot leave: transfer ownership first.
 - **Delete organisation** (owners): type its URL name to confirm. Deleting needs a recent sign-in. If you signed in a
-  while ago, the page asks you to sign in again and brings you back.
+  while ago, the page asks you to sign in again and brings you back. For 7 days its owners can restore it with all its
+  data: the email every owner gets links to `/o/<organisation>/settings/data#restore=<id>`, which shows only
+  **Restore organisation** (OPS-07). API tokens, Git connections and the subscription that the deletion ended are set
+  up again by an owner. After 7 days the data is deleted for good.
+
+## Data
+
+Owners and admins (OPS-07, `apps/web/src/privacy/OrgDataPage.tsx`). **Export data** makes a zip file of the
+organisation's data: settings, members, workspaces and their sessions, Specs, usage and the audit log, with a
+`manifest.json` that counts each part. Secret values, keys and tokens are never in it. An organisation can start 5
+exports a day. The list shows the recent exports, their state and who asked; only the person who asked for an export
+can download it, through a link that works for 24 hours. Each archive is deleted 7 days after it was made.
 
 ## Members and invitations
 
@@ -114,3 +133,89 @@ the browser or language servers.
 
 The audit log records each change (`secret.created`, `secret.updated`, `secret.deleted`, with the name, scope and
 kind) and each delivery to a workspace (`secret.delivered`, names only). It never records a value.
+
+## API tokens
+
+API tokens let scripts and services call the Nexgile REST API ([api-tokens.md](api-tokens.md)). Owners and admins
+manage them on **API tokens**, in two tabs.
+
+- **Service tokens** belong to the organisation, not to a person: they keep working when their creator leaves. The
+  table shows each token's name, the first characters of the token (`ngs_` and four more), its scopes, role, expiry,
+  last use and who created it.
+- **Create service token**: a name, an expiry (7 to 366 days, or a date), a **Role** and the scopes. The Role list
+  offers Admin, Editor and Viewer, never Owner and nothing above your own role; it starts at Viewer. A scope the
+  token's role does not allow is turned off with the reason. Creating needs a sign-in within the last 15 minutes: if
+  yours is older, the page asks you to sign in again and brings you back.
+- **The token shows once**, with **Copy**. Close the dialog and it is gone: the web app keeps it nowhere. If you lose
+  it, revoke it and create another.
+- Refusals keep what you typed: a name already used by an active service token, the organisation's limit of 50
+  active service tokens (with a link to **Usage and plan** when the plan sets the limit), and a role above your own.
+- **Members' tokens** lists every member's own `ngp_` tokens in this organisation, with their owner. Revoke one that
+  should not be used any more; each member manages their own on **Account, API tokens**.
+- **Revoke** asks first, naming the token. A revoked token stops working at once (the next request answers 401) and
+  leaves the list.
+- An "API token expiring" notification for a service token opens this page; for a personal token it opens the
+  member's own tab.
+
+## Usage and plan
+
+Every member sees the organisation's **plan**: its name, each limit with its value ("No limit" when there is none),
+and when the monthly limits reset. Owners and admins also see:
+
+- **Usage**: one row per meter, for this period or the previous one, with what was used, the limit and a bar with the
+  percent. From 80% the row says "Over 80%"; at 100% it says "Limit reached" (PLT-11 warns at the same two levels, and
+  a refused action names the limit it reached). Units follow the meter: runner time in hours and minutes, AI cost in
+  US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers.
+- **Day by day**: a meter, a range of days (UTC, at most 400) and a split (workspace, member, runner size or model),
+  as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
+- **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is
+  `day,meter,dimension,quantity`. If the export fails, the page says so with **Retry**.
+
+## Billing
+
+Owners manage the subscription on **Billing** ([billing.md](billing.md)). Payment details stay with the payment
+provider; Nexgile never sees a card.
+
+- **Subscription**: the plan, its status (no subscription, trial, active, payment failed, cancelled), when it renews
+  or ends, and the provider. **Manage billing** opens the provider's portal to change the payment method, see invoices
+  or cancel.
+- **Choose a plan** lists the plans with their price (in the currency's own format) and main limits. The current plan
+  is marked. A plan that cannot be bought here has no button: contact Nexgile to change to it.
+- A plan's button opens the provider's checkout. When you come back, the page waits up to 30 seconds for the provider
+  to confirm and then shows the new status. If the confirmation takes longer, reload the page a minute later. Coming
+  back from a cancelled checkout says nothing changed.
+- When a payment failed the page says so, with **Update payment method**.
+- **Billing email**: where invoices and payment notices go.
+- The page only ever goes to the provider's own addresses (`allowedRedirectOrigins`). Any other address is refused
+  with a message and reported to Nexgile, and nothing opens.
+- When Nexgile manages the organisation's billing, the page says so and shows no buttons.
+- Refusals are worded: a plan that cannot be bought here, and a paid plan that already exists (change it in
+  **Manage billing**, which the page moves you to).
+
+## Audit log
+
+Owners and admins read the organisation's audit log on **Audit log** ([audit-log.md](audit-log.md)): who did what,
+when, to what, and with which outcome, newest first, 25 at a time with **Load more**.
+
+- **Filters**: a range of days (the last 30 by default, at most 400; from the start of the first day to the end of
+  the last, in your time zone), who (a member, or a kind of actor such as an API token or the system), an action
+  family (`member.*`, `workspace.*`, `git.*`, …), a target (its type and id) and the outcome. Nothing is asked until
+  you press **Apply filters**; **Reset** goes back to the last 30 days.
+- **Details** opens an event read only: its details exactly as recorded (shown as text), the IP address, the user
+  agent, the request id and its place in the chain.
+- **Export** writes the events of the applied filters as CSV (for spreadsheets) or JSON Lines (the desktop app's
+  "Verify a file…" checks it). In Chrome and Edge you pick the file first and the export is written straight into it;
+  other browsers download it when it is complete, and above 100,000 rows the page says that a smaller range is
+  faster. An export holds events already in the chain (they are added within seconds).
+- If an export fails, nothing is saved, your filters stay, and the message gives the request id to quote to support.
+  One export runs at a time per organisation; a second one says so. An export has at most 1,000,000 rows.
+
+## Activity
+
+Every member sees the organisation's recent activity on **Activity**: who joined or left, role changes, the
+organisation's own changes, and threads and tasks that finished or failed in workspaces, each with when it happened
+("5 minutes ago"; hover for the exact time). Pick a workspace to see only its activity.
+
+- Activity in a workspace shows only to the people who can open that workspace (its owner and the people on its
+  access list). Others never receive it.
+- A finished thread links to the workspace, on the thread's session, when you can open it.

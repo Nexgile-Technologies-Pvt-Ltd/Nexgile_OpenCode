@@ -182,6 +182,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   turned off for now. **Keeps working**: Specs in the web app.
 - **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.
 
+### specs.oauth_registration
+
+- **When**: a flood of OAuth client registrations (the `OAuthRegistrationsHigh` ticket of
+  [oauth.md](oauth.md)), or a client ID metadata document host abused to make platform-api fetch documents.
+- **What people see**: `POST /api/v1/oauth/register` answers 503 `temporarily_unavailable` ("Client registration is
+  turned off for now"), so an MCP client that was never set up cannot sign in; a client ID metadata document that is
+  not stored yet gets the error page `registration_disabled` ("New apps cannot sign in for now"). **Keeps working**:
+  the desktop app (`nexgile-desktop-cloud`), every client already registered or stored, their grants, refreshes and
+  token checks, so nobody is signed out.
+- **Command and back on**: `kill specs.oauth_registration`, then `set specs.oauth_registration --enabled true`. To end
+  one client's access instead, `bun run admin oauth revoke-client` ([oauth.md](oauth.md#revoke-a-clients-grants)).
+
 ### specs.agent_drafting, specs.run_in_cloud, specs.automations
 
 - **When**: agent drafting and checks (SAG-01), "Run in cloud" from a work item (HND-02) or cloud automation runs
@@ -207,6 +219,21 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   (mandatory emails too) and goes out when the switch is back on. **Keeps working**: downloads, including large
   workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
+
+Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no
+`admin flags` command.
+
+- **When**: an enforcing organisation's identity provider is down or unreachable and its owners cannot turn enforcement
+  off themselves, or a bug of ours refuses members of many enforcing organisations (sso.md).
+- **Command**: set `PLATFORM_SSO_ENFORCEMENT_OFF=1` on every platform-api instance and restart them (deploy.md).
+- **What people see**: members of an enforcing organisation get in with their default sign-in again; nobody is answered
+  403 `sso_required` and no break-glass is recorded. Each organisation's own setting stays on and works again when the
+  variable goes.
+- **What keeps working**: single sign-on itself (sign-in through an organisation's provider, just-in-time membership,
+  test sign-ins), and everything else.
+- **Back on**: remove the variable and restart the instances once the provider (or the release) is fixed.
 
 ### The rules cannot be read
 

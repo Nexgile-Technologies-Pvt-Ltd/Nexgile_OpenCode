@@ -4,7 +4,7 @@
  * notifications (they come back if the person rejoins before the 90-day retention).
  */
 import type { Db, Tx } from '@nexgile/db'
-import { isNotificationType, notificationTypeSpec, type NotificationChannel } from './catalogue.ts'
+import { isNotificationType, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
 import { ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
 
 export const UNREAD_COUNT_CAP = 1000
@@ -247,6 +247,44 @@ export class Inbox {
       }
     }
     return { changed, notMember: [] }
+  }
+
+  /**
+   * "Reset to my default" (WEB-15): removes the person's switches of one organisation, so that organisation follows
+   * their switches for every organisation again (then the catalogue's default). `onChanged` gets each removed switch
+   * with the value it has now, in the organisation's transaction (the audit row). Null when the person is not a
+   * member, which changes nothing.
+   */
+  async resetPreferences(
+    userId: string,
+    orgId: string,
+    onChanged?: (tx: Tx, orgId: string, changed: PreferenceRow[]) => Promise<void>,
+  ): Promise<PreferenceRow[] | null> {
+    return this.db.withOrg(
+      orgId,
+      async (tx) => {
+        const member = await tx.named('notifications.pref_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId}`
+        if (member.length === 0) return null
+        const removed = await tx.named('notifications.pref_reset')<{ type: string; channel: NotificationChannel }>`
+          delete from notification_preferences where user_id = ${userId} and org_id = ${orgId}
+          returning type, channel`
+        if (removed.length === 0) return []
+        const global = await tx.named('notifications.pref_global')<{ type: string; channel: NotificationChannel; enabled: boolean }>`
+          select type, channel, enabled from notification_preferences where user_id = ${userId} and org_id is null`
+        const now: PreferenceRow[] = removed
+          .filter((r) => isNotificationType(r.type))
+          .sort((a, b) => a.type.localeCompare(b.type) || a.channel.localeCompare(b.channel))
+          .map((r) => {
+            const spec = notificationTypeSpec(r.type as NotificationType)
+            const everywhere = global.find((g) => g.type === r.type && g.channel === r.channel)
+            const enabled = r.channel === 'email' && spec.mandatory ? true : everywhere ? everywhere.enabled : r.channel === 'email' ? spec.defaults.email : spec.defaults.inApp
+            return { userId, orgId, type: r.type, channel: r.channel, enabled }
+          })
+        if (now.length > 0 && onChanged) await onChanged(tx, orgId, now)
+        return now
+      },
+      { userId, name: 'notifications.preferences_reset' },
+    )
   }
 }
 

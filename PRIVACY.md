@@ -2,7 +2,7 @@
 
 Last updated: 30 November 2026
 
-This policy explains what data the Nexgile Code desktop app ("the app"), published by Nexgile Technologies Pvt Ltd ("Nexgile", "we"), handles, what leaves your computer, and the choices you have. It covers the desktop app for macOS, Windows and Linux. It is published at [code.nexgile.com/privacy](https://code.nexgile.com/privacy), and the app shows the same text from **Settings > App > Privacy**.
+This policy explains what data the Nexgile Code desktop app ("the app"), published by Nexgile Technologies Pvt Ltd ("Nexgile", "we"), handles, what leaves your computer, and the choices you have. It covers the desktop app for macOS, Windows and Linux. Nexgile's hosted products, Cloud and Specs, have their own privacy notice, at `/legal/privacy` in their web app. It is published at [code.nexgile.com/privacy](https://code.nexgile.com/privacy), and the app shows the same text from **Settings > App > Privacy**.
 
 ## The short version
 

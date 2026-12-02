@@ -4,7 +4,8 @@
  *
  * - 403 (the role lost the right mid-session, or the UI offered something it should not): `web.settings.notAllowed`.
  * - 409 `conflict` by `details.reason` (PLT-04): `last_owner`, `already_member`, `slug_taken`, `already_owner`.
- * - 402 `quota_exceeded` with `details.limit` `members`: the seat limit, with its `max` and a link to the usage page.
+ * - 402 `quota_exceeded` for the seats: PLT-04's `{ limit: 'members', max? }` or PLT-11's
+ *   `{ limitKey: 'members.max', limit }`, with the limit and a link to the usage page. Any other quota: the link.
  * - 400 `confirm_mismatch` (deleting the organisation): `web.settings.general.confirmMismatch`.
  * - 429: the wait from `Retry-After`; 404: the thing is gone; no answer: offline.
  */
@@ -45,8 +46,9 @@ export function settingsProblem(error: unknown): SettingsProblem {
     if (reason && Object.hasOwn(CONFLICT_KEYS, reason)) return { key: CONFLICT_KEYS[reason]! }
   }
   if (code === 'quota_exceeded' || status === 402) {
-    const max = detailNumber(error, 'max')
-    if (detailString(error, 'limit') === 'members') {
+    const plt11 = detailString(error, 'limitKey') === 'members.max'
+    if (plt11 || detailString(error, 'limit') === 'members') {
+      const max = plt11 ? detailNumber(error, 'limit') : detailNumber(error, 'max')
       return max === undefined ? { key: 'web.settings.members.seatsFullNoMax', usageLink: true } : { key: 'web.settings.members.seatsFull', values: { max }, usageLink: true }
     }
     return { key: 'web.settings.quotaReached', usageLink: true }

@@ -106,15 +106,7 @@ export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
  * issue registers them, their address shows WEB-01's placeholder naming that issue, not the not-found page.
  */
 export const PENDING_PAGES: Readonly<Record<string, string>> = {
-  data: 'OPS-07',
   ai: 'WEB-17',
-  network: 'WEB-16',
-  'api-tokens': 'WEB-18',
-  usage: 'WEB-18',
-  billing: 'WEB-18',
-  audit: 'WEB-18',
-  activity: 'WEB-18',
-  sso: 'PLT-18',
 }
 
 /** The settings page's address. */

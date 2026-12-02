@@ -58,9 +58,20 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toEqual([])
     // Another address, another status, or the app's own words about it still fail
     p.emit('console', message('error', note, 'http://localhost:5180/api/v1/me/sessions'))
-    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 403 (Forbidden)', 'http://localhost:5180/api/v1/me'))
+    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)', 'http://localhost:5180/api/v1/me'))
     p.emit('console', message('error', '401 from /api/v1/me'))
     expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('allows the browser\'s note about the 403 of GET /api/v1/me before the acceptance screen (OPS-14), and only there', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const note = 'Failed to load resource: the server responded with a status of 403 (Forbidden)'
+    p.emit('console', message('error', note, 'http://localhost:5180/api/v1/me'))
+    expect(guard.problems()).toEqual([])
+    // A 403 of another route is still a problem
+    p.emit('console', message('error', note, 'http://localhost:5180/api/v1/orgs'))
+    expect(guard.problems()).toHaveLength(1)
   })
 
   it('allows WebKit\'s report of a cancelled same-origin platform call, not of another site', () => {

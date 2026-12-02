@@ -206,6 +206,32 @@ describe('the stream', () => {
     await s.cancel()
   })
 
+  test('the first stream after a quiet spell (no stream open for longer than two beats) is not told to resync', async () => {
+    const capture = createCapturingLogger()
+    const streams = new NotificationStreams({ db: w.t.db, inbox: new Inbox(w.t.db), log: capture.logger, max: 10, heartbeatMs: 100 })
+    const app = w.app({ deps: { notificationStreams: streams } })
+    const owner = ctx.members.A.owner
+    const first = await open(owner, app)
+    await first.next((e) => e.event === 'unread')
+    await first.cancel()
+    await first.done
+    for (let waited = 0; streams.size > 0 && waited < 2000; waited += 20) await Bun.sleep(20)
+    expect(streams.size).toBe(0)
+    // Longer than two beats with nothing open: no ping goes out meanwhile
+    await Bun.sleep(500)
+    const second = await open(owner, app)
+    await second.next((e) => e.event === 'unread')
+    // Several beats later: no resync, never polling, and the listener still delivers
+    await Bun.sleep(500)
+    expect(second.events.filter((e) => e.event === 'resync')).toEqual([])
+    expect(streams.polling).toBe(false)
+    expect(capture.entries().filter((r) => r.event === 'notification_stream_resync')).toEqual([])
+    const id = await notifyOne(owner, 'after a quiet spell')
+    await second.next(isNotification(id), 3000)
+    await second.cancel()
+    await streams.close()
+  })
+
   test('a comment line keeps the stream open; shutdown ends every stream', async () => {
     const streams = new NotificationStreams({ db: w.t.db, inbox: new Inbox(w.t.db), log: createCapturingLogger().logger, max: 10, commentMs: 200 })
     const app = w.app({ deps: { notificationStreams: streams } })

@@ -36,10 +36,11 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive) and WEB-16\'s source-oauth', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth and OPS-07\'s privacy-export', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
+      'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
     })
   })
 

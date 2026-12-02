@@ -50,7 +50,7 @@ export default function MembersPage() {
   const { session } = useSession()
   const userId = session?.user.id ?? ''
   const inviter = canInvite(org.role)
-  const [dialog, setDialog] = useState<Dialog | null>(() => (inviter && window.location.hash === INVITE_HASH ? { kind: 'invite' } : null))
+  const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
@@ -68,7 +68,12 @@ export default function MembersPage() {
     if (inviter) void invitationList.refresh()
   }, MEMBERS_REFRESH_MS)
 
-  // A link to `#invite` while the page is open (the same page, so no route change)
+  // `#invite` in the address opens the dialog after the first render: the page's heading takes the focus then (WEB-01,
+  // an effect of a child, which runs first), and the dialog opened after it keeps it (WebKit gave it to the heading
+  // and then to nothing). A link to `#invite` while the page is open (the same page, so no route change) opens it too.
+  useEffect(() => {
+    if (inviter && window.location.hash === INVITE_HASH) setDialog({ kind: 'invite' })
+  }, [inviter])
   useEffect(() => {
     const onHash = () => {
       if (window.location.hash !== INVITE_HASH) return

@@ -9,8 +9,8 @@
  * Upgrade checks, in this order, each answered as plain HTTP before any upgrade:
  * 1. `Origin` exactly one of PLATFORM_ALLOWED_ORIGINS (403; a missing Origin too), `Sec-Fetch-Site`, when sent,
  *    `same-origin` or `same-site` (403); a GET with `Upgrade: websocket` (405, 400).
- * 2. The session cookie (PLT-03's authenticator: 401, with the cookie cleared when it is bad). OPS-14's
- *    `requireLegalAcceptance` is not on main yet; whichever of PLT-08 and OPS-14 lands second adds the call here.
+ * 2. The session cookie (PLT-03's authenticator: 401, with the cookie cleared when it is bad), then OPS-14's
+ *    `requireLegalAcceptance` (403 `legal_not_accepted` until the person accepted the current legal documents).
  * 3. The upgrade rate (30 a minute per person, 60 per address; 429 with Retry-After). It runs before the database
  *    work of the next steps on purpose, so a client stuck in a reconnect loop costs a counter, not a transaction.
  * 4. `workspace.connect` (PLT-04, PLT-07's grant): 404 for a non-member or another organisation's workspace, 403
@@ -26,6 +26,7 @@ import { gatewayCloseInfo, ROUTES } from '@nexgile/platform-client'
 import { recordActivity } from '../../audit/activity.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError, toErrorResponse } from '../../http/errors.ts'
+import { requireLegalAcceptance } from '../../legal/acceptance.ts'
 import { deniedError } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { WebSocketRoute } from '../../server.ts'
@@ -37,6 +38,7 @@ import { RUNNER_WARMUP_MS } from '../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
 import { getWorkspace, markWorkspaceActive } from '../runners/store.ts'
+import { recordBreakGlass } from '../sso/break-glass.ts'
 import { channelGates } from '../../flags/registry.ts'
 import type { ChannelTable } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, INTERNAL_ERROR } from './close-codes.ts'
@@ -343,7 +345,13 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       }
       if (principal.kind !== 'user') return refuse(requestLog, requestId, { error: new ApiError('unauthenticated'), outcome: 'unauthenticated' })
       const user = principal
-      // OPS-14: `requireLegalAcceptance` goes here once apps/platform-api/src/legal is on main.
+      // OPS-14: a person who has not accepted the current legal documents gets no connection (403 legal_not_accepted)
+      try {
+        await requireLegalAcceptance(deps.legal, user, GATEWAY_ROUTE.id)
+      } catch (err) {
+        if (err instanceof ApiError) return refuse(requestLog, requestId, { error: err, outcome: 'legal_not_accepted' }, user.userId)
+        throw err
+      }
 
       for (const [key, limit, subject] of [
         ['user', UPGRADES_PER_MINUTE_PER_USER, `user:${user.userId}`],
@@ -379,7 +387,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         user,
         'workspace.connect',
         { orgId, resource: { type: 'workspace', id: workspaceId, orgId } },
-        async ({ tx }) => {
+        async ({ tx, breakGlass }) => {
+          // PLT-18: an owner let in without the organisation's enforced identity provider, once per session.
+          if (breakGlass) await recordBreakGlass(deps, tx, user, breakGlass, { requestId, ip: clientIp, userAgent: req.headers.get('user-agent'), log: requestLog })
           const ws = await getWorkspace(tx, workspaceId)
           if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') return { kind: 'gone' as const }
           if (ws.state === 'failed') return { kind: 'failed' as const }
@@ -401,8 +411,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       const userAgent = req.headers.get('user-agent')
       if (!result.allowed) {
         let { status } = result.decision
+        if (result.decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         // A workspace being deleted has no grants (403 from the resolver): it is answered as gone.
-        if (status === 403) {
+        if (status === 403 && result.decision.reason !== 'sso_required') {
           const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'gateway.workspace_denied' })
           if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
         }

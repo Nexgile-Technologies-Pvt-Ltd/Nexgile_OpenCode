@@ -5,7 +5,8 @@
  *    organisation "Golden <hex>".
  * 2. New workspace: the App is installed on the fake GitHub's install page for the account `golden-<hex>`, the person
  *    picks `golden-<hex>/hello-world`, creates the workspace and trusts the repository in the start-up view.
- * 3. An "OpenAI compatible" connection to the scripted model (`addModelConnection`, until WEB-06's form lands).
+ * 3. An "OpenAI compatible" connection to the scripted model, entered in onboarding's provider form as a person does
+ *    (WEB-06, `addConnectionThroughForm`): the runner tests it on the model before it saves it.
  * 4. "Fix the failing test" in the project chat: the scripted coordinator starts a thread; the thread edits
  *    `src/greet.ts` (OPS-01's `hello-world` fixture: `greet("")` should greet the world), commits and pushes with its
  *    shell, and reports finished. Threads run in Auto mode, so the shell command goes to the reviewer first, which the
@@ -34,7 +35,7 @@ import { recordOrg } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { addModelConnection, allowFakeGithubFavicon, deleteWorkspaces } from './support/workspace.ts'
+import { addConnectionThroughForm, allowFakeGithubFavicon, deleteWorkspaces } from './support/workspace.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 
@@ -157,9 +158,12 @@ async function createWorkspace(page: Page, org: TestOrg, hex: string): Promise<G
   return { org, repo, workspaceUrl, projectRoute: projectRoute! }
 }
 
-/** Step 3: the model as the workspace's AI connection, and the project set to start threads without asking. */
+/**
+ * Step 3: the model as the workspace's AI connection, through onboarding's form (the nightly run's Finish tests the real
+ * model), and the project set to start threads without asking.
+ */
 async function connectModel(page: Page, golden: Golden, model: { baseUrl: string; model: string }): Promise<void> {
-  await addModelConnection(page, model)
+  await addConnectionThroughForm(page, model)
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'hello-world' })).toBeVisible({ timeout: 60_000 })
   // A new project proposes threads for the person to start (THR's default); this journey has the coordinator
@@ -207,7 +211,8 @@ test.describe('the golden journey', () => {
       // 3. The scripted model as the workspace's AI connection
       let closePage!: () => void
       const pageClosed = new Promise<void>(resolve => { closePage = resolve })
-      await connectModel(page, golden, await scriptedModel(goldenModel(pageClosed)))
+      // Any request the journey does not script gets "Ready.": the form's connection test needs some text back
+      await connectModel(page, golden, await scriptedModel(goldenModel(pageClosed), { reply: 'Ready.' }))
 
       // 4. Ask for the fix in the project chat; the thread starts and works
       const input = page.getByTestId('project-chat-input')

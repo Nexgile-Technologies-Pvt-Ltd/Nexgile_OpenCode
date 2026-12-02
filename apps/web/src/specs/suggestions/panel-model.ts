@@ -1,0 +1,148 @@
+/**
+ * What the Suggestions panel shows (SPC-04 step 7), without React: the source badges, pending suggestions in document
+ * order, the author and source filters, and the bodies and labels of "Accept all from…" and "Reject all from…".
+ */
+import type { DecideSuggestionsBody, DecideSuggestionsResult, Suggestion, SuggestionSource } from '@nexgile/platform-client'
+import type { Translate } from '../editor/nodes/SpecTaskItemView'
+
+/** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
+export const SOURCE_BADGE_KEYS: Readonly<Record<SuggestionSource, string>> = {
+  person: 'specs.suggestions.badge.person',
+  agent: 'specs.suggestions.badge.agent',
+  automation: 'specs.suggestions.badge.automation',
+  mcp: 'specs.suggestions.badge.mcp',
+  api: 'specs.suggestions.badge.api',
+}
+
+export const SOURCE_ORDER: readonly SuggestionSource[] = ['person', 'agent', 'automation', 'mcp', 'api']
+
+export interface SourceBadge {
+  source: SuggestionSource
+  /** The badge's word ("Spec agent"). */
+  label: string
+  /** The automation's, MCP client's or API token's name, when the source has one. */
+  name: string | null
+}
+
+/** "MCP" with "Test client 1.0", "API" with "CI token", "Automation" with "Nightly"; a person's or the agent's has no name. */
+export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t: Translate): SourceBadge {
+  const ref = record.sourceRef
+  let name: string | null = null
+  if (record.source === 'automation') name = ref.automationName ?? null
+  else if (record.source === 'mcp') name = ref.clientName ? [ref.clientName, ref.clientVersion].filter(Boolean).join(' ') : null
+  else if (record.source === 'api') name = ref.tokenName ?? null
+  return { source: record.source, label: t(SOURCE_BADGE_KEYS[record.source]), name }
+}
+
+/** The person a suggestion is from (or the person its program acts for); null once that account is gone. */
+export function authorOf(record: Pick<Suggestion, 'authorName'>, t: Translate): string {
+  return record.authorName ?? t('specs.suggestions.source.someone')
+}
+
+/**
+ * Pending suggestions in the order their first marks are in the document (`positions`: id to position); those whose
+ * marks have not arrived yet (or are gone) come last, oldest first.
+ */
+export function inDocumentOrder(records: readonly Suggestion[], positions: ReadonlyMap<string, number>): Suggestion[] {
+  return [...records].sort((a, b) => {
+    const pa = positions.get(a.id)
+    const pb = positions.get(b.id)
+    if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb
+    if (pa !== undefined && pb === undefined) return -1
+    if (pa === undefined && pb !== undefined) return 1
+    return a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1
+  })
+}
+
+export interface PanelFilter {
+  /** An author's user id, or null for everyone. */
+  author: string | null
+  source: SuggestionSource | null
+}
+
+export const NO_FILTER: PanelFilter = { author: null, source: null }
+
+export interface FilterOptions {
+  authors: Array<{ id: string; name: string }>
+  sources: SuggestionSource[]
+}
+
+/** The authors and sources of the pending suggestions, for the filters (authors by name). */
+export function filterOptions(records: readonly Suggestion[], t: Translate): FilterOptions {
+  const authors = new Map<string, string>()
+  const sources = new Set<SuggestionSource>()
+  for (const r of records) {
+    if (r.authorUserId && !authors.has(r.authorUserId)) authors.set(r.authorUserId, authorOf(r, t))
+    sources.add(r.source)
+  }
+  return {
+    authors: [...authors].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)),
+    sources: SOURCE_ORDER.filter((s) => sources.has(s)),
+  }
+}
+
+export function matches(record: Pick<Suggestion, 'authorUserId' | 'source'>, filter: PanelFilter): boolean {
+  return (filter.author === null || record.authorUserId === filter.author) && (filter.source === null || record.source === filter.source)
+}
+
+/** A filter that names an author or source no pending suggestion has any more is dropped (that part of it). */
+export function keptFilter(filter: PanelFilter, options: FilterOptions): PanelFilter {
+  return {
+    author: filter.author !== null && options.authors.some((a) => a.id === filter.author) ? filter.author : null,
+    source: filter.source !== null && options.sources.includes(filter.source) ? filter.source : null,
+  }
+}
+
+/** The body of a bulk decision on what the filter shows: every pending suggestion of the document without one. */
+export function bulkBody(filter: PanelFilter, decision: 'accept' | 'reject'): DecideSuggestionsBody {
+  return { decision, ...(filter.author !== null ? { authorUserId: filter.author } : {}), ...(filter.source !== null ? { source: filter.source } : {}) }
+}
+
+/** "Accept all from Ben (3)", "Reject all from Spec agent (2)", "Accept all (12)". */
+export function bulkLabel(filter: PanelFilter, decision: 'accept' | 'reject', count: number, options: FilterOptions, t: Translate): string {
+  const names: string[] = []
+  if (filter.author !== null) names.push(options.authors.find((a) => a.id === filter.author)?.name ?? t('specs.suggestions.source.someone'))
+  if (filter.source !== null) names.push(t(SOURCE_BADGE_KEYS[filter.source]))
+  if (names.length === 0) return t(decision === 'accept' ? 'specs.suggestions.panel.acceptAll' : 'specs.suggestions.panel.rejectAll', { count })
+  return t(decision === 'accept' ? 'specs.suggestions.panel.acceptAllFrom' : 'specs.suggestions.panel.rejectAllFrom', { name: names.join(', '), count })
+}
+
+/** What a bulk decision did, as sentences (i18n keys and values) for the panel's status line. */
+export function bulkOutcome(result: DecideSuggestionsResult, decision: 'accept' | 'reject'): Array<{ key: string; values: Record<string, unknown> }> {
+  const out: Array<{ key: string; values: Record<string, unknown> }> = [{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: result.decided.length } }]
+  const changed = result.skipped.filter((s) => s.reason === 'changed_after_proposal').length
+  const other = result.skipped.length - changed
+  if (changed > 0) out.push({ key: 'specs.suggestions.panel.skippedChanged', values: { count: changed } })
+  if (other > 0) out.push({ key: 'specs.suggestions.panel.skippedOther', values: { count: other } })
+  return out
+}
+
+/** The ids a bulk accept left alone because someone typed in them after a program proposed them. */
+export function changedIds(result: DecideSuggestionsResult): string[] {
+  return result.skipped.filter((s) => s.reason === 'changed_after_proposal').map((s) => s.id)
+}
+
+/** The words of a decided or outdated suggestion's status ("Accepted by Ann"). */
+export function decidedWords(record: Pick<Suggestion, 'status' | 'decidedByName'>, t: Translate): string {
+  const name = record.decidedByName ?? t('specs.suggestions.source.someone')
+  switch (record.status) {
+    case 'accepted':
+      return t('specs.suggestions.panel.acceptedBy', { name })
+    case 'rejected':
+      return t('specs.suggestions.panel.rejectedBy', { name })
+    case 'withdrawn':
+      return t('specs.suggestions.panel.withdrawn')
+    case 'outdated':
+      return t('specs.suggestions.panel.outdated')
+    default:
+      return t('specs.suggestions.panel.pending')
+  }
+}
+
+/** Texts longer than this are cut in the list (the document holds them whole). */
+export const SHOWN_CHARS = 280
+
+export function shortText(text: string, max = SHOWN_CHARS): string {
+  const chars = Array.from(text)
+  return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`
+}

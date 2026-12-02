@@ -52,11 +52,17 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
   }
 }
 
-const PAGES = () => [en('web.settings.general.title'), en('web.settings.members.title'), en('web.settings.workspaces.title'), en('web.settings.git.title')]
-/** Owners and admins also see Secrets, after Git (`secret.org.manage`). */
-const MANAGER_PAGES = () => [...PAGES(), en('web.settings.secrets.title')]
+const t = (id: string) => en(`web.settings.${id}.title`)
+/** Editors and viewers: the read-only pages, Usage (its plan block) and Activity (WEB-18). */
+const PAGES = () => ['general', 'members', 'workspaces', 'git', 'usage', 'activity'].map(t)
+/**
+ * Owners also see Data (OPS-07, `org.export`), Secrets (`secret.org.manage`), Network access (WEB-16), Single sign-on
+ * (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on.
+ */
+const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
+const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
-test('pages per role: the owner and an admin see General, Members, Workspaces, Git and Secrets, an editor and a viewer all but Secrets; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
+test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`/o/${org.slug}/agents`)
   await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
   await page.getByRole('menuitem', { name: en('web.orgs.switcher.settings') }).click()
@@ -74,13 +80,13 @@ test('pages per role: the owner and an admin see General, Members, Workspaces, G
     await addMember(org, email, role)
     await signInAs(page, email, settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
-    expect(await navPages(page), `${role}'s pages`).toEqual(role === 'admin' ? MANAGER_PAGES() : PAGES())
+    expect(await navPages(page), `${role}'s pages`).toEqual(role === 'admin' ? ADMIN_PAGES() : PAGES())
   }
 })
 
 test('a page another issue builds shows its placeholder, an unknown page the not-found page', async ({ page, org }) => {
-  await page.goto(settings(org.slug, 'usage'))
-  await expect(page.locator('[data-route-owner="WEB-18"]')).toBeVisible()
+  await page.goto(settings(org.slug, 'ai'))
+  await expect(page.locator('[data-route-owner="WEB-17"]')).toBeVisible()
   await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeVisible()
   await page.goto(settings(org.slug, 'no-such-page'))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
@@ -158,6 +164,9 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     await page.goto(settings(moved, 'general'))
     await expectNoSeriousViolations(page)
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await dropOrg(org)
   }
 })
@@ -282,6 +291,9 @@ test('Delete: the button waits for the exact URL name, confirm_mismatch keeps th
     await page.reload()
     await expect(page.getByText(en('web.settings.general.deleted', { name: org.name }))).toHaveCount(0)
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await dropOrg(org)
   }
 })
@@ -318,6 +330,9 @@ test('names in other scripts: an 80-character name with right-to-left text and e
     await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p')).toHaveAttribute('title', name)
     await expectNoSeriousViolations(page)
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await dropOrg(org)
   }
 })

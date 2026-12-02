@@ -24,6 +24,25 @@ export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type 
 export { MAX_NESTING } from './blocks.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
 export {
+  SUGGESTION_KINDS,
+  SuggestionTargetError,
+  decideSuggestion,
+  isSuggestionMark,
+  proposeSuggestion,
+  suggestionIdOf,
+  suggestionIdsAt,
+  suggestionMark,
+  suggestionPartKind,
+  suggestionsIn,
+  type ProposedSuggestion,
+  type SuggestionDecision,
+  type SuggestionInDoc,
+  type SuggestionKind,
+  type SuggestionPart,
+  type SuggestionPartKind,
+  type SuggestionTargetReason,
+} from './suggestions.ts'
+export {
   SPEC_COLLAB_FIELD,
   SPEC_QUOTE_LIMITS,
   yjsAdapter,

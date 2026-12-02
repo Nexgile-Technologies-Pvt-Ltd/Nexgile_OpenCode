@@ -51,6 +51,17 @@ describe('openUrl (step 6)', () => {
     const { api } = setupHost({ page })
     await expect(api.openUrl('https://example.com')).rejects.toThrow('blocked')
   })
+
+  test('openNotices opens the web app\'s notices page in the same call and answers "" as the desktop does (OPS-14)', async () => {
+    const { api, client, page } = setupHost()
+    const call = api.openNotices()
+    expect(page.external).toEqual(['/legal/notices'])
+    expect(await call).toBe('')
+    expect(client.invoked).toEqual([])
+    const blocked = new FakePage()
+    blocked.openExternal = () => { throw new Error('pop-up blocked') }
+    expect(await setupHost({ page: blocked }).api.openNotices()).toBe('pop-up blocked')
+  })
 })
 
 describe('windows and tabs', () => {

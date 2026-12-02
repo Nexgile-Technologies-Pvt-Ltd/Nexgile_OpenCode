@@ -432,6 +432,9 @@ export default function App() {
   // "Reset" deletes every credential and the configuration of this computer: the web host hides
   // it (WEB-02), since signing out and deleting workspaces are the cloud's own (WEB-03, WEB-04)
   const canReset = useHostCapabilities().isMethodAvailable('logout')
+  // A cloud workspace's first open may go on without an AI connection (WEB-06 step 7): the composer then says one is
+  // needed. The desktop needs one to work, so its onboarding has no way past it.
+  const providerHost = useHostCapabilities().providerHost
 
   // Auto-update state
   const updateChecker = useUpdateChecker()
@@ -2364,6 +2367,7 @@ export default function App() {
             onContinue={onboarding.handleContinue}
             onBack={onboarding.handleBack}
             onSelectProvider={onboarding.handleSelectProvider}
+            onSkip={providerHost === 'cloud' ? handleOnboardingComplete : undefined}
             onSelectApiSetupMethod={onboarding.handleSelectApiSetupMethod}
             onSubmitCredential={onboarding.handleSubmitCredential}
             onSubmitLocalModel={onboarding.handleSubmitLocalModel}
@@ -2373,6 +2377,8 @@ export default function App() {
             onSubmitAuthCode={onboarding.handleSubmitAuthCode}
             onCancelOAuth={onboarding.handleCancelOAuth}
             copilotDeviceCode={onboarding.copilotDeviceCode}
+            isWaitingForChatGptAddress={onboarding.isWaitingForChatGptAddress}
+            onSubmitChatGptAddress={onboarding.handleSubmitChatGptAddress}
             onBrowseGitBash={onboarding.handleBrowseGitBash}
             onUseGitBashPath={onboarding.handleUseGitBashPath}
             onRecheckGitBash={onboarding.handleRecheckGitBash}

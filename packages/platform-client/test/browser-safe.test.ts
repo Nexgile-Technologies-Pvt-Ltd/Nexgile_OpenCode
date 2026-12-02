@@ -23,6 +23,24 @@
  * own code past the plan's 25 KB gzip (25,385 before them, 25,932 with them; 93,026 and 95,039 minified). The gzip
  * budget is now 27 KB. The runner channels' schemas live in `internal/source-channels.ts`, which the route table does
  * not import, so only the record schemas reach the main entry.
+ *
+ * PLT-18: the single sign-on domain routes, which the organisation's settings page calls, took the own code past 96 KB
+ * minified (96,164 before them, 98,333 with them; gzip 26,123 and 26,621, inside 27 KB). The minified budget is now
+ * 104 KB, room for the provider routes of PLT-18's later milestones. Its identity provider routes (M2) took the own
+ * code to 102,891 minified and 27,807 gzip, past 27 KB: the budgets are now 108 KB and 29 KB, room for the SAML
+ * fields (M3) and the single sign-on settings route (M4).
+ *
+ * HND-06: the OAuth discovery documents and client registration took the own code past 108 KB minified (107,720
+ * before them, 110,655 with them; gzip 28,771 and 29,577, inside 29 KB). The budgets are now 116 KB and 31 KB, room
+ * for the consent and Connected apps routes the web app calls (HND-06 M2 and M3).
+ *
+ * SPC-04: the suggestion routes and schemas, which the editor's Suggesting mode and the Suggestions panel call, took
+ * the own code past 116 KB minified (114,922 before them, 119,839 with them; gzip 30,605 and 31,568, inside 31 KB).
+ * The budgets are now 124 KB and 33 KB, room for the bulk decision route (SPC-04 M3) and the comment routes (SPC-05).
+ *
+ * WEB-17: the organisation AI settings routes and schemas, which the web app's AI settings page calls, took the own
+ * code past 124 KB minified (125,376 before them, 130,945 with them; gzip 33,156 and 34,576, past 33 KB). The budgets
+ * are now 132 KB and 35 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -38,7 +56,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 96 * 1024, gzipBytes: 27 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 132 * 1024, gzipBytes: 35 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

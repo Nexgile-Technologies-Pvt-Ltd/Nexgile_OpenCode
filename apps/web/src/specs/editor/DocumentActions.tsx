@@ -1,0 +1,88 @@
+/**
+ * The buttons later issues add to the spec page (SPC-03 step 7): `registerSpecDocumentAction` with placement `toolbar`
+ * shows in the document toolbar, with placement `selection` in the menu beside selected text (only while text is
+ * selected). Each shows while its `visible(ctx)` says so; one whose `visible` throws is hidden and reported. A `run`
+ * that fails shows its own message under the buttons, never a blank page.
+ *
+ * The selection menu follows the editor in the page's order, so Tab from the editor reaches it.
+ */
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { shownActions, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
+import { reportEditorProblem } from './report'
+
+function useRun(ctx: SpecDocumentContext) {
+  const { t } = useTranslation()
+  const [failure, setFailure] = useState<string | null>(null)
+  const run = async (action: SpecDocumentAction) => {
+    setFailure(null)
+    try {
+      await action.run(ctx)
+    } catch (error) {
+      reportEditorProblem(error, 'action', action.id)
+      setFailure(error instanceof Error && error.message ? error.message.slice(0, 300) : t('specs.editor.action.failed', { action: t(action.labelKey) }))
+    }
+  }
+  return { failure, run }
+}
+
+function report(error: unknown, id: string) {
+  reportEditorProblem(error, 'action', id)
+}
+
+export function DocumentToolbar({ ctx }: { ctx: SpecDocumentContext }) {
+  const { t } = useTranslation()
+  const actions = shownActions(useSpecDocumentActions(), 'toolbar', ctx, report)
+  const { failure, run } = useRun(ctx)
+  if (actions.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1">
+      <div role="toolbar" aria-label={t('specs.editor.toolbar.label')} className="flex flex-wrap gap-1" data-document-toolbar="">
+        {actions.map(action => (
+          <button key={action.id} type="button" className="rounded border border-border px-2 py-1 text-label-sm hover:bg-foreground/[0.06]" onClick={() => void run(action)} data-document-action={action.id}>
+            {t(action.labelKey)}
+          </button>
+        ))}
+      </div>
+      {failure && <p role="alert" className="text-label-sm text-destructive" data-action-failure="">{failure}</p>}
+    </div>
+  )
+}
+
+/** Where the selection menu sits, in the editor area's coordinates (null: no menu). */
+export interface MenuPlace {
+  top: number
+  left: number
+}
+
+export function SelectionMenu({ ctx, place }: { ctx: SpecDocumentContext; place: MenuPlace | null }) {
+  const { t } = useTranslation()
+  const actions = shownActions(useSpecDocumentActions(), 'selection', ctx, report)
+  const { failure, run } = useRun(ctx)
+  if ((actions.length === 0 || !place) && !failure) return null
+  return (
+    <div
+      role="toolbar"
+      aria-label={t('specs.editor.selectionMenu.label')}
+      className="absolute z-10 flex max-w-[min(32rem,90%)] flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small"
+      style={place ? { top: place.top, left: place.left } : { top: 0, right: 0 }}
+      data-selection-menu=""
+    >
+      <div className="flex flex-wrap gap-1">
+        {actions.map(action => (
+          <button
+            key={action.id}
+            type="button"
+            className="rounded px-2 py-1 text-label-sm hover:bg-foreground/[0.06]"
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => void run(action)}
+            data-document-action={action.id}
+          >
+            {t(action.labelKey)}
+          </button>
+        ))}
+      </div>
+      {failure && <p role="alert" className="px-1 text-label-sm text-destructive" data-action-failure="">{failure}</p>}
+    </div>
+  )
+}

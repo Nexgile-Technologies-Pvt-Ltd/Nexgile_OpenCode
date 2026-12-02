@@ -82,11 +82,15 @@ The base tables:
   [organisations-and-roles.md](organisations-and-roles.md).
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
-  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
+  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`. One
+  exception (OPS-07): `jobs`' `user_own_export_job` lets a person's `withUser` read their own `privacy.export` job
+  (no organisation, `payload.user_id` theirs), so `POST /api/v1/me/export` makes it in the transaction of its request.
 - `objects` (PLT-17): `org_id` is null only for a `personal_export`, the one class that belongs to a person (check
   constraints refuse it the other way round). Such a row is visible only through `withUser` for its `owner_user_id`
   (the `user_own` policy, which needs `app.org_id` unset), never inside an organisation's scope. `storage_usage`
   follows the tenant convention. See [object-storage.md](object-storage.md).
+- `data_exports` (OPS-07): `org_id` is null only for a person's own export (`kind 'personal'`, check constraints), visible
+  only through `withUser` for its `owner_user_id` (`user_own`), as its `personal_export` object is.
 - `users`, `user_identities` and `user_sessions` (PLT-03) hold people, not organisations: RLS is enabled and forced
   with a `user_isolation` policy on `app.user_id` (`id` for `users`, `user_id` for the others), so `withUser(A)` sees
   only A's rows and none of B's sessions. What happens before the person is known (the sign-in callback, the session
@@ -138,6 +142,46 @@ The base tables:
   finds workspaces and their activity through `Db.system('abuse.detect')`, acts and writes each row in `withOrg` of the
   workspace's organisation, and deletes rows older than a year; `bun run admin abuse list` reads them through
   `Db.system('abuse.list')` ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
+- `org_domains` (PLT-18, migration `0032_sso_domains.sql`) follows the tenant convention: an organisation's email
+  domains for single sign-on, each with the SHA-256 of its verification token and the token encrypted with the
+  organisation's data key. The partial unique index on `domain where state = 'verified'` holds across organisations
+  whatever row-level security shows, so one organisation at most has a domain verified (a second verify gets `23505`,
+  answered 409 `domain_taken`). The daily `sso.domains.recheck` lists verified domains through
+  `Db.system('sso.domains')` and checks each in `withOrg` ([single-sign-on.md](single-sign-on.md)).
+- `org_identity_providers` (PLT-18, migration `0033_sso_providers.sql`) follows the tenant convention: an
+  organisation's own identity providers, the OIDC client secret only encrypted with the organisation's data key. The
+  partial unique index on `org_id where state = 'active'` keeps one active provider per organisation. The same
+  migration adds `user_sessions.identity_provider_id` (the provider a session signed in through; its index is built
+  concurrently by `0034_sso_sessions_index.sql`) and, on `sign_in_attempts`, the provider, its organisation
+  (`provider_org_id`: the global table holds no `org_id`, which would make it a tenant table) and the purpose of an
+  attempt. Before a person is known, sign-in routing
+  reads ids through `Db.system('sso.routing')`; disabling a provider revokes its sessions through
+  `Db.system('sso.sessions')`.
+- `0035_sso_saml.sql` (PLT-18) adds the SAML columns of `org_identity_providers` (a check requires the entity id, SSO
+  URL and certificates of every SAML provider) and `saml_certificate_warnings`, which the daily
+  `sso.certificates.check` reads through `Db.system('sso.certificates')`. It creates the global table
+  `sso_saml_assertions`, the SAML replay cache every instance shares: no grant for `nexgile_app`; the ACS inserts an
+  assertion id through `Db.system('sso.saml_replay')` with `on conflict do nothing`, and the hourly `sso.cleanup`
+  deletes rows past `expires_at` through `Db.system('sso.cleanup')`.
+- `sso_break_glass_uses` (PLT-18, migration `0037_sso_break_glass.sql`) follows the tenant convention: one row per
+  session (`session:<id>`) or personal API token (`token:<id>`) through which an owner reached an organisation whose
+  identity provider is enforced without signing in through it. The request that inserts the row (`on conflict do
+  nothing` decides two at once, in the request's own `withOrg` transaction) writes `sso.break_glass_used` and tells the
+  other owners; later requests of that session find the row. The rows go with their provider, their organisation and
+  the owner's account (`on delete cascade`)
+  ([single-sign-on.md](single-sign-on.md#enforcement)).
+- `0039_oauth.sql` (HND-06) creates the OAuth authorization server's five global tables, which belong to a person or
+  to no one, never to an organisation ([oauth.md](oauth.md)): `oauth_clients` (no grant for `nexgile_app` but a read of
+  the columns the consent page and Connected apps show; written through `Db.system('oauth.clients')`, which also seeds
+  back the first-party client `nexgile-desktop-cloud` the migration inserts), `oauth_requests` (row-level security
+  `user_isolation`: a signed-in person sees their own requests and unclaimed ones and writes only their own; inserted
+  through `Db.system('oauth.clients')`), `oauth_grants` (row-level security on `user_id`, one live grant per person and
+  client), `oauth_codes` (the request role may only insert) and `oauth_tokens` (no grant; `Db.system('oauth.verify')`).
+  Codes and tokens are stored as SHA-256 hashes only. Every row of a person goes with their account.
+- `spec_suggestions` (SPC-04, migrations `0040_specs_suggestions.sql` and `0042_specs_suggestion_ids.sql`) follows the
+  tenant convention with the key `(org_id, id)`: a suggestion's id is the one its marks carry inside one document, so it
+  is unique within its organisation only, and registering an id another organisation uses makes the caller's own
+  suggestion instead of telling them the id is taken there (OPS-12's finding). Rows go with their document and project.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -284,7 +328,9 @@ Policy:
   plan, `billing.grace` (every 15 minutes) sends the reminder before a past-due grace ends and moves the organisation to
   `default` after it, and `billing.cleanup` (daily) deletes received events older than 90 days
   ([billing.md](billing.md)). WEB-16's `source_sign_ins.sweep` (daily) deletes source sign-in rows a day after they
-  expired ([sources.md](sources.md)).
+  expired ([sources.md](sources.md)). PLT-18's `sso.domains.recheck` (daily) queues one `sso.domains.recheck_one` per
+  verified domain, which looks its TXT record up again and sets `lapsed` after 7 days without it
+  ([single-sign-on.md](single-sign-on.md)).
 
 ## Rate limits shared by instances
 

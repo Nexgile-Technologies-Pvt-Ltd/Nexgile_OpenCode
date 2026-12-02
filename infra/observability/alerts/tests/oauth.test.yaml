@@ -1,0 +1,90 @@
+# promtool unit tests of ../oauth.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../oauth.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Every counter at 0 on two instances, with ordinary traffic: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'oauth_registrations_total{job="nexgile-platform-api",instance="a",result="created"}'
+        values: '0+1x120'
+      - series: 'oauth_registrations_total{job="nexgile-platform-api",instance="a",result="rate_limited"}'
+        values: '0x120'
+      - series: 'oauth_refresh_reuse_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x120'
+      - series: 'oauth_refresh_reuse_total{job="nexgile-platform-api",instance="b"}'
+        values: '0x120'
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="a",outcome="ok"}'
+        values: '0+600x120'
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="a",outcome="expired"}'
+        values: '0+30x120'
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="a",outcome="error"}'
+        values: '0x120'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: OAuthRegistrationsHigh, exp_alerts: [] }
+      - { eval_time: 60m, alertname: OAuthRefreshReuseHigh, exp_alerts: [] }
+      - { eval_time: 60m, alertname: OAuthVerifyErrors, exp_alerts: [] }
+
+  # A registration flood: 1,000 created within the day, then the daily limit refuses more (rate_limited): a ticket.
+  - interval: 10m
+    input_series:
+      - series: 'oauth_registrations_total{job="nexgile-platform-api",instance="a",result="created"}'
+        values: '0 0+100x10 1000x20'
+      - series: 'oauth_registrations_total{job="nexgile-platform-api",instance="a",result="rate_limited"}'
+        values: '0x11 0+50x20'
+    alert_rule_test:
+      - { eval_time: 100m, alertname: OAuthRegistrationsHigh, exp_alerts: [] }
+      - eval_time: 200m
+        alertname: OAuthRegistrationsHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: HND-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: More than 1,000 OAuth client registrations in a day
+              summary: Apps tried to register more than 1,000 OAuth clients within a day; the daily limit now refuses new registrations.
+              description: 'Look at oauth_registration_flood and oauth_client_registered log lines and the oauth.client_registered audit rows (addresses in ip). A flood from a few addresses is abuse; turn specs.oauth_registration off if it goes on.'
+              runbook_url: docs/runbooks/oauth.md#registration-flood
+
+  # 12 reused refresh tokens within an hour, split over two instances: a ticket, gone an hour later.
+  - interval: 5m
+    input_series:
+      - series: 'oauth_refresh_reuse_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x2 2 4 6 6x30'
+      - series: 'oauth_refresh_reuse_total{job="nexgile-platform-api",instance="b"}'
+        values: '0x2 2 4 6 6x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: OAuthRefreshReuseHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: HND-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: Many OAuth refresh tokens used twice
+              summary: More than 10 rotated refresh tokens came back within an hour; each revoked its grant, and tokens may have been stolen.
+              description: 'Group the oauth.refresh_reuse audit rows and the oauth_token_refused log lines with reason refresh_reused by client_id: one client points at a bug or a leak in that client.'
+              runbook_url: docs/runbooks/oauth.md#refresh-token-reuse
+      - { eval_time: 140m, alertname: OAuthRefreshReuseHigh, exp_alerts: [] }
+
+  # 2 percent of token checks fail on the database: pending first, a page after 5 minutes; 0.5 percent never pages.
+  - interval: 1m
+    input_series:
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="a",outcome="ok"}'
+        values: '0+980x40'
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="a",outcome="error"}'
+        values: '0x10 0+20x30'
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="b",outcome="ok"}'
+        values: '0+995x40'
+      - series: 'oauth_verify_total{job="nexgile-platform-api",instance="b",outcome="error"}'
+        values: '0+5x40'
+    alert_rule_test:
+      - { eval_time: 13m, alertname: OAuthVerifyErrors, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: OAuthVerifyErrors
+        exp_alerts:
+          - exp_labels: { severity: page, owner: HND-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: OAuth token checks are failing
+              summary: More than 1 percent of OAuth access token checks failed on a database error for 5 minutes; MCP clients and the desktop app get 401 or 503.
+              description: 'Look at oauth_verify_failed log lines (err) and the database pool (db_pool_waiting, /readyz checks.database).'
+              runbook_url: docs/runbooks/oauth.md

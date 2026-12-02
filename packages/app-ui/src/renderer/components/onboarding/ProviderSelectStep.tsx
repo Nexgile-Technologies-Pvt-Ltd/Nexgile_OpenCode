@@ -1,7 +1,7 @@
 import { useContext, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Check, ChevronDown, ExternalLink, Key, Monitor } from "lucide-react"
+import { Check, ChevronDown, ExternalLink, Github, Key, Monitor } from "lucide-react"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
 import {
   DropdownMenu,
@@ -10,10 +10,15 @@ import {
   StyledDropdownMenuItem,
 } from "@/components/ui/styled-dropdown"
 import { presetsForProviderType } from "@config/provider-presets"
+import type { CloudSignInKind, ProviderAvailabilityInput, ProviderHostKind } from "@config/provider-availability"
+import type { TFunction } from "i18next"
+import { useProviderHost, useWorkspaceAccessOrOwner } from "@/host"
 import { ApiKeyInput, type ApiKeyStatus, type ApiKeySubmitData } from "../apisetup"
 import { filterPresets } from "../apisetup/ApiKeyInput"
+import { availabilityFor, useCloudProviderPolicy } from "../apisetup/cloud-setup"
+import { DesktopOnlyGroup, type DesktopOnlyItem } from "../apisetup/DesktopOnlyGroup"
 import type { CredentialStatus } from "./CredentialsStep"
-import { ContinueButton, StepFormLayout, StepLayoutInlineContext } from "./primitives"
+import { BackButton, ContinueButton, StepFormLayout, StepLayoutInlineContext } from "./primitives"
 import { ProviderMark } from "./ProviderMark"
 
 import claudeIcon from "@/assets/provider-icons/claude.svg"
@@ -25,7 +30,7 @@ import openaiIcon from "@/assets/provider-icons/openai.svg"
  */
 export type ProviderChoice = 'claude' | 'chatgpt' | 'copilot' | 'api_key' | 'local'
 
-type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt'>
+type Subscription = Extract<ProviderChoice, 'claude' | 'chatgpt' | 'copilot'>
 
 /** What the API Provider list has chosen: a subscription, a local model, or an API-key provider (by preset). */
 type Selection =
@@ -34,18 +39,55 @@ type Selection =
   | { kind: 'key'; preset: string }
 
 /** One entry of the API Provider list. */
-interface ProviderEntry {
+export interface ProviderEntry {
   id: string
   label: string
   group: 'subscription' | 'key' | 'local'
   icon?: React.ReactNode
   selection: Selection
+  /** Its row in RUN-11's cloud availability table (WEB-06) */
+  availability: Omit<ProviderAvailabilityInput, 'host' | 'enabledSignIns'>
 }
 
 // OpenAI follows the text color; Claude keeps its brand color.
 const SUBSCRIPTION_ICONS: Record<Subscription, React.ReactNode> = {
   claude: <ProviderMark src={claudeIcon} />,
   chatgpt: <ProviderMark src={openaiIcon} mono />,
+  copilot: <Github className="size-4" strokeWidth={1.75} />,
+}
+
+/**
+ * The API Provider list: the entries this host can use, and the rest for "Only in the desktop app" with each reason
+ * (WEB-06, by RUN-11's table). The web app lists GitHub Copilot's device sign-in once RUN-11's policy offers it; the
+ * desktop's list has none, so it is left out there and while the cloud does not offer it.
+ */
+export function providerList(t: TFunction, providerHost: ProviderHostKind, enabledSignIns: readonly CloudSignInKind[]): { entries: ProviderEntry[]; desktopOnly: DesktopOnlyItem[] } {
+  const all: ProviderEntry[] = [
+    { id: 'claude', label: t("onboarding.providerSelect.claudeProMax"), group: 'subscription', icon: SUBSCRIPTION_ICONS.claude, selection: { kind: 'subscription', choice: 'claude' }, availability: { preset: 'claude-max' } },
+    { id: 'chatgpt', label: t("onboarding.providerSelect.codexChatGPT"), group: 'subscription', icon: SUBSCRIPTION_ICONS.chatgpt, selection: { kind: 'subscription', choice: 'chatgpt' }, availability: { preset: 'chatgpt-plus' } },
+    ...(providerHost === 'cloud' && enabledSignIns.includes('copilot')
+      ? [{ id: 'copilot', label: t("onboarding.providerSelect.githubCopilot"), group: 'subscription', icon: SUBSCRIPTION_ICONS.copilot, selection: { kind: 'subscription', choice: 'copilot' }, availability: { preset: 'github-copilot' } } satisfies ProviderEntry]
+      : []),
+    // The same providers, in the same order, as the key form's own list (the edition's filter applied)
+    ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
+      id: `key:${preset.key}`,
+      label: preset.label,
+      group: 'key',
+      selection: { kind: 'key', preset: preset.key },
+      availability: { preset: preset.key, ...(preset.catalog ? { catalogId: preset.catalog.id } : {}) },
+    })),
+    // A model on this computer (Ollama): an address the person's own computer serves
+    { id: 'local', label: t("onboarding.providerSelect.localModel"), group: 'local', icon: <Monitor className="size-4" strokeWidth={1.75} />, selection: { kind: 'local' }, availability: { preset: 'custom', hasBaseUrl: false } },
+  ]
+  const enabled = new Set(enabledSignIns)
+  const entries: ProviderEntry[] = []
+  const desktopOnly: DesktopOnlyItem[] = []
+  for (const entry of all) {
+    const availability = availabilityFor(entry.availability, providerHost, enabled)
+    if (availability.available) entries.push(entry)
+    else desktopOnly.push({ id: entry.id, label: entry.label, reasonKey: availability.reasonKey })
+  }
+  return { entries, desktopOnly }
 }
 
 interface ProviderSelectStepProps {
@@ -57,6 +99,11 @@ interface ProviderSelectStepProps {
   onSubmitCredential: (data: ApiKeySubmitData) => void
   status: CredentialStatus
   errorMessage?: string
+  /**
+   * First open of a cloud workspace (WEB-06 step 7): leave the step without a connection; the composer then says a
+   * connection is needed. Not offered inside Settings (its ✕ leaves) nor on the desktop.
+   */
+  onSkip?: () => void
 }
 
 /**
@@ -70,30 +117,30 @@ interface ProviderSelectStepProps {
  *   its endpoint when it has one, and its models. Finish tests the key and saves the connection.
  * - A local model (Ollama) goes on to its own step.
  *
- * There is no "Set up later": the app needs a connection to work.
+ * On the desktop there is no "Set up later": the app needs a connection to work. In the cloud (WEB-06) the first open
+ * of a workspace offers "Skip for now" (the composer then says a connection is needed), the list holds what a hosted
+ * runner can use with the rest under "Only in the desktop app", and a member who is not the owner sees why they cannot
+ * add one.
  */
-export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredential, status, errorMessage }: ProviderSelectStepProps) {
+export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredential, status, errorMessage, onSkip }: ProviderSelectStepProps) {
   const { t } = useTranslation()
   const [selection, setSelection] = useState<Selection | null>(null)
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
+  // The key form says when Finish can send (WEB-06: an empty key or address, or one the cloud refuses, cannot)
+  const [canFinish, setCanFinish] = useState(true)
   const validating = status === 'validating'
   // Inside Settings (Add Connection under the list) the first-run lede says nothing new
   const inline = useContext(StepLayoutInlineContext)
+  // In the cloud (WEB-06) the list holds what a hosted runner can use; the rest is in "Only in the desktop app"
+  const providerHost = useProviderHost()
+  const policy = useCloudProviderPolicy(providerHost)
+  // Only the workspace's owner adds connections (D11): others see why, and may go on to the workspace
+  const access = useWorkspaceAccessOrOwner()
+  const readOnly = providerHost === 'cloud' && access !== 'owner'
 
-  const entries = useMemo<ProviderEntry[]>(() => [
-    { id: 'claude', label: t("onboarding.providerSelect.claudeProMax"), group: 'subscription', icon: SUBSCRIPTION_ICONS.claude, selection: { kind: 'subscription', choice: 'claude' } },
-    { id: 'chatgpt', label: t("onboarding.providerSelect.codexChatGPT"), group: 'subscription', icon: SUBSCRIPTION_ICONS.chatgpt, selection: { kind: 'subscription', choice: 'chatgpt' } },
-    // The same providers, in the same order, as the key form's own list (the edition's filter applied)
-    ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
-      id: `key:${preset.key}`,
-      label: preset.label,
-      group: 'key',
-      selection: { kind: 'key', preset: preset.key },
-    })),
-    { id: 'local', label: t("onboarding.providerSelect.localModel"), group: 'local', icon: <Monitor className="size-4" strokeWidth={1.75} />, selection: { kind: 'local' } },
-  ], [t])
+  const { entries, desktopOnly } = useMemo(() => providerList(t, providerHost, policy.enabledSignIns), [t, providerHost, policy.enabledSignIns])
 
   const chosen = selection ? entries.find(entry => sameSelection(entry.selection, selection)) : undefined
   const shown = filterPresets(entries, query)
@@ -111,7 +158,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   }
 
   const signInLabel = selection?.kind === 'subscription'
-    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : "onboarding.credentials.signInChatGPT")
+    ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : selection.choice === 'copilot' ? "onboarding.credentials.signInGitHub" : "onboarding.credentials.signInChatGPT")
     : ''
 
   return (
@@ -122,22 +169,34 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
       // An API-key provider's form (Custom above all) is the long one: it stays inside the window
       fitWindow={selection?.kind === 'key'}
       actions={
-        selection?.kind === 'key' ? (
-          <ContinueButton type="submit" form="api-key-form" loading={validating} loadingText={t("common.validating")} data-testid="provider-finish">
-            {t("onboarding.providerForm.finish")}
-          </ContinueButton>
-        ) : selection?.kind === 'subscription' ? (
-          <ContinueButton onClick={() => onSelect(selection.choice)} className="gap-2" data-testid="provider-sign-in">
-            <ExternalLink className="size-4" />
-            {signInLabel}
-          </ContinueButton>
-        ) : selection?.kind === 'local' ? (
-          <ContinueButton onClick={() => onSelect('local')} data-testid="provider-continue" />
+        readOnly ? (
+          onSkip ? <ContinueButton onClick={onSkip} data-testid="provider-skip">{t("cloud.ai.continueWithout")}</ContinueButton> : undefined
         ) : (
-          <ContinueButton disabled data-testid="provider-continue" />
+          <>
+            {onSkip && (
+              <BackButton onClick={onSkip} disabled={validating} data-testid="provider-skip">{t("cloud.ai.skipForNow")}</BackButton>
+            )}
+            {selection?.kind === 'key' ? (
+              <ContinueButton type="submit" form="api-key-form" loading={validating} loadingText={t("common.validating")} disabled={!canFinish} data-testid="provider-finish">
+                {t("onboarding.providerForm.finish")}
+              </ContinueButton>
+            ) : selection?.kind === 'subscription' ? (
+              <ContinueButton onClick={() => onSelect(selection.choice)} className="gap-2" data-testid="provider-sign-in">
+                <ExternalLink className="size-4" />
+                {signInLabel}
+              </ContinueButton>
+            ) : selection?.kind === 'local' ? (
+              <ContinueButton onClick={() => onSelect('local')} data-testid="provider-continue" />
+            ) : (
+              <ContinueButton disabled data-testid="provider-continue" />
+            )}
+          </>
         )
       }
     >
+      {readOnly ? (
+        <p role="note" className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="ai-owner-manages">{t("cloud.ai.ownerManages")}</p>
+      ) : (
       <div className="space-y-6">
         {/* API Provider: one searchable list of every way to connect, grouped */}
         <div className="space-y-2">
@@ -219,6 +278,8 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
               )}
             </StyledDropdownMenuContent>
           </DropdownMenu>
+          {/* In the cloud: what a hosted runner cannot use, with why (WEB-06); nothing on the desktop */}
+          <DesktopOnlyGroup items={desktopOnly} />
         </div>
 
         {/* What the chosen provider needs */}
@@ -229,6 +290,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
             onSubmit={onSubmitCredential}
             providerType="pi_api_key"
             preset={selection.preset}
+            onCanSubmitChange={setCanFinish}
           />
         )}
         {selection?.kind === 'subscription' && (
@@ -242,6 +304,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
           <p className="rounded-lg bg-sunken p-3 text-label text-secondary">{t("onboarding.providerSelect.localModelDesc")}</p>
         )}
       </div>
+      )}
     </StepFormLayout>
   )
 }

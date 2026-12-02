@@ -1,0 +1,128 @@
+/**
+ * `/unsubscribe#t=<token>` (WEB-15 step 10), public: the page an email's unsubscribe link opens.
+ * It takes the token out of the address bar before anything else, says what will stop ("Stop
+ * emails about … from …?"), and unsubscribes only when "Unsubscribe" is pressed (once, however
+ * often it is pressed). An expired or changed token says so; nothing changes on load. A second link
+ * opened in the same tab (only the fragment changes, so the page does not load again) is read the same way. The page
+ * loads nothing from another site (WEB-10's policy and `Referrer-Policy: no-referrer`).
+ */
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { usePageHeadingFocus } from '../shell/page-heading'
+import { platform } from '../shell/platform'
+import { describeToken, questionOf, takeUnsubscribeToken, unsubscribeWithToken, type UnsubscribeState } from './unsubscribe'
+
+const SETTINGS_PATH = '/account/notifications'
+
+/** The token this page load took from the address bar (a second render finds the fragment gone). */
+let taken: string | null = null
+
+function pageToken(): string | null {
+  if (typeof window === 'undefined') return null
+  // A fragment is this load's link (a garbage one included); none means a second render of the same load
+  if (window.location.hash) taken = takeUnsubscribeToken({ hash: window.location.hash, replace: path => window.history.replaceState(window.history.state, '', path) })
+  return taken
+}
+
+export default function UnsubscribePage() {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  // Read during the first render, so the address bar never keeps it past the first paint
+  const token = useRef<string | null | undefined>(undefined)
+  if (token.current === undefined) token.current = pageToken()
+  const [state, setState] = useState<UnsubscribeState>({ step: 'loading' })
+  const sending = useRef(false)
+
+  useEffect(() => {
+    let current = 0
+    const describe = () => {
+      const run = ++current
+      void describeToken(platform, token.current ?? null).then(next => {
+        if (run === current) setState(next)
+      })
+    }
+    describe()
+    // Another link opened in this tab changes only the fragment (no new page load): take its token and ask again
+    const onHashChange = () => {
+      if (!window.location.hash) return
+      token.current = pageToken()
+      sending.current = false
+      setState({ step: 'loading' })
+      describe()
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => {
+      current = -1
+      window.removeEventListener('hashchange', onHashChange)
+    }
+  }, [])
+
+  async function confirm() {
+    if (sending.current || state.step !== 'confirm' || !token.current) return
+    sending.current = true
+    setState({ step: 'sending', description: state.description })
+    setState(await unsubscribeWithToken(platform, token.current))
+  }
+
+  const settingsLink = (
+    <a href={SETTINGS_PATH} className="text-label-sm text-accent underline underline-offset-2" data-unsubscribe-settings="">
+      {t('web.notifications.unsubscribe.settingsLink')}
+    </a>
+  )
+
+  let body
+  if (state.step === 'loading') {
+    body = <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>
+  } else if (state.step === 'confirm' || state.step === 'sending') {
+    const question = questionOf(state.description, key => t(key))
+    body = (
+      <>
+        <p className="text-label text-foreground" data-unsubscribe-question="">{t(question.key, question.values)}</p>
+        <div className="flex gap-2">
+          <PrimaryButton onClick={() => void confirm()} disabled={state.step === 'sending'} aria-busy={state.step === 'sending'} data-unsubscribe-confirm="">
+            {t('web.notifications.unsubscribe.confirm')}
+          </PrimaryButton>
+          <SecondaryButton onClick={() => setState({ step: 'cancelled' })} disabled={state.step === 'sending'} data-unsubscribe-cancel="">
+            {t('web.notifications.unsubscribe.cancel')}
+          </SecondaryButton>
+        </div>
+      </>
+    )
+  } else if (state.step === 'done') {
+    body = (
+      <div role="status" className="flex flex-col gap-2" data-unsubscribe-done="">
+        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.done')}</p>
+        {settingsLink}
+      </div>
+    )
+  } else if (state.step === 'cancelled') {
+    body = (
+      <div role="status" className="flex flex-col gap-2" data-unsubscribe-cancelled="">
+        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.cancelled')}</p>
+        {settingsLink}
+      </div>
+    )
+  } else if (state.step === 'expired') {
+    body = (
+      <div role="alert" className="flex flex-col gap-2" data-unsubscribe-expired="">
+        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.expired')}</p>
+        {settingsLink}
+      </div>
+    )
+  } else {
+    body = (
+      <div role="alert" className="flex flex-col gap-2" data-unsubscribe-failed="">
+        <p className="text-label text-foreground">{t('web.notifications.unsubscribe.failed')}</p>
+        {settingsLink}
+      </div>
+    )
+  }
+
+  return (
+    <PageColumn>
+      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.notifications.unsubscribe.title')}</h1>
+      {body}
+    </PageColumn>
+  )
+}

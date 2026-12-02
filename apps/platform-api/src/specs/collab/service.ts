@@ -18,6 +18,8 @@
  * - Rights (step 10, `rights.ts`): a project's rights notification checks its rooms' connections within 2 s.
  */
 import type { Db } from '@nexgile/db'
+import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type * as Y from 'yjs'
 import { encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -504,16 +506,35 @@ export class CollabService {
         await tx.named('specs.collab.server_change.lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.collab.server-change:${documentId}`}, 0))`
         const room = await this.roomFor(orgId, documentId)
         if (!room) throw new ApiError('not_found', 'The document does not exist.')
+        // no idle unload while the change runs (a room without connections would otherwise unload under it)
+        room.hold()
         try {
           const out = await room.applyServer(source, mutate)
           this.log.info('Server change applied', { event: 'specs.collab.server_change', document_id: documentId, kind: source.kind, changed: out.changed, revision: out.revision })
           return { revision: out.revision }
         } finally {
-          room.releaseIfUnused()
+          room.release()
         }
       },
       { name: 'specs.collab.server_change' },
     )
+  }
+
+  /**
+   * Reads a live document as this instance holds it, without changing it (SPC-04 reads its suggestion marks after a
+   * materialization). Loads the room when it is not loaded; resolves with what `read` returns, or null when the
+   * document is gone.
+   */
+  async readLiveDocument<T>(orgId: string, documentId: string, read: (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; kind: SpecDocumentKind }) => T): Promise<T | null> {
+    if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
+    const room = await this.roomFor(orgId, documentId)
+    if (!room) return null
+    room.hold()
+    try {
+      return read({ doc: room.doc, adapter: yjsAdapter, kind: room.kind })
+    } finally {
+      room.release()
+    }
   }
 
   private reportCounts(): void {
@@ -576,4 +597,10 @@ export function setActiveCollabService(service: CollabService | null): void {
 export function applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number }> {
   if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be changed from this process.'))
   return active.applyServerChange(orgId, documentId, source, mutate)
+}
+
+/** `CollabService.readLiveDocument` of this process's co-editing service; 503 `unavailable` in a process without one. */
+export function readLiveDocument<T>(orgId: string, documentId: string, read: (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; kind: SpecDocumentKind }) => T): Promise<T | null> {
+  if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be read from this process.'))
+  return active.readLiveDocument(orgId, documentId, read)
 }

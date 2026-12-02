@@ -46,7 +46,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 
 | Fixture | What it gives |
 |---|---|
-| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). Returns the person's `id` and `email`. |
+| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). It leaves the page for `about:blank` first and signs in without cookies, so it never ends the session of whoever was signed in before (a cached one other tests and workers use). Returns the person's `id` and `email`. |
 | `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
 | `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
 | `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |
@@ -67,6 +67,15 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+`support/notifications.ts` (WEB-15) has `devNotify(org, email, type, data)`, one notification through platform-api's
+development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify()` as a product calls it),
+`freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
+person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMail`, `unsubscribeLinks`) at
+`stack.mail`; neither the script nor Mailpit is on staging (`NEEDS_LOCAL_STACK`).
+`support/error-tracker-web.ts` (OPS-07) is `startErrorTrackerWeb()`: a fake error tracker that logs every request,
+and a Vite dev server of the web app on `localhost:<free port>` whose build names it in
+`NEXGILE_WEB_PUBLIC_SENTRY_DSN` (the stack's build has none, so its reporter never loads), with a cache folder of its
+own; `privacy.e2e.ts`'s consent case uses it, and `envelopeItemTypes` reads what the tracker got.
 
 ## Conventions for a new journey
 

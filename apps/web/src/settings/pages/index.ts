@@ -4,8 +4,12 @@
  * `sso`, SPC pages from order 200); `registry.ts` has the fields and the default order.
  */
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
+import { serviceTokensAvailable } from './service-token-routes'
 
 registerOrgSettingsPage({ id: 'general', titleKey: 'web.settings.general.title', load: () => import('./GeneralPage') })
+// OPS-07: Export data and the recent exports, owners and admins (`org.export`); a deleted organisation's address shows
+// the restore page instead (`OrgRoute`)
+registerOrgSettingsPage({ id: 'data', titleKey: 'web.privacy.org.title', order: 15, action: 'org.export', minRole: 'admin', load: () => import('../../privacy/OrgDataPage') })
 registerOrgSettingsPage({ id: 'members', titleKey: 'web.settings.members.title', load: () => import('./MembersPage') })
 registerOrgSettingsPage({ id: 'workspaces', titleKey: 'web.settings.workspaces.title', load: () => import('./WorkspacesPage') })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
@@ -13,5 +17,16 @@ registerOrgSettingsPage({ id: 'workspaces', titleKey: 'web.settings.workspaces.t
 registerOrgSettingsPage({ id: 'git', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
 // Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
+// Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
+registerOrgSettingsPage({ id: 'network', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
+// WEB-18. API tokens: owners and admins, only while platform-client has PLT-14's organisation token routes.
+if (serviceTokensAvailable()) registerOrgSettingsPage({ id: 'api-tokens', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
+// Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
+registerOrgSettingsPage({ id: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
+registerOrgSettingsPage({ id: 'billing', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', minRole: 'owner', load: () => import('./BillingPage') })
+registerOrgSettingsPage({ id: 'audit', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', minRole: 'admin', load: () => import('./AuditPage') })
+// PLT-18: single sign-on (domains, identity providers, enforcement), owners only (`org.sso.manage`).
+registerOrgSettingsPage({ id: 'sso', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', minRole: 'owner', load: () => import('./SsoPage') })
+registerOrgSettingsPage({ id: 'activity', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 
 export { orgSettingsRegistry }

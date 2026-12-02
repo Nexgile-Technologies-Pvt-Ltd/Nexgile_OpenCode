@@ -14,13 +14,15 @@
  *   MCP source at each target (`sources:create` through the gateway) and starts its hosted sign-in (`oauth:start` with
  *   the hosted callback): every start is refused, never by the callback check (so discovery was what failed), and the
  *   listener records no request.
- * - Still waiting (each skips while no route of its feature is in the route table, and fails once one is, so it gets
- *   written): automation webhooks SAG-04, an organisation's OIDC discovery PLT-18.
+ * - An organisation's OIDC discovery (PLT-18): locally PLT-18 lets identity providers on this machine through (its fake
+ *   providers run there; development and test only), so the case skips naming that, and runs against staging (M3).
+ * - Still waiting (skips while no route of its feature is in the route table, and fails once one is, so it gets
+ *   written): automation webhooks SAG-04.
  */
 import { afterAll, beforeAll, expect } from 'bun:test'
 import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
 import { GatewayRpc } from '../../load/driver/gateway.ts'
-import { recordRoutes, skipCase, suiteCases, waitsForRoute } from './helpers/cases.ts'
+import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call } from './helpers/http.ts'
 import { runnerOf } from './helpers/runners.ts'
 import { listen, METADATA_URL, ssrfTargets, type Listener } from './helpers/ssrf.ts'
@@ -124,9 +126,20 @@ it("an MCP source's OAuth discovery (WEB-16) refuses every internal target, and 
   recordRoutes('ssrf', ['GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc'])
 }, 600_000)
 
+it("an organisation's OIDC discovery (PLT-18) refuses every internal target, and the listener records no request", async () => {
+  const w = await world()
+  if (!w.routes.has('POST /api/v1/orgs/:orgId/sso/providers')) waitsFor('PLT-18', 'organisation single sign-on')
+  // PLT-18 lets an organisation's identity provider on this machine in development and test, where its fake providers
+  // run (sso/outbound.ts, localProvidersAllowed): there platform-api fetches any issuer with plain fetch, by design, and
+  // safeFetch (https only, every address public, no redirects) applies everywhere else. That check is tested by
+  // PLT-18's oidc-provider.test.ts (loopback, link-local metadata, a host resolving to a private address, plain http,
+  // a discovery document naming a private token endpoint) and here against staging.
+  if (w.target.local) skipCase("the local stack allows identity providers on this machine (PLT-18, development only); the address check runs against staging (OPS-12 M3)")
+  throw new Error("against staging this case creates an OIDC provider at each target and asks for its test (OPS-12 M3): write it with the staging run")
+}, 60_000)
+
 const FEATURES: Array<[string, RegExp, string, string]> = [
   ['an automation webhook URL', /\/automations\b/, 'SAG-04', 'automations'],
-  ["an organisation's OIDC discovery", /\/auth\/sso\//, 'PLT-18', 'organisation single sign-on'],
 ]
 
 for (const [what, pattern, id, feature] of FEATURES) {

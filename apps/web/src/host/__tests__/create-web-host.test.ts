@@ -149,11 +149,14 @@ describe('createWebHost', () => {
     for (const name of preloadOnly) expect(typeof api[name]).toBe('function')
   })
 
-  test('the provider sign-ins wait for WEB-06: they reject and ask the runner nothing', async () => {
-    const { api, client } = setupHost()
-    const error = await api.startClaudeOAuth().then(() => null, (failure: unknown) => failure)
-    expect(error).toBeInstanceOf(HostFeatureUnavailableError)
-    expect(client.invoked).toEqual([])
+  test('the provider sign-ins are the web host\'s (WEB-06, sign-ins.test.ts): the popup from the click, then the runner', async () => {
+    const opened: string[] = []
+    const authUrl = 'https://claude.ai/oauth/authorize?state=s1'
+    const { api, client } = setupHost({ deps: { openSignInPopup: () => { opened.push('popup'); return null } } })
+    client.answers.set('onboarding:startClaudeOAuth', { success: true, authUrl })
+    expect(await api.startClaudeOAuth()).toEqual({ success: true, authUrl })
+    expect(opened).toEqual(['popup'])
+    expect(client.invoked).toEqual([['onboarding:startClaudeOAuth', []]])
   })
 
   test('dispose closes the connection once', () => {

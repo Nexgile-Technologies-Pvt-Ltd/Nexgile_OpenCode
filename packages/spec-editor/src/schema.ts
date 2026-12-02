@@ -164,15 +164,27 @@ const FrontMatter = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'front-matter' }), ['code', 0]],
 })
 
+/**
+ * A suggestion's mark (SPC-04), drawn as `<ins>` or `<del>` with `data-suggestion-id`. It is never read from HTML: a
+ * copy of marked text pastes as plain text, so a paste cannot add marks of a suggestion that has no record, or hide
+ * its text from the Markdown.
+ */
 function suggestionMark(name: string, tag: 'ins' | 'del') {
   return Mark.create({
     name,
     inclusive: false,
     excludes: '',
     addAttributes() {
-      return { suggestionId: shown('suggestionId', null) }
+      return {
+        suggestionId: {
+          default: null,
+          keepOnSplit: false,
+          renderHTML: (attrs: Record<string, unknown>) => (typeof attrs.suggestionId === 'string' ? { 'data-suggestion-id': attrs.suggestionId } : {}),
+          parseHTML: () => null,
+        },
+      }
     },
-    parseHTML: () => [{ tag: `${tag}[data-suggestion-id]` }],
+    parseHTML: () => [],
     renderHTML: ({ HTMLAttributes }) => [tag, HTMLAttributes, 0],
   })
 }

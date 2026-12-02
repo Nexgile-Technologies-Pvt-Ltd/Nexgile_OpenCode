@@ -1,0 +1,388 @@
+/**
+ * The live notification stream of a browser (WEB-15 step 4): PLT-12's
+ * `GET /api/v1/me/notifications/stream`, shared by the tabs of one browser.
+ *
+ * - **One stream a browser.** The tabs elect a leader with `navigator.locks.request('nexgile-notifications')`.
+ *   The leader holds the stream and forwards every event to the other tabs on
+ *   `BroadcastChannel('nexgile-notifications')`. When the leader's tab closes the browser releases
+ *   the lock, the next tab gets it and opens the stream with `Last-Event-ID` (the last notification
+ *   any tab saw), so PLT-12 sends what was created during the switch; stores drop an id they hold.
+ *   A browser without `navigator.locks` opens one stream per tab (PLT-12 allows 5 a person).
+ * - **Reconnects.** A stream that ends or fails to open is opened again after PLT-12's `retry:`
+ *   (5000 ms), a 429 after 60 s; nothing is shown to the person. After three failed opens in a row
+ *   every tab polls the unread count every 60 s while it is visible, until the stream opens again;
+ *   a reopened stream with no event id to resume from sends `resync`, so the stores read again.
+ * - **Between tabs.** "Mark all as read" and the other changes a tab makes go to the other tabs on
+ *   the same channel (PLT-12 does not tell streams about reads), so every tab's count follows.
+ * - **Sign-out.** `stop()` closes the stream and leaves the election (the shell calls it when the
+ *   session ends, in every tab, through WEB-03's `signed-out` broadcast).
+ *
+ * Breadcrumbs: `notifications_stream_reconnect` with the status only, never ids or titles.
+ */
+import { NotificationItem as NotificationItemSchema, NotificationStreamEvents } from '@nexgile/platform-client'
+import { readSse } from './sse'
+import type { InboxItem } from './inbox-store'
+
+export const NOTIFICATIONS_LOCK = 'nexgile-notifications'
+export const NOTIFICATIONS_CHANNEL = 'nexgile-notifications'
+/** PLT-12's `retry:`, used until the stream says otherwise. */
+export const DEFAULT_RETRY_MS = 5000
+/** A sixth stream of a person is refused with 429: wait this long. */
+export const RATE_LIMITED_RETRY_MS = 60_000
+/** Failed opens in a row before the tabs poll the unread count. */
+export const FAILURES_BEFORE_POLLING = 3
+export const POLL_INTERVAL_MS = 60_000
+/** The longest wait between two opens while the stream keeps failing. */
+export const MAX_RETRY_MS = 60_000
+/** Notification ids remembered so an item seen once is never new again. */
+const SEEN_LIMIT = 1000
+
+export type CenterEvent =
+  /** `fresh`: no tab of this browser saw this id before (a catch-up after a switch repeats some). */
+  | { kind: 'notification'; item: InboxItem; fresh: boolean }
+  /** PLT-12's unread count of every organisation of the person. */
+  | { kind: 'unread'; count: number }
+  /** Read everything again (PLT-12 lost its listener, or the stream reopened with nothing to resume from). */
+  | { kind: 'resync' }
+  /** This or another tab marked items read: these ids, or every item (of one organisation, or of all). */
+  | { kind: 'read'; ids: string[] | 'all'; orgId: string | null; at: string }
+  /** This or another tab archived an item. */
+  | { kind: 'archived'; id: string }
+  /** Whether the tabs poll because the stream keeps failing. */
+  | { kind: 'degraded'; degraded: boolean }
+
+export type CenterListener = (event: CenterEvent) => void
+
+export interface LockManagerLike {
+  request(name: string, options: { signal?: AbortSignal }, callback: () => Promise<void>): Promise<unknown>
+}
+
+export interface ChannelLike {
+  postMessage(message: unknown): void
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void
+  close(): void
+}
+
+export interface NotificationCenterDeps {
+  /** Opens the stream (`platform.events('me.notifications.stream', …)`); rejects with the platform error. */
+  open(lastEventId: string | null, signal: AbortSignal): Promise<Response>
+  /** `me.notifications.unreadCount` of every organisation, for the polling fallback. */
+  pollUnread(): Promise<number>
+  /** `navigator.locks`, or null where the browser has none. */
+  locks: LockManagerLike | null
+  /** A new `BroadcastChannel(NOTIFICATIONS_CHANNEL)`, or null. */
+  channel(): ChannelLike | null
+  setTimeout(fn: () => void, ms: number): unknown
+  clearTimeout(handle: unknown): void
+  isVisible(): boolean
+  onVisibilityChange(listener: () => void): () => void
+  breadcrumb?(message: string, data: Record<string, string | number>): void
+}
+
+interface ChannelMessage {
+  v: 1
+  event: CenterEvent
+}
+
+function isChannelMessage(data: unknown): data is ChannelMessage {
+  return Boolean(data) && typeof data === 'object' && (data as { v?: unknown }).v === 1 && typeof (data as { event?: { kind?: unknown } }).event?.kind === 'string'
+}
+
+function statusOf(error: unknown): number {
+  const status = (error as { status?: unknown } | null)?.status
+  return typeof status === 'number' ? status : 0
+}
+
+function codeOf(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? code : 'unknown'
+}
+
+export type CenterRole = 'stopped' | 'leader' | 'follower'
+
+export class NotificationCenter {
+  private readonly listeners = new Set<CenterListener>()
+  private channel: ChannelLike | null = null
+  private role: CenterRole = 'stopped'
+  private lastEventId: string | null = null
+  private readonly seen = new Set<string>()
+  private retryMs = DEFAULT_RETRY_MS
+  private failures = 0
+  private degraded = false
+  private opened = 0
+  /** Another tab held the stream before this one took it over. */
+  private heardLeader = false
+  private stream: AbortController | null = null
+  private lockRequest: AbortController | null = null
+  private releaseLock: (() => void) | null = null
+  private reconnectTimer: unknown = null
+  private pollTimer: unknown = null
+  private offVisibility: (() => void) | null = null
+  private generation = 0
+
+  constructor(private readonly deps: NotificationCenterDeps) {}
+
+  subscribe(listener: CenterListener): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** Whether this tab holds the stream (only the leader alerts the person). */
+  isLeader(): boolean {
+    return this.role === 'leader'
+  }
+
+  get state(): { role: CenterRole; degraded: boolean; failures: number } {
+    return { role: this.role, degraded: this.degraded, failures: this.failures }
+  }
+
+  /** Joins the election (or opens the stream at once without `navigator.locks`). Calling it again does nothing. */
+  start(): void {
+    if (this.role !== 'stopped') return
+    const generation = ++this.generation
+    this.channel = this.deps.channel()
+    this.channel?.addEventListener('message', event => {
+      if (generation === this.generation && isChannelMessage(event.data)) this.fromChannel(event.data.event)
+    })
+    this.offVisibility = this.deps.onVisibilityChange(() => {
+      if (this.degraded && this.deps.isVisible()) void this.poll()
+    })
+    if (!this.deps.locks) {
+      this.lead(generation)
+      return
+    }
+    // Until it leads, a tab is told the leader's events
+    this.role = 'follower'
+    const request = new AbortController()
+    this.lockRequest = request
+    this.deps.locks
+      .request(NOTIFICATIONS_LOCK, { signal: request.signal }, () => {
+        if (generation !== this.generation) return Promise.resolve()
+        this.lockRequest = null
+        this.lead(generation)
+        return new Promise<void>(resolve => {
+          this.releaseLock = resolve
+        })
+      })
+      .catch(() => {
+        // Aborted by stop(), or a browser that refused the request: this tab follows
+      })
+  }
+
+  /** Closes the stream, leaves the election and stops polling (sign-out). */
+  stop(): void {
+    if (this.role === 'stopped') return
+    this.generation++
+    this.role = 'stopped'
+    this.stream?.abort()
+    this.stream = null
+    this.lockRequest?.abort()
+    this.lockRequest = null
+    this.releaseLock?.()
+    this.releaseLock = null
+    this.clearTimers()
+    this.offVisibility?.()
+    this.offVisibility = null
+    try {
+      this.channel?.close()
+    } catch {
+      // Closed already
+    }
+    this.channel = null
+    this.failures = 0
+    this.degraded = false
+    this.opened = 0
+    this.heardLeader = false
+    this.lastEventId = null
+    this.seen.clear()
+  }
+
+  /** A change this tab made (read, archive): to its own stores and to the other tabs. */
+  publish(event: Extract<CenterEvent, { kind: 'read' | 'archived' }>): void {
+    this.emit(event)
+    this.post(event)
+  }
+
+  private clearTimers(): void {
+    if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer)
+    if (this.pollTimer !== null) this.deps.clearTimeout(this.pollTimer)
+    this.reconnectTimer = null
+    this.pollTimer = null
+  }
+
+  private emit(event: CenterEvent): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(event)
+      } catch {
+        // One listener's failure never stops the others
+      }
+    }
+  }
+
+  private post(event: CenterEvent): void {
+    try {
+      this.channel?.postMessage({ v: 1, event } satisfies ChannelMessage)
+    } catch {
+      // A closed channel: the other tabs read again when they become visible or at the next event
+    }
+  }
+
+  private remember(id: string): boolean {
+    if (this.seen.has(id)) return false
+    this.seen.add(id)
+    if (this.seen.size > SEEN_LIMIT) {
+      const oldest = this.seen.values().next().value
+      if (oldest !== undefined) this.seen.delete(oldest)
+    }
+    return true
+  }
+
+  private fromChannel(event: CenterEvent): void {
+    if (this.role === 'stopped') return
+    if (event.kind === 'unread' || event.kind === 'notification' || event.kind === 'resync') this.heardLeader = true
+    if (event.kind === 'notification') {
+      const parsed = NotificationItemSchema.safeParse(event.item)
+      if (!parsed.success) return
+      this.lastEventId = parsed.data.id
+      this.emit({ kind: 'notification', item: parsed.data, fresh: this.remember(parsed.data.id) && event.fresh })
+      return
+    }
+    if (event.kind === 'degraded') {
+      if (this.role !== 'leader') this.setDegraded(event.degraded, false)
+      return
+    }
+    this.emit(event)
+  }
+
+  private lead(generation: number): void {
+    if (generation !== this.generation) return
+    this.role = 'leader'
+    void this.connect(generation)
+  }
+
+  private schedule(generation: number, ms: number): void {
+    if (generation !== this.generation) return
+    if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = this.deps.setTimeout(() => {
+      this.reconnectTimer = null
+      void this.connect(generation)
+    }, ms)
+  }
+
+  private async connect(generation: number): Promise<void> {
+    if (generation !== this.generation || this.role !== 'leader') return
+    const controller = new AbortController()
+    this.stream = controller
+    let response: Response
+    try {
+      response = await this.deps.open(this.lastEventId, controller.signal)
+    } catch (error) {
+      if (generation !== this.generation) return
+      this.stream = null
+      const status = statusOf(error)
+      // A 401 signs the tab out (the session handles it); the shell stops this center then
+      if (status === 401) return
+      this.failures++
+      this.deps.breadcrumb?.('notifications_stream_reconnect', { status, code: codeOf(error), failures: this.failures })
+      if (this.failures >= FAILURES_BEFORE_POLLING) this.setDegraded(true, true)
+      const backoff = status === 429 ? RATE_LIMITED_RETRY_MS : this.failures > FAILURES_BEFORE_POLLING ? Math.min(MAX_RETRY_MS, this.retryMs * 2 ** (this.failures - FAILURES_BEFORE_POLLING)) : this.retryMs
+      this.schedule(generation, backoff)
+      return
+    }
+    if (generation !== this.generation) {
+      void response.body?.cancel().catch(() => undefined)
+      return
+    }
+    const reopened = this.opened > 0 || this.failures > 0 || this.heardLeader
+    this.opened++
+    this.failures = 0
+    this.setDegraded(false, true)
+    // Nothing to resume from: whatever happened while the stream was away is read again
+    if (reopened && this.lastEventId === null) this.relay({ kind: 'resync' })
+    try {
+      if (response.body) {
+        await readSse(
+          response.body,
+          {
+            onRetry: ms => {
+              this.retryMs = Math.min(MAX_RETRY_MS, Math.max(1000, ms))
+            },
+            onEvent: event => {
+              if (generation !== this.generation) return
+              this.fromServer(event.event, event.data, event.id)
+            },
+          },
+          controller.signal,
+        )
+      }
+    } catch {
+      // The connection dropped: opened again below
+    }
+    if (generation !== this.generation || controller.signal.aborted) return
+    this.stream = null
+    this.deps.breadcrumb?.('notifications_stream_reconnect', { status: 0, code: 'closed', failures: this.failures })
+    this.schedule(generation, this.retryMs)
+  }
+
+  /** An event of the server: to this tab's stores and to the other tabs. */
+  private relay(event: CenterEvent): void {
+    this.emit(event)
+    this.post(event)
+  }
+
+  private fromServer(name: string, data: string, id: string | null): void {
+    let json: unknown
+    try {
+      json = JSON.parse(data)
+    } catch {
+      return
+    }
+    if (name === 'notification') {
+      const parsed = NotificationStreamEvents.notification.safeParse(json)
+      if (!parsed.success) return
+      this.lastEventId = id ?? parsed.data.id
+      this.relay({ kind: 'notification', item: parsed.data, fresh: this.remember(parsed.data.id) })
+    } else if (name === 'unread') {
+      const parsed = NotificationStreamEvents.unread.safeParse(json)
+      if (parsed.success) this.relay({ kind: 'unread', count: parsed.data.count })
+    } else if (name === 'resync') {
+      this.relay({ kind: 'resync' })
+    }
+  }
+
+  private setDegraded(degraded: boolean, tellOthers: boolean): void {
+    if (this.degraded === degraded) return
+    this.degraded = degraded
+    if (tellOthers) this.post({ kind: 'degraded', degraded })
+    this.emit({ kind: 'degraded', degraded })
+    if (degraded) {
+      if (this.deps.isVisible()) void this.poll()
+      else this.schedulePoll()
+    } else if (this.pollTimer !== null) {
+      this.deps.clearTimeout(this.pollTimer)
+      this.pollTimer = null
+    }
+  }
+
+  private schedulePoll(): void {
+    if (this.pollTimer !== null) this.deps.clearTimeout(this.pollTimer)
+    this.pollTimer = this.deps.setTimeout(() => {
+      this.pollTimer = null
+      if (this.deps.isVisible()) void this.poll()
+      else if (this.degraded) this.schedulePoll()
+    }, POLL_INTERVAL_MS)
+  }
+
+  private async poll(): Promise<void> {
+    if (!this.degraded || this.role === 'stopped') return
+    const generation = this.generation
+    try {
+      const count = await this.deps.pollUnread()
+      if (generation === this.generation && this.degraded) this.emit({ kind: 'unread', count })
+    } catch {
+      // Still down: the next poll tries again
+    }
+    if (generation === this.generation && this.degraded) this.schedulePoll()
+  }
+}

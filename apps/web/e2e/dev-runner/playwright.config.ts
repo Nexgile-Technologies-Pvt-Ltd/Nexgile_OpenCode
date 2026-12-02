@@ -111,7 +111,12 @@ export default defineConfig({
     {
       command: 'bun run --cwd apps/web dev',
       cwd: root,
-      env: { NEXGILE_ARTIFACT_KIT_DIR: process.env.NEXGILE_E2E_KIT_DIR },
+      env: {
+        NEXGILE_ARTIFACT_KIT_DIR: process.env.NEXGILE_E2E_KIT_DIR,
+        // The provider form accepts the suite's fake model on this computer (WEB-06; support.ts's FAKE_LLM_PORT), as
+        // cloud:dev's infra/.env.local lets it accept the local stack's
+        NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: `127.0.0.1:${process.env.NEXGILE_E2E_FAKE_LLM_PORT ?? 4196}`,
+      },
       url: `${WEB_ORIGIN}/`,
       timeout: 120_000,
       reuseExistingServer: false,

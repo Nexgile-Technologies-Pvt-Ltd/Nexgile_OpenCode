@@ -1,26 +1,47 @@
 #!/usr/bin/env bun
 /**
- * Looks for personal data and secrets in log lines (OPS-04 step 1): email addresses, GitHub tokens (`ghs_`, `ghp_`,
- * `gho_`, `github_pat_`, …), `sk-ant-` and `sk-` keys, a value after `Bearer ` and JWT-shaped strings
- * (`LOG_LEAK_RULES` of `@nexgile/shared/telemetry/log-schema`). The services' redaction markers (`[REDACTED]`,
- * `[REDACTED_EMAIL]`, `[redacted:<rule>]`) are not findings.
+ * Looks for personal data, secrets and customer content in log lines and spans (OPS-04 step 1, extended by OPS-07
+ * step 6). The shapes:
  *
- *   bun run infra/observability/scan-logs.ts [files or folders...] [--since 24h] [--json]
- *   bun run infra/observability/scan-logs.ts --env staging --since 24h
+ * - OPS-04's `LOG_LEAK_RULES` (`@nexgile/shared/telemetry/log-schema`): email addresses, GitHub tokens (`ghs_`, `ghp_`,
+ *   `gho_`, `github_pat_`, …), `sk-ant-` and `sk-` keys, a value after `Bearer ` and JWT-shaped strings;
+ * - the other secret shapes of `redaction.ts`'s `redactSecretsInText`: a secret after its name (`password=…`,
+ *   `"token": "…"`, `api_key: …`; a value of 8 characters or more with a letter and a digit), `Authorization: Basic …`,
+ *   AWS access key ids (`AKIA…`), Slack tokens (`xoxb-…`) and a password in a URL (`scheme://user:password@host`);
+ * - the chat content the local stack and its suites use (`infra/dev/seed/seed-content.ts`: the tests' prompts and the
+ *   fake model's reply);
+ * - OPS-12's canary value (`infra/.data/isolation/canary.json`, when the `isolation-fixtures` seed made one).
  *
- * Without paths it reads the local stack's logs, `infra/.data/logs/`. Folders are read recursively; `.gz` files are
- * unpacked; bytes that are not UTF-8 are read as replacement characters, so a binary file never stops the scan. With
- * `--since`, a JSON line whose `ts` is older is skipped (other lines are always read). A finding prints the file, the line
- * number, the rule and the first 4 characters and length of the match, never the match itself. Exit 0 with no finding,
- * 1 with findings, 2 on a usage error.
+ * The services' redaction markers (`[REDACTED]`, `[REDACTED_EMAIL]`, `[redacted:<rule>]`) are not findings.
  *
- * `--env staging|production` reads the environment's log store, which comes with OPS-04 M2 (the D10 backend); until then
- * it says so and exits 2. OPS-07 runs the same script in CI.
+ *   bun run infra/observability/scan-logs.ts [files or folders...] [--source local] [--since 24h] [--json]
+ *   bun run infra/observability/scan-logs.ts --source staging --since 24h
+ *
+ * `--source local` (the default) reads, without paths, the local stack's logs: `infra/.data/logs/`, where `cloud:dev`
+ * writes each host service's output and Compose's, and `bun run test:platform` keeps platform-api's log lines and
+ * spans of its run (`test-platform/`). There, and only there, the seeded people's addresses (`…@acme.test`) are allowed
+ * in the output of the tools around the services (Compose's database and mail server, the fake GitHub, the seeds); in
+ * a Nexgile service's own output (`platform-api.log`, `runner.log`, `web.log`, `test-platform/`) and in any service's
+ * JSON line or span, one is a finding. `--env` is the older name of `--source`.
+ *
+ * Folders are read recursively; `.gz` files are unpacked; bytes that are not UTF-8 are read as replacement characters,
+ * so a binary file never stops the scan. With `--since`, a JSON line whose `ts` is older is skipped (other lines are
+ * always read). A finding prints the file, the line number, the rule and the first 4 characters and length of the
+ * match, never the match itself. Exit 0 with no finding, 1 with findings, 2 on a usage error.
+ *
+ * `--source staging|production` reads the environment's log store, which comes with OPS-04 M2 (the D10 backend);
+ * until then it says so and exits 2. OPS-03's `stack` job runs `--source local` after the platform and isolation
+ * suites (`.github/workflows/cloud-ci.yml`).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { findLeaks, type Leak } from '@nexgile/shared/telemetry/log-schema'
+import { findLeaks, maskMatch, SERVICE_NAMES, type Leak } from '@nexgile/shared/telemetry/log-schema'
+import { SEED_CONTENT } from '../dev/seed/seed-content.ts'
+import { readCanary } from '../dev/seed/isolation-fixtures.ts'
+
+export const SCAN_SOURCES = ['local', 'staging', 'production'] as const
+export type ScanSource = (typeof SCAN_SOURCES)[number]
 
 export interface Finding {
   file: string
@@ -41,6 +62,124 @@ export interface ScanOptions {
   since?: number
   /** Shown paths are relative to this folder. */
   base?: string
+  /** `local` allows the seeded `@….test` addresses outside a service's own lines; any other value (or none) allows none. */
+  source?: ScanSource
+  /** OPS-12's canary value: any line holding it is a finding. */
+  canary?: string | null
+  /** Texts no line may hold (default: SEED_CONTENT). */
+  content?: readonly string[]
+}
+
+/** A rule of OPS-07's own: a pattern, and a check of each match (the default keeps every match). */
+interface ScanRule {
+  id: string
+  pattern: RegExp
+  /** Lower-case texts one of which every match holds (the rule is skipped when a line has none). */
+  hints: readonly string[]
+  keep?: (match: RegExpMatchArray) => boolean
+}
+
+/** A value that is a redaction marker, not a secret. */
+const MARKER = /^(?:\[(?:REDACTED|redacted)[^\]]*\]|<redacted>|\*{3,}|REDACTED|%5BREDACTED%5D|x{3,})$/i
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A secret after its name: long enough and with both a letter and a digit, so prose (`password: required`) is not one. */
+function secretLike(value: string | undefined): boolean {
+  if (!value || value.length < 8 || MARKER.test(value) || UUID.test(value)) return false
+  return /[A-Za-z]/.test(value) && /\d/.test(value)
+}
+
+/** The secret shapes of redaction.ts's `TEXT_SECRET_PATTERNS` that `LOG_LEAK_RULES` does not already cover. */
+export const SECRET_RULES: readonly ScanRule[] = [
+  {
+    id: 'secret-assignment',
+    pattern: /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token)["']?\s*[:=]\s*["']?([^\s"',;&]+)/gi,
+    hints: ['key', 'token', 'secret', 'passw'],
+    keep: (m) => secretLike(m[1]),
+  },
+  {
+    id: 'authorization',
+    pattern: /\bauthorization["']?\s*[:=]\s*["']?(?:basic|token)\s+([^\s,;"']+)/gi,
+    hints: ['authorization'],
+    keep: (m) => !!m[1] && m[1].length >= 8 && !MARKER.test(m[1]),
+  },
+  { id: 'aws-key', pattern: /\bAKIA[A-Z0-9]{16}\b/g, hints: ['akia'] },
+  { id: 'slack-token', pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, hints: ['xox'] },
+  {
+    id: 'url-password',
+    pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:([^\s@/]+)@/gi,
+    hints: ['://'],
+    keep: (m) => !!m[1] && !MARKER.test(m[1]),
+  },
+]
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** One rule per text: `seed-content` for the chat content, `canary` for OPS-12's value. */
+function textRules(content: readonly string[], canary: string | null | undefined): ScanRule[] {
+  const rules: ScanRule[] = content
+    .filter((t) => t.length > 0)
+    .map((t) => ({ id: 'seed-content', pattern: new RegExp(escapeRegExp(t), 'g'), hints: [t.toLowerCase()] }))
+  if (canary) rules.push({ id: 'canary', pattern: new RegExp(escapeRegExp(canary), 'g'), hints: [canary.toLowerCase()] })
+  return rules
+}
+
+const SERVICES: ReadonlySet<string> = new Set(Object.values(SERVICE_NAMES))
+
+/** A JSON line written by a Nexgile service (its log line or, from platform-api's test tracer, a span). */
+export function isServiceLine(line: string): boolean {
+  if (!line.startsWith('{')) return false
+  try {
+    const value = JSON.parse(line) as { service?: unknown }
+    return typeof value?.service === 'string' && SERVICES.has(value.service)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A Nexgile service's own output: cloud:dev's `<service id>.log` of platform-api, the host runner and the web app, and
+ * what `test:platform` keeps of platform-api in `test-platform/`. Every line in it is the service's, JSON or not.
+ */
+export const SERVICE_OUTPUT = /(?:^|[\\/])(?:platform-api|runner|web|coediting)(?:\.[^\\/]*)?\.(?:log|jsonl)(?:\.gz)?$|(?:^|[\\/])test-platform[\\/]/
+
+/** A seeded person's address: its domain ends with `.test`, which no real address has (RFC 2606). */
+export function isSeedAddress(address: string): boolean {
+  return /\.test$/i.test(address)
+}
+
+function intersects(a: { index: number; length: number }, b: { index: number; length: number }): boolean {
+  return a.index < b.index + b.length && b.index < a.index + a.length
+}
+
+/** Every finding in one line, in order of position. */
+export function lineFindings(line: string, options: Pick<ScanOptions, 'source'> & { rules: readonly ScanRule[]; serviceOutput?: boolean }): Leak[] {
+  let leaks = findLeaks(line) as Leak[]
+  if (options.source === 'local' && !options.serviceOutput && leaks.some((l) => l.rule === 'email')) {
+    let service: boolean | undefined
+    leaks = leaks.filter((l) => {
+      if (l.rule !== 'email' || !isSeedAddress(line.slice(l.index, l.index + l.length))) return true
+      service ??= isServiceLine(line)
+      return service
+    })
+  }
+  // OPS-04's rules first; a match of another rule over the same characters is the same leak, counted once
+  const found: Leak[] = [...leaks]
+  let lower: string | undefined
+  for (const rule of options.rules) {
+    lower ??= line.toLowerCase()
+    if (!rule.hints.some((hint) => lower!.includes(hint))) continue
+    rule.pattern.lastIndex = 0
+    for (const m of line.matchAll(rule.pattern)) {
+      if (rule.keep && !rule.keep(m)) continue
+      const leak: Leak = { rule: rule.id, index: m.index ?? 0, length: m[0].length, masked: maskMatch(m[0]) }
+      if (found.some((f) => intersects(f, leak))) continue
+      found.push(leak)
+    }
+  }
+  return found.sort((a, b) => a.index - b.index)
 }
 
 const DURATION = /^(\d+)(m|h|d)$/
@@ -77,10 +216,12 @@ function lineTime(line: string): number | null {
 
 export function scanPaths(paths: string[], options: ScanOptions = {}): ScanResult {
   const result: ScanResult = { files: 0, lines: 0, skipped: 0, findings: [] }
+  const rules = [...SECRET_RULES, ...textRules(options.content ?? SEED_CONTENT, options.canary)]
   for (const file of paths.flatMap(filesUnder)) {
     result.files++
     // Shown with `/`, on Windows too (DSK-06)
     const shown = options.base ? relative(options.base, file).split(sep).join('/') : file
+    const serviceOutput = SERVICE_OUTPUT.test(file)
     const lines = textOf(file).split('\n')
     lines.forEach((line, index) => {
       if (line.length === 0) return
@@ -92,14 +233,16 @@ export function scanPaths(paths: string[], options: ScanOptions = {}): ScanResul
         }
       }
       result.lines++
-      for (const leak of findLeaks(line) as Leak[]) result.findings.push({ file: shown, line: index + 1, rule: leak.rule, masked: leak.masked })
+      for (const leak of lineFindings(line, { source: options.source, rules, serviceOutput })) {
+        result.findings.push({ file: shown, line: index + 1, rule: leak.rule, masked: leak.masked })
+      }
     })
   }
   return result
 }
 
 function usage(message: string): never {
-  console.error(`scan-logs: ${message}\nusage: bun run infra/observability/scan-logs.ts [files or folders...] [--since 24h] [--json] [--env local|staging|production]`)
+  console.error(`scan-logs: ${message}\nusage: bun run infra/observability/scan-logs.ts [files or folders...] [--source local|staging|production] [--since 24h] [--json]`)
   process.exit(2)
 }
 
@@ -109,7 +252,7 @@ if (import.meta.main) {
   const paths: string[] = []
   let since: number | undefined
   let json = false
-  let env = 'local'
+  let source = 'local'
   for (let i = 0; i < args.length; i++) {
     const [name, inline] = args[i]!.startsWith('--') && args[i]!.includes('=') ? args[i]!.split(/=(.*)/s) : [args[i]!, undefined]
     const value = () => inline ?? args[++i]
@@ -118,23 +261,25 @@ if (import.meta.main) {
       if (ms === null) usage('--since takes a duration such as 30m, 24h or 7d')
       since = Date.now() - ms
     } else if (name === '--json') json = true
-    else if (name === '--env') env = value() ?? ''
+    else if (name === '--source' || name === '--env') source = value() ?? ''
     else if (name.startsWith('--')) usage(`unknown option ${name}`)
     else paths.push(resolve(name))
   }
-  if (env !== 'local') {
-    if (env !== 'staging' && env !== 'production') usage(`--env takes local, staging or production (got ${JSON.stringify(env)})`)
-    console.error(`scan-logs: reading ${env}'s log store needs the backend D10's ADR names; it comes with OPS-04 M2. Scan exported files by passing their paths.`)
+  if (!(SCAN_SOURCES as readonly string[]).includes(source)) usage(`--source takes local, staging or production (got ${JSON.stringify(source)})`)
+  if (source !== 'local') {
+    console.error(`scan-logs: reading ${source}'s log store needs the backend D10's ADR names; it comes with OPS-04 M2. Scan exported files by passing their paths.`)
     process.exit(2)
   }
-  if (paths.length === 0) paths.push(join(root, 'infra', '.data', 'logs'))
+  const stackLogs = paths.length === 0
+  if (stackLogs) paths.push(join(root, 'infra', '.data', 'logs'))
   for (const p of paths) if (!existsSync(p)) usage(`${p} does not exist`)
-  const result = scanPaths(paths, { since, base: process.cwd() })
+  const canary = readCanary(join(root, 'infra', '.data'))?.value ?? null
+  const result = scanPaths(paths, { since, base: process.cwd(), source: source as ScanSource, canary })
   if (json) console.log(JSON.stringify(result, null, 2))
   else {
     for (const f of result.findings) console.log(`${f.file}:${f.line}: ${f.rule} ${f.masked}`)
     const byRule = Object.entries(result.findings.reduce<Record<string, number>>((acc, f) => ({ ...acc, [f.rule]: (acc[f.rule] ?? 0) + 1 }), {}))
-    console.log(`${result.files} files, ${result.lines} lines${result.skipped ? ` (${result.skipped} older lines skipped)` : ''}, ${result.findings.length} findings${byRule.length ? `: ${byRule.map(([r, n]) => `${r} ${n}`).join(', ')}` : ''}`)
+    console.log(`${result.files} files, ${result.lines} lines${result.skipped ? ` (${result.skipped} older lines skipped)` : ''}, ${result.findings.length} findings${byRule.length ? `: ${byRule.map(([r, n]) => `${r} ${n}`).join(', ')}` : ''}${stackLogs && !canary ? ' (no canary: the isolation-fixtures seed has not run)' : ''}`)
   }
   process.exit(result.findings.length > 0 ? 1 : 0)
 }

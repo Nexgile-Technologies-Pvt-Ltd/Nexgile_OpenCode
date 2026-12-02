@@ -37,6 +37,8 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   allowExternalRecipient?: true
   /** The email's data is encrypted in the outbox (step 4): it carries a link with a secret. */
   sensitive?: true
+  /** Still sent when the organisation is deleted (OPS-07's `org.deletion_scheduled`, which says how to restore it). */
+  sentForDeletedOrg?: true
   /** Recipients must be allowed `action` on this resource (`{ resource }` recipients: everyone who is). */
   resource?: { action: Action; of(payload: z.infer<P>, orgId: string): ResourceRef }
 }
@@ -57,6 +59,16 @@ export const ThreadNotificationPayload = z.strictObject({
   title: Display.nullable(),
 })
 
+/**
+ * Where a `specs.*` notification leads (SPC-16 step 9 builds the link from these): the project's key, the spec's slug
+ * (null for a project's steering document), the document's kind and id.
+ */
+export const SpecsDocumentPayload = z.strictObject({
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).nullable(),
+  documentKind: z.string().regex(/^[a-z_]{1,40}$/),
+  documentId: Id,
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -160,6 +172,106 @@ export const NOTIFICATION_TYPES = {
     owner: 'PLT-06',
     payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable() }),
     defaults: { inApp: true, email: true },
+  },
+  'sso.domain_lapsed': {
+    category: 'security',
+    owner: 'PLT-18',
+    // a DNS name: up to 253 characters
+    payload: z.strictObject({ domainId: Id, domain: z.string().max(253), missingSince: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  // PLT-18 M3: a signing certificate of a SAML provider expires in 30 days, then 7 (to owners); the provider stops
+  // accepting sign-ins signed with it once it has.
+  'sso.certificate_expiring': {
+    category: 'security',
+    owner: 'PLT-18',
+    payload: z.strictObject({
+      providerId: Id,
+      providerName: Display,
+      // SHA-256, upper-case hex pairs joined by colons
+      fingerprint: z.string().max(128),
+      notAfter: z.iso.datetime({ offset: true }),
+      days: z.number().int().min(0).max(30),
+    }),
+    defaults: { inApp: true, email: true },
+  },
+  // OPS-07: a workspace not opened for 60 and 83 days (to its owner): its volume and snapshots are deleted at 90 days.
+  'workspace.retention_warning': {
+    category: 'agents',
+    owner: 'OPS-07',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, deleteAfter: z.iso.datetime({ offset: true }), days: z.number().int().min(1).max(90) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+  // OPS-07: an organisation was deleted (to every owner): its data goes at hardDeleteAfter, and until then an owner
+  // can restore it. Sent although the organisation is deleted, so it is the one email of a deleted organisation.
+  'org.deletion_scheduled': {
+    category: 'security',
+    owner: 'OPS-07',
+    payload: z.strictObject({ orgId: Id, hardDeleteAfter: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    sentForDeletedOrg: true,
+  },
+  // OPS-07 step 8: an operator tells every owner of an organisation that a security incident affected its data
+  // (`bun run admin breach-notice`, docs/runbooks/data-breach.md): the incident's reference, when it was found and the
+  // kinds of data; the details follow from support. Sent to an organisation in its deletion grace period too.
+  'privacy.breach_notice': {
+    category: 'security',
+    owner: 'OPS-07',
+    payload: z.strictObject({
+      incident: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+      detectedAt: z.iso.datetime({ offset: true }),
+      data: z.array(z.enum(['personal', 'customer-content', 'credential'])).min(1).max(3),
+    }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+    sentForDeletedOrg: true,
+  },
+  // PLT-18 M4: an owner reached the organisation without its enforced identity provider (break-glass), once per session,
+  // personal API token or OAuth grant (HND-06); to the other owners.
+  'sso.break_glass_used': {
+    category: 'security',
+    owner: 'PLT-18',
+    payload: z.strictObject({
+      providerId: Id,
+      providerName: Display,
+      ownerId: Id,
+      ownerName: Display,
+      via: z.enum(['session', 'api_token', 'oauth']),
+      usedAt: z.iso.datetime({ offset: true }),
+    }),
+    defaults: { inApp: true, email: true },
+  },
+  // SPC-04: someone else accepted or rejected the recipient's suggestions in one call (`count` of them, `suggestionId` the
+  // first). Ids and codes only: never the text (the email says who decided, not what). To the author, while they may
+  // still read the document.
+  'specs.suggestion.decided': {
+    category: 'specs',
+    owner: 'SPC-04',
+    payload: SpecsDocumentPayload.extend({
+      suggestionId: Id,
+      decision: z.enum(['accepted', 'rejected']),
+      count: z.number().int().min(1).max(500),
+      deciderName: Display.nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-04: an agent or an automation suggested changes in a document (at most once per document in 10 minutes), or a
+  // program source was paused there for making too many (`reason: 'paused'`). To everyone who may decide them.
+  'specs.suggestion.proposed': {
+    category: 'specs',
+    owner: 'SPC-04',
+    payload: SpecsDocumentPayload.extend({
+      suggestionId: Id,
+      source: z.enum(['agent', 'automation', 'mcp', 'api']),
+      reason: z.enum(['proposed', 'paused']),
+    }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.suggestion.decide', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 

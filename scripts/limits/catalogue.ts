@@ -15,11 +15,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  AI_CONNECTIONS_PER_ORG,
+  AI_POLICY_GLOB_MAX,
+  AI_POLICY_LIST_MAX,
   EGRESS_MAX_HOSTS,
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
   SECRET_VALUE_MAX_BYTES,
+  SUGGESTION_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -27,6 +31,9 @@ import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
+import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
+import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
+import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
@@ -78,9 +85,15 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.notificationPreferences.*', 'PLT-12'],
   ['me.objects.*', 'PLT-17'],
   ['me.apiTokens.*', 'PLT-14'],
+  ['me.oauthGrants.*', 'HND-06'],
+  ['me.delete', 'OPS-07'],
+  ['me.export.*', 'OPS-07'],
+  ['legal.*', 'OPS-14'],
   ['orgs.*', 'PLT-04'],
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.apiTokens.*', 'PLT-14'],
+  ['orgs.restore', 'OPS-07'],
+  ['orgs.exports.*', 'OPS-07'],
   ['invitations.*', 'PLT-04'],
   ['secrets.*', 'PLT-09'],
   ['keys.*', 'PLT-09'],
@@ -94,6 +107,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.*', 'SPC-01'],
   ['specs.collab.*', 'SPC-02'],
   ['specs.events.*', 'SPC-02'],
+  ['specs.suggestions.*', 'SPC-04'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -104,9 +118,13 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.fileTransfers.*', 'WEB-14'],
   ['sourceSignIns.*', 'WEB-16'],
   ['runner.sourceSignIns.*', 'WEB-16'],
+  ['ai.*', 'WEB-17'],
+  ['runner.aiSettings', 'WEB-17'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
+  ['sso.*', 'PLT-18'],
+  ['oauth.*', 'HND-06'],
 ]
 
 /** The issue that owns a route, or null when no entry of ROUTE_OWNERS matches. */
@@ -124,7 +142,6 @@ export function routeOwner(id: string): string | null {
 
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'Suggestions waiting for review in one document', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'], owner: 'SPC-04' },
   { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
   { what: 'The project agent: runs, turns and tool calls', variables: ['SPECS_AGENT_*'], owner: 'SAG-01' },
@@ -169,6 +186,8 @@ const KEY_NAMES: Record<CountedKey, string> = {
   global: 'all callers together',
   workspace: 'workspace',
   installation: 'GitHub installation',
+  domain: 'domain',
+  client: 'OAuth client',
 }
 
 const code = (s: string) => `\`${s}\``
@@ -317,6 +336,36 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
     limits: [
       { what: 'A session, from its sign-in', key: 'session', limit: withVariable(duration(c.identity.sessionMaxDays * 86_400), 'PLATFORM_SESSION_MAX_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03', variables: ['PLATFORM_SESSION_MAX_DAYS'] },
       { what: 'A session without use', key: 'session', limit: withVariable(duration(c.identity.sessionIdleDays * 86_400), 'PLATFORM_SESSION_IDLE_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03' },
+      {
+        what: 'An OAuth access token of an app signed in as the person ([oauth.md](oauth.md))',
+        key: 'token',
+        limit: withVariable(duration(c.oauth.accessTokenTtlSeconds), 'OAUTH_ACCESS_TOKEN_TTL_SECONDS'),
+        window: '—',
+        over: '401 `invalid_token`: the app refreshes it',
+        owner: 'HND-06',
+        variables: ['OAUTH_ACCESS_TOKEN_TTL_SECONDS'],
+      },
+      { what: 'An OAuth refresh token without use', key: 'token', limit: withVariable(duration(c.oauth.refreshIdleDays * 86_400), 'OAUTH_REFRESH_IDLE_DAYS'), window: '—', over: '400 `invalid_grant`: the app signs in again', owner: 'HND-06', variables: ['OAUTH_REFRESH_IDLE_DAYS'] },
+      {
+        what: "An app's OAuth sign-in, from its code exchange, refreshes included",
+        key: 'sign-in',
+        limit: withVariable(duration(c.oauth.refreshAbsoluteDays * 86_400), 'OAUTH_REFRESH_ABSOLUTE_DAYS'),
+        window: '—',
+        over: '400 `invalid_grant`: the app signs in again',
+        owner: 'HND-06',
+        variables: ['OAUTH_REFRESH_ABSOLUTE_DAYS'],
+      },
+      { what: 'An OAuth authorization request waiting for the person', key: 'request', limit: duration(OAUTH_REQUEST_TTL_SECONDS), window: '—', over: 'the consent page says the request is gone', owner: 'HND-06' },
+      { what: 'An OAuth authorization code', key: 'code', limit: `${duration(OAUTH_CODE_TTL_SECONDS)}, used once`, window: '—', over: '400 `invalid_grant`; a second use also ends the tokens the first gave', owner: 'HND-06' },
+      { what: 'Apps signed in as one person (live OAuth grants)', key: 'person', limit: num(MAX_LIVE_GRANTS), window: 'at once', over: 'the grant used least recently is revoked (`grant_limit`)', owner: 'HND-06' },
+      {
+        what: 'Refused OAuth bearer tokens from one address',
+        key: 'IP address',
+        limit: num(OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE),
+        window: '1 min',
+        over: "the address's next OAuth bearer requests answer 429 `rate_limited` with `Retry-After`",
+        owner: 'HND-06',
+      },
       { what: 'Organisations a person created and belongs to', key: 'person', limit: withVariable(num(c.orgs.maxOrgsPerUser), 'PLATFORM_MAX_ORGS_PER_USER'), window: 'at once', over: quota('orgs_per_user'), owner: 'PLT-04', variables: ['PLATFORM_MAX_ORGS_PER_USER'] },
       { what: 'Members and open invitations (`members.max`)', key: 'organisation', limit: withVariable(num(c.orgs.defaultMaxMembers), 'PLATFORM_DEFAULT_MAX_MEMBERS'), window: 'at once', over: quota('members'), owner: 'PLT-04, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_MEMBERS'] },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
@@ -333,6 +382,22 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
       { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },
       { what: 'The value of one secret', key: 'secret', limit: bytes(SECRET_VALUE_MAX_BYTES), window: '—', over: '400 `validation_failed`', owner: 'PLT-09' },
+      {
+        what: 'Shared AI connections ([organisation-ai.md](organisation-ai.md))',
+        key: 'organisation',
+        limit: num(AI_CONNECTIONS_PER_ORG),
+        window: '—',
+        over: "402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'`",
+        owner: 'WEB-17',
+      },
+      {
+        what: 'Entries of an allowed-models or allowed-MCP-servers list',
+        key: 'organisation',
+        limit: `${num(AI_POLICY_LIST_MAX)}, each at most ${num(AI_POLICY_GLOB_MAX)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'WEB-17',
+      },
     ],
   }
 }
@@ -493,6 +558,17 @@ function specsArea(c: PlatformConfig): LimitArea {
       row('Documents', 'project', num(s.maxDocumentsPerProject), 'SPECS_MAX_DOCUMENTS_PER_PROJECT', 'documents_per_project'),
       row('The Markdown of one document', 'document', bytes(s.maxDocumentBytes), 'SPECS_MAX_DOCUMENT_BYTES', 'document_bytes'),
       row('A spec title', 'spec', `${num(s.maxTitleChars)} characters`, 'SPECS_MAX_TITLE_CHARS', 'title_chars'),
+      { what: 'Suggestions waiting for a decision', key: 'document', limit: withVariable(num(s.maxPendingSuggestions), 'SPECS_MAX_PENDING_SUGGESTIONS'), window: '—', over: reached('pending_suggestions'), owner: 'SPC-04', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'] },
+      { what: 'Suggestions created by one API token or MCP client', key: 'token or MCP client', limit: num(SUGGESTION_LIMITS.programPerMinute), window: '1 min', over: '429 `rate_limited` with `Retry-After`', owner: 'SPC-04' },
+      {
+        what: 'Suggestions from one agent run, automation, MCP client or API token',
+        key: 'source and document',
+        limit: num(SUGGESTION_LIMITS.perSourceHourly),
+        window: '1 h',
+        over: '429 `suggestions_paused` with `Retry-After` until the oldest is an hour old; the people who may decide are told once',
+        owner: 'SPC-04',
+      },
+      { what: 'Suggestions decided at once', key: 'request', limit: num(SUGGESTION_LIMITS.bulkMax), window: '—', over: '400 `validation_failed`', owner: 'SPC-04' },
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),

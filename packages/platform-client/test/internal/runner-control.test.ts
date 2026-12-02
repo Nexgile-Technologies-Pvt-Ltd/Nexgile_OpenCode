@@ -151,7 +151,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("thirteen runner routes under /internal/v1/runner/ (PLT-15's eight and WEB-14's five), auth runner, scope none, in ROUTES", () => {
+  test("fifteen runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's and WEB-17's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
@@ -167,6 +167,7 @@ describe('the routes', () => {
       'runner.fileTransfers.upload': 'PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
       'runner.sourceSignIns.create': 'POST /internal/v1/runner/source-sign-ins',
+      'runner.aiSettings': 'GET /internal/v1/runner/ai-settings',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])

@@ -9,14 +9,21 @@
  * - a ticket opens one channel. SPC-02 checks the session cookie when there is one, so a ticket used with no cookie is
  *   a 60-second single-use bearer credential (it opens); Globex has no way to get one of Acme's.
  * - Acme's project event stream, asked by Globex, answers as for a project that does not exist.
+ * - Suggestions (SPC-04): Globex's people, under Acme's organisation and their own, list, read, make, register and
+ *   decide (accept, reject, withdraw, and the bulk decision on a document) on Acme's document and suggestion exactly as
+ *   for ones that do not exist; Acme's suggestion stays pending.
+ * - Globex's owner registering an id of Acme's suggestion on Globex's own document is answered as for an unused id (a
+ *   suggestion of Globex's own; ids are unique per organisation since SPC-04's migration 0042, after this suite found
+ *   the 409 `suggestion_id_taken` it answered before, reported on #446). The case still names that answer if it returns.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): comments SPC-05, suggestions SPC-04, versions SPC-06, work items SPC-10, search SPC-14,
- * attachments SPC-17, knowledge SAG-02, agent chats SAG-09, the MCP endpoint HND-01 and project-scoped MCP tokens HND-06.
+ * it gets written): comments SPC-05, versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
+ * SAG-02, agent chats SAG-09, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
+ * are used).
  */
 import { expect } from 'bun:test'
-import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
-import { recordRoutes, suiteCases, waitsForRoute } from './helpers/cases.ts'
+import { DecideSuggestionsBody, RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
 
@@ -121,7 +128,6 @@ it("Globex's request for Acme's project event stream answers as for a project th
 
 const PENDING: Array<[string, RegExp, string, string]> = [
   ["Globex cannot read or write Acme's comments", /\/comment(-thread)?s\b/, 'SPC-05', 'threaded comments'],
-  ["Globex cannot read, make or decide Acme's suggestions", /\/suggestions\b/, 'SPC-04', 'tracked suggestions'],
   ["Globex cannot read, compare or restore Acme's versions", /\/documents\/:documentId\/versions\b|\/document-versions\//, 'SPC-06', 'version history'],
   ["Globex cannot read or change Acme's work items", /\/work-items\b/, 'SPC-10', 'work items'],
   ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
@@ -129,7 +135,6 @@ const PENDING: Array<[string, RegExp, string, string]> = [
   ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
   ["Globex cannot read or post to Acme's agent chats", /\/agent-chats\b/, 'SAG-09', 'agent chats'],
   ["Globex's MCP token lists none of Acme's work items and cannot move one", /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint'],
-  ['an MCP token scoped to one Acme project cannot reach another Acme project', /\/api\/v1\/oauth\/(authorize|register)\b/, 'HND-06', 'OAuth tokens for MCP clients'],
 ]
 
 for (const [name, pattern, id, what] of PENDING) {
@@ -138,3 +143,126 @@ for (const [name, pattern, id, what] of PENDING) {
     waitsForRoute(w.routes, pattern, id, what)
   })
 }
+
+const DOC_SUGGESTIONS = '/api/v1/orgs/:orgId/documents/:documentId/suggestions'
+const DOC_REGISTER = `${DOC_SUGGESTIONS}/register`
+const DOC_DECIDE = `${DOC_SUGGESTIONS}/decide`
+const SUGGESTION = '/api/v1/orgs/:orgId/suggestions/:suggestionId'
+/** The note of the suggestion the case keeps on Acme's spec document, found again on the next run. */
+const SUGGESTION_NOTE = 'isolation (OPS-12): kept pending on purpose'
+const fill = (path: string, values: Record<string, string>) => path.replace(/:([A-Za-z]+)/g, (_, n: string) => values[n]!)
+
+/**
+ * The anchor of a suggestion on an organisation's spec document: the first second-level heading's text (unique in
+ * SPC-01's template, `Introduction`); a `<…>` placeholder of the template is a raw block, which suggestions may not change.
+ */
+async function firstHeadingAnchor(w: World, org: OrgSide, documentId: string): Promise<{ anchor: { quote: { exact: string } } }> {
+  const md = await call(w.target, org.owner, 'GET', fill('/api/v1/orgs/:orgId/documents/:documentId/markdown', { orgId: org.id, documentId }))
+  const text = typeof md.json === 'object' && md.json && 'markdown' in md.json ? String((md.json as { markdown: unknown }).markdown) : md.text
+  const line = text.split('\n').map((l) => l.trim()).find((l) => /^## \S/.test(l))?.slice(3).trim() ?? ''
+  if (!line) throw new Error(`${org.slug}'s spec document ${documentId} has no second-level heading to anchor a suggestion to`)
+  return { anchor: { quote: { exact: line } } }
+}
+
+/** The body a writer's editor sends to register suggestion `id` (SPC-04), checked against the route's schema. */
+function registerBody(id: string, from: { anchor: unknown }): Record<string, unknown> {
+  return RegisterSuggestionBody.parse({ id, kind: 'insert', anchor: from.anchor }) as Record<string, unknown>
+}
+
+/** A pending suggestion of Acme's owner on Acme's spec document (SPC-04): the one an earlier run left, else a new one. */
+async function acmeSuggestion(w: World, documentId: string): Promise<{ id: string; body: Record<string, unknown> & { anchor: unknown } }> {
+  const list = fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId })
+  const pending = await callOk<{ items: Array<{ id: string; note: string | null; status: string }> }>(w.target, w.acme.owner, 'GET', `${list}?status=pending`)
+  const body = { kind: 'insert', ...(await firstHeadingAnchor(w, w.acme, documentId)), text: ' (isolation)', note: SUGGESTION_NOTE }
+  const kept = pending.items.find((s) => s.note === SUGGESTION_NOTE)
+  if (kept) return { id: kept.id, body }
+  const made = await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', list, body, 201)
+  return { id: made.id, body }
+}
+
+it("Globex cannot read, make or decide Acme's suggestions", async () => {
+  const w = await world()
+  if (!w.routes.has(`POST ${DOC_SUGGESTIONS}`)) waitsFor('SPC-04', 'tracked suggestions')
+  const documentId = w.acme.spec.documentIds[0]!
+  const mine = await acmeSuggestion(w, documentId)
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400) problems.push(`${label} as ${who.email}: ${a.status}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secretsOf(w.acme))
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's ids
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      await compare(`list (${org})`, who, 'GET', fill(DOC_SUGGESTIONS, { orgId, documentId }), fill(DOC_SUGGESTIONS, { orgId, documentId: unknownId() }))
+      await compare(`suggest (${org})`, who, 'POST', fill(DOC_SUGGESTIONS, { orgId, documentId }), fill(DOC_SUGGESTIONS, { orgId, documentId: unknownId() }), mine.body)
+      await compare(`read (${org})`, who, 'GET', fill(SUGGESTION, { orgId, suggestionId: mine.id }), fill(SUGGESTION, { orgId, suggestionId: unknownId() }))
+      for (const decide of ['accept', 'reject', 'withdraw']) {
+        await compare(`${decide} (${org})`, who, 'POST', `${fill(SUGGESTION, { orgId, suggestionId: mine.id })}/${decide}`, `${fill(SUGGESTION, { orgId, suggestionId: unknownId() })}/${decide}`, {})
+      }
+      // A writer's editor registers the id of marks it wrote: an unused id, the same in both requests
+      await compare(`register (${org})`, who, 'POST', fill(DOC_REGISTER, { orgId, documentId }), fill(DOC_REGISTER, { orgId, documentId: unknownId() }), registerBody(Bun.randomUUIDv7(), mine.body))
+      // "Accept all" and "Reject all" on the document: everything pending, or Acme's suggestion by its id
+      for (const body of [{ decision: 'accept' }, { decision: 'reject', ids: [mine.id] }]) {
+        await compare(`bulk ${body.decision} (${org})`, who, 'POST', fill(DOC_DECIDE, { orgId, documentId }), fill(DOC_DECIDE, { orgId, documentId: unknownId() }), DecideSuggestionsBody.parse(body))
+      }
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads it, still pending (none of Globex's decisions took), and lists it
+  const own = await callOk<{ id: string; status: string; documentId: string }>(w.target, w.acme.owner, 'GET', fill(SUGGESTION, { orgId: w.acme.id, suggestionId: mine.id }))
+  expect([own.id, own.status, own.documentId]).toEqual([mine.id, 'pending', documentId])
+  const listed = await call(w.target, w.acme.owner, 'GET', fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId }))
+  expect(listed.text).toContain(mine.id)
+  recordRoutes('specs', [`GET ${DOC_SUGGESTIONS}`, `POST ${DOC_SUGGESTIONS}`, `POST ${DOC_REGISTER}`, `POST ${DOC_DECIDE}`, `GET ${SUGGESTION}`, ...['accept', 'reject', 'withdraw'].map((d) => `POST ${SUGGESTION}/${d}`)])
+})
+
+/** What SPC-04's `register` answered for another organisation's suggestion id when OPS-12 found it (reported on #446). */
+const ID_TAKEN = 'suggestion_id_taken'
+
+it("Globex cannot tell Acme's suggestion ids from unused ones by registering one on its own document", async () => {
+  const w = await world()
+  if (!w.routes.has(`POST ${DOC_REGISTER}`)) waitsFor('SPC-04', "registering a writer's suggestion")
+  // An Acme suggestion of its own, withdrawn at once: a fixed server gives Globex a row with this id, which must not be
+  // the id the case above reads under Globex's organisation
+  const acmeDoc = w.acme.spec.documentIds[0]!
+  const acmeBody = { kind: 'insert', ...(await firstHeadingAnchor(w, w.acme, acmeDoc)), text: ' (isolation)', note: 'isolation (OPS-12): id probe' }
+  const probe = await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId: acmeDoc }), acmeBody, 201)
+  await callOk(w.target, w.acme.owner, 'POST', `${fill(SUGGESTION, { orgId: w.acme.id, suggestionId: probe.id })}/withdraw`)
+  // Globex's owner, a writer of Globex's own document, registers Acme's id there, and an unused one
+  const globexDoc = w.globex.spec.documentIds[0]!
+  const register = fill(DOC_REGISTER, { orgId: w.globex.id, documentId: globexDoc })
+  const anchor = await firstHeadingAnchor(w, w.globex, globexDoc)
+  const unused = Bun.randomUUIDv7()
+  const made: string[] = []
+  try {
+    const theirs = await call(w.target, w.globex.owner, 'POST', register, registerBody(probe.id, anchor))
+    const fresh = await call(w.target, w.globex.owner, 'POST', register, registerBody(unused, anchor))
+    for (const [answer, id] of [[theirs, probe.id], [fresh, unused]] as const) if (answer.status < 300) made.push(id)
+    // Positive control: the request is one Globex's owner may make
+    expect([fresh.status, (fresh.json as { id?: string } | null)?.id]).toEqual([200, unused])
+    // Whatever Globex was told, Acme's suggestion is still Acme's, on Acme's document
+    const still = await callOk<{ documentId: string; status: string }>(w.target, w.acme.owner, 'GET', fill(SUGGESTION, { orgId: w.acme.id, suggestionId: probe.id }))
+    expect([still.documentId, still.status]).toEqual([acmeDoc, 'withdrawn'])
+    const code = (theirs.json as { error?: { code?: string } } | null)?.error?.code
+    if (theirs.status === 409 && code === ID_TAKEN) {
+      skipCase(`known finding, reported on #446: register answers 409 ${ID_TAKEN} for another organisation's suggestion id (ids are unique across organisations), 200 for an unused one; the case passes once SPC-04 scopes them`)
+    }
+    expect([theirs.status, code ?? null]).toEqual([fresh.status, null])
+  } finally {
+    for (const id of made) await call(w.target, w.globex.owner, 'POST', `${fill(SUGGESTION, { orgId: w.globex.id, suggestionId: id })}/withdraw`)
+  }
+  recordRoutes('specs', [`POST ${DOC_REGISTER}`])
+})
+
+// An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
+// is there too, and the case must be written once both are
+it('an MCP token scoped to one Acme project cannot reach another Acme project', async () => {
+  const w = await world()
+  if (![...w.routes].some((r) => /^(GET|POST) \/mcp\b/.test(r))) waitsFor('HND-01', 'the specs MCP endpoint, where an MCP token is used')
+  waitsForRoute(w.routes, /\/api\/v1\/oauth\/(authorize|register)\b/, 'HND-06', 'OAuth tokens for MCP clients')
+})

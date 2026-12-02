@@ -23,6 +23,7 @@ import {
   Send,
 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
+import { useRoleAllows } from '@/host'
 import { getFileManagerName } from '@/lib/platform'
 
 export interface SourceMenuProps {
@@ -58,6 +59,8 @@ export function SourceMenu({
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator } = useMenuComponents()
+  // Deleting a source changes every member's sessions: only the workspace's owner, in the cloud (WEB-16, D11)
+  const mayDelete = useRoleAllows('sources:delete')
 
   return (
     <>
@@ -81,7 +84,7 @@ export function SourceMenu({
         </MenuItem>
       )}
 
-      {onDelete && (
+      {onDelete && mayDelete && (
         <>
           <Separator />
 

@@ -22,6 +22,12 @@
   .editorial-head { display: grid; gap: var(--space-5); padding-block: var(--space-8) var(--space-7); border-bottom: 3px solid var(--ink); }
   .editorial-head .ui-display { font-size: clamp(44px, 8vw, 104px); max-width: 14ch; }
   .meta-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); font-family: var(--font-mono); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); }
+  /* An option that keeps one look in both themes (dark here; a light one works the same way): its colours are tokens of their own with one value
+     for light and dark (so no dark block), and .night sets the style's own names (--paper, --ink, --ink-muted, --accent…, and the glass and
+     gradient grounds) to them, never names of your own: the kit's headings, links, buttons and floating nav read those, so all of them follow.
+     No colour inside it is written in place. */
+  :root { --night-paper: #1A130E; --night-surface: #241B14; --night-ink: #F3ECE3; --night-muted: #C2B4A3; --night-rule: #3A2E24; --night-accent: #E3A15C; --night-accent-ink: #1A130E; --night-accent-soft: #3A2A1C; --night-glass: rgb(26 19 14 / 0.72); }
+  .night { --paper: var(--night-paper); --surface: var(--night-surface); --well: var(--night-surface); --ink: var(--night-ink); --ink-muted: var(--night-muted); --rule: var(--night-rule); --accent: var(--night-accent); --accent-ink: var(--night-accent-ink); --accent-soft: var(--night-accent-soft); --focus: var(--night-accent); --glass: var(--night-glass); --hero: var(--night-surface); --mesh: none; --glow: none; color-scheme: dark; color: var(--ink); }
 </style>
 </head>
 <body class="ui">
@@ -58,12 +64,12 @@
   </section>
 
   <section class="option" aria-labelledby="opt-c">
-    <div class="option-label"><h2 class="ui-h4" id="opt-c">C · Dark banner</h2><span class="ui-muted ui-small">Inverted colours for a bolder, evening look; works well with photography.</span></div>
-    <div class="frame">
-      <div class="ui-hero ui-hero--inverse" style="padding-block: 0 var(--space-8)">
-        <div class="ui-container"><nav class="ui-nav" aria-label="Option C" style="padding-block: var(--space-5)"><a class="ui-brand" href="#opt-c" style="color: var(--paper)"><span class="ui-brand-mark">N</span>Northwind</a><ul class="ui-nav-links"><li><a href="#opt-c" style="color: var(--paper)">Shop</a></li><li><a href="#opt-c" style="color: var(--paper)">Subscriptions</a></li></ul><a class="ui-btn ui-btn--inverse ui-btn--sm" href="#opt-c">Subscribe</a></nav></div>
+    <div class="option-label"><h2 class="ui-h4" id="opt-c">C · Dark banner</h2><span class="ui-muted ui-small">Dark in both themes for a bolder, evening look; works well with photography.</span></div>
+    <div class="frame night">
+      <div class="ui-hero" style="padding-block: 0 var(--space-8)">
+        <div class="ui-container"><nav class="ui-nav" aria-label="Option C" style="padding-block: var(--space-5)"><a class="ui-brand" href="#opt-c"><span class="ui-brand-mark">N</span>Northwind</a><ul class="ui-nav-links"><li><a href="#opt-c">Shop</a></li><li><a href="#opt-c">Subscriptions</a></li></ul><a class="ui-btn ui-btn--inverse ui-btn--sm" href="#opt-c">Subscribe</a></nav></div>
         <div class="ui-container ui-split ui-mt-6">
-          <div class="ui-hero-copy"><span class="ui-eyebrow" style="color: var(--accent-soft)">Small batch · Portland, Oregon</span><h3 class="ui-display">Roasted Tuesday. In your cup by Thursday.</h3><div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#opt-c">Start for $18</a></div></div>
+          <div class="ui-hero-copy"><span class="ui-eyebrow">Small batch · Portland, Oregon</span><h3 class="ui-display">Roasted Tuesday. In your cup by Thursday.</h3><div class="ui-hero-actions"><a class="ui-btn ui-btn--primary" href="#opt-c">Start for $18</a></div></div>
           <p class="ui-lead">Every bag says the farm, the altitude and the day it was roasted. Subscriptions ship every one, two or four weeks, and you can change beans any time before Monday.</p>
         </div>
       </div>

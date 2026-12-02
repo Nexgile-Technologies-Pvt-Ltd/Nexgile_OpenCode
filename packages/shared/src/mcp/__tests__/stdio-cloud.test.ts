@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { CraftMcpClient, stdioServerEnv } from '../client.ts'
 import { McpClientPool } from '../mcp-pool.ts'
 import { proxyToolName } from '../proxy-tool-name.ts'
-import { MCP_NO_LAUNCHER_MESSAGE } from '../stdio-launch.ts'
+import { MCP_NO_LAUNCHER_MESSAGE, SANDBOX_TOOL_CACHE_ENV, withSandboxToolCache } from '../stdio-launch.ts'
 import { validateStdioMcpConnection } from '../validation.ts'
 import { setCommandEnvRule } from '../../sandbox/command-env.ts'
 import { setCommandLauncher, type LaunchRequest } from '../../sandbox/command-launcher.ts'
@@ -164,6 +164,8 @@ describe('validateStdioMcpConnection (a server\'s test)', () => {
     expect(requests).toHaveLength(1)
     expect(requests[0]).toMatchObject({ purpose: 'mcp', limitsApplied: true })
     expect(Object.keys(requests[0]!.env).filter(name => name.startsWith('NEXGILE_RUNNER_') || name === 'ANTHROPIC_AUTH_TOKEN')).toEqual([])
+    // WEB-16: the sandbox's home is read only, so a tool that installs on first start (uvx, npx) caches under /tmp
+    expect(requests[0]!.env).toMatchObject({ XDG_CACHE_HOME: '/tmp/.cache', XDG_DATA_HOME: '/tmp/.local/share', npm_config_cache: '/tmp/.npm' })
   }, 20_000)
 
   it('refuses to start the server with the forced mode on and no launcher', async () => {
@@ -172,4 +174,12 @@ describe('validateStdioMcpConnection (a server\'s test)', () => {
     expect(result.success).toBe(false)
     expect(result.error).toContain(MCP_NO_LAUNCHER_MESSAGE)
   }, 20_000)
+})
+
+describe('withSandboxToolCache (WEB-16)', () => {
+  it('adds the writable cache folders, and a source\'s own value wins', () => {
+    expect(withSandboxToolCache({ A: '1' })).toEqual({ ...SANDBOX_TOOL_CACHE_ENV, A: '1' })
+    expect(withSandboxToolCache({ XDG_CACHE_HOME: '/workspace/.cache' }).XDG_CACHE_HOME).toBe('/workspace/.cache')
+    expect(Object.values(SANDBOX_TOOL_CACHE_ENV).every(path => path.startsWith('/tmp/'))).toBe(true)
+  })
 })

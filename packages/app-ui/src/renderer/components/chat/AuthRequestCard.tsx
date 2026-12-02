@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Key, KeyRound, User, Lock, Eye, EyeOff, CheckCircle2, ShieldCheck, XCircle, type LucideIcon } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { useRoleAllows, useSharedWorkspace } from '@/host'
+import { ContinueSignInLink, SharedSignInNotice } from '@/components/sources/SourceSignIn'
+import { authRequestSignInKey, startSignInRun, updateSignInRun, useSignInRun } from '@/components/sources/sign-in-runs'
 import type { Message, CredentialResponse } from '../../../shared/types'
 import type { AuthRequestType } from '@nexgile/core/types'
 import { validateBasicAuthCredentials, getPasswordValue, getPasswordLabel, getPasswordPlaceholder } from '@/utils/auth-validation'
@@ -197,8 +200,16 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
     }
   }, [isValid, handleSubmit, handleCancel])
 
-  // Restarting supersedes the running attempt; only the latest one may end the spinner
-  const oauthAttemptRef = useRef(0)
+  // A workspace's viewers never sign a source in (WEB-16, D11); always true on desktop
+  const maySignIn = useRoleAllows('oauth:start')
+  const sharedWorkspace = useSharedWorkspace()
+  // The browser sign-in this card started, kept outside the card so a card mounted again (a narrower layout, the
+  // session opened again) still shows the wait and, when the browser blocked the window (web app, WEB-16), the
+  // provider's address as a "Continue sign-in" link. Restarting supersedes the running attempt.
+  const runKey = authRequestId ? authRequestSignInKey(authRequestId) : null
+  const oauthRun = useSignInRun(runKey)
+  const oauthRunning = oauthRun?.kind === 'running'
+  const signInLink = oauthRun?.kind === 'running' ? oauthRun.link : null
   const startOAuth = useCallback(async (restart: boolean) => {
     // Client-driven OAuth: callback server runs locally, server owns tokens. If another
     // session is already signing in to this source, this waits for that sign-in instead.
@@ -210,14 +221,15 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
       })
       return
     }
-    const attempt = ++oauthAttemptRef.current
-    setIsSubmitting(true)
+    const key = authRequestSignInKey(authRequestId)
+    const attempt = startSignInRun(key)
     try {
       const result = await window.electronAPI.performOAuth({
         sourceSlug: authSourceSlug,
         sessionId,
         authRequestId,
         restart,
+        onSignInLink: (authUrl) => updateSignInRun(key, attempt, { kind: 'running', link: authUrl }),
       })
       if (!result.success) {
         console.warn('[AuthRequestCard] performOAuth returned failure:', result.error)
@@ -225,7 +237,8 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
     } catch (error) {
       console.error('[AuthRequestCard] performOAuth threw:', error)
     } finally {
-      if (oauthAttemptRef.current === attempt) setIsSubmitting(false)
+      // The card's own status (completed or failed) comes from the session
+      updateSignInRun(key, attempt, null)
     }
   }, [sessionId, authRequestId, authSourceSlug])
   const handleOAuthClick = useCallback(() => startOAuth(false), [startOAuth])
@@ -327,7 +340,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
   // Render the header based on the pending state
   const renderContent = () => {
     // OAuth authenticating state (waiting for browser)
-    if (isOAuth && isSubmitting) {
+    if (isOAuth && (isSubmitting || oauthRunning)) {
       return (
         <>
           <DecisionHeader
@@ -337,6 +350,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
           />
           <DecisionDetails>
             <p className="text-label text-secondary">{t('chat.authCard.completeInBrowser')}</p>
+            <ContinueSignInLink url={signInLink} className="mt-1.5 text-label text-foreground" />
           </DecisionDetails>
         </>
       )
@@ -353,6 +367,11 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
         {authDescription && (
           <DecisionDetails>
             <p className="text-label text-secondary">{authDescription}</p>
+          </DecisionDetails>
+        )}
+        {isOAuth && sharedWorkspace && (
+          <DecisionDetails>
+            <SharedSignInNotice />
           </DecisionDetails>
         )}
       </>
@@ -515,7 +534,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
     if (!hasActions) return null
 
     // OAuth in progress - the browser sign-in may have been closed or lost
-    if (isOAuth && isSubmitting) {
+    if (isOAuth && (isSubmitting || oauthRunning)) {
       return (
         <DecisionActions>
           <Button
@@ -530,7 +549,8 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
       )
     }
 
-    // OAuth pending - sign in button
+    // OAuth pending - sign in button (not for a workspace's viewers)
+    if (isOAuth && !maySignIn) return null
     if (isOAuth) {
       return (
         <DecisionActions>

@@ -656,7 +656,14 @@ export interface ElectronAPI {
   deferSetup(): Promise<{ success: boolean }>
 
   // ChatGPT OAuth (for Codex chatgptAuthTokens mode)
-  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string }>
+  /**
+   * Signs in to ChatGPT for the connection. On the desktop the tokens are stored when it answers. In the web app
+   * (WEB-06) the browser cannot reach the sign-in's registered `localhost` address, so it answers `pastedAddress`
+   * once the sign-in page opened: the person pastes the address it ended on into `completeChatGptOAuthFromUrl`.
+   */
+  startChatGptOAuth(connectionSlug: string): Promise<{ success: boolean; error?: string; pastedAddress?: { flowId: string } }>
+  /** Finishes a ChatGPT sign-in from the address its last page ended on (RUN-11 step 6; the web app's flow). */
+  completeChatGptOAuthFromUrl(flowId: string, pastedUrl: string): Promise<{ success: boolean; error?: string }>
   cancelChatGptOAuth(): Promise<{ success: boolean }>
   getChatGptAuthStatus(connectionSlug: string): Promise<{ authenticated: boolean; expiresAt?: number; hasRefreshToken?: boolean }>
   chatGptLogout(connectionSlug: string): Promise<{ success: boolean }>
@@ -739,10 +746,23 @@ export interface ElectronAPI {
   // OAuth (server-owned credentials, client-orchestrated flow). One flow per workspace + source:
   // a call while another session's sign-in for the source is live waits for that one instead.
   // `restart` replaces the live sign-in (its browser window was closed or lost).
-  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean }): Promise<{ success: boolean; error?: string; email?: string }>
+  // `onSignInLink`: the browser blocked the sign-in's window (web app, WEB-16), so the card shows this provider address
+  // as a "Continue sign-in" link.
+  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean; onSignInLink?: (authUrl: string) => void }): Promise<{ success: boolean; error?: string; email?: string }>
   /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
   submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
   oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
+  /**
+   * Which of these hosts a cloud workspace's network allow-list lets through (WEB-16, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts.
+   */
+  checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[] }>
+  /**
+   * RUN-11's provider policy of a cloud workspace (WEB-06, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:get-provider-policy')`): the sign-ins offered now and whether members may add
+   * the workspace's own AI connections.
+   */
+  getCloudProviderPolicy(): Promise<import('@nexgile/shared/config/provider-availability').CloudProviderPolicy>
 
   // Session content search (full-text search via ripgrep)
   searchSessionContent(workspaceId: string, query: string, searchId?: string): Promise<SessionSearchResult[]>
@@ -1703,7 +1723,7 @@ export interface ElectronAPI {
   /** The version (current when `n` is left out) with its content, or `{ error: 'unreadable' }` when its files are gone. */
   getArtifactVersion(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/core/types').ArtifactVersionResult>
   /** ART-68: the page a version of a page artifact shows: an app's built page, an html version's content */
-  getArtifactPage(workspaceId: string, id: string, n?: number): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
+  getArtifactPage(workspaceId: string, id: string, n?: number, options?: import('@nexgile/shared/artifacts/page-types').ArtifactPageOptions): Promise<import('@nexgile/shared/artifacts/page-types').ArtifactPageResult>
   /** ART-20: a render check picture of version `n` (`390-light.jpg`…) as a data: URL, or null. */
   getArtifactCheckPicture(workspaceId: string, id: string, n: number, file: string): Promise<string | null>
   /** Runs the render check on version `n` (one the person wrote); the result arrives as a `checked` change. */

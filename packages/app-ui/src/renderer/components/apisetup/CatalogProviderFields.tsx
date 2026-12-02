@@ -183,12 +183,18 @@ export function VertexFields({
   onChange,
   disabled,
   hasStoredCredentials,
+  keyFileOffered = true,
+  credentialsError,
 }: {
   values: VertexFieldValues
   onChange: (patch: Partial<VertexFieldValues>) => void
   disabled?: boolean
   /** Editing a connection whose credentials JSON is already stored (left empty = keep it). */
   hasStoredCredentials?: boolean
+  /** The key file path field: not in the cloud, whose runner cannot read the person's files (WEB-06). */
+  keyFileOffered?: boolean
+  /** Shown under the credentials JSON (the cloud's size limit, WEB-06). */
+  credentialsError?: string | null
 }) {
   const { t } = useTranslation()
   return (
@@ -248,8 +254,16 @@ export function VertexFields({
           placeholder={hasStoredCredentials ? t("apiSetup.provider.credentialsStored") : t("apiSetup.provider.credentialsJsonPlaceholder")}
           className="min-h-20 font-mono text-label-sm"
           disabled={disabled}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={credentialsError ? true : undefined}
+          aria-describedby={credentialsError ? 'vertex-credentials-error' : undefined}
         />
+        {credentialsError && (
+          <p id="vertex-credentials-error" role="alert" className="text-xs text-destructive" data-testid="vertex-credentials-error">{credentialsError}</p>
+        )}
       </div>
+      {keyFileOffered && (
       <div className="space-y-1.5">
         <Label htmlFor="vertex-key-file">{t("apiSetup.provider.googleCloudKeyFile")}</Label>
         <div className="field-surface rounded-md">
@@ -264,6 +278,7 @@ export function VertexFields({
           />
         </div>
       </div>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="vertex-project-id">{t("apiSetup.provider.googleCloudProjectId")}</Label>
         <div className="field-surface rounded-md">
@@ -312,11 +327,14 @@ export function FoundryFields({
   onChange,
   disabled,
   error,
+  authOffered = () => true,
 }: {
   values: FoundryFieldValues
   onChange: (patch: Partial<FoundryFieldValues>) => void
   disabled?: boolean
   error?: string | null
+  /** The sign-in methods offered here (WEB-06: not Entra ID in the cloud, which reads the person's computer). */
+  authOffered?: (auth: FoundryAuthMethod) => boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -349,7 +367,7 @@ export function FoundryFields({
           {([
             { value: 'api_key' as const, label: t("apiSetup.provider.foundryAuthApiKey") },
             { value: 'entra_id' as const, label: t("apiSetup.provider.foundryAuthEntraId") },
-          ]).map(({ value, label }) => (
+          ]).filter(({ value }) => authOffered(value)).map(({ value, label }) => (
             <button
               key={value}
               type="button"
