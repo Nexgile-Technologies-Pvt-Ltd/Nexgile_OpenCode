@@ -3,7 +3,7 @@
  * (`BROWSER_LIVE_VIEW_TEXT`, `browserLiveViewStatus`), checked against `en.json` and the runner's rules.
  */
 import { describe, expect, it } from 'bun:test'
-import en from '../../i18n/locales/en.json'
+import en from '../../../shared/src/i18n/locales/en.json'
 import { BROWSER_LIVE_VIEW_TEXT, browserLiveViewStatus, type BrowserLiveViewLine } from '../browser-live-view'
 
 const strings = en as Record<string, string>

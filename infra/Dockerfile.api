@@ -36,6 +36,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protocol/package.json packages/protocol/
 COPY packages/server/package.json packages/server/
 COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
@@ -83,6 +84,7 @@ COPY packages/core/src packages/core/src
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
 COPY packages/platform-client/src packages/platform-client/src
+COPY packages/protocol/src packages/protocol/src
 COPY packages/server-core/src packages/server-core/src
 COPY packages/session-tools-core/src packages/session-tools-core/src
 COPY packages/shared/src packages/shared/src

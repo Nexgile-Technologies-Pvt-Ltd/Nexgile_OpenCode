@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { RPC_CHANNELS } from '../../packages/shared/src/protocol/channels.ts'
+import { RPC_CHANNELS } from '../../packages/protocol/src/channels.ts'
 import { SETTINGS_PAGES } from '@nexgile/app-ui/shared/settings-registry'
 
 const ROOT = join(import.meta.dir, '..', '..')

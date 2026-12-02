@@ -17,19 +17,19 @@ import type {
   PermissionRequest as BasePermissionRequest,
   TurnModelRoute,
 } from '@nexgile/core/types'
-import type { PermissionMode } from '../agent/mode-types'
-import type { ThinkingLevel } from '../agent/thinking-levels'
+import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
+import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { BoundPr, PrMonitorState } from './pr-watch'
 import type { SpecCheckpointCard } from '@nexgile/spec-model/checkpoint'
-import type { BtwExchange, BtwUsage } from '../slash-commands/btw'
-import type { CustomEndpointConfig } from '../config/llm-connections'
-import type { FoundryConnectionConfig, VertexConnectionConfig } from '../config/provider-catalog'
-import type { BedrockAuthMethod, ProviderOptions } from '../config/provider-options'
+import type { BtwExchange, BtwUsage } from '@nexgile/shared/slash-commands/btw'
+import type { CustomEndpointConfig } from '@nexgile/shared/config/llm-connections'
+import type { FoundryConnectionConfig, VertexConnectionConfig } from '@nexgile/shared/config/provider-catalog'
+import type { BedrockAuthMethod, ProviderOptions } from '@nexgile/shared/config/provider-options'
 import type {
   AuthRequest as SharedAuthRequest,
   CredentialInputMode as SharedCredentialInputMode,
   CredentialAuthRequest as SharedCredentialAuthRequest,
-} from '../agent/index'
+} from '@nexgile/shared/agent'
 
 // Re-export generateMessageId for handler convenience
 export { generateMessageId } from '@nexgile/core/types'
@@ -1187,7 +1187,7 @@ export interface TestLlmConnectionParams {
   /** PRV-01 catalog provider; a provider without a required key may be tested without one. */
   providerPreset?: string
   /** Provider-specific options the test must use too (PRV-02: Anthropic's base URL and Authorization header) */
-  providerOptions?: import('../config/provider-options.ts').ProviderOptions
+  providerOptions?: import('@nexgile/shared/config/provider-options').ProviderOptions
 }
 
 export interface TestLlmConnectionResult {
@@ -1428,7 +1428,7 @@ export interface CreateProjectScheduleInput {
   /** THR-20: each run continues the task's own thread, or starts a new thread (the default) */
   runMode?: 'inside_thread' | 'new_thread'
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it */
-  githubTrigger?: import('../threads/github-events.ts').GitHubTrigger | null
+  githubTrigger?: import('@nexgile/shared/threads/github-events').GitHubTrigger | null
 }
 
 /** PRJ-06 Edit: the task (by automations.json id) and its new name, prompt and schedule. */
@@ -1445,7 +1445,7 @@ export interface TestAutomationResult {
   actions: TestAutomationActionResult[]
 }
 
-export type { AutomationLoadIssue } from '../automations/types'
+export type { AutomationLoadIssue } from '@nexgile/shared/automations/types'
 
 // ---------------------------------------------------------------------------
 // Hooks (hooks:* channels)
@@ -1457,13 +1457,13 @@ export interface HooksListResult {
   projectRoot: string
   projectHooksDir: string
   globalHooksDir: string
-  hooks: import('../hooks/types').LoadedHook[]
+  hooks: import('@nexgile/shared/hooks/types').LoadedHook[]
   /** Hook files that did not load, and why. */
-  issues: import('../hooks/types').HookLoadIssue[]
+  issues: import('@nexgile/shared/hooks/types').HookLoadIssue[]
   /** automations.json entries with agent events (read-only; convertible). */
-  automations: import('../hooks/types').AutomationHookEntry[]
+  automations: import('@nexgile/shared/hooks/types').AutomationHookEntry[]
   /** hooks.json hooks, Claude Code's settings-file hooks and plugins' hooks (read-only, MSH-16). */
-  hooksJson?: import('../hooks/types').HooksJsonListEntry[]
+  hooksJson?: import('@nexgile/shared/hooks/types').HooksJsonListEntry[]
   /** Settings → Hooks (MSH-17): the switches and the two hooks.json files. */
   settings?: HooksSettingsState
   /** The hooks.json files the panel's hooks live in (MSH-20). */
@@ -1477,7 +1477,7 @@ export interface HooksListResult {
 
 /** MSH-20: what the hook-file migration did, per scope, and what still waits. */
 export interface HookMigrationStatus {
-  reports: import('../hooks/migration').HookMigrationReport[]
+  reports: import('@nexgile/shared/hooks/migration').HookMigrationReport[]
   /** Hook files still in a `hooks/` folder: a project folder not trusted yet, or a failed migration. */
   pending: Array<{ scope: 'global' | 'project'; count: number; dir: string; reason: 'untrusted' | 'failed' }>
 }
@@ -1511,10 +1511,10 @@ export interface HookTrustItem {
   id: string
   name: string
   /** Hook files and agent hooks. */
-  trigger?: import('../hooks/types').HookTrigger
+  trigger?: import('@nexgile/shared/hooks/types').HookTrigger
   /** hooks.json hooks: the event name (`PreToolUse`, …). */
   event?: string
-  state: import('../hooks/trust').HookApprovalState
+  state: import('@nexgile/shared/hooks/trust').HookApprovalState
   /** Approved once, changed since: it waits for a new review (MSH-17, the reference's "stale"). */
   changed?: boolean
   filePath: string
@@ -1549,26 +1549,26 @@ export interface HookTrustResult {
 
 /** One hook for its detail page. */
 export interface HookDetailResult {
-  scope: import('../hooks/types').HookScope
+  scope: import('@nexgile/shared/hooks/types').HookScope
   id: string
   projectRoot: string
   /** The loaded hook file (file scopes). */
-  hook?: import('../hooks/types').LoadedHook
+  hook?: import('@nexgile/shared/hooks/types').LoadedHook
   /** Why the hook file did not load (file scopes). */
-  issue?: import('../hooks/types').HookLoadIssue
+  issue?: import('@nexgile/shared/hooks/types').HookLoadIssue
   /** The file's text as written (file scopes). */
   raw?: string
   /** The automations.json entry (scope "automation"). */
-  automation?: import('../hooks/types').AutomationHookEntry
+  automation?: import('@nexgile/shared/hooks/types').AutomationHookEntry
   /** Recent runs, newest first. */
-  runs: import('../hooks/types').HookRunRecord[]
+  runs: import('@nexgile/shared/hooks/types').HookRunRecord[]
 }
 
 /** hooks:save — create (no id: one is made from the name) or replace a hook file. */
 export interface SaveHookPayload {
-  scope: import('../hooks/types').HookFileScope
+  scope: import('@nexgile/shared/hooks/types').HookFileScope
   id?: string
-  hook: import('../hooks/types').HookDefinitionInput
+  hook: import('@nexgile/shared/hooks/types').HookDefinitionInput
   /** Fail instead of replacing an existing file. */
   createOnly?: boolean
 }
@@ -1578,7 +1578,7 @@ export interface SaveHookPayload {
  * RPC wait (its record lands in the history and hooks:changed fires).
  */
 export type HookRunResponse =
-  | { status: 'done'; run: import('../hooks/types').HookRunRecord }
+  | { status: 'done'; run: import('@nexgile/shared/hooks/types').HookRunRecord }
   | { status: 'pending'; runId: string }
 
 /**

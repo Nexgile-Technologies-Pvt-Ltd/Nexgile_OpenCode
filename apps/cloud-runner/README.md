@@ -721,7 +721,7 @@ those loaders refuse links that leave the folder is a follow-up for the engine.
 
 ## Channels in the cloud
 
-Every RPC channel has one entry in the cloud table, `packages/shared/src/protocol/cloud-availability.ts`
+Every RPC channel has one entry in the cloud table, `packages/protocol/src/cloud-availability.ts`
 (`CLOUD_CHANNELS`): who answers it (`runner`, `web`, `platform` or `none`), whether it works today or which issue delivers
 it, the lowest workspace role that may call it, and a note. `docs/cloud-features.md` is generated from it
 (`bun run scripts/cloud-availability/render-docs.ts`), `bun run scripts/cloud-availability/draft.ts --report` prints the

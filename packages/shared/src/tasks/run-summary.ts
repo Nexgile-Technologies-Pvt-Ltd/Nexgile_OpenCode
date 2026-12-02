@@ -3,7 +3,7 @@
  * params, per-node state, approval decisions, route choices, map items and loop iterations.
  * Pure — the RPC layer adds node outputs and whether the run is live in the Conductor.
  */
-import type { WorkflowRunDetailDto, WorkflowStepDto } from '../protocol/dto.ts';
+import type { WorkflowRunDetailDto, WorkflowStepDto } from '@nexgile/protocol/dto';
 import { nodeTitle, type TaskSpec } from './schema.ts';
 import type { RunLogEntry } from './storage.ts';
 

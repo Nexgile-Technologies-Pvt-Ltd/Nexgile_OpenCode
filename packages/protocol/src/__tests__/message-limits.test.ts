@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { IMAGE_LIMITS } from '../../utils/files.ts'
+import { IMAGE_LIMITS } from '@nexgile/shared/utils'
 import {
   BUN_WS_MAX_MESSAGE_BYTES,
   MAX_SENT_IMAGE_BYTES,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The cloud channel table's tools (RUN-10, `packages/shared/src/protocol/cloud-availability.ts`).
+ * The cloud channel table's tools (RUN-10, `packages/protocol/src/cloud-availability.ts`).
  *
  *   bun run scripts/cloud-availability/draft.ts --report            counts per host and status
  *   bun run scripts/cloud-availability/draft.ts --report --planned  planned entries grouped by issue

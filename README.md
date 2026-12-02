@@ -365,6 +365,7 @@ Nexgile_OpenCode/
 │   │       ├── shared/        # Client-side types, routes, settings registry
 │   │       └── transport/     # RPC client
 │   ├── core/                  # Shared types
+│   ├── protocol/              # RPC channels, events and data shapes between clients and hosts
 │   ├── pi-agent-server/       # Pi agent subprocess (JSONL over stdio)
 │   ├── server-core/           # RPC handlers and session management
 │   ├── session-mcp-server/    # Session tools exposed over MCP

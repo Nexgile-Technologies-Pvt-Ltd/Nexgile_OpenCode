@@ -14,15 +14,15 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { executeBrowserDialogAnswer, executeBrowserTakeoverRequest, executeBrowserToolCommand } from './browser-tool-runtime.ts';
 import { BROWSER_SESSION_ARG_DESCRIPTION, TOOL_DESCRIPTIONS } from '@nexgile/session-tools-core';
-import type { BrowserSecurityChallenge } from '../protocol/dto.ts';
-import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '../protocol/browser-sessions.ts';
-import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '../protocol/browser-takeover.ts';
-import type { BrowserStepAction } from '../protocol/browser-steps.ts';
-import type { BrowserPageCardAction, BrowserPageCardStatus } from '../protocol/browser-page-cards.ts';
-import type { BrowserRecordingAction, BrowserRecordingResult } from '../protocol/browser-recording.ts';
-import type { BrowserEmulationAction, BrowserEmulationResult } from '../protocol/browser-devices.ts';
+import type { BrowserSecurityChallenge } from '@nexgile/protocol/dto';
+import { BROWSER_SESSION_NAME_PATTERN, type BrowserSessionEndReason } from '@nexgile/protocol/browser-sessions';
+import type { BrowserTakeoverAction, BrowserTakeoverStatus } from '@nexgile/protocol/browser-takeover';
+import type { BrowserStepAction } from '@nexgile/protocol/browser-steps';
+import type { BrowserPageCardAction, BrowserPageCardStatus } from '@nexgile/protocol/browser-page-cards';
+import type { BrowserRecordingAction, BrowserRecordingResult } from '@nexgile/protocol/browser-recording';
+import type { BrowserEmulationAction, BrowserEmulationResult } from '@nexgile/protocol/browser-devices';
 import { browserScreenshotResult, type BrowserModelVision } from './browser-screenshot-result.ts';
-import type { BrowserPageToolRequest, BrowserPageToolResult } from '../protocol/browser-page-tools.ts';
+import type { BrowserPageToolRequest, BrowserPageToolResult } from '@nexgile/protocol/browser-page-tools';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {

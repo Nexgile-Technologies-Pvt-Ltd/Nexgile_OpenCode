@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { BrowserPaneFns } from '../browser-tools'
 import { executeBrowserToolCommand } from '../browser-tool-runtime'
-import type { BrowserStepAction } from '../../protocol/browser-steps'
+import type { BrowserStepAction } from '@nexgile/protocol/browser-steps'
 
 function browser(options: { failRecord?: boolean } = {}) {
   const actions: BrowserStepAction[] = []

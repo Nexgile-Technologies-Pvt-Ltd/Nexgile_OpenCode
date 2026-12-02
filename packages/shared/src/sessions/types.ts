@@ -11,7 +11,7 @@
 
 import type { PermissionMode } from '../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
-import type { BoundPr, PrMonitorState } from '../protocol/pr-watch.ts';
+import type { BoundPr, PrMonitorState } from '@nexgile/protocol/pr-watch';
 import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot } from '@nexgile/core/types';
 
 /**

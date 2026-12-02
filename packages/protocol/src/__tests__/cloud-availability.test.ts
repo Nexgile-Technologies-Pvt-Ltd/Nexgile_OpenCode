@@ -15,7 +15,7 @@ import {
   type CloudChannelEntry,
 } from '../cloud-availability'
 
-const FIX = 'Add it to CLOUD_CHANNELS in packages/shared/src/protocol/cloud-availability.ts'
+const FIX = 'Add it to CLOUD_CHANNELS in packages/protocol/src/cloud-availability.ts'
 const channels = getAllChannelValues()
 const entries = Object.entries(CLOUD_CHANNELS) as Array<[string, CloudChannelEntry]>
 
@@ -42,7 +42,7 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
   it('has no entry for a channel that does not exist', () => {
     const known = new Set(channels)
     const stale = entries.filter(([channel]) => !known.has(channel))
-      .map(([channel]) => `${channel}: not a channel of RPC_CHANNELS; remove it from CLOUD_CHANNELS in packages/shared/src/protocol/cloud-availability.ts`)
+      .map(([channel]) => `${channel}: not a channel of RPC_CHANNELS; remove it from CLOUD_CHANNELS in packages/protocol/src/cloud-availability.ts`)
     expect(stale).toEqual([])
   })
 

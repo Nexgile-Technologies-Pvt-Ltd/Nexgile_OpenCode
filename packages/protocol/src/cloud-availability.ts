@@ -9,7 +9,7 @@
  * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`).
  *
  * Every channel of `RPC_CHANNELS` has exactly one entry, written out by name (no prefix rules), so a
- * reviewer sees each decision. `packages/shared/src/protocol/__tests__/cloud-availability.test.ts`
+ * reviewer sees each decision. `packages/protocol/src/__tests__/cloud-availability.test.ts`
  * fails when a channel has no entry. To classify a new channel, start from the draft rules:
  * `bun run scripts/cloud-availability/draft.ts --missing`.
  *
@@ -18,8 +18,9 @@
  * artifacts, pages, specs, git); `owner` changes what applies to every member (connections, settings,
  * sources and MCP servers, permissions, hooks and automations) or reaches outside the workspace.
  *
- * Not re-exported from `@nexgile/shared/protocol`, so the desktop bundles never carry the table
- * (the desktop does not read it). Import `@nexgile/shared/protocol/cloud-availability`.
+ * Not re-exported from `@nexgile/protocol` or `@nexgile/shared/protocol`, so the desktop bundles never
+ * carry the table (the desktop does not read it). Import `@nexgile/protocol/cloud-availability`
+ * (`@nexgile/shared/protocol/cloud-availability` re-exports it, FND-04).
  *
  * Browser-safe: no Node imports.
  */
