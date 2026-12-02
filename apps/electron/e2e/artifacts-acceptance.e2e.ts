@@ -25,7 +25,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
-import { transcriptMessage } from './support/chat'
+import { transcriptMessage, closeSessionDetails } from './support/chat'
 
 const T = (name: string) => `mcp__session__${name}`
 
@@ -273,6 +273,8 @@ test('ART-51: the parity script in one chat: a plan, shorter, a question, seven 
   await expect(panel.getByTestId('artifact-version-label')).toHaveText('v2 of 2')
   const firstCard = window.locator(`[data-testid="artifact-card"][data-artifact-id="${planId}"][data-artifact-version="1"]`)
   await expect(firstCard.getByTestId('artifact-card-version')).toHaveText('v1 · newer v2 available')
+  // With the plan beside the chat, Session details is drawn over the transcript's right side, the card's buttons
+  await closeSessionDetails(window)
   await firstCard.getByRole('button', { name: 'Open Launch plan' }).click()
   await expect(window.getByTestId('artifact-version-label').first()).toHaveText('v1 of 2')
   let listed = await call<Listed[]>(window, 'listArtifacts', ws)

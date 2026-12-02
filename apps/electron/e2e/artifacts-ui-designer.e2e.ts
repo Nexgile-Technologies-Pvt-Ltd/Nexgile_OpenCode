@@ -29,7 +29,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { pickMode } from './support/modes'
-import { transcriptMessage } from './support/chat'
+import { transcriptMessage, closeSessionDetails } from './support/chat'
 
 const T = (name: string) => `mcp__session__${name}`
 
@@ -228,6 +228,8 @@ test('ART-26: UI Designer makes an html artifact, fixes the check once, updates 
   await expect(card).toBeVisible({ timeout: 30_000 })
   await expect(card.getByTestId('artifact-card-name')).toHaveText('Login Screen')
   await shot(window, 'art26-design-turn')
+  // Session details is drawn over the transcript's right side while a pane is beside the chat: closed, it stays closed
+  await closeSessionDetails(window)
   await card.getByRole('button', { name: 'Open Login Screen' }).click()
   const view = window.getByTestId('artifact-view')
   await expect(view).toHaveAttribute('data-artifact-id', pageId)

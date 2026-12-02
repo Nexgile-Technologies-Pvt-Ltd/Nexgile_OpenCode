@@ -140,9 +140,10 @@ afterAll(() => {
 
 describe('where the index lives', () => {
   it('one worktree per repository under .index, named owner__repo', () => {
-    expect(codeIndexPath('/data/workspace', 'acme-dev/hello-world')).toBe('/data/workspace/.index/acme-dev__hello-world')
+    // The platform's own separator (the runner is Linux; the unit suite also runs on Windows)
+    expect(codeIndexPath('/data/workspace', 'acme-dev/hello-world')).toBe(join('/data/workspace', '.index', 'acme-dev__hello-world'))
     expect(codeIndexRootsOf('/w', [{ nameWithOwner: 'Acme/My.Repo_v2', path: '/w/Acme/My.Repo_v2', defaultBranch: 'trunk' }])).toEqual([
-      { repository: 'Acme/My.Repo_v2', path: '/w/.index/Acme__My.Repo_v2', defaultBranch: 'trunk', mountPath: '/w/Acme/My.Repo_v2' },
+      { repository: 'Acme/My.Repo_v2', path: join('/w', '.index', 'Acme__My.Repo_v2'), defaultBranch: 'trunk', mountPath: '/w/Acme/My.Repo_v2' },
     ])
   })
 

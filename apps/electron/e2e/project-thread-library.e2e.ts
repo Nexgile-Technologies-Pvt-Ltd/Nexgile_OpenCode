@@ -21,7 +21,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openProjectPanel } from './support/project-page'
+import { openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 import { formatViolations, scanAccessibility } from './support/axe'
 
 let llm: FakeLlmServer
@@ -111,6 +111,7 @@ test('a file a thread delivers appears in the Library with its thread, and the l
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   // ── A thread delivers a file ──
   const input = window.getByTestId('project-chat-input')
@@ -181,6 +182,7 @@ test('a thread reporting the same file again keeps its versions in the Library (
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Write the quarterly report, please.')

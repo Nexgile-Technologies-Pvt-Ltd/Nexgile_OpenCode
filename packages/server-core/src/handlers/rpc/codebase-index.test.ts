@@ -5,7 +5,7 @@
  * its limit and masks secrets, and failures store a code with no path.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -291,6 +291,30 @@ describe('refresh and search', () => {
     expect(h.git.calls.some(a => a.includes('diff') && a.includes('--no-renames'))).toBe(true)
     expect(h.git.calls.some(a => a.includes('fetch'))).toBe(true)
     expect((await h.status())[0]).toMatchObject({ repository: 'acme/app', commit: second, root: f.root.path })
+  })
+
+  it('a workspace reached through a link (macOS\'s /var) keeps its index worktree from one refresh to the next', async () => {
+    const f = fixture()
+    // The same clone and index folder, named through a link to the fixture's folder; Git writes the real path in the
+    // worktree's .git file. A junction on Windows, which needs no administrator
+    const real = dirname(dirname(f.root.mountPath))
+    const link = join(tmp, `link-${++n}`)
+    symlinkSync(real, link, 'junction')
+    const via = (path: string) => join(link, path.slice(real.length))
+    const root: CodeIndexRoot = { ...f.root, path: via(f.root.path), mountPath: via(f.root.mountPath) }
+    const h = harness([root])
+    const first = git(f.work, 'rev-parse', 'HEAD')
+    expect(await h.refresh({ repository: 'acme/app', commit: first })).toMatchObject({ commit: first, state: 'ready', fileCount: 3 })
+    write(f.work, 'src/payments/refund.ts', 'export function refundCustomerCard(id: string) {\n  return id\n}\n')
+    const second = f.push('refund')
+    const moved = await h.refresh({ repository: 'acme/app', commit: second })
+    expect(moved).toMatchObject({ commit: second, state: 'ready', fileCount: 4 })
+    expect(moved.lastError).toBeUndefined()
+    // One worktree, moved by a checkout and only the pushed file read again
+    expect(h.git.calls.filter(a => a.includes('worktree') && a.includes('add'))).toHaveLength(1)
+    expect(h.git.calls.some(a => a.includes('checkout') && a.includes(second))).toBe(true)
+    expect(h.indexes.filesRead('acme/app')).toBe(4)
+    expect((await h.search({ repository: 'acme/app', query: 'refundCustomerCard' })).hits[0]?.path).toBe('src/payments/refund.ts')
   })
 
   it('runs one refresh of a repository at a time, and a newer commit replaces a queued one', async () => {

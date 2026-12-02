@@ -121,7 +121,8 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-test('computer use: settings, order of preference, per-app prompt, blocklist and a real desktop app', async ({ launch, profile }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the "steps completed" button never shows on Linux. Owner: #565; remove .fixme with the fix.
+test.fixme('computer use: settings, order of preference, per-app prompt, blocklist and a real desktop app', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)

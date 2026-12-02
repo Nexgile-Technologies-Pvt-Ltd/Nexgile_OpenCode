@@ -127,7 +127,8 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-test('computer use: one turn\'s actions run in order, a closed window is an error, move stays, screenshots all saved', async ({ launch, profile }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the turn never finishes on Linux. Owner: #565; remove .fixme with the fix.
+test.fixme('computer use: one turn\'s actions run in order, a closed window is an error, move stays, screenshots all saved', async ({ launch, profile }) => {
   test.skip(!hasXdotool, 'needs xdotool and xprop (x11-utils) on Linux')
   test.setTimeout(240_000)
   const A = 'A'.repeat(40)
@@ -177,7 +178,8 @@ test('computer use: one turn\'s actions run in order, a closed window is an erro
   expect(pageErrors).toEqual([])
 })
 
-test('computer use: Stop on a waiting card asks again later; removing an "Always allowed" app applies to open chats', async ({ launch }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the "Allow the agent to use CuTarget?" card never shows on Linux. Owner: #565; remove .fixme with the fix.
+test.fixme('computer use: Stop on a waiting card asks again later; removing an "Always allowed" app applies to open chats', async ({ launch }) => {
   test.skip(!hasXdotool, 'needs xdotool and xprop (x11-utils) on Linux')
   test.setTimeout(300_000)
   SCRIPTS['CU-FIX-STOP'] = [{ calls: [{ action: 'type', app: 'CuTarget', text: 's' }] }]

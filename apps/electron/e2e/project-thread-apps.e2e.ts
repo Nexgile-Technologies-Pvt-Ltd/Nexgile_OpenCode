@@ -19,7 +19,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { closeProjectPanel, openProjectPanel } from './support/project-page'
+import { closeProjectPanel, openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 const BASE_PORT = 43000 + Math.floor(Math.random() * 2000)
@@ -100,6 +100,8 @@ function thread(body: any, tools: { report: string; bash?: string; runApp?: stri
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'ok',
+    // A thread runs in Auto mode, whose reviewer checks each command: allow the ones the thread was asked to run
+    autoModeReview: 'allow',
     respond: (body) => {
       const startThread = offeredToolName(body, /start_thread$/)
       if (startThread) return coordinator(body, startThread)
@@ -163,6 +165,7 @@ test("two threads' apps run at once on different ports, and a thread that change
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   // Project settings > Environment: the run command and the Base port.
   await window.evaluate(async ({ command, port }) => {
     const api = (window as unknown as { electronAPI: any }).electronAPI

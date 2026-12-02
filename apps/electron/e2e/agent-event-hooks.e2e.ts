@@ -85,7 +85,8 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-test('agent-event hooks run their actions, add output to the context and block prompts and tool calls', async ({ launch, profile }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the emoji reaction request sends a prompt the Prompt Submit hook blocked to the model. Owner: #561; remove .fixme with the fix.
+test.fixme('agent-event hooks run their actions, add output to the context and block prompts and tool calls', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 

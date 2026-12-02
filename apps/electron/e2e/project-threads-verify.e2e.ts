@@ -15,7 +15,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { closeProjectSettings, openProjectSettings } from './support/project-page'
+import { closeProjectSettings, openProjectSettings, startThreadsWithoutAsking } from './support/project-page'
 
 const NOT_MET = 'npm test passes: sum.test.js still expects sum(1, 2) to be 4.'
 let llm: FakeLlmServer
@@ -120,6 +120,7 @@ async function readyProject(app: ElectronApplication, window: Page, profile: { h
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 
   // Verify threads before review, in Project settings > General (THR-21).
   await openProjectSettings(window, 'general')

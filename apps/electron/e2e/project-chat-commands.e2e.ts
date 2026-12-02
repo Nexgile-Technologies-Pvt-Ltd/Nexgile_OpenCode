@@ -24,6 +24,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -148,6 +149,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   const menu = window.getByTestId('project-chat-commands')

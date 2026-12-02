@@ -30,6 +30,7 @@ on:
       - "packages/db/**"
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"
+      - "packages/protocol/**"
       - "packages/server-core/**"
       - "packages/session-tools-core/**"
       - "packages/shared/**"

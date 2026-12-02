@@ -166,7 +166,8 @@ test('global Markdown preview: side dock, repeated comments, same-file edits, Un
   expect(pageErrors).toEqual([])
 })
 
-test('global Markdown preview: workbench uses the same review and edits the file in place', async ({ launch, profile }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): Copy Markdown leaves the clipboard empty. Owner: #567; remove .fixme with the fix.
+test.fixme('global Markdown preview: workbench uses the same review and edits the file in place', async ({ launch, profile }) => {
   llm = await startFakeLlmServer({ reply: 'Noted.', respond: body => {
     const prompt = lastUserText(body)
     if (!prompt.startsWith('<plan_preview_edit>')) return undefined

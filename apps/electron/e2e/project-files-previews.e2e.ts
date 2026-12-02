@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openProjectPanel } from './support/project-page'
+import { openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -145,6 +145,7 @@ test('the Files row previews a delivered picture, a Markdown report and the thre
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Test the calculator, please.')

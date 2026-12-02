@@ -16,7 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, messageText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openProjectPanel } from './support/project-page'
+import { openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -152,6 +152,7 @@ test('a thread that waits starts from the branch it waited for; a thread at its 
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   // Threads run as the workspace's Execute mode says, so their commits need no approval.
   await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
