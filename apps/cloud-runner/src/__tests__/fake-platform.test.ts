@@ -15,7 +15,7 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, SourceSignInRecordRequest, SourceSignInRecordResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerAiSettingsResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, SourceSignInRecordRequest, SourceSignInRecordResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub } from '../../../../infra/dev/fake-github/server.ts'
 import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
@@ -188,7 +188,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       const refreshed = RunnerRefreshResponse.parse(await (await call(p, 'POST', 'refresh', reg.sessionToken, RunnerRefreshRequest.parse({}))).json())
       expect(refreshed.sessionToken).not.toBe(reg.sessionToken)
       const answer = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', refreshed.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
-      expect(answer).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId })
+      expect(answer).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId, aiSettingsVersion: 0 })
       expect(p.heartbeats()).toEqual([heartbeat as never])
       // The recorded requests never hold a token or a key
       const recorded = JSON.stringify(p.requests)
@@ -209,7 +209,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       expect(await beat()).toMatchObject({ desiredState: 'stopped', stopBy, disabledFeatures: ['cloud.tasks.start'] })
       expect(await beat()).toMatchObject({ desiredState: 'stopped', stopBy })
       p.setHeartbeatAnswer(null)
-      expect(await beat()).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId })
+      expect(await beat()).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId, aiSettingsVersion: 0 })
       expect(p.heartbeats()).toHaveLength(3)
     } finally {
       await p.stop()
@@ -234,6 +234,28 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       const drifted = RunnerEventsRequest.parse({ events: [{ id: crypto.randomUUID(), type: 'thread.finished', at: new Date().toISOString(), data: { kind: 'finished' } }] })
       expect(RunnerEventsResponse.parse(await (await call(p, 'POST', 'events', reg.sessionToken, drifted)).json())).toEqual({ accepted: 0, rejected: [{ id: drifted.events[0]!.id, reason: 'invalid_data' }] })
       expect(p.runnerEvents()).toHaveLength(1)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it("WEB-17: ai-settings needs the session token and answers RunnerAiSettingsResponse; the heartbeat carries its version", async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect((await call(p, 'GET', 'ai-settings', p.bootstrapToken)).status).toBe(401)
+      const first = await call(p, 'GET', 'ai-settings', reg.sessionToken)
+      expect(first.headers.get('cache-control')).toBe('no-store')
+      expect(RunnerAiSettingsResponse.parse(await first.json())).toEqual({ version: 0, connections: [], policy: { allowWorkspaceConnections: true } })
+      const answer = RunnerAiSettingsResponse.parse({
+        version: 4,
+        connections: [{ slug: 'org-acme', name: 'Acme', providerType: 'pi', presetId: 'deepseek', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: 'k'.repeat(12) }],
+        policy: { allowedModels: ['deepseek-*'], allowWorkspaceConnections: false, defaultConnectionSlug: 'org-acme' },
+      })
+      p.setAiSettings(answer)
+      expect(RunnerAiSettingsResponse.parse(await (await call(p, 'GET', 'ai-settings', reg.sessionToken)).json())).toEqual(answer)
+      const beat = RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', reg.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
+      expect(beat.aiSettingsVersion).toBe(4)
     } finally {
       await p.stop()
     }

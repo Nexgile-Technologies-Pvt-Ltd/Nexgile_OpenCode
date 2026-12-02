@@ -100,6 +100,8 @@ function denied(): Array<[string, CloudPathRefusal['pathClass']]> {
     ['/sys/kernel/notes', 'sys'],
     ['/run/nexgile/git-credentials.sock', 'run'],
     ['/run/nexgile/runner-credential', 'run'],
+    // WEB-17: the organisation's policy file, and where a development runner keeps it and what it applied
+    ['/run/nexgile/managed-settings.json', 'run'],
     ['/run/nexgile-bootstrap/runner-credential', 'run'],
     [join(data, '.nexgile-volume.json'), 'volume'],
     [join(data, '.lease'), 'volume'],
@@ -107,6 +109,8 @@ function denied(): Array<[string, CloudPathRefusal['pathClass']]> {
     [join(config, 'credentials.enc'), 'config'],
     [join(config, 'credentials.enc.prev'), 'config'],
     [join(config, 'events.jsonl'), 'config'],
+    [join(config, 'managed-settings.json'), 'config'],
+    [join(config, 'org-ai-settings.json'), 'config'],
     [join(config, 'browser', 'profiles', 'Default', 'Cookies'), 'config'],
     [join(home, '.claude', '.credentials.json'), 'home'],
   ]

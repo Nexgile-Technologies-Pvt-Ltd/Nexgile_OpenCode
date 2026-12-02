@@ -545,7 +545,7 @@ describe("the runner's ai-settings", () => {
     expect(await auditOf(A(), 'ai_connection.delivered')).toEqual([])
 
     const everyone = await created(owner, A(), { slug: 'everyone', name: 'Everyone' })
-    const only1 = await created(owner, A(), { slug: 'only-one', name: 'Only W1', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.example.com/v1', models: [], defaultModel: undefined, workspaceScope: 'selected', workspaceIds: [w1.id] })
+    const only1 = await created(owner, A(), { slug: 'only-one', name: 'Only W1', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.example.com/v1', models: ['llm-1'], defaultModel: undefined, workspaceScope: 'selected', workspaceIds: [w1.id] })
     handedOut.add(everyone.key)
     handedOut.add(only1.key)
     const put = await app.call(owner, 'PUT', policyPath(A()), { expectedVersion: 0, allowedModels: ['deepseek-*'], allowedMcpServers: null, defaultPermissionMode: 'safe', allowWorkspaceConnections: false, defaultConnectionSlug: 'only-one' })
@@ -558,7 +558,7 @@ describe("the runner's ai-settings", () => {
       version: 3,
       connections: [
         { slug: 'org-everyone', name: 'Everyone', providerType: 'pi', presetId: 'deepseek', models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat', apiKey: everyone.key },
-        { slug: 'org-only-one', name: 'Only W1', providerType: 'pi_compat', presetId: 'custom', baseUrl: 'https://llm.example.com/v1', models: [], apiKey: only1.key },
+        { slug: 'org-only-one', name: 'Only W1', providerType: 'pi_compat', presetId: 'custom', baseUrl: 'https://llm.example.com/v1', models: ['llm-1'], apiKey: only1.key },
       ],
       policy: { allowedModels: ['deepseek-*'], defaultPermissionMode: 'safe', allowWorkspaceConnections: false, defaultConnectionSlug: 'org-only-one' },
     })

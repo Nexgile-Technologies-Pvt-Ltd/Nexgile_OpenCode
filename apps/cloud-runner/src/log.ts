@@ -154,6 +154,12 @@ export type RunnerLogEvent =
   // `source.folder_refused` (a local folder source outside the workspace, the caller's `sub`, never the path)
   | 'source.signin'
   | 'source.folder_refused'
+  // The organisation's AI settings (providers/org-ai-settings.ts, WEB-17; component `providers`): `apply` (result,
+  // `settings_version`, counts, the managed policy keys), `fetch` (a failure's status and code) and `restore` (what a
+  // restart wrote again), never a key, a model list, an address or a glob
+  | 'org_ai_settings.apply'
+  | 'org_ai_settings.fetch'
+  | 'org_ai_settings.restore'
 
 export type LogLevel = RunnerLogLevel
 
@@ -197,7 +203,7 @@ export function redact(value: string): string {
 }
 
 /** Components named otherwise than their events' first part (RUN-11's `provider.*` events are `providers`). */
-const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers' }
+const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers', org_ai_settings: 'providers' }
 
 /** The event's component: its name's first part (`volume.claim` → `volume`). */
 const componentOf = (event: string) => {

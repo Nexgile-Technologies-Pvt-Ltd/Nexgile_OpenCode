@@ -15,12 +15,20 @@
  * - A saved, duplicated or deleted connection sends `llm_connection.saved` or `llm_connection.deleted` (PLT-15 runner
  *   events, PLT-10's audit rows) with the person's `userId`, the slug, provider type, auth type and host: never a key,
  *   token, code or path.
+ * - WEB-17's guard rules, before any of the above: a connection whose slug starts with `org-` is the organisation's
+ *   (`org-ai-settings.ts`), so `LLM_Connection:save`, `LLM_Connection:delete` and `settings:setupLlmConnection` of
+ *   such a slug, and `LLM_Connection:duplicate` of one or into one (the slug `uniqueProfileSlug` would give the new
+ *   name), throw `FORBIDDEN_ROLE` "This connection is managed by your organisation."; while the organisation's policy
+ *   has `allowWorkspaceConnections` off, a new connection (a save or setup of a slug the workspace does not have, a
+ *   duplicate) throws `FORBIDDEN_ROLE` "Your organisation only allows its shared AI connections.". A connection the
+ *   workspace already has can still be changed, tested and deleted.
  * - Log events (component `providers`): `provider.setup`, `provider.test`, `provider.endpoint_refused` and
  *   `provider.signin`; their metrics are counted where they are logged (`telemetry/metrics.ts`).
  */
 import { randomUUID } from 'node:crypto'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
-import { getLlmConnection, getLlmConnections } from '@nexgile/shared/config'
+import { getLlmConnection, getLlmConnections, uniqueProfileSlug } from '@nexgile/shared/config'
+import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { cloudEndpointHost } from '@nexgile/shared/config/cloud-endpoint-url'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
@@ -45,6 +53,7 @@ import {
 } from './setup-checks.ts'
 import { enabledSignIns, isSignInOffered, SIGNIN_FEATURE, SIGNIN_NOT_OFFERED_MESSAGE } from './signin-policy.ts'
 import { ConnectionTestLimiter, TOO_MANY_TESTS_MESSAGE } from './test-limiter.ts'
+import { MANAGED_CONNECTION_MESSAGE, orgAiSettings, WORKSPACE_CONNECTIONS_OFF_MESSAGE } from './org-ai-settings.ts'
 
 export interface ProviderChannelOptions {
   /** `NEXGILE_DEV_ENDPOINT_HOSTS` (config.ts). */
@@ -57,6 +66,10 @@ export interface ProviderChannelOptions {
   tests?: ConnectionTestLimiter
   /** Tests: the workspace's connections. */
   connections?: Pick<SetupCheckContext, 'connection' | 'connectionCount'>
+  /** Tests: every connection's slug (default: the engine's). */
+  connectionSlugs?: () => string[]
+  /** Tests: whether the organisation lets the workspace add connections (default: `org-ai-settings.ts`'s applied policy). */
+  allowWorkspaceConnections?: () => boolean
   now?: () => Date
 }
 
@@ -142,6 +155,8 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
     connection: slug => getLlmConnection(slug) as unknown as Record<string, unknown> | null,
     connectionCount: () => getLlmConnections().length,
   }
+  const connectionSlugs = options.connectionSlugs ?? (() => getLlmConnections().map(c => c.slug))
+  const allowWorkspaceConnections = options.allowWorkspaceConnections ?? (() => orgAiSettings()?.providerPolicy().allowWorkspaceConnections ?? true)
   const checks: SetupCheckContext = {
     ...connections,
     enabledSignIns: () => enabledSignIns(),
@@ -157,6 +172,21 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
     }
     return refusedAnswer(refusal)
   }
+
+  /**
+   * WEB-17: the organisation's connections and its policy, before the provider checks. `creates` is whether the call
+   * would add a connection the workspace does not have.
+   */
+  const orgGuard = (ctx: RequestContext, channel: string, input: Record<string, unknown>, slugs: unknown[], creates: boolean) => {
+    const managed = slugs.some(isOrgConnectionSlug)
+    if (!managed && (!creates || allowWorkspaceConnections())) return
+    const reason = managed ? 'org_managed' : 'org_policy'
+    if (channel !== RPC_CHANNELS.llmConnections.DELETE) {
+      logEvent('provider.setup', { channel, slug: short(input.slug), provider: providerOf(input), providerType: short(input.providerType, 40), authType: short(input.authType ?? input.bedrockAuthMethod, 40), host: null, result: 'refused', reason, field: null, sub: ctx.principal?.sub ?? null }, 'warn')
+    }
+    throw new CodedError('FORBIDDEN_ROLE', managed ? MANAGED_CONNECTION_MESSAGE : WORKSPACE_CONNECTIONS_OFF_MESSAGE)
+  }
+  const isNewSlug = (slug: unknown) => typeof slug !== 'string' || connections.connection(slug) === null
 
   const savedEvent = (ctx: RequestContext, slug: unknown, type: 'llm_connection.saved' | 'llm_connection.deleted', stored: Record<string, unknown> | null) => {
     if (typeof slug !== 'string' || !stored) return
@@ -214,6 +244,7 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
   const out: Record<string, ChannelOverride> = {
     [RPC_CHANNELS.settings.SETUP_LLM_CONNECTION]: core => async (ctx, setup: unknown, ...rest: unknown[]) => {
       const input = record(setup)
+      orgGuard(ctx, RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, input, [input.slug], isNewSlug(input.slug))
       const refusal = await setupRefusal(setup, checks)
       if (refusal) return refused(ctx, RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, refusal, input)
       const result = await core(ctx, setup, ...rest)
@@ -242,6 +273,7 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
     },
     [RPC_CHANNELS.llmConnections.SAVE]: core => async (ctx, connection: unknown, ...rest: unknown[]) => {
       const input = record(connection)
+      orgGuard(ctx, RPC_CHANNELS.llmConnections.SAVE, input, [input.slug], isNewSlug(input.slug))
       const refusal = await saveRefusal(connection, checks)
       if (refusal) return refused(ctx, RPC_CHANNELS.llmConnections.SAVE, refusal, input)
       const result = await core(ctx, connection, ...rest)
@@ -250,6 +282,9 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
       return result
     },
     [RPC_CHANNELS.llmConnections.DUPLICATE]: core => async (ctx, sourceSlug: unknown, name: unknown, ...rest: unknown[]) => {
+      // The slug the copy would get (`duplicateLlmConnection`'s rule), so a name like "Org Acme" cannot make an org- one
+      const newSlug = typeof name === 'string' ? uniqueProfileSlug(name.trim(), new Set(connectionSlugs())) : null
+      orgGuard(ctx, RPC_CHANNELS.llmConnections.DUPLICATE, { ...(typeof sourceSlug === 'string' ? connections.connection(sourceSlug) ?? {} : {}), slug: newSlug }, [sourceSlug, newSlug], true)
       const refusal = duplicateRefusal(name, checks)
       if (refusal) return refused(ctx, RPC_CHANNELS.llmConnections.DUPLICATE, refusal, { ...(connections.connection(String(sourceSlug)) ?? {}), slug: null })
       const result = await core(ctx, sourceSlug, name, ...rest)
@@ -258,6 +293,7 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
       return result
     },
     [RPC_CHANNELS.llmConnections.DELETE]: core => async (ctx, slug: unknown, ...rest: unknown[]) => {
+      orgGuard(ctx, RPC_CHANNELS.llmConnections.DELETE, { slug }, [slug], false)
       // Read before the delete, which removes it
       const stored = typeof slug === 'string' ? connections.connection(slug) : null
       const result = await core(ctx, slug, ...rest)
@@ -287,9 +323,13 @@ export function providerOverrides(options: ProviderChannelOptions = {}): Record<
   return out
 }
 
-/** `cloud-workspace:get-provider-policy`'s answer now. */
+/**
+ * `cloud-workspace:get-provider-policy`'s answer now: the sign-ins offered, and the organisation's part (WEB-17) as
+ * applied (`org-ai-settings.ts`; without a platform: workspace connections allowed, none shared, version 0). Never a key.
+ */
 export function providerPolicy(): CloudProviderPolicy {
-  return { enabledSignIns: [...enabledSignIns()].sort(), allowWorkspaceConnections: true, orgConnectionSlugs: [], aiSettingsVersion: 0 }
+  const org = orgAiSettings()?.providerPolicy() ?? { allowWorkspaceConnections: true, orgConnectionSlugs: [], aiSettingsVersion: 0 }
+  return { enabledSignIns: [...enabledSignIns()].sort(), allowWorkspaceConnections: org.allowWorkspaceConnections, orgConnectionSlugs: [...org.orgConnectionSlugs], aiSettingsVersion: org.aiSettingsVersion }
 }
 
 /** The runner's own channel (viewer): what WEB-06 reads at run time to show the provider setup. */

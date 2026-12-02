@@ -11,6 +11,7 @@ import { debug } from '../../utils/debug.ts';
 import type { ThinkingLevel } from '../../agent/thinking-levels.ts';
 import { normalizeThinkingLevel } from '../../agent/thinking-levels.ts';
 import type { LlmConnection } from '../llm-connections.ts';
+import { isOrgConnectionSlug } from '../org-ai-connections.ts';
 import { loadConfigDefaults, loadStoredConfig, saveConfig } from './config-file.ts';
 import { getWorkspaces } from './workspaces.ts';
 import { modelSetEquals, ensureDefaultLlmConnection } from './llm-connection-migrations.ts';
@@ -261,6 +262,83 @@ export function deleteLlmConnection(slug: string): boolean {
     console.error(`[storage] Failed to delete OAuth credential for connection '${slug}':`, error);
   });
 
+  return true;
+}
+
+/**
+ * Add or replace an organisation's shared connection in this workspace (WEB-17, the cloud runner only). The stored
+ * entry is replaced whole, so a field the organisation took away (a base URL, a custom endpoint) goes too, which
+ * {@link updateLlmConnection}'s "undefined keeps it" cannot do; the workspace's own facts of it (`createdAt`,
+ * `lastUsedAt`) stay. A first connection becomes the default, as {@link addLlmConnection} makes it. Only `org-` slugs.
+ */
+export function upsertManagedLlmConnection(connection: LlmConnection): 'added' | 'updated' {
+  if (!isOrgConnectionSlug(connection.slug)) throw new Error('only an organisation connection (org-) is set this way');
+  const config = loadStoredConfig();
+  if (!config) throw new Error('the config cannot be read');
+  config.llmConnections ??= [];
+  const { modelSettings, ...rest } = connection;
+  const normalizedSettings = normalizeProfileModelSettings(modelSettings);
+  const index = config.llmConnections.findIndex(c => c.slug === connection.slug);
+  const existing = index === -1 ? undefined : config.llmConnections[index]!;
+  const next: LlmConnection = {
+    ...rest,
+    ...(normalizedSettings ? { modelSettings: normalizedSettings } : {}),
+    createdAt: existing?.createdAt ?? connection.createdAt ?? Date.now(),
+    ...(existing?.lastUsedAt !== undefined ? { lastUsedAt: existing.lastUsedAt } : {}),
+  };
+  for (const key of Object.keys(next) as Array<keyof LlmConnection>) {
+    if (next[key] === undefined) delete next[key];
+  }
+  if (existing) config.llmConnections[index] = next;
+  else config.llmConnections.push(next);
+  ensureDefaultLlmConnection(config);
+  saveConfig(config);
+  return existing ? 'updated' : 'added';
+}
+
+/**
+ * Remove an organisation's shared connection from this workspace (WEB-17, the cloud runner only): unlike
+ * {@link deleteLlmConnection} it also removes the only connection, so a workspace whose only connection was
+ * unshared is left with none ("Add an AI connection"), and it awaits the removal of the connection's credentials
+ * (`deleteLlmCredentials`), so the organisation's key is gone from the store when it returns. Never
+ * {@link deleteLlmProfile}'s hand-over: a profile that shares the connection's sign-in (`credentialsFrom`) would
+ * keep the organisation's key. Only `org-` slugs; returns false when there is none of that slug.
+ */
+export async function removeManagedLlmConnection(slug: string): Promise<boolean> {
+  if (!isOrgConnectionSlug(slug)) throw new Error('only an organisation connection (org-) is removed this way');
+  const config = loadStoredConfig();
+  if (!config?.llmConnections) return false;
+  const connections = config.llmConnections;
+  const index = connections.findIndex(c => c.slug === slug);
+  if (index === -1) {
+    // A key left by an earlier removal that stopped half way goes too
+    await getCredentialManager().deleteLlmCredentials(slug);
+    return false;
+  }
+  connections.splice(index, 1);
+  if (config.lastSessionChoice?.llmConnection === slug) config.lastSessionChoice = undefined;
+  if (config.defaultLlmConnection === slug) {
+    config.defaultLlmConnection = connections.length > 0 ? connections[0]!.slug : undefined;
+  }
+  // A profile that used its sign-in has its own credentials no more: it is left without, never given the key
+  for (const other of connections) {
+    if (other.credentialsFrom === slug) other.credentialsFrom = undefined;
+  }
+  saveConfig(config);
+
+  for (const ws of getWorkspaces()) {
+    try {
+      const wsConfig = loadWorkspaceConfig(ws.rootPath);
+      if (wsConfig?.defaults?.defaultLlmConnection === slug) {
+        wsConfig.defaults.defaultLlmConnection = undefined;
+        wsConfig.defaults.model = undefined;
+        saveWorkspaceConfig(ws.rootPath, wsConfig);
+      }
+    } catch (error) {
+      console.error('Failed to clean up workspace references:', error);
+    }
+  }
+  await getCredentialManager().deleteLlmCredentials(slug);
   return true;
 }
 

@@ -140,7 +140,10 @@ away (`onToken` lets a test expire it at the fake too) and recorded in `gitToken
 no repository and `git-credentials` answers `{ credentials: [] }`. RUN-05's default: `events` (with the session token)
 records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`. WEB-16's default:
 `source-sign-ins` (with the session token) parses the body with `SourceSignInRecordRequest` as platform-api does (400
-`invalid_request` otherwise), records it (`sourceSignIns()`) and answers 201 `{ recorded: true }`.
+`invalid_request` otherwise), records it (`sourceSignIns()`) and answers 201 `{ recorded: true }`. WEB-17's default:
+`ai-settings` (with the session token, `no-store`) answers `setAiSettings()`'s answer (`emptyRunnerAiSettings()`:
+version 0, no connection, workspace connections allowed), and the heartbeat answer carries its version as
+`aiSettingsVersion`; a test routes `ai-settings` to a 503 for the platform down.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -858,6 +861,64 @@ them ("Unknown or expired ChatGPT OAuth flow" for a pasted ChatGPT address).
 **Audit.** A saved, duplicated or deleted connection sends `llm_connection.saved` or `llm_connection.deleted` (the
 person, the slug, provider type, auth type and host; never a key, token or address path), which PLT-10 records.
 
+## Organisation AI settings (WEB-17)
+
+An organisation's admins share AI connections (a key, a provider preset, an address, models) with chosen workspaces and
+set policies for every cloud workspace in the web app; platform-api delivers what applies to this workspace through
+`GET /internal/v1/runner/ai-settings`, keys decrypted for that answer only (`docs/cloud/organisation-ai.md`).
+`src/providers/org-ai-settings.ts` applies it; `org-ai-settings-engine.ts` binds it to the engine's storage.
+
+**When.** At start, after the engine is loaded and before `/ready` (a fetch that fails does not hold the start), and
+when the heartbeat answer's `aiSettingsVersion` (absent: 0) differs from the version applied. One fetch at a time.
+
+**Connections.** Each listed connection (slug `org-<slug>`) is saved as the setup screen saves its preset (a custom
+address or an Anthropic gateway as `pi_compat` with its protocol, Manifest and OpenCode Go at their own address, a
+catalog provider through the catalog's routing, Anthropic, a Pi provider with `pi/` model ids, or following the
+provider's own list when no model is listed), by `upsertManagedLlmConnection`, which replaces it whole. Its key goes to
+`setLlmApiKey` (RUN-04's `credentials.enc`) only when it changed. An `org-` connection no longer listed is removed by
+`removeManagedLlmConnection`, with its key, even the workspace's only one (the workspace then has none), and never
+through `deleteLlmProfile`, which would hand its key to a connection that borrows it. The organisation's default is set
+when the workspace's default, read before the change, was unset, missing or another `org-` connection; a workspace's
+own default stays. Then, as the setup screen's save does, open chats on a changed connection get its new routing and
+re-resolve its key, and open tabs re-read the list (`LLM_Connection:changed`). A chat whose Pi process is already
+running keeps the key it started with until that process restarts; new chats use the new key at once.
+
+**Policies.** `allowedModels`, `allowedMcpServers` and `defaultPermissionMode` (only those the organisation manages)
+are written as JSON to `/run/nexgile/managed-settings.json` (mode 0600, the runner's tmpfs; the config folder's
+`managed-settings.json` where `/run/nexgile` is not writable, a development runner), and `NEXGILE_MANAGED_SETTINGS_FILE`
+points the engine at it before the engine loads, so it is the engine's only managed source (the image has no
+`/etc/nexgile/managed-settings.json`, RUN-02; a different value set from outside is replaced, with
+`runner.config_warning`). Each change calls `refreshManagedSettings()`, so `managedSettings:changed` reaches open tabs at
+once. `/run/nexgile` is hidden from agent commands and the config folder's top-level JSON files are denied to the
+agents' file tools ("Commands in the cloud").
+
+**Kept across a restart.** What was applied (version, policies, the `org-` slugs; never a key) is
+`org-ai-settings.json` in the config folder. A start writes its policies again before any fetch; with none, the policy
+file is `{}`, never one left by an earlier run.
+
+**Failures.** A fetch or apply that fails keeps what was applied and is tried again after 1 s, doubling to 60 s
+(scaled by `NEXGILE_RUNNER_TEST_TIME_SCALE`), until one succeeds; a heartbeat while a retry waits leaves it to the
+retry. A runner that never applied anything sends `runner.warning` (`{ code: 'org_ai_settings_unavailable' }`) once
+through PLT-15's events.
+
+**Refusals** (`src/providers/channels.ts`, before the provider checks; `FORBIDDEN_ROLE`):
+`LLM_Connection:save`, `LLM_Connection:delete` and `settings:setupLlmConnection` on an `org-` slug, and
+`LLM_Connection:duplicate` of an `org-` connection or under a name `uniqueProfileSlug` would turn into an `org-` slug
+("Org Acme", or "Org" when `org` exists), answer "This connection is managed by your organisation."; with the
+organisation's `allowWorkspaceConnections` false, a save of a new slug, a setup of a new slug and a duplicate answer
+"Your organisation only allows its shared AI connections." (the workspace's existing connections can still be changed
+and deleted). Each is logged as `provider.setup` `refused` with `reason` `org_managed` or `org_policy` (not for a
+delete). `LLM_Connection:getApiKey` answers the masked form, as for every connection.
+`cloud-workspace:get-provider-policy` answers `allowWorkspaceConnections`, `orgConnectionSlugs` and
+`aiSettingsVersion` as applied (`true`, `[]`, 0 without a platform).
+
+**Log and metrics.** `org_ai_settings.fetch` (a failed fetch: `status`, `code`, the version applied),
+`org_ai_settings.apply` (`result`, `settings_version`, `previous`, `connections`, `added`, `updated`, `removed`, `keys`
+set, `defaultChanged`, the `managed` keys, `allowWorkspaceConnections`; at error with `error` when it failed) and
+`org_ai_settings.restore` (`settings_version`, `managed`, `connections`); never a key, which is also registered with the
+redaction. `runner_org_ai_settings_apply_total{result}` and the gauge
+`runner_org_ai_settings_version` ("Telemetry").
+
 ## Health
 
 On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
@@ -1319,6 +1380,9 @@ asked; once a minute for the same three), never a path, a header or a request ("
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
+WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore`
+("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
 `callback_url`, `no_hosted_callback`, `invalid_record`, `another_person` or `starter_unknown`), `status` of a refused record, `sub` or `actingFor`) and
@@ -1386,6 +1450,7 @@ adds its metrics there and here.
 | `runner_debug_sessions_total` | counter | `type` (`node`, `python`), `result` (`started`, `failed`, `refused`, `ended`, `stopped_unattended`) | RUN-13 (`debug.session`) |
 | `runner_debug_sessions` | gauge | | RUN-13: debug sessions that have not ended, read at each export |
 | `runner_source_oauth_total` | counter | `step` (`start`, `complete`), `result` | WEB-16 (`source.signin`) |
+| `runner_org_ai_settings_apply_total`, `runner_org_ai_settings_version` | counter, gauge | `result` (`ok`, `failed`) | WEB-17 (`org_ai_settings.apply`; the gauge is the version applied, or restored at a start) |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label
@@ -1515,6 +1580,17 @@ closed-collector run), which runs the real runner in `platform` mode against the
 OTLP receivers: usage events and their sums, SIGKILL at the three usage points, metrics at the interval with clean labels,
 the RPC span under the upgrade's `traceparent`, the customer's export kept apart, the redaction and flood hooks, crash
 and rejection, and every output line JSON with no token, key or prompt text.
+
+WEB-17: `src/providers/__tests__/org-ai-settings.test.ts` (each preset as the setup screen saves it, the apply's keys,
+removal, default and policy file, the retries from 1 s to 60 s, the warning, a failed apply, the restart and the
+heartbeat), the WEB-17 cases of `provider-channels.test.ts` (the refusals), `fake-platform.test.ts` (the default
+answer), the shared storage cases in `packages/shared/src/config/__tests__/llm-profiles-storage.test.ts`, and
+`test/org-ai-settings.integration.test.ts` (about 25 s), which runs the real runner in `platform` mode as uid 65534
+against the fake platform and the fake model: applied before `/ready` (the default connection, the masked key, the
+policy file and `managedSettings:get`, the key in no file in any form), a chat on the shared key and a model outside the
+list refused, the refusals over RPC, a new key and policy at the next heartbeat (`managedSettings:changed`, the old key
+gone from the decrypted store), the platform down and back, removal, a restart with the platform down, and a new runner
+that never reached the platform.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and
