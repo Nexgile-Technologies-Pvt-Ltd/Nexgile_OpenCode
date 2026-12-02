@@ -1,0 +1,244 @@
+/**
+ * SPC-05: the Comments panel: its filters (Open, Resolved, Mine, Mentions me) and counts, document order, unread dots,
+ * orphaned and whole-document threads, empty, loading and failed states; the store the panel and the highlights share
+ * (all pages read, `comment.changed` of this document only, settled); thread links; failures in words; drafts.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { PlatformApiError, type SpecCommentThread } from '@nexgile/platform-client'
+import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { render, textOf } from '../../__tests__/fixtures'
+import { useSpecSidePanelRequest } from '../../editor/registries'
+import { COMMENTS_PANEL_ID, openThread, startComment } from '../attach'
+import { CommentsPanelView, plainSnippet, type CommentsPanelViewProps } from '../CommentsPanel'
+import { commentErrorKey, COMMENT_FILTERS, draftKey, inDocumentOrder, inFilter, sessionDrafts, threadLink, threadOfSearch, type CommentFilter } from '../model'
+import { createCommentStore } from '../store'
+import { ANA, BEN, CHEN, comment, DOCUMENT, thread } from './fixtures'
+
+const noop = () => undefined
+
+function view(threads: SpecCommentThread[], extra: Partial<CommentsPanelViewProps> = {}, userId = ANA): string {
+  const filter = extra.filter ?? 'open'
+  const counts = Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => inFilter(x, f, userId)).length])) as Record<CommentFilter, number>
+  return render(
+    createElement(CommentsPanelView, {
+      status: 'ready',
+      shown: threads.filter((x) => inFilter(x, filter, userId)),
+      filter,
+      counts,
+      placed: new Set(threads.map((x) => x.id)),
+      canComment: true,
+      notice: null,
+      thread: null,
+      newComment: null,
+      onFilter: noop,
+      onOpen: noop,
+      onRetry: noop,
+      ...extra,
+    }),
+  )
+}
+
+describe('filters and order', () => {
+  const mine = thread({ createdBy: ANA })
+  const replied = thread({ createdBy: BEN, comments: [comment({ authorUserId: BEN }), comment({ authorUserId: ANA })] })
+  const mentioning = thread({ createdBy: BEN, comments: [comment({ authorUserId: BEN, mentions: [ANA] })] })
+  const others = thread({ createdBy: CHEN, comments: [comment({ authorUserId: CHEN })] })
+  const resolved = thread({ createdBy: ANA, status: 'resolved' })
+
+  test('Open and Resolved by status; Mine holds open threads Ana started or wrote in; Mentions me, open ones naming her', () => {
+    const all = [mine, replied, mentioning, others, resolved]
+    expect(all.filter((x) => inFilter(x, 'open', ANA))).toEqual([mine, replied, mentioning, others])
+    expect(all.filter((x) => inFilter(x, 'resolved', ANA))).toEqual([resolved])
+    expect(all.filter((x) => inFilter(x, 'mine', ANA))).toEqual([mine, replied])
+    expect(all.filter((x) => inFilter(x, 'mentions', ANA))).toEqual([mentioning])
+  })
+
+  test('placed threads by where their text starts, then the rest by when they were started', () => {
+    const a = { id: 'a', createdAt: '2026-12-02T10:00:03Z' }
+    const b = { id: 'b', createdAt: '2026-12-02T10:00:01Z' }
+    const c = { id: 'c', createdAt: '2026-12-02T10:00:02Z' }
+    const d = { id: 'd', createdAt: '2026-12-02T10:00:00Z' }
+    expect(inDocumentOrder([a, b, c, d], new Map([['a', 5], ['c', 40]])).map((x) => x.id)).toEqual(['a', 'c', 'd', 'b'])
+  })
+
+  test('the panel: filters as toggle buttons with counts, the open count in the heading, threads in the order given', () => {
+    const markup = view([mine, replied, mentioning, others, resolved])
+    expect(markup).toMatch(/aria-pressed="true"[^>]*data-comments-filter="open"/)
+    expect(markup).toMatch(/aria-pressed="false"[^>]*data-comments-filter="resolved"/)
+    expect(textOf(markup)).toContain('Comments (4 open)')
+    expect(textOf(markup)).toContain('Open 4')
+    expect(textOf(markup)).toContain('Resolved 1')
+    expect(textOf(markup)).toContain('Mine 2')
+    expect(textOf(markup)).toContain('Mentions me 1')
+    const ids = [...markup.matchAll(/data-comment-thread-item="([^"]+)"/g)].map((m) => m[1])
+    expect(ids).toEqual([mine.id, replied.id, mentioning.id, others.id])
+  })
+})
+
+describe('a thread in the list', () => {
+  test('an unread dot (not colour alone: it is named), replies, the quote and a plain one-line snippet', () => {
+    const th = thread({ unread: true, comments: [comment({ body: `**Ask** @[Ben Ortiz](user:${BEN})\nabout [this](https://x.test)` }), comment(), comment()] })
+    const markup = view([th])
+    expect(markup).toContain('data-comment-unread=""')
+    expect(markup).toContain('data-comment-unread-dot=""')
+    expect(markup).toContain('aria-label="Unread"')
+    expect(textOf(markup)).toContain('2 replies')
+    expect(textOf(markup)).toContain('lock the account')
+    expect(textOf(markup)).toContain('Ask @Ben Ortiz about this')
+    expect(markup).toContain('aria-label="Open the comment by Ana Silva with 2 replies"')
+    expect(view([thread()])).not.toContain('data-comment-unread-dot')
+    expect(plainSnippet('x'.repeat(200), 10)).toBe(`${'x'.repeat(9)}…`)
+  })
+
+  test('orphaned, whole-document, not-yet-placed and deleted first comments say so', () => {
+    expect(textOf(view([thread({ orphanedAt: '2026-12-02T11:00:00Z' })]))).toContain('Text removed')
+    expect(textOf(view([thread({ anchor: { type: 'document' } })]))).toContain('On the whole document')
+    expect(textOf(view([thread()], { placed: new Set() }))).toContain('Finding the text…')
+    expect(textOf(view([thread({ comments: [comment({ body: '', deletedAt: '2026-12-02T11:00:00Z' })] })]))).toContain('Comment deleted')
+  })
+
+  test('empty, loading and failed states; a notice', () => {
+    expect(textOf(view([]))).toContain('No open comments. Select some text and choose Comment to start one.')
+    expect(textOf(view([], { canComment: false }))).toContain('No comments here.')
+    expect(textOf(view([], { filter: 'resolved' }))).toContain('No comments here.')
+    const loading = view([], { status: 'loading' })
+    expect(loading).toContain('aria-busy="true"')
+    expect(textOf(loading)).toContain('Loading comments…')
+    const failed = view([], { status: 'error' })
+    expect(failed).toContain('data-comments-retry=""')
+    expect(textOf(failed)).toContain('Comments couldn’t be loaded.'.replace('’', "'"))
+    expect(textOf(view([], { notice: 'specs.comments.new.tooLong' }))).toContain('The selected text is too long to comment on.')
+  })
+
+  test('500 threads draw in well under the 300 ms the panel has', () => {
+    const many = Array.from({ length: 500 }, (_, i) => thread({ comments: [comment({ body: `Comment ${i} with **some** text` }), comment()] }))
+    view(many)
+    const started = performance.now()
+    const markup = view(many)
+    const took = performance.now() - started
+    expect((markup.match(/data-comment-thread-item=/g) ?? []).length).toBe(500)
+    expect(took).toBeLessThan(300)
+  })
+})
+
+describe('the store the panel and the highlights share', () => {
+  test('reads every page of the document (open and resolved), and reads again once for a burst of its own events', async () => {
+    const calls: unknown[] = []
+    const pages = [{ items: [thread({ id: 't1' })], nextCursor: 'c2' }, { items: [thread({ id: 't2', status: 'resolved' })], nextCursor: null }]
+    let index = 0
+    const client = {
+      call: async (_route: string, input: unknown) => {
+        calls.push(input)
+        return pages[index++ % 2]
+      },
+    }
+    let onEvent: ((e: ProjectEvent) => void) | null = null
+    let closed = false
+    const subscribe = ((_org: string, _project: string, fn: (e: ProjectEvent) => void) => {
+      onEvent = fn
+      return { close: () => void (closed = true) }
+    }) as never
+    const store = createCommentStore({ client: client as never, orgId: 'o', documentId: DOCUMENT, subscribe })
+    await store.refresh()
+    expect(store.loaded()).toBe(true)
+    expect(store.list().map((x) => x.id)).toEqual(['t1', 't2'])
+    expect(calls).toEqual([
+      { params: { orgId: 'o', documentId: DOCUMENT }, query: { status: 'all', limit: 500 } },
+      { params: { orgId: 'o', documentId: DOCUMENT }, query: { status: 'all', limit: 500, cursor: 'c2' } },
+    ])
+    const stop = store.watch('p')
+    onEvent!({ type: 'comment.changed', documentId: 'another' } as ProjectEvent)
+    onEvent!({ type: 'suggestion.changed', documentId: DOCUMENT } as unknown as ProjectEvent)
+    onEvent!({ type: 'comment.changed', documentId: DOCUMENT } as ProjectEvent)
+    onEvent!({ type: 'comment.changed', documentId: DOCUMENT } as ProjectEvent)
+    await new Promise((r) => setTimeout(r, 250))
+    expect(calls).toHaveLength(4)
+    stop()
+    expect(closed).toBe(true)
+  })
+
+  test('the threads or the open one change the revision the highlights redraw on; where they are placed does not', () => {
+    const store = createCommentStore({ client: { call: async () => ({ items: [], nextCursor: null }) } as never, orgId: 'o', documentId: DOCUMENT, subscribe: (() => ({ close: noop })) as never })
+    const r0 = store.revision()
+    store.setPlaced(new Map([['t', { from: 1, to: 3 }]]))
+    expect(store.revision()).toBe(r0)
+    store.upsert(thread({ id: 't' }))
+    store.select('t')
+    expect(store.revision()).toBe(r0 + 2)
+    expect(store.selected()).toBe('t')
+  })
+
+  test('a failed read is kept for Retry; the next good read clears it', async () => {
+    let fail = true
+    const store = createCommentStore({
+      client: { call: async () => (fail ? Promise.reject(new PlatformApiError({ status: 503, code: 'unavailable', message: 'x' } as never)) : { items: [], nextCursor: null }) } as never,
+      orgId: 'o',
+      documentId: DOCUMENT,
+      subscribe: (() => ({ close: noop })) as never,
+    })
+    await store.refresh()
+    expect(store.loaded()).toBe(false)
+    expect(store.failed()).not.toBeNull()
+    fail = false
+    await store.refresh()
+    expect(store.loaded()).toBe(true)
+    expect(store.failed()).toBeNull()
+  })
+})
+
+describe('opening, links, failures and drafts', () => {
+  test('a marker or link opens the Comments tab on its thread; a selection too long says why', () => {
+    const store = createCommentStore({ client: { call: async () => ({ items: [], nextCursor: null }) } as never, orgId: 'o', documentId: DOCUMENT, subscribe: (() => ({ close: noop })) as never })
+    let last: { id: string; seq: number } | null = null
+    const Probe = () => {
+      last = useSpecSidePanelRequest()
+      return null
+    }
+    openThread(store, 't1')
+    render(createElement(Probe))
+    expect(last!.id).toBe(COMMENTS_PANEL_ID)
+    expect(store.selected()).toBe('t1')
+    const seq = last!.seq
+    startComment(store, 'tooLong')
+    render(createElement(Probe))
+    expect(last!.seq).toBe(seq + 1)
+    expect(store.notice()).toBe('specs.comments.new.tooLong')
+    startComment(store, { anchor: { type: 'document' }, quote: '' })
+    expect(store.selected()).toBeNull()
+    expect(store.newThread()).toEqual({ anchor: { type: 'document' }, quote: '' })
+    expect(store.notice()).toBeNull()
+  })
+
+  test('Copy link gives the document address with ?thread=, which the page reads back (an id only)', () => {
+    const at = { origin: 'https://app.test', pathname: '/o/acme-dev/specs/NEX/s/demo' }
+    expect(threadLink(at, 'requirements', 't_1')).toBe('https://app.test/o/acme-dev/specs/NEX/s/demo/requirements?thread=t_1')
+    expect(threadLink({ ...at, pathname: '/o/acme-dev/specs/NEX/s/demo/design/' }, 'requirements', 't_1')).toBe('https://app.test/o/acme-dev/specs/NEX/s/demo/requirements?thread=t_1')
+    expect(threadOfSearch(new URL(threadLink(at, 'design', 'c0ffee-1')).search)).toBe('c0ffee-1')
+  })
+
+  test('failures in words: each refusal its sentence, 429 slow down, anything else kept with Retry', () => {
+    const err = (status: number, code: string) => new PlatformApiError({ status, code: code as never, message: 'x' })
+    expect(commentErrorKey(err(422, 'secret_in_comment'))).toBe('specs.comments.errors.secretInComment')
+    expect(commentErrorKey(err(422, 'mention_not_member'))).toBe('specs.comments.errors.mentionNotMember')
+    expect(commentErrorKey(err(403, 'edit_window_closed'))).toBe('specs.comments.errors.editWindowClosed')
+    expect(commentErrorKey(err(429, 'rate_limited'))).toBe('specs.comments.errors.rateLimited')
+    expect(commentErrorKey(err(500, 'internal'))).toBe('specs.comments.errors.notSent')
+    expect(commentErrorKey(new Error('offline'))).toBe('specs.comments.errors.notSent')
+  })
+
+  test('drafts are kept per document and thread in sessionStorage, and in memory when it refuses', () => {
+    const items = new Map<string, string>()
+    const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }
+    const drafts = sessionDrafts(storage)
+    drafts.set(draftKey(DOCUMENT, null), 'new one')
+    drafts.set(draftKey(DOCUMENT, 't1'), 'reply')
+    expect(items.get(`nexgile.specs.comment.draft.${DOCUMENT}.new`)).toBe('new one')
+    expect(sessionDrafts(storage).get(draftKey(DOCUMENT, 't1'))).toBe('reply')
+    drafts.set(draftKey(DOCUMENT, 't1'), '')
+    expect(items.has(draftKey(DOCUMENT, 't1'))).toBe(false)
+    const refusing = sessionDrafts({ getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('denied') }, removeItem: noop })
+    refusing.set('k', 'kept')
+    expect(refusing.get('k')).toBe('kept')
+  })
+})

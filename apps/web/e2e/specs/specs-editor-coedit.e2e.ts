@@ -382,7 +382,8 @@ test('AC11: actions registered for the selection and the toolbar show where they
   // hidden while its visible says no
   await page.evaluate(() => { (window as unknown as { __hide: boolean }).__hide = true })
   await selectText(page, 'Introduction')
-  await expect(page.locator('[data-selection-menu]')).toHaveCount(0)
+  // (the menu itself stays for SPC-05's Comment)
+  await expect(menuAction).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __ran: string[] }).__ran)).toEqual(['Dark mode'])
 })
 

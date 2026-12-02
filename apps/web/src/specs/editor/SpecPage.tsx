@@ -2,14 +2,14 @@
  * A spec, `/o/:orgSlug/specs/:projectKey/s/:specSlug[/:documentKind]` (SPC-16 step 1, SPC-03 step 2): the spec's
  * title, type, flow and where it stands, one tab per document in the flow's order (`flowPhases`), and the chosen
  * document in the collaborative editor (`SpecDocumentEditor`). Without a document kind it opens the document waiting
- * for approval (else the first). A `?thread=` link (an inbox comment item) keeps its thread in the address for
- * SPC-05's thread panel.
+ * for approval (else the first). A `?thread=` link (an inbox comment item, or a thread's **Copy link**) opens that
+ * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
  * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
  * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
  * details (title, lock) are read here, once per document.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
@@ -33,6 +33,8 @@ import '../suggestions'
 import '../checks'
 // SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab
 import '../agent'
+// SPC-05: Comments
+import '../comments'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
@@ -49,10 +51,7 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
 }
 
 /** The `thread` of the address, when it is an id (SPC-05). */
-export function threadOfSearch(search: string): string | null {
-  const thread = new URLSearchParams(search).get('thread')
-  return thread && /^[A-Za-z0-9_-]{1,64}$/.test(thread) ? thread : null
-}
+export { threadOfSearch } from '../comments/model'
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
@@ -73,7 +72,6 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)
   const documentRound = useRef(0)
-  const thread = useMemo(() => threadOfSearch(window.location.search), [])
 
   const loadSpec = useCallback(async (quiet: boolean) => {
     const mine = ++specRound.current
@@ -146,7 +144,6 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
               <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
             </div>
           </dl>
-          {thread && <p className="text-label-sm text-foreground/70" data-comment-thread={thread}>{t('specs.project.spec.threadLinked')}</p>}
           {specDocumentKinds(ready).length === 0
             ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
             : (

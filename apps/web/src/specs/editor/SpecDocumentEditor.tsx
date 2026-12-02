@@ -43,6 +43,7 @@ import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
+import { attachComments } from '../comments/attach'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
@@ -445,6 +446,13 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (!editor || editor.isDestroyed) return
     return installSuggestionMarks(editor, { records: suggestionRecordsFor(platform, ctx.orgId, ctx.documentId), t })
   }, [ctx.documentId, ctx.orgId, editor, t])
+
+  // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
+  const allowedKey = ctx.allowed.join(',')
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
+  }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, editor, kind, t])
 
   // The selection, for the selection menu and the actions' `ctx.selection` (state changes only when text is selected)
   useEffect(() => {
