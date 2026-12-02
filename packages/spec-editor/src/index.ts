@@ -11,29 +11,52 @@ export {
   SPECS_MAX_DOCUMENT_BYTES,
   SpecDocTooLarge,
   assertSpecDocSize,
+  documentByteLimit,
   isSpecDocumentKind,
   kindHasFrontMatter,
   utf8Length,
   type SpecDocumentKind,
 } from './kinds.ts'
-export { END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, SOURCE_ATTRS, SOURCED_NODES, TASK_STATES, type MarkJSON, type NodeName, type SourceAttr, type TaskStateChar } from './nodes.ts'
+export { BLOCK_SUGGESTION_NODES, END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, SOURCE_ATTRS, SOURCED_NODES, TASK_STATES, type MarkJSON, type NodeName, type SourceAttr, type TaskStateChar } from './nodes.ts'
 export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
 export { SpecSerializeError } from './serialize.ts'
 export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
+export {
+  FRONT_MATTER_EDIT_MAX_BYTES,
+  FRONT_MATTER_MAX_ALIAS_COUNT,
+  FrontMatterNotEditable,
+  bodyOfMarkdown,
+  frontMatterChanges,
+  frontMatterFieldIssues,
+  frontMatterOfDoc,
+  frontMatterOfMarkdown,
+  frontMatterProblem,
+  readFrontMatter,
+  replaceFrontMatter,
+  setFrontMatterFields,
+  type FrontMatterChangedField,
+  type FrontMatterFieldIssue,
+  type FrontMatterFields,
+  type FrontMatterProblem,
+  type FrontMatterState,
+} from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
 export {
   SUGGESTION_KINDS,
   SuggestionTargetError,
+  blockSuggestionOf,
   decideSuggestion,
   isSuggestionMark,
+  proposeBlockSuggestion,
   proposeSuggestion,
   suggestionIdOf,
   suggestionIdsAt,
   suggestionMark,
   suggestionPartKind,
   suggestionsIn,
+  type ProposedBlockSuggestion,
   type ProposedSuggestion,
   type SuggestionDecision,
   type SuggestionInDoc,

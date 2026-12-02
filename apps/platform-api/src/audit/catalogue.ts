@@ -66,6 +66,9 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const ProjectDocKind = z.enum(['product', 'steering'])
+/** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
+export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-04: what every suggestion event says about it. */
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
@@ -74,6 +77,27 @@ const SuggestionDetails = z.strictObject({
   kind: z.enum(['insert', 'delete', 'replace']),
   before_bytes: Count,
   after_bytes: Count,
+})
+/** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
+const AgentJobDetails = z.strictObject({
+  project_id: Uuid,
+  spec_id: Uuid.optional(),
+  document_id: Uuid.optional(),
+  kind: z.string().max(40).regex(/^[a-z][a-z0-9_]{0,39}$/),
+  target: z.enum(['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure']).optional(),
+  source: z.enum(['person', 'automation']),
+  status: z.enum(['queued', 'dispatched', 'running', 'succeeded', 'failed', 'canceled', 'refused']),
+  error_code: Code.optional(),
+  has_instruction: z.boolean().optional(),
+  has_selection: z.boolean().optional(),
+  max_cost_usd: z.number().min(0).max(1_000_000),
+  cost_usd: z.number().min(0).max(1_000_000).optional(),
+  /** The model's input and output tokens (named units: keys holding `token` are redacted as secrets). */
+  input_units: Count.optional(),
+  output_units: Count.optional(),
+  suggestion_count: Count.optional(),
+  skipped_count: Count.optional(),
+  duration_ms: Count.optional(),
 })
 /** HND-06: the client an OAuth action is about, and what it was given or why it lost it. */
 const OAuthDetails = z.strictObject({
@@ -941,6 +965,66 @@ export const AUDIT_ACTIONS = {
     details: SuggestionDetails,
     description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+
+  // SPC-08: product and steering documents (ids, kinds and field names; never a name, title, text or front matter value).
+  'specs.project_document.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count }),
+    description: 'A product or steering document was created (its kind, whether from a starter template, and its size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
+  },
+  'specs.project_document.renamed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
+    description: "A product or steering document's name (its file name in a repository) or title changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
+  },
+  'specs.project_document.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
+    description: 'A product or steering document was deleted; it is purged after 30 days and its name stays taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
+  },
+  'specs.steering.front_matter_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, revision: z.number().int().min(1), fields: z.array(z.enum(FRONT_MATTER_FIELDS)).min(1).max(FRONT_MATTER_FIELDS.length) }),
+    description: "A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', revision: 4, fields: ['inclusion', 'fileMatchPattern'] },
+  },
+  // SAG-01: agent jobs (ids, kind, target, status, codes, counts and cost; never the instruction, the document or the answer).
+  'specs.agent_job.requested': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: "Someone asked the project's agent to draft or refine a spec document (its answer becomes suggestions).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c92', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'draft', target: 'requirements', source: 'person', status: 'queued', has_instruction: false, has_selection: false, max_cost_usd: 1 },
+  },
+  'specs.agent_job.canceled': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: 'Someone cancelled an agent job before it ended; it made no suggestion.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'refine', target: 'design', source: 'person', status: 'canceled', error_code: 'canceled', max_cost_usd: 1 },
+  },
+  'specs.agent_job.finished': {
+    targetType: 'spec_agent_job',
+    details: AgentJobDetails,
+    description: 'An agent job ended: succeeded with its suggestions, failed, cancelled, or refused by the kill switch.',
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      spec_id: '01a2273d-97a2-7000-9e62-918f72541c92',
+      document_id: '01a2273d-97a2-7000-9e62-918f72541c91',
+      kind: 'draft',
+      target: 'requirements',
+      source: 'person',
+      status: 'succeeded',
+      max_cost_usd: 1,
+      cost_usd: 0.0123,
+      input_units: 5400,
+      output_units: 1200,
+      suggestion_count: 3,
+      skipped_count: 0,
+      duration_ms: 42000,
+    },
   },
 
   // PLT-10: the audit log itself.

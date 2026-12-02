@@ -10,6 +10,13 @@
  *
  * Header: the shell's folder (or the dev server's name), then clear, stop (dev servers), restart,
  * end / close, and hide the panel.
+ *
+ * In the web app the terminal is the workspace runner's (RUN-07, WEB-08): after a reconnect it opens the
+ * terminal again and shows the runner's copy of the screen in place of its own, so nothing is lost or shown
+ * twice, and the same once the output pauses after the runner dropped some over its rate cap; keys go out under
+ * the gateway's message limit (terminal-input.ts); links open only when they are `http:` or `https:` (a loopback one in the session's Browser panel,
+ * through the host's `openUrl`); and while it has the keyboard with its process running, closing the tab asks
+ * first, since the browser keeps Ctrl+W and Cmd+W for itself.
  */
 
 import * as React from 'react'
@@ -25,7 +32,12 @@ import { isMac } from '@/lib/platform'
 import { useTheme } from '@/context/ThemeContext'
 import type { TerminalInfo, TerminalKind } from '../../../shared/types'
 import { readTerminalFont, readTerminalTheme } from './terminal-theme'
+import { isLeavingOnPurpose } from '../../../shared/page-leave'
+import { attachTerminal } from './terminal-attachment'
+import { WEB_TERMINAL_INPUT_INTERVAL_MS, createTerminalInput } from './terminal-input'
+import { isOpenableTerminalLink } from './terminal-links'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
+import { useHostCapabilities } from '@/host'
 import { terminalSettingsFor, type TerminalSettings } from '@nexgile/shared/editor-settings'
 
 /** xterm options from the terminal.integrated.* settings (#26), over the panel's defaults. */
@@ -89,6 +101,9 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
   const statusRef = React.useRef<Status>(status)
   statusRef.current = status
   const restartRef = React.useRef<() => void>(() => {})
+  // In the web app: keys go out under the gateway's message limit, and since the browser keeps Ctrl+W and Cmd+W,
+  // closing the tab asks while a running terminal has the keyboard
+  const inWebApp = useHostCapabilities().kind === 'web'
 
   const api = typeof window !== 'undefined' ? window.electronAPI?.terminal : undefined
 
@@ -101,24 +116,26 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
       return
     }
 
+    const openLink = (event: MouseEvent, uri: string) => {
+      event.preventDefault()
+      if (isOpenableTerminalLink(uri)) void Promise.resolve(window.electronAPI.openUrl(uri.trim())).catch(() => {})
+    }
     const term = new Terminal({
       ...terminalOptions(host, terminalSettingsFor(getEditorSettingsSnapshot().values)),
       allowProposedApi: false,
       theme: readTerminalTheme(host, isDark),
+      // OSC 8 hyperlinks a program prints: the same rule as the links found in the text (xterm's own
+      // handler would ask with `confirm()` and open any scheme in a new window)
+      linkHandler: { activate: openLink, allowNonHttpProtocols: false },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon((event, uri) => {
-      event.preventDefault()
-      void window.electronAPI.openUrl(uri)
-    }))
+    term.loadAddon(new WebLinksAddon(openLink))
     term.open(host)
     termRef.current = term
     fitRef.current = fit
 
     let disposed = false
-    // Output that arrives while the open request is in flight is already in its screen copy
-    let attached = false
 
     const safeFit = () => {
       if (disposed || host.clientWidth === 0 || host.clientHeight === 0) return
@@ -133,44 +150,46 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     const exitedLine = (code: number | null) =>
       `\r\n${DIM}[${t('terminal.exited', { code: code ?? '?' })} · ${(isTask ? t('terminal.pressEnterToRerun') : t('terminal.pressEnterToRestart'))}]${RESET}\r\n`
 
-    const attach = (info: TerminalInfo) => {
-      if (disposed) return
-      term.reset()
-      if (info.buffer) term.write(info.buffer)
-      attached = true
-      if (info.running) {
-        setStatus({ state: 'running', cwd: info.cwd, shell: info.shell })
-      } else {
-        setStatus({ state: 'exited', cwd: info.cwd, shell: info.shell, exitCode: info.exitCode })
-        term.write(exitedLine(info.exitCode))
-      }
-      if (autoFocus) term.focus()
-    }
-
-    const fail = (error: unknown) => {
-      if (disposed) return
-      const message = error instanceof Error ? error.message : String(error)
-      setStatus({ state: 'error', message: t('terminal.startFailed', { error: message }) })
-    }
-
-    const offData = api.onData((id, data) => {
-      if (id !== terminalId || !attached) return
-      term.write(data)
-    })
-    const offExit = api.onExit((id, exitCode) => {
-      if (id !== terminalId || !attached) return
-      const current = statusRef.current
-      if (current.state === 'running') setStatus({ state: 'exited', cwd: current.cwd, shell: current.shell, exitCode })
-      term.write(exitedLine(exitCode))
+    // Opens (or reattaches to) the terminal, and again after a reconnect (terminal-attachment.ts)
+    setStatus({ state: 'starting' })
+    const attachment = attachTerminal({
+      api,
+      terminalId,
+      screen: { reset: () => term.reset(), write: data => term.write(data), size: () => ({ cols: term.cols, rows: term.rows }) },
+      onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
+      events: {
+        attached: (info: TerminalInfo, { again }) => {
+          if (info.running) {
+            setStatus({ state: 'running', cwd: info.cwd, shell: info.shell })
+          } else {
+            setStatus({ state: 'exited', cwd: info.cwd, shell: info.shell, exitCode: info.exitCode })
+            term.write(exitedLine(info.exitCode))
+          }
+          if (autoFocus && !again) term.focus()
+        },
+        failed: (error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error)
+          setStatus({ state: 'error', message: t('terminal.startFailed', { error: message }) })
+        },
+        exited: (exitCode) => {
+          const current = statusRef.current
+          if (current.state === 'running') setStatus({ state: 'exited', cwd: current.cwd, shell: current.shell, exitCode })
+          term.write(exitedLine(exitCode))
+        },
+      },
     })
 
     const restart = () => {
-      attached = false
       setStatus({ state: 'starting' })
-      api.restart(terminalId, { cols: term.cols, rows: term.rows }).then(attach, fail)
+      attachment.restart()
     }
     restartRef.current = restart
 
+    // Keys go out under the web gateway's message limit (terminal-input.ts); on the desktop each as it comes
+    const input = createTerminalInput({
+      send: data => { void api.write(terminalId, data) },
+      intervalMs: inWebApp ? WEB_TERMINAL_INPUT_INTERVAL_MS : 0,
+    })
     const inputSub = term.onData((data) => {
       const current = statusRef.current
       if (current.state === 'exited') {
@@ -178,10 +197,10 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         return
       }
       if (current.state !== 'running') return
-      void api.write(terminalId, data)
+      input.write(data)
     })
     const resizeSub = term.onResize(({ cols, rows }) => {
-      if (attached) void api.resize(terminalId, cols, rows)
+      if (attachment.attached) void api.resize(terminalId, cols, rows)
     })
 
     // Copy / paste keys that would otherwise reach the shell (Ctrl+C stays SIGINT unless text is
@@ -216,16 +235,34 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     })
     observer.observe(host)
 
-    setStatus({ state: 'starting' })
-    api.open(terminalId, { cols: term.cols, rows: term.rows }).then(attach, fail)
+    // Closing the tab asks first while this terminal has the keyboard and its process runs (web app)
+    let focused = false
+    const onFocus = () => { focused = true }
+    const onBlur = () => { focused = false }
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      // Not when the app loads the page itself (the workspace is gone, a sign-in): page-leave.ts
+      if (!focused || statusRef.current.state !== 'running' || isLeavingOnPurpose()) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    if (inWebApp) {
+      term.textarea?.addEventListener('focus', onFocus)
+      term.textarea?.addEventListener('blur', onBlur)
+      window.addEventListener('beforeunload', onBeforeUnload)
+    }
 
     return () => {
       disposed = true
+      attachment.dispose()
+      if (inWebApp) {
+        term.textarea?.removeEventListener('focus', onFocus)
+        term.textarea?.removeEventListener('blur', onBlur)
+        window.removeEventListener('beforeunload', onBeforeUnload)
+      }
       cancelAnimationFrame(frame)
       observer.disconnect()
-      offData()
-      offExit()
       inputSub.dispose()
+      input.dispose()
       resizeSub.dispose()
       term.dispose()
       termRef.current = null

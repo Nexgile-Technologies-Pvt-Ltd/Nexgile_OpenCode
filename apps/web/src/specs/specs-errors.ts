@@ -33,6 +33,9 @@ export const SPECS_CODE_KEYS: Readonly<Record<string, string>> = {
   invalid_name: 'specs.project.errors.invalidName',
   not_org_member: 'specs.project.errors.notOrgMember',
   limit_reached: 'specs.project.errors.limitReached',
+  // SPC-08: product and steering document names
+  name_taken: 'specs.productDocs.errors.nameTaken',
+  name_locked: 'specs.productDocs.errors.nameLocked',
 }
 
 /** SPC-01's `conflict` reasons. */
@@ -46,7 +49,7 @@ export function specsProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   const status = statusOf(error)
   if (code && Object.hasOwn(SPECS_CODE_KEYS, code)) {
-    const field = code === 'key_taken' || code === 'invalid_key' || code === 'key_locked' ? 'key' : code === 'invalid_name' ? 'name' : undefined
+    const field = code === 'key_taken' || code === 'invalid_key' || code === 'key_locked' ? 'key' : code === 'invalid_name' || code === 'name_taken' || code === 'name_locked' ? 'name' : undefined
     return { key: SPECS_CODE_KEYS[code]!, ...(field ? { field } : {}) }
   }
   if (code === 'conflict' || status === 409) {

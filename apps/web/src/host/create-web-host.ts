@@ -28,6 +28,7 @@ import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { setWorkspaceBreadcrumbSink } from '@nexgile/app-ui/shared/workspace-breadcrumbs'
 import type { HostCapabilities } from '@/host/types'
 import { i18n } from '@nexgile/shared/i18n'
 import { createAvailability, type RunnerKind, type WebHostAvailability } from './availability'
@@ -380,6 +381,10 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     breadcrumb,
   })
 
+  // The terminal's and the Browser panel's steps for the next crash report (WEB-08): codes and reasons only
+  const removeWorkspaceBreadcrumbs = setWorkspaceBreadcrumbSink(crumb =>
+    crash.addBreadcrumb?.({ category: 'workspace', message: crumb.message, data: { ...crumb.data, area: 'workspace' } }))
+
   // A stale reconnect (the runner no longer knew this tab: its replay window passed, or the gateway reached a new
   // runner) starts a client with no workspace, so the runner pushes it nothing (threads, sessions): tell it the
   // workspace again first, before the shared app's own refresh (WEB-05)
@@ -406,6 +411,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     dispose() {
       if (disposed) return
       disposed = true
+      removeWorkspaceBreadcrumbs()
       client.destroy()
     },
   }

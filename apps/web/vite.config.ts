@@ -92,8 +92,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it
     // looks for dependencies at start, instead of finding them while the shared app loads and
     // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
-    // which the scan does not reach.
-    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator'],
+    // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
+    // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again.
+    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links'],
     esbuildOptions: {
       supported: { 'top-level-await': true },
       target: 'esnext',

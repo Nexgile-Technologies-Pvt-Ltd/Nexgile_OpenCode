@@ -251,6 +251,10 @@ interface TitleBarActionsProps {
   /** The focused session's browser pane is open */
   browserOpen: boolean
   onToggleBrowser: () => void
+  /** The server offers the Browser panel (`browser-pane:create`); without it there is no browser toggle (WEB-08) */
+  browserAvailable?: boolean
+  /** The server offers terminals (`terminal:open`); without them there is no terminal toggle (WEB-08) */
+  terminalAvailable?: boolean
   /** The code editor (workbench) is open */
   editorOpen: boolean
   onToggleEditor: () => void
@@ -265,7 +269,7 @@ interface TitleBarActionsProps {
 }
 
 /** Top-right of the window: the session terminal, code editor, Source Control and session browser toggles, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
+export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
   const { t } = useTranslation()
   const sourceControlHotkey = useActionLabel('view.toggleSourceControl').hotkey
   const terminalHotkey = useActionLabel('view.toggleTerminal').hotkey
@@ -288,17 +292,19 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
       className="fixed top-0 flex items-center gap-1 pl-2"
       style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
-      {/* The shell runs in the app's main process */}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <TopBarButton onClick={onToggleTerminal} isActive={terminalOpen} aria-pressed={terminalOpen} aria-label={t("terminal.togglePane")}>
-            <SquareTerminal className="size-4" strokeWidth={1.75} />
-          </TopBarButton>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">
-          {t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}
-        </TooltipContent>
-      </Tooltip>
+      {/* The shell runs in the app's main process (in the web app, in the workspace's runner) */}
+      {terminalAvailable && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <TopBarButton onClick={onToggleTerminal} isActive={terminalOpen} aria-pressed={terminalOpen} aria-label={t("terminal.togglePane")}>
+              <SquareTerminal className="size-4" strokeWidth={1.75} />
+            </TopBarButton>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}
+          </TooltipContent>
+        </Tooltip>
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onToggleEditor} isActive={editorOpen} aria-pressed={editorOpen} aria-label={t("workbench.toggle")}>
@@ -315,14 +321,16 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, editorOpen, onTo
         </TooltipTrigger>
         <TooltipContent side="bottom">{t("sourceControl.title")} {sourceControlHotkey}</TooltipContent>
       </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <TopBarButton onClick={onToggleBrowser} isActive={browserOpen} aria-pressed={browserOpen} aria-label={t("browser.togglePane")}>
-            <Globe className="size-4" strokeWidth={1.75} />
-          </TopBarButton>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{t("browser.panelName")}</TooltipContent>
-      </Tooltip>
+      {browserAvailable && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <TopBarButton onClick={onToggleBrowser} isActive={browserOpen} aria-pressed={browserOpen} aria-label={t("browser.togglePane")}>
+              <Globe className="size-4" strokeWidth={1.75} />
+            </TopBarButton>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t("browser.panelName")}</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   )
 }

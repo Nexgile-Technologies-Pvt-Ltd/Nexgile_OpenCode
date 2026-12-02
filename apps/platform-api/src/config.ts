@@ -71,6 +71,12 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /**
+   * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
+   * organisation whose owners all have an email on one of them as internal, not external, and people with such an
+   * email as staff; empty counts every organisation and person as external.
+   */
+  staffEmailDomains: readonly string[]
 }
 
 export interface InternalTlsConfig {
@@ -142,6 +148,7 @@ export interface PlatformConfig {
   backups: BackupsConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
+  specsAgent: SpecsAgentConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
@@ -493,6 +500,23 @@ export interface SpecsConfig {
   maxPendingSuggestions?: number
 }
 
+/**
+ * Agent jobs (SAG-01 step 7): the defaults of every organisation; PLT-11 plans may lower them per organisation. The
+ * per-person rate counts jobs people start (`source = 'person'`); the daily cost and the concurrency count every job.
+ */
+export interface SpecsAgentConfig {
+  /** SPECS_AGENT_JOB_MAX_COST_USD: the cap of one job; the runner stops the turn at it. Default 1.00. */
+  jobMaxCostUsd: number
+  /** SPECS_AGENT_JOB_TIMEOUT_MS: the wall time of one job. Default 600000 (10 minutes). */
+  jobTimeoutMs: number
+  /** SPECS_AGENT_ORG_DAILY_COST_USD: what an organisation's jobs may cost in a UTC day (unfinished jobs reserve their cap). Default 25.00. */
+  orgDailyCostUsd: number
+  /** SPECS_AGENT_ORG_CONCURRENT_JOBS: jobs `dispatched` or `running` at once per organisation (others wait `queued`). Default 3. */
+  orgConcurrentJobs: number
+  /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
+  personJobsPerHour: number
+}
+
 /** The largest message Bun's WebSocket takes (`BUN_WS_MAX_MESSAGE_BYTES`), so the most GATEWAY_MAX_MESSAGE_BYTES may be. */
 export const GATEWAY_MESSAGE_BYTES_LIMIT = 16 * 1024 * 1024
 
@@ -673,6 +697,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SESSION_IDLE_DAYS',
   'PLATFORM_SESSION_MAX_DAYS',
   'PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS',
+  'PLATFORM_STAFF_EMAIL_DOMAINS',
   'PLATFORM_MAX_ORGS_PER_USER',
   'PLATFORM_DEFAULT_MAX_MEMBERS',
   'PLATFORM_AUDIT_RETENTION_DAYS',
@@ -727,6 +752,14 @@ const int = (min: number, max: number) =>
     .regex(/^\d+$/, 'must be a whole number')
     .transform((v) => Number(v))
     .pipe(z.number().int().min(min).max(max))
+
+/** US dollars with up to 4 decimals (the `numeric(10, 4)` of SAG-01's costs), above 0 and at most `max`. */
+const usd = (max: number) =>
+  z
+    .string()
+    .regex(/^\d+(\.\d{1,4})?$/, 'must be an amount in US dollars, such as 1.50')
+    .transform((v) => Number(v))
+    .pipe(z.number().positive().max(max))
 
 const bool = z
   .enum(['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'])
@@ -785,6 +818,7 @@ const EnvSchema = z.object({
   PLATFORM_SESSION_IDLE_DAYS: int(1, 365).default(7),
   PLATFORM_SESSION_MAX_DAYS: int(1, 365).default(30),
   PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: z.string().max(8192).optional(),
+  PLATFORM_STAFF_EMAIL_DOMAINS: z.string().max(8192).optional(),
   PLATFORM_MAX_ORGS_PER_USER: int(1, 10_000).default(10),
   PLATFORM_DEFAULT_MAX_MEMBERS: int(1, 1_000_000).default(50),
   // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
@@ -847,6 +881,11 @@ const EnvSchema = z.object({
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
   SPECS_MAX_PENDING_SUGGESTIONS: int(1, 500).default(500),
+  SPECS_AGENT_JOB_MAX_COST_USD: usd(100).default(1),
+  SPECS_AGENT_JOB_TIMEOUT_MS: int(10_000, 3_600_000).default(600_000),
+  SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
+  SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
+  SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
   GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
   GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: int(1, 100_000).default(20),
   GATEWAY_MAX_CONNECTIONS_PER_ORG: int(1, 1_000_000).default(200),
@@ -1393,21 +1432,27 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
   if (e.PLATFORM_SESSION_IDLE_DAYS > e.PLATFORM_SESSION_MAX_DAYS) {
     problems.push('PLATFORM_SESSION_IDLE_DAYS: must not be more than PLATFORM_SESSION_MAX_DAYS')
   }
-  const allowedEmailDomains: string[] = []
-  for (const raw of (e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS ?? '').split(',')) {
-    const domain = raw.trim().toLowerCase().replace(/^@/, '')
-    if (domain === '') continue
-    if (!EMAIL_DOMAIN.test(domain)) problems.push(`PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "${domain.slice(0, 100)}" is not a domain like example.com`)
-    else if (!allowedEmailDomains.includes(domain)) allowedEmailDomains.push(domain)
-  }
   return {
     issuer,
     clientId,
     clientSecret: e.PLATFORM_OIDC_CLIENT_SECRET ?? null,
     sessionIdleDays: e.PLATFORM_SESSION_IDLE_DAYS,
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
-    allowedEmailDomains,
+    allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
+    staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
   }
+}
+
+/** A comma-separated list of email domains: trimmed, lower case, without a leading `@`, each once; a bad entry is named. */
+function emailDomains(name: string, value: string | undefined, problems: string[]): string[] {
+  const domains: string[] = []
+  for (const raw of (value ?? '').split(',')) {
+    const domain = raw.trim().toLowerCase().replace(/^@/, '')
+    if (domain === '') continue
+    if (!EMAIL_DOMAIN.test(domain)) problems.push(`${name}: "${domain.slice(0, 100)}" is not a domain like example.com`)
+    else if (!domains.includes(domain)) domains.push(domain)
+  }
+  return domains
 }
 
 /** A postgres:// or postgresql:// URL with a host. */
@@ -1745,6 +1790,13 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
       maxPendingSuggestions: e.SPECS_MAX_PENDING_SUGGESTIONS,
     },
+    specsAgent: {
+      jobMaxCostUsd: e.SPECS_AGENT_JOB_MAX_COST_USD,
+      jobTimeoutMs: e.SPECS_AGENT_JOB_TIMEOUT_MS,
+      orgDailyCostUsd: e.SPECS_AGENT_ORG_DAILY_COST_USD,
+      orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
+      personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
+    },
     gateway: {
       maxConnectionsPerUser: e.GATEWAY_MAX_CONNECTIONS_PER_USER,
       maxConnectionsPerWorkspace: e.GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE,
@@ -1804,6 +1856,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     session_idle_days: config.identity.sessionIdleDays,
     session_max_days: config.identity.sessionMaxDays,
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
+    staff_email_domains: config.identity.staffEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,
@@ -1856,6 +1909,11 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_max_document_bytes: config.specs.maxDocumentBytes,
     specs_max_title_chars: config.specs.maxTitleChars,
     specs_max_pending_suggestions: config.specs.maxPendingSuggestions,
+    specs_agent_job_max_cost_usd: config.specsAgent.jobMaxCostUsd,
+    specs_agent_job_timeout_ms: config.specsAgent.jobTimeoutMs,
+    specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
+    specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
+    specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

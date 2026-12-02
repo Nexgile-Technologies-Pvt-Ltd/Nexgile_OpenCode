@@ -453,6 +453,17 @@ describe('without a source nothing passes on its account', () => {
     expect(outcomes(report).G10).toBe('unknown')
   })
 
+  test("the status is read with the route's schema: a field it does not have or a negative count is not a status", async () => {
+    const extra = passingWorld()
+    ;(extra.status as unknown as Record<string, unknown>).ownerEmails = ['someone@example.test']
+    expect((await runWorld(extra, { product: 'cloud', stage: 'paid' })).report.sources.status).toMatch(/Unrecognized key: "ownerEmails"/)
+    const negative = passingWorld()
+    negative.status.externalOrgs = -1
+    const { report } = await runWorld(negative, { product: 'cloud', stage: 'paid' })
+    expect(report.sources.status).toMatch(/externalOrgs: Too small/)
+    expect(outcomes(report).G18).toBe('unknown')
+  })
+
   test('GitHub answering 401 makes its rows unknown, naming the answer', async () => {
     const { report } = await runWorld(passingWorld(), { product: 'cloud', stage: 'paid', sources: { ...SOURCES_ENV, GITHUB_TOKEN: 'wrong' } })
     expect(report.rows.find((r) => r.id === 'G01')!).toMatchObject({ outcome: 'unknown', detail: "GitHub answered 401 for the plan's issues" })

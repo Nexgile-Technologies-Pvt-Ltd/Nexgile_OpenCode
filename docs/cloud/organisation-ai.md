@@ -40,9 +40,10 @@ the API refuse with the same reasons:
 | A subscription sign-in (Claude, ChatGPT, Copilot): it is personal | `web.settings.ai.notShareable` |
 | Vertex AI, Amazon Bedrock, Microsoft Foundry: they need more than a key, an address and models | `web.settings.ai.notShareable` |
 | A provider the cloud does not offer (Qwen Code's local credential file, an unknown preset) | RUN-11's key (`cloud.ai.localCredentialFile`, `cloud.ai.unknownProvider`) |
-| A provider type that is not the preset's (Anthropic is `anthropic`; a custom endpoint `pi_compat` or `anthropic`; a catalog provider reached as OpenAI-compatible `pi_compat`; every other preset `pi`) | `web.settings.ai.providerTypeMismatch` |
+| A provider type that is not the preset's (Anthropic is `anthropic`; a custom endpoint `pi_compat` or `anthropic`; Manifest, OpenCode Go and a catalog provider reached as OpenAI-compatible `pi_compat`; every other preset `pi`) | `web.settings.ai.providerTypeMismatch` |
 | OpenAI-compatible, LiteLLM or LM Studio without a base URL | `cloud.ai.localAddress` |
 | A base URL that is not `https`, local, private, link-local (the metadata address), or holds a user name, a query or a fragment | `cloud.ai.url.notHttps`, `cloud.ai.url.localAddress`, `cloud.ai.url.privateAddress`, `cloud.ai.url.invalid` |
+| No model listed where the provider brings no list of its own: a custom endpoint, an OpenAI-compatible one (`pi_compat`), Manifest, OpenCode Go, a catalog provider, Anthropic at another address | `web.settings.ai.modelRequired` |
 | A default model that is not one of the listed models | `web.settings.ai.defaultModelNotListed` |
 
 In development and test only, the local stack's fake model (`127.0.0.1:4120`, `host.docker.internal:4120`) passes the
@@ -67,8 +68,8 @@ their next call. When it was the policy's default connection, the default is cle
 | Allowed models | not managed, or up to 100 globs (`*` any characters) of up to 200 characters; empty: none | the model pickers list only matching models; the engine refuses others |
 | Allowed MCP servers | not managed, or up to 100 globs on the server's name, `url:` or `command:`; empty: none | the engine starts only matching servers |
 | Starting permission mode | not managed, or one of the engine's modes (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start in it |
-| Members may add their own AI connections | yes (default) or no | with no, a workspace can use only the shared connections |
-| Default shared connection | none, or a shared connection's slug | a workspace without a default connection uses it |
+| Members may add their own AI connections | yes (default) or no | with no, nobody adds a connection in a workspace (set up, save of a new one, duplicate: "Your organisation only allows its shared AI connections."); the workspace's existing ones stay and can still be changed or deleted |
+| Default shared connection | none, or a shared connection's slug | a workspace whose default is unset, gone or a shared connection uses it; a workspace's own default stays |
 
 The first three reach a workspace as its managed settings (Settings > Enterprise), the way an organisation's policies
 reach a desktop computer. A list given twice keeps one of each entry.
@@ -135,6 +136,24 @@ credential only:
 - `ai_connection.delivered` (the connection ids, at most 50, and their count; never a key) is written once per runner
   instance and version that hands out at least one key.
 
+**What the runner does with it** (`apps/cloud-runner/src/providers/org-ai-settings.ts`; the runner's README has the
+details):
+
+- At start, before the runner reports ready, and at each new version: each shared connection is added or replaced in
+  the workspace as the setup screen saves its preset, its key stored in RUN-04's encrypted `credentials.enc` when it
+  changed; an `org-` connection no longer listed is removed with its key, even the workspace's only one (the workspace
+  then shows "Add an AI connection"). The managed policies go to a file only the runner can write
+  (`/run/nexgile/managed-settings.json`, mode 0600), the engine's only source of managed settings, and open tabs get
+  `managedSettings:changed` at once.
+- In the workspace, a shared connection cannot be changed, set up again, duplicated or deleted ("This connection is
+  managed by your organisation."), and its key reads back masked, like every key.
+- When the platform cannot be reached, the runner keeps what it applied last (kept across a restart, without the keys,
+  in `org-ai-settings.json` in its config folder) and tries again after 1 s, doubling to 60 s. A runner that never
+  fetched starts with no shared connection and sends `runner.warning` (`org_ai_settings_unavailable`) once.
+- A change reaches a running workspace at its next heartbeat (every 30 s), so within a minute. A new chat uses a new
+  key at once; a chat whose agent process is already running keeps the key it started with until that process
+  restarts, as when an owner replaces a key in Settings > AI.
+
 ## Audit
 
 | Action | Details |
@@ -158,7 +177,10 @@ workspace's requests as coming from the organisation's account.
 
 ## Observability
 
-`org_ai_settings_deliveries_total{result}` (`ok`, `error`) counts the runner route's answers.
+`org_ai_settings_deliveries_total{result}` (`ok`, `error`) counts the runner route's answers. Each runner exports
+`runner_org_ai_settings_apply_total{result}` (`ok`, `failed`) and the gauge `runner_org_ai_settings_version` (the
+version it applied), and logs `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore` (versions,
+counts and slugs; never a key).
 
 ## Tests
 
@@ -169,3 +191,9 @@ workspace's requests as coming from the organisation's account.
 - `apps/platform-api/test/ai-settings.integration.ts` (`bun run test:platform`): roles, isolation between
   organisations, the stored key, validation, limits, concurrent edits, the policy, the runner's answer per workspace,
   the heartbeat version and the delivery audit.
+- `apps/cloud-runner/src/providers/__tests__/org-ai-settings.test.ts`: how each preset is saved, the apply (keys,
+  removal, default, policy file, refresh), the retries and the restart; `provider-channels.test.ts`: the workspace's
+  refusals.
+- `apps/cloud-runner/test/org-ai-settings.integration.test.ts`: a running runner against the fake platform and the
+  fake model (applied before ready, a chat on the shared key, the refusals, a new key, the platform down, removal,
+  restart).

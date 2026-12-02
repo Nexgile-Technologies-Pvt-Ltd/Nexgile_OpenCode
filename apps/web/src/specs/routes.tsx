@@ -16,6 +16,7 @@ import ProjectHomePage, { WithProject } from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
 import SpecPage from './editor/SpecPage'
 import SpecsHomePage from './pages/SpecsHomePage'
+import ProjectDocPage from './product-docs/ProjectDocPage'
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
@@ -35,6 +36,8 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <ProjectSettingsPage key={route.key} projectKey={route.key} tab={route.tab} />
     case 'spec':
       return <SpecPage key={`${route.key}/${route.specSlug}`} projectKey={route.key} specSlug={route.specSlug} documentKind={route.documentKind} />
+    case 'projectDoc':
+      return <ProjectDocPage key={`${route.key}/product/${route.name}`} projectKey={route.key} name={route.name} />
     case 'item':
       return <WithProject key={route.key} projectKey={route.key} render={() => <PlaceholderPage params={params} pattern={WORK_ITEM_PATTERN} owner="SPC-10" />} />
     case 'notFound':

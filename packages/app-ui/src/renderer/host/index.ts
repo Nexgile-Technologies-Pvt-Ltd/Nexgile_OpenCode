@@ -99,6 +99,19 @@ export function useProviderHost(): ProviderHostKind {
   return peekAppHost()?.capabilities.providerHost ?? 'desktop'
 }
 
+/**
+ * How the Browser panel shows a page (WEB-08): the host's `browserPageView`, `'native'` before a host is installed
+ * (the desktop's real browser view). The web app's is `'stream'`: RUN-14's live view.
+ */
+export function useBrowserPageView(): HostCapabilities['browserPageView'] {
+  return peekAppHost()?.capabilities.browserPageView ?? 'native'
+}
+
+/** The person as the workspace's runner knows them (WEB-08, the gateway's `sub`); undefined on desktop. */
+export function useMemberId(): string | undefined {
+  return peekAppHost()?.memberId
+}
+
 const NO_HOSTS: readonly string[] = Object.freeze([])
 
 /** The local stack's model addresses the provider form accepts (WEB-06, development builds of the web app only). */

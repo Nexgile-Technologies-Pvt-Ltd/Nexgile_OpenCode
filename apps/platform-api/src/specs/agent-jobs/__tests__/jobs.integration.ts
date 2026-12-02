@@ -1,0 +1,1209 @@
+/**
+ * SAG-01 M2 on PostgreSQL: agent jobs from the route to SPC-04 suggestions. The routes run in real apps of the test
+ * world, PLT-02's dispatch job is claimed from the `jobs` table and run as the worker runs it, SPC-02's co-editing
+ * service applies the suggestions, PLT-07's runner services make the project's agent workspace (fake provider), and the
+ * runner is PLT-15's `createFakeRunnerCalls` (it records every call and answers `specs:runAgentJob` with a scripted
+ * `specs:agentJobFinished` push).
+ *
+ * Covers the test plan of #393 (A1–A8, A10–A19, A21, A23, A24; B5; C1, C3, C4, C9, C10, C12, C14, C16, C20): the happy
+ * path and accept-all, refine with an instruction, every target, the phase gates, permissions, idempotency, the input
+ * limits, one job per document (also two requests at once), Ask agent, the runner's failures, the day's cost (10 at
+ * once), the person's hour, the kill switch (route, queued, running), cancel, the concurrency limit, a document
+ * changed while the agent worked, the pending cap, the retries and `runner_unavailable`, the watchdog, retention,
+ * audit, metrics and usage, and that no instruction or answer text reaches a log, an audit row or a job payload.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
+import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { createAuditSink } from '../../../audit/sink.ts'
+import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
+import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
+import { WebSocketRouteRegistry } from '../../../server.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { agentJobWaitsIdle, registerAgentJobJobs, sweepAgentJobs } from '../dispatcher.ts'
+import { agentJobsEnvOf } from '../env.ts'
+import { agentSpendToday, resetDailyCostRefusals } from '../limits.ts'
+import { forgetRunnerWorkspace } from '../runner-workspace.ts'
+import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JOB, WATCHDOG_JOB, type AgentJobsEnv, type CreateAgentJobInput } from '../service.ts'
+import { readJob, type AgentJobRow } from '../store.ts'
+
+setDefaultTimeout(30_000)
+
+const FIXTURES = join(import.meta.dir, '../../../../../../packages/spec-model/src/__tests__/fixtures')
+const DRAFT_MD = readFileSync(join(FIXTURES, 'requirements-draft.md'), 'utf8')
+const DRAFT_REPLY = readFileSync(join(FIXTURES, 'requirements-draft-reply.txt'), 'utf8')
+const ONE_LINE = '# Requirements Document: Session timeout\n'
+const ENGINE_WS = 'engine-ws-1'
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let api: WorldApp
+let collab: CollabService
+let runners: RunnerServices
+let runner: FakeRunnerCalls
+let env: AgentJobsEnv
+let queue: JobQueue
+let sctx: SpecsContext
+let A = ''
+let B = ''
+let projectId = ''
+let otherProjectId = ''
+const registry = new JobRegistry()
+const apps: WorldApp[] = []
+const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'rate' | 'outsider', Person>
+const flag = { on: true }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000 }
+const cfg: SpecsAgentConfig = { ...DEFAULTS }
+
+/** What the fake runner answers each `specs:runAgentJob` with (null: no answer, the turn keeps running). */
+let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null = () => null
+/** Every request the fake runner got, in order. */
+const requests: SpecAgentJobRequest[] = []
+
+/** Texts that must never be in a log line, an audit row, an activity row or a job payload. */
+const secretTexts: string[] = []
+const kept = (text: string) => (secretTexts.push(text), text)
+
+const collabConfig = (base: SpecsCollabConfig): SpecsCollabConfig => ({
+  ...base,
+  groupCommitMs: 20,
+  roomUnloadMs: 200,
+  materializeDebounceMs: 50,
+  materializeMaxMs: 300,
+  versionsAutoIdleSeconds: 3600,
+  versionsAutoMaxSeconds: 3600,
+})
+
+beforeAll(async () => {
+  // The kinds' own check goes through the app's authorizer (agentJobsEnvOf), whose registry is the world's
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'agj')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.admin = c.members.A.admin
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  P.editor2 = await w.signIn(`agj-editor2-${Date.now().toString(36)}@a.test`)
+  P.rate = await w.signIn(`agj-rate-${Date.now().toString(36)}@a.test`)
+  await addMember(w, A, P.editor2, 'editor')
+  await addMember(w, A, P.rate, 'editor')
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxSpecsPerProject: 1000, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name: 'Agent jobs', key: 'AGJ', description: 'SAG-01', visibility: 'private' })
+      projectId = project.id
+      for (const p of [P.editor, P.editor2, P.rate]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
+      otherProjectId = (await createProject(tx, sctx, actor, { name: 'Other project', key: 'OTH', description: 'SAG-01', visibility: 'private' })).id
+    },
+    { userId: P.owner.userId },
+  )
+
+  api = w.app()
+  apps.push(api)
+  collab = await startCollab({
+    db: w.t.db,
+    config: collabConfig(api.config.specsCollab),
+    logger: w.deps.logger,
+    authenticator: api.deps.authenticator,
+    audit: w.deps.auditSink,
+    now: () => w.clock.now,
+    webSockets: new WebSocketRouteRegistry(),
+    flags: w.deps.flags,
+  })
+
+  runner = createFakeRunnerCalls()
+  runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/workspace' }])
+  runner.onCall('specs:runAgentJob', (args) => {
+    const req = args[1] as SpecAgentJobRequest
+    requests.push(req)
+    const sessionId = `session-${requests.length}`
+    const out = script(req)
+    if (out) setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result(req.jobId, out, sessionId)]), 5)
+    return { sessionId }
+  })
+  runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
+  runners = createRunnerServices({
+    config: w.config,
+    db: w.t.db,
+    logger: w.deps.logger,
+    metrics: w.deps.metrics,
+    auditSink: createAuditSink({ db: w.t.db, env: 'test' }),
+    keys: w.deps.keys,
+    now: () => w.clock.now,
+    provider: new FakeRunnerProvider(),
+    inProcess: false,
+  })
+  env = {
+    ...agentJobsEnvOf(w.deps),
+    config: cfg,
+    flagEnabled: () => flag.on,
+    runnerCalls: runner.deps,
+    runners,
+    waitPollMs: 25,
+    flagPollMs: 100,
+  }
+  configureAgentJobs(env)
+  registerAgentJobJobs(registry)
+  queue = createJobQueue(w.t.db)
+}, 120_000)
+
+afterAll(async () => {
+  configureAgentJobs(null)
+  await agentJobWaitsIdle()
+  await collab?.close()
+  await runners?.close()
+  // A16 / C16: no instruction or answer text in a log line, an audit row, an activity row or a job payload
+  const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
+  const audit = ((await w.t.admin`select details::text as t from audit_events where action like 'specs.agent_job.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
+  const activity = ((await w.t.admin`select data::text as t from spec_activity where object_type = 'spec_agent_job'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
+  const payloads = ((await w.t.admin`select payload::text as t from jobs where kind like 'specs.agent_job.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
+  const leaks = secretTexts.filter((s) => logs.includes(s) || audit.includes(s) || activity.includes(s) || payloads.includes(s))
+  await w?.close()
+  expect(leaks).toEqual([])
+}, 60_000)
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+function result(jobId: string, out: Partial<SpecAgentJobResult>, sessionId = 'session'): SpecAgentJobResult {
+  return { jobId, sessionId, ok: true, usage: { model: 'deepseek-chat', inputTokens: 1200, outputTokens: 800, costUsd: 0.0123 }, ...out }
+}
+
+/** A reply that holds `markdown` as the agent's document. */
+const replyWith = (markdown: string, before = 'Here is the document.') => `${before}\n\n\`\`\`\`markdown\n${markdown.replace(/\n$/, '')}\n\`\`\`\`\n`
+
+type DocKind = 'requirements' | 'bugfix' | 'design' | 'tasks'
+interface MadeSpec {
+  specId: string
+  title: string
+  docs: Partial<Record<DocKind, string>>
+}
+
+let specs = 0
+async function newSpec(o: { type?: 'feature' | 'bugfix'; flow?: 'requirements-first' | 'design-first' | 'quick'; designLevel?: 'high-level' | 'low-level'; markdown?: Partial<Record<DocKind, string>>; project?: string } = {}): Promise<MadeSpec> {
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  const name = `Agent spec ${++specs}`
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const made = await createSpec(tx, sctx, actor, o.project ?? projectId, {
+        name,
+        type: o.type ?? 'feature',
+        ...(o.flow ? { flow: o.flow } : {}),
+        ...(o.designLevel ? { designLevel: o.designLevel } : {}),
+        markdown: o.markdown ?? { requirements: ONE_LINE },
+      })
+      const docs: MadeSpec['docs'] = {}
+      for (const d of made.documents) docs[d.kind as DocKind] = d.id
+      return { specId: made.spec.id, title: made.spec.title, docs }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/** One of the project's three steering documents (as SPC-01's project documents store them). */
+async function steeringDoc(name: 'product' | 'tech' | 'structure', markdown: string): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const sha = new Bun.CryptoHasher('sha256').update(markdown).digest('hex')
+  await w.t.admin`
+    insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+    values (${id}, ${A}, ${projectId}, null, 'steering', ${name}, ${`Steering ${name}`}, ${markdown}, ${sha}, ${Buffer.byteLength(markdown)})`
+  return id
+}
+
+const jobsPath = (orgId = A, project = projectId) => `/api/v1/orgs/${orgId}/spec-projects/${project}/agent-jobs`
+const jobPath = (id: string, orgId = A) => `/api/v1/orgs/${orgId}/agent-jobs/${id}`
+
+async function create(who: Person | null, body: Record<string, unknown>, headers?: Record<string, string>, app = api): Promise<Answer> {
+  return app.call(who, 'POST', jobsPath(), body, headers)
+}
+
+async function created(who: Person, body: Record<string, unknown>, app = api): Promise<string> {
+  const res = await create(who, body, undefined, app)
+  if (res.status !== 202) throw new Error(`create answered ${res.status} ${res.text}`)
+  return res.body.job.id as string
+}
+
+/** Creates a job through the service, as an automation or a person (no route rate rule). */
+async function createDirect(input: Partial<CreateAgentJobInput> & { requestedBy: string }): Promise<AgentJobRow> {
+  return w.t.db.withOrg(A, (tx) => createAgentJobWith(env, tx, { projectId, kind: 'draft', source: 'person', ...input } as CreateAgentJobInput), { userId: input.requestedBy })
+}
+
+const jobRow = async (id: string, org = A) => w.t.db.withOrg(org, (tx) => readJob(tx, id))
+
+/** Claims the due PLT-02 jobs of `kind` and runs them as the worker does; returns each run's error (null when it passed). */
+async function runQueued(kind = DISPATCH_JOB, now: () => number = () => w.clock.now): Promise<Array<Error | null>> {
+  const def = registry.get(kind)
+  if (!def) throw new Error(`${kind} is not registered`)
+  const out: Array<Error | null> = []
+  for (const job of await queue.claim('test-worker', [kind], 100, 60)) {
+    const ctx: JobContext = {
+      jobId: job.id,
+      kind,
+      orgId: job.orgId,
+      attempt: job.attempt,
+      maxAttempts: job.maxAttempts,
+      log: w.deps.logger,
+      signal: new AbortController().signal,
+      db: w.t.db,
+      queue,
+      now: () => new Date(now()),
+    }
+    try {
+      await def.handler(job.payload, ctx)
+      await queue.complete(job.id, 'test-worker')
+      out.push(null)
+    } catch (err) {
+      await queue.fail(job.id, 'test-worker', err)
+      out.push(err as Error)
+    }
+  }
+  return out
+}
+
+/** Dispatches every due job and waits for the answers that come. */
+async function dispatchAll(): Promise<Array<Error | null>> {
+  const out = await runQueued()
+  await agentJobWaitsIdle()
+  return out
+}
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+async function until(check: () => boolean | Promise<boolean>, what: string, ms = 10_000): Promise<number> {
+  const start = Date.now()
+  while (!(await check())) {
+    if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`)
+    await tick(10)
+  }
+  return Date.now() - start
+}
+
+const callsOf = (channel: string) => runner.calls.filter((x) => x.kind === 'call' && x.channel === channel)
+const stopsOf = (jobId: string) => callsOf('specs:cancelAgentJob').filter((x) => x.args[1] === jobId)
+const requestOf = (jobId: string) => requests.find((r) => r.jobId === jobId)
+
+interface SuggestionRow {
+  id: string
+  source: string
+  source_key: string
+  source_ref: Record<string, unknown> | null
+  author_user_id: string | null
+  status: string
+  kind: string
+}
+const suggestionsOf = async (documentId: string) =>
+  (await w.t.admin`select id, source, source_key, source_ref, author_user_id::text, status, kind from spec_suggestions where document_id = ${documentId} order by created_at, id`) as SuggestionRow[]
+const docRow = async (documentId: string) =>
+  ((await w.t.admin`select markdown, markdown_sha256 as sha, revision::int as revision from spec_documents where id = ${documentId}`) as Array<{ markdown: string; sha: string; revision: number }>)[0]!
+const markdownOf = async (documentId: string) => {
+  const res = await api.call(P.owner, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/markdown`)
+  expect(res.status).toBe(200)
+  return res.text
+}
+const acceptAll = async (documentId: string, ids: string[]) => api.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/suggestions/decide`, { decision: 'accept', ids })
+/** Ends every job that is not final (a test that left one running would hold the concurrency slot of the next). */
+async function cancelActive(): Promise<void> {
+  const rows = (await w.t.admin`select id, org_id from agent_jobs where status in ('queued', 'dispatched', 'running')`) as Array<{ id: string; org_id: string }>
+  for (const r of rows) await w.t.db.withOrg(r.org_id, (tx) => cancelAgentJobWith(env, tx, r.id, { userId: P.owner.userId }), { userId: P.owner.userId }).catch(() => undefined)
+  await agentJobWaitsIdle()
+}
+
+/** A fresh app (its own route rate counters) for a group of tests. */
+function freshApp(options?: Parameters<OrgsWorld['app']>[0]): WorldApp {
+  const a = w.app(options)
+  apps.push(a)
+  return a
+}
+
+// ── A1, A2, A16, A17, A23, A24: the happy path ──────────────────────────────
+
+describe('draft a requirements document (happy path)', () => {
+  let spec: MadeSpec
+  let jobId = ''
+  let docId = ''
+  const instruction = kept(`Focus on idle timeouts ${Bun.randomUUIDv7()}`)
+
+  test('Draft answers 202 queued; the runner gets the prompt through the queue and the answer becomes 3 agent suggestions', async () => {
+    spec = await newSpec()
+    docId = spec.docs.requirements!
+    const before = await docRow(docId)
+    script = () => ({ reply: DRAFT_REPLY })
+    const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction })
+    expect(res.status).toBe(202)
+    expect(res.body.job).toMatchObject({ kind: 'draft', target: 'requirements', status: 'queued', specId: spec.specId, documentId: docId, requestedBy: P.editor.userId, source: 'person', maxCostUsd: 1 })
+    jobId = res.body.job.id
+    // the PLT-02 job holds the id only
+    const [queued] = (await w.t.admin`select payload, dedupe_key, max_attempts from jobs where kind = ${DISPATCH_JOB} and dedupe_key = ${`agent-job:${jobId}`}`) as Array<{ payload: unknown; dedupe_key: string; max_attempts: number }>
+    expect(queued).toEqual({ payload: { jobId }, dedupe_key: `agent-job:${jobId}`, max_attempts: 4 })
+
+    expect(await dispatchAll()).toEqual([null])
+    const job = (await jobRow(jobId))!
+    expect(job).toMatchObject({ status: 'succeeded', suggestionCount: 3, skippedCount: 0, errorCode: null, model: 'deepseek-chat', inputTokens: 1200, outputTokens: 800, costUsd: 0.0123 })
+    expect(job.instruction).toBeNull()
+    expect(job.startedAt).not.toBeNull()
+    expect(job.runnerSessionId).toMatch(/^session-/)
+
+    // the request: the job, its cap and timeout, the instruction inside its data tag, no working directory without a repository (C21)
+    const req = requestOf(jobId)!
+    expect(req).toMatchObject({ jobId, maxCostUsd: 1, timeoutMs: 600_000 })
+    expect(req.workingDirectory).toBeUndefined()
+    expect(req.prompt).toContain(`<untrusted_instruction>\n${instruction}\n</untrusted_instruction>`)
+    expect(req.prompt).toContain('file="requirements.md"')
+    expect(req.prompt).toMatch(/file="requirements\.md"[^>]*target="true"/)
+    expect(req.prompt).toContain('No repository is available for this job.')
+    const call = callsOf('specs:runAgentJob').find((x) => (x.args[1] as SpecAgentJobRequest).jobId === jobId)!
+    // A23: the runner is woken when it is asleep; PLT-15's service and the person the job acts for
+    expect(call).toMatchObject({ service: 'specs-agent', wake: true, actingFor: { userId: P.editor.userId }, target: { orgId: A } })
+    expect(call.args[0]).toBe(ENGINE_WS)
+
+    // 3 pending suggestions from the agent, by the person who asked, naming the job; the stored document is unchanged
+    const rows = await suggestionsOf(docId)
+    expect(rows).toHaveLength(3)
+    for (const r of rows) {
+      expect(r).toMatchObject({ source: 'agent', status: 'pending', author_user_id: P.editor.userId })
+      expect(r.source_ref).toMatchObject({ agentRunId: jobId, model: 'deepseek-chat' })
+      expect(r.source_key).toContain(jobId)
+    }
+    await tick(400)
+    const after = await docRow(docId)
+    expect(after.sha).toBe(before.sha)
+    expect(await markdownOf(docId)).toBe(ONE_LINE)
+  })
+
+  test('accepting every suggestion of the run gives the drafted document, with no EARS error (A2)', async () => {
+    const ids = (await suggestionsOf(docId)).map((r) => r.id)
+    const res = await acceptAll(docId, ids)
+    expect(res.status).toBe(200)
+    const md = await markdownOf(docId)
+    expect(md.trim()).toBe(DRAFT_MD.trim())
+    expect(lintEarsRequirements(parseRequirementsMd(md)).filter((i) => i.severity === 'error')).toEqual([])
+  })
+
+  test('GET and the list answer the job; viewers may read it (A6)', async () => {
+    const one = await api.call(P.viewer, 'GET', jobPath(jobId))
+    expect(one.status).toBe(200)
+    expect(one.body.job).toMatchObject({ id: jobId, status: 'succeeded', suggestionCount: 3, instruction: null, hasSelection: false, requestedByName: expect.any(String) })
+    const list = await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}`)
+    expect(list.status).toBe(200)
+    expect(list.body.jobs.map((j: { id: string }) => j.id)).toEqual([jobId])
+    expect(list.body.next).toBeNull()
+    const active = await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}&status=active`)
+    expect(active.body.jobs).toEqual([])
+    const bad = await api.call(P.viewer, 'GET', `${jobsPath()}?cursor=bm90LWEtY3Vyc29y`)
+    expect(bad.status).toBe(400)
+    expect(bad.body.error.details).toEqual([{ path: 'query.cursor', message: 'is not a cursor of this list' }])
+  })
+
+  test('activity and audit rows: requested and finished, with ids, kind, status and cost (A16)', async () => {
+    const activity = (await w.t.admin`select verb, source, actor_user_id::text as actor, data from spec_activity where object_type = 'spec_agent_job' and object_id = ${jobId} order by id`) as Array<{
+      verb: string
+      source: string
+      actor: string
+      data: Record<string, unknown>
+    }>
+    expect(activity.map((a) => a.verb)).toEqual(['specs.agent_job.requested', 'specs.agent_job.finished'])
+    expect(activity[0]).toMatchObject({ source: 'person', actor: P.editor.userId, data: { kind: 'draft', target: 'requirements', status: 'queued', has_instruction: true, has_selection: false } })
+    expect(activity[1]!.data).toMatchObject({ status: 'succeeded', cost_usd: 0.0123, input_units: 1200, output_units: 800, suggestion_count: 3, skipped_count: 0 })
+    const audit = (await w.t.admin`select action, details from audit_events where target_id = ${jobId} order by id`) as Array<{ action: string; details: Record<string, unknown> }>
+    expect(audit.map((a) => a.action)).toEqual(['specs.agent_job.requested', 'specs.agent_job.finished'])
+    expect(audit[1]!.details).toMatchObject({ project_id: projectId, document_id: docId, status: 'succeeded', cost_usd: 0.0123 })
+  })
+
+  test('the usage record (A24) and the metrics without ids (A17)', async () => {
+    const usage = (await w.t.admin`select meter, quantity::int as quantity, user_id::text as "userId", source from usage_events where idempotency_key = ${`agent-job:${jobId}`}`) as Array<Record<string, unknown>>
+    expect(usage).toEqual([{ meter: 'specs.agent_jobs', quantity: 1, userId: P.editor.userId, source: 'specs-agent' }])
+    const text = w.deps.metrics.registry.render()
+    expect(text).toMatch(/specs_agent_jobs_total\{kind="draft",status="succeeded"\} [1-9]/)
+    expect(text).toContain('specs_agent_job_duration_seconds_bucket{kind="draft"')
+    expect(text).toContain('specs_agent_job_cost_usd_bucket{kind="draft"')
+    const lines = text.split('\n').filter((l) => l.startsWith('specs_agent'))
+    expect(lines.some((l) => UUID_RE.test(l) || l.includes('@'))).toBe(false)
+  })
+
+  test("the project's agent workspace is made once and kept (PLT-07)", async () => {
+    const [project] = (await w.t.admin`select agent_workspace_id::text as ws from spec_projects where id = ${projectId}`) as Array<{ ws: string | null }>
+    expect(project?.ws).toMatch(UUID_RE)
+    const spec2 = await newSpec()
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nAnother line.\n`) })
+    const second = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec2.specId })
+    await dispatchAll()
+    expect((await jobRow(second))!.workspaceId).toBe(project!.ws)
+    const made = (await w.t.admin`select count(*)::int as n from workspaces where kind = 'specs_agent' and spec_project_id = ${projectId}`) as Array<{ n: number }>
+    expect(made[0]?.n).toBe(1)
+  })
+})
+
+// ── A3, A4, C1: refine and every target ─────────────────────────────────────
+
+describe('refine and every target', () => {
+  test('refine: the instruction is in the prompt, and only the changed blocks become suggestions (A3)', async () => {
+    const spec = await newSpec({ markdown: { requirements: DRAFT_MD } })
+    const docId = spec.docs.requirements!
+    const changed = DRAFT_MD.replace(
+      '2. WHEN the person presses Stay signed in THEN THE system SHALL extend the session by 30 minutes.',
+      '2. WHEN the person presses Stay signed in THEN THE system SHALL extend the session by 30 minutes.\n3. WHEN the warning shows THEN THE system SHALL play no sound.',
+    )
+    // the agent's own words around the document are never kept anywhere
+    script = () => ({ reply: replyWith(changed, kept(`I added a criterion, notes ${Bun.randomUUIDv7()}`)) })
+    const instruction = kept(`Add a criterion about the warning sound ${Bun.randomUUIDv7()}`)
+    const id = await created(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction })
+    await dispatchAll()
+    expect(requestOf(id)!.prompt).toContain(`<untrusted_instruction>\n${instruction}\n</untrusted_instruction>`)
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 0 })
+    const rows = await suggestionsOf(docId)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.kind).toBe('replace')
+    expect((await acceptAll(docId, [rows[0]!.id])).status).toBe(200)
+    expect((await markdownOf(docId)).trim()).toBe(changed.trim())
+  })
+
+  test('an empty document: the whole draft is proposed from the start of the document (C1)', async () => {
+    const spec = await newSpec({ markdown: { requirements: '' } })
+    const docId = spec.docs.requirements!
+    script = () => ({ reply: DRAFT_REPLY })
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    await dispatchAll()
+    const job = (await jobRow(id))!
+    expect(job.status).toBe('succeeded')
+    expect(job.suggestionCount).toBeGreaterThanOrEqual(3)
+    const ids = (await suggestionsOf(docId)).map((r) => r.id)
+    expect((await acceptAll(docId, ids)).status).toBe(200)
+    expect((await markdownOf(docId)).trim()).toBe(DRAFT_MD.trim())
+  })
+
+  const targets: Array<{ name: string; make: () => Promise<{ body: Record<string, unknown>; docId: string; file: string; expect?: string }> }> = [
+    {
+      name: 'requirements',
+      make: async () => {
+        const s = await newSpec()
+        return { body: { target: 'requirements', specId: s.specId }, docId: s.docs.requirements!, file: 'requirements.md' }
+      },
+    },
+    {
+      name: 'bugfix',
+      make: async () => {
+        const s = await newSpec({ type: 'bugfix', markdown: { bugfix: '# Bugfix: Login loop\n\nThe login page reloads forever.\n' } })
+        return { body: { target: 'bugfix', specId: s.specId }, docId: s.docs.bugfix!, file: 'bugfix.md' }
+      },
+    },
+    {
+      name: 'design (high-level)',
+      make: async () => {
+        const s = await newSpec({ flow: 'design-first', designLevel: 'high-level', markdown: { design: '# Design Document: Sessions\n\nOne service.\n' } })
+        return { body: { target: 'design', specId: s.specId }, docId: s.docs.design!, file: 'design.md', expect: 'High-Level' }
+      },
+    },
+    {
+      name: 'design (low-level)',
+      make: async () => {
+        const s = await newSpec({ flow: 'design-first', designLevel: 'low-level', markdown: { design: '# Design Document: Sessions\n\nOne module.\n' } })
+        return { body: { target: 'design', specId: s.specId }, docId: s.docs.design!, file: 'design.md', expect: 'Low-Level' }
+      },
+    },
+    {
+      name: 'tasks',
+      make: async () => {
+        const s = await newSpec({ flow: 'quick', markdown: { tasks: '# Implementation Plan\n\n- [ ] 1. Build it\n' } })
+        return { body: { target: 'tasks', specId: s.specId }, docId: s.docs.tasks!, file: 'tasks.md' }
+      },
+    },
+    ...(['product', 'tech', 'structure'] as const).map((name) => ({
+      name: `steering-${name}`,
+      make: async () => {
+        const docId = await steeringDoc(name, `# ${name}\n\nWhat we know about ${name}.\n`)
+        return { body: { target: `steering-${name}`, documentId: docId }, docId, file: `${name}.md` }
+      },
+    })),
+  ]
+
+  for (const t of targets) {
+    test(`draft ${t.name}: the prompt names its document and the answer becomes a suggestion (A4)`, async () => {
+      const made = await t.make()
+      const base = (await docRow(made.docId)).markdown
+      script = () => ({ reply: replyWith(`${base}\nA paragraph the agent added.\n`) })
+      const res = await create(P.owner, { kind: 'draft', ...made.body })
+      expect(res.status).toBe(202)
+      const id = res.body.job.id as string
+      await dispatchAll()
+      const prompt = requestOf(id)!.prompt
+      expect(prompt).toMatch(new RegExp(`file="${made.file.replace('.', '\\.')}"[^>]*target="true"`))
+      if (made.expect) expect(prompt).toContain(made.expect)
+      expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, documentId: made.docId })
+      const rows = await suggestionsOf(made.docId)
+      expect(rows.map((r) => [r.kind, r.source])).toEqual([['insert', 'agent']])
+    })
+  }
+})
+
+describe("SPC-08's starter steering documents", () => {
+  test('draft steering-product on the starter document: the front matter stays as it is, the sections are filled', async () => {
+    const res = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${otherProjectId}/documents/starter-set`)
+    expect([200, 201]).toContain(res.status)
+    const [doc] = (await w.t.admin`select id, markdown from spec_documents where project_id = ${otherProjectId} and kind = 'steering' and name = 'product'`) as Array<{ id: string; markdown: string }>
+    expect(doc!.markdown.startsWith('---\ninclusion: always\n---\n')).toBe(true)
+    const filled = doc!.markdown.replace("_What the product does, and the problem it solves._", 'Specs that teams write together, with agents that only propose.')
+    script = () => ({ reply: replyWith(filled) })
+    const made = await api.call(P.owner, 'POST', jobsPath(A, otherProjectId), { kind: 'draft', target: 'steering-product', documentId: doc!.id })
+    expect(made.status).toBe(202)
+    const id = made.body.job.id as string
+    await dispatchAll()
+    expect(requestOf(id)!.prompt).toMatch(/file="product\.md"[^>]*target="true"/)
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 0 })
+    const ids = (await suggestionsOf(doc!.id)).map((r) => r.id)
+    expect((await acceptAll(doc!.id, ids)).status).toBe(200)
+    const md = await markdownOf(doc!.id)
+    expect(md.startsWith('---\ninclusion: always\n---\n')).toBe(true)
+    expect(md).toContain('Specs that teams write together, with agents that only propose.')
+    expect(md).not.toContain('_What the product does, and the problem it solves._')
+  })
+})
+
+// ── A5: the phase gates ─────────────────────────────────────────────────────
+
+describe('phase gates', () => {
+  test('a later phase of Requirements-First answers 409 phase_gate with the gate text; an approved phase 409 phase_approved', async () => {
+    const spec = await newSpec({ markdown: { requirements: ONE_LINE, design: '# Design\n\nLater.\n' } })
+    const res = await create(P.editor, { kind: 'draft', target: 'design', specId: spec.specId })
+    expect(res.status).toBe(409)
+    const [row] = (await w.t.admin`select workflow from specs where id = ${spec.specId}`) as Array<{ workflow: unknown }>
+    const state = parseWorkflowState(row!.workflow)!
+    expect(res.body.error).toMatchObject({ code: 'phase_gate', message: gateBlockReason(spec.title, state, 'design'), details: { waitingFor: 'requirements' } })
+
+    // requirements approved: requirements is refused, design is allowed
+    await w.t.admin`update specs set workflow = jsonb_set(workflow, '{approvals}', ${{ requirements: { approvedAt: new Date().toISOString() } }}::jsonb) where id = ${spec.specId}`
+    const approved = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId })
+    expect(approved.status).toBe(409)
+    expect(approved.body.error.code).toBe('phase_approved')
+    const design = await create(P.editor, { kind: 'draft', target: 'design', specId: spec.specId })
+    expect(design.status).toBe(202)
+    await cancelActive()
+  })
+
+  test('a locked (approved) document answers 409 phase_approved, also in a quick spec', async () => {
+    const spec = await newSpec({ flow: 'quick' })
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${spec.docs.requirements!}`
+    const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('phase_approved')
+    expect(await w.t.admin`select 1 from agent_jobs where document_id = ${spec.docs.requirements!}`).toHaveLength(0)
+  })
+})
+
+// ── A6, C4, C5, C13: who may, and what is refused ───────────────────────────
+
+describe('permissions and refusals', () => {
+  let app: WorldApp
+  let spec: MadeSpec
+  beforeAll(async () => {
+    app = freshApp()
+    spec = await newSpec()
+  })
+
+  test('viewer 403, outsider 404, signed out 401, no CSRF token 403; nothing is created', async () => {
+    const body = { kind: 'draft', target: 'requirements', specId: spec.specId }
+    expect((await create(P.viewer, body, undefined, app)).status).toBe(403)
+    expect((await app.call(P.outsider, 'POST', jobsPath(), body)).status).toBe(404)
+    expect((await create(null, body, undefined, app)).status).toBe(401)
+    const noCsrf = await app.fetch(`http://localhost:8080${jobsPath()}`, {
+      method: 'POST',
+      headers: { cookie: P.editor.cookie, origin: 'http://localhost:8080', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    expect(noCsrf.status).toBe(403)
+    expect(await w.t.admin`select 1 from agent_jobs where document_id = ${spec.docs.requirements!}`).toHaveLength(0)
+  })
+
+  test('the inputs: unknown kind or target, a spec of another project, a non-steering document, selection on draft (C4)', async () => {
+    const other = await newSpec({ project: otherProjectId })
+    const steering = await steeringDoc('product', '# Product\n\nPeople.\n').catch(async () => ((await w.t.admin`select id from spec_documents where project_id = ${projectId} and name = 'product'`) as Array<{ id: string }>)[0]!.id)
+    const cases: Array<[Record<string, unknown>, number, string, unknown?]> = [
+      [{ kind: 'summon', target: 'requirements', specId: spec.specId }, 400, 'validation_failed'],
+      [{ kind: 'draft', target: 'readme', specId: spec.specId }, 400, 'validation_failed'],
+      [{ kind: 'draft', target: 'requirements' }, 422, 'invalid_target', { reason: 'spec_required' }],
+      [{ kind: 'draft', target: 'requirements', specId: other.specId }, 422, 'invalid_target', { reason: 'spec_not_in_project' }],
+      [{ kind: 'draft', target: 'requirements', specId: spec.specId, documentId: steering }, 422, 'invalid_target', { reason: 'document_mismatch' }],
+      [{ kind: 'draft', target: 'steering-tech', documentId: spec.docs.requirements! }, 422, 'invalid_target', { reason: 'not_steering_document' }],
+      [{ kind: 'draft', target: 'steering-tech', documentId: steering }, 422, 'invalid_target', { reason: 'not_steering_document' }],
+      [{ kind: 'draft', target: 'steering-product', specId: spec.specId, documentId: steering }, 422, 'invalid_target', { reason: 'spec_not_for_steering' }],
+      [{ kind: 'draft', target: 'requirements', specId: spec.specId, selection: { exact: 'End idle sessions' } }, 400, 'validation_failed'],
+      [{ kind: 'draft', target: 'bugfix', specId: spec.specId }, 422, 'invalid_target', { reason: 'no_document_of_kind' }],
+    ]
+    for (const [body, status, code, details] of cases) {
+      const res = await create(P.editor, body, undefined, app)
+      expect([JSON.stringify(body), res.status, res.body.error?.code]).toEqual([JSON.stringify(body), status, code])
+      if (details) expect(res.body.error.details).toMatchObject(details as Record<string, unknown>)
+    }
+    const malformed = await app.fetch(`http://localhost:8080${jobsPath()}`, {
+      method: 'POST',
+      headers: { cookie: P.editor.cookie, origin: 'http://localhost:8080', 'x-csrf-token': P.editor.csrfToken, 'content-type': 'application/json' },
+      body: '{"kind": "draft",',
+    })
+    expect(malformed.status).toBe(400)
+    expect(await w.t.admin`select 1 from agent_jobs where document_id = ${spec.docs.requirements!}`).toHaveLength(0)
+  })
+
+  test('instruction 4,000 characters is taken, 4,001 refused; selection 2,000 vs 2,001, prefix 64 vs 65 (A8, C3)', async () => {
+    const long = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'x'.repeat(4001) }, undefined, app)
+    expect(long.status).toBe(400)
+    expect(long.body.error.code).toBe('validation_failed')
+    expect(JSON.stringify(long.body.error.details)).toContain('instruction')
+    const tooLongExact = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, selection: { exact: 'x'.repeat(2001) } }, undefined, app)
+    expect(tooLongExact.status).toBe(400)
+    const tooLongPrefix = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, selection: { exact: 'End idle', prefix: 'p'.repeat(65) } }, undefined, app)
+    expect(tooLongPrefix.status).toBe(400)
+    const ok = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'y'.repeat(4000), selection: { exact: 'x'.repeat(2000), prefix: 'p'.repeat(64) } }, undefined, app)
+    expect(ok.status).toBe(202)
+    expect(ok.body.job.instruction).toHaveLength(4000)
+    expect(ok.body.job.hasSelection).toBe(true)
+    await cancelActive()
+  })
+
+  test('a document over 200,000 characters: draft and refine without a selection 422 document_too_large; with one it is taken (A8)', async () => {
+    const big = `# Requirements Document: Big\n\n${'A long paragraph of requirements text. '.repeat(5200)}\n`
+    expect(big.length).toBeGreaterThan(200_000)
+    const s = await newSpec({ markdown: { requirements: big } })
+    for (const kind of ['draft', 'refine']) {
+      const res = await create(P.editor, { kind, target: 'requirements', specId: s.specId }, undefined, app)
+      expect([kind, res.status, res.body.error?.code, res.body.error?.details?.max]).toEqual([kind, 422, 'document_too_large', 200_000])
+    }
+    const selected = await create(P.editor, { kind: 'refine', target: 'requirements', specId: s.specId, selection: { exact: 'A long paragraph of requirements text.' } }, undefined, app)
+    expect(selected.status).toBe(202)
+    await cancelActive()
+  })
+
+  test('another organisation sees nothing: its paths and its transactions (C5, RLS)', async () => {
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, app)
+    for (const [method, path] of [
+      ['GET', jobPath(id)],
+      ['GET', jobsPath()],
+      ['POST', `${jobPath(id)}/cancel`],
+      ['GET', jobPath(id, B)],
+      ['POST', `${jobPath(id, B)}/cancel`],
+    ] as const) {
+      const res = await app.call(P.outsider, method, path)
+      expect([method, path, res.status]).toEqual([method, path, 404])
+    }
+    expect(await w.t.db.withOrg(B, (tx) => readJob(tx, id))).toBeNull()
+    expect(((await w.t.db.withOrg(B, (tx) => tx.sql`select count(*)::int as n from agent_jobs`)) as unknown as Array<{ n: number }>)[0]?.n).toBe(0)
+    expect((await jobRow(id))!.status).toBe('queued')
+    await cancelActive()
+  })
+})
+
+// ── A7: idempotency ─────────────────────────────────────────────────────────
+
+describe('Idempotency-Key', () => {
+  test('the same key twice: the same job, Idempotent-Replayed, one row, one runner call; another body with it 409', async () => {
+    const app = freshApp()
+    const spec = await newSpec()
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nMore.\n`) })
+    const key = `agj-${Bun.randomUUIDv7()}`
+    const body = { kind: 'draft', target: 'requirements', specId: spec.specId }
+    const first = await create(P.editor, body, { 'Idempotency-Key': key }, app)
+    const second = await create(P.editor, body, { 'Idempotency-Key': key }, app)
+    expect([first.status, second.status]).toEqual([202, 202])
+    expect(second.body.job.id).toBe(first.body.job.id)
+    expect(second.headers.get('Idempotent-Replayed')).toBe('true')
+    expect(await w.t.admin`select id from agent_jobs where document_id = ${spec.docs.requirements!}`).toHaveLength(1)
+    const reused = await create(P.editor, { ...body, instruction: 'something else' }, { 'Idempotency-Key': key }, app)
+    expect(reused.status).toBe(409)
+    expect(reused.body.error.details).toMatchObject({ reason: 'idempotency_key_reused' })
+    await dispatchAll()
+    // a PLT-02 job claimed again (its worker died) runs nothing a second time (C9)
+    await w.t.admin`update jobs set status = 'queued', run_at = now(), locked_by = null, locked_until = null where dedupe_key = ${`agent-job:${first.body.job.id}`}`
+    await dispatchAll()
+    expect(requests.filter((r) => r.jobId === first.body.job.id)).toHaveLength(1)
+    expect(await suggestionsOf(spec.docs.requirements!)).toHaveLength(1)
+  })
+})
+
+// ── A10: one job per document ───────────────────────────────────────────────
+
+describe('one job per document', () => {
+  test('a second request while one is queued or running answers 409 job_running naming who started it', async () => {
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    const again = await create(P.owner, { kind: 'refine', target: 'requirements', specId: spec.specId })
+    expect(again.status).toBe(409)
+    expect(again.body.error.code).toBe('job_running')
+    expect(again.body.error.details).toMatchObject({ jobId: id, requestedBy: P.editor.userId, status: 'queued' })
+    expect(again.body.error.message).toContain(again.body.error.details.requestedByName)
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    const running = await create(P.owner, { kind: 'refine', target: 'requirements', specId: spec.specId })
+    expect([running.status, running.body.error.details.status]).toEqual([409, 'running'])
+    await cancelActive()
+    // once it ended, the next one is taken
+    expect((await create(P.owner, { kind: 'refine', target: 'requirements', specId: spec.specId })).status).toBe(202)
+    await cancelActive()
+  })
+
+  test('two requests at once on one document: one job and one 409', async () => {
+    const app = freshApp()
+    const spec = await newSpec()
+    const body = { kind: 'draft', target: 'requirements', specId: spec.specId }
+    const answers = await Promise.all([create(P.editor, body, undefined, app), create(P.editor2, body, undefined, app)])
+    expect(answers.map((a) => a.status).sort()).toEqual([202, 409])
+    expect(await w.t.admin`select id from agent_jobs where document_id = ${spec.docs.requirements!}`).toHaveLength(1)
+    await cancelActive()
+  })
+})
+
+// ── A11, A19, C14, C15: what becomes a suggestion ───────────────────────────
+
+describe('what becomes a suggestion', () => {
+  test('Ask agent on a selected paragraph: only the hunk that touches it, the other counted as skipped (A11)', async () => {
+    const spec = await newSpec({ markdown: { requirements: DRAFT_MD } })
+    const docId = spec.docs.requirements!
+    const reply = DRAFT_MD.replace('so that an unattended device does not stay signed in.', 'so that a shared device does not stay signed in.').replace(
+      'so that I do not lose work.',
+      'so that I never lose work.',
+    )
+    script = () => ({ reply: replyWith(reply) })
+    const selection = { exact: 'I want my unsaved text kept when my session ends, so that I do not lose work.' }
+    const id = await created(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, selection })
+    expect(requestOf(id)).toBeUndefined()
+    await dispatchAll()
+    expect(requestOf(id)!.prompt).toContain('<untrusted_selection>')
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 1, selection: null })
+    const [row] = await suggestionsOf(docId)
+    expect((await w.t.admin`select after_text from spec_suggestions where id = ${row!.id}`) as unknown[]).toEqual([{ after_text: expect.stringContaining('never lose work') }])
+  })
+
+  test('a block a person changed while the agent worked is left alone and counted in skipped_count (A19)', async () => {
+    const spec = await newSpec({ markdown: { requirements: DRAFT_MD } })
+    const docId = spec.docs.requirements!
+    script = () => null
+    const id = await created(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId })
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    // a person rewrites requirement 1's story; the agent's answer changes that block and requirement 3's
+    await applyServerChange(A, docId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) =>
+      adapter.applyMarkdown(doc, adapter.toMarkdown(doc, kind).replace('without activity', 'without any activity'), kind, 'server'),
+    )
+    const reply = DRAFT_MD.replace('so that an unattended device does not stay signed in.', 'so that a shared device does not stay signed in.').replace('for 24 hours.', 'for 48 hours.')
+    runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { reply: replyWith(reply) })])
+    await agentJobWaitsIdle()
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 1 })
+    expect(await markdownOf(docId)).toContain('without any activity')
+  })
+
+  test('an answer that would pass the pending cap: failed too_many_pending, no suggestion (C14)', async () => {
+    const saved = env.suggestions
+    env.suggestions = { ...saved, maxPending: 2 }
+    try {
+      const spec = await newSpec()
+      script = () => ({ reply: DRAFT_REPLY })
+      const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      await dispatchAll()
+      expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'too_many_pending', suggestionCount: 0 })
+      expect(await suggestionsOf(spec.docs.requirements!)).toHaveLength(0)
+    } finally {
+      env.suggestions = saved
+    }
+  })
+
+  test('an answer with nothing to change: succeeded with no suggestion', async () => {
+    const spec = await newSpec()
+    script = () => ({ reply: replyWith(ONE_LINE) })
+    const id = await created(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId })
+    await dispatchAll()
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 0, skippedCount: 0 })
+  })
+})
+
+// ── A8, A12, A21, C8: the runner's failures ─────────────────────────────────
+
+describe("the runner's failures", () => {
+  const cases: Array<{ name: string; out: Partial<SpecAgentJobResult>; status: string; code: string; detail?: string; cost?: number }> = [
+    { name: 'an answer without a markdown block', out: { reply: 'I could not do it.' }, status: 'failed', code: 'no_document', detail: 'missing' },
+    { name: 'a block over 200,000 characters', out: { reply: replyWith(`# R\n\n${'x'.repeat(200_001)}\n`) }, status: 'failed', code: 'no_document', detail: 'too_large' },
+    { name: 'a cut-off answer', out: { reply: '````markdown\n# Requirements\n\nHalf' }, status: 'failed', code: 'no_document', detail: 'unclosed' },
+    { name: 'the cost cap', out: { ok: false, error: 'cost_limit', detail: 'over_cap', usage: { inputTokens: 90_000, outputTokens: 4000, costUsd: 1.0213, model: 'deepseek-chat' } }, status: 'failed', code: 'cost_limit', cost: 1.0213 },
+    { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
+    { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
+    { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
+    { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
+  ]
+  for (const k of cases) {
+    test(`${k.name}: ${k.status} / ${k.code}, no suggestion, usage kept`, async () => {
+      const spec = await newSpec()
+      script = () => k.out
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      await dispatchAll()
+      const job = (await jobRow(id))!
+      expect(job).toMatchObject({ status: k.status, errorCode: k.code, suggestionCount: 0 })
+      if (k.detail) expect(job.errorDetail).toBe(k.detail)
+      expect(job.costUsd).toBe(k.cost ?? 0.0123)
+      expect(await suggestionsOf(spec.docs.requirements!)).toHaveLength(0)
+    })
+  }
+
+  test('the runner refuses the call (runner_error): failed / turn_failed at once, no retry', async () => {
+    const spec = await newSpec()
+    runner.onCall('specs:runAgentJob', () => {
+      throw new Error('Workspace not found')
+    })
+    try {
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      expect(await dispatchAll()).toEqual([null])
+      expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'turn_failed' })
+      expect((await jobRow(id))!.errorDetail).toContain('runner_error')
+    } finally {
+      restoreRunAgentJob()
+      forgetRunnerWorkspace()
+    }
+  })
+
+  test('a runner that cannot be reached: queued again with backoff, then runner_unavailable after the 4th attempt (A21)', async () => {
+    const spec = await newSpec()
+    let tries = 0
+    runner.onCall('specs:runAgentJob', () => {
+      tries++
+      throw new RunnerCallError('workspace_unavailable', 'The workspace is not running', 'failed')
+    })
+    try {
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        const out = await runQueued()
+        expect(out).toHaveLength(1)
+        const [job] = (await w.t.admin`select status, attempts, run_at > now() + interval '5 seconds' as later from jobs where dedupe_key = ${`agent-job:${id}`}`) as Array<{ status: string; attempts: number; later: boolean }>
+        if (attempt < 4) {
+          expect(out[0]).toBeInstanceOf(RunnerCallError)
+          expect(job).toMatchObject({ status: 'failed', attempts: attempt, later: true })
+          expect((await jobRow(id))!.status).toBe('queued')
+          await w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${id}`}`
+        } else {
+          expect(out[0]).toBeNull()
+          expect(job?.status).toBe('done')
+        }
+      }
+      expect(tries).toBe(4)
+      expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable' })
+    } finally {
+      restoreRunAgentJob()
+    }
+  })
+
+  test('failed jobs are counted by error code, with no id in a label', () => {
+    const text = w.deps.metrics.registry.render()
+    for (const code of ['no_document', 'cost_limit', 'timeout', 'turn_failed', 'runner_unavailable']) {
+      expect(text).toMatch(new RegExp(`specs_agent_job_failures_total\\{kind="draft",error_code="${code}"\\} [1-9]`))
+    }
+    expect(text).not.toMatch(/specs_agent_job_failures_total\{[^}]*error_code="canceled"/)
+  })
+
+  test('the subscription is lost while the turn runs: failed / lost, the runner told to stop (C10)', async () => {
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    runner.end('specs:agentJobFinished')
+    await agentJobWaitsIdle()
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
+    expect(stopsOf(id)).toHaveLength(1)
+  })
+})
+
+function restoreRunAgentJob(): void {
+  runner.onCall('specs:runAgentJob', (args) => {
+    const req = args[1] as SpecAgentJobRequest
+    requests.push(req)
+    const sessionId = `session-${requests.length}`
+    const out = script(req)
+    if (out) setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result(req.jobId, out, sessionId)]), 5)
+    return { sessionId }
+  })
+}
+
+// ── A18, C12: cancel ────────────────────────────────────────────────────────
+
+describe('cancel', () => {
+  test('another Editor 403; an Admin cancels a running job: canceled, the runner told to stop, a late answer makes nothing', async () => {
+    const app = freshApp()
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, app)
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    const other = await app.call(P.editor2, 'POST', `${jobPath(id)}/cancel`)
+    expect(other.status).toBe(403)
+    expect((await app.call(P.viewer, 'POST', `${jobPath(id)}/cancel`)).status).toBe(403)
+    const started = Date.now()
+    const res = await app.call(P.admin, 'POST', `${jobPath(id)}/cancel`)
+    expect(res.status).toBe(200)
+    expect(res.body.job).toMatchObject({ status: 'canceled', errorCode: 'canceled' })
+    await until(() => stopsOf(id).length > 0, 'the runner told to stop')
+    expect(Date.now() - started).toBeLessThan(5000)
+    expect(stopsOf(id)[0]).toMatchObject({ args: [ENGINE_WS, id], wake: false, actingFor: { userId: P.editor.userId } })
+    runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { reply: DRAFT_REPLY })])
+    await agentJobWaitsIdle()
+    expect(await suggestionsOf(spec.docs.requirements!)).toHaveLength(0)
+    expect((await jobRow(id))!.status).toBe('canceled')
+    // a second cancel answers the job unchanged
+    const again = await app.call(P.editor, 'POST', `${jobPath(id)}/cancel`)
+    expect(again.status).toBe(200)
+    expect(again.body.job.finishedAt).toBe(res.body.job.finishedAt)
+    const verbs = (await w.t.admin`select verb, actor_user_id::text as actor from spec_activity where object_type = 'spec_agent_job' and object_id = ${id} order by id`) as Array<{ verb: string; actor: string }>
+    expect(verbs).toEqual([
+      { verb: 'specs.agent_job.requested', actor: P.editor.userId },
+      { verb: 'specs.agent_job.canceled', actor: P.admin.userId },
+      { verb: 'specs.agent_job.finished', actor: P.editor.userId },
+    ])
+  })
+
+  test('the person who asked cancels a queued job: it never reaches the runner', async () => {
+    const spec = await newSpec()
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    const res = await api.call(P.editor, 'POST', `${jobPath(id)}/cancel`)
+    expect(res.body.job.status).toBe('canceled')
+    await dispatchAll()
+    expect(requestOf(id)).toBeUndefined()
+  })
+})
+
+// ── A13, A14: the day's cost and the person's hour ──────────────────────────
+
+describe("the day's cost and the person's hour", () => {
+  test('10 requests at once with room for 3: 3 jobs, 7 answered 402 quota_exceeded, no runner call for them (A13)', async () => {
+    await cancelActive()
+    resetDailyCostRefusals()
+    const spent = await w.t.db.withOrg(A, (tx) => agentSpendToday(tx, A, w.clock.now))
+    cfg.orgDailyCostUsd = Math.round(spent * 10_000) / 10_000 + 3
+    try {
+      const made = await Promise.all(Array.from({ length: 10 }, () => newSpec()))
+      const before = callsOf('specs:runAgentJob').length
+      const app = freshApp()
+      const answers = await Promise.all(made.map((s, i) => create(i % 2 ? P.editor : P.editor2, { kind: 'draft', target: 'requirements', specId: s.specId }, undefined, app)))
+      expect(answers.filter((a) => a.status === 202)).toHaveLength(3)
+      const refused = answers.filter((a) => a.status === 402)
+      expect(refused).toHaveLength(7)
+      expect(refused[0]!.body.error).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'specs.agent.daily_cost', limit: cfg.orgDailyCostUsd } })
+      expect(new Date(refused[0]!.body.error.details.resetsAt).getUTCHours()).toBe(0)
+      expect(callsOf('specs:runAgentJob').length).toBe(before)
+      expect(w.deps.metrics.registry.render()).toMatch(/specs_agent_limit_refusals_total\{limit="daily_cost"\} [1-9]/)
+      // seven refusals of one organisation: one organisation for the alert
+      expect(w.deps.metrics.registry.render()).toContain('\nspecs_agent_daily_cost_orgs 1\n')
+      // a job that ends gives its reservation back
+      await cancelActive()
+      expect((await create(P.editor, { kind: 'draft', target: 'requirements', specId: made[0]!.specId }, undefined, app)).status).toBe(202)
+      await cancelActive()
+    } finally {
+      cfg.orgDailyCostUsd = DEFAULTS.orgDailyCostUsd
+    }
+  })
+
+  test("the person's hour: the 3rd job answers 429 with Retry-After; an automation's jobs do not count (A14)", async () => {
+    cfg.personJobsPerHour = 2
+    try {
+      const made = await Promise.all(Array.from({ length: 4 }, () => newSpec()))
+      const app = freshApp()
+      for (const s of made.slice(0, 2)) expect((await create(P.rate, { kind: 'draft', target: 'requirements', specId: s.specId }, undefined, app)).status).toBe(202)
+      const third = await create(P.rate, { kind: 'draft', target: 'requirements', specId: made[2]!.specId }, undefined, app)
+      expect(third.status).toBe(429)
+      expect(third.body.error.code).toBe('rate_limited')
+      const retry = Number(third.headers.get('Retry-After'))
+      expect(retry).toBeGreaterThan(3500)
+      expect(retry).toBeLessThanOrEqual(3600)
+      const auto = await createDirect({ requestedBy: P.rate.userId, source: 'automation', automationId: Bun.randomUUIDv7(), target: 'requirements', specId: made[3]!.specId })
+      expect(auto.status).toBe('queued')
+      expect(auto.source).toBe('automation')
+      await cancelActive()
+    } finally {
+      cfg.personJobsPerHour = DEFAULTS.personJobsPerHour
+    }
+  })
+
+  test("PLT-11's specs.agent_jobs.daily quota refuses before the row is made", async () => {
+    const spec = await newSpec()
+    const saved = env.quotas
+    env.quotas = {
+      check: async () => ({ allowed: false }) as never,
+      refusal: async () => {
+        const { ApiError } = await import('../../../http/errors.ts')
+        return new ApiError('quota_exceeded', undefined, { details: { limitKey: 'specs.agent_jobs.daily' } })
+      },
+    }
+    try {
+      const res = await create(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      expect([res.status, res.body.error.details.limitKey]).toEqual([402, 'specs.agent_jobs.daily'])
+      expect(await w.t.admin`select 1 from agent_jobs where document_id = ${spec.docs.requirements!}`).toHaveLength(0)
+    } finally {
+      env.quotas = saved
+    }
+  })
+})
+
+// ── A15: the kill switch ────────────────────────────────────────────────────
+
+describe('the kill switch specs.agent_drafting', () => {
+  test('off at the route: 403 feature_disabled', async () => {
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.agent_drafting', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const off = freshApp({ deps: { flags } })
+    const spec = await newSpec()
+    const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, undefined, off)
+    expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
+    flags.stop?.()
+  })
+
+  test('a queued job ends refused / feature_disabled with no runner call; a running one is cancelled within seconds; on again, the next goes through', async () => {
+    const queued = await newSpec()
+    const running = await newSpec()
+    script = () => null
+    const runId = await created(P.editor, { kind: 'draft', target: 'requirements', specId: running.specId })
+    await runQueued()
+    expect((await jobRow(runId))!.status).toBe('running')
+    const queuedId = await created(P.editor, { kind: 'draft', target: 'requirements', specId: queued.specId })
+    flag.on = false
+    try {
+      // the service refuses new jobs too
+      await expect(createDirect({ requestedBy: P.owner.userId, target: 'requirements', specId: queued.specId })).rejects.toMatchObject({ code: 'feature_disabled' })
+      const took = await until(async () => (await jobRow(runId))!.status === 'canceled', 'the running job cancelled', 15_000)
+      expect(took).toBeLessThan(15_000)
+      expect(await jobRow(runId)).toMatchObject({ errorCode: 'feature_disabled' })
+      expect(stopsOf(runId)).toHaveLength(1)
+      const calls = callsOf('specs:runAgentJob').length
+      await dispatchAll()
+      expect(await jobRow(queuedId)).toMatchObject({ status: 'refused', errorCode: 'feature_disabled' })
+      expect(callsOf('specs:runAgentJob').length).toBe(calls)
+    } finally {
+      flag.on = true
+    }
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nOn again.\n`) })
+    const next = await created(P.editor, { kind: 'draft', target: 'requirements', specId: queued.specId })
+    await dispatchAll()
+    expect((await jobRow(next))!.status).toBe('succeeded')
+  })
+})
+
+// ── C20, B9: the concurrency limit ──────────────────────────────────────────
+
+describe('the concurrency limit', () => {
+  test('at SPECS_AGENT_ORG_CONCURRENT_JOBS the next job stays queued and is looked at again 10 s later', async () => {
+    await cancelActive()
+    cfg.orgConcurrentJobs = 1
+    try {
+      const [s1, s2] = await Promise.all([newSpec(), newSpec()])
+      script = () => null
+      const first = await created(P.editor, { kind: 'draft', target: 'requirements', specId: s1!.specId })
+      const second = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: s2!.specId })
+      const before = callsOf('specs:runAgentJob').length
+      await runQueued()
+      expect(callsOf('specs:runAgentJob').length).toBe(before + 1)
+      expect((await jobRow(first))!.status).toBe('running')
+      expect((await jobRow(second))!.status).toBe('queued')
+      // 10 seconds after the worker's clock (the world's clock stands still)
+      const [again] = (await w.t.admin`select payload, (extract(epoch from run_at) * 1000)::float8 as at from jobs where dedupe_key = ${`agent-job:${second}:1`}`) as Array<{ payload: unknown; at: number }>
+      expect(again).toEqual({ payload: { jobId: second, wait: 1 }, at: w.clock.now + 10_000 })
+      // still full: a third look waits again
+      await w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${second}:1`}`
+      await runQueued()
+      expect((await jobRow(second))!.status).toBe('queued')
+      expect(await w.t.admin`select 1 from jobs where dedupe_key = ${`agent-job:${second}:2`}`).toHaveLength(1)
+      // the first ends: the second starts at its next look
+      script = () => ({ reply: replyWith(`${ONE_LINE}\nSecond.\n`) })
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(first, { reply: replyWith(`${ONE_LINE}\nFirst.\n`) })])
+      await agentJobWaitsIdle()
+      expect((await jobRow(first))!.status).toBe('succeeded')
+      await w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${second}:2`}`
+      await dispatchAll()
+      expect((await jobRow(second))!.status).toBe('succeeded')
+    } finally {
+      cfg.orgConcurrentJobs = DEFAULTS.orgConcurrentJobs
+      await cancelActive()
+    }
+  })
+})
+
+// ── A23, C9: the watchdog ───────────────────────────────────────────────────
+
+describe('the watchdog', () => {
+  test('a job still running after its timeout + 60 s (the instance that waited restarted) ends failed / lost', async () => {
+    const spec = await newSpec()
+    const job = await createDirect({ requestedBy: P.editor.userId, target: 'requirements', specId: spec.specId })
+    const [project] = (await w.t.admin`select agent_workspace_id::text as ws from spec_projects where id = ${projectId}`) as Array<{ ws: string }>
+    const startedAt = new Date(w.clock.now)
+    // as if another instance dispatched it and then restarted (no wait in this process)
+    await w.t.admin`update agent_jobs set status = 'running', started_at = ${startedAt}, workspace_id = ${project!.ws}, runner_session_id = 'session-x' where id = ${job.id}`
+    const watchdog = registry.get(WATCHDOG_JOB)!
+    const run = async (nowMs: number, deadline: number) =>
+      watchdog.handler(
+        { jobId: job.id, deadline },
+        { jobId: 'w', kind: WATCHDOG_JOB, orgId: A, attempt: 1, maxAttempts: 3, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(nowMs) },
+      )
+    const due = startedAt.getTime() + cfg.jobTimeoutMs + 60_000
+    // early: put off until its due time
+    await run(due - 1000, due - 120_000)
+    expect((await jobRow(job.id))!.status).toBe('running')
+    expect(await w.t.admin`select 1 from jobs where kind = ${WATCHDOG_JOB} and dedupe_key = ${`agent-job-watchdog:${job.id}:at:${due}`}`).toHaveLength(1)
+    // due: lost, and the runner is told to stop its turn
+    await run(due + 1, due)
+    expect(await jobRow(job.id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'running' })
+    expect(stopsOf(job.id)).toHaveLength(1)
+    // a final job is left as it is
+    await run(due + 2, due)
+    expect((await jobRow(job.id))!.errorCode).toBe('lost')
+  })
+
+  test('the watchdog is enqueued at dispatch, at timeout + 60 s', async () => {
+    const spec = await newSpec()
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nWatched.\n`) })
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    await dispatchAll()
+    const [row] = (await w.t.admin`select payload, max_attempts from jobs where kind = ${WATCHDOG_JOB} and dedupe_key = ${`agent-job-watchdog:${id}:0:1`}`) as Array<{ payload: { jobId: string; deadline: number }; max_attempts: number }>
+    expect(row?.payload.jobId).toBe(id)
+    expect(row!.payload.deadline - w.clock.now).toBeGreaterThan(cfg.jobTimeoutMs + 59_000)
+    expect(row!.payload.deadline - w.clock.now).toBeLessThanOrEqual(cfg.jobTimeoutMs + 60_000)
+  })
+})
+
+// ── retention ───────────────────────────────────────────────────────────────
+
+describe('retention', () => {
+  test('rows older than a year are deleted, newer ones kept, in every organisation', async () => {
+    const old = Bun.randomUUIDv7()
+    const recent = Bun.randomUUIDv7()
+    const longAgo = new Date(Date.now() - 400 * 86_400_000)
+    const lastMonth = new Date(Date.now() - 30 * 86_400_000)
+    for (const [id, at] of [
+      [old, longAgo],
+      [recent, lastMonth],
+    ] as const) {
+      await w.t.admin`
+        insert into agent_jobs (id, org_id, project_id, kind, target, source, requested_by, status, base_versions, max_cost_usd, cost_usd, created_at, finished_at)
+        values (${id}, ${A}, ${projectId}, 'draft', 'requirements', 'person', ${P.owner.userId}, 'succeeded', '[]'::jsonb, 1, 0.5, ${at}, ${at})`
+    }
+    const deleted = await sweepAgentJobs({ db: w.t.db }, Date.now())
+    expect(deleted).toBeGreaterThanOrEqual(1)
+    expect(await w.t.admin`select id from agent_jobs where id = ${old}`).toHaveLength(0)
+    expect(await w.t.admin`select id from agent_jobs where id = ${recent}`).toHaveLength(1)
+    await w.t.admin`delete from agent_jobs where id = ${recent}`
+  })
+})
+
+describe('nothing left running', () => {
+  test('every job of this file is final', async () => {
+    await cancelActive()
+    expect(await w.t.admin`select id from agent_jobs where status in ('queued', 'dispatched', 'running')`).toHaveLength(0)
+    expect(await w.t.admin`select id from agent_jobs where finished_at is not null and (instruction is not null or selection is not null)`).toHaveLength(0)
+  })
+})

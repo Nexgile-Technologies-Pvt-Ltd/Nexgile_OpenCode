@@ -4,7 +4,7 @@
  * **Discard**; a content error from a newer version of the app replaces the line.
  */
 import { useTranslation } from 'react-i18next'
-import type { CollabReadOnlyReason, CollabStatus } from '@nexgile/spec-editor'
+import type { CollabReadOnlyReason, CollabStatus, SpecDocumentKind } from '@nexgile/spec-editor'
 import { signInPathFor } from '../../shell/return-to'
 import { statusLine, type StatusTone } from './status'
 
@@ -25,17 +25,19 @@ export interface ConnectionStatusProps {
   /** When the oldest unsent edit was made (for `offlineStale`). */
   staleSince?: string | null
   returnTo: string
+  /** The document's kind, for the size limit `too-large` names. */
+  kind?: SpecDocumentKind
   onSendStale(): void
   onDiscardStale(): void
 }
 
-export function ConnectionStatus({ status, reason, pending, featureOff, contentError, staleSince, returnTo, onSendStale, onDiscardStale }: ConnectionStatusProps) {
+export function ConnectionStatus({ status, reason, pending, featureOff, contentError, staleSince, returnTo, kind, onSendStale, onDiscardStale }: ConnectionStatusProps) {
   const { t, i18n } = useTranslation()
   const line = contentError
     ? { key: 'specs.editor.status.contentError', tone: 'danger' as const, status: 'content-error' }
     : featureOff && (status === 'synced' || status === 'connected' || status === 'connecting' || status === 'read-only')
       ? { key: 'web.flags.disabled', tone: 'warning' as const, status }
-      : statusLine(status, reason, pending)
+      : statusLine(status, reason, pending, kind)
   const date = staleSince ? new Date(staleSince).toLocaleString(i18n.language || 'en') : ''
   return (
     <div className={`flex flex-wrap items-center gap-2 text-label-sm ${TONES[line.tone]}`} data-collab-status={line.status}>

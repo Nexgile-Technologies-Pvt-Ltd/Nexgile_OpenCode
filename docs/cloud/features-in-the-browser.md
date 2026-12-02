@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (664 of the app's 862 client methods go to it). Another 66 are answered by the browser tab itself:
+run on the cloud runner (670 of the app's 868 client methods go to it). Another 66 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -20,6 +20,14 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   files (a slide per picture, a sheet per CSV) downloads each file. Save as PDF prints on the cloud runner and downloads the
   PDF; it is offered only where the runner prints.
 - **Links open in a new tab.** If the browser blocks a tab the runner asked for, a notice offers to open it.
+- **Addresses inside the workspace open in the Browser panel.** A `localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` address (a
+  dev server printed in the terminal or a chat, a thread app's Open) names a server on the runner, which your browser cannot
+  reach: it opens in the chat's Browser panel. Where the runner has no Browser panel, a notice says the address is inside the
+  workspace. Only `http:` and `https:` links in the terminal open.
+- **The terminal runs on the runner.** It shows only where the runner offers terminals. After a reconnect it shows the
+  runner's copy of its screen, so nothing printed meanwhile is lost or shown twice. Your browser keeps some shortcuts for
+  itself and never passes them to the page: Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac). While the terminal
+  has the keyboard and its shell runs, closing the tab asks first.
 - **Files on the runner open in the app or download.** Pictures, PDFs, Office documents, Markdown and code open in the app's
   previews; other files download under their own name. "Show in folder" names the file's path on the runner, with Copy path
   and Download. A file larger than one message can carry (about 11.7 MB) shows "Too large to preview" with its size and is

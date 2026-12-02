@@ -31,10 +31,14 @@ import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
+import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
+import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
+// OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
+import { OPS_ROUTES } from './internal/ops.ts'
 
 export const ROUTES = {
   ...HEALTH_ROUTES,
@@ -62,8 +66,11 @@ export const ROUTES = {
   ...BILLING_ROUTES,
   ...FLAGS_ROUTES,
   ...RUNNER_ROUTES,
+  ...OPS_ROUTES,
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
+  ...SPECS_PROJECT_DOCS_ROUTES,
+  ...SPECS_AGENT_JOB_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,

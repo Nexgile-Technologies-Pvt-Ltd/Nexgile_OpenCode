@@ -47,6 +47,12 @@ export interface HostCapabilities {
    * it, so on the desktop every provider stays as it was.
    */
   providerHost: ProviderHostKind
+  /**
+   * How the Browser panel shows a page (WEB-08): `'native'`, a real browser view the desktop's main process places over
+   * the panel; `'stream'`, the pictures of a browser on the workspace's runner drawn in the page, with the person's
+   * input sent back (RUN-14's live view, `LiveBrowserView`).
+   */
+  browserPageView: 'native' | 'stream'
   /** False for client methods this host does not implement (WEB-02 derives it for the web host). */
   isMethodAvailable(name: HostMethodName): boolean
   /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */
@@ -60,7 +66,7 @@ export interface HostCapabilities {
 }
 
 /** The boolean flags of `HostCapabilities`, in the order above. */
-export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'providerHost' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
+export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'providerHost' | 'browserPageView' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
 
 export interface HostLogger {
   scope(name: string): Pick<Console, 'debug' | 'info' | 'warn' | 'error'>
@@ -129,6 +135,11 @@ export interface AppHost {
   workspaceMenu?: HostWorkspaceMenu
   /** The person's role in this workspace (WEB-05); not set on desktop, which screens read as `'owner'` (`useWorkspaceAccess`). */
   workspaceAccess?: WorkspaceAccess
+  /**
+   * The person as the workspace's runner knows them (WEB-08): the gateway's `sub`, the platform user id. The Browser
+   * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). Not set on desktop.
+   */
+  memberId?: string
   /** Drawn at the top bar's right end, also in the compact layout (WEB-15: the web's notification bell); not set on desktop. */
   topBarEnd?: ComponentType
   /**

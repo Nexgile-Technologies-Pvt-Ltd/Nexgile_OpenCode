@@ -1,9 +1,10 @@
 /**
  * RUN-14 (A7, C33): the live view's channels are the cloud's alone. On the desktop the Browser panel
- * is a real window, so its main process never answers `browser-pane:watch` and the rest, its renderer
- * has no method that sends them, and the routing keeps them local, so no remote server is asked
- * either. If the web app's Browser panel (WEB-08) gives them a renderer method, the desktop must keep
- * that method unavailable; this test then says where.
+ * is a real window, so its main process never answers `browser-pane:watch` and the rest, and the
+ * routing keeps them local, so no remote server is asked either. The web app's Browser panel (WEB-08)
+ * gives them renderer methods (`browserPane.watch` …, which `LiveBrowserView` calls); the desktop
+ * host says each is unavailable (`CLOUD_LIVE_VIEW_METHODS`) and shows its panel as a native view
+ * (`browserPageView: 'native'`), so nothing on the desktop calls them.
  */
 
 import { describe, expect, it, mock } from 'bun:test'
@@ -12,6 +13,7 @@ import { join, relative } from 'node:path'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { LOCAL_ONLY_CHANNELS, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
+import { CLOUD_LIVE_VIEW_METHODS, DESKTOP_CAPABILITIES } from '@nexgile/app-ui/renderer/host/desktop/capabilities.ts'
 import type { HandlerDeps } from '../handler-deps'
 import { electronStub } from '../../__tests__/support/electron-stub'
 
@@ -47,11 +49,15 @@ describe('the desktop and the live view channels (RUN-14)', () => {
     for (const channel of LIVE_VIEW_CHANNELS) expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
   })
 
-  it('the renderer has no method that sends or listens to them', () => {
+  it('the renderer\'s methods for them (WEB-08) are unavailable on the desktop, whose panel is a native view', () => {
     const mapped = Object.entries(CHANNEL_MAP as Record<string, { channel: string }>)
       .filter(([, entry]) => LIVE_VIEW_CHANNELS.includes(entry.channel))
       .map(([method]) => method)
-    expect(mapped).toEqual([])
+      .sort()
+    expect(mapped).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch'])
+    expect([...CLOUD_LIVE_VIEW_METHODS].sort() as string[]).toEqual(mapped)
+    for (const method of mapped) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method as never)).toBe(false)
+    expect(DESKTOP_CAPABILITIES.browserPageView).toBe('native')
   })
 
   it('the Browser panel\'s handlers on the desktop register none of them', async () => {

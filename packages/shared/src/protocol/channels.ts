@@ -594,6 +594,13 @@ export const RPC_CHANNELS = {
     TASK_STOPPED: 'specs:taskStopped',
     // Push: (workspaceId, projectRoot) when files under a project's .nexgile/specs change
     CHANGED: 'specs:changed',
+    // Specs agent jobs (SAG-01), called only by platform-api's specs-agent service on a project's agent runner:
+    // (workspaceId, SpecAgentJobRequest) → { sessionId }: one hidden, unattended Explore turn that answers one document
+    RUN_AGENT_JOB: 'specs:runAgentJob',
+    // (workspaceId, jobId) → { stopped }: stop a running agent job's turn
+    CANCEL_AGENT_JOB: 'specs:cancelAgentJob',
+    // Push: (workspaceId, SpecAgentJobResult) to the connection that asked, when the job's turn ended
+    AGENT_JOB_FINISHED: 'specs:agentJobFinished',
   },
   // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile-opencode/steering (global)
   steering: {

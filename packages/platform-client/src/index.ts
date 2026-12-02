@@ -13,6 +13,7 @@
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
+ * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
@@ -57,5 +58,7 @@ export * from './schemas/source-sign-ins.ts'
 export * from './schemas/specs.ts'
 export * from './schemas/specs-collab.ts'
 export * from './schemas/specs-suggestions.ts'
+export * from './schemas/specs-project-docs.ts'
+export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

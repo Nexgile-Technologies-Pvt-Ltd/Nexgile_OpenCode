@@ -12,7 +12,7 @@
  *   takes the session over, as Take over does.
  */
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { setUpFakeModel, startNewSession } from './support/chat'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -76,6 +76,14 @@ test('the expanded browser address field fills the row after the navigation butt
   })).toBe(true)
 })
 
+/**
+ * A tab's close button: beside the `tab` element, in the tab's box (WEB-08: a tab may not hold a control, so the
+ * button is the mouse's, hidden from assistive tech and the Tab order).
+ */
+function closeButtonOf(tab: Locator): Locator {
+  return tab.locator('xpath=..').locator('.browser-tab-close')
+}
+
 test('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window } = await launch()
@@ -99,7 +107,7 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
     const bounds = (await tab.boundingBox())!
     expect(bounds.x).toBeGreaterThanOrEqual(stripBounds.x - 0.5)
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(stripBounds.x + stripBounds.width + 0.5)
-    const close = (await tab.getByRole('button', { name: 'Close tab' }).boundingBox())!
+    const close = (await closeButtonOf(tab).boundingBox())!
     expect(close.x).toBeGreaterThanOrEqual(bounds.x)
     expect(close.x + close.width).toBeLessThanOrEqual(bounds.x + bounds.width + 0.5)
   }
@@ -108,7 +116,7 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   const closedTab = await middle.elementHandle()
   await middle.click()
   await expect(middle).toHaveAttribute('aria-selected', 'true')
-  const closeMiddle = middle.getByRole('button', { name: 'Close tab' })
+  const closeMiddle = closeButtonOf(middle)
   await expect(closeMiddle).toHaveCSS('opacity', '1')
   await strip.screenshot({ path: test.info().outputPath('compact-tabs.png') })
   await closeMiddle.click()
@@ -116,8 +124,10 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   expect(await closedTab!.evaluate(el => el.isConnected)).toBe(false)
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
 
+  // The keyboard closes the focused tab with Delete (the close button is the mouse's)
   await tabs.last().click()
-  await tabs.last().getByRole('button', { name: 'Close tab' }).press('Enter')
+  await expect(tabs.last()).toHaveAttribute('aria-keyshortcuts', 'Delete')
+  await tabs.last().press('Delete')
   await expect(tabs).toHaveCount(4)
   await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
   await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Expand', exact: true }).click()

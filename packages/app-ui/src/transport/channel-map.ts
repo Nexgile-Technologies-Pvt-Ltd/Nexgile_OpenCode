@@ -797,6 +797,13 @@ export const CHANNEL_MAP = {
   'browserPane.onStateChanged': listener(RPC_CHANNELS.browserPane.STATE_CHANGED),
   'browserPane.onRemoved': listener(RPC_CHANNELS.browserPane.REMOVED),
   'browserPane.onInteracted': listener(RPC_CHANNELS.browserPane.INTERACTED),
+  // The live view of a cloud browser (RUN-14), for the web app's Browser panel (WEB-08); the desktop answers none
+  'browserPane.watch': invoke(RPC_CHANNELS.browserPane.WATCH),
+  'browserPane.unwatch': invoke(RPC_CHANNELS.browserPane.UNWATCH),
+  'browserPane.frameAck': invoke(RPC_CHANNELS.browserPane.FRAME_ACK),
+  'browserPane.input': invoke(RPC_CHANNELS.browserPane.INPUT),
+  'browserPane.setViewSize': invoke(RPC_CHANNELS.browserPane.SET_VIEW_SIZE),
+  'browserPane.onFrame': listener(RPC_CHANNELS.browserPane.FRAME),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),

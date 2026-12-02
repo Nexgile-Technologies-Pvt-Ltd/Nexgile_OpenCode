@@ -90,6 +90,8 @@ COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
+# OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
+COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
 COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
 # RUN-09's runner profile, which startup checks whenever the Docker runner provider is chosen (the development default,

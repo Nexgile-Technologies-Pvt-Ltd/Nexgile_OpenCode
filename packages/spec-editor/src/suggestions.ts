@@ -9,18 +9,20 @@
  */
 import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
-import { N } from './nodes.ts'
+import { BLOCK_SUGGESTION_NODES, N } from './nodes.ts'
 
 export const SUGGESTION_KINDS = ['insert', 'delete', 'replace'] as const
 export type SuggestionKind = (typeof SUGGESTION_KINDS)[number]
 export type SuggestionDecision = 'accept' | 'reject'
 export type SuggestionPartKind = 'insert' | 'delete'
 
-/** One run of marked inline content of a suggestion. */
+/** One run of marked inline content of a suggestion, or one top-level block of a whole-block suggestion. */
 export interface SuggestionPart {
   kind: SuggestionPartKind
   from: number
   to: number
+  /** A whole top-level block (its `suggestion` attribute): deciding keeps or removes the block itself. */
+  block?: true
 }
 
 /** A suggestion as its marks are in a document. */
@@ -94,33 +96,64 @@ interface Building {
   blocks: { insert: ProseMirrorNode | null; delete: ProseMirrorNode | null }
 }
 
+/** The suggestion a top-level block stands for (its `suggestion` attribute), or null. */
+export function blockSuggestionOf(node: ProseMirrorNode): { kind: SuggestionPartKind; id: string } | null {
+  const value = node.attrs.suggestion
+  const m = typeof value === 'string' ? /^(insert|delete):(.+)$/.exec(value) : null
+  return m ? { kind: m[1] as SuggestionPartKind, id: m[2]! } : null
+}
+
+/** The text of a whole block as the Suggestions panel shows it: its lines, a leaf as its own text. */
+function blockText(block: ProseMirrorNode): string {
+  if (block.isLeaf) return block.type.name === N.horizontalRule ? '---' : '\ufffc'
+  return block.textBetween(0, block.content.size, '\n', (leaf) => {
+    if (leaf.type.name === N.specMetaLine) return `${String(leaf.attrs.key ?? '')}: ${String(leaf.attrs.value ?? '')}`
+    return inlineText(leaf)
+  })
+}
+
+function addPart(found: Map<string, Building>, id: string, kind: SuggestionPartKind, from: number, to: number, text: string, block: ProseMirrorNode, whole: boolean): void {
+  let b = found.get(id)
+  if (!b) {
+    b = { s: { id, from, to, parts: [], inserted: '', deleted: '', kind }, blocks: { insert: null, delete: null } }
+    found.set(id, b)
+  }
+  const { s } = b
+  const last = s.parts[s.parts.length - 1]
+  if (!whole && last && !last.block && last.kind === kind && last.to === from) last.to = to
+  else s.parts.push({ kind, from, to, ...(whole ? { block: true as const } : {}) })
+  s.from = Math.min(s.from, from)
+  s.to = Math.max(s.to, to)
+  const lineBreak = b.blocks[kind] !== null && b.blocks[kind] !== block ? '\n' : ''
+  b.blocks[kind] = block
+  if (kind === 'insert') s.inserted += lineBreak + text
+  else s.deleted += lineBreak + text
+}
+
 /**
- * Every suggestion whose marks are in `doc`, in document order (by where each starts). With `only`, that one
- * suggestion (or none).
+ * Every suggestion whose marks (or whole-block attributes) are in `doc`, in document order (by where each starts).
+ * With `only`, that one suggestion (or none). A whole block is one part; the marks on its text are not parts again.
  */
 export function suggestionsIn(doc: ProseMirrorNode, only?: string): Map<string, SuggestionInDoc> {
   const found = new Map<string, Building>()
+  // The whole-block suggestion of the top-level block being walked (its own marks inside are that one part).
+  let whole: { kind: SuggestionPartKind; id: string; end: number } | null = null
   doc.descendants((node, pos, parent) => {
+    if (whole && pos >= whole.end) whole = null
+    if (parent === doc) {
+      const b = blockSuggestionOf(node)
+      if (b) {
+        whole = { ...b, end: pos + node.nodeSize }
+        if (only === undefined || b.id === only) addPart(found, b.id, b.kind, pos, pos + node.nodeSize, blockText(node), node, true)
+      }
+    }
     if (!node.isInline) return true
     for (const mark of node.marks) {
       const kind = suggestionPartKind(mark)
       const id = kind ? suggestionIdOf(mark) : null
       if (!kind || !id || (only !== undefined && id !== only)) continue
-      let b = found.get(id)
-      if (!b) {
-        b = { s: { id, from: pos, to: pos + node.nodeSize, parts: [], inserted: '', deleted: '', kind }, blocks: { insert: null, delete: null } }
-        found.set(id, b)
-      }
-      const { s } = b
-      const last = s.parts[s.parts.length - 1]
-      if (last && last.kind === kind && last.to === pos) last.to = pos + node.nodeSize
-      else s.parts.push({ kind, from: pos, to: pos + node.nodeSize })
-      s.to = Math.max(s.to, pos + node.nodeSize)
-      const block = parent ?? doc
-      const lineBreak = b.blocks[kind] !== null && b.blocks[kind] !== block ? '\n' : ''
-      b.blocks[kind] = block
-      if (kind === 'insert') s.inserted += lineBreak + inlineText(node)
-      else s.deleted += lineBreak + inlineText(node)
+      if (whole && whole.id === id && whole.kind === kind) continue
+      addPart(found, id, kind, pos, pos + node.nodeSize, inlineText(node), parent ?? doc, false)
     }
     return false
   })
@@ -155,10 +188,77 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
   if (!s) return false
   const schema = tr.doc.type.schema
   const keep: SuggestionPartKind = decision === 'accept' ? 'insert' : 'delete'
-  // Removing a mark moves nothing; the deletions then go from the end, so the earlier positions stay right.
-  for (const p of s.parts) if (p.kind === keep) tr.removeMark(p.from, p.to, suggestionMark(schema, p.kind, id))
+  // Removing a mark or an attribute moves nothing; the deletions then go from the end, so the earlier positions stay right.
+  for (const p of s.parts) {
+    if (p.kind !== keep) continue
+    tr.removeMark(p.from, p.to, suggestionMark(schema, p.kind, id))
+    if (p.block) tr.setNodeAttribute(p.from, 'suggestion', null)
+  }
+  // A whole block that goes takes its marked text with it; inline parts go as before.
   for (const p of s.parts.filter((x) => x.kind !== keep).sort((x, y) => y.from - x.from)) tr.delete(p.from, p.to)
   return true
+}
+
+/**
+ * A suggestion of whole top-level blocks (SAG-01's agent jobs): the blocks between `from` and `to` (positions between
+ * top-level blocks; equal for none) are proposed for deletion, and `blocks` are inserted at `to`. Each such block
+ * carries the suggestion in its `suggestion` attribute (`delete:<id>`, `insert:<id>`) and on every piece of its text
+ * that takes marks, so the editor shows it as any suggestion; a block whose text takes no marks (a code block, a table
+ * kept as raw Markdown, a horizontal rule, a task's `_Requirements:_` line) is still proposed whole. The Markdown leaves
+ * an inserted block out while it is pending; accepting or rejecting keeps or removes each block whole.
+ */
+export interface ProposedBlockSuggestion {
+  id: string
+  from: number
+  to: number
+  /** Top-level blocks of the document's schema (for example from `parseSpecMarkdown`). */
+  blocks: readonly ProseMirrorNode[]
+}
+
+/**
+ * Whether a top-level block can stand for a whole-block suggestion: a block of `BLOCK_SUGGESTION_NODES`, not one
+ * already, and (to be inserted) not empty. An empty paragraph among deleted blocks goes with them.
+ */
+function wholeBlockRefusal(block: ProseMirrorNode, inserted: boolean): SuggestionTargetReason | null {
+  if (!BLOCK_SUGGESTION_NODES.includes(block.type.name)) return 'marks_not_allowed'
+  if (blockSuggestionOf(block)) return 'range'
+  if (inserted && !block.isLeaf && block.childCount === 0) return 'empty'
+  return null
+}
+
+/**
+ * Writes a whole-block suggestion into `tr`. Throws `SuggestionTargetError`: `range` when `from` or `to` is not
+ * between two top-level blocks or a block in the range is another whole-block suggestion's, `empty` when it would
+ * neither delete nor insert anything or a block to insert is empty, `marks_not_allowed` for front matter or a node
+ * that is not a top-level block, `not_text` when the blocks cannot go there (before front matter).
+ */
+export function proposeBlockSuggestion(tr: Transaction, input: ProposedBlockSuggestion): void {
+  const { id, from, to, blocks } = input
+  const doc = tr.doc
+  const schema = doc.type.schema
+  if (!id) throw new SuggestionTargetError('empty')
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > doc.content.size) throw new SuggestionTargetError('range')
+  if (doc.resolve(from).depth !== 0 || doc.resolve(to).depth !== 0) throw new SuggestionTargetError('range')
+  if (from === to && blocks.length === 0) throw new SuggestionTargetError('empty')
+  const deleted: { pos: number; node: ProseMirrorNode }[] = []
+  let refused: SuggestionTargetReason | null = null
+  doc.nodesBetween(from, to, (block, pos) => {
+    refused ??= wholeBlockRefusal(block, false)
+    deleted.push({ pos, node: block })
+    return false
+  })
+  for (const block of blocks) refused ??= wholeBlockRefusal(block, true)
+  if (refused) throw new SuggestionTargetError(refused)
+  const inserted = blocks.map((block) => block.type.create({ ...block.attrs, suggestion: `insert:${id}` }, block.content, block.marks))
+  const content = Fragment.fromArray(inserted)
+  const $at = doc.resolve(to)
+  if (!doc.canReplace($at.index(), $at.index(), content)) throw new SuggestionTargetError('not_text')
+  for (const d of deleted) tr.setNodeAttribute(d.pos, 'suggestion', `delete:${id}`)
+  if (from < to) tr.addMark(from, to, suggestionMark(schema, 'delete', id))
+  if (content.size > 0) {
+    tr.insert(to, content)
+    tr.addMark(to, to + content.size, suggestionMark(schema, 'insert', id))
+  }
 }
 
 /** What `proposeSuggestion` writes: for `insert` the text goes at `to` (`from` is ignored); `replace` deletes `from..to` and inserts after it. */

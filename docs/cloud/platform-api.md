@@ -113,6 +113,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SESSION_IDLE_DAYS` | `7` | 1–365; a session not used for this long ends. At most `PLATFORM_SESSION_MAX_DAYS` |
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |
 | `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
+| `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
 | `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
@@ -210,6 +211,11 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
 | `SPECS_VERSIONS_AUTO_IDLE_SECONDS` | `120` | 1–86400 seconds without a change after which an open document gets an `auto` version (SPC-02) |
 | `SPECS_VERSIONS_AUTO_MAX_SECONDS` | `1800` | 1–86400; a document that keeps changing gets an `auto` version at least this often |
+| `SPECS_AGENT_JOB_MAX_COST_USD` | `1` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one agent job (SAG-01) may reach; the runner stops the turn past it and the job ends `failed` / `cost_limit` |
+| `SPECS_AGENT_JOB_TIMEOUT_MS` | `600000` | 10000–3600000 ms an agent job may run; the job ends `failed` / `timeout`, and the watchdog ends one still running 60 s later `lost` |
+| `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
+| `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
+| `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -502,7 +508,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   and returns a `Response` to refuse or `{ data }` to upgrade. Kinds are unique; a second route with the same kind
   throws at startup.
 - **Internal** (`PLATFORM_INTERNAL_HOST:PLATFORM_INTERNAL_PORT`): `/metrics` (bearer token outside development),
-  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/`, and the platform's signing
+  runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/` (OPS-10's launch status,
+  `GET /internal/v1/ops/launch-status`, [../launch/checklist.md](../launch/checklist.md)), and the platform's signing
   keys at `GET /internal/v1/jwks.json` (`keys.jwks`, cacheable for 5 minutes; runners verify their tokens with it,
   [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens)). It is never exposed on a
   public address; metrics and the JWKS are never on the public port (every `/internal/` path answers 404 there). It

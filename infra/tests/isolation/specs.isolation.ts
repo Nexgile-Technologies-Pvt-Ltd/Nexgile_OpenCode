@@ -23,7 +23,7 @@
  */
 import { expect } from 'bun:test'
 import { DecideSuggestionsBody, RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
-import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
+import { recordRoutes, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
 
@@ -221,7 +221,10 @@ it("Globex cannot read, make or decide Acme's suggestions", async () => {
   recordRoutes('specs', [`GET ${DOC_SUGGESTIONS}`, `POST ${DOC_SUGGESTIONS}`, `POST ${DOC_REGISTER}`, `POST ${DOC_DECIDE}`, `GET ${SUGGESTION}`, ...['accept', 'reject', 'withdraw'].map((d) => `POST ${SUGGESTION}/${d}`)])
 })
 
-/** What SPC-04's `register` answered for another organisation's suggestion id when OPS-12 found it (reported on #446). */
+/**
+ * What SPC-04's `register` answered for another organisation's suggestion id when OPS-12 found it (reported on #446,
+ * fixed by SPC-04's migration 0042, which made ids unique per organisation).
+ */
 const ID_TAKEN = 'suggestion_id_taken'
 
 it("Globex cannot tell Acme's suggestion ids from unused ones by registering one on its own document", async () => {
@@ -250,7 +253,7 @@ it("Globex cannot tell Acme's suggestion ids from unused ones by registering one
     expect([still.documentId, still.status]).toEqual([acmeDoc, 'withdrawn'])
     const code = (theirs.json as { error?: { code?: string } } | null)?.error?.code
     if (theirs.status === 409 && code === ID_TAKEN) {
-      skipCase(`known finding, reported on #446: register answers 409 ${ID_TAKEN} for another organisation's suggestion id (ids are unique across organisations), 200 for an unused one; the case passes once SPC-04 scopes them`)
+      throw new Error(`register answers 409 ${ID_TAKEN} for another organisation's suggestion id again, and 200 for an unused one: the finding of #446, fixed by SPC-04's migration 0042 (ids unique per organisation), is back`)
     }
     expect([theirs.status, code ?? null]).toEqual([fresh.status, null])
   } finally {

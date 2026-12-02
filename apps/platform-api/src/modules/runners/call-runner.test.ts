@@ -157,7 +157,7 @@ describe('callRunner', () => {
 
   it('refuses a service that is not in PLATFORM_SERVICES, including names inherited from Object', async () => {
     const h = harness()
-    for (const service of ['specs-agent', 'constructor', '__proto__', 'toString', 'Test', '']) {
+    for (const service of ['no-such-service', 'constructor', '__proto__', 'toString', 'Test', '']) {
       const e = await failure(h.calls.callRunner(target, 'test:echo', [], { service, actingFor: { userId: USER } }))
       expect([e.reason, e.detail]).toEqual(['refused', 'service_unknown'])
     }

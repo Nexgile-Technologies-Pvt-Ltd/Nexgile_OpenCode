@@ -63,6 +63,11 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
+import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
+import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
+import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
+import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -218,6 +223,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSpecsResolvers()
   // SPC-04: a suggestion resolves to its document's project (idempotent)
   registerSuggestionResolver()
+  // SAG-01: the spec_agent_job resolver
+  registerAgentJobResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -331,6 +338,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-04: after each new revision, suggestions whose marks are gone become outdated (where the rooms are)
     const stopSuggestions = startSuggestions(suggestionsEnv(deps))
     deps.lifecycle.onShutdown('specs.suggestions', async () => stopSuggestions())
+    // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
+    registerDocumentJobKinds()
+    configureAgentJobs(agentJobsEnvOf(deps))
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
@@ -366,6 +376,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
+    registerAgentJobJobs(registry)
     registerStorageJobs(registry, deps.objects, {
       store: deps.objectStore,
       replica: deps.objectReplica,

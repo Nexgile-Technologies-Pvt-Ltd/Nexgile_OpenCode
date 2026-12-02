@@ -335,15 +335,15 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'LLM_Connection:listWithStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'LLM_Connection:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'LLM_Connection:getApiKey': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Returns the connection\'s key, so only owners.' },
-  'LLM_Connection:save': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes a connection every member uses; the cloud\'s address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections).' },
-  'LLM_Connection:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections).' },
+  'LLM_Connection:save': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes a connection every member uses; the cloud\'s address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections.' },
+  'LLM_Connection:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections; the runner removes those itself).' },
   'LLM_Connection:test': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Sends one request with the connection; at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override).' },
   'LLM_Connection:setDefault': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'LLM_Connection:setWorkspaceDefault': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'LLM_Connection:refreshModels': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Rewrites the connection\'s model list for every member.' },
   'LLM_Connection:listProviderModels': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Asks a provider for its models with a key or address from the setup form; the cloud\'s address checks run first (runner override).' },
   'LLM_Connection:getUsage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The provider\'s rate limits or balance for the connection.' },
-  'LLM_Connection:duplicate': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds a connection every member can use, within the workspace\'s 100 (runner override). WEB-17 refuses an org- slug (organisation connections).' },
+  'LLM_Connection:duplicate': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds a connection every member can use, within the workspace\'s 100 (runner override). WEB-17 refuses an org- source or a name that would give an org- slug (organisation connections), and every copy while the organisation allows only its shared connections.' },
   'LLM_Connection:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // chatgpt (5): ChatGPT sign-in (RUN-11): the person pastes the address the sign-in ends on.
@@ -362,7 +362,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'copilot:deviceCode': { host: 'runner', status: 'available', kind: 'push', note: 'The device code and its address, pushed only to the client that started the sign-in.' },
 
   // settings (34): App settings: reads for viewers, writes for owners.
-  'settings:setupLlmConnection': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds or changes a connection every member uses; the cloud\'s address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections).' },
+  'settings:setupLlmConnection': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds or changes a connection every member uses; the cloud\'s address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections.' },
   'settings:testLlmConnectionSetup': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Tests the setup form\'s key and address before saving; the cloud\'s address checks run first, and at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override).' },
   'settings:getDefaultThinkingLevel': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'settings:setDefaultThinkingLevel': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
@@ -577,6 +577,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'specs:preparePropertyTests': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'specs:taskStopped': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'specs:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
+  'specs:runAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
+  'specs:cancelAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: stops a running agent job\'s turn, from platform-api\'s specs-agent service (runner only).' },
+  'specs:agentJobFinished': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-01: the agent job\'s answer, pushed only to the specs-agent connection that started it (runner only).' },
 
   // steering (6): Steering documents.
   'steering:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1189,7 +1192,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloud-workspace:get-trust-summary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted.' },
   'cloud-workspace:trust-repository': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11).' },
   'cloud-workspace:untrust-repository': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: stops trusting a checkout and pauses its projects\' threads, with an audit event.' },
-  'cloud-workspace:get-provider-policy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation\'s AI settings (WEB-17; until then workspace connections allowed, no organisation connections, version 0).' },
+  'cloud-workspace:get-provider-policy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation\'s AI settings as the runner applied them (WEB-17: whether workspace connections are allowed, the org- slugs, the version; never a key).' },
   'cloud-workspace:check-egress': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: which of up to 20 hosts the workspace\'s egress allow-list lets through, with the gateway\'s own matcher (WEB-16).' },
   'cloud-workspace:list-sources': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: the workspace\'s sources by slug, name, type, enabled and connection state; never a URL, header or credential (WEB-16, SAG-04).' },
 

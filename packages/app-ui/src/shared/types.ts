@@ -1359,6 +1359,21 @@ export interface ElectronAPI {
     onStateChanged(callback: (info: BrowserInstanceInfo) => void): () => void
     onRemoved(callback: (id: string) => void): () => void
     onInteracted(callback: (id: string) => void): () => void
+    /**
+     * The live view of a cloud browser (RUN-14), which the web app's Browser panel draws (WEB-08, `LiveBrowserView`).
+     * The desktop's main process answers none of these (its panel is a real browser view): its host says they are
+     * unavailable (`CLOUD_LIVE_VIEW_METHODS`).
+     */
+    /** Frames of the browser for this client, at most `options`' size; the answer is the size they come in now. */
+    watch(id: string, options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(id: string): Promise<void>
+    /** The frame `seq` is drawn: the next one may come. */
+    frameAck(id: string, seq: number): Promise<void>
+    /** The person's mouse, wheel, keys and text, in the frame's pixels; at most 50 events a call. */
+    input(id: string, events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    /** Lay the page out at this size (CSS pixels): the holder's panel, after Take over. */
+    setViewSize(id: string, size: import('@nexgile/shared/protocol').BrowserPanelViewSize): Promise<import('@nexgile/shared/protocol').BrowserPanelViewSize>
+    onFrame(callback: (id: string, frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
   // Cookie import into the built-in browser (issue #74)

@@ -31,6 +31,11 @@ describe('sharedAppHost', () => {
     expect(useWorkspaceAccess()).toBe('viewer')
   })
 
+  test('the signed-in person\'s user id reaches the shared app as the runner\'s member id (WEB-08); none without one', () => {
+    expect(sharedAppHost(web, { workspaceAccess: 'editor', memberId: 'user-1' }).memberId).toBe('user-1')
+    expect('memberId' in sharedAppHost(web, { workspaceAccess: 'editor' })).toBe(false)
+  })
+
   test('without a role the shared app reads the owner (the development runner page, as on the desktop)', () => {
     installAppHost(sharedAppHost(web, { workspaceMenu: menu }))
     expect(useWorkspaceAccess()).toBe('owner')

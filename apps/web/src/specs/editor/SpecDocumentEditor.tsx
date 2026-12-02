@@ -12,6 +12,9 @@
  *   An editor that cannot be created or drawn shows "This document could not be opened." with a link to its Markdown.
  * - Ctrl+Alt+E, S, V (Cmd+Alt on macOS) switch modes; mode and status changes and where others edit are announced
  *   politely (others at most once per 10 s).
+ * - A project's product and steering documents (SPC-08, `specId` null) use the same editor: their limit is 256 KB,
+ *   their front matter changes only through the Front matter panel, and a long `always` or `fileMatch` document says
+ *   how much of it reaches a chat (`SteeringPromptNotice`).
  */
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
@@ -22,6 +25,7 @@ import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
 import { SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
+import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
@@ -39,7 +43,7 @@ import { suggestionRecordsFor } from '../suggestions/records'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
-import { readOnlyReasonKey } from './status'
+import { isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { useCollabDocument } from './useCollabDocument'
 
@@ -48,8 +52,10 @@ export interface SpecDocumentEditorProps {
   projectId: string
   /** The project's `allowed` (SPC-01, PLT-04's matrix for the person's role). */
   allowed: readonly string[]
-  specId: string
-  document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string }
+  /** The spec of the document; null for a project's product and steering documents (SPC-08). */
+  specId: string | null
+  /** `fileName`: what the document is called in a repository (`requirements.md`, `tech.md`); `<kind>.md` when absent. */
+  document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string }
   /** When the document's phase was approved (the locked banner). */
   approvedAt: string | null
   user: { id: string; name: string }
@@ -189,6 +195,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             featureOff={featureOff}
             contentError={contentError}
             returnTo={returnTo}
+            kind={documentInfo.kind}
             onSendStale={() => collab.provider?.sendStale()}
             onDiscardStale={() => collab.provider?.discardStale()}
           />
@@ -201,12 +208,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         {unsent !== null && <UnsentChangesBanner text={unsent} onDismiss={() => setUnsentDismissed(unsent)} />}
         {refusal && (
-          <div data-paste-refused="">
+          <div data-paste-refused="" data-edit-refused={refusal}>
             <Notice>{t(refusal)}</Notice>
           </div>
         )}
+        {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
         {collab.provider && collab.doc ? (
-          <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={`${documentInfo.kind}.md`} />}>
+          <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
           <LiveEditor
             provider={collab.provider}
             doc={collab.doc}
@@ -361,7 +369,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         doc,
         provider,
         user: { name: user.name, color: '#4b5563' },
-        onRefused: () => callbacks.current.onRefused('specs.editor.pasteTooLarge'),
+        onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? 'specs.productDocs.frontMatter.usePanel' : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
           reportEditorProblem(error, 'contentError', callbacks.current.documentId)

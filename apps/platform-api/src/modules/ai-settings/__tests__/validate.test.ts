@@ -4,7 +4,7 @@ import { AI_SETTINGS_ROUTES } from '@nexgile/platform-client'
 import { ApiError } from '../../../http/errors.ts'
 import { DEV_ENDPOINT_HOSTS, connectionIssues, endpointHostsFor, last4, refuseIssues, scopeIssues, uniqueList } from '../validate.ts'
 
-const LOCAL = { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://127.0.0.1:4120/v1' }
+const LOCAL = { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://127.0.0.1:4120/v1', models: ['fake-model'] }
 
 describe('the address exception', () => {
   test("only development and test let the local stack's fake model through", () => {
@@ -88,8 +88,8 @@ describe('the bodies the binder checks first (the issue\'s examples)', () => {
 
   test("the issue's addresses: http://10.0.0.5/v1 and http://localhost:1234/v1 are refused, in development too", () => {
     for (const env of ['development', 'production'] as const) {
-      expect(connectionIssues({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://10.0.0.5/v1' }, env)).toEqual([{ path: 'body.baseUrl', message: 'cloud.ai.url.privateAddress' }])
-      expect(connectionIssues({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://localhost:1234/v1' }, env)).toEqual([{ path: 'body.baseUrl', message: 'cloud.ai.url.localAddress' }])
+      expect(connectionIssues({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://10.0.0.5/v1', models: ['m'] }, env)).toEqual([{ path: 'body.baseUrl', message: 'cloud.ai.url.privateAddress' }])
+      expect(connectionIssues({ presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://localhost:1234/v1', models: ['m'] }, env)).toEqual([{ path: 'body.baseUrl', message: 'cloud.ai.url.localAddress' }])
     }
   })
 })

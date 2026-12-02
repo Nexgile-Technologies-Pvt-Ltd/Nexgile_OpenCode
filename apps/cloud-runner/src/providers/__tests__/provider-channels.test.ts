@@ -3,7 +3,9 @@
  * `LLM_Connection:duplicate` refuse before core runs (sizes, files on the server, regions, environment auth,
  * sign-ins the cloud does not offer, addresses), connection tests are limited, the sign-ins' start and complete
  * channels answer `NOT_OFFERED_IN_CLOUD`, and a saved or deleted connection sends `llm_connection.*` without a key.
- * The running-runner cases are in `providers-run.test.ts`.
+ * WEB-17: an `org-` connection is the organisation's (save, setup, delete and duplicate refuse it), and with the
+ * organisation's `allowWorkspaceConnections` off no new connection is added. The running-runner cases are in
+ * `providers-run.test.ts` and `test/org-ai-settings.integration.test.ts`.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -33,6 +35,7 @@ import {
   VERTEX_REGION_MESSAGE,
 } from '../setup-checks.ts'
 import { setTestEnabledSignIns, SIGNIN_FEATURE, SIGNIN_NOT_OFFERED_MESSAGE } from '../signin-policy.ts'
+import { MANAGED_CONNECTION_MESSAGE, setOrgAiSettings, WORKSPACE_CONNECTIONS_OFF_MESSAGE, type OrgAiSettings } from '../org-ai-settings.ts'
 import { ConnectionTestLimiter, TOO_MANY_TESTS_MESSAGE } from '../test-limiter.ts'
 
 // A key-shaped value built from parts, so the repo holds none
@@ -58,6 +61,7 @@ afterEach(() => {
   resetDisabledFeatures()
   setTestEnabledSignIns([])
   setMetricsRegistry(null)
+  setOrgAiSettings(null)
 })
 
 const ctx = (sub: string | null = 'person-1', clientId = 'c1'): RequestContext => ({
@@ -74,7 +78,7 @@ const allow = (...texts: string[]): AllowEntry[] => texts.map(text => {
 })
 
 /** The workspace's connections and a provider setup with no network. */
-function harness(opts: { count?: number; dns?: Record<string, string[]>; limiter?: ConnectionTestLimiter } = {}) {
+function harness(opts: { count?: number; dns?: Record<string, string[]>; limiter?: ConnectionTestLimiter; allowWorkspaceConnections?: () => boolean } = {}) {
   const stored = new Map<string, Record<string, unknown>>()
   const emitted: RunnerEventEntry[] = []
   const overrides = providerOverrides({
@@ -90,6 +94,8 @@ function harness(opts: { count?: number; dns?: Record<string, string[]>; limiter
       connection: slug => stored.get(slug) ?? null,
       connectionCount: () => opts.count ?? stored.size,
     },
+    connectionSlugs: () => [...stored.keys()],
+    ...(opts.allowWorkspaceConnections ? { allowWorkspaceConnections: opts.allowWorkspaceConnections } : {}),
     now: () => new Date('2026-11-30T12:00:00Z'),
   })
   const calls: Array<{ channel: string; args: unknown[] }> = []
@@ -458,6 +464,114 @@ describe(`${DUPLICATE} and ${DELETE}`, () => {
     })
     expect(await overrides[DELETE]!(async () => ({ success: true }))(ctx(), 's')).toEqual({ success: true })
     expect(events.find(e => e.event === 'runner.events_outbox')).toMatchObject({ level: 'error', fields: { result: 'enqueue_failed', type: 'llm_connection.deleted' } })
+  })
+})
+
+describe('WEB-17: organisation connections and the workspace-connections policy', () => {
+  /** The call's CodedError, or null when it answered. */
+  const refusal = (call: Promise<unknown>) => call.then(() => null, (e: unknown) => e)
+  const ORG = { slug: 'org-acme-openai', name: 'Acme OpenAI', providerType: 'pi_compat', authType: 'api_key_with_endpoint', baseUrl: 'https://llm.acme.example/v1', models: ['gpt-4.1'] }
+
+  it('save, setup and delete refuse an org- slug with FORBIDDEN_ROLE and the managed text, before core and with nothing sent', async () => {
+    const h = harness()
+    h.stored.set(ORG.slug, ORG)
+    const cases: Array<[string, () => Promise<unknown>]> = [
+      [SAVE, () => h.handler(SAVE)(ctx(), { ...ORG, name: 'Renamed' })],
+      [SETUP, () => h.handler(SETUP)(ctx(), { slug: ORG.slug, apiKey: KEY, baseUrl: ORG.baseUrl, customEndpoint: { api: 'openai-completions' } })],
+      [DELETE, () => h.handler(DELETE)(ctx(), ORG.slug)],
+      // A new org- slug too: a workspace connection never takes the prefix
+      [SAVE, () => h.handler(SAVE)(ctx(), { ...ORG, slug: 'org-mine' })],
+      [SETUP, () => h.handler(SETUP)(ctx(), { slug: 'org-mine', apiKey: KEY })],
+    ]
+    for (const [channel, call] of cases) {
+      const error = await refusal(call())
+      expect(error, channel).toBeInstanceOf(CodedError)
+      expect([(error as CodedError).code, (error as CodedError).message], channel).toEqual(['FORBIDDEN_ROLE', MANAGED_CONNECTION_MESSAGE])
+    }
+    expect([h.calls, h.emitted, h.stored.get(ORG.slug)]).toEqual([[], [], ORG])
+    // Logged as refused without the key; a delete logs no setup line
+    const logged = events.filter(e => e.event === 'provider.setup')
+    expect(logged.map(e => [e.fields.channel, e.fields.slug, e.fields.result, e.fields.reason, e.fields.sub, e.level])).toEqual([
+      [SAVE, ORG.slug, 'refused', 'org_managed', 'person-1', 'warn'],
+      [SETUP, ORG.slug, 'refused', 'org_managed', 'person-1', 'warn'],
+      [SAVE, 'org-mine', 'refused', 'org_managed', 'person-1', 'warn'],
+      [SETUP, 'org-mine', 'refused', 'org_managed', 'person-1', 'warn'],
+    ])
+    expect(lines.join('\n')).not.toContain(KEY)
+  })
+
+  it('duplicate refuses an org- source, and a name that would give an org- slug under uniqueProfileSlug\'s rule', async () => {
+    const h = harness()
+    h.stored.set(ORG.slug, ORG)
+    h.stored.set('org', { slug: 'org', name: 'Org', providerType: 'anthropic', authType: 'api_key' })
+    h.stored.set('deepseek', { slug: 'deepseek', name: 'DeepSeek', providerType: 'pi', authType: 'api_key', piAuthProvider: 'deepseek' })
+    const duplicate = h.handler(DUPLICATE, () => ({ success: true, slug: 'copy' }))
+    for (const [source, name] of [[ORG.slug, 'My copy'], ['deepseek', 'Org Acme'], ['deepseek', '  ORG!! acme  '], ['deepseek', 'Org'], ['deepseek', 'org-']] as const) {
+      const error = await refusal(duplicate(ctx(), source, name))
+      expect([(error as CodedError)?.code, (error as CodedError)?.message], `${source} as ${name}`).toEqual(['FORBIDDEN_ROLE', MANAGED_CONNECTION_MESSAGE])
+    }
+    expect(h.calls).toEqual([])
+    // "org-" alone slugs to "org", which exists: "org-2" is refused above. "Organic" and "my org" do not start with org-
+    expect(await duplicate(ctx(), 'deepseek', 'Organic')).toEqual({ success: true, slug: 'copy' })
+    expect(await duplicate(ctx(), 'deepseek', 'My org')).toEqual({ success: true, slug: 'copy' })
+    expect(h.calls).toHaveLength(2)
+  })
+
+  it('with workspace connections off: a new connection is refused with the policy text, an existing one is still changed and deleted', async () => {
+    let allowed = false
+    const h = harness({ allowWorkspaceConnections: () => allowed })
+    h.stored.set('mine', { slug: 'mine', name: 'Mine', providerType: 'anthropic', authType: 'api_key' })
+    const save = h.handler(SAVE, ([connection]) => {
+      const c = connection as Record<string, unknown>
+      h.stored.set(String(c.slug), c)
+      return { success: true }
+    })
+    const setup = h.handler(SETUP, ([input]) => {
+      const slug = String((input as { slug: string }).slug)
+      h.stored.set(slug, { slug, providerType: 'anthropic', authType: 'api_key' })
+      return { success: true }
+    })
+    const duplicate = h.handler(DUPLICATE, () => ({ success: true, slug: 'mine-2' }))
+    const remove = h.handler(DELETE, ([slug]) => {
+      h.stored.delete(String(slug))
+      return { success: true }
+    })
+    for (const [channel, call] of [
+      [SAVE, () => save(ctx(), { slug: 'new-one', name: 'New', providerType: 'anthropic', authType: 'api_key' })],
+      [SETUP, () => setup(ctx(), { slug: 'new-one', apiKey: KEY })],
+      [SETUP, () => setup(ctx(), { apiKey: KEY })],
+      [DUPLICATE, () => duplicate(ctx(), 'mine', 'Copy')],
+    ] as Array<[string, () => Promise<unknown>]>) {
+      const error = await refusal(call())
+      expect([(error as CodedError)?.code, (error as CodedError)?.message], channel).toEqual(['FORBIDDEN_ROLE', WORKSPACE_CONNECTIONS_OFF_MESSAGE])
+    }
+    expect(h.calls).toEqual([])
+    expect(events.filter(e => e.event === 'provider.setup').map(e => e.fields.reason)).toEqual(['org_policy', 'org_policy', 'org_policy', 'org_policy'])
+    // The workspace's own connection stays usable: changed, its key replaced, and deleted
+    expect(await save(ctx(), { slug: 'mine', name: 'Renamed', providerType: 'anthropic', authType: 'api_key' })).toEqual({ success: true })
+    expect(await setup(ctx(), { slug: 'mine', apiKey: KEY })).toEqual({ success: true })
+    expect(await remove(ctx(), 'mine')).toEqual({ success: true })
+    expect(h.stored.has('mine')).toBe(false)
+    // The organisation turns it on again: new ones are allowed at once
+    allowed = true
+    expect(await save(ctx(), { slug: 'new-one', name: 'New', providerType: 'anthropic', authType: 'api_key' })).toEqual({ success: true })
+    // The org- rule does not depend on the policy
+    expect((await refusal(save(ctx(), { ...ORG })) as CodedError).message).toBe(MANAGED_CONNECTION_MESSAGE)
+  })
+
+  it('reads the policy and the organisation\'s slugs from the applied settings, and answers them in get-provider-policy', async () => {
+    const policy = { allowWorkspaceConnections: false, orgConnectionSlugs: ['org-acme-deepseek', 'org-acme-openai'], aiSettingsVersion: 7 }
+    setOrgAiSettings({ providerPolicy: () => policy } as unknown as OrgAiSettings)
+    expect(providerPolicy()).toEqual({ enabledSignIns: [], ...policy })
+    // providerOverrides without the option reads the same holder
+    const overrides = providerOverrides({ connections: { connection: () => null, connectionCount: () => 0 }, connectionSlugs: () => [] })
+    const error = await refusal(overrides[SAVE]!(async () => ({ success: true }))(ctx(), { slug: 'new-one', name: 'New', providerType: 'anthropic', authType: 'api_key' }))
+    expect((error as CodedError).message).toBe(WORKSPACE_CONNECTIONS_OFF_MESSAGE)
+    // The answer is a copy: the caller cannot change the applied list
+    providerPolicy().orgConnectionSlugs.push('org-x')
+    expect(providerPolicy().orgConnectionSlugs).toEqual(policy.orgConnectionSlugs)
+    setOrgAiSettings(null)
+    expect(providerPolicy()).toEqual({ enabledSignIns: [], allowWorkspaceConnections: true, orgConnectionSlugs: [], aiSettingsVersion: 0 })
   })
 })
 

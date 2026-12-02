@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import type { CollabStatus } from '@nexgile/spec-editor'
-import { caretLabelColours, contrastRatio, PASTE_MAX_BYTES, pasteRefusal, readOnlyReasonKey, statusLine } from '../status'
+import { caretLabelColours, contrastRatio, isProjectDocKind, PASTE_MAX_BYTES, pasteRefusal, pasteRefusalKey, readOnlyReasonKey, statusLine } from '../status'
 
 const messages = LOCALE_REGISTRY.en.messages as Record<string, string>
 const STATUSES: CollabStatus[] = ['connecting', 'connected', 'synced', 'offline', 'read-only', 'denied', 'too-large', 'signed-out', 'offline-stale']
@@ -98,5 +98,19 @@ describe('paste limits', () => {
     expect(pasteRefusal('a'.repeat(1000), 512 * 1024 - 1000)).toBeNull()
     expect(pasteRefusal('a'.repeat(1001), 512 * 1024 - 1000)).toBe('pasteTooLarge')
     expect(messages['specs.editor.pasteTooLarge']).toBeString()
+  })
+
+  test('product and steering documents stop at 256 KB, and say so (SPC-08)', () => {
+    const limit = 256 * 1024
+    expect(pasteRefusal('a'.repeat(1000), limit - 1000, limit)).toBeNull()
+    expect(pasteRefusal('a'.repeat(1001), limit - 1000, limit)).toBe('pasteTooLarge')
+    expect(pasteRefusalKey('steering')).toBe('specs.productDocs.pasteTooLarge')
+    expect(pasteRefusalKey('product')).toBe('specs.productDocs.pasteTooLarge')
+    expect(pasteRefusalKey('requirements')).toBe('specs.editor.pasteTooLarge')
+    expect(messages['specs.productDocs.pasteTooLarge']).toContain('256 KB')
+    expect(messages[statusLine('too-large', null, 0, 'steering').key]).toBe('This document reached its size limit (256 KB)')
+    expect(messages[statusLine('too-large', null, 0, 'product').key]).toBe('This document reached its size limit (256 KB)')
+    expect(messages[statusLine('too-large', null, 0, 'design').key]).toBe('This document reached its size limit (512 KB)')
+    expect([isProjectDocKind('steering'), isProjectDocKind('product'), isProjectDocKind('system_design'), isProjectDocKind(null)]).toEqual([true, true, false, false])
   })
 })

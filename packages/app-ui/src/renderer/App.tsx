@@ -113,6 +113,7 @@ import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import { useHostCapabilities } from '@/host'
+import { setBrowserPanelOpener } from '../shared/browser-panel-opener'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
@@ -435,6 +436,7 @@ export default function App() {
   // A cloud workspace's first open may go on without an AI connection (WEB-06 step 7): the composer then says one is
   // needed. The desktop needs one to work, so its onboarding has no way past it.
   const providerHost = useHostCapabilities().providerHost
+  const hostKind = useHostCapabilities().kind
 
   // Auto-update state
   const updateChecker = useUpdateChecker()
@@ -1980,13 +1982,8 @@ export default function App() {
   }, [handleOpenFile])
 
   const openUrlExternal = linkInterceptor.handleOpenUrl
-  const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
-    // Without the built-in browser (the web host until WEB-08) a link opens in a new tab, from
-    // this click: nothing is awaited first, or the browser would block the tab
-    if (external || !sessionId || !/^https?:\/\//i.test(url) || !window.electronAPI.isChannelAvailable('browser-pane:create')) {
-      openUrlExternal(url)
-      return
-    }
+  /** A new tab in the session's Browser panel, the panel opened, the address loaded. */
+  const openInSessionBrowserPanel = useCallback(async (url: string, sessionId: string) => {
     try {
       const browser = window.electronAPI.browserPane
       const id = await browser.create({ show: false })
@@ -1999,7 +1996,26 @@ export default function App() {
     } catch (error) {
       toast.error(t('toast.failedToOpenLink'), { description: error instanceof Error ? error.message : String(error) })
     }
-  }, [openUrlExternal, store, t])
+  }, [store, t])
+  const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
+    // Without the built-in browser a link opens in a new tab, from this click: nothing is awaited
+    // first, or the browser would block the tab. In the web app the host decides (WEB-08): a
+    // loopback address (a dev server inside the workspace) opens in the Browser panel, any other in
+    // a new tab, since the runner's browser reaches only the workspace's allowed sites (D12).
+    if (external || hostKind === 'web' || !sessionId || !/^https?:\/\//i.test(url) || !window.electronAPI.isChannelAvailable('browser-pane:create')) {
+      openUrlExternal(url)
+      return
+    }
+    await openInSessionBrowserPanel(url, sessionId)
+  }, [hostKind, openInSessionBrowserPanel, openUrlExternal, store])
+
+  // The web host's `openUrl` opens loopback addresses here (WEB-08 step 7: the terminal's links, a thread app's Open)
+  useEffect(() => setBrowserPanelOpener(async (url) => {
+    const sessionId = store.get(focusedSessionIdAtom)
+    if (!sessionId) return false
+    await openInSessionBrowserPanel(url, sessionId)
+    return true
+  }), [openInSessionBrowserPanel, store])
 
   // Library items and delivered files open rendered or previewed in the app (ART-02 #235)
   const previewFile = linkInterceptor.previewFile

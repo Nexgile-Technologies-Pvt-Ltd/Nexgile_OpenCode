@@ -1,0 +1,196 @@
+/**
+ * SAG-01 step 6: the agent's answer as suggestions. The plan of a draft, a refine and an Ask agent job, and where each
+ * suggestion goes in a live document a person kept editing (test plan B3, A11, A19, C1, C2, C15).
+ */
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, yjsAdapter as A, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { lintEarsRequirements, parseRequirementsMd, parseSpecAgentDocumentReply } from '@nexgile/spec-model'
+import { alignKeys, blockKey, diffBlocks, headingLevel, placeHunk, planSuggestions, selectedBlocks, splitInsertion, type PlannedSuggestion } from '../block-diff.ts'
+
+const FIXTURES = join(import.meta.dir, '../../../../../../packages/spec-model/src/__tests__/fixtures')
+const DRAFT = readFileSync(join(FIXTURES, 'requirements-draft.md'), 'utf8')
+const DRAFT_REPLY = readFileSync(join(FIXTURES, 'requirements-draft-reply.txt'), 'utf8')
+const TITLE = DRAFT.slice(0, DRAFT.indexOf('\n') + 1)
+
+/** Writes the plan into a live document of `base` as SAG-01 does (one suggestion after another), then decides all. */
+function apply(base: string, kind: SpecDocumentKind, plan: { suggestions: PlannedSuggestion[]; baseKeys: string[] }, decision: 'accept' | 'reject', edit?: (doc: ReturnType<typeof A.fromMarkdown>) => void) {
+  const doc = A.fromMarkdown(base, kind)
+  edit?.(doc)
+  const own = new Set<string>()
+  let skipped = 0
+  plan.suggestions.forEach((p, n) => {
+    const id = `s${n}`
+    let placed = false
+    A.edit(
+      doc,
+      kind,
+      (tr) => {
+        const at = placeHunk(tr.doc, plan.baseKeys, p.hunk, own)
+        if (!at) return
+        const blocks = p.markdown ? (parseSpecMarkdown(p.markdown, kind).doc.content ?? []).map((j) => tr.doc.type.schema.nodeFromJSON(j)) : []
+        proposeBlockSuggestion(tr, { id, from: at.from, to: at.to, blocks })
+        placed = true
+      },
+      'test',
+    )
+    if (placed) own.add(id)
+    else skipped++
+  })
+  const pending = A.toMarkdown(doc, kind)
+  for (const id of own) A.edit(doc, kind, (tr) => decideSuggestion(tr, id, decision), 'test')
+  return { pending, out: A.toMarkdown(doc, kind), made: own.size, skipped }
+}
+
+describe('the plan of a draft', () => {
+  it('a one-line requirements document and the scripted answer: three suggestions, one per requirement', () => {
+    const reply = parseSpecAgentDocumentReply(DRAFT_REPLY)!.markdown
+    expect(reply).toBe(DRAFT)
+    const plan = planSuggestions({ base: TITLE, reply, kind: 'requirements' })
+    expect(plan.suggestions).toHaveLength(3)
+    expect(plan.suggestions.map((s) => headingLevel(s.markdown))).toEqual([3, 3, 3])
+    expect(plan.skipped).toBe(0)
+    const accepted = apply(TITLE, 'requirements', plan, 'accept')
+    expect(accepted.pending).toBe(TITLE)
+    expect(accepted.made).toBe(3)
+    expect(accepted.out).toBe(DRAFT)
+    expect(lintEarsRequirements(parseRequirementsMd(accepted.out)).filter((d) => d.severity === 'error')).toEqual([])
+    expect(apply(TITLE, 'requirements', plan, 'reject').out).toBe(TITLE)
+  })
+
+  it('an empty document: the whole answer, split at its second-level headings', () => {
+    const reply = '# Requirements Document\n\n## Introduction\n\nWhy.\n\n## Requirements\n\n### Requirement 1\n\nText.\n'
+    const plan = planSuggestions({ base: '', reply, kind: 'requirements' })
+    expect(plan.suggestions.map((s) => s.markdown.split('\n')[0])).toEqual(['# Requirements Document', '## Introduction', '## Requirements'])
+    const r = apply('', 'requirements', plan, 'accept')
+    expect(r.out).toBe(reply)
+  })
+
+  it('a tasks document with nested lines and requirement references, and a design with a diagram and a table', () => {
+    const tasks = '# Implementation Plan\n\n- [ ] 1. Add the timer\n  - Start it on sign-in\n  - _Requirements: 1.1_\n- [ ] 2. Warn the person\n  - _Requirements: 1.2_\n'
+    expect(apply('# Implementation Plan\n', 'tasks', planSuggestions({ base: '# Implementation Plan\n', reply: tasks, kind: 'tasks' }), 'accept').out).toBe(tasks)
+    const design = '# Design Document\n\n## Overview\n\nA timer.\n\n## Architecture\n\n```mermaid\ngraph TD\n  A-->B\n```\n\n| Part | Owner |\n|---|---|\n| Timer | web |\n'
+    const plan = planSuggestions({ base: '# Design Document\n', reply: design, kind: 'design' })
+    expect(plan.suggestions).toHaveLength(2)
+    expect(apply('# Design Document\n', 'design', plan, 'accept').out).toBe(design)
+  })
+})
+
+describe('the plan of a refine', () => {
+  const BASE = DRAFT
+
+  it('unchanged blocks make no suggestion; a changed block is one replacement; a removed one a deletion', () => {
+    const reply = BASE.replace('WHEN 30 minutes pass', 'WHEN 20 minutes pass').replace(/\n### Requirement 3[\s\S]*$/, '\n')
+    const plan = planSuggestions({ base: BASE, reply, kind: 'requirements' })
+    const kinds = plan.suggestions.map((s) => (s.hunk.baseTo > s.hunk.baseFrom ? (s.hunk.replyTo > s.hunk.replyFrom ? 'replace' : 'delete') : 'insert'))
+    expect(kinds).toEqual(['replace', 'delete'])
+    const r = apply(BASE, 'requirements', plan, 'accept')
+    expect(r.out).toBe(reply.replace(/\n+$/, '\n'))
+    expect(apply(BASE, 'requirements', plan, 'reject').out).toBe(BASE)
+  })
+
+  it('an answer equal to the base makes nothing', () => {
+    expect(planSuggestions({ base: BASE, reply: BASE, kind: 'requirements' }).suggestions).toEqual([])
+  })
+
+  it('a block a person changed while the agent worked is skipped; the others still apply', () => {
+    const reply = BASE.replace('WHEN 30 minutes pass', 'WHEN 20 minutes pass').replace('show a warning', 'show a dialog')
+    const plan = planSuggestions({ base: BASE, reply, kind: 'requirements' })
+    expect(plan.suggestions.length).toBeGreaterThan(0)
+    const r = apply(BASE, 'requirements', plan, 'accept', (doc) => {
+      // a person rewrites the block the first change is in
+      const found = A.findQuote(doc, 'requirements', { exact: 'WHEN 30 minutes pass', prefix: '', suffix: '' })
+      A.edit(doc, 'requirements', (tr) => tr.insertText('XX', found.from!), 'person')
+    })
+    expect(r.skipped).toBe(1)
+    expect(r.out).toContain('XX')
+  })
+
+  it('line endings: a CRLF base keeps CRLF in what is accepted', () => {
+    const base = '# T\r\n\r\nOne.\r\n'
+    const plan = planSuggestions({ base, reply: '# T\n\nOne.\n\nTwo.\n', kind: 'requirements' })
+    expect(plan.suggestions).toHaveLength(1)
+    expect(plan.suggestions[0]!.markdown).toBe('Two.\r\n')
+    expect(apply(base, 'requirements', plan, 'accept').out).toBe('# T\r\n\r\nOne.\r\n\r\nTwo.\r\n')
+  })
+
+  it('unicode, right-to-left text, emoji and combining marks come back exactly', () => {
+    const base = '# T\n\nمرحبا.\n'
+    const reply = '# T\n\nمرحبا بالعالم 🌍.\n\nשלום é.\n'
+    expect(apply(base, 'requirements', planSuggestions({ base, reply, kind: 'requirements' }), 'accept').out).toBe(reply)
+  })
+
+  it('duplicate identical paragraphs: the diff keeps their order, and a deletion takes the right one', () => {
+    const base = '# T\n\nSame.\n\nMiddle.\n\nSame.\n'
+    const reply = '# T\n\nSame.\n\nMiddle.\n'
+    const plan = planSuggestions({ base, reply, kind: 'requirements' })
+    expect(plan.suggestions).toHaveLength(1)
+    expect(plan.suggestions[0]!.hunk).toMatchObject({ baseFrom: 3, baseTo: 4 })
+    expect(apply(base, 'requirements', plan, 'accept').out).toBe(reply)
+  })
+
+  it('an insertion at the start of a document goes before its first block', () => {
+    const base = 'First.\n'
+    const reply = '# Title\n\nFirst.\n'
+    expect(apply(base, 'requirements', planSuggestions({ base, reply, kind: 'requirements' }), 'accept').out).toBe(reply)
+  })
+})
+
+describe('the plan of an Ask agent job (a selection)', () => {
+  const BASE = '# T\n\nFirst paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n'
+  const REPLY = '# T\n\nFirst changed.\n\nSecond changed.\n\nThird changed.\n'
+
+  it('only the blocks the selection touches become suggestions; the others are skipped', () => {
+    const plan = planSuggestions({ base: BASE, reply: REPLY.replace('First changed', 'First changed').replace('Third changed', 'Third paragraph'), kind: 'requirements', selection: { exact: 'Second paragraph' } })
+    expect(plan.suggestions).toHaveLength(1)
+    expect(plan.suggestions[0]!.markdown).toBe('First changed.\n\nSecond changed.\n')
+    const separate = planSuggestions({ base: BASE, reply: '# T\n\nFirst changed.\n\nSecond paragraph.\n\nThird changed.\n', kind: 'requirements', selection: { exact: 'Second paragraph' } })
+    expect(separate.suggestions).toHaveLength(0)
+    expect(separate.skipped).toBe(2)
+  })
+
+  it('a selection across two blocks, with its context, and one that is not in the base', () => {
+    expect(selectedBlocks(BASE, 'requirements', { exact: 'paragraph.\nSecond', prefix: 'First ' })).toEqual({ first: 1, last: 2 })
+    expect(selectedBlocks(BASE, 'requirements', { exact: 'nowhere' })).toBeNull()
+    const plan = planSuggestions({ base: BASE, reply: REPLY, kind: 'requirements', selection: { exact: 'nowhere' } })
+    expect(plan.suggestions).toEqual([])
+    expect(plan.skipped).toBe(1)
+  })
+
+  it('an insertion right after the selected block counts as inside it', () => {
+    const reply = '# T\n\nFirst paragraph.\n\nSecond paragraph.\n\nAdded.\n\nThird paragraph.\n'
+    expect(planSuggestions({ base: BASE, reply, kind: 'requirements', selection: { exact: 'Second paragraph' } }).suggestions).toHaveLength(1)
+    expect(planSuggestions({ base: BASE, reply, kind: 'requirements', selection: { exact: 'First paragraph' } }).suggestions).toHaveLength(0)
+  })
+})
+
+describe('the parts', () => {
+  it('blockKey ignores line endings and blank lines after a block', () => {
+    expect(blockKey('One.\r\n\r\n')).toBe('One.')
+    expect(blockKey('a\r\nb\n')).toBe('a\nb')
+  })
+
+  it('alignKeys finds a longest common subsequence, and keeps only the common ends past its cell limit', () => {
+    expect(alignKeys(['a', 'b', 'c', 'd'], ['a', 'c', 'x', 'd'])).toEqual([[0, 0], [2, 1], [3, 3]])
+    expect(alignKeys([], ['a'])).toEqual([])
+    const many = Array.from({ length: 2100 }, (_, i) => `b${i}`)
+    const other = Array.from({ length: 2100 }, (_, i) => `c${i}`)
+    expect(alignKeys(['x', ...many, 'y'], ['x', ...other, 'y'])).toEqual([[0, 0], [2101, 2101]])
+  })
+
+  it('diffBlocks gives inserts, deletes and replacements in order', () => {
+    expect(diffBlocks(['a\n', 'b\n'], ['a\n', 'x\n', 'b\n'])).toEqual([{ baseFrom: 1, baseTo: 1, replyFrom: 1, replyTo: 2 }])
+    expect(diffBlocks(['a\n', 'b\n', 'c\n'], ['a\n', 'c\n'])).toEqual([{ baseFrom: 1, baseTo: 2, replyFrom: 1, replyTo: 1 }])
+    expect(diffBlocks(['a\n'], ['b\n'])).toEqual([{ baseFrom: 0, baseTo: 1, replyFrom: 0, replyTo: 1 }])
+  })
+
+  it('splitInsertion splits only insertions, at the smallest heading level after the first block', () => {
+    const reply = ['## A\n', 'text\n', '### B\n', '## C\n', 'more\n']
+    expect(splitInsertion({ baseFrom: 0, baseTo: 0, replyFrom: 0, replyTo: 5 }, reply).map((h) => [h.replyFrom, h.replyTo])).toEqual([[0, 3], [3, 5]])
+    expect(splitInsertion({ baseFrom: 0, baseTo: 1, replyFrom: 0, replyTo: 5 }, reply)).toHaveLength(1)
+    expect(splitInsertion({ baseFrom: 0, baseTo: 0, replyFrom: 0, replyTo: 2 }, ['p\n', 'q\n'])).toHaveLength(1)
+    expect(headingLevel('    # code')).toBe(0)
+    expect(headingLevel('#hashtag')).toBe(0)
+  })
+})

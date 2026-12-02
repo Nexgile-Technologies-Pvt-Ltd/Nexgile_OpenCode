@@ -42,6 +42,7 @@ import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { setTestEnabledSignIns } from './providers/signin-policy.ts'
+import { APPLIED_STATE_FILE_NAME, createOrgAiSettings, policyFilePath, setOrgAiSettings, type OrgAiSettings } from './providers/org-ai-settings.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -424,11 +425,21 @@ if (verifier.jwks) {
   registerReadinessCheck('jwks', () => jwks.healthy())
 }
 
+// WEB-17: with a platform, the organisation's policies reach the engine only through the file the runner writes
+// (`org-ai-settings.ts`; the image has no /etc/nexgile/managed-settings.json, RUN-02), set before the engine reads any
+const orgPolicyFile = platformApi ? policyFilePath(cfg.configDir) : null
+if (orgPolicyFile) {
+  if (process.env.NEXGILE_MANAGED_SETTINGS_FILE && process.env.NEXGILE_MANAGED_SETTINGS_FILE !== orgPolicyFile) {
+    logEvent('runner.config_warning', { warning: "NEXGILE_MANAGED_SETTINGS_FILE is replaced by the organisation's policy file" }, 'warn')
+  }
+  process.env.NEXGILE_MANAGED_SETTINGS_FILE = orgPolicyFile
+}
+
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
   { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit },
-  { initModelRefreshService, setFetcherPlatform },
+  { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
   { enableDebug },
@@ -464,6 +475,8 @@ const [
   { createFileTransfers },
   { cloudBrowserProjectFolder },
   { setBuiltInOAuthClients },
+  { engineOrgConnectionSetup, engineOrgConnectionStore },
+  { refreshManagedSettings },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -503,6 +516,8 @@ const [
   import('./file-transfers.ts'),
   import('./browser-settings.ts'),
   import('@nexgile/shared/auth'),
+  import('./providers/org-ai-settings-engine.ts'),
+  import('@nexgile/shared/managed-settings'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -847,6 +862,53 @@ const tls = cfg.tls
   ? { cert: readFileSync(cfg.tls.cert), key: readFileSync(cfg.tls.key), ...(cfg.tls.ca ? { ca: readFileSync(cfg.tls.ca) } : {}) }
   : undefined
 
+// WEB-17: the organisation's shared AI connections and policies, applied before the engine starts and so before
+// /ready (none without a platform). What the last run applied is written again first; a fetch that fails keeps it and
+// is tried again in the background (1 s doubling to 60 s), and the heartbeat's aiSettingsVersion fetches each change.
+let orgAi: OrgAiSettings | null = null
+let orgRuntimeRefresh: Promise<void> = Promise.resolve()
+if (platformApi && session && orgPolicyFile) {
+  const api = platformApi
+  const s = session
+  orgAi = createOrgAiSettings({
+    api,
+    token: s.token,
+    store: engineOrgConnectionStore(),
+    engine: engineOrgConnectionSetup(),
+    policyFile: orgPolicyFile,
+    stateFile: join(cfg.configDir, APPLIED_STATE_FILE_NAME),
+    refreshManagedSettings: () => { refreshManagedSettings() },
+    timeScale: cfg.timeScale,
+    emit: (events: RunnerEventEntry[]) => {
+      enqueueRunnerEvents(events)
+      eventsFlusher?.kick()
+    },
+    // As the setup screen's save does: open chats on a changed connection get its new routing and re-resolve its key
+    // (`reinitializeAuth(slug)`), and the process ends on the default connection's auth; open tabs re-read the list.
+    // One apply's refresh at a time, in order.
+    onApplied: ({ changed }) => {
+      const sm = browserSessions
+      if (!sm) return
+      orgRuntimeRefresh = orgRuntimeRefresh.then(async () => {
+        for (const slug of changed) {
+          await sm.refreshConnectionRuntime(slug).catch(() => {})
+          await sm.reinitializeAuth(slug).catch(() => {})
+          // A Pi provider's connection without listed models follows the provider's own list, as the setup screen's does
+          if (getLlmConnection(slug)?.modelSelectionMode === 'automaticallySyncedFromProvider') {
+            try { await getModelRefreshService().refreshNow(slug) } catch { /* not started yet: it refreshes at start */ }
+          }
+        }
+        await sm.reinitializeAuth().catch(() => {})
+        await sm.refreshDefaultSessionModels().catch(() => {})
+        sm.broadcastLlmConnectionsChanged()
+      })
+    },
+  })
+  setOrgAiSettings(orgAi)
+  orgAi.restore()
+  await orgAi.start()
+}
+
 /** The engine's RPC server, once the bootstrap binds it (before the runner is ready, so before any client connects). */
 let rpcServer: { updateClientWorkspace?(clientId: string, workspaceId: string): void } | null = null
 const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
@@ -1064,6 +1126,7 @@ const shutdown = createShutdown({
       run: () => {
         setExtraCommandEnv(null)
         workspaceSecrets?.clear()
+        orgAi?.stop()
         void sandboxLauncher?.dispose()
         credentials.stop()
       },
@@ -1157,6 +1220,8 @@ if (platformApi && session) {
       reporter.onAnswer(answer)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
+      // WEB-17: the organisation changed its shared connections or policies
+      await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector
       if (protector && answer.protectorKeyId !== protector.currentKeyId) {
         const next = await fetchDataKeys(api, s.token, { deadlineMs: 0 }).catch(() => null)

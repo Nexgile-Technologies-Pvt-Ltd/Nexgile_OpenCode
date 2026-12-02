@@ -301,6 +301,15 @@ export interface HttpMetrics {
   specsSuggestionsAnchorFailures: Counter
   specsSuggestionsApplyFailures: Counter
   specsSuggestionsPaused: Counter
+  /** SAG-01: agent jobs by kind and final status, their duration and cost, and requests refused at a limit. */
+  specsAgentJobs: Counter
+  specsAgentJobDuration: Histogram
+  specsAgentJobCost: Histogram
+  specsAgentLimitRefusals: Counter
+  /** SAG-01: failed agent jobs by error code (the alert's share of runner_unavailable, turn_failed and lost). */
+  specsAgentJobFailures: Counter
+  /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
+  specsAgentDailyCostOrgs: Gauge
   /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
   specsCollabConnections: Gauge
   specsCollabRooms: Gauge
@@ -322,6 +331,10 @@ export interface HttpMetrics {
 }
 
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
+/** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
+export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
+/** SAG-01: a job's cost against the default cap of 1 US dollar. */
+export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -387,6 +400,12 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsSuggestionsAnchorFailures: registry.counter('specs_suggestions_anchor_failures_total', 'Suggestions refused because their anchor was not found or occurs more than once, by reason (not_found, ambiguous; SPC-04).', ['reason']),
     specsSuggestionsApplyFailures: registry.counter('specs_suggestions_apply_failures_total', 'Suggestion decisions whose document change could not be applied (nothing changed; SPC-04).'),
     specsSuggestionsPaused: registry.counter('specs_suggestions_paused_total', 'Suggestions refused because their source made more than 200 in the document in the last hour, by source (agent, automation, mcp, api; SPC-04).', ['source']),
+    specsAgentJobs: registry.counter('specs_agent_jobs_total', 'Agent jobs that ended, by kind and final status (succeeded, failed, canceled, refused; SAG-01).', ['kind', 'status']),
+    specsAgentJobDuration: registry.histogram('specs_agent_job_duration_seconds', 'Seconds from an agent job being asked for to its final status, by kind (SAG-01).', ['kind'], AGENT_JOB_DURATION_BUCKETS),
+    specsAgentJobCost: registry.histogram('specs_agent_job_cost_usd', 'US dollars an agent job cost, by kind, when the runner reported it (SAG-01).', ['kind'], AGENT_JOB_COST_BUCKETS),
+    specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
+    specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
+    specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
     specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
     specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
     specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),

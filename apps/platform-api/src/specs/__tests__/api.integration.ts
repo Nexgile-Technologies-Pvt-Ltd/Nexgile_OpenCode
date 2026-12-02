@@ -18,6 +18,10 @@ import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
+import { createProjectDoc } from '../project-docs.ts'
+import { createAgentJobWith } from '../agent-jobs/service.ts'
+import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
+import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -44,6 +48,7 @@ beforeAll(async () => {
   P.orgAdmin = c.members.A.admin
   P.outsider = c.members.B.owner
   sctx = { audit: w.deps.auditSink, limits: WORLD_LIMITS, now: () => w.clock.now }
+  registerDocumentJobKinds()
   // SPC-04: suggestions change live documents through this process's co-editing service, as main.ts starts it
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
 }, 120_000)
@@ -84,6 +89,10 @@ interface Scene {
   /** The design document (SPC-04's routes) and its pending suggestion, when asked for one. */
   designId: string
   suggestionId: string | null
+  /** A steering document of the project (SPC-08's routes), when asked for one. */
+  projectDocId: string | null
+  /** A queued agent job drafting the spec's requirements, started by the owner (SAG-01's routes), when asked for one. */
+  agentJobId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -94,7 +103,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * and, when asked, a connected repository, the spec deleted, or a pending suggestion on its design document (by
  * `author`, the owner when none): what the matrix calls each write route on.
  */
-async function scene(opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean } = {}, author?: Person | null): Promise<Scene> {
+async function scene(opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean } = {}, author?: Person | null): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const repo = opts.repository ? await aRepository() : null
   const made = await w.t.db.withOrg(
@@ -114,7 +123,23 @@ async function scene(opts: { repository?: boolean; deletedSpec?: boolean; sugges
       if (opts.deletedSpec) await deleteSpec(tx, sctx, owner, spec.id)
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
-      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, documentIds: documents.map((d) => d.id), connectionId: connection?.id ?? null, designId, suggestionId: null }
+      const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
+      // queued: no worker runs in this file, so it never reaches a runner
+      const agentJob = opts.agentJob
+        ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
+        : null
+      return {
+        projectId: project.id,
+        key,
+        specId: spec.id,
+        slug: spec.slug,
+        documentIds: documents.map((d) => d.id),
+        connectionId: connection?.id ?? null,
+        designId,
+        suggestionId: null,
+        projectDocId: projectDoc?.id ?? null,
+        agentJobId: agentJob?.id ?? null,
+      }
     },
     { userId: P.owner.userId },
   )
@@ -142,7 +167,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -227,6 +252,28 @@ const MATRIX: Record<string, RouteCase> = {
   },
   // the author withdraws (the scene's suggestion is the caller's own)
   'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
+  // SPC-08 product and steering documents (the rest of their cases: src/specs/__tests__/project-docs.integration.ts)
+  'specs.projectDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/documents`) },
+  'specs.projectDocs.create': {
+    action: 'spec.create',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'steering', name: 'tech', title: 'Technology' }),
+  },
+  'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
+  'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
+  'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
+  'specs.agentJobs.create': {
+    action: 'document.edit',
+    ok: 202,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/agent-jobs`, { kind: 'draft', target: 'requirements', specId: s.specId }),
+  },
+  'specs.agentJobs.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agent-jobs`) },
+  'specs.agentJobs.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/agent-jobs/${s.agentJobId}`) },
+  // the scene's job is the owner's: its requester or a project Admin cancels it (a requester who is not an Admin: jobs.integration.ts)
+  'specs.agentJobs.cancel': { action: 'project.manage', ok: 200, fresh: { agentJob: true }, call: (s, who) => api(who, 'POST', `${org()}/agent-jobs/${s.agentJobId}/cancel`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */
@@ -248,7 +295,7 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene({ suggestion: true })
+    const shared = await scene({ suggestion: true, agentJob: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
@@ -820,7 +867,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene({ suggestion: true })
+      const shared = await scene({ suggestion: true, agentJob: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)

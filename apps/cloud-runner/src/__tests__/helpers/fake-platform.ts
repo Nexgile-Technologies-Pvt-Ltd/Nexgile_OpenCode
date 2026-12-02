@@ -36,10 +36,14 @@
  * records it in `sourceSignIns()` and answers 201 `{ recorded: true }`; a test that wants a refusal (429, 403) routes its
  * own answer.
  *
+ * WEB-17's default: `ai-settings` answers `setAiSettings()`'s answer (`emptyRunnerAiSettings()`, version 0, at first) and
+ * the heartbeat answer carries its version as `aiSettingsVersion`; a test that wants the platform down for it routes
+ * its own answer (503).
+ *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
 import { createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
-import { runnerEventRejection, SourceSignInRecordRequest, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
+import { emptyRunnerAiSettings, runnerEventRejection, SourceSignInRecordRequest, type RunnerAiSettingsResponse, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -106,6 +110,8 @@ export interface FakePlatform {
   setSecrets(env: Record<string, string>, version: string, platformEnv?: Record<string, string>): void
   /** Every heartbeat body received, oldest first. */
   heartbeats(): RunnerHeartbeat[]
+  /** WEB-17: what `ai-settings` answers from now on; the heartbeat answer carries its `version`. */
+  setAiSettings(answer: RunnerAiSettingsResponse): void
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
   setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
@@ -292,6 +298,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   let previousKeys: FakeDataKey[] = []
   let keyVersion = Number(/^wk_v(\d+)_/.exec(dataKey.keyId)?.[1] ?? 1)
   let secrets = { env: {} as Record<string, string>, platformEnv: {} as Record<string, string>, version: '1' }
+  let aiSettings: RunnerAiSettingsResponse = emptyRunnerAiSettings()
   let bootstrapUsed = false
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
@@ -367,8 +374,10 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, platformEnv: secrets.platformEnv, version: secrets.version }, noStore)))
   defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
     heartbeats.push(await req.json() as RunnerHeartbeat)
-    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, ...heartbeatExtra })
+    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, aiSettingsVersion: aiSettings.version, ...heartbeatExtra })
   }))
+  // WEB-17's default answer, in PLT-15's shape (`RunnerAiSettingsResponse`)
+  defaults.set('GET /internal/v1/runner/ai-settings', withSession(() => Response.json(aiSettings, noStore)))
   // RUN-05's default answer, in PLT-15's shape: each event is judged as PLT-15 judges it (`runnerEventRejection`), so a
   // runner event that drifts from its schema is answered in `rejected` here too, and never stored.
   defaults.set('POST /internal/v1/runner/events', withSession(async req => {
@@ -468,6 +477,9 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       secrets = { env: { ...env }, platformEnv: { ...platformEnv }, version }
     },
     heartbeats: () => [...heartbeats],
+    setAiSettings(answer) {
+      aiSettings = structuredClone(answer)
+    },
     setHeartbeatAnswer(extra) {
       heartbeatExtra = { ...(extra ?? {}) }
     },

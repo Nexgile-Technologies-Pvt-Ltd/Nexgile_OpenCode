@@ -1,0 +1,35 @@
+# Alerts as code for the Specs agent jobs (SAG-01, apps/platform-api/src/specs/agent-jobs). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and
+# apps/platform-api/src/specs/agent-jobs/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, project, person or job id: the counters are by kind, status and error code, and the
+# organisations refused at the day's cost limit are counted by each instance (`specs_agent_daily_cost_orgs`). Dead
+# PLT-02 jobs of the kinds `specs.agent_job.*` are ticketed by the "Dead jobs" rule already.
+
+groups:
+  - name: specs-agents
+    rules:
+      - alert: SpecsAgentJobsFailing
+        expr: |
+          (
+            sum(increase(specs_agent_job_failures_total{job="nexgile-platform-api",error_code=~"runner_unavailable|turn_failed|lost"}[30m]))
+            /
+            sum(increase(specs_agent_jobs_total{job="nexgile-platform-api"}[30m]))
+          ) > 0.2
+          and
+          sum(increase(specs_agent_jobs_total{job="nexgile-platform-api"}[30m])) >= 10
+        labels: { severity: ticket, owner: SAG-01, service: nexgile-platform-api }
+        annotations:
+          title: Agent jobs failing
+          summary: 'More than 20% of agent jobs ended failed (runner unavailable, turn failed or lost) in the last 30 minutes.'
+          description: '{{ $value | humanizePercentage }} of the jobs that ended; people see "The project''s agent could not be reached" or "The agent stopped with an error". The specs.agent_job.finished lines carry the job ids and error details.'
+          runbook_url: docs/runbooks/specs-agent-jobs.md
+      - alert: SpecsAgentDailyCostReached
+        expr: |
+          max(specs_agent_daily_cost_orgs{job="nexgile-platform-api"}) > 3
+        labels: { severity: ticket, owner: SAG-01, service: nexgile-platform-api }
+        annotations:
+          title: Organisations at the agent cost limit
+          summary: "More than 3 organisations reached the day's agent cost limit in the last hour."
+          description: "{{ $value }} organisations were refused new agent jobs (402 quota_exceeded, specs.agent.daily_cost) by one instance in the last hour: SPECS_AGENT_ORG_DAILY_COST_USD may be too low, or jobs cost more than they should."
+          runbook_url: docs/runbooks/specs-agent-jobs.md#the-days-cost-limit

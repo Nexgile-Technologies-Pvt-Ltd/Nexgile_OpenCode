@@ -18,6 +18,7 @@ import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
+import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -364,6 +365,52 @@ function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => {
   }
 }
 
+/** SPC-08: a steering document A's owner made in A's project (its id), with the project's ids and the document's name. */
+async function aProjectDoc(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const doc = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'steering', name: `a-secret-${p.key.toLowerCase()}`, title: 'A secret steering' }), { userId: owner })
+  return { id: doc.id, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
+}
+
+function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const d = await aProjectDoc(ctx)
+      const input = make(d.id, ctx)
+      return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SAG-01: an agent job A's owner asked for on A's requirements document (inserted as the dispatcher would find it). */
+async function anAgentJob(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const id = crypto.randomUUID()
+  const instruction = 'A secret instruction for the agent'
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.agent_job')`
+      insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, status, instruction, base_versions, max_cost_usd)
+      values (${id}, ${tx.orgId}, ${p.projectId}, ${p.specId}, ${p.documentIds[0] as string}, 'draft', 'requirements', 'person', ${ctx.members.A.owner.userId}, 'queued', ${instruction},
+              ${[{ documentId: p.documentIds[0], revision: 1 }]}::jsonb, 1)`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, ids: [...p.ids, id, instruction] }
+}
+
+/** A fixture of a route that names A's agent job in its path. */
+function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const j = await anAgentJob(ctx)
+      const input = make(j.id, ctx)
+      return { input, ids: j.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
@@ -644,6 +691,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
+  'ops.launchStatus': { exempt: 'operator route on the internal listener: takes no id and answers counts and times only, never an id (launch-status.integration.ts)' },
   'billing.webhook': {
     exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
     // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
@@ -1058,6 +1107,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A
+  'specs.projectDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projectDocs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'steering', name: 'made-by-b', title: 'Made by B' } })),
+  'specs.projectDocs.starterSet': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
+  'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // SAG-01: agent jobs on A's spec documents.
+  'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
+  'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.agentJobs.get': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',

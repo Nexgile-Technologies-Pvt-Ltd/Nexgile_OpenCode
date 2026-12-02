@@ -199,7 +199,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: agent drafting and checks (SAG-01), "Run in cloud" from a work item (HND-02) or cloud automation runs
   (SAG-04) misbehave or cost too much.
 - **What people see**: the action answers `feature_disabled`; automations skip new runs and cancel running ones.
-  **Keeps working**: editing specs by hand.
+  For `specs.agent_drafting`: "Draft with agent" and "Ask agent" answer 403 `feature_disabled`, a queued agent job
+  ends `refused` without reaching a runner, a running one is stopped and ends `canceled` / `feature_disabled` within
+  10 seconds, and agents' suggestions are refused. Suggestions already made stay for people to accept or reject.
+  **Keeps working**: editing specs by hand, and suggestions from people.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
 ### specs.pr_sync, specs.repo_sync

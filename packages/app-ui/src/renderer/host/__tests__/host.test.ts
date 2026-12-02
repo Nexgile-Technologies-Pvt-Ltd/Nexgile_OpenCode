@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities, useWorkspaceAccess } from '../index'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
-import { createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../desktop'
+import { CLOUD_LIVE_VIEW_METHODS, createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../desktop'
 import { createTestHost, TEST_CAPABILITIES } from '../test'
 import { BROWSER_PAGE_CAPABILITIES, createBrowserPageHost } from '../browser-page'
 import type { AppHost, HostCapabilities, HostCapabilityFlag, HostLogger } from '../types'
@@ -192,10 +192,13 @@ describe('hostOffersMethod and hostShowsSavedFiles (code outside components)', (
 })
 
 describe('capabilities', () => {
-  test('the desktop offers everything and hides nothing', () => {
+  test('the desktop offers everything and hides nothing but the live view of a cloud browser (WEB-08)', () => {
     expect(DESKTOP_CAPABILITIES.kind).toBe('desktop')
     for (const flag of FLAGS) expect(DESKTOP_CAPABILITIES[flag]).toBe(true)
     expect(DESKTOP_CAPABILITIES.isMethodAvailable('setBackgroundSettings')).toBe(true)
+    expect(DESKTOP_CAPABILITIES.isMethodAvailable('browserPane.dock')).toBe(true)
+    expect([...CLOUD_LIVE_VIEW_METHODS].sort()).toEqual(['browserPane.frameAck', 'browserPane.input', 'browserPane.onFrame', 'browserPane.setViewSize', 'browserPane.unwatch', 'browserPane.watch'])
+    for (const method of CLOUD_LIVE_VIEW_METHODS) expect(DESKTOP_CAPABILITIES.isMethodAvailable(method)).toBe(false)
     expect(DESKTOP_CAPABILITIES.isSettingsPageAvailable('app')).toBe(true)
     expect(Object.isFrozen(DESKTOP_CAPABILITIES)).toBe(true)
   })
@@ -217,7 +220,7 @@ describe('capabilities', () => {
   })
 
   test('every flag of the type is listed here, so a new flag gets a value in each host', () => {
-    const keys = (caps: HostCapabilities) => Object.keys(caps).filter(key => !['kind', 'providerHost', 'isMethodAvailable', 'isSettingsPageAvailable'].includes(key)).sort()
+    const keys = (caps: HostCapabilities) => Object.keys(caps).filter(key => !['kind', 'providerHost', 'browserPageView', 'isMethodAvailable', 'isSettingsPageAvailable'].includes(key)).sort()
     expect(keys(DESKTOP_CAPABILITIES)).toEqual([...FLAGS].sort())
     expect(keys(TEST_CAPABILITIES)).toEqual([...FLAGS].sort())
     expect(keys(BROWSER_PAGE_CAPABILITIES)).toEqual([...FLAGS].sort())
@@ -227,6 +230,12 @@ describe('capabilities', () => {
     expect(DESKTOP_CAPABILITIES.providerHost).toBe('desktop')
     expect(TEST_CAPABILITIES.providerHost).toBe('desktop')
     expect(BROWSER_PAGE_CAPABILITIES.providerHost).toBe('desktop')
+  })
+
+  test('the Browser panel shows a native browser view in these hosts (WEB-08: only the web app streams one)', () => {
+    expect(DESKTOP_CAPABILITIES.browserPageView).toBe('native')
+    expect(TEST_CAPABILITIES.browserPageView).toBe('native')
+    expect(BROWSER_PAGE_CAPABILITIES.browserPageView).toBe('native')
   })
 })
 

@@ -71,19 +71,21 @@ export interface WorkspaceAppPageProps {
   view?: 'app' | 'creation'
   /** The person's role in the workspace (WEB-05 step 5), for `useWorkspaceAccess()`; unset reads as the owner. */
   workspaceAccess?: WorkspaceAccess
+  /** The signed-in person's platform user id, the runner's `sub` for them (WEB-08: who has a cloud browser). */
+  memberId?: string
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -124,7 +126,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
       if (cancelled || !appElement.current) return
-      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, topBarEnd: TopBarNotificationBell })
+      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, memberId: props.current.memberId, topBarEnd: TopBarNotificationBell })
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
       if (creation) {

@@ -103,6 +103,9 @@ test('the Data page with the keyboard alone: Export data, Ready, Download; an ad
   await expect(editorPage.locator('[data-exports]')).toHaveCount(0)
   await adminPage.context().close()
   await editorPage.context().close()
+  // Close the page first: its requests after the organisation is deleted (after the test) would answer 404, and
+  // consoleGuard fails the test on them (a run logged two: /orgs/<id>/flags and /orgs/<id>/workspaces)
+  await page.close()
 })
 
 test('an export that fails says web.privacy.export.failed', async ({ page, org }) => {

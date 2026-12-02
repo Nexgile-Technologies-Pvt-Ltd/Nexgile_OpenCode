@@ -21,9 +21,10 @@ class PanelBoundary extends Component<{ id: string; fallback: ReactNode; childre
   }
 }
 
-/** The panels shown in `ctx`, in registration order. */
+/** The panels shown in `ctx`, by `order`, then in registration order. */
 export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentContext): SpecSidePanel[] {
-  return panels.filter(panel => isShown(panel, ctx, (error, id) => reportEditorProblem(error, 'panel', id)))
+  const shown = panels.filter(panel => isShown(panel, ctx, (error, id) => reportEditorProblem(error, 'panel', id)))
+  return shown.map((panel, index) => ({ panel, index })).sort((a, b) => (a.panel.order ?? 100) - (b.panel.order ?? 100) || a.index - b.index).map(entry => entry.panel)
 }
 
 export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {

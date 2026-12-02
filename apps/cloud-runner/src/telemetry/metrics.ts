@@ -126,6 +126,9 @@ export const METRICS = {
   // WEB-16 (src/sources: source.signin)
   runner_source_oauth_total: { kind: 'counter', help: 'Hosted source sign-in steps, by step and result (start: recorded, joined, refused, record_failed; complete: ok or the failure).', unit: '{step}', labels: { step: ['start', 'complete'], result: 'code' } },
   runner_connection_tests_running: { kind: 'gauge', help: 'Connection tests running (at most 2).', unit: '{test}' },
+  // WEB-17 (src/providers/org-ai-settings.ts: org_ai_settings.apply)
+  runner_org_ai_settings_apply_total: { kind: 'counter', help: "Applies of the organisation's AI settings (shared connections and policies), by result.", unit: '{apply}', labels: { result: ['ok', 'failed'] } },
+  runner_org_ai_settings_version: { kind: 'gauge', help: "The organisation's AI settings version applied (0: none changed yet).", unit: '{version}' },
   // RUN-15 (src/artifacts.ts: the artifact.job line, the sealed pages' refusals and queues)
   runner_artifact_jobs_total: { kind: 'counter', help: 'Render checks, drawn exports and posters on sealed pages, by kind and result.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS, result: ['ok', 'error', 'busy', 'refused', 'empty', 'dropped', 'skipped'] } },
   runner_artifact_job_seconds: { kind: 'histogram', help: 'Duration of a render check, a drawn export or a poster capture.', unit: 's', labels: { kind: ARTIFACT_JOB_KINDS }, buckets: ARTIFACT_JOB_SECONDS },
@@ -355,6 +358,13 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'provider.signin': (m, f) => m.inc('runner_signin_total', { kind: f.kind, result: f.result }),
   'source.signin': (m, f) => m.inc('runner_source_oauth_total', { step: f.step, result: f.result }),
   'provider.endpoint_refused': (m, f) => m.inc('runner_provider_endpoint_refused_total', { reason: f.reason }),
+  'org_ai_settings.apply': (m, f) => {
+    m.inc('runner_org_ai_settings_apply_total', { result: f.result })
+    if (f.result === 'ok' && typeof f.settings_version === 'number') m.set('runner_org_ai_settings_version', undefined, f.settings_version)
+  },
+  'org_ai_settings.restore': (m, f) => {
+    if (typeof f.settings_version === 'number') m.set('runner_org_ai_settings_version', undefined, f.settings_version)
+  },
   'artifact.job': (m, f) => {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })
     if (typeof f.seconds === 'number') m.observe('runner_artifact_job_seconds', { kind: f.kind }, f.seconds)

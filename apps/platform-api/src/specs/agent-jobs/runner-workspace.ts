@@ -1,0 +1,48 @@
+/**
+ * `runnerWorkspaceId` (SAG-01 step 12; SAG-03, SAG-07, SAG-09 and HND-02 use it): the id of the engine workspace a
+ * platform workspace's runner serves, which the runner's channels take as their first argument (`specs:runAgentJob`,
+ * `specs:cancelAgentJob`, …). It is the runner's own id, not the platform's, so it is read once through `workspaces:get`
+ * (in every platform service's list) and kept for 10 minutes per platform workspace.
+ */
+import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+
+export interface RunnerWorkspace {
+  /** The engine workspace's id on the runner. */
+  id: string
+  /** Its folder on the runner (the checkouts folder of a cloud workspace), when the runner says. */
+  rootPath: string | null
+}
+
+export const RUNNER_WORKSPACE_TTL_MS = 10 * 60_000
+
+const cache = new Map<string, { value: RunnerWorkspace; at: number }>()
+
+/** Forgets what is kept (a runner that answered `Workspace not found`, tests). */
+export function forgetRunnerWorkspace(workspaceId?: string): void {
+  if (workspaceId) cache.delete(workspaceId.toLowerCase())
+  else cache.clear()
+}
+
+/** The first engine workspace the runner lists, or `runner_error` / `no_workspace` when it lists none. */
+export async function runnerWorkspaceId(
+  calls: Pick<RunnerCallDeps, 'callRunner'>,
+  target: RunnerCallTarget,
+  opts: { service: string; actingFor: PlatformCallActingFor; wake?: boolean; timeoutMs?: number; now?: () => number },
+): Promise<RunnerWorkspace> {
+  const now = opts.now ?? Date.now
+  const key = target.workspaceId.toLowerCase()
+  const kept = cache.get(key)
+  if (kept && now() - kept.at < RUNNER_WORKSPACE_TTL_MS) return kept.value
+  const listed = await calls.callRunner<unknown>(target, 'workspaces:get', [], {
+    service: opts.service,
+    actingFor: opts.actingFor,
+    ...(opts.wake !== undefined ? { wake: opts.wake } : {}),
+    ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+  })
+  const first = Array.isArray(listed) ? (listed[0] as { id?: unknown; rootPath?: unknown } | undefined) : undefined
+  if (!first || typeof first.id !== 'string' || !first.id) throw new RunnerCallError('runner_error', 'The runner lists no workspace', 'no_workspace')
+  const value: RunnerWorkspace = { id: first.id, rootPath: typeof first.rootPath === 'string' && first.rootPath.startsWith('/') ? first.rootPath : null }
+  cache.set(key, { value, at: now() })
+  return value
+}

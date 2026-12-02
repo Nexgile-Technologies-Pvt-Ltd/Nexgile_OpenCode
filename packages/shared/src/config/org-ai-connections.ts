@@ -11,17 +11,33 @@
  *   Bedrock's region and AWS keys, Microsoft Foundry's resource) are not shared either (`web.settings.ai.notShareable`);
  * - the provider type must be the one the preset's connections use (`web.settings.ai.providerTypeMismatch`): Anthropic
  *   is `anthropic`, a custom endpoint is `anthropic` (Anthropic-compatible) or `pi_compat` (OpenAI-compatible), a
- *   catalog provider reached as OpenAI-compatible is `pi_compat`, every other preset `pi`;
+ *   catalog provider reached as OpenAI-compatible and the branded OpenAI-compatible presets (Manifest, OpenCode Go) are
+ *   `pi_compat`, every other preset `pi`;
+ * - a connection whose provider brings no model list of its own (an OpenAI- or Anthropic-compatible address, a catalog
+ *   provider) lists at least one model (`web.settings.ai.modelRequired`): the workspace's engine needs a default model
+ *   for it, as the setup screen asks for one;
  * - a default model must be one of the listed models when models are listed (`web.settings.ai.defaultModelNotListed`).
+ *
+ * In a workspace a shared connection's slug is `org-<slug>` ({@link ORG_CONNECTION_SLUG_PREFIX}), a prefix the
+ * workspace's own connections cannot use (the cloud runner refuses it, WEB-17 step 4).
  *
  * `allowHosts` is RUN-11's development exception (`checkCloudEndpointUrl`): exact `host:port` entries of the local
  * stack's fake model, passed only in development and test.
  */
 import { getCatalogProvider } from './provider-catalog.ts'
+import { OPENAI_COMPAT_CUSTOM_URL_PRESETS } from './provider-presets.ts'
 import { checkCloudEndpointUrl, type CloudEndpointUrlReason } from './cloud-endpoint-url.ts'
 import { cloudProviderRule, providerAvailability, type ProviderAvailabilityReason } from './provider-availability.ts'
 
 export type OrgConnectionProviderType = 'anthropic' | 'pi' | 'pi_compat'
+
+/** A shared connection's slug in a workspace starts with this (`@nexgile/platform-client`'s value too). */
+export const ORG_CONNECTION_SLUG_PREFIX = 'org-'
+
+/** Whether a workspace connection's slug names an organisation's shared connection. */
+export function isOrgConnectionSlug(slug: unknown): boolean {
+  return typeof slug === 'string' && slug.startsWith(ORG_CONNECTION_SLUG_PREFIX)
+}
 
 /** Presets an organisation connection cannot carry, and what they would need. */
 export const ORG_CONNECTION_UNSHAREABLE_PRESETS: Readonly<Record<string, string>> = {
@@ -36,9 +52,10 @@ export type OrgConnectionReason =
   | 'web.settings.ai.notShareable'
   | 'web.settings.ai.providerTypeMismatch'
   | 'web.settings.ai.defaultModelNotListed'
+  | 'web.settings.ai.modelRequired'
 
 export interface OrgConnectionProblem {
-  field: 'presetId' | 'providerType' | 'baseUrl' | 'defaultModel'
+  field: 'presetId' | 'providerType' | 'baseUrl' | 'models' | 'defaultModel'
   reasonKey: OrgConnectionReason
 }
 
@@ -54,9 +71,20 @@ export interface OrgConnectionShape {
 export function orgConnectionProviderTypes(presetId: string): readonly OrgConnectionProviderType[] {
   if (presetId === 'anthropic') return ['anthropic']
   if (presetId === 'custom') return ['pi_compat', 'anthropic']
+  if (OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(presetId)) return ['pi_compat']
   const catalog = getCatalogProvider(presetId)
   if (catalog?.route === 'openai-compat') return ['pi_compat']
   return ['pi']
+}
+
+/**
+ * Whether a connection of this preset needs its models listed: everything but a Pi provider's own preset and
+ * Anthropic at its own address, whose models the engine knows.
+ */
+export function orgConnectionNeedsModels(input: Pick<OrgConnectionShape, 'presetId' | 'providerType' | 'baseUrl'>): boolean {
+  if (input.presetId === 'anthropic') return typeof input.baseUrl === 'string' && input.baseUrl.length > 0
+  if (input.providerType === 'pi_compat' || input.presetId === 'custom' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(input.presetId)) return true
+  return getCatalogProvider(input.presetId) !== undefined
 }
 
 /** Whether a preset can be an organisation connection at all (before its address and provider type). */
@@ -86,7 +114,9 @@ export function orgConnectionProblems(input: OrgConnectionShape, opts: { allowHo
     problems.push({ field: 'baseUrl', reasonKey: 'cloud.ai.localAddress' })
   }
   const models = input.models ?? []
-  if (input.defaultModel && models.length > 0 && !models.includes(input.defaultModel)) {
+  if (!preset && models.length === 0 && orgConnectionNeedsModels(input)) {
+    problems.push({ field: 'models', reasonKey: 'web.settings.ai.modelRequired' })
+  } else if (input.defaultModel && models.length > 0 && !models.includes(input.defaultModel)) {
     problems.push({ field: 'defaultModel', reasonKey: 'web.settings.ai.defaultModelNotListed' })
   }
   return problems

@@ -1,0 +1,152 @@
+/**
+ * The `agent_jobs` rows of SAG-01 (migration 0044): reading, listing and the answer of every agent job route. Every
+ * query runs in a transaction of the job's organisation (`withOrg`; the table has row-level security).
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
+
+/** `{ documentId, revision }` of each document the prompt was built from. */
+export interface AgentJobBaseVersion {
+  documentId: string
+  revision: number
+}
+
+export interface AgentJobRow {
+  id: string
+  orgId: string
+  projectId: string
+  specId: string | null
+  documentId: string | null
+  kind: string
+  target: AgentJobTarget | null
+  source: 'person' | 'automation'
+  requestedBy: string | null
+  requestedByName: string | null
+  automationId: string | null
+  status: AgentJobStatus
+  instruction: string | null
+  selection: { exact: string; prefix?: string; suffix?: string } | null
+  baseVersions: AgentJobBaseVersion[]
+  workspaceId: string | null
+  runnerSessionId: string | null
+  model: string | null
+  inputTokens: number | null
+  outputTokens: number | null
+  costUsd: number | null
+  maxCostUsd: number
+  suggestionCount: number
+  skippedCount: number
+  errorCode: string | null
+  errorDetail: string | null
+  createdAt: Date
+  startedAt: Date | null
+  finishedAt: Date | null
+}
+
+export const ACTIVE_STATUSES = ['queued', 'dispatched', 'running'] as const satisfies readonly AgentJobStatus[]
+
+const COLUMNS = (tx: OrgTx) => tx.fragment`
+  j.id, j.org_id as "orgId", j.project_id as "projectId", j.spec_id as "specId", j.document_id as "documentId", j.kind, j.target, j.source,
+  j.requested_by as "requestedBy", u.display_name as "requestedByName", j.automation_id as "automationId", j.status, j.instruction, j.selection,
+  j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model,
+  j.input_tokens as "inputTokens", j.output_tokens as "outputTokens", j.cost_usd::float8 as "costUsd", j.max_cost_usd::float8 as "maxCostUsd",
+  j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
+  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt"`
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The job, or null; `lock` takes its row (`for update of j`) until the transaction ends. */
+export async function readJob(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<AgentJobRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = opts.lock
+    ? await tx.named('specs.agent_jobs.lock')<AgentJobRow>`
+        select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
+        where j.id = ${id} and j.org_id = ${tx.orgId} for update of j`
+    : await tx.named('specs.agent_jobs.get')<AgentJobRow>`
+        select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
+        where j.id = ${id} and j.org_id = ${tx.orgId}`
+  return rows[0] ?? null
+}
+
+/** The not-final job of a document, or null (the unique index allows one). */
+export async function activeJobOfDocument(tx: OrgTx, documentId: string): Promise<AgentJobRow | null> {
+  const rows = await tx.named('specs.agent_jobs.active_of_document')<AgentJobRow>`
+    select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
+    where j.org_id = ${tx.orgId} and j.document_id = ${documentId} and j.status in ('queued', 'dispatched', 'running')`
+  return rows[0] ?? null
+}
+
+export interface ListJobsQuery {
+  specId?: string | undefined
+  status?: AgentJobStatus | 'active' | 'final' | undefined
+  limit: number
+  cursor?: string | undefined
+}
+
+export function encodeJobCursor(r: Pick<AgentJobRow, 'createdAt' | 'id'>): string {
+  return Buffer.from(JSON.stringify([r.createdAt.toISOString(), r.id])).toString('base64url')
+}
+
+/** The cursor's position, or null when it is not one of ours. */
+export function decodeJobCursor(cursor: string): { at: Date; id: string } | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
+    if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || typeof v[1] !== 'string' || !UUID.test(v[1])) return null
+    const at = new Date(v[0])
+    return Number.isNaN(at.getTime()) ? null : { at, id: v[1] }
+  } catch {
+    return null
+  }
+}
+
+/** A project's jobs, newest first. Throws a `RangeError` for a cursor that is not ours. */
+export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): Promise<{ jobs: AgentJobRow[]; next: string | null }> {
+  const after = q.cursor ? decodeJobCursor(q.cursor) : null
+  if (q.cursor && !after) throw new RangeError('not a cursor of this list')
+  const statuses: readonly string[] | null =
+    q.status === 'active' ? ACTIVE_STATUSES : q.status === 'final' ? ['succeeded', 'failed', 'canceled', 'refused'] : q.status ? [q.status] : null
+  const rows = await tx.named('specs.agent_jobs.list')<AgentJobRow>`
+    select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
+    where j.org_id = ${tx.orgId} and j.project_id = ${projectId}
+      ${q.specId ? tx.fragment`and j.spec_id = ${q.specId}` : tx.fragment``}
+      ${statuses ? tx.fragment`and j.status = any(${`{${statuses.join(',')}}`}::text[])` : tx.fragment``}
+      ${after ? tx.fragment`and (j.created_at, j.id) < (${after.at}, ${after.id})` : tx.fragment``}
+    order by j.created_at desc, j.id desc
+    limit ${q.limit + 1}`
+  const jobs = rows.slice(0, q.limit)
+  const last = jobs[jobs.length - 1]
+  return { jobs, next: rows.length > q.limit && last ? encodeJobCursor(last) : null }
+}
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+/** The answer of every agent job route (`AgentJob`). */
+export function jobJson(r: AgentJobRow) {
+  return {
+    id: r.id,
+    projectId: r.projectId,
+    specId: r.specId,
+    documentId: r.documentId,
+    kind: r.kind,
+    target: r.target,
+    source: r.source,
+    requestedBy: r.requestedBy,
+    requestedByName: r.requestedByName,
+    automationId: r.automationId,
+    status: r.status,
+    instruction: r.instruction,
+    hasSelection: r.selection !== null,
+    model: r.model,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    costUsd: r.costUsd,
+    maxCostUsd: r.maxCostUsd,
+    suggestionCount: r.suggestionCount,
+    skippedCount: r.skippedCount,
+    errorCode: r.errorCode,
+    errorDetail: r.errorDetail,
+    createdAt: r.createdAt.toISOString(),
+    startedAt: iso(r.startedAt),
+    finishedAt: iso(r.finishedAt),
+  }
+}

@@ -220,6 +220,8 @@ export {
   addLlmConnection,
   updateLlmConnection,
   deleteLlmConnection,
+  removeManagedLlmConnection,
+  upsertManagedLlmConnection,
   getDefaultLlmConnection,
   setDefaultLlmConnection,
   getDefaultThinkingLevel,

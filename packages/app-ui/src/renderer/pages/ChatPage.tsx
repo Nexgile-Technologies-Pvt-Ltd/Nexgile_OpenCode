@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/atoms/source-control-dock'
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
+import { useChannelAvailable } from '@/hooks/useChannelAvailable'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
@@ -356,7 +357,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   )
 
   // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
-  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode
+  // Only where the server offers terminals (the web app: the runner's RUN-07 channels, WEB-08)
+  const terminalAvailable = useChannelAvailable('terminal:open')
+  const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode && terminalAvailable
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   const closeTerminalDock = React.useCallback(
     () => toggleTerminalDock({ sessionId, open: false }),

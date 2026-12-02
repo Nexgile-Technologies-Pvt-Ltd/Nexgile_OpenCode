@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import type { Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
@@ -210,10 +211,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // The watch's screens that leave the page. Not found once the shared app has run: a page load, so the not-found
   // page draws without the shared app's styles (and the connector checks the workspace again)
   const appRan = phase === 'app'
+  // (as the app's own page loads, so the terminal does not ask "Leave site?" for them: page-leave.ts)
   useEffect(() => {
-    if (screen === 'signIn') window.location.assign(signInPathFor(currentReturnTo()))
-    else if (screen === 'gone') window.location.assign(agentsGonePath(org.slug))
-    else if (screen === 'notFound' && appRan) window.location.reload()
+    if (screen === 'signIn') leavePageOnPurpose(() => window.location.assign(signInPathFor(currentReturnTo())))
+    else if (screen === 'gone') leavePageOnPurpose(() => window.location.assign(agentsGonePath(org.slug)))
+    else if (screen === 'notFound' && appRan) leavePageOnPurpose(() => window.location.reload())
   }, [screen, org.slug, appRan])
 
   // A creation's tab is named by the creation once it shows
@@ -270,6 +272,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   }, [phase, access, knownWorkspace])
 
+  // WEB-08: the runner names a cloud browser's holder by the platform user id
+  const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -336,6 +340,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             view={view}
             workspaceMenu={workspaceMenu}
             workspaceAccess={access}
+            memberId={memberId}
           />
         </div>
         {overlay}

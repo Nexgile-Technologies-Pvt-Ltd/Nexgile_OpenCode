@@ -34,6 +34,12 @@ export const PLATFORM_SERVICES = {
    * desktop app imports, acting for the person who asked for the export. Both channels only read.
    */
   'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
+  /**
+   * Specs agent jobs (SAG-01): platform-api reads the runner's one local workspace id (`workspaces:get`), starts one
+   * hidden Explore turn per job and stops it on cancel; the answer comes back as `specs:agentJobFinished`. SAG-08 and
+   * SAG-09 extend this entry.
+   */
+  'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

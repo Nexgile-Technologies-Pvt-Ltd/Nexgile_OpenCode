@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-884 channels.
+887 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 704 | 0 |
+| Served by runner | 707 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 126 | |
@@ -457,15 +457,15 @@ Works in the cloud:
 | `LLM_Connection:listWithStatus` | Served by runner | viewer and up | As on the desktop. |
 | `LLM_Connection:get` | Served by runner | viewer and up | As on the desktop. |
 | `LLM_Connection:getApiKey` | Served by runner | owner and up | Returns the connection's key, so only owners. |
-| `LLM_Connection:save` | Served by runner | owner and up | Changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections). |
-| `LLM_Connection:delete` | Served by runner | owner and up | Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections). |
+| `LLM_Connection:save` | Served by runner | owner and up | Changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections. |
+| `LLM_Connection:delete` | Served by runner | owner and up | Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections; the runner removes those itself). |
 | `LLM_Connection:test` | Served by runner | editor and up | Sends one request with the connection; at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
 | `LLM_Connection:setDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `LLM_Connection:setWorkspaceDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `LLM_Connection:refreshModels` | Served by runner | owner and up | Rewrites the connection's model list for every member. |
 | `LLM_Connection:listProviderModels` | Served by runner | owner and up | Asks a provider for its models with a key or address from the setup form; the cloud's address checks run first (runner override). |
 | `LLM_Connection:getUsage` | Served by runner | viewer and up | The provider's rate limits or balance for the connection. |
-| `LLM_Connection:duplicate` | Served by runner | owner and up | Adds a connection every member can use, within the workspace's 100 (runner override). WEB-17 refuses an org- slug (organisation connections). |
+| `LLM_Connection:duplicate` | Served by runner | owner and up | Adds a connection every member can use, within the workspace's 100 (runner override). WEB-17 refuses an org- source or a name that would give an org- slug (organisation connections), and every copy while the organisation allows only its shared connections. |
 | `LLM_Connection:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### chatgpt
@@ -505,7 +505,7 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `settings:setupLlmConnection` | Served by runner | owner and up | Adds or changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections). |
+| `settings:setupLlmConnection` | Served by runner | owner and up | Adds or changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections), and a new slug while the organisation allows only its shared connections. |
 | `settings:testLlmConnectionSetup` | Served by runner | owner and up | Tests the setup form's key and address before saving; the cloud's address checks run first, and at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
 | `settings:getDefaultThinkingLevel` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setDefaultThinkingLevel` | Served by runner | owner and up | A setting for every member of the workspace. |
@@ -831,7 +831,7 @@ Works in the cloud:
 
 ### specs
 
-15 channels: 13 work, 2 not offered.
+18 channels: 16 work, 2 not offered.
 
 Works in the cloud:
 
@@ -850,6 +850,9 @@ Works in the cloud:
 | `specs:preparePropertyTests` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `specs:taskStopped` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `specs:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
+| `specs:runAgentJob` | Served by runner | platform services only | SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
+| `specs:cancelAgentJob` | Served by runner | platform services only | SAG-01: stops a running agent job's turn, from platform-api's specs-agent service (runner only). |
+| `specs:agentJobFinished` | Served by runner | sent to clients | SAG-01: the agent job's answer, pushed only to the specs-agent connection that started it (runner only). |
 
 Not offered:
 
@@ -1899,7 +1902,7 @@ Works in the cloud:
 | `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
 | `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
 | `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
-| `cloud-workspace:get-provider-policy` | Served by runner | viewer and up | Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation's AI settings (WEB-17; until then workspace connections allowed, no organisation connections, version 0). |
+| `cloud-workspace:get-provider-policy` | Served by runner | viewer and up | Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation's AI settings as the runner applied them (WEB-17: whether workspace connections are allowed, the org- slugs, the version; never a key). |
 | `cloud-workspace:check-egress` | Served by runner | viewer and up | Runner only: which of up to 20 hosts the workspace's egress allow-list lets through, with the gateway's own matcher (WEB-16). |
 | `cloud-workspace:list-sources` | Served by runner | viewer and up | Runner only: the workspace's sources by slug, name, type, enabled and connection state; never a URL, header or credential (WEB-16, SAG-04). |
 
