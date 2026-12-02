@@ -25,6 +25,9 @@
  *   granted: Chromium (through the Permissions API, see the test) and Firefox; Playwright's WebKit is skipped.
  * - Isolation: another person's notification, and one of an organisation the person left, are not in their bell or
  *   inbox (the person's own there: their notice and PLT-04's `member.joined` for the member they added).
+ * - Leaving pages while the bell, the toaster and the notification runtime still load (their code held back 1.5 s)
+ *   leaves no error on the page (Firefox and WebKit reported the cancelled import as uncaught, and React the failed
+ *   lazy bell), and the next page has the bell and the toaster.
  * - Stream event to visible count under 3 s at p95 over 50 events, and 500 items paged into the inbox at 390 px with
  *   no Chromium long task (over 50 ms) while a page is added (`@slow`; other browsers log their longest frame gap).
  */
@@ -390,6 +393,24 @@ test('isolation: another person\'s notification and one of an organisation the p
     await deleteOrg(left).catch(() => {})
     await other.request.dispose()
   }
+})
+
+test('leaving pages while the notification code loads leaves no error, and the next page has the bell', async ({ page, org }) => {
+  // The dev server's module or the built chunk of each part, and the store they share
+  const late = /\/(?:NotificationBell|ShellToaster|runtime|inbox-store)[^/]*\.(?:tsx?|js)(?:\?|$)/
+  await page.route(late, async (route) => {
+    await new Promise(resolve => setTimeout(resolve, 1_500))
+    await route.continue().catch(() => {})
+  })
+  for (let visit = 0; visit < 3; visit++) {
+    await page.goto(`/o/${org.slug}/settings/general?visit=${visit}`)
+    await expect(page.locator('h1').first()).toBeVisible()
+  }
+  await page.unroute(late)
+  await page.goto(`/o/${org.slug}/settings/members`)
+  await expect(bell(page)).toBeVisible()
+  await expect(page.locator('section[aria-label^="Notifications"]')).toBeAttached()
+  // consoleGuard: no uncaught error and no React error for the parts that never arrived
 })
 
 test('stream event to visible count: under 3 s at p95 over 50 events @slow', async ({ page, org }) => {
