@@ -38,6 +38,7 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 - Shortcuts: Ctrl+Alt+E, Ctrl+Alt+S and Ctrl+Alt+V (Cmd+Option on macOS) switch to Editing, Suggesting and Viewing.
   A mode that is not offered is not in the picker; a mode change is announced to screen readers.
 - What Suggesting does, and how suggestions are accepted and rejected, is in [suggestions.md](suggestions.md).
+- Comment threads on the text (Ctrl+Alt+M, Cmd+Option+M on macOS, in any mode) are in [comments.md](comments.md).
 - An approved document shows "Approved on <date>. Changes are suggestions until someone reopens it." and offers
   Suggesting and Viewing only, to Editors too.
 - When the server holds someone read-only, the page says why: their role only lets them read, their role changed
