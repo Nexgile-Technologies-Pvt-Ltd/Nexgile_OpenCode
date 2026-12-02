@@ -50,6 +50,9 @@ import { SidePanel } from './SidePanel'
 import { isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { useCollabDocument } from './useCollabDocument'
+import { RestoreNotice } from '../versions/RestoreNotice'
+import { setVersionView, useVersionView } from '../versions/store'
+import { VersionStage } from '../versions/VersionStage'
 
 export interface SpecDocumentEditorProps {
   orgId: string
@@ -88,6 +91,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [selection, setSelection] = useState<SpecDocumentContext['selection']>(null)
   const mac = isMac
+  // SPC-06: a version or a compare shows in place of the live editor, which stays connected underneath
+  const view = useVersionView(documentInfo.id)
+  useEffect(() => () => setVersionView(documentInfo.id, { kind: 'live' }), [documentInfo.id])
 
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
   const facts: ModeFacts = {
@@ -227,12 +233,17 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             </Notice>
           </div>
         )}
+        <RestoreNotice client={platform} orgId={orgId} projectId={projectId} documentId={documentInfo.id} userId={user.id} />
+        {view.kind !== 'live' && (
+          <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
+        )}
         {unsent !== null && <UnsentChangesBanner text={unsent} onDismiss={() => setUnsentDismissed(unsent)} />}
         {refusal && (
           <div data-paste-refused="" data-edit-refused={refusal}>
             <Notice>{t(refusal)}</Notice>
           </div>
         )}
+        <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
         {collab.provider && collab.doc ? (
           <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
@@ -261,6 +272,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <CheckAtCaret editor={editor} />
         <InsertEarsHost documentId={documentInfo.id} editor={editor} />
+        </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">
         <EditorOutline editor={editor} />

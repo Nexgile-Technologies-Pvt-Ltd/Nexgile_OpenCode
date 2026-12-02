@@ -21,7 +21,19 @@ Each version shows the people whose changes are in it (not in the previous versi
 program that changed it (the spec agent, an automation, an MCP client, an API token, an import, a restore, an accepted
 suggestion). Who changed what is kept even after the editor has folded old changes together.
 
-## Names
+## Where to find it
+
+- **The History tab** of a document's side panel: **Current** on top, then the document's versions newest first,
+  grouped by day, each with its time, kind, name, the people whose changes it holds and the program badges. **Named
+  only** keeps the versions with a name. The list is read again when the document changes.
+- **Choosing a version** shows it read-only in place of the editor, under a banner with **Back to current**, **Compare
+  with current**, **Restore** (Admins and Owners) and **Download this version**. The editor stays connected underneath,
+  so going back is instant.
+- **The project's History tab** (`/o/<organisation>/specs/<KEY>/history`) lists the versions of every document of the
+  project the person can read, narrowed by spec, document, person, kind and dates. **Open** shows that version on its
+  document. **Project history** in a document's History tab opens it narrowed to that document.
+- When someone restores a document, the others who have it open see "<name> restored the version of <time>".
+
 
 - Editors, Admins and Owners can name the document's current state (**Name current version**) or give an existing
   version a name, change it, or remove it. Commenters and Viewers can read the history but not name.
@@ -36,9 +48,12 @@ suggestion). Who changed what is kept even after the editor has folded old chang
 
 ## Compare
 
-**Compare** shows two versions of a document side by side, or a version and the current text: removed lines on the
-left, added lines on the right, and only the parts that changed, with their line numbers. Above it, the number of lines
-added, removed and changed. Anyone who can read the document can compare its versions (60 compares a minute per
+**Compare** shows two versions of a document, or a version and the current text, in two views of the same changes:
+**As the document** (removed blocks struck through, added blocks marked) and **Line by line** (removed lines on the
+left, added lines on the right, with their line numbers). Only the parts that changed are shown; **Previous change**
+and **Next change** move between them. Changes are marked with `-` and `+` and read out as "Removed" and "Added", not
+by colour alone. Above it, the number of lines added, removed and changed. From the newest version, when nobody has
+changed the document since, Compare shows what that version changed. Anyone who can read the document can compare its versions (60 compares a minute per
 person).
 
 ## Restore

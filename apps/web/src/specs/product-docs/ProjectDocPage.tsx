@@ -30,6 +30,8 @@ import '../checks'
 // SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab on the steering documents (after the
 // Checks tab, as on a spec's page)
 import '../agent'
+// SPC-06: the History tab
+import '../versions'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',

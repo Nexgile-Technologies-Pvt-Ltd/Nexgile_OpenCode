@@ -12,6 +12,8 @@
  * suggestions and comments on replaced text; a spec restored to a point in time, all or none; a restore whose room
  * another instance holds; and the restore time of a 512 KB document.
  *
+ * M3: the History panel's first page of a document with 5,000 versions.
+ *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -417,6 +419,39 @@ describe('reading versions', () => {
     expect((await w.call(P.outsider, 'GET', path)).status).toBe(404)
     expect((await w.call(P.viewer, 'GET', versionPath(b.id))).status).toBe(404)
   })
+
+  test("a document with 5,000 versions: the History panel's first page answers in under 300 ms at the 95th percentile", async () => {
+    const doc = await newDoc('Five thousand.')
+    const md = '# Design\n\nFive thousand.\n'
+    await w.t.admin`
+      insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, markdown, markdown_sha256, size_bytes, revision, created_at, authors, sources)
+      select gen_random_uuid(), ${A}, ${doc.id}, ${projectId},
+             case when i % 20 = 0 then 'named' else 'auto' end, case when i % 20 = 0 then 'n-' || i else null end,
+             ${md}, ${sha256(md)}, ${Buffer.byteLength(md)}, i, ${new Date(w.clock.now)}::timestamptz - make_interval(mins => i),
+             array[${P.ana.userId}::uuid, ${P.ben.userId}::uuid], array['agent']
+      from generate_series(1, 5000) as i`
+    expect(await versionCount(doc)).toBeGreaterThanOrEqual(5000)
+    for (const query of ['?limit=50', '?limit=50&named=true']) {
+      const times: number[] = []
+      let items: DocumentVersionSummary[] = []
+      for (let i = 0; i < 21; i++) {
+        const t = performance.now()
+        items = await history(P.viewer, doc, query)
+        times.push(performance.now() - t)
+      }
+      expect(items).toHaveLength(50)
+      // the newest row is the version the spec was created with, which has no authors; the rest are the rows inserted above
+      const inserted = items.filter((v) => v.authors.length > 0)
+      expect(inserted.length).toBeGreaterThanOrEqual(49)
+      expect(inserted[0]!.authors.map((a) => a.id)).toEqual([P.ana.userId, P.ben.userId])
+      if (query.includes('named')) expect(items.every((v) => v.name !== null)).toBe(true)
+      times.splice(0, 1)
+      times.sort((a, b) => a - b)
+      const p95 = times[Math.ceil(times.length * 0.95) - 1]!
+      console.log(`[SPC-06] first page (${query}) of a document with 5,000 versions over HTTP: median ${times[10]!.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`)
+      expect(p95).toBeLessThan(300)
+    }
+  }, 120_000)
 })
 
 describe('retention (specs.versions.prune)', () => {

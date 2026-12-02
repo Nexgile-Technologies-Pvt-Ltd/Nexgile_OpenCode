@@ -1,0 +1,169 @@
+/**
+ * A project's history, `/o/:orgSlug/specs/:projectKey/history` (SPC-06 step 6): every version of the documents the
+ * person can read, newest first, grouped by day, narrowed by spec, document, person, kind and dates (`?documentId=`
+ * from a document's History panel starts narrowed to it). Each row names its document and opens that version there.
+ */
+import { useEffect, useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { DOCUMENT_VERSION_KINDS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
+import { SecondaryButton } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { useProjectSpecs } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { historyGroups, KIND_KEYS } from './history-model'
+import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
+import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
+import { filtersOfSearch, timelineDocuments, timelineQuery, type TimelineFilters } from './timeline-model'
+
+export default function ProjectHistoryPage({ projectKey, client = platform }: { projectKey: string; client?: VersionsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectHistory key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}
+
+type Page = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; items: DocumentVersionSummary[]; nextCursor: string | null; loadingMore: boolean }
+
+function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: VersionsClient }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { time, day } = useVersionTimes()
+  const titleOf = useVersionTitle()
+  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot
+  const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; name: string; title: string }>>([])
+  const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
+  const [filters, setFilters] = useState<TimelineFilters>(() => filtersOfSearch(typeof window === 'undefined' ? '' : window.location.search))
+  const [page, setPage] = useState<Page>({ status: 'loading' })
+  const [round, setRound] = useState(0)
+
+  useEffect(() => {
+    let live = true
+    client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((list) => live && setProjectDocs(list.items), () => undefined)
+    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then((list) => live && setMembers(list.items), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [client, org.orgId, project.id])
+
+  useEffect(() => {
+    let live = true
+    setPage({ status: 'loading' })
+    client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE) }).then(
+      (answer) => live && setPage({ status: 'ready', items: answer.items, nextCursor: answer.nextCursor, loadingMore: false }),
+      (error) => live && setPage({ status: 'error', error }),
+    )
+    return () => {
+      live = false
+    }
+  }, [client, org.orgId, project.id, filters, round])
+
+  async function loadMore() {
+    if (page.status !== 'ready' || !page.nextCursor || page.loadingMore) return
+    const before = page
+    setPage({ ...before, loadingMore: true })
+    try {
+      const answer = await client.call('specs.versions.timeline', { params: { orgId: org.orgId, projectId: project.id }, query: timelineQuery(filters, HISTORY_PAGE, before.nextCursor) })
+      setPage({ status: 'ready', items: [...before.items, ...answer.items], nextCursor: answer.nextCursor, loadingMore: false })
+    } catch (error) {
+      setPage({ status: 'error', error })
+    }
+  }
+
+  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs), [org.slug, project.key, specs.items, projectDocs])
+  const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
+  const groups = page.status === 'ready' ? historyGroups(page.items) : []
+  const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))
+  const select = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm'
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="history">
+      <section className="flex flex-col gap-4" aria-labelledby={`${id}-title`} data-project-history="">
+        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.versions.timeline.title')}</h2>
+        <fieldset className="flex flex-wrap items-end gap-3" data-history-filters="">
+          <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
+          <label className="flex flex-col gap-1 text-label-sm">
+            {t('specs.versions.timeline.spec')}
+            <select className={select} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
+              <option value="">{t('specs.versions.timeline.all')}</option>
+              {specs.items.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-label-sm">
+            {t('specs.versions.timeline.document')}
+            <select className={select} value={filters.documentId} onChange={(e) => set({ documentId: e.target.value })} data-history-filter="document">
+              <option value="">{t('specs.versions.timeline.all')}</option>
+              {filters.documentId && !documents.has(filters.documentId) && <option value={filters.documentId}>{t('specs.versions.timeline.thisDocument')}</option>}
+              {documentChoices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-label-sm">
+            {t('specs.versions.timeline.person')}
+            <select className={select} value={filters.userId} onChange={(e) => set({ userId: e.target.value })} data-history-filter="person">
+              <option value="">{t('specs.versions.timeline.everyone')}</option>
+              {members.map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.versions.someone')}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-label-sm">
+            {t('specs.versions.timeline.kind')}
+            <select className={select} value={filters.kind} onChange={(e) => set({ kind: e.target.value as TimelineFilters['kind'] })} data-history-filter="kind">
+              <option value="">{t('specs.versions.timeline.allKinds')}</option>
+              {DOCUMENT_VERSION_KINDS.map((k) => <option key={k} value={k}>{t(KIND_KEYS[k])}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-label-sm">
+            {t('specs.versions.timeline.since')}
+            <input type="date" className={select} value={filters.since} onChange={(e) => set({ since: e.target.value })} data-history-filter="since" />
+          </label>
+          <label className="flex flex-col gap-1 text-label-sm">
+            {t('specs.versions.timeline.until')}
+            <input type="date" className={select} value={filters.until} onChange={(e) => set({ until: e.target.value })} data-history-filter="until" />
+          </label>
+        </fieldset>
+        {page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
+        {page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
+        {page.status === 'ready' && groups.length === 0 && <p className="text-label-sm text-foreground/70" data-history-empty="">{t('specs.versions.timeline.empty')}</p>}
+        {groups.map((group) => (
+          <section key={group.day} aria-label={day(group.day)} data-history-day={group.day}>
+            <h3 className="pb-1 text-label-sm font-medium text-foreground/70">{day(group.day)}</h3>
+            <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+              {group.rows.map(({ version }) => {
+                const doc = documents.get(version.documentId)
+                const title = titleOf(version)
+                return (
+                  <li key={version.id} className="flex flex-col gap-1 px-3 py-2" data-history-row={version.id} data-history-kind={version.kind}>
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
+                      <span className="shrink-0 tabular-nums text-foreground/70">{time(version.createdAt)}</span>
+                      <KindBadge kind={version.kind} />
+                      {version.name !== null && <span className="min-w-0 break-words font-medium" data-history-name="">{version.name}</span>}
+                      <span className="min-w-0 break-words text-foreground/70" data-history-document={version.documentId}>{doc?.label ?? t('specs.versions.timeline.unknownDocument')}</span>
+                    </span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Authors version={version} />
+                      <SourceBadges sources={version.sources} />
+                      {doc && (
+                        <ShellLink
+                          href={doc.href}
+                          onClick={() => setVersionView(version.documentId, { kind: 'preview', versionId: version.id })}
+                          className="text-label-sm underline underline-offset-2"
+                          aria-label={t('specs.versions.timeline.openOf', { name: title, document: doc.label })}
+                          data-history-open-version=""
+                        >
+                          {t('specs.versions.timeline.open')}
+                        </ShellLink>
+                      )}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+        {page.status === 'ready' && page.nextCursor && (
+          <SecondaryButton onClick={() => void loadMore()} disabled={page.loadingMore} data-history-more="">
+            {page.loadingMore ? t('specs.versions.panel.loading') : t('specs.versions.panel.more')}
+          </SecondaryButton>
+        )}
+      </section>
+    </ProjectFrame>
+  )
+}

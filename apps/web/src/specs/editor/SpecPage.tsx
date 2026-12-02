@@ -43,6 +43,8 @@ import '../agent'
 import '../comments'
 // SPC-07: the Approvals tab
 import '../approvals'
+// SPC-06: the History tab
+import '../versions'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {

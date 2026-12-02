@@ -38,6 +38,8 @@ export type SpecsRoute =
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
   | { page: 'item'; key: string; itemKey: string }
+  /** The project's timeline of versions (SPC-06). */
+  | { page: 'history'; key: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -78,6 +80,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
+  if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'settings') {
     if (fourth !== undefined) return NOT_FOUND
     if (third === undefined) return { page: 'settings', key, tab: null }
@@ -132,6 +135,20 @@ export function productPath(orgSlug: string, key: string): string {
 /** A product or steering document of the project (SPC-08). */
 export function projectDocPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/product/${enc(name)}`
+}
+
+/** The project's timeline of versions (SPC-06), narrowed to a document when given. */
+export function projectHistoryPath(orgSlug: string, key: string, documentId?: string | null): string {
+  return `${projectPath(orgSlug, key)}/history${documentId ? `?documentId=${enc(documentId)}` : ''}`
+}
+
+/** The organisation and project of a Specs address (`/o/<slug>/specs/<KEY>/…`), or null elsewhere. */
+export function projectOfPath(pathname: string): { orgSlug: string; key: string } | null {
+  const m = /^\/o\/([^/]+)\/specs\/([^/]+)(?:\/|$)/.exec(pathname)
+  if (!m) return null
+  const orgSlug = decodeURIComponent(m[1]!)
+  const key = decodeURIComponent(m[2]!)
+  return isProjectKey(key) ? { orgSlug, key } : null
 }
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
