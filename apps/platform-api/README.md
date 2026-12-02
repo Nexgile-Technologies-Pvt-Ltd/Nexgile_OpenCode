@@ -419,7 +419,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 | Route | Id | Action |
 |---|---|---|
 | `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | `specs.document.edit` |
-| `GET /spec-projects/:projectId/agent-jobs?specId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
+| `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
 
@@ -427,7 +427,8 @@ by the person who asked. Nothing is applied until a person accepts it.
   with `registerAgentJobKind`): the kill switch, the kind's target and permission (document-kinds.ts: 422
   `invalid_target`, 409 `phase_gate` with `gateBlockReason`'s text, 409 `phase_approved`, 422 `document_too_large`
   over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
-  it), the per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
+  it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
+  per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
   `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
   `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
 - **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
@@ -458,6 +459,11 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
 with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`.
+
+The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
+agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
+document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"
+(SPC-04's bulk decision with the run's suggestion ids).
 
 Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and `alerts.test.ts`, and
 `jobs.integration.ts` (PostgreSQL, SPC-02's rooms, PLT-02's queue and a fake runner: every target, the gates and

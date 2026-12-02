@@ -58,7 +58,7 @@ export interface SpecDocumentEditorProps {
   /** The spec of the document; null for a project's product and steering documents (SPC-08). */
   specId: string | null
   /** `fileName`: what the document is called in a repository (`requirements.md`, `tech.md`); `<kind>.md` when absent. */
-  document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string }
+  document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string; name?: string }
   /** When the document's phase was approved (the locked banner). */
   approvedAt: string | null
   user: { id: string; name: string }
@@ -161,6 +161,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     specId,
     documentId: documentInfo.id,
     kind: documentInfo.kind,
+    name: documentInfo.name ?? null,
     editor,
     selection,
     allowed,

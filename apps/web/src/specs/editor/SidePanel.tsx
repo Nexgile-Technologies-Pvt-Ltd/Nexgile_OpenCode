@@ -3,9 +3,9 @@
  * Suggestions, SPC-05 Comments, SPC-06 History, SPC-07 Approvals, SPC-08 Checks), those whose `visible` says so.
  * Nothing registered, nothing shown. A panel that throws while drawing shows its own error line, never a blank page.
  */
-import { Component, useState, type ReactNode } from 'react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isShown, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
+import { isShown, useSpecSidePanelRequest, useSpecSidePanels, type SpecDocumentContext, type SpecSidePanel } from './registries'
 import { reportEditorProblem } from './report'
 
 class PanelBoundary extends Component<{ id: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -31,6 +31,14 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)
   const [chosen, setChosen] = useState<string | null>(null)
+  // `showSpecSidePanel`: requests made after this panel was drawn open their tab
+  const request = useSpecSidePanelRequest()
+  const seen = useRef(request?.seq ?? 0)
+  useEffect(() => {
+    if (!request || request.seq <= seen.current) return
+    seen.current = request.seq
+    setChosen(request.id)
+  }, [request])
   if (panels.length === 0) return null
   const active = panels.find(panel => panel.id === chosen) ?? panels[0]!
   const Body = active.component as (props: { ctx: SpecDocumentContext }) => ReactNode

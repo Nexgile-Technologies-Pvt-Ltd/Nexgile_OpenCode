@@ -78,6 +78,7 @@ export async function activeJobOfDocument(tx: OrgTx, documentId: string): Promis
 
 export interface ListJobsQuery {
   specId?: string | undefined
+  documentId?: string | undefined
   status?: AgentJobStatus | 'active' | 'final' | undefined
   limit: number
   cursor?: string | undefined
@@ -109,6 +110,7 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
     select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
     where j.org_id = ${tx.orgId} and j.project_id = ${projectId}
       ${q.specId ? tx.fragment`and j.spec_id = ${q.specId}` : tx.fragment``}
+      ${q.documentId ? tx.fragment`and j.document_id = ${q.documentId}` : tx.fragment``}
       ${statuses ? tx.fragment`and j.status = any(${`{${statuses.join(',')}}`}::text[])` : tx.fragment``}
       ${after ? tx.fragment`and (j.created_at, j.id) < (${after.at}, ${after.id})` : tx.fragment``}
     order by j.created_at desc, j.id desc

@@ -31,6 +31,8 @@ import { SpecDocumentEditor } from './SpecDocumentEditor'
 import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+// SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab
+import '../agent'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {

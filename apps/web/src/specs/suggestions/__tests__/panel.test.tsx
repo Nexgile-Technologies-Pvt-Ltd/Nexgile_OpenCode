@@ -86,17 +86,17 @@ function items(markup: string): Map<string, string> {
 }
 
 describe('source badges', () => {
-  test('Person, Spec agent, Automation "Nightly", MCP "Test client 1.0" and API "CI token" (AC3)', () => {
+  test('Person, Spec agent "deepseek-chat" (its run\'s model, SAG-01), Automation "Nightly", MCP "Test client 1.0" and API "CI token" (AC3)', () => {
     expect(EVERY_SOURCE.map((r) => sourceBadge(r, t))).toEqual([
       { source: 'person', label: 'Person', name: null },
-      { source: 'agent', label: 'Spec agent', name: null },
+      { source: 'agent', label: 'Spec agent', name: 'deepseek-chat' },
       { source: 'automation', label: 'Automation', name: 'Nightly' },
       { source: 'mcp', label: 'MCP', name: 'Test client 1.0' },
       { source: 'api', label: 'API', name: 'CI token' },
     ])
     const shown = items(render(<SuggestionsPanelView {...props()} />))
     const badge = (n: number) => textOf(/<span[^>]*data-source-badge[\s\S]*?<\/span><\/span>|<span[^>]*data-source-badge="[a-z]+"[^>]*><span[^>]*>[^<]*<\/span><\/span>/.exec(shown.get(id(n))!)![0])
-    expect([1, 2, 3, 4, 5].map(badge)).toEqual(['Person', 'Spec agent', 'Automation Nightly', 'MCP Test client 1.0', 'API CI token'])
+    expect([1, 2, 3, 4, 5].map(badge)).toEqual(['Person', 'Spec agent deepseek-chat', 'Automation Nightly', 'MCP Test client 1.0', 'API CI token'])
     // each names who it is from (the person a program acts for) and when
     expect(textOf(shown.get(id(1))!)).toStartWith('Ben Editor Person 9 minutes ago')
     expect(textOf(shown.get(id(5))!)).toStartWith('Ann Owner API CI token 5 minutes ago')
@@ -104,6 +104,7 @@ describe('source badges', () => {
 
   test('a program without a name shows its badge alone; an author whose account is gone reads "someone"', () => {
     expect(sourceBadge(record(6, { source: 'automation', sourceRef: {} }), t)).toEqual({ source: 'automation', label: 'Automation', name: null })
+    expect(sourceBadge(record(9, { source: 'agent', sourceRef: { agentRunId: 'run_2' } }), t)).toEqual({ source: 'agent', label: 'Spec agent', name: null })
     expect(sourceBadge(record(7, { source: 'mcp', sourceRef: { clientName: 'Bare' } }), t).name).toBe('Bare')
     const markup = render(<SuggestionsPanelView {...props({ pending: [record(8, { authorUserId: null, authorName: null })] })} />)
     expect(textOf(markup)).toContain('someone Person')

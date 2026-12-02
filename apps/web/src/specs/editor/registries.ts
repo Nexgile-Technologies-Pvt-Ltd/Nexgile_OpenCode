@@ -7,6 +7,7 @@
  *   (`'selection'`), for SAG-01, SAG-08 and SAG-09.
  * - `registerSuggestModeController`: what Suggesting does (SPC-04). Until one is registered, Suggesting is shown
  *   disabled with "Coming soon".
+ * - `showSpecSidePanel`: an action opens its panel's tab (SAG-01's Draft with agent opens the job panel).
  *
  * Ids are unique: a second registration of an id throws. Each `register…` returns a function that removes it again
  * (tests, hot reload). The page reads the lists through `useSpecRegistry`, so a registration after the page opened
@@ -26,6 +27,8 @@ export interface SpecDocumentContext {
   specId: string | null
   documentId: string
   kind: SpecDocumentKind
+  /** A project document's name (SPC-08: `product`, `tech`, `structure`, …); null or absent for a spec's document. */
+  name?: string | null
   editor: Editor | null
   /** The selected text, or null without a selection. */
   selection: { from: number; to: number; text: string } | null
@@ -131,6 +134,32 @@ export function registerSuggestModeController(controller: SuggestModeController)
 
 export function suggestModeController(): SuggestModeController | null {
   return suggestController
+}
+
+/** The last request to open a side panel tab (`seq` grows with each), for the page's side panel. */
+export interface SidePanelRequest {
+  id: string
+  seq: number
+}
+
+let panelRequest: SidePanelRequest | null = null
+const panelRequestListeners = new Set<() => void>()
+
+/** Opens the side panel's tab `id` on the page (an action shows its result there). An id not shown is ignored. */
+export function showSpecSidePanel(id: string): void {
+  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1 }
+  for (const listener of [...panelRequestListeners]) listener()
+}
+
+function subscribePanelRequest(listener: () => void): () => void {
+  panelRequestListeners.add(listener)
+  return () => panelRequestListeners.delete(listener)
+}
+
+const currentPanelRequest = (): SidePanelRequest | null => panelRequest
+
+export function useSpecSidePanelRequest(): SidePanelRequest | null {
+  return useSyncExternalStore(subscribePanelRequest, currentPanelRequest, currentPanelRequest)
 }
 
 function subscribeSuggest(listener: () => void): () => void {

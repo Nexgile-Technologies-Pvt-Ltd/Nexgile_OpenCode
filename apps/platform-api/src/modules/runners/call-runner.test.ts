@@ -329,6 +329,27 @@ describe('callRunner', () => {
     expect(h.calls.openConnections()).toBe(0)
   })
 
+  it('a subscription and a call made at once share one connection, so a push answering the call reaches the subscription (SAG-01)', async () => {
+    // signing takes a moment, as with the platform's key: both ask before the first connection exists
+    const slowSign: RunnerCallsOptions['sign'] = async (payload, o) => {
+      await Bun.sleep(30)
+      return new SignJWT(payload).setProtectedHeader({ alg: 'EdDSA', typ: o.typ, kid: 'test-kid' }).sign(keys.privateKey)
+    }
+    const h = harness({ sign: slowSign })
+    const before = runner.tokens.length
+    const abort = new AbortController()
+    const it = h.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })[Symbol.asyncIterator]()
+    const first = it.next()
+    const [a, b] = await Promise.all([h.calls.callRunner(target, 'test:echo', ['a'], asUser), h.calls.callRunner(target, 'test:echo', ['b'], asUser)])
+    expect([a, b]).toEqual([['a'], ['b']])
+    expect(runner.tokens.length).toBe(before + 1)
+    expect(h.calls.openConnections()).toBe(1)
+    await until(() => h.lines().some((l) => l.outcome === 'subscribed'))
+    runner.push('test:tick', { n: 1 })
+    expect(await first).toEqual({ done: false, value: { n: 1 } })
+    abort.abort()
+  })
+
   it('closes a connection after it has been idle (60 s by default)', async () => {
     expect(IDLE_CONNECTION_MS).toBe(60_000)
     const h = harness({ idleConnectionMs: 80 })

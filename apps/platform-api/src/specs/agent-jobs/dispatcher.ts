@@ -31,6 +31,7 @@ import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-mode
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
+import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
@@ -258,7 +259,9 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     prompt: p.plan.prompt,
     maxCostUsd: job.maxCostUsd,
     timeoutMs: env.config.jobTimeoutMs,
-    ...(p.repositoryIds.length > 0 && runnerWs.rootPath ? { workingDirectory: runnerWs.rootPath } : {}),
+    // the runner's checkouts folder (RUN-03 checks each repository out below it), the one working folder a runner
+    // accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config, not a checkout
+    ...(p.repositoryIds.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
   }
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()
