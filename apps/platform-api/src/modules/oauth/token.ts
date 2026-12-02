@@ -80,7 +80,7 @@ export async function tokenRequest(deps: TokenDeps, form: Extract<FormRead, { ok
       const verifier = form.get('code_verifier')
       if (!code || !redirectUri || !verifier) return bad('invalid_request', 'code, redirect_uri and code_verifier are required.')
       if (!isCredential(code, 'code')) return bad('invalid_grant', 'The code is not valid.')
-      result = await exchangeCode(deps.db, { code, clientId, redirectUri, codeVerifier: verifier, resource: resource ?? null, now: deps.now, lifetimes: deps.lifetimes })
+      result = await exchangeCode(deps.db, { code, clientId, redirectUri, codeVerifier: verifier, resource: resource ?? null, now: deps.now, lifetimes: deps.lifetimes, userAgent: deps.meta.userAgent })
     } else {
       const refreshToken = form.get('refresh_token')
       if (!refreshToken) return bad('invalid_request', 'refresh_token is required.')
@@ -101,6 +101,7 @@ export async function tokenRequest(deps: TokenDeps, form: Extract<FormRead, { ok
 
   if (!result.ok) {
     const level = result.reason === 'refresh_reused' || result.reason === 'code_reused' ? 'warn' : 'info'
+    if (result.reason === 'refresh_reused') deps.metrics.refreshReuse.inc()
     deps.log[level]('OAuth token request refused', { event: 'oauth_token_refused', grant_type: grantType, client_id: clientId, error: result.error, reason: result.reason })
     return bad(result.error, result.description)
   }

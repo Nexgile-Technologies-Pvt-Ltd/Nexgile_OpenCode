@@ -1208,7 +1208,8 @@ export const AUDIT_ACTIONS = {
   'oauth.grant_revoked': {
     targetType: 'oauth_grant',
     details: OAuthDetails,
-    description: 'An OAuth grant and every token of it stopped working: `reason` person (Connected apps), refresh_reuse, admin or account_deleted (HND-06).',
+    description:
+      'An OAuth grant and every token of it stopped working: `reason` person (Connected apps), refresh_reuse, grant_limit (the 51st grant of a person ended the one used longest ago), admin (an operator revoked the client) or account_deleted (HND-06).',
     sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', reason: 'refresh_reuse' },
   },
   'oauth.refresh_reuse': {
@@ -1216,6 +1217,22 @@ export const AUDIT_ACTIONS = {
     details: OAuthDetails,
     description: 'A refresh token that had already been used came back more than 10 seconds later, so it may have been stolen: the grant was revoked (HND-06).',
     sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered' },
+  },
+  'oauth.client_changed': {
+    targetType: 'oauth_client',
+    details: z.strictObject({
+      client_id: z.string().min(1).max(200),
+      client_kind: z.enum(OAUTH_CLIENT_KINDS),
+      /** Whether the client is turned off after the change. */
+      disabled: z.boolean(),
+      /** Live grants revoked by the change (each also has its `oauth.grant_revoked`). */
+      grants_revoked: Count,
+      /** The operator's reason (`--reason`, a ticket or incident). */
+      reason: z.string().max(200),
+    }),
+    description:
+      'An operator revoked every grant of an OAuth client, and may have turned it off or back on (`bun run admin oauth revoke-client` or `enable-client`, docs/runbooks/oauth.md) (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', disabled: true, grants_revoked: 12, reason: 'INC-42: client leaks tokens' },
   },
   'oauth.consent_denied': {
     targetType: 'oauth_client',

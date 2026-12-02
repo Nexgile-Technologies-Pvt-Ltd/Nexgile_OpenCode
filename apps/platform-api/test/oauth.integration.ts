@@ -8,8 +8,10 @@
  * against a redirect to the client), the consent API (claim, 404s, Allow read only, 422, a covered first-party
  * request), the token endpoint (code exchange, a code used twice, refresh rotation and reuse, scope narrowing,
  * resources), revocation, `verifyAccessToken` (expiry with the fake clock, a disabled person, a revoked grant), the
- * `oauth` principal on routes, and the SDK's and the desktop's clients signing in end to end. Run by
- * `bun run test:platform` with TEST_DATABASE_URL.
+ * `oauth` principal on routes, and the SDK's and the desktop's clients signing in end to end. M3: the Security BCP
+ * items, Connected apps (list, Revoke, the 50 grants limit), the kill switch `specs.oauth_registration`, OPS-07's
+ * deletion step `oauth.person`, an operator's `admin oauth revoke-client` and `enable-client`, and at the end what the
+ * whole run wrote to the audit log and the metrics. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, mock, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -18,17 +20,23 @@ import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprot
 import type { Tx } from '@nexgile/db'
 import { defineRoute, FIRST_PARTY_CLIENT_ID, OAuthTokenResponse, ROUTES, type OAuthScope } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { parseOAuthProbeArgs, runOAuthProbe } from '../scripts/oauth-probe.ts'
 import type { OAuthPrincipal } from '../src/http/context.ts'
+import { runAdmin } from '../src/admin/cli.ts'
+import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { cookieNames } from '../src/modules/identity/cookie.ts'
-import { cleanupOAuth, ensureFirstPartyClient, findClient, FIRST_PARTY_SEED, upsertDocumentClient } from '../src/modules/oauth/clients.ts'
+import { cleanupOAuth, ensureFirstPartyClient, findClient, FIRST_PARTY_SEED, textArray, upsertDocumentClient } from '../src/modules/oauth/clients.ts'
 import { lookupClient } from '../src/modules/oauth/client-lookup.ts'
+import { deleteOAuthPerson, OAUTH_DELETION_STEP, registerOAuthDeletionStep } from '../src/modules/oauth/deletion.ts'
 import { REGISTRATIONS_PER_DAY } from '../src/modules/oauth/handlers.ts'
 import { setClientDocumentFetcherForTests, type ClientDocumentResponse } from '../src/modules/oauth/metadata-document.ts'
 import { OAUTH_EXPORT_PART, oauthGrantsPart, registerOAuthExportPart } from '../src/modules/oauth/export.ts'
 import { createOAuthMetrics } from '../src/modules/oauth/metrics.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
+import { stepsFor } from '../src/privacy/deletion-job.ts'
 import { PENDING_PARTS, registerExportPart, type ExportPartContext } from '../src/privacy/export-job.ts'
 import { approveConsentForTest, issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -491,10 +499,10 @@ interface FormAnswer {
 }
 
 /** A form POST (token or revoke) to `app`. */
-async function form(path: string, fields: Record<string, string | undefined>, app: Pick<WorldApp, 'fetch'> = w, base = BASE): Promise<FormAnswer> {
+async function form(path: string, fields: Record<string, string | undefined>, app: Pick<WorldApp, 'fetch'> = w, base = BASE, headers: Record<string, string> = {}): Promise<FormAnswer> {
   const body = new URLSearchParams()
   for (const [k, v] of Object.entries(fields)) if (v !== undefined) body.append(k, v)
-  const res = await app.fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() })
+  const res = await app.fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: body.toString() })
   const text = await res.text()
   return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : {} }
 }
@@ -841,6 +849,287 @@ describe('who a token is (M2)', () => {
 })
 
 /**
+ * The OAuth 2.0 Security Best Current Practice (RFC 9700) for public clients, one test per item that applies here; the
+ * cases in the describes above go further.
+ */
+describe('OAuth 2.0 Security BCP for public clients (M3)', () => {
+  const metadata = async () => (await w.call(null, 'GET', '/.well-known/oauth-authorization-server')).body
+
+  test('BCP: PKCE is required, with S256 only', async () => {
+    const clientId = await aClient('BCP PKCE')
+    const { challenge } = pkcePair()
+    const ask = async (q: Record<string, string | undefined>) => {
+      const res = await w.call(null, 'GET', authorizePath({ response_type: 'code', client_id: clientId, redirect_uri: CB, state: 's', ...q }))
+      return new URL(res.headers.get('location') ?? 'http://nothing').searchParams.get('error')
+    }
+    expect(await ask({})).toBe('invalid_request')
+    expect(await ask({ code_challenge: challenge, code_challenge_method: 'plain' })).toBe('invalid_request')
+    expect((await metadata()).code_challenge_methods_supported).toEqual(['S256'])
+    const person = await w.signIn(uniqueEmail('bcp-pkce'))
+    const c = await codeFor({ clientId, person, scope: 'specs:read' })
+    expect((await exchange({ code: c.code, verifier: pkcePair().verifier, clientId })).body.error).toBe('invalid_grant')
+  })
+
+  test('BCP: redirect URIs are matched exactly (loopback ports aside)', async () => {
+    const clientId = await aClient('BCP redirect')
+    const { challenge } = pkcePair()
+    for (const uri of [`${CB}/more`, `${CB}?x=1`, 'http://localhost:9999/CB', 'https://localhost:9999/cb']) {
+      const res = await w.call(null, 'GET', authorizePath({ response_type: 'code', client_id: clientId, redirect_uri: uri, code_challenge: challenge, code_challenge_method: 'S256', state: 's' }))
+      expect([uri, res.headers.get('location')]).toEqual([uri, '/oauth/error?code=invalid_redirect_uri'])
+    }
+    const person = await w.signIn(uniqueEmail('bcp-redirect'))
+    const c = await codeFor({ clientId, person, scope: 'specs:read', redirectUri: 'http://localhost:4321/cb' })
+    expect((await exchange({ code: c.code, verifier: c.verifier, clientId, redirectUri: CB })).body.error).toBe('invalid_grant')
+  })
+
+  test('BCP: no implicit grant and no password grant', async () => {
+    const clientId = await aClient('BCP implicit')
+    const { challenge } = pkcePair()
+    const res = await w.call(null, 'GET', authorizePath({ response_type: 'token', client_id: clientId, redirect_uri: CB, code_challenge: challenge, code_challenge_method: 'S256', state: 's' }))
+    expect(new URL(res.headers.get('location')!).searchParams.get('error')).toBe('unsupported_response_type')
+    const m = await metadata()
+    expect([m.response_types_supported, m.grant_types_supported]).toEqual([['code'], ['authorization_code', 'refresh_token']])
+    expect((await form('/api/v1/oauth/token', { grant_type: 'password', client_id: clientId, username: 'a', password: 'b' })).body.error).toBe('unsupported_grant_type')
+  })
+
+  test('BCP: refresh tokens rotate, and an old one used again after the grace revokes the grant', async () => {
+    const clientId = await aClient('BCP rotation')
+    const person = await w.signIn(uniqueEmail('bcp-rotation'))
+    const c = await codeFor({ clientId, person, scope: 'specs:read' })
+    const first = (await exchange({ code: c.code, verifier: c.verifier, clientId })).body
+    const second = (await refresh({ refreshToken: first.refresh_token, clientId })).body
+    expect(second.refresh_token).not.toBe(first.refresh_token)
+    w.clock.now += 11_000
+    expect((await refresh({ refreshToken: first.refresh_token, clientId })).body.error).toBe('invalid_grant')
+    expect(await verifyFor(second.access_token)).toBeNull()
+  })
+
+  test('BCP: the authorization response carries iss (mix-up defence, RFC 9207)', async () => {
+    const clientId = await aClient('BCP iss')
+    const person = await w.signIn(uniqueEmail('bcp-iss'))
+    const c = await codeFor({ clientId, person, scope: 'specs:read' })
+    expect(c.back.searchParams.get('iss')).toBe(ISS)
+    expect((await metadata()).authorization_response_iss_parameter_supported).toBe(true)
+  })
+})
+
+describe('Connected apps, controls and deletion (M3)', () => {
+  const grantsOf = (p: Person, app: Pick<WorldApp, 'call'> = w) => app.call(p, 'GET', '/api/v1/me/oauth-grants')
+
+  test("Connected apps lists a person's live grants with the app, scopes and what it last said; Revoke stops every token on the next call", async () => {
+    const p = await w.signIn(uniqueEmail('connected'))
+    const other = await w.signIn(uniqueEmail('connected-other'))
+    const clientId = (await register({ ...CLIENT, client_name: 'Connected probe', client_uri: 'https://probe.example.com/about' })).body.client_id as string
+    const desktop = await issueTestGrant({ db: w.t.db, userId: p.userId, scopes: ['specs:read'], resources: ['/mcp', '/api'], now: new Date(w.clock.now) })
+    w.clock.now += 1_000
+    const c = await codeFor({ clientId, person: p, scope: 'specs:read specs:write' })
+    const ua = 'ProbeClient/2.1 (+https://probe.example.com)'
+    const tokens = await form('/api/v1/oauth/token', { grant_type: 'authorization_code', code: c.code, client_id: clientId, redirect_uri: CB, code_verifier: c.verifier }, w, BASE, { 'user-agent': ua })
+    expect(tokens.status).toBe(200)
+
+    const list = await grantsOf(p)
+    expect([list.status, list.headers.get('cache-control'), list.body.limit, list.body.endedByLimit]).toEqual([200, 'no-store', 50, []])
+    expect(list.body.grants.map((g: any) => g.client.id)).toEqual([clientId, FIRST_PARTY_CLIENT_ID])
+    const grantId = list.body.grants[0].id as string
+    expect(list.body.grants[0]).toMatchObject({
+      client: { id: clientId, name: 'Connected probe', kind: 'registered', host: 'probe.example.com', verified: false },
+      scopes: ['specs:read', 'specs:write'],
+      resources: ['/mcp'],
+      lastClientInfo: { userAgent: ua },
+    })
+    expect(list.body.grants[1]).toMatchObject({ id: desktop.grantId, client: { id: FIRST_PARTY_CLIENT_ID, kind: 'first_party', host: null, verified: true }, resources: ['/mcp', '/api'], lastClientInfo: null })
+    expect(list.text).not.toMatch(/ng(at|rt|ac)_/)
+
+    // Another person sees none of them and cannot revoke them; an OAuth token cannot use Connected apps at all
+    expect((await grantsOf(other)).body.grants).toEqual([])
+    expect((await w.call(other, 'DELETE', `/api/v1/me/oauth-grants/${grantId}`)).status).toBe(404)
+    expect(await verifyFor(tokens.body.access_token)).not.toBeNull()
+    expect((await w.call(null, 'GET', '/api/v1/me/oauth-grants', undefined, { authorization: `Bearer ${desktop.accessToken}` })).status).toBe(401)
+    expect((await w.call(null, 'GET', '/api/v1/me/oauth-grants')).status).toBe(401)
+
+    const gone = await w.call(p, 'DELETE', `/api/v1/me/oauth-grants/${grantId}`)
+    expect(gone.status).toBe(204)
+    expect(await verifyFor(tokens.body.access_token)).toBeNull()
+    expect((await refresh({ refreshToken: tokens.body.refresh_token, clientId })).body.error).toBe('invalid_grant')
+    expect((await grantsOf(p)).body.grants.map((g: any) => g.id)).toEqual([desktop.grantId])
+    expect((await w.call(p, 'DELETE', `/api/v1/me/oauth-grants/${grantId}`)).status).toBe(404)
+    expect(await verifyFor(desktop.accessToken)).not.toBeNull()
+    expect((await oauthAudit(grantId)).filter((r) => r.action === 'oauth.grant_revoked')).toEqual([
+      { action: 'oauth.grant_revoked', org_id: null, actor_type: 'user', actor_id: p.userId, target_type: 'oauth_grant', target_id: grantId, details: { client_id: clientId, client_kind: 'registered', reason: 'person' } },
+    ])
+  })
+
+  test('the 51st grant of a person ends the one used longest ago; Connected apps names that app until it is connected again', async () => {
+    const p = await w.signIn(uniqueEmail('limit'))
+    const at = (minutesAgo: number) => new Date(w.clock.now - minutesAgo * 60_000)
+    const run = Date.now().toString(36)
+    const clients: string[] = []
+    for (let i = 0; i < 50; i++) {
+      const id = `ngc_limit${i}_${run}`
+      clients.push(id)
+      await w.t.admin`insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources) values (${id}, 'registered', ${`Limit app ${i}`}, array['http://localhost:9999/cb'], array['/mcp'])`
+      await w.t.admin`insert into oauth_grants (id, user_id, client_id, scopes, resources, created_at, last_used_at)
+        values (${crypto.randomUUID()}, ${p.userId}, ${id}, array['specs:read'], array['/mcp'], ${at(500)}, ${at(100 - i)})`
+    }
+    const newcomer = await aClient('Limit newcomer')
+    await codeFor({ clientId: newcomer, person: p, scope: 'specs:read' })
+    const list = (await grantsOf(p)).body
+    expect(list.grants).toHaveLength(50)
+    expect(list.grants[0].client.id).toBe(newcomer)
+    expect(list.grants.map((g: any) => g.client.id)).not.toContain(clients[0])
+    expect(list.endedByLimit).toEqual([{ id: expect.any(String), client: { id: clients[0], name: 'Limit app 0', kind: 'registered', host: null, verified: false }, revokedAt: new Date(w.clock.now).toISOString() }])
+    expect((await oauthAudit(list.endedByLimit[0].id)).map((r) => [r.action, r.actor_type, r.details.reason])).toEqual([['oauth.grant_revoked', 'user', 'grant_limit']])
+    // Connected again (another consent): no longer named
+    await issueTestGrant({ db: w.t.db, userId: p.userId, clientId: clients[0], scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    expect((await grantsOf(p)).body.endedByLimit).toEqual([])
+  })
+
+  test('specs.oauth_registration off: registration answers 503 and a new metadata document the error page; stored clients and the desktop app keep working', async () => {
+    const { logger } = createCapturingLogger({ env: 'test', version: 'test' })
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.oauth_registration', { enabled: false }]])), logger })
+    await flags.start()
+    let fetched = 0
+    try {
+      const off = w.app({ deps: { flags } })
+      const p = await w.signIn(uniqueEmail('kill-switch'))
+      const clientId = await aClient('Kill switch probe')
+      const c = await codeFor({ clientId, person: p, scope: 'specs:read' })
+      const pair = (await exchange({ code: c.code, verifier: c.verifier, clientId })).body
+      const desktop = await issueTestGrant({ db: w.t.db, userId: p.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+
+      const reg = await off.call(null, 'POST', '/api/v1/oauth/register', CLIENT)
+      expect([reg.status, reg.body, reg.headers.get('access-control-allow-origin')]).toEqual([503, { error: 'temporarily_unavailable', error_description: 'Client registration is turned off for now' }, '*'])
+      expect(off.deps.metrics.registry.render()).toMatch(/oauth_registrations_total\{result="disabled"\} 1\b/)
+
+      setClientDocumentFetcherForTests(async () => {
+        fetched++
+        throw new Error('nothing is fetched while registration is off')
+      })
+      const { challenge } = pkcePair()
+      const ask = (clientIdAsked: string, redirectUri: string) =>
+        off.call(null, 'GET', authorizePath({ response_type: 'code', client_id: clientIdAsked, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256', state: 's' }))
+      const doc = await ask('https://new-tool.example/oauth/client.json', 'http://127.0.0.1/callback')
+      expect([doc.status, doc.headers.get('location'), fetched]).toEqual([302, '/oauth/error?code=registration_disabled', 0])
+
+      // A stored client signs in, refreshes and verifies; so does the desktop app
+      expect((await ask(clientId, CB)).headers.get('location')).toStartWith('/oauth/consent?request=')
+      const r1 = await form('/api/v1/oauth/token', { grant_type: 'refresh_token', refresh_token: pair.refresh_token, client_id: clientId }, off)
+      expect(r1.status).toBe(200)
+      expect(await off.deps.oauth.verifier.verifyAccessToken(r1.body.access_token, '/mcp')).not.toBeNull()
+      const r2 = await form('/api/v1/oauth/token', { grant_type: 'refresh_token', refresh_token: desktop.refreshToken, client_id: FIRST_PARTY_CLIENT_ID }, off)
+      expect(r2.status).toBe(200)
+      expect(await off.deps.oauth.verifier.verifyAccessToken(r2.body.access_token, '/mcp')).not.toBeNull()
+    } finally {
+      setClientDocumentFetcherForTests(null)
+      await flags.stop()
+    }
+  })
+
+  test("OPS-07's deletion step oauth.person revokes and deletes a person's grants, is safe to run twice, and runs in every person's deletion", async () => {
+    const p = await w.signIn(uniqueEmail('deleted'))
+    const keep = await w.signIn(uniqueEmail('kept'))
+    const clientId = await aClient('Deletion probe')
+    const c = await codeFor({ clientId, person: p, scope: 'specs:read' })
+    const one = (await exchange({ code: c.code, verifier: c.verifier, clientId })).body
+    const two = await issueTestGrant({ db: w.t.db, userId: p.userId, scopes: ['specs:read'], resources: ['/mcp', '/api'], now: new Date(w.clock.now) })
+    const kept = await issueTestGrant({ db: w.t.db, userId: keep.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    // A request the person opened and did not decide
+    const { challenge } = pkcePair()
+    const opened = await w.call(null, 'GET', authorizePath({ response_type: 'code', client_id: clientId, redirect_uri: CB, code_challenge: challenge, code_challenge_method: 'S256', state: 's' }))
+    expect((await w.call(p, 'GET', `/api/v1/oauth/requests/${new URL(opened.headers.get('location')!, BASE).searchParams.get('request')}`)).status).toBe(200)
+
+    const rowsOf = async () => {
+      const [r] = (await w.t.admin`select
+        (select count(*)::int from oauth_grants where user_id = ${p.userId}) as grants,
+        (select count(*)::int from oauth_requests where user_id = ${p.userId}) as requests,
+        (select count(*)::int from oauth_tokens t join oauth_grants g on g.id = t.grant_id where g.user_id = ${p.userId}) as tokens`) as Array<Record<string, number>>
+      return r
+    }
+    expect(await rowsOf()).toEqual({ grants: 2, requests: 2, tokens: 4 })
+    const grantIds = ((await w.t.admin`select id from oauth_grants where user_id = ${p.userId}`) as Array<{ id: string }>).map((g) => g.id)
+
+    const first = await deleteOAuthPerson(w.t.db, w.deps.auditSink, p.userId, new Date(w.clock.now))
+    expect(first).toEqual({ grants_revoked: 2, grants_deleted: 2, tokens_deleted: 4, codes_deleted: 1, requests_deleted: 2 })
+    expect(await rowsOf()).toEqual({ grants: 0, requests: 0, tokens: 0 })
+    expect(await verifyFor(one.access_token)).toBeNull()
+    expect(await verifyFor(two.accessToken)).toBeNull()
+    expect((await refresh({ refreshToken: two.refreshToken, clientId: FIRST_PARTY_CLIENT_ID })).body.error).toBe('invalid_grant')
+    expect(await verifyFor(kept.accessToken)).not.toBeNull()
+    const revoked = (await w.t.admin`select org_id, actor_type, actor_id, target_id, details from audit_events
+      where action = 'oauth.grant_revoked' and target_id = any(${textArray(grantIds)}::text[]) order by target_id`) as Array<Record<string, any>>
+    expect(revoked).toEqual(
+      grantIds
+        .sort()
+        .map((id) => ({ org_id: null, actor_type: 'system', actor_id: 'privacy.deletion', target_id: id, details: expect.objectContaining({ reason: 'account_deleted' }) })),
+    )
+
+    expect(await deleteOAuthPerson(w.t.db, w.deps.auditSink, p.userId, new Date(w.clock.now))).toEqual({ grants_revoked: 0, grants_deleted: 0, tokens_deleted: 0, codes_deleted: 0, requests_deleted: 0 })
+
+    registerOAuthDeletionStep()
+    registerOAuthDeletionStep()
+    const steps = stepsFor('user').map((s) => s.name)
+    expect(steps.indexOf(OAUTH_DELETION_STEP)).toBeGreaterThan(steps.indexOf('credentials'))
+    expect(steps.indexOf(OAUTH_DELETION_STEP)).toBeLessThan(steps.indexOf('rows'))
+    expect(stepsFor('org').map((s) => s.name)).not.toContain(OAUTH_DELETION_STEP)
+  })
+
+  test('an operator revokes every grant of a client, turns it off and on again (bun run admin oauth …)', async () => {
+    const [a, b] = [await w.signIn(uniqueEmail('operator-a')), await w.signIn(uniqueEmail('operator-b'))]
+    const clientId = await aClient('Operator probe')
+    const pairs = []
+    for (const person of [a, b]) {
+      const c = await codeFor({ clientId, person, scope: 'specs:read' })
+      pairs.push((await exchange({ code: c.code, verifier: c.verifier, clientId })).body)
+    }
+    const out: string[] = []
+    const err: string[] = []
+    const admin = (args: string[]) =>
+      runAdmin(['oauth', ...args, '--reason', 'INC-7 leaked tokens', '--operator', 'ops@nexgile.test'], {}, {
+        io: { out: (l) => void out.push(l), err: (l) => void err.push(l) },
+        db: w.t.db,
+        config: w.config,
+        now: () => new Date(w.clock.now),
+      })
+    const { challenge } = pkcePair()
+    const authorize = async () =>
+      (await w.call(null, 'GET', authorizePath({ response_type: 'code', client_id: clientId, redirect_uri: CB, code_challenge: challenge, code_challenge_method: 'S256', state: 's' }))).headers.get('location') ?? ''
+
+    expect(await admin(['revoke-client', '--client', clientId])).toBe(0)
+    expect(out.at(-1)).toBe(`client ${clientId}: 2 grant(s) revoked; their tokens stop working on the next request`)
+    for (const pair of pairs) {
+      expect(await verifyFor(pair.access_token)).toBeNull()
+      expect((await refresh({ refreshToken: pair.refresh_token, clientId })).body.error).toBe('invalid_grant')
+    }
+    expect(await authorize()).toStartWith('/oauth/consent?request=')
+
+    expect(await admin(['revoke-client', '--client', clientId, '--disable'])).toBe(0)
+    expect(await authorize()).toBe('/oauth/error?code=client_disabled')
+    expect(await admin(['revoke-client', '--client', FIRST_PARTY_CLIENT_ID, '--disable'])).toBe(1)
+    expect(err.at(-1)).toStartWith("admin: Nexgile's own client cannot be turned off")
+    expect(await admin(['revoke-client', '--client', 'ngc_nobodyHasThisClientId'])).toBe(1)
+    expect(await admin(['enable-client', '--client', clientId])).toBe(0)
+    expect(await authorize()).toStartWith('/oauth/consent?request=')
+    expect(await admin(['enable-client', '--client', clientId])).toBe(0)
+    expect(out.at(-1)).toBe(`client ${clientId} is not turned off; nothing was changed`)
+
+    const changes = (await w.t.admin`select org_id, actor_type, actor_id, target_type, details from audit_events where action = 'oauth.client_changed' and target_id = ${clientId} order by occurred_at, id`) as Array<Record<string, any>>
+    const common = { org_id: null, actor_type: 'operator', actor_id: 'ops@nexgile.test', target_type: 'oauth_client' }
+    const details = { client_id: clientId, client_kind: 'registered', reason: 'INC-7 leaked tokens' }
+    expect(changes).toEqual([
+      { ...common, details: { ...details, disabled: false, grants_revoked: 2 } },
+      { ...common, details: { ...details, disabled: true, grants_revoked: 0 } },
+      { ...common, details: { ...details, disabled: false, grants_revoked: 0 } },
+    ])
+    const grants = (await w.t.admin`select a.actor_type, a.details->>'reason' as reason from audit_events a
+      join oauth_grants g on g.id::text = a.target_id where a.action = 'oauth.grant_revoked' and g.client_id = ${clientId}`) as Array<Record<string, any>>
+    expect(grants).toEqual([
+      { actor_type: 'operator', reason: 'admin' },
+      { actor_type: 'operator', reason: 'admin' },
+    ])
+  })
+})
+
+/**
  * Clients signing in end to end (acceptance criteria of HND-06 step 13): the MCP SDK's `auth()` by registration and by
  * client ID metadata document, and the desktop's two flows from `packages/shared/src/auth/oauth.ts` unchanged. The
  * server answers at `https://specs.nexgile.test` (the desktop's discovery fetches only https, non-private hosts), served
@@ -1015,11 +1304,77 @@ describe('clients signing in end to end (M2)', () => {
     expect(await verifyDesk(result.accessToken!)).toMatchObject({ clientId: flow.clientId, clientName: 'Nexgile Code' })
   })
 
+  test("the manual check's probe (scripts/oauth-probe.ts) registers, signs in through the consent page and prints the token response masked", async () => {
+    const email = uniqueEmail('e2e-oauth-probe')
+    let asked: URL | null = null
+    let callback: { status: number; page: string } | null = null
+    const lines: string[] = []
+    const code = await runOAuthProbe(parseOAuthProbeArgs(['--resource', `${HOST}/mcp`, '--timeout-seconds', '30']), {
+      out: (line) => void lines.push(line),
+      open: async (url) => {
+        asked = new URL(url)
+        const { redirectTo } = await consent(url, email)
+        // the browser follows the redirect to the probe's callback server on this computer
+        const res = await realFetch(redirectTo)
+        callback = { status: res.status, page: await res.text() }
+      },
+    })
+    const text = lines.join('\n')
+    expect(code).toBe(0)
+    expect(callback!).toEqual({ status: 200, page: expect.stringContaining('Signed in') })
+    expect([asked!.searchParams.get('resource'), asked!.searchParams.get('code_challenge_method'), asked!.searchParams.get('scope')]).toEqual([`${HOST}/mcp`, 'S256', 'specs:read specs:write'])
+    expect(asked!.searchParams.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
+    expect(text).toContain(`issuer: ${HOST}`)
+    expect(text).toContain('\nSigned in\n')
+    expect(JSON.parse(text.slice(text.indexOf('{')))).toEqual({ access_token: 'ngat_… (48 characters)', token_type: 'Bearer', expires_in: 3600, refresh_token: 'ngrt_… (48 characters)', scope: 'specs:read specs:write' })
+    expect(text).not.toMatch(/ng(at|rt|ac)_[A-Za-z0-9_-]{20}/)
+    // Connected apps lists it under its name, as a client that registered itself
+    const person = await deskPerson(email)
+    const listed = await desk.fetch(`${HOST}/api/v1/me/oauth-grants`, { headers: { cookie: person.cookie } })
+    const { grants } = (await listed.json()) as { grants: Array<{ client: { id: string; name: string; kind: string; verified: boolean }; scopes: string[] }> }
+    expect(grants.map((g) => [g.client.id, g.client.name, g.client.kind, g.client.verified, g.scopes])).toEqual([[asked!.searchParams.get('client_id')!, 'Nexgile OAuth probe', 'registered', false, ['specs:read', 'specs:write']]])
+  })
+
   test('no token, code, verifier or state is in a log line of either app', async () => {
     const lines = [...w.logs(), ...desk.logs()].map((e) => JSON.stringify(e)).join('\n')
     expect(lines).not.toMatch(/ng(at|rt|ac)_[A-Za-z0-9_-]{20}/)
     // The PKCE verifiers and states above are guarded values: orgsWorld's close() searches logs, answers and audit rows.
     expect(lines).toContain('"event":"oauth_token_issued"')
+  })
+})
+
+// ------------------------------------------------------------------------------------------------------------------
+
+/** After every test above (bun runs a file's tests in order): what the whole run wrote. */
+describe('audit rows and metrics of the whole run (M3)', () => {
+  const ACTORS: Record<string, string[]> = {
+    'oauth.client_registered': ['anonymous'],
+    'oauth.grant_created': ['user'],
+    'oauth.grant_extended': ['user'],
+    'oauth.grant_revoked': ['user', 'system', 'operator'],
+    'oauth.refresh_reuse': ['system'],
+    'oauth.consent_denied': ['user'],
+    'oauth.client_changed': ['operator'],
+  }
+
+  test("every oauth.* audit row has no organisation, its action's actor type, target and details, and no token, code or redirect query", async () => {
+    const rows = (await w.t.admin`select action, org_id, actor_type, target_type, details from audit_events where action like 'oauth.%'`) as Array<Record<string, any>>
+    expect([...new Set(rows.map((r) => r.action))].sort()).toEqual(Object.keys(ACTORS).sort())
+    for (const r of rows) {
+      const spec = AUDIT_ACTIONS[r.action as keyof typeof AUDIT_ACTIONS]
+      expect([r.action, r.org_id, ACTORS[r.action]!.includes(r.actor_type), r.target_type, spec.details.safeParse(r.details).success]).toEqual([r.action, null, true, spec.targetType, true])
+      expect(JSON.stringify(r.details)).not.toMatch(/ng(at|rt|ac)_|[?&](code|state)=|redirect/)
+    }
+    const reasons = new Set(rows.filter((r) => r.action === 'oauth.grant_revoked').map((r) => r.details.reason))
+    expect([...reasons].sort()).toEqual(['account_deleted', 'admin', 'grant_limit', 'person', 'refresh_reuse'])
+  })
+
+  test('/metrics has the OAuth counters, and no label value shaped like a UUID', async () => {
+    const text = w.deps.metrics.registry.render()
+    for (const name of ['oauth_registrations_total', 'oauth_resource_defaulted_total', 'oauth_tokens_issued_total', 'oauth_verify_total', 'oauth_refresh_reuse_total']) expect(text).toContain(`# TYPE ${name} counter`)
+    expect(text).toMatch(/oauth_refresh_reuse_total [1-9]/)
+    expect(text).toMatch(/oauth_verify_total\{outcome="grant_revoked"\} [1-9]/)
+    expect(text).not.toMatch(/="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/i)
   })
 })
 

@@ -18,7 +18,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
-import { OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
+import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { textArray } from './clients.ts'
@@ -26,7 +26,7 @@ import { verifyPkce } from './pkce.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
 
 /** At most this many live grants per person; a new one beyond revokes the one used least recently. */
-export const MAX_LIVE_GRANTS = 50
+export const MAX_LIVE_GRANTS = OAUTH_MAX_LIVE_GRANTS
 
 /** The scopes of a list in registry order, each once. */
 export function orderedScopes(scopes: readonly string[]): OAuthScope[] {
@@ -398,6 +398,17 @@ export interface CodeExchange {
   resource: OAuthResourcePath | null
   now: Date
   lifetimes: TokenLifetimes
+  /** The client's `User-Agent`, kept on the grant as what Connected apps shows (`last_client_info`). */
+  userAgent: string | null
+}
+
+/** The grant's `last_client_info`: the client's `User-Agent` (200 characters at most), written when it changed. */
+async function recordClientInfo(tx: Tx, grantId: string, userAgent: string | null): Promise<void> {
+  const ua = userAgent?.trim().slice(0, 200)
+  if (!ua) return
+  const info = { userAgent: ua }
+  await tx.named('oauth.grant.client_info')`
+    update oauth_grants set last_client_info = ${info}::jsonb where id = ${grantId} and last_client_info is distinct from ${info}::jsonb`
 }
 
 interface CodeRow extends Holder {
@@ -462,6 +473,7 @@ export async function exchangeCode(db: Db, x: CodeExchange): Promise<TokenResult
         now: x.now,
         lifetimes: x.lifetimes,
       })
+      await recordClientInfo(tx, c.grant_id, x.userAgent)
       return { ok: true, pair, grantId: c.grant_id, clientKind: c.client_kind, userId: c.user_id }
     },
     { name: 'oauth.token.code' },
@@ -533,6 +545,7 @@ export async function refreshTokens(db: Db, x: RefreshInput): Promise<TokenResul
       await tx.named('oauth.refresh.rotate')`update oauth_tokens set rotated_at = ${x.now} where token_hash = ${hash}`
       const end = t.absolute_expires_at ?? t.expires_at
       const pair = await issuePair(tx, { grantId: t.grant_id, familyId: t.family_id, resource, scopes, familyEnd: end, now: x.now, lifetimes: x.lifetimes })
+      await recordClientInfo(tx, t.grant_id, x.meta.userAgent)
       return { ok: true, pair, grantId: t.grant_id, clientKind: t.client_kind, userId: t.user_id }
     },
     { name: 'oauth.token.refresh' },

@@ -6,7 +6,11 @@
  * Registration (`POST /api/v1/oauth/register`, RFC 7591): 10 per hour from one address (the route's rule) and 1,000 per
  * day from everyone together (counted here, logged `oauth_registration_flood` and alerted by OPS-04 when reached). A
  * refusal is an OAuth error body with 400; a client is answered 201 without a secret, with `/mcp` as its only
- * resource. `oauth.client_registered` is written in the transaction that stores the client.
+ * resource. `oauth.client_registered` is written in the transaction that stores the client. While OPS-16's kill
+ * switch `specs.oauth_registration` is off, registration answers 503 `temporarily_unavailable` and authorize refuses a
+ * client ID metadata document it has not stored yet; stored clients keep working.
+ *
+ * Connected apps (`/api/v1/me/oauth-grants`, grants.ts) lists the signed-in person's grants and revokes one.
  */
 import { OAUTH_SCOPES, type Routes } from '@nexgile/platform-client'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
@@ -19,6 +23,7 @@ import { consentView } from './consent.ts'
 import { authorizationServerMetadata, issuerOf, METADATA_CACHE_CONTROL, protectedResourceMetadata } from './metadata.ts'
 import { checkRegistration } from './register.ts'
 import { scopeString } from './resources.ts'
+import { listGrants, revokeOwnGrant } from './grants.ts'
 import { decideRequest, openRequest, touchClient } from './store.ts'
 import { readForm, revokeRequest, TOKEN_REQUESTS_PER_CLIENT_MINUTE, tokenError, tokenRequest } from './token.ts'
 
@@ -40,6 +45,8 @@ type OAuthHandlers = {
   'oauth.revoke': HandlerDef<Routes['oauth.revoke']>
   'oauth.requests.get': HandlerDef<Routes['oauth.requests.get']>
   'oauth.requests.decide': HandlerDef<Routes['oauth.requests.decide']>
+  'me.oauthGrants.list': HandlerDef<Routes['me.oauthGrants.list']>
+  'me.oauthGrants.revoke': HandlerDef<Routes['me.oauthGrants.revoke']>
 }
 
 /** Authorization requests from one address per minute. */
@@ -59,6 +66,8 @@ const oauthError = (status: number, error: string, description: string) => new W
 export function oauthHandlers(deps: AppDeps): OAuthHandlers {
   const { config } = deps
   const metrics = deps.oauth.metrics
+  /** OPS-16's kill switch for new clients (registration, and metadata documents not stored yet). */
+  const registrationOpen = () => deps.flags.isEnabled('specs.oauth_registration')
   return {
     'oauth.serverMetadata': {
       authz: { public: PUBLIC_DOCUMENT },
@@ -93,6 +102,11 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: { none: 'oauth.client_registered is written in the transaction that stores the client, only when one is made' },
       async handle(ctx, { bodyStream }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
+        if (!registrationOpen()) {
+          metrics.registrations.inc({ result: 'disabled' })
+          ctx.log.info('Client registration refused: specs.oauth_registration is off', { event: 'oauth_registration_disabled' })
+          return oauthError(503, 'temporarily_unavailable', 'Client registration is turned off for now')
+        }
         const overall = await deps.rateLimitStore.hit('oauth.register|global', REGISTRATIONS_PER_DAY, 86_400)
         if (!overall.allowed) {
           metrics.registrations.inc({ result: 'rate_limited' })
@@ -145,7 +159,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return authorizeRequest(
-          { db: deps.db, publicUrl: config.publicUrl, extraSchemes: config.oauth.extraRedirectSchemes, registrationOpen: true, metrics, log: ctx.log, now: new Date(deps.now()) },
+          { db: deps.db, publicUrl: config.publicUrl, extraSchemes: config.oauth.extraRedirectSchemes, registrationOpen: registrationOpen(), metrics, log: ctx.log, now: new Date(deps.now()) },
           query,
         )
       },
@@ -229,6 +243,28 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         ctx.log.info('OAuth consent decided', { event: 'oauth_consent', client_id: result.clientId, decision: body.allow ? 'allow' : 'deny', grant_id: result.grantId })
         await touchClient(deps.db, result.clientId, now).catch((err) => ctx.log.warn('OAuth client last-use update failed', { event: 'oauth_client_touch_failed', client_id: result.clientId, err }))
         return { redirectTo: result.redirectTo }
+      },
+    },
+    'me.oauthGrants.list': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: { key: 'user', limit: 60, windowSeconds: 60 },
+      audit: null,
+      async handle(ctx) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return listGrants(deps.db, signedIn(ctx), new Date(deps.now()))
+      },
+    },
+    'me.oauthGrants.revoke': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
+      audit: { none: 'oauth.grant_revoked is written in the transaction that revokes the grant' },
+      async handle(ctx, { params }) {
+        const userId = signedIn(ctx)
+        const meta = { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId }
+        const revoked = await revokeOwnGrant(deps.db, deps.auditSink, userId, params.grantId, new Date(deps.now()), meta)
+        if (!revoked) throw new ApiError('not_found')
+        ctx.log.info('OAuth grant revoked on Connected apps', { event: 'oauth_grant_revoked', grant_id: params.grantId, reason: 'person' })
+        return undefined
       },
     },
   }

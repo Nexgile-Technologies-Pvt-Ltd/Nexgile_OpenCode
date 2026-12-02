@@ -65,6 +65,7 @@ export function createOAuthVerifier(deps: OAuthVerifierDeps): OAuthVerifier {
         row = await lookupAccessToken(deps.db, hashCredential(raw))
       } catch (err) {
         done('error')
+        deps.log.error('OAuth token check failed', { event: 'oauth_verify_failed', err })
         throw err
       }
       if (!row) return done('unknown')

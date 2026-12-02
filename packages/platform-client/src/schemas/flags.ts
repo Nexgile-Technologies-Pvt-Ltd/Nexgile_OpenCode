@@ -28,6 +28,7 @@ export const FLAG_KEYS = [
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
+  'specs.oauth_registration',
   'specs.agent_drafting',
   'specs.run_in_cloud',
   'specs.automations',

@@ -61,6 +61,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.notifications.read` (POST /api/v1/me/notifications/read) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notifications.stream` (GET /api/v1/me/notifications/stream) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notifications.unreadCount` (GET /api/v1/me/notifications/unread-count) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
+| `me.oauthGrants.list` (GET /api/v1/me/oauth-grants) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `me.oauthGrants.revoke` (DELETE /api/v1/me/oauth-grants/:grantId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `me.objects.downloadUrl` (GET /api/v1/me/objects/:objectId/download-url) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `me.sessions.list` (GET /api/v1/me/sessions) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revoke` (DELETE /api/v1/me/sessions/:sessionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |

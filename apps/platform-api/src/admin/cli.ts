@@ -19,6 +19,8 @@
  *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
  *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
+ *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
+ *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
  *
  * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
  * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
@@ -31,7 +33,10 @@
  * account to be deleted as `DELETE /api/v1/me` does (support's side of docs/runbooks/privacy-requests.md); it needs
  * `--reason` (the ticket) and `--operator`, writes `privacy.deletion_requested` with both, refuses a sole owner of an
  * organisation with other members (listing them, exit 1), and for a person already deleted prints the open request
- * and changes nothing. Exit code 0 when done, 1 when the change or the
+ * and changes nothing. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
+ * client and its tokens, and with `--disable` turns the client off (not Nexgile's own client); `oauth enable-client`
+ * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
+ * per grant). Exit code 0 when done, 1 when the change or the
  * database refused it (or the target does not exist), 2 for usage.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -61,6 +66,10 @@ import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, f
 import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
+import { changeClient } from '../modules/oauth/grants.ts'
+
+/** Longest `--reason` of the oauth commands (it is kept in the audit row's details). */
+export const OAUTH_ADMIN_REASON_MAX = 200
 
 export const ADMIN_USAGE = `Usage: bun run admin <command>
   flags list
@@ -78,7 +87,9 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
   delete --user <email> --reason "<ticket>" --operator <email>
   breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
-      --operator <email> [--send]`
+      --operator <email> [--send]
+  oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
+  oauth enable-client --client <client id> --reason "<text>" --operator <email>`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -110,6 +121,8 @@ export type AdminCommand =
   | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
   | { kind: 'delete'; email: string; reason: string; operator: string }
   | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
+  | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
+  | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -322,6 +335,18 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
         throw new AdminUsageError(command ? `unknown beta command "${command.slice(0, 40)}"` : 'name a beta command (add, remove, list, waitlist, invite)')
     }
   }
+  if (area === 'oauth') {
+    if (command !== 'revoke-client' && command !== 'enable-client') {
+      throw new AdminUsageError(command ? `unknown oauth command "${command.slice(0, 40)}"` : 'name an oauth command (revoke-client, enable-client)')
+    }
+    const o = readOptions(rest, command === 'revoke-client' ? { client: 'one', disable: 'flag', reason: 'one', operator: 'one' } : { client: 'one', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError(`oauth ${command} takes options only`)
+    const clientId = o.one.get('client')?.trim() ?? ''
+    if (!clientId || clientId.length > 200) throw new AdminUsageError(`oauth ${command} needs --client <client id> (an ngc_ id, a metadata document URL or a first-party id)`)
+    const reason = requireReason(o.one, `oauth ${command}`, OAUTH_ADMIN_REASON_MAX)
+    const operator = requireOperator(o.one)
+    return command === 'revoke-client' ? { kind: 'oauth.revoke-client', clientId, disable: o.flags.has('disable'), reason, operator } : { kind: 'oauth.enable-client', clientId, reason, operator }
+  }
   if (area === 'abuse') {
     if (command !== 'list') throw new AdminUsageError(command ? `unknown abuse command "${command.slice(0, 40)}"` : 'name an abuse command (list)')
     const o = readOptions(rest, { org: 'one', since: 'one', limit: 'one' })
@@ -335,7 +360,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete or breach-notice)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete or breach-notice')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -660,6 +685,26 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       }
       io.out(`person ${r.userId}: deletion request ${r.request.id}; their data is deleted after ${r.request.hardDeleteAfter.toISOString()}`)
       io.out(`${r.sessionsEnded} session(s) ended; ${r.orgsDeleted} organisation(s) where they were the only member deleted with them.`)
+      return 0
+    }
+    case 'oauth.revoke-client':
+    case 'oauth.enable-client': {
+      const action = cmd.kind === 'oauth.enable-client' ? 'enable' : cmd.disable ? 'disable' : 'revoke'
+      const r = await changeClient(db, audit, cmd.clientId, { action, operator: cmd.operator, reason: cmd.reason, now: now ? now() : new Date() })
+      if (r.kind === 'not_found') {
+        io.err(`admin: no OAuth client ${JSON.stringify(cmd.clientId.slice(0, 200))}`)
+        return 1
+      }
+      if (r.kind === 'first_party') {
+        io.err("admin: Nexgile's own client cannot be turned off; revoke its grants without --disable, or turn specs.oauth_registration or specs.mcp off")
+        return 1
+      }
+      logger.info('An OAuth client was changed by an operator', { event: 'oauth.client_changed', client_id: r.clientId, action, grants_revoked: r.grantsRevoked, disabled: r.disabled })
+      if (action === 'enable') io.out(r.changed ? `client ${r.clientId} is turned on again` : `client ${r.clientId} is not turned off; nothing was changed`)
+      else {
+        io.out(`client ${r.clientId}: ${r.grantsRevoked} grant(s) revoked; their tokens stop working on the next request`)
+        if (action === 'disable') io.out(`client ${r.clientId} is turned off: authorize shows the error page and the token endpoint refuses it`)
+      }
       return 0
     }
     case 'abuse.list': {

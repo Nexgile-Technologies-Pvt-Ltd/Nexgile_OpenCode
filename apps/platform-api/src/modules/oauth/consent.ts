@@ -10,7 +10,7 @@
  * - `covered`: a first-party client whose live grant already covers every requested scope and resource; the page then
  *   allows it without asking.
  */
-import type { OAuthConsentRequest } from '@nexgile/platform-client'
+import type { OAuthClientKind, OAuthConsentRequest } from '@nexgile/platform-client'
 import { allLoopback } from './redirects.ts'
 import type { ConsentRequest } from './store.ts'
 
@@ -22,6 +22,11 @@ function hostOf(uri: string | null): string | null {
   } catch {
     return null
   }
+}
+
+/** The host an app comes from: its metadata document's URL, else its `client_uri`; null when there is neither. */
+export function clientHostOf(kind: OAuthClientKind, clientId: string, clientUri: string | null): string | null {
+  return kind === 'metadata_document' ? hostOf(clientId) : hostOf(clientUri)
 }
 
 /** The redirect URI's host name, or the scheme of a private-use URI. */
@@ -45,7 +50,7 @@ export function consentView(r: ConsentRequest): OAuthConsentRequest {
       id: r.clientId,
       name: r.clientName,
       kind: r.clientKind,
-      host: r.clientKind === 'metadata_document' ? hostOf(r.clientId) : hostOf(r.clientUri),
+      host: clientHostOf(r.clientKind, r.clientId, r.clientUri),
       verified: firstParty,
     },
     redirectHost: redirectHostOf(r.redirectUri),

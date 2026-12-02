@@ -9,10 +9,10 @@ browser, and each client gets its own grant, which they can revoke.
 The issuer is `PLATFORM_PUBLIC_URL` (`http://localhost:5180` on the local stack, where the web app's Vite server
 passes `/api`, `/mcp` and `/.well-known/oauth-*` to platform-api).
 
-**Status.** HND-06 lands in three steps. In place now: the discovery documents, dynamic client registration, client
-ID metadata documents, the redirect URI rules, the first-party client and the tables (M1); authorize, the consent
-page, the token and revocation endpoints, `verifyAccessToken` and the `oauth` route auth (M2). Connected apps, the
-kill switch and the deletion step come with M3.
+**Status.** HND-06 is in place: the discovery documents, dynamic client registration, client ID metadata documents,
+the redirect URI rules, the first-party client and the tables (M1); authorize, the consent page, the token and
+revocation endpoints, `verifyAccessToken` and the `oauth` route auth (M2); Connected apps, the kill switch, the
+operator commands, the deletion step, the alerts and the runbook (M3). The MCP endpoint itself is HND-01's.
 
 ## Endpoints
 
@@ -27,8 +27,11 @@ kill switch and the deletion step come with M3.
 | `POST /api/v1/oauth/revoke` | Revocation (RFC 7009, form body) |
 | `GET /api/v1/oauth/requests/:requestId` | The consent page's view of a request (session) |
 | `POST /api/v1/oauth/requests/:requestId/decision` | Allow, Allow read only or Cancel (session, CSRF) |
+| `GET /api/v1/me/oauth-grants` | The person's live grants and the apps the limit signed out (session; Connected apps) |
+| `DELETE /api/v1/me/oauth-grants/:grantId` | Revoke one of the person's grants (session, CSRF; 204, or 404 when it is not theirs or not live) |
 
-The web app shows `/oauth/consent?request=<id>` (sign-in first) and `/oauth/error?code=<code>`.
+The web app shows `/oauth/consent?request=<id>` (sign-in first), `/oauth/error?code=<code>` and
+`/account/connected-apps`.
 
 The discovery documents, registration, token and revocation are public, read no cookie and answer every origin with
 `Access-Control-Allow-Origin: *` and no credentials (the route option `cors: 'any'`, which the route binder allows on
@@ -84,13 +87,18 @@ by PLT-04, so a person removed from an organisation loses access on the next cal
   - Limits: 10 registrations per hour from one address (429 with `Retry-After`), and 1,000 per day from everyone
     together (429, logged `oauth_registration_flood`, OPS-04 ticket).
   - Each registration writes `oauth.client_registered` (actor `anonymous`, the caller's address in the audit row).
+  - With the kill switch `specs.oauth_registration` off ([Controls](#controls)), registration answers 503
+    `temporarily_unavailable` before any limit is counted (`oauth_registrations_total{result="disabled"}`, log
+    `oauth_registration_disabled`).
 - **Client ID metadata documents**: a `client_id` that is an `https` URL with a path (at most 200 characters) names a
   JSON document at that URL. platform-api fetches it through `safeFetch` (https only, no private, loopback,
   link-local or carrier-grade NAT address on any hop, at most 3 redirects, 5 seconds, 64 KB). The document must
   answer 200 with a JSON object whose `client_id` equals the URL, whose redirect URIs pass the rules below, and whose
   `token_endpoint_auth_method`, if present, is `none`. It is kept for the answer's `max-age`, clamped to 5 minutes to
   24 hours. The consent page names the client by the document's `client_name` (the host when it has none) and the
-  URL's host. A document that cannot be fetched or is refused gives the error page, never a redirect.
+  URL's host. A document that cannot be fetched or is refused gives the error page, never a redirect. With the kill
+  switch off, a document client not stored yet gets the error page `registration_disabled` and nothing is fetched;
+  one already stored keeps working.
 
 The daily `oauth.cleanup` job deletes registered and metadata-document clients that got no grant within 24 hours or
 have had no live grant for 90 days, authorization requests and codes expired for more than a day, tokens revoked or
@@ -185,21 +193,68 @@ Routes take OAuth tokens through their `auth` (`packages/platform-client/src/def
 
 As with API tokens, a token's rights are its person's own (PLT-04, on every call) within the actions of its scopes.
 
+## Connected apps
+
+`/account/connected-apps` (a tab of the account area, `apps/web/src/account/ConnectedApps.tsx`) lists the person's
+live grants, the one used most recently first, at most 50 (`OAUTH_MAX_LIVE_GRANTS`): the app's name, "Verified by
+Nexgile" or that it registered itself (and its host when known), what each scope lets it do, when it was connected and
+last used, and the `User-Agent` it sent at its last code exchange or refresh (`last_client_info`, at most 200
+characters, written only when it changed). Each person sees only their own grants (row-level security on `user_id`);
+an organisation owner never sees another person's.
+
+- **Revoke** asks first, then `DELETE /api/v1/me/oauth-grants/:grantId` revokes the grant and every token of it in one
+  transaction (`oauth.grant_revoked`, reason `person`). The app's next request is refused, since tokens are checked
+  against the database every time; its refresh answers `invalid_grant`. A grant revoked meanwhile answers 404 and the
+  row goes.
+- When a new grant went past the limit of 50, the one used least recently was revoked with `grant_limit`; a notice
+  names those apps for 30 days, until the person connects them again.
+- 60 lists and 30 revokes a minute per person; an OAuth token cannot call these routes (session only).
+
+## Controls
+
+- **Kill switch** `specs.oauth_registration` (on by default; [kill-switches.md](../runbooks/kill-switches.md#specsoauth_registration)):
+  off, registration answers 503 and new metadata-document clients get the error page; the desktop app and every app
+  already set up keep signing in, refreshing and passing `verifyAccessToken`, so nobody is signed out. It is checked
+  in `modules/oauth/handlers.ts` rather than by the route binder, which would answer 403 `feature_disabled` instead
+  of an OAuth error.
+- **Operator commands** (`bun run admin oauth …`, each with `--reason` of at most 200 characters and `--operator`):
+  `revoke-client --client <id>` revokes every live grant of the client and its tokens (`oauth.grant_revoked`, reason
+  `admin`, one per grant); `--disable` also turns the client off (authorize shows `client_disabled`, its tokens are
+  refused); `enable-client --client <id>` turns it on again. Each writes `oauth.client_changed` with the reason. The
+  first-party client cannot be turned off (that would sign everyone out of the desktop app until a deploy); its grants
+  can be revoked. The runbook says when: [oauth.md](../runbooks/oauth.md#revoke-a-clients-grants).
+- **Account deletion**: OPS-07's deletion job runs the step `oauth.person` (`modules/oauth/deletion.ts`) before the
+  account's rows go: it revokes the person's live grants and their tokens (`oauth.grant_revoked`, reason
+  `account_deleted`, actor `system` `privacy.deletion`), then deletes their codes, tokens, requests and grants. Running
+  it again finds nothing and changes nothing. A disabled or suspended person's tokens already stop at the next request.
+
 ## Audit and metrics
 
 Audit actions (orgId null): `oauth.client_registered` (anonymous), `oauth.grant_created`, `oauth.grant_extended`,
-`oauth.consent_denied` (the person), `oauth.grant_revoked` (the person over 50 grants, or the system after a refresh
-reuse) and `oauth.refresh_reuse` (system). Details hold the client id and kind, the scopes and resources, never a
-token, a code or a redirect URI.
+`oauth.consent_denied` (the person), `oauth.grant_revoked`, `oauth.refresh_reuse` (system) and
+`oauth.client_changed` (the operator). `oauth.grant_revoked` names its `reason`: `person` (Connected apps, actor the
+person), `grant_limit` (the person over 50 grants), `refresh_reuse` (system), `admin` (an operator command) or
+`account_deleted` (the deletion job). Details hold the client id and kind, the scopes and resources, never a token, a
+code or a redirect URI. No organisation's audit log shows them; the runbook has the query.
 
-Metrics: `oauth_registrations_total{result}`, `oauth_resource_defaulted_total`,
-`oauth_tokens_issued_total{grant_type,client_kind}` and `oauth_verify_total{outcome}`, with no id as a label.
+Metrics: `oauth_registrations_total{result}` (`created`, `refused`, `rate_limited`, `disabled`),
+`oauth_resource_defaulted_total`, `oauth_tokens_issued_total{grant_type,client_kind}`,
+`oauth_refresh_reuse_total` and `oauth_verify_total{outcome}`, with no id as a label.
+
+Alerts (`infra/observability/alerts/oauth.yaml`, with promtool tests): `OAuthRegistrationsHigh` (ticket, more than
+1,000 registrations tried in a day), `OAuthRefreshReuseHigh` (ticket, more than 10 refresh token reuses in an hour)
+and `OAuthVerifyErrors` (page, more than 1 percent of token checks failing on the database for 5 minutes). Runbook:
+[runbooks/oauth.md](../runbooks/oauth.md).
 
 ## Tests and the benchmark
 
 - `apps/platform-api/test/oauth.integration.ts` runs every step above against PostgreSQL, and the MCP SDK's `auth()`
-  (by registration and by metadata document) and the desktop's `CraftOAuth.authenticate()` and
-  `prepareMcpOAuth`/`exchangeMcpOAuth` unchanged, signing in end to end.
+  (by registration and by metadata document), the desktop's `CraftOAuth.authenticate()` and
+  `prepareMcpOAuth`/`exchangeMcpOAuth` unchanged and the probe below, signing in end to end. Each item of the OAuth
+  2.0 Security Best Current Practice for public clients (PKCE required, exact redirect match, no implicit grant,
+  refresh rotation, `iss` in the response) has a test named after it.
+- `apps/web/e2e/oauth-consent.e2e.ts` (WEB-11's suite): a registered client, the consent page (what it shows, its Tab
+  order, axe), Allow and Allow read only, Connected apps and Revoke, and the error page.
 - Test helpers for later issues, in `apps/platform-api/test/helpers/oauth.ts`:
   `issueTestGrant({ db, userId, clientId?, scopes, resources, resource?, now? })` writes a grant and a token pair
   directly (`{ accessToken, refreshToken, grantId }`); `approveConsentForTest({ baseUrl, authorizeUrl, email,
@@ -244,6 +299,20 @@ each column ([data-inventory.md](../privacy/data-inventory.md)).
 
 ## Testing a client against the local stack
 
+The quickest check is the probe, which plays a new MCP client:
+
+```bash
+cd apps/platform-api && bun scripts/oauth-probe.ts --resource http://localhost:5180/mcp
+```
+
+It registers as "Nexgile OAuth probe" with a callback on `127.0.0.1`, opens the authorize address in your browser
+(`--no-open` only prints it), checks the callback's `state` and `iss`, exchanges the code and prints "Signed in" with
+the token response, each token masked to its prefix and length. Sign in (on the local stack, `editor@acme.test`),
+read the consent page and press Allow; the app is then listed on `/account/connected-apps`, where Revoke ends it. Exit
+codes: 0 signed in, 1 refused (Cancel gives `access_denied`), 2 no answer within `--timeout-seconds` (300), 64 usage.
+
+By hand, with curl:
+
 1. Start the stack (`bun run cloud:dev`) and open `http://localhost:5180/.well-known/oauth-authorization-server`:
    the JSON names `http://localhost:5180` as `issuer`.
 2. Register a client:
@@ -274,3 +343,10 @@ each column ([data-inventory.md](../privacy/data-inventory.md)).
    ```
 
    The answer holds an `ngat_` access token for `/mcp` and an `ngrt_` refresh token.
+
+## Rolling back
+
+The tables are additive (migration `0039_oauth.sql`), so rolling back the code leaves them in place and harmless:
+nothing reads them, the tokens already issued are no longer accepted anywhere, and clients sign in again once the code
+is back. To stop new sign-ins without a deploy, turn `specs.oauth_registration` off; to end one app's
+access, use `bun run admin oauth revoke-client` ([Controls](#controls)).

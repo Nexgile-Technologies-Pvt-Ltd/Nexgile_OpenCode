@@ -18,6 +18,7 @@ import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
+import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -65,6 +66,12 @@ async function aOAuthRequest(ctx: TwoOrgContext, body: unknown): Promise<Fixture
     values (${id}, 'nexgile-desktop-cloud', ${ctx.members.A.owner.userId}, 'http://localhost:6477/callback', '{specs:read}', '{/mcp}',
       ${'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'}, ${at}, ${new Date(at.getTime() + 600_000)})`
   return { input: { params: { requestId: id }, ...(body === undefined ? {} : { body }) }, ids: [id] }
+}
+
+/** A live OAuth grant of A's owner to the first-party client (HND-06): the same grant each time, extended. */
+async function aOAuthGrant(ctx: TwoOrgContext): Promise<string> {
+  const g = await issueTestGrant({ db: ctx.world.t.db, userId: ctx.members.A.owner.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(ctx.world.clock.now) })
+  return g.grantId
 }
 
 let n = 0
@@ -1049,4 +1056,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // HND-06: an authorization request a member of A opened is theirs; a member of B neither sees nor decides it.
   'oauth.requests.get': { setup: async (ctx) => aOAuthRequest(ctx, undefined) },
   'oauth.requests.decide': { setup: async (ctx) => aOAuthRequest(ctx, { allow: true }) },
+  // Connected apps: B's member sees only their own grants (none of A's), and A's owner's grant is "not found" to them
+  'me.oauthGrants.list': { setup: async (ctx) => ({ input: {}, ids: [await aOAuthGrant(ctx)], expect: 200 }) },
+  'me.oauthGrants.revoke': {
+    setup: async (ctx) => {
+      const id = await aOAuthGrant(ctx)
+      return { input: { params: { grantId: id } }, ids: [id] }
+    },
+  },
 }

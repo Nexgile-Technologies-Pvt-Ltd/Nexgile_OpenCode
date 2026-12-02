@@ -163,6 +163,17 @@ export const FLAGS = [
     enforcedIn: "HND-01's /mcp route (checks isEnabled when it lands)",
   },
   {
+    key: 'specs.oauth_registration',
+    description:
+      'New OAuth clients (HND-06): while off, dynamic registration answers 503 temporarily_unavailable in the OAuth error body, and authorize shows the error page (registration_disabled) to a client ID metadata document it has not stored yet. Clients already stored, their grants and the desktop app keep signing in, refreshing and verifying.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-02',
+    // Not `gates.routes`: the binder would answer 403 feature_disabled, which OAuth clients do not read (RFC 7591 §3.2.2)
+    enforcedIn: 'modules/oauth/handlers.ts (oauth.register, and oauth.authorize through client-lookup.ts)',
+  },
+  {
     key: 'specs.agent_drafting',
     description: 'Agent drafting and checks of specs (SAG-01).',
     owner: OWNER,

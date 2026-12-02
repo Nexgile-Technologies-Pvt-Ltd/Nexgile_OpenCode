@@ -122,9 +122,31 @@ describe('parseAdminArgs', () => {
     expect(usage([...base, 'extra'])).toBe('breach-notice takes options only')
   })
 
+  test('oauth (HND-06): revoke-client [--disable] and enable-client name the client, with --reason (at most 200) and --operator', () => {
+    const op = 'ops@nexgile.test'
+    expect(parseAdminArgs(['oauth', 'revoke-client', '--client', ' ngc_abc ', ...WHY, ...OP])).toEqual({ kind: 'oauth.revoke-client', clientId: 'ngc_abc', disable: false, reason: 'incident 42', operator: op })
+    expect(parseAdminArgs(['oauth', 'revoke-client', '--client', 'https://app.example.com/client.json', '--disable', ...WHY, ...OP])).toEqual({
+      kind: 'oauth.revoke-client',
+      clientId: 'https://app.example.com/client.json',
+      disable: true,
+      reason: 'incident 42',
+      operator: op,
+    })
+    expect(parseAdminArgs(['oauth', 'enable-client', '--client', 'ngc_abc', ...WHY, ...OP])).toEqual({ kind: 'oauth.enable-client', clientId: 'ngc_abc', reason: 'incident 42', operator: op })
+    expect(usage(['oauth'])).toBe('name an oauth command (revoke-client, enable-client)')
+    expect(usage(['oauth', 'disable-client'])).toBe('unknown oauth command "disable-client"')
+    expect(usage(['oauth', 'revoke-client', ...WHY, ...OP])).toStartWith('oauth revoke-client needs --client <client id>')
+    expect(usage(['oauth', 'revoke-client', '--client', 'x'.repeat(201), ...WHY, ...OP])).toStartWith('oauth revoke-client needs --client <client id>')
+    expect(usage(['oauth', 'revoke-client', '--client', 'ngc_abc', ...OP])).toBe('oauth revoke-client needs --reason "<text>"')
+    expect(usage(['oauth', 'revoke-client', '--client', 'ngc_abc', '--reason', 'x'.repeat(201), ...OP])).toBe('--reason is longer than 200 characters')
+    expect(usage(['oauth', 'revoke-client', '--client', 'ngc_abc', ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['oauth', 'enable-client', '--client', 'ngc_abc', '--disable', ...WHY, ...OP])).toBe('unknown option "--disable"')
+    expect(usage(['oauth', 'revoke-client', 'ngc_abc', ...WHY, ...OP])).toBe('oauth revoke-client takes options only')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete or breach-notice')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete or breach-notice)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice or oauth)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

@@ -8,6 +8,8 @@
  *   `authorization_code` or `refresh_token` and the client's kind.
  * - `oauth_verify_total{outcome}`: `verifyAccessToken` calls, by `ok` or why the token was refused; `error` is a
  *   database failure, which OPS-04 pages on above 1 percent for 5 minutes (verify.ts lists the outcomes).
+ * - `oauth_refresh_reuse_total`: rotated refresh tokens presented again more than 10 seconds later (the first such
+ *   use revokes the grant, `oauth.refresh_reuse`); OPS-04's ticket fires above 10 in an hour.
  * Each is exported at 0 from the start for its known results, so `increase()` sees an instance's first.
  */
 import { OAUTH_CLIENT_KINDS } from '@nexgile/platform-client'
@@ -28,6 +30,7 @@ export interface OAuthMetrics {
   resourceDefaulted: Counter
   tokensIssued: Counter
   verify: Counter
+  refreshReuse: Counter
 }
 
 const byRegistry = new WeakMap<MetricsRegistry, OAuthMetrics>()
@@ -40,11 +43,13 @@ export function createOAuthMetrics(registry: MetricsRegistry): OAuthMetrics {
       resourceDefaulted: registry.counter('oauth_resource_defaulted_total', 'OAuth authorization requests without a resource parameter, given the MCP endpoint.', []),
       tokensIssued: registry.counter('oauth_tokens_issued_total', 'OAuth token pairs issued, by grant type and client kind.', ['grant_type', 'client_kind']),
       verify: registry.counter('oauth_verify_total', 'OAuth access token checks, by outcome (ok, a refusal reason, or error for a database failure).', ['outcome']),
+      refreshReuse: registry.counter('oauth_refresh_reuse_total', 'Rotated OAuth refresh tokens presented again after the 10-second grace (possible theft; the grant is revoked).', []),
     }
     for (const result of REGISTRATION_RESULTS) m.registrations.inc({ result }, 0)
     m.resourceDefaulted.inc({}, 0)
     for (const grant_type of TOKEN_GRANT_TYPES) for (const client_kind of OAUTH_CLIENT_KINDS) m.tokensIssued.inc({ grant_type, client_kind }, 0)
     for (const outcome of VERIFY_OUTCOMES) m.verify.inc({ outcome }, 0)
+    m.refreshReuse.inc({}, 0)
     byRegistry.set(registry, m)
   }
   return m

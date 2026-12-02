@@ -70,6 +70,7 @@ import { registerSsoJobs } from './modules/sso/jobs.ts'
 import { ensureFirstPartyClient, FIRST_PARTY_SEED } from './modules/oauth/clients.ts'
 import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
+import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
@@ -379,9 +380,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
     // HND-06: unused OAuth clients and long-expired requests, codes, tokens and revoked grants go daily; a person's
-    // grants are part of their personal export
+    // grants are part of their personal export, and are revoked and deleted with their account (`oauth.person`)
     registerOAuthJobs(registry)
     registerOAuthExportPart()
+    registerOAuthDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

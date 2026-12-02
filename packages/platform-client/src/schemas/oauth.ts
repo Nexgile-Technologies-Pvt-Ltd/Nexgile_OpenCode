@@ -11,6 +11,8 @@
  * POST /api/v1/oauth/revoke                            oauth.revoke                RFC 7009 (form body), always 200
  * GET  /api/v1/oauth/requests/:requestId               oauth.requests.get          the consent page's request (session)
  * POST /api/v1/oauth/requests/:requestId/decision      oauth.requests.decide       Allow or Cancel (session, CSRF)
+ * GET  /api/v1/me/oauth-grants                         me.oauthGrants.list         Connected apps: the person's grants (session)
+ * DELETE /api/v1/me/oauth-grants/:grantId              me.oauthGrants.revoke       Connected apps: Revoke (session, CSRF)
  *
  * The protocol routes are public, read no cookie and answer every origin (`cors: 'any'`, but authorize, which a
  * browser navigates to), so browser-based MCP clients work. The discovery documents may be cached for an hour. The
@@ -178,6 +180,46 @@ export type OAuthConsentDecision = z.infer<typeof OAuthConsentDecision>
 export const OAuthConsentRedirect = z.strictObject({ redirectTo: z.string().min(1).max(8192) })
 export type OAuthConsentRedirect = z.infer<typeof OAuthConsentRedirect>
 
+/** The app of a grant on Connected apps: its name, kind and the host it comes from (as on the consent page). */
+const OAuthGrantClient = z.strictObject({
+  id: z.string().min(1).max(200),
+  name: z.string().min(1).max(100),
+  kind: z.enum(OAUTH_CLIENT_KINDS),
+  host: z.string().max(255).nullable(),
+  verified: z.boolean(),
+})
+
+/** What the app last said about itself on the token endpoint (its `User-Agent`), or null. */
+export const OAuthLastClientInfo = z.strictObject({ userAgent: z.string().max(200).optional() })
+
+/** One live grant of the person on Connected apps (`/account/connected-apps`). */
+export const OAuthGrantItem = z.strictObject({
+  id: Id,
+  client: OAuthGrantClient,
+  scopes: z.array(z.enum(OAUTH_SCOPES)).min(1).max(OAUTH_SCOPES.length),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
+  createdAt: Timestamp,
+  lastUsedAt: Timestamp.nullable(),
+  lastClientInfo: OAuthLastClientInfo.nullable(),
+})
+export type OAuthGrantItem = z.infer<typeof OAuthGrantItem>
+
+/** Most live grants one person has: a new one past it revokes the one used longest ago (`endedByLimit`). */
+export const OAUTH_MAX_LIVE_GRANTS = 50
+
+/**
+ * The person's live grants, the most recently used first, and the grants Nexgile ended in the last 30 days because a
+ * new one went past `OAUTH_MAX_LIVE_GRANTS` (the page tells the person which apps were signed out).
+ */
+export const OAuthGrantsList = z.strictObject({
+  grants: z.array(OAuthGrantItem).max(OAUTH_MAX_LIVE_GRANTS),
+  endedByLimit: z.array(z.strictObject({ id: Id, client: OAuthGrantClient, revokedAt: Timestamp })).max(100),
+  limit: z.number().int().min(1),
+})
+export type OAuthGrantsList = z.infer<typeof OAuthGrantsList>
+
+const GrantParams = z.strictObject({ grantId: Id })
+
 const FORM = { contentTypes: ['application/x-www-form-urlencoded'], timeoutSeconds: 10 } as const
 
 const PUBLIC_DOCUMENT = { auth: 'public', scope: 'none', cors: 'any' } as const
@@ -259,6 +301,24 @@ export const OAUTH_ROUTES = {
     params: RequestParams,
     body: OAuthConsentDecision,
     response: OAuthConsentRedirect,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'me.oauthGrants.list': defineRoute({
+    id: 'me.oauthGrants.list',
+    method: 'GET',
+    path: '/api/v1/me/oauth-grants',
+    response: OAuthGrantsList,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'me.oauthGrants.revoke': defineRoute({
+    id: 'me.oauthGrants.revoke',
+    method: 'DELETE',
+    path: '/api/v1/me/oauth-grants/:grantId',
+    params: GrantParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'user',
   }),
