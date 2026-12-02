@@ -21,6 +21,8 @@ let browser: Browser | undefined
 
 test.beforeEach(async () => {
   llm = await startToolCallLlmServer({
+    // Auto, the default permission level, has its reviewer check each action: allow the ones asked for
+    autoModeReview: 'allow',
     rules: [
       { match: 'put the total under the revenue', tool: 'office_excel', arguments: { action: 'write_range', address: 'A4', values: [['Total', 200]] } },
       { match: 'what is selected in my documents', tool: 'office_get_context', arguments: {} },
