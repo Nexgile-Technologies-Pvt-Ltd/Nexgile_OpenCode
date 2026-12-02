@@ -44,7 +44,8 @@ beforeAll(() => {
   }
   scratchDir = mkdtempSync(join(tmpdir(), 'pi-bundle-smoke-'));
   mkdirSync(join(scratchDir, 'plans'), { recursive: true });
-});
+  // The build's own 120 s, not Bun's 5 s for a hook: on an Intel Mac the build took longer and was stopped (#560)
+}, 130_000);
 
 afterAll(() => {
   if (scratchDir) rmSync(scratchDir, { recursive: true, force: true });

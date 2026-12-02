@@ -18,14 +18,36 @@ function run(dir: string, args: string[]): void {
   if (r.exitCode !== 0) throw new Error(`openssl ${args[0]} failed: ${r.stderr.toString().slice(0, 300)}`)
 }
 
+/**
+ * The test's own openssl configuration: every extension comes from here and SHA-256 is named, so OpenSSL 3 and
+ * LibreSSL make the same certificates. With the system's configuration and `-addext`, Bun refused the authority that
+ * the Intel macOS runner's `openssl` (LibreSSL) made, while OpenSSL 3's was taken (DSK-12, #560).
+ */
+const OPENSSL_CONFIG = [
+  '[req]',
+  'distinguished_name = dn',
+  '[dn]',
+  '[authority]',
+  'basicConstraints = critical,CA:TRUE',
+  'keyUsage = critical,keyCertSign,cRLSign',
+  'subjectKeyIdentifier = hash',
+  '[server]',
+  'subjectAltName = DNS:localhost,IP:127.0.0.1',
+  'basicConstraints = CA:FALSE',
+  'extendedKeyUsage = serverAuth',
+  'authorityKeyIdentifier = keyid',
+  '',
+].join('\n')
+
 /** A test authority and a server certificate for 127.0.0.1 signed by it, in `dir`. */
 function makeAuthority(dir: string, name: string): { ca: string; cert: string; key: string } {
-  writeFileSync(join(dir, `${name}-ext.cnf`), 'subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n')
+  const config = join(dir, `${name}.cnf`)
+  writeFileSync(config, OPENSSL_CONFIG)
   run(dir, ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', `${name}-ca.key`])
-  run(dir, ['req', '-x509', '-new', '-key', `${name}-ca.key`, '-subj', `/CN=${name} test authority`, '-days', '2', '-out', `${name}-ca.pem`, '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign'])
+  run(dir, ['req', '-config', config, '-x509', '-new', '-sha256', '-key', `${name}-ca.key`, '-subj', `/CN=${name} test authority`, '-days', '2', '-extensions', 'authority', '-out', `${name}-ca.pem`])
   run(dir, ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', `${name}-srv.key`])
-  run(dir, ['req', '-new', '-key', `${name}-srv.key`, '-subj', '/CN=127.0.0.1', '-out', `${name}-srv.csr`])
-  run(dir, ['x509', '-req', '-in', `${name}-srv.csr`, '-CA', `${name}-ca.pem`, '-CAkey', `${name}-ca.key`, '-CAcreateserial', '-days', '2', '-out', `${name}-srv.pem`, '-extfile', `${name}-ext.cnf`])
+  run(dir, ['req', '-config', config, '-new', '-sha256', '-key', `${name}-srv.key`, '-subj', '/CN=127.0.0.1', '-out', `${name}-srv.csr`])
+  run(dir, ['x509', '-req', '-sha256', '-in', `${name}-srv.csr`, '-CA', `${name}-ca.pem`, '-CAkey', `${name}-ca.key`, '-CAcreateserial', '-days', '2', '-extfile', config, '-extensions', 'server', '-out', `${name}-srv.pem`])
   const read = (f: string) => readFileSync(join(dir, f), 'utf8')
   return { ca: read(`${name}-ca.pem`), cert: read(`${name}-srv.pem`), key: read(`${name}-srv.key`) }
 }

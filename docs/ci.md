@@ -219,7 +219,8 @@ Seven differences were fixed in the tests instead, so they run on every Bun:
 - `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
   save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
   a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
-  replaced by a new one, at most twice.
+  replaced by a new one, at most twice. The test debounces with the app's own 300 ms: with 50 ms a busy macOS
+  runner once reported the burst as two saves (DSK-12).
 - `apps/cli/src/client.test.ts` "connects over wss": once a TLS connection has read
   `NODE_TLS_REJECT_UNAUTHORIZED=0`, Bun 1.3.10 accepts any certificate for the rest of the process, even after the
   variable is deleted (1.4.4 refuses again), so a later file's "an unknown CA is refused"

@@ -224,7 +224,9 @@ describe('createDiskWatch', () => {
     expect(DISK_CHECK_MS).toBe(30_000)
   })
 
-  it('reads a real folder with the default statfs', () => {
+  // Bun before 1.4.0 calls the legacy statfs on macOS x64 and reads its fields shifted (block size 0, block counts
+  // that make no sense: usedRatio null). Bun commit 753f1c4 calls statfs64 there. The runner itself runs on Linux.
+  it.skipIf(process.platform === 'darwin' && process.arch === 'x64' && Bun.semver.order(Bun.version, '1.4.0') < 0)('reads a real folder with the default statfs', () => {
     const watch = createDiskWatch({ dataDir: tmpdir(), tmpDir: tmpdir() })
     const state = watch.check()
     expect(state.data.error).toBeUndefined()

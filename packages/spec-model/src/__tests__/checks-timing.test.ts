@@ -49,6 +49,8 @@ describe('the time of the checks', () => {
       `[spc-08] runSpecChecks, 200 KB requirements, 20 runs: p50 ${times[9]!.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${times.at(-1)!.toFixed(1)} ms ` +
         `on ${platform()} ${arch()}, ${cpus().length} × ${cpu}, ${Math.round(totalmem() / 2 ** 30)} GB`,
     );
-    expect(p95).toBeLessThan(150);
+    // An Intel Mac (darwin x64: the CI runner by hand, DSK-12 step 7) is about a third slower than the runners of
+    // every push: the limit is doubled there (#560)
+    expect(p95).toBeLessThan(150 * (platform() === 'darwin' && arch() === 'x64' ? 2 : 1));
   });
 });
