@@ -197,10 +197,14 @@ describe('the repository', () => {
   })
 
   it('passes the policy for the three cloud entries (bun run licenses:check), quickly', () => {
+    // The images are Linux. A Windows checkout installs sharp's Windows build, @img/sharp-win32-*, which carries
+    // libvips inside it (Apache-2.0 AND LGPL-3.0-or-later); no image installs it, and the Linux build loads libvips
+    // from @img/sharp-libvips-*, which policy.json covers (DSK-06).
+    const inAnImage = (failure: { name: string }) => !(process.platform === 'win32' && failure.name.startsWith('@img/sharp-win32-'))
     const started = performance.now()
     for (const entry of Object.keys(CLOUD_ENTRIES)) {
       const result = collectCloudLicences({ entry, check: true })
-      expect({ entry, errors: result.errors, failures: result.policy!.failures }).toEqual({ entry, errors: [], failures: [] })
+      expect({ entry, errors: result.errors, failures: result.policy!.failures.filter(inAnImage) }).toEqual({ entry, errors: [], failures: [] })
       expect(result.entries.length).toBeGreaterThan(100)
     }
     // The issue's budget is 30 s for the script

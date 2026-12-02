@@ -193,7 +193,7 @@ describe('ExportArchive', () => {
     const done = await archive.finish()
     expect(done.entries).toBe(5)
     expect(done.sizeBytes).toBe(statSync(done.path).size)
-    expect(statSync(done.path).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(done.path).mode & 0o777).toBe(0o600)
     const files = unzipSync(readFileSync(done.path))
     expect(Object.keys(files)).toEqual(archive.entries)
     expect(JSON.parse(strFromU8(files['org.json']!))).toEqual({ name: 'Acme', apiKey: REDACTED_VALUE })
