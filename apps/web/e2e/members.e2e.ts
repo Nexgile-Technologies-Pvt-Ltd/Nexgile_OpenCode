@@ -332,11 +332,18 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await expect(membersTable(page)).toContainText('<img src=x onerror=alert(1)>')
   expect(await page.locator('img[src="x"]').count()).toBe(0)
   const more = page.getByRole('button', { name: en('web.settings.table.loadMore') })
-  await more.click()
+  // Load more with the keyboard: the button keeps the focus while there is more (it is never `disabled`, which would
+  // drop the focus to the page), and the last page, which takes the button away, moves it to the first new row
+  await more.focus()
+  await page.keyboard.press('Enter')
   await expect(rows).toHaveCount(100)
-  await more.click()
+  await expect(more).toBeFocused()
+  await expect(more).not.toHaveAttribute('disabled')
+  await page.keyboard.press('Enter')
   await expect(rows).toHaveCount(110)
   await expect(more).toHaveCount(0)
+  await expect(rows.nth(100)).toBeFocused()
+  await expect(rows.nth(100)).toHaveAttribute('tabindex', '0')
 
   // Keyboard: one row in the tab order; arrows, Home and End move between rows
   await rows.first().focus()

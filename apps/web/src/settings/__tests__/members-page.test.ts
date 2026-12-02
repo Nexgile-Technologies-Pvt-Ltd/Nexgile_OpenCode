@@ -96,6 +96,13 @@ describe('refusals worded by code', () => {
     expect(membersProblem(apiError(402, 'quota_exceeded', { limit: 'members' }))).toEqual({ key: 'web.settings.members.seatsFullNoMax', usageLink: true })
   })
 
+  test("PLT-11's shape of the same refusal: limitKey members.max, the limit as a number", () => {
+    expect(membersProblem(apiError(402, 'quota_exceeded', { limitKey: 'members.max', limit: 5, used: 5, resetsAt: null }))).toEqual({ key: 'web.settings.members.seatsFull', values: { max: 5 }, usageLink: true })
+    expect(membersProblem(apiError(402, 'quota_exceeded', { limitKey: 'members.max', limit: null, used: 5, resetsAt: null }))).toEqual({ key: 'web.settings.members.seatsFullNoMax', usageLink: true })
+    // Another plan limit is not the seats
+    expect(membersProblem(apiError(402, 'quota_exceeded', { limitKey: 'workspaces.max', limit: 3, used: 3, resetsAt: null }))).toEqual({ key: 'web.settings.quotaReached', usageLink: true })
+  })
+
   test('a 429 gives the wait in seconds', () => {
     expect(membersProblem(apiError(429, 'rate_limited', { retryAfterSeconds: 1800 }, { retryAfterSeconds: 1800 }))).toEqual({ key: 'web.common.rateLimited', values: { seconds: 1800 }, retryAfterSeconds: 1800 })
   })

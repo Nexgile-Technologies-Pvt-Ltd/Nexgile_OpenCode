@@ -7,8 +7,12 @@
  * A row renders again only when its item, its place, its focus, the columns or `rowLabel` change, so "Load more"
  * renders the new page's rows only where the page keeps `columns` and `rowLabel` the same between renders
  * (`useMemo`, `useCallback`; WEB-18's audit log, read 25 at a time up to 10,000 events and more).
+ *
+ * "Load more" keeps the keyboard focus as the inbox's does (WEB-15): while a page loads it is `aria-disabled`, not
+ * `disabled` (a focused button that becomes disabled drops the focus to the page in every browser), and when the last
+ * page takes the button away the focus goes to the first new row the filter shows.
  */
-import { memo, useCallback, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { settingsProblem } from '../settings-errors'
@@ -69,6 +73,31 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
   const count = useRef(0)
   count.current = rows.length
 
+  const more = useRef<HTMLButtonElement>(null)
+  const body = useRef<HTMLTableSectionElement>(null)
+  // The number of items before a "Load more" pressed with the focus on it: the next one is the first it adds
+  const focusFrom = useRef<number | null>(null)
+  const loadMore = () => {
+    if (snapshot.loadingMore) return
+    focusFrom.current = document.activeElement === more.current ? snapshot.items.length : null
+    onLoadMore()
+  }
+  useEffect(() => {
+    const from = focusFrom.current
+    if (from === null || snapshot.loadingMore) return
+    focusFrom.current = null
+    // While there is more (or the page failed), the button is still there and keeps the focus
+    if (snapshot.hasMore || snapshot.status !== 'ready') return
+    const added = new Set(snapshot.items.slice(from).map(rowKey))
+    const index = rows.findIndex(row => added.has(rowKey(row)))
+    const target = index < 0 ? null : body.current?.children[index] as HTMLElement | undefined
+    if (!target) return
+    setActive(index)
+    // It is where the button was, so usually in view: then the page does not scroll
+    const box = target.getBoundingClientRect()
+    target.focus({ preventScroll: box.top >= 0 && box.bottom <= window.innerHeight })
+  }, [snapshot.loadingMore, snapshot.hasMore, snapshot.status, snapshot.items, rows, rowKey])
+
   const onRowFocus = useCallback((index: number) => setActive(index), [])
   const onRowKey = useCallback((event: KeyboardEvent<HTMLTableRowElement>, index: number) => {
     if (event.target !== event.currentTarget) return
@@ -115,7 +144,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={body}>
               {rows.map((row, index) => (
                 <SettingsRow
                   key={rowKey(row)}
@@ -142,7 +171,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
       )}
       {snapshot.status === 'ready' && snapshot.hasMore && (
         <div>
-          <SecondaryButton onClick={onLoadMore} disabled={snapshot.loadingMore} aria-disabled={snapshot.loadingMore}>
+          <SecondaryButton ref={more} onClick={loadMore} aria-disabled={snapshot.loadingMore} className={snapshot.loadingMore ? 'cursor-wait opacity-50' : ''}>
             {snapshot.loadingMore ? t('web.shell.loading') : t('web.settings.table.loadMore')}
           </SecondaryButton>
         </div>

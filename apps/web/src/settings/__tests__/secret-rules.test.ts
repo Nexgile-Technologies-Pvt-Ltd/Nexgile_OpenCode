@@ -157,6 +157,8 @@ describe('refusals', () => {
     expect(secretsProblem(apiError(402, 'quota_exceeded', { limit: 'secrets_per_org', max: 500 }), ORG)).toEqual({ key: 'web.settings.secrets.limitReached', values: { max: 500 } })
     expect(secretsProblem(apiError(402, 'quota_exceeded', { limit: 'secrets_per_workspace' }), WORKSPACE)).toEqual({ key: 'web.settings.secrets.limitReached', values: { max: 200 } })
     expect(secretsProblem(apiError(402, 'quota_exceeded', { limit: 'secrets_per_org' }), ORG).values).toEqual({ max: 500 })
+    // One of PLT-11's plan limits is not the secrets limit: worded as on every settings page, with the usage link
+    expect(secretsProblem(apiError(402, 'quota_exceeded', { limitKey: 'storage.bytes.max', limit: 1000, used: 1000, resetsAt: null }), WORKSPACE)).toMatchObject({ key: 'web.settings.quotaReached', usageLink: true })
     const limited = new PlatformApiError({ status: 429, code: 'rate_limited', message: 'slow down (test)', requestId: 'req_test_1', retryAfterSeconds: 12 })
     expect(secretsProblem(limited, ORG)).toMatchObject({ key: 'web.common.rateLimited', values: { seconds: 12 }, retryAfterSeconds: 12 })
     expect(secretsProblem(apiError(403, 'forbidden'), WORKSPACE)).toMatchObject({ key: 'web.settings.notAllowed', notAllowed: true })

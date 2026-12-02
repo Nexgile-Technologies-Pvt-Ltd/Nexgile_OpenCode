@@ -181,7 +181,9 @@ export function secretsProblem(error: unknown, scope: SecretScope): SecretProble
   const code = codeOf(error)
   const status = statusOf(error)
   if (code === 'precondition_failed' || status === 412) return { key: 'web.settings.secrets.nameExists', field: 'name' }
-  if (code === 'quota_exceeded' || status === 402) {
+  // PLT-09's own refusal (`details.limit` names the secrets limit); one of PLT-11's plan limits (`details.limitKey`)
+  // is worded as on every settings page
+  if ((code === 'quota_exceeded' || status === 402) && detailString(error, 'limitKey') === undefined) {
     const limit = detailString(error, 'limit')
     const max = detailNumber(error, 'max') ?? (limit === 'secrets_per_workspace' ? SECRETS_PER_WORKSPACE : limit === 'secrets_per_org' ? SECRETS_PER_ORG : scopeLimit(scope))
     return { key: 'web.settings.secrets.limitReached', values: { max } }
