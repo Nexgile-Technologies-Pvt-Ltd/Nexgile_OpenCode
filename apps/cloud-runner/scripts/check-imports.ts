@@ -59,7 +59,7 @@ export const OPTIONAL_IMPORTS: Readonly<Record<string, string>> = {
 /**
  * What the runner loads, from the repository root: its entry and the network interceptor its sessions preload
  * (runtime-resolver.ts), and for `resolve` also the Pi agent server's bundle (packages/pi-agent-server/dist,
- * built with everything but koffi inside, so only its own few external imports have to resolve; its source
+ * built by its build.ts with its dependencies inside, so only its own few external imports have to resolve; its source
  * needs no production install, so `declared` leaves it out).
  */
 export function runnerEntries(rootDir: string, mode: CheckMode): string[] {

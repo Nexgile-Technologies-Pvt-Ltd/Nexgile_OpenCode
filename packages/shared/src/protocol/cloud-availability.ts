@@ -123,14 +123,16 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'server:statusChanged': { host: 'none', status: 'available', kind: 'push', note: 'Nothing emits it: no server sends it since remote-server workspaces were removed.' },
   'server:homeDir': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s home folder.' },
 
-  // sessions (33): Chats: reads for viewers, work for editors.
+  // sessions (35): Chats: reads for viewers, work for editors.
   'sessions:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:getUnreadSummary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:unreadSummaryChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override).' },
+  'sessions:runUtilityCompletion': { host: 'none', status: 'available', kind: 'invoke', note: 'Nexgile Assist\'s Rewrite and Translate: Nexgile Assist is a macOS desktop helper for local workspaces, and the web app has none.' },
   'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:getMessages': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
+  'sessions:getMetadata': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:sendMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a turn on the workspace\'s AI connection.' },
   'sessions:cancel': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stop; also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:killShell': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },

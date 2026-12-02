@@ -10,10 +10,6 @@ import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { getProxyEnvVars } from '../../config/proxy-env.ts'
-import { getExtraCommandEnv } from '../extra-env.ts'
-import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../../sandbox/command-env.ts'
-import { isSandboxForced } from '../../sandbox/settings.ts'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
@@ -33,7 +29,7 @@ import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } 
 import { join } from 'path'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { PI_BACKEND_SESSION_TOOL_NAMES } from './helpers.ts'
-import { PiAgent } from '../pi-agent.ts'
+import { PiAgent, buildPiSubprocessEnv } from '../pi-agent.ts'
 
 /**
  * Look up the bound project (if any) and return a snapshot for system-prompt injection.
@@ -163,9 +159,11 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   // Retrieve auth credentials for the subprocess.
   // Custom endpoint mode must NOT fall back to global API keys — keyless local endpoints
   // are valid, and non-local endpoints should fail explicitly instead of using unrelated creds.
+  // Neither may a connection of another provider: the legacy key is an Anthropic key.
   const piAuth = await this.getPiAuth();
   const isCustomEndpointMode = !!runtime.customEndpoint;
-  const legacyApiKey = (!piAuth && !isCustomEndpointMode) ? await this.getApiKey() : undefined;
+  const mayUseLegacyKey = !runtime.piAuthProvider || runtime.piAuthProvider === 'anthropic';
+  const legacyApiKey = (!piAuth && !isCustomEndpointMode && mayUseLegacyKey) ? await this.getApiKey() : undefined;
   if (isCustomEndpointMode && !piAuth) {
     this.debug('Custom endpoint mode: no provider credential configured, sending empty API key');
   }
@@ -179,22 +177,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const child = spawn(launch.command, launch.args, {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: {
-      // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
-      ...withoutDeniedEnv(process.env),
-      ...getProxyEnvVars(),
-      // The cloud runner's workspace secrets (RUN-04); empty on the desktop
-      ...getExtraCommandEnv(),
-      ...this.config.envOverrides,
-      ...awsEnv,
-      ...providerEnv,
-      // RUN-16: the subprocess needs the connection's provider variables, its Bash commands must not get them
-      ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(awsEnv), ...Object.keys(providerEnv)].join(',') } : {}),
-      // Pass session dir for cross-process toolMetadataStore
-      ...(sessionDir ? { NEXGILE_SESSION_DIR: sessionDir } : {}),
-      // Propagate debug mode
-      NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
-    },
+    env: buildPiSubprocessEnv({ envOverrides: this.config.envOverrides, awsEnv, providerEnv, sessionDir }),
   });
 
   this.subprocess = child;
@@ -259,6 +242,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     providerType: this.config.providerType,
     authType: this.config.authType,
     workspaceId: this.config.workspace.id,
+    // The only provider the session may authenticate, also without piAuth (`environment` auth).
+    piAuthProvider: runtime.piAuthProvider,
     piAuth,
     baseUrl: runtime.baseUrl,
     customEndpoint: runtime.customEndpoint,

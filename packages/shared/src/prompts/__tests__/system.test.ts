@@ -486,8 +486,9 @@ describe('coding agent profile', () => {
     // ~280 more for Plan mode's shell-command rule; up to ~100 more for the Windows product name and bash, ~200 for
     // single-quoting PowerShell run from Git Bash (see the default prompt's budget); ~150 more for the code-file row (same)
     // ~110 more: the artifacts rule on several at once; ~105 more for ~/.nexgile-opencode (13 paths) and
-    // ~40 for Plan asking for other commands (see the default prompt's budget)
-    expect(lengthAsOnLinux(coding())).toBeLessThan(15_800)
+    // ~40 for Plan asking for other commands (see the default prompt's budget); ~100 more for spawn_session's
+    // codingMode and worktreePath (upstream v0.16.2, FND-07)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(15_900)
   })
 
   it('keeps the coding essentials', () => {

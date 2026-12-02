@@ -9,10 +9,8 @@
 import '@nexgile/shared/config/provider-credentials'
 import { basename } from 'path'
 import type { AuthRequest, AuthResult, CredentialAuthRequest } from '@nexgile/shared/agent'
-import { getLlmConnection, getDefaultLlmConnection, resetManagedAnthropicAuthEnvVars } from '@nexgile/shared/config'
+import { resetManagedAnthropicAuthEnvVars } from '@nexgile/shared/config'
 import { serializeHeaderCredential } from '@nexgile/shared/sources'
-import { getValidClaudeOAuthToken } from '@nexgile/shared/auth'
-import { resolveAuthEnvVars } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
@@ -23,63 +21,25 @@ import type { SessionManager } from '../SessionManager'
 import { isSourceOnForSession } from './project-tools'
 
 /**
- * Reinitialize authentication environment variables.
- * Call this after onboarding or settings changes to pick up new credentials.
+ * Pick up new credentials: at startup, and after onboarding or a settings change (SETUP passes
+ * the slug of the connection whose credentials changed).
  *
- * SECURITY NOTE: These env vars are propagated to the SDK subprocess via options.ts.
- * Bun's automatic .env loading is disabled in the subprocess (--env-file=/dev/null)
- * to prevent a user's project .env from injecting ANTHROPIC_API_KEY and overriding
- * OAuth auth — Claude Code prioritizes API key over OAuth token when both are set.
- * See: https://github.com/craft-ai-agents/craft-agents-oss/issues/39
- */
-/**
- * Reinitialize authentication environment variables.
+ * Connection credentials never go into process.env, which every process the app starts
+ * inherits (the Pi subprocess and the shell commands its agent runs among them). Each Claude
+ * agent resolves its own connection's credentials in postInit and starts its CLIs with only
+ * those (`buildClaudeSubprocessEnv`); a Pi agent sends its own to its subprocess.
  *
- * Uses the default LLM connection to determine which credentials to set.
- *
- * @param connectionSlug - Optional connection slug to use (overrides default)
+ * @param connectionSlug - The connection whose credentials changed, if any
  */
 export async function reinitializeAuth(this: SessionManager, connectionSlug?: string): Promise<void> {
   try {
-    // A slug means its credentials changed (SETUP: a new key or sign-in). Running agents on it
-    // keep what their postInit resolved, and a Claude agent's CLIs start with that: resolve it
-    // again. Before process.env below, which has to end on this connection.
+    // Running agents on the connection keep what their postInit resolved, and a Claude agent's
+    // CLIs start with that: resolve it again.
     if (connectionSlug) await reresolveAgentCredentials.call(this, connectionSlug)
 
-    const manager = getCredentialManager()
-
-    // Get the connection to use (explicit parameter or default)
-    const slug = connectionSlug || getDefaultLlmConnection()
-    if (!slug) {
-      sessionLog.warn('No LLM connection slug available for reinitializeAuth')
-    }
-    const connection = slug ? getLlmConnection(slug) : null
-
-    // Restore managed auth env vars to their baseline before applying this connection.
+    // The auth variables the app manages back at the values it started with, minus the
+    // shell's Claude Bedrock-routing switches, which must never reach a Claude CLI.
     resetManagedAnthropicAuthEnvVars()
-
-    if (!connection) {
-      sessionLog.error(`No LLM connection found for slug: ${slug}`)
-      resetSummarizationClient()
-      return
-    }
-
-    sessionLog.info(`Reinitializing auth for connection: ${slug} (${connection.authType})`)
-
-    // Resolve auth env vars via shared utility (provider-agnostic)
-    const result = await resolveAuthEnvVars(connection, slug!, manager, getValidClaudeOAuthToken)
-
-    if (!result.success) {
-      sessionLog.error(`Auth resolution failed for ${slug}: ${result.warning}`)
-    } else {
-      // Apply resolved env vars to process.env
-      for (const [key, value] of Object.entries(result.envVars)) {
-        process.env[key] = value
-      }
-      sessionLog.info(`Auth env vars set for connection: ${slug}`)
-    }
-
-    // Reset cached summarization client so it picks up new credentials/base URL
     resetSummarizationClient()
   } catch (error) {
     sessionLog.error('Failed to reinitialize auth:', error)

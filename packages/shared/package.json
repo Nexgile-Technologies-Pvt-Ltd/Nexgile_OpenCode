@@ -233,7 +233,6 @@
     "./views": "./src/views/index.ts",
     "./views/storage": "./src/views/storage.ts",
     "./views/eval-policy": "./src/views/eval-policy.ts",
-    "./validation": "./src/validation/index.ts",
     "./version": "./src/version/index.ts",
     "./version/update-signature": "./src/version/update-signature.ts",
     "./branding": "./src/branding.ts",
@@ -369,10 +368,10 @@
     "incr-regex-package": "^1.0.4",
     "shell-quote": "^1.8.3",
     "yaml": "^2.8.2",
-    "@earendil-works/pi-agent-core": "1.1.0",
-    "@earendil-works/pi-ai": "1.1.0",
-    "@earendil-works/pi-codemode": "1.1.0",
-    "@earendil-works/pi-coding-agent": "1.1.0",
+    "@earendil-works/pi-agent-core": "1.6.1",
+    "@earendil-works/pi-ai": "1.6.1",
+    "@earendil-works/pi-codemode": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.6.1",
     "beautiful-mermaid": "*"
   },
   "peerDependencies": {

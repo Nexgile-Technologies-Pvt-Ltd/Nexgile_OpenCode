@@ -267,3 +267,4 @@ The tests are in `scripts/__tests__/upstream-merge-check.test.ts`; they build sm
 |---|---|---|---|
 | 2026-11-11 | v0.15.9 (`3ce9fc12`) | `f206c9aa` | 22 files changed against its first parent |
 | 2026-11-20 | v0.15.10 and v0.15.11 (`23ba701e`) | `3a2c895b` | 79 files |
+| 2026-12-02 | v0.16.0 to v0.16.2 (`4ab1ab64`) | `FND-07 M2/2` (#472) | 250 files; Crafty taken as Nexgile Assist, local workspaces only |

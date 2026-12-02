@@ -21,7 +21,8 @@ import { loadAllSources, getSourcesBySlugs, isSourceUsable, type LoadedSource } 
 import { toolMetadataStore, getLastApiError } from '@nexgile/shared/interceptor'
 import { type FileAttachment, type SendMessageOptions, generateMessageId } from '@nexgile/shared/protocol'
 import type { Message, StoredAttachment } from '@nexgile/core/types'
-import { perf } from '@nexgile/shared/utils'
+import { perf, readFileAttachment } from '@nexgile/shared/utils'
+import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { loadSkillBySlug } from '@nexgile/shared/skills'
 import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
@@ -32,13 +33,15 @@ import { filterAttachmentsForModelInput } from '../runtime-config'
 import { sanitizeForTitle } from '@nexgile/server-core/domain'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import { buildServersFromSources, refreshExpiredCredentials, sourcesForSession } from './source-servers'
-import type { ManagedSession } from './managed-session'
+import type { AgentInstance, ManagedSession } from './managed-session'
+import type { AdmittedMessage, MessageAdmission } from '../../handlers/session-manager-interface'
 import {
   claimAutoRetryPending,
   labelSystemNotice,
   resolveMidStreamDeliveryOutcome,
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
+  type AdmissionSlot,
 } from './turn-helpers'
 import { applyTurnIntent, detectTurnIntent } from './turn-intent'
 import { answerPlanWithReply } from './plan-execution'
@@ -111,13 +114,17 @@ function parseSessionAgentCommand(managed: { workspace: { rootPath: string }; wo
 }
 
 /**
- * The message each session is taking in now (by session id): from the call until it is queued or
- * steered, its turn started, or it was refused. A message sent meanwhile waits for it, so two sent
- * one after the other are taken in that order and never both start a turn (each one's own awaits,
- * file writes among them, can end in either order).
+ * Send a message to a session. For an idle session this returns only after the whole turn;
+ * callers that must not wait for the turn use `admitMessage`.
+ *
+ * Sends to one session are admitted one at a time: each runs from entry until its message is
+ * queued, steered, or its turn has claimed the session (`isProcessing` + a new
+ * `processingGeneration`). Agent setup and the turn itself run after admission. Without it, two
+ * sends to an idle session both passed the busy check (reached after awaits) and both started a
+ * turn, the later one superseding the earlier. When the turn before queued messages ends, their
+ * replay is due at once (reserveQueueReplay): a message sent before the replay starts its turn is
+ * queued behind them, not run ahead of them.
  */
-const takingIn = new Map<string, Promise<void>>()
-
 export async function sendMessage(
   this: SessionManager,
   sessionId: string,
@@ -127,38 +134,107 @@ export async function sendMessage(
   options?: SendMessageOptions,
   existingMessageId?: string,
   _isAuthRetry?: boolean,
-  onAck?: (messageId: string) => void,
+  onAck?: (messageId: string, outcome: MessageAdmission) => void,
   rpcContext?: { callerClientId?: string },
 ): Promise<void> {
-  if (!this.sessions.get(sessionId)) {
-    throw new Error(`Session ${sessionId} not found`)
-  }
-  const before = takingIn.get(sessionId)
-  let taken!: () => void
-  const mine = new Promise<void>(resolve => { taken = resolve })
-  takingIn.set(sessionId, mine)
-  try {
-    if (before) await before
-    return await takeMessage.call(this, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext, taken)
-  } finally {
-    taken()
-    if (takingIn.get(sessionId) === mine) takingIn.delete(sessionId)
-  }
+  await this.sendInSlot(this.reserveAdmission(sessionId), endAdmission =>
+    this.sendAdmittedMessage(endAdmission, sessionId, message, attachments, storedAttachments, options, existingMessageId, _isAuthRetry, onAck, rpcContext))
 }
 
-async function takeMessage(
+/**
+ * Hand a message to a session without waiting for its turn (see ISessionManager.admitMessage).
+ * A failure in a turn it started, its setup included, ends that turn inside sendMessage. Anything
+ * still thrown after admission is reported here, and the turn ended if the session still runs it.
+ */
+export function admitMessage(
   this: SessionManager,
   sessionId: string,
   message: string,
-  attachments: FileAttachment[] | undefined,
-  storedAttachments: StoredAttachment[] | undefined,
-  options: SendMessageOptions | undefined,
-  existingMessageId: string | undefined,
-  _isAuthRetry: boolean | undefined,
-  onAck: ((messageId: string) => void) | undefined,
-  rpcContext: { callerClientId?: string } | undefined,
-  /** Lets the next message to this session be taken in (see `takingIn`). */
-  taken: () => void,
+  attachments?: FileAttachment[],
+  storedAttachments?: StoredAttachment[],
+  options?: SendMessageOptions,
+): Promise<AdmittedMessage> {
+  return new Promise<AdmittedMessage>((resolve, reject) => {
+    let admitted: { outcome: MessageAdmission; generation: number } | undefined
+    const onAck = (messageId: string, outcome: MessageAdmission) => {
+      if (admitted) return
+      admitted = { outcome, generation: this.sessions.get(sessionId)?.processingGeneration ?? -1 }
+      resolve({ messageId, outcome })
+    }
+    this.sendMessage(sessionId, message, attachments, storedAttachments, options, undefined, undefined, onAck)
+      .then(() => {
+        // e.g. a duplicate source-activation retry, dropped before it created a message
+        if (!admitted) reject(new Error(`Message to session ${sessionId} was not admitted`))
+      })
+      .catch(err => {
+        if (!admitted) {
+          reject(err)
+          return
+        }
+        const errorMessage = err instanceof Error ? err.message : String(err)
+        sessionLog.error(`Admitted message failed for session ${sessionId}: ${errorMessage}`)
+        const managed = this.sessions.get(sessionId)
+        if (!managed) return
+        this.sendEvent({ type: 'error', sessionId, error: errorMessage }, managed.workspace.id)
+        if (admitted.outcome === 'started' && managed.isProcessing && managed.processingGeneration === admitted.generation) {
+          this.onProcessingStopped(sessionId, 'error')
+        }
+      })
+  })
+}
+
+/** Takes the session's next admission slot now, synchronously: a send reserved later waits for it. */
+export function reserveAdmission(this: SessionManager, sessionId: string): AdmissionSlot {
+  const ready = this.admissionTails.get(sessionId) ?? Promise.resolve()
+  let release!: () => void
+  const released = new Promise<void>(resolve => { release = resolve })
+  // Settles only after the earlier slots too, so releasing a slot early can't let a later send
+  // in ahead of them.
+  const tail: Promise<void> = Promise.all([ready, released]).then(() => {
+    if (this.admissionTails.get(sessionId) === tail) this.admissionTails.delete(sessionId)
+  })
+  this.admissionTails.set(sessionId, tail)
+  return { ready, release }
+}
+
+/**
+ * Marks a replay of the queue as due, synchronously: from now on a send to the idle session is
+ * queued behind the queued messages (see sendAdmittedMessage) until the returned release runs,
+ * when the replay has claimed the session or found nothing to replay. Release is idempotent.
+ */
+export function reserveQueueReplay(managed: ManagedSession): () => void {
+  managed.pendingQueueReplays = (managed.pendingQueueReplays ?? 0) + 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    managed.pendingQueueReplays = Math.max(0, (managed.pendingQueueReplays ?? 1) - 1)
+  }
+}
+
+/** Runs a send in its slot once the slot is ready; the slot is released when the send ends, if not before. */
+export async function sendInSlot(slot: AdmissionSlot, send: (endAdmission: () => void) => Promise<void>): Promise<void> {
+  try {
+    await slot.ready
+    await send(slot.release)
+  } finally {
+    slot.release()
+  }
+}
+
+/** `sendMessage` once admitted; calls `endAdmission` as soon as the message is admitted. */
+export async function sendAdmittedMessage(
+  this: SessionManager,
+  endAdmission: () => void,
+  sessionId: string,
+  message: string,
+  attachments?: FileAttachment[],
+  storedAttachments?: StoredAttachment[],
+  options?: SendMessageOptions,
+  existingMessageId?: string,
+  _isAuthRetry?: boolean,
+  onAck?: (messageId: string, outcome: MessageAdmission) => void,
+  rpcContext?: { callerClientId?: string },
 ): Promise<void> {
   const managed = this.sessions.get(sessionId)
   if (!managed) {
@@ -178,7 +254,7 @@ async function takeMessage(
   // `/workflow-run <id> key="value"` starts a workflow instead of reaching the model.
   if (this.workflowCommandHandler && !options?.hidden && !existingMessageId && !_isAuthRetry && isWorkflowRunCommand(message)) {
     // A workflow runs as long as it takes: the next message does not wait for it
-    taken()
+    endAdmission()
     await handleWorkflowRunMessage.call(this, managed, message.trim(), options, onAck)
     return
   }
@@ -241,13 +317,25 @@ async function takeMessage(
   // defaults to provider-appropriate value):
   //
   // - 'steer': try to deliver into the in-flight turn. Pi steers natively;
-  //   Claude emulates via PreToolUse hook. If `redirect()` returns false
-  //   (Claude with no live query, or backend can't steer), the backend has
-  //   already called forceAbort(Redirect) and we queue for replay.
+  //   Claude emulates via PreToolUse hook. While the agent isn't streaming
+  //   the turn (its setup or end) the message is queued as in 'queue' (see
+  //   shouldAttemptMidStreamSteer). If `redirect()` returns false anyway, the
+  //   backend has already called forceAbort(Redirect) and we queue for replay.
   // - 'queue': hold the message untouched; the current turn keeps running
   //   to natural completion; replay as a new turn afterwards. NO call to
   //   `agent.redirect()`, NO forceAbort, NO interruption.
-  if (managed.isProcessing) {
+  //
+  // Between turns, queued messages whose replay is due hold the session for them
+  // (reserveQueueReplay): a message sent before the replay starts its turn is queued behind them,
+  // with no turn to steer into. Not the replay itself, nor an auth retry of the running request.
+  const behindQueuedMessages = !managed.isProcessing && !existingMessageId && !_isAuthRetry
+    && (managed.pendingQueueReplays ?? 0) > 0
+  if (managed.isProcessing || behindQueuedMessages) {
+    if (existingMessageId) {
+      // A replay checks for an idle session in its admission slot (processNextQueuedMessage), and
+      // only a send holding the slot claims the session.
+      throw new Error(`Replay of ${existingMessageId} found session ${sessionId} busy`)
+    }
     const connection = resolveSessionConnection(managed.llmConnection, undefined)
     // Fallback to 'steer' when no connection is resolvable — preserves
     // today's exact behavior (call redirect, take whatever it returns).
@@ -283,7 +371,7 @@ async function takeMessage(
     // A manual compaction owns the turn: nothing consumes steers, so queue for
     // replay after `complete` instead of steering (OSS #1058). Not an interruption.
     const compactionInFlight = agent?.isCompactionInFlight?.() === true
-    const attemptedSteer = shouldAttemptMidStreamSteer(behavior, textOnly, agent)
+    const attemptedSteer = !behindQueuedMessages && shouldAttemptMidStreamSteer(behavior, textOnly, agent)
     const steered = attemptedSteer && agent
       ? agent.redirect(message, { messageId: userMessage.id, ...(options?.sender ? { sender: options.sender } : {}) })
       : false
@@ -296,7 +384,7 @@ async function takeMessage(
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
     }
-    sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, queueLengthBefore: managed.messageQueue.length })
+    sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, behindQueuedMessages, queueLengthBefore: managed.messageQueue.length })
 
     const delivery = resolveMidStreamDeliveryOutcome(attemptedSteer ? 'steer' : 'queue', steered)
     userMessage.isQueued = delivery.shouldQueue
@@ -334,7 +422,8 @@ async function takeMessage(
     // before we tell the renderer "accepted" — `persistSession` only
     // enqueues with a 500ms debounce. (#616 reliability fix.)
     await this.flushSession(managed.id)
-    onAck?.(userMessage.id)
+    endAdmission()
+    onAck?.(userMessage.id, delivery.shouldQueue ? 'queued' : 'steered')
     return
   }
 
@@ -373,10 +462,9 @@ async function takeMessage(
 
     // Persist + flush before announcing — the user message must be
     // genuinely on disk before we tell the renderer "accepted", and
-    // `persistSession` is debounced (500ms). #616.
+    // `persistSession` is debounced (500ms). #616. The ack itself waits for the claim below.
     this.persistSession(managed)
     await this.flushSession(managed.id)
-    onAck?.(userMessage.id)
 
     // Emit user_message event so UI can confirm the optimistic message
     this.sendEvent({
@@ -449,6 +537,9 @@ async function takeMessage(
     const refusal = await costLimitRefusal(this.sessions.values(), managed.workspace, managed.projectId)
     if (refusal) {
       sessionLog.info(`sendMessage: ${sessionId} refused, its project reached its cost limit`)
+      // Taken in and answered at once: the caller's ack, and the next send can go
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
       await refuseTurn.call(this, managed, refusal, translated('projectUsage.refusedTitle', 'Project cost limit reached'))
       return
     }
@@ -461,6 +552,9 @@ async function takeMessage(
     const refusal = promptCommandWithoutFolder(message, projectRoot !== resolve(managed.workspace.rootPath), name => !!resolveCommandFileMessage(managed, name))
     if (refusal) {
       sessionLog.info(`sendMessage: ${sessionId} refused ${message.trim().split(/\s/)[0]}, the chat has no project folder`)
+      // Taken in and answered at once: the caller's ack, and the next send can go
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
       await refuseTurn.call(this, managed, refusal, translated('chat.promptCommand.noFolderTitle', 'No project folder'))
       return
     }
@@ -474,6 +568,9 @@ async function takeMessage(
     const refusal = command.off ? null : await this.computerUseCommandRefusal(managed)
     if (refusal) {
       sessionLog.info(`sendMessage: ${sessionId} refused /computer-use: ${refusal.text}`)
+      // Taken in and answered at once: the caller's ack, and the next send can go
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
       await refuseTurn.call(this, managed, refusal.text, refusal.title)
       return
     }
@@ -482,12 +579,14 @@ async function takeMessage(
 
   managed.lastMessageAt = Date.now()
   this.setProcessing(managed, true)
-  // Its turn started: a message sent from now on finds the session processing (steered or queued)
-  taken()
   managed.streamingText = ''
   managed.streamingTurnId = undefined
   managed.interruptedText = undefined
   managed.processingGeneration++
+  // The turn has claimed the session: a later send now sees it busy and is queued or steered.
+  // Acking only here means a caller resolved by the ack never finds the session idle.
+  endAdmission()
+  onAck?.(userMessage.id, 'started')
   managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
   // A new turn: an auto-retry of this one already carries the earlier turn's steers.
   managed.turnSteers = []
@@ -661,81 +760,19 @@ async function takeMessage(
   const sendSpan = perf.span('session.sendMessage', { sessionId })
 
   const workspaceRootPath = managed.workspace.rootPath
-  // Project tools (PRJ-08): a source switched off for the session's project since it was
-  // turned on is turned off before the turn, and the agent is not told it exists.
-  if (managed.enabledSourceSlugs?.length) {
-    const onSlugs = sourceSlugsOnForSession(managed, managed.enabledSourceSlugs)
-    if (onSlugs.length !== managed.enabledSourceSlugs.length) {
-      sessionLog.info(`Turned off sources switched off for the project: ${managed.enabledSourceSlugs.filter(s => !onSlugs.includes(s)).join(', ')}`)
-      managed.enabledSourceSlugs = onSlugs
-      this.persistSession(managed)
-      this.sendEvent({ type: 'sources_changed', sessionId, enabledSourceSlugs: onSlugs }, managed.workspace.id)
-    }
-  }
-  const enabledSlugs = managed.enabledSourceSlugs ?? []
-  const hasSources = enabledSlugs.length > 0
-
-  // Load enabled sources up-front so we can refresh tokens BEFORE getOrCreateAgent
-  // runs its internal cold-session build. Otherwise that build sees stale tokens
-  // and emits AUTH_REQUIRED, causing a brief "needs_auth" UI flicker before the
-  // post-build refresh restores state (#710).
-  const sources: LoadedSource[] = hasSources
-    ? sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, enabledSlugs))
-    : []
-
-  if (hasSources && managed.tokenRefreshManager) {
-    const refreshResult = await refreshExpiredCredentials(sources, managed.tokenRefreshManager)
-    if (refreshResult.failedSources.length > 0) {
-      sessionLog.warn('[OAuth] Some sources failed token refresh:', refreshResult.failedSources.map(f => f.slug))
-    }
-    if (refreshResult.refreshedCount > 0) {
-      sendSpan.mark('oauth.refreshed')
-    }
-  }
-
-  // Get or create the agent (lazy loading). Its internal cold-session build at
-  // ~L2956 now sees fresh tokens (or correctly-needs_auth failed sources, since
-  // ensureFreshToken mirrors the disk write to source.config in-memory).
-  const agent = await this.getOrCreateAgent(managed)
-  // `/mcp__<source>__<prompt> args` (MSH-10): the pool is connected now
-  let mcpPromptMessage: string | undefined
-  if (mcpPromptRequest) {
-    const result = await runMcpPrompt(managed, mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, mcpPromptRequest.args)
-    mcpPromptMessage = result.ok ? result.message : mcpPromptFailureMessage(mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, result.error)
-    sessionLog.info(`sendMessage: MCP prompt ${mcpPromptRequest.sourceSlug}/${mcpPromptRequest.promptName}${result.ok ? '' : ` failed: ${result.error}`}`)
-  }
-  sendSpan.mark('agent.ready')
-
-  // Always set all sources for context (even if none are enabled), including built-ins
-  const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
-  agent.setAllSources(allSources)
-  sendSpan.mark('sources.loaded')
-
-  // Apply source servers if any are enabled
-  if (hasSources) {
-    const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-    // Single fresh build — tokens already refreshed above.
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
-    if (errors.length > 0) {
-      sessionLog.warn(`Source build errors:`, errors)
-    }
-
-    const mcpCount = Object.keys(mcpServers).length
-    const apiCount = Object.keys(apiServers).length
-    if (mcpCount > 0 || apiCount > 0 || enabledSlugs.length > 0) {
-      const usableSources = sources.filter(isSourceUsable)
-      const intendedSlugs = usableSources.map(s => s.config.slug)
-      await agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
-      sessionLog.info(`Applied ${mcpCount} MCP + ${apiCount} API sources to session ${sessionId} (${allSources.length} total)`)
-    }
-    sendSpan.mark('servers.applied')
-  }
-
-  // Continued from another session: the summary this first turn carries may still be generating
-  // (the agent above was set up meanwhile)
-  if (managed.pendingHandoffSummary) await this.waitForHandoffSummary(managed)
 
   try {
+    // A failure here (a backend that can't start, a source build) ends the turn like any turn
+    // error below: otherwise the session stayed processing and its queued messages never ran.
+    const agent = await this.setUpTurnAgent(managed, sendSpan)
+    // `/mcp__<source>__<prompt> args` (MSH-10): the pool is connected now
+    let mcpPromptMessage: string | undefined
+    if (mcpPromptRequest) {
+      const result = await runMcpPrompt(managed, mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, mcpPromptRequest.args)
+      mcpPromptMessage = result.ok ? result.message : mcpPromptFailureMessage(mcpPromptRequest.sourceSlug, mcpPromptRequest.promptName, result.error)
+      sessionLog.info(`sendMessage: MCP prompt ${mcpPromptRequest.sourceSlug}/${mcpPromptRequest.promptName}${result.ok ? '' : ` failed: ${result.error}`}`)
+    }
+
     sessionLog.info('Starting chat for session:', sessionId)
     sessionLog.info('Workspace:', JSON.stringify(managed.workspace, null, 2))
     // The length only: a log line never holds the person's words (RUN-12's content policy, also for the desktop's log)
@@ -1099,6 +1136,122 @@ async function takeMessage(
       }
     }
   }
+}
+
+/**
+ * `send_agent_message` from the `sender` session: hands the message to the target session and
+ * reports how it was admitted, without waiting for the target's turn (see admitMessage).
+ */
+export async function deliverAgentMessage(
+  this: SessionManager,
+  sender: ManagedSession,
+  sessionId: string,
+  message: string,
+  attachments?: Array<{ path: string; name?: string }>,
+): Promise<{ delivery: MessageAdmission }> {
+  // Build FileAttachment[] from paths (same pattern as spawn_session)
+  let fileAttachments: FileAttachment[] | undefined
+  if (attachments?.length) {
+    const builtAttachments: FileAttachment[] = []
+    for (const a of attachments) {
+      try {
+        const extraDirs = getWorkspaceAllowedDirs(sender.workspace.id)
+        const safePath = await validateFilePath(a.path, extraDirs)
+        const attachment = readFileAttachment(safePath)
+        if (attachment) {
+          if (a.name) attachment.name = a.name
+          builtAttachments.push(attachment)
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error)
+        sessionLog.warn(`send_agent_message: blocked attachment path ${a.path}: ${msg}`)
+      }
+    }
+    if (builtAttachments.length > 0) fileAttachments = builtAttachments
+  }
+
+  // Resolves once the target has admitted the message (started a turn for it, or queued or
+  // steered it into the running one), never after the target's turn: the sender's own turn
+  // must not wait for it (craft-agents-oss#1132). An unknown session rejects, which
+  // propagates to the tool handler's catch.
+  const { outcome } = await this.admitMessage(sessionId, message, fileAttachments)
+  return { delivery: outcome }
+}
+
+/**
+ * Sets up a turn's agent: fresh tokens for the enabled sources, every source for context, and the
+ * enabled sources' servers. Waits for a handoff summary the first turn carries.
+ */
+export async function setUpTurnAgent(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<AgentInstance> {
+  const sessionId = managed.id
+  const workspaceRootPath = managed.workspace.rootPath
+  // Project tools (PRJ-08): a source switched off for the session's project since it was
+  // turned on is turned off before the turn, and the agent is not told it exists.
+  if (managed.enabledSourceSlugs?.length) {
+    const onSlugs = sourceSlugsOnForSession(managed, managed.enabledSourceSlugs)
+    if (onSlugs.length !== managed.enabledSourceSlugs.length) {
+      sessionLog.info(`Turned off sources switched off for the project: ${managed.enabledSourceSlugs.filter(s => !onSlugs.includes(s)).join(', ')}`)
+      managed.enabledSourceSlugs = onSlugs
+      this.persistSession(managed)
+      this.sendEvent({ type: 'sources_changed', sessionId, enabledSourceSlugs: onSlugs }, managed.workspace.id)
+    }
+  }
+  const enabledSlugs = managed.enabledSourceSlugs ?? []
+  const hasSources = enabledSlugs.length > 0
+
+  // Load enabled sources up-front so we can refresh tokens BEFORE getOrCreateAgent
+  // runs its internal cold-session build. Otherwise that build sees stale tokens
+  // and emits AUTH_REQUIRED, causing a brief "needs_auth" UI flicker before the
+  // post-build refresh restores state (#710).
+  const sources: LoadedSource[] = hasSources
+    ? sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, enabledSlugs))
+    : []
+
+  if (hasSources && managed.tokenRefreshManager) {
+    const refreshResult = await refreshExpiredCredentials(sources, managed.tokenRefreshManager)
+    if (refreshResult.failedSources.length > 0) {
+      sessionLog.warn('[OAuth] Some sources failed token refresh:', refreshResult.failedSources.map(f => f.slug))
+    }
+    if (refreshResult.refreshedCount > 0) {
+      sendSpan.mark('oauth.refreshed')
+    }
+  }
+
+  // Get or create the agent (lazy loading). Its internal cold-session build
+  // now sees fresh tokens (or correctly-needs_auth failed sources, since
+  // ensureFreshToken mirrors the disk write to source.config in-memory).
+  const agent = await this.getOrCreateAgent(managed)
+  sendSpan.mark('agent.ready')
+
+  // Always set all sources for context (even if none are enabled), including built-ins
+  const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
+  agent.setAllSources(allSources)
+  sendSpan.mark('sources.loaded')
+
+  // Apply source servers if any are enabled
+  if (hasSources) {
+    const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
+    // Single fresh build — tokens already refreshed above.
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
+    if (errors.length > 0) {
+      sessionLog.warn(`Source build errors:`, errors)
+    }
+
+    const mcpCount = Object.keys(mcpServers).length
+    const apiCount = Object.keys(apiServers).length
+    if (mcpCount > 0 || apiCount > 0 || enabledSlugs.length > 0) {
+      const usableSources = sources.filter(isSourceUsable)
+      const intendedSlugs = usableSources.map(s => s.config.slug)
+      await agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
+      sessionLog.info(`Applied ${mcpCount} MCP + ${apiCount} API sources to session ${sessionId} (${allSources.length} total)`)
+    }
+    sendSpan.mark('servers.applied')
+  }
+
+  // Continued from another session: the summary this first turn carries may still be generating
+  // (the agent above was set up meanwhile)
+  if (managed.pendingHandoffSummary) await this.waitForHandoffSummary(managed)
+  return agent
 }
 
 /**

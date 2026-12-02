@@ -160,6 +160,8 @@ export interface ManagedSession {
   labels?: string[]
   // Workspace-scoped project binding (undefined = unbound)
   projectId?: string
+  /** It keeps its own project when the chat it is nested under moves (see `planProjectMove`) */
+  projectOverride?: true
   // Parent session id — when set, this session is a subtask of the parent (undefined = top-level task)
   parentSessionId?: string
   // Kanban board column id ('todo' | 'in-progress' | 'done'); independent of sessionStatus
@@ -293,6 +295,12 @@ export interface ManagedSession {
     /** Mid-turn messages: the pending continuation check that may set `mergeWith`. */
     continuationCheck?: Promise<void>
   }>
+  /**
+   * Replays of the queue that are due but haven't claimed the session yet (see
+   * `reserveQueueReplay`). While there is one, a message sent to the idle session is queued behind
+   * the queued messages instead of starting a turn ahead of them.
+   */
+  pendingQueueReplays?: number
   // Original host payloads for backends that can return undelivered text steers.
   // Runtime-only; Pi's native steering does not opt into an acknowledgement protocol.
   acceptedSteers?: Map<string, ManagedSession['messageQueue'][number]>

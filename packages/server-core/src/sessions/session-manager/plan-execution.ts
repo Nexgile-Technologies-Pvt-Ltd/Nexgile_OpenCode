@@ -286,8 +286,8 @@ export function getPendingPlanExecution(this: SessionManager, sessionId: string)
  * Dispatch a plan approval for a session, equivalent to the desktop
  * "Accept plan" button. Switches the session out of Explore mode (safe)
  * into allow-all (or back to Guarded, see `planExecutionMode`) if needed so the plan can execute without per-tool
- * prompts, then sends the approval message through the normal sendMessage
- * path.
+ * prompts, then sends the approval message. Resolves once the message is admitted, not after the
+ * plan has run (craft-agents-oss#1130).
  */
 export async function acceptPlan(this: SessionManager, sessionId: string, _planPath?: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -300,7 +300,7 @@ export async function acceptPlan(this: SessionManager, sessionId: string, _planP
     this.setSessionPermissionMode(sessionId, planExecutionMode(managed.previousPermissionMode))
   }
 
-  await this.sendMessage(sessionId, PLAN_APPROVAL_MESSAGE)
+  await this.admitMessage(sessionId, PLAN_APPROVAL_MESSAGE)
 }
 
 // ============================================
