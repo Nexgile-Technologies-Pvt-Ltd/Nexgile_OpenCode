@@ -103,7 +103,8 @@ describe('pages/data-store', () => {
       // Updating an EXISTING key at the cap is fine — no growth.
       store.kvSet('k0', 'updated');
       expect(store.kvGet<string>('k0')).toBe('updated');
-    });
+      // 1000 writes, each its own transaction: on the Windows runner's disk that took 5.1 to 5.5 s (DSK-06)
+    }, process.platform === 'win32' ? 30_000 : 5_000);
 
     it('rejects the series write that would exceed the series cap and rolls it back', () => {
       for (let i = 0; i < PAGE_DATA_MAX_SERIES; i++) {
