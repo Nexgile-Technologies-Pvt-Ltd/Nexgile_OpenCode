@@ -402,7 +402,8 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     const linked = (await ssoSignIn(`known@${o.domain}`)).person!
     expect(linked.userId).toBe(known.userId)
     expect((await orgAudit(o.org.id, 'auth.sso.sign_in.succeeded')).at(-1)!.details).toMatchObject({ created: false, linked: true })
-    expect(((await w.t.admin`select provider from user_identities where user_id = ${known.userId} order by created_at`) as Array<{ provider: string }>).map((r) => r.provider)).toEqual(['nexgile', `org:${p.id}`])
+    // By provider: the fake clock gives both identities the same created_at, so ordering by it is the database's choice
+    expect(((await w.t.admin`select provider from user_identities where user_id = ${known.userId} order by provider`) as Array<{ provider: string }>).map((r) => r.provider)).toEqual(['nexgile', `org:${p.id}`])
 
     // the slug start of the provider with an email outside its domains: the provider's word is not enough
     const start = await app.fetch(`${BASE}/api/v1/auth/sso/${o.org.slug}`, { redirect: 'manual' })

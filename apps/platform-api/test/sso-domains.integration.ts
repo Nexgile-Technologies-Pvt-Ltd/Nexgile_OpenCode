@@ -220,8 +220,8 @@ describe('the record in DNS', () => {
     for (let i = 0; i < 20; i++) made.push(await added(o))
     const over = await add(o, fresh())
     expect([...error(over), over.body.error.details]).toEqual([409, 'conflict', { reason: 'domain_limit', limit: 20 }])
-    // past the per-person minute window, so only the organisation's hourly count can refuse
-    w.clock.now += 61_000
+    // two minute windows on, the per-person count (a sliding window) holds nothing, so only the organisation's hourly count can refuse
+    w.clock.now += 120_000
     // 21 writes so far: 9 deletions make 30
     for (const d of made.slice(0, 9)) expect((await remove(o, d.id)).status).toBe(204)
     const limited = await remove(o, made[9]!.id)
@@ -231,8 +231,9 @@ describe('the record in DNS', () => {
     expect(SsoDomainList.parse((await list(o)).body).items).toHaveLength(11)
     expect((await auditRows(o.org.id, 'sso.domain.removed')).map((r) => r.details)).toEqual(made.slice(0, 9).map((d) => ({ domain: d.domain, state: 'pending', reason: 'removed' })))
     expect(await row(made[0]!.id)).toBeUndefined()
-    w.clock.now += 3_600_000
-    // an hour later, signed in again: the removed name can be added again
+    // The hourly count is a sliding window: in the first 1/30 of the next hour, the previous hour's 30 writes still fill it.
+    // An hour and two minutes on, signed in again: the removed name can be added again
+    w.clock.now += 3_721_000
     const again = { ...o, owner: await w.signIn(o.owner.email) }
     expect((await add(again, made[0]!.domain)).status).toBe(201)
   })
