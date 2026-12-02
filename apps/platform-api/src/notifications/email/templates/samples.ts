@@ -55,4 +55,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   },
   'specs.suggestion.decided': { ...SPEC_DOCUMENT, suggestionId: '0195d8a4-6c1e-7a00-8000-0000000000b2', decision: 'accepted', count: 3, deciderName: 'Dana Owner' },
   'specs.suggestion.proposed': { ...SPEC_DOCUMENT, suggestionId: '0195d8a4-6c1e-7a00-8000-0000000000b3', source: 'agent', reason: 'proposed' },
+  'specs.comment.mentioned': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
+  'specs.comment.replied': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Ben Editor' },
+  'specs.comment.resolved': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
 }

@@ -61,6 +61,8 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
+import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
+import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -226,6 +228,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSuggestionResolver()
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver()
+  // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
+  registerCommentResolvers()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -342,6 +346,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
+    // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
+    const stopComments = startComments(commentsEnv(deps))
+    deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -399,6 +406,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOAuthJobs(registry)
     registerOAuthExportPart()
     registerOAuthDeletionStep()
+    // SPC-05: a person's comments and read markers are part of their personal export
+    registerCommentsExportPart()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

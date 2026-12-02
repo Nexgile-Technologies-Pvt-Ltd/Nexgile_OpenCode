@@ -43,7 +43,7 @@ const RETRY_STATUSES = new Set([502, 503, 504])
 const MAX_IN_PROGRESS_WAIT_MS = 5000
 
 /** A part may be left out when its schema accepts `undefined`, and a query also when every field is optional. */
-type InputPart<R, K extends 'params' | 'query' | 'body'> = R extends { [P in K]: infer S extends z.ZodType }
+type InputPart<R, K extends 'params' | 'query' | 'body'> = [R] extends [{ [P in K]: infer S extends z.ZodType }]
   ? undefined extends z.input<S>
     ? { [P in K]?: z.input<S> }
     : K extends 'query'
@@ -53,8 +53,14 @@ type InputPart<R, K extends 'params' | 'query' | 'body'> = R extends { [P in K]:
       : { [P in K]: z.input<S> }
   : { [P in K]?: undefined }
 
-/** What `call` takes for a route: `params`, `query` and `body` as the route's schemas accept them. */
-export type RouteInput<R> = InputPart<R, 'params'> & InputPart<R, 'query'> & InputPart<R, 'body'>
+/**
+ * What `call` takes for a route: `params`, `query` and `body` as the route's schemas accept them. For a union of routes
+ * it is the union of each route's input, built route by route (`R extends unknown`, with parts that do not distribute
+ * themselves): while `call` infers its route the compiler reads the input against every route at once, and parts
+ * distributed over the whole table would be intersected into their product, which grows past what it can represent
+ * (TS2590) once the table holds enough routes.
+ */
+export type RouteInput<R> = R extends unknown ? InputPart<R, 'params'> & InputPart<R, 'query'> & InputPart<R, 'body'> : never
 
 /** What `call` resolves with: the parsed JSON response (undefined for 204 routes). */
 export type RouteOutput<R> = R extends { status: 204 } ? undefined : R extends { response: infer S extends z.ZodType } ? z.output<S> : never

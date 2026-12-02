@@ -373,6 +373,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // oauth-grants.json (HND-06's part, modules/oauth/export.ts): the person's grants, each with its app's name and kind
     oauth_grants: ['id', 'user_id', 'client_id', 'scopes', 'resources', 'created_at', 'last_used_at', 'revoked_at', 'revoked_reason', 'last_client_info'],
     oauth_clients: ['kind', 'client_name'],
+    // comments.json, comment-reads.json (SPC-05's part, specs/comments-export.ts): the person's comments, each with its
+    // thread and document, and when they last opened each thread
+    spec_comments: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at'],
+    spec_comment_threads: ['id', 'project_id', 'document_id'],
+    spec_comment_reads: ['org_id', 'thread_id', 'user_id', 'last_read_at'],
   },
 }
 

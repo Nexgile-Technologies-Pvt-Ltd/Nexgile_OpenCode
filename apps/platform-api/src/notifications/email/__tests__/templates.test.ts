@@ -61,6 +61,11 @@ describe('every type', () => {
     for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
       for (const reason of ['proposed', 'paused'] as const) renderEmail('specs.suggestion.proposed', { ...SAMPLE_PAYLOADS['specs.suggestion.proposed'], source, reason }, ctx)
     }
+    // SPC-05: a comment notice without the actor's name, and one on a steering document (no spec: no thread link)
+    for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
+      renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+      renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null }, ctx)
+    }
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {

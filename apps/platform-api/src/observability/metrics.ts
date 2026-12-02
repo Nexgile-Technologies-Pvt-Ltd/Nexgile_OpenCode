@@ -310,6 +310,10 @@ export interface HttpMetrics {
   specsAgentJobFailures: Counter
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
+  /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
+  specsCommentsCreated: Counter
+  specsCommentThreadsOrphaned: Counter
+  specsCommentsRefused: Counter
   /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
   specsCollabConnections: Gauge
   specsCollabRooms: Gauge
@@ -410,6 +414,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
     specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
+    specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
+    specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),
+    specsCommentsRefused: registry.counter('specs_comments_refused_total', 'Comments refused, by reason (secret, mention_not_member, too_many_mentions, limit; SPC-05).', ['reason']),
     specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
     specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
     specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),

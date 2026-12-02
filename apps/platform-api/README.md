@@ -476,3 +476,59 @@ Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and
 refusals, idempotency, two requests at once, Ask agent, the runner's failures and retries, the day's cost with 10
 requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
 usage, and no instruction or answer text in a log, an audit row or a job payload).
+
+## Comments
+
+`src/specs/comments.ts` is threaded comments on spec documents (SPC-05). Comments are stored outside the co-edited
+document (`spec_comment_threads`, `spec_comments`, `spec_comment_reads`; migration `0046_specs_comments.sql`):
+commenting needs no write access and adds no change to the document. HND-01 (MCP clients), SAG-01 (the spec agent)
+and PLT-14 (API tokens) comment through these routes or `createThread`; `source` and `sourceRef` come from the
+authenticated caller (`CommentActor`), never from a body.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-comments.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /documents/:documentId/comment-threads?status=open\|resolved\|all&limit=&cursor=` | `specs.comments.listThreads` | `specs.document.read` |
+| `POST /documents/:documentId/comment-threads` `{ anchor, body }` | `specs.comments.createThread` (201, `Idempotency-Key`) | `specs.document.comment` |
+| `POST /comment-threads/:threadId/comments` `{ body, reopen? }` | `specs.comments.reply` (201, `Idempotency-Key`) | `specs.document.comment` |
+| `PATCH /comments/:commentId` `{ body }` | `specs.comments.edit` | the author, within 7 days |
+| `DELETE /comments/:commentId` | `specs.comments.delete` | the author, or `specs.comment.moderate` |
+| `POST /comment-threads/:threadId/resolve`, `…/reopen` | `specs.comments.resolve`, `.reopen` | the thread's author, or `specs.comment.moderate` |
+| `POST /comment-threads/:threadId/read` | `specs.comments.markRead` (204) | `specs.document.read` |
+
+- **Anchors.** `{ type: 'range', start, end, quote }` (Yjs relative positions from the editor's selection with
+  `yjsAdapter.anchorAt`, and the quoted text: at most 4,000, 64 and 64 characters), `{ type: 'quote', quote }` (agents
+  and MCP clients: the one occurrence of `prefix + exact + suffix` in the live document, turned into a range there;
+  more than one is 409 `anchor_ambiguous` with `details.count`, none 409 `anchor_not_found`), or `{ type: 'document' }`.
+- **Orphans.** After every Markdown copy the `comments.orphaned` handler places the document's open range threads with
+  `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
+  `specs_comment_threads_orphaned_total`) and loses it when the text comes back. It stays listed and can be resolved.
+- **Bodies.** Markdown, 1 to 4,000 characters after trimming (400 beyond). A mention is written
+  `@[Display Name](user:<uuid>)` (`commentMention`); every mentioned person must be able to read the document (422
+  `mention_not_member` with `details.userIds`), at most 10 people (422 `too_many_mentions`). A body that
+  `findSecretsInContent` flags is refused with 422 `secret_in_comment` naming the rule, never the value, and nothing
+  is stored. Refusals are counted in `specs_comments_refused_total{reason}` and logged as `specs.comment.refused`
+  (reason and ids).
+- **Replies** are stored in the order they arrive (the thread row is locked). A reply leaves a resolved thread
+  resolved unless it says `reopen: true`, which needs the right to reopen. The same `Idempotency-Key` and body answer
+  the first reply again.
+- **Edit and delete.** An edit is the author's within 7 days (403 `edit_window_closed` after); it tells only the
+  people it newly mentions. Deleting overwrites `body` and `mentions` in the database (the row keeps its author and
+  time, so the thread reads "Comment deleted"); nothing of the text is kept.
+- **Unread.** A thread is `unread` for a person when someone else wrote in it after they last opened it (`…/read`).
+- **Notifications** (PLT-12, in the comment's transaction, ids only: `projectKey`, `specSlug`, `documentKind`,
+  `documentId`, `threadId`, `actorName`): `specs.comment.mentioned` to the people a comment mentions,
+  `specs.comment.replied` to the others who wrote in the thread (batched in email), `specs.comment.resolved` to the
+  thread's author. One per person per thread per 5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never
+  about one's own comment; PLT-12 leaves out anyone who cannot read the document.
+- **Activity and audit.** `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned` with ids,
+  source, the anchor's type, the body's length and the number of mentions, never the text. The project event stream
+  carries them as `comment.changed`.
+
+**Limits.** 30 comments (new threads and replies) a minute per person (429 `rate_limited` with `Retry-After`), 200
+comments a thread and 2,000 threads a document (422 `limit_reached`, `details.limit` `comments_per_thread` or
+`threads_per_document`), and the routes' own rules ([limits.md](../../docs/cloud/limits.md)). A person's comments and
+read markers are in their personal export (`comments.json`, `comment-reads.json`); when they delete their account
+their comments stay with the organisation with the author set to null ("Deleted user").

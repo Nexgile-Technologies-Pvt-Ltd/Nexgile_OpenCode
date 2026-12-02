@@ -22,6 +22,7 @@ import { createProjectDoc } from '../project-docs.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
+import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -93,6 +94,9 @@ interface Scene {
   projectDocId: string | null
   /** A queued agent job drafting the spec's requirements, started by the owner (SAG-01's routes), when asked for one. */
   agentJobId: string | null
+  /** A thread on the design document (SPC-05's routes) and its first comment, when asked for one. */
+  threadId: string | null
+  commentId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -100,10 +104,14 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
 
 /**
  * A private project of A owned by the fixture's `owner`, with the fixture's project roles, a feature spec `login-flow`
- * and, when asked, a connected repository, the spec deleted, or a pending suggestion on its design document (by
- * `author`, the owner when none): what the matrix calls each write route on.
+ * and, when asked, a connected repository, the spec deleted, a steering document, a queued agent job, a pending
+ * suggestion or a comment thread (open or resolved) on its design document (by `author`, the owner when none): what the
+ * matrix calls each write route on.
  */
-async function scene(opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean } = {}, author?: Person | null): Promise<Scene> {
+async function scene(
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved' } = {},
+  author?: Person | null,
+): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const repo = opts.repository ? await aRepository() : null
   const made = await w.t.db.withOrg(
@@ -139,14 +147,27 @@ async function scene(opts: { repository?: boolean; deletedSpec?: boolean; sugges
         suggestionId: null,
         projectDocId: projectDoc?.id ?? null,
         agentJobId: agentJob?.id ?? null,
+        threadId: null,
+        commentId: null,
       }
     },
     { userId: P.owner.userId },
   )
-  if (!opts.suggestion) return made
   const by = { userId: (author ?? P.owner).userId, source: 'person' as const }
-  const suggestion = await createSuggestion(suggestionsEnv(w.deps), by, A, made.designId, { kind: 'replace', anchor: { quote: { exact: 'First anchor' } }, text: 'Primary anchor' })
-  return { ...made, suggestionId: suggestion.id }
+  let result: Scene = made
+  if (opts.suggestion) {
+    const suggestion = await createSuggestion(suggestionsEnv(w.deps), by, A, made.designId, { kind: 'replace', anchor: { quote: { exact: 'First anchor' } }, text: 'Primary anchor' })
+    result = { ...result, suggestionId: suggestion.id }
+  }
+  if (opts.thread) {
+    // made outside the routes' rate limit, so the matrix's own calls are all it counts
+    const env = commentsEnv(w.deps)
+    delete env.rateLimits
+    const thread = await createThread(env, by, A, made.designId, { anchor: { type: 'document' }, body: 'Is this the final flow?' })
+    if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
+    result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
+  }
+  return result
 }
 
 const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: string }) => {
@@ -167,7 +188,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved' }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -278,6 +299,31 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
   'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },
+  // SPC-05: editing, deleting, resolving and reopening are the author's (the scene's thread is the caller's own); the
+  // rest of the comment cases: src/specs/__tests__/comments.integration.ts
+  'specs.comments.listThreads': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/comment-threads`) },
+  'specs.comments.createThread': {
+    action: 'document.comment',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads`, { anchor: { type: 'document' }, body: 'Who signs this off?' }),
+  },
+  'specs.comments.reply': {
+    action: 'document.comment',
+    ok: 201,
+    fresh: { thread: 'open' },
+    call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/comments`, { body: 'The design review does.' }),
+  },
+  'specs.comments.edit': {
+    action: 'document.comment',
+    ok: 200,
+    fresh: { thread: 'open' },
+    call: (s, who) => api(who, 'PATCH', `${org()}/comments/${s.commentId}`, { body: 'Is this the final sign-in flow?' }),
+  },
+  'specs.comments.delete': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'DELETE', `${org()}/comments/${s.commentId}`) },
+  'specs.comments.resolve': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/resolve`) },
+  'specs.comments.reopen': { action: 'document.comment', ok: 200, fresh: { thread: 'resolved' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/reopen`) },
+  'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */

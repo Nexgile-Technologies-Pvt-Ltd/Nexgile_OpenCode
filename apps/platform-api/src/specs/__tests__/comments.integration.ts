@@ -1,0 +1,684 @@
+/**
+ * SPC-05 on PostgreSQL through a real Bun server and SPC-02's co-editing service: threads anchored to live documents
+ * (relative positions from a connected editor, a quote alone from a stub MCP actor), anchors that follow 50 edits,
+ * orphaned threads, rights, mentions, credentials, concurrent replies and resolves, idempotent replies, the limits,
+ * editing and deleting, notifications and their 5-minute window, unread markers, the personal export part, and 500
+ * threads with the list and create times. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createDb, type Db } from '@nexgile/db'
+import { COMMENT_LIMITS, commentMention, SpecComment, SpecCommentThread, SpecCommentThreadList } from '@nexgile/platform-client'
+import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import * as Y from 'yjs'
+import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import type { SpecsCollabConfig } from '../../config.ts'
+import type { ExportPartContext } from '../../privacy/index.ts'
+import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
+import { startCollab, type CollabService } from '../collab/index.ts'
+import { commentsEnv, createThread, EDIT_WINDOW_MS, editComment, startComments, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { commentsPart } from '../comments-export.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+
+setDefaultTimeout(30_000)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let app: WorldApp
+let servers: RunningServers
+let service: CollabService
+let collabDb: Db
+let stopComments: () => void
+let env: CommentsEnv
+let A = ''
+let B = ''
+let wsBase = ''
+let projectId = ''
+let sctx: SpecsContext
+const ORIGIN = new URL(BASE).origin
+/** Ana writes, Ben and Chen are mentioned; the editor moderates; the stranger is in the organisation, not the project. */
+const P = {} as Record<'owner' | 'editor' | 'ana' | 'ben' | 'chen' | 'viewer' | 'stranger' | 'outsider', Person>
+
+const config = (): SpecsCollabConfig => ({
+  ...app.config.specsCollab,
+  allowedOrigins: [ORIGIN],
+  groupCommitMs: 20,
+  roomUnloadMs: 200,
+  materializeDebounceMs: 50,
+  materializeMaxMs: 300,
+  versionsAutoIdleSeconds: 3600,
+  versionsAutoMaxSeconds: 3600,
+})
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'cmt')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  const run = Date.now().toString(36)
+  for (const name of ['ana', 'ben', 'chen', 'stranger'] as const) {
+    P[name] = await w.signIn(`cmt-${name}-${run}@a.test`)
+    await addMember(w, A, P[name], 'editor')
+  }
+  await w.t.admin`update users set display_name = 'Ben Okafor' where id = ${P.ben.userId}`
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name: 'Comments', key: 'CMT', description: 'SPC-05', visibility: 'private' })
+      projectId = project.id
+      await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.ben.userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.ana.userId, 'commenter')
+      await putMember(tx, sctx, actor, project.id, P.chen.userId, 'commenter')
+      await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
+    },
+    { userId: P.owner.userId },
+  )
+  collabDb = await createDb({ url: w.t.url, env: 'test', poolMax: 8, acquireTimeoutMs: 3000, statementTimeoutMs: 5000 })
+  app = w.app({ config: { port: 0, internalPort: 0 } })
+  const webSockets = new WebSocketRouteRegistry()
+  service = await startCollab({ db: collabDb, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets, flags: w.deps.flags })
+  servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
+  wsBase = `ws://127.0.0.1:${servers.public.port}`
+  env = commentsEnv(w.deps)
+  // main.ts: the orphan check after every new revision
+  stopComments = startComments(env)
+}, 120_000)
+
+afterAll(async () => {
+  for (const p of providers) p.destroy()
+  stopComments?.()
+  await service?.close()
+  servers?.forceClose()
+  await collabDb?.close()
+  // no comment text is ever written to a log line
+  const logs = [...(app?.lines ?? []), ...(w?.lines ?? [])].join('\n')
+  for (const t of secretTexts) expect(logs.includes(t)).toBe(false)
+  await w?.close()
+}, 60_000)
+
+// every test starts with the per-person comment limit unused: two windows on, so the sliding window's estimate holds
+// nothing of the minute before
+const NEXT_LIMIT_WINDOW_MS = 121_000
+beforeEach(() => {
+  w.clock.now += NEXT_LIMIT_WINDOW_MS
+})
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+async function until(check: () => boolean | Promise<boolean>, what: string, ms = 8000): Promise<void> {
+  const end = Date.now() + ms
+  while (!(await check())) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await tick(10)
+  }
+}
+
+/** Texts of comments (afterAll: none is in a log line). */
+const secretTexts: string[] = []
+const kept = (text: string) => (secretTexts.push(text), text)
+
+interface Doc {
+  id: string
+  kind: SpecDocumentKind
+}
+
+let specs = 0
+/** A new feature spec whose design document is `# Design` and `body`. */
+async function newDoc(body: string): Promise<Doc> {
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const made = await createSpec(tx, sctx, actor, projectId, { name: `Spec ${++specs}`, type: 'feature', description: 'SPC-05', markdown: { design: `# Design\n\n${body}\n` } })
+      const d = made.documents.find((x) => x.kind === 'design') ?? made.documents[0]!
+      return { id: d.id, kind: d.kind as SpecDocumentKind }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+const threadsPath = (documentId: string, orgId = A) => `/api/v1/orgs/${orgId}/documents/${documentId}/comment-threads`
+const threadPath = (threadId: string, orgId = A) => `/api/v1/orgs/${orgId}/comment-threads/${threadId}`
+const commentPath = (commentId: string, orgId = A) => `/api/v1/orgs/${orgId}/comments/${commentId}`
+const scalar = async (q: Promise<unknown>) => ((await q) as Array<{ n: number }>)[0]?.n ?? 0
+
+const newThread = (who: Person | null, doc: Doc, body: string, anchor: unknown = { type: 'document' }, headers?: Record<string, string>) => w.call(who, 'POST', threadsPath(doc.id), { anchor, body }, headers)
+const reply = (who: Person | null, threadId: string, body: string, extra: Record<string, unknown> = {}, headers?: Record<string, string>) =>
+  w.call(who, 'POST', `${threadPath(threadId)}/comments`, { body, ...extra }, headers)
+const list = async (who: Person, doc: Doc, status: 'open' | 'resolved' | 'all' = 'open') => {
+  const res = await w.call(who, 'GET', `${threadsPath(doc.id)}?status=${status}`)
+  expect(res.status).toBe(200)
+  return SpecCommentThreadList.parse(res.body).items
+}
+const one = async (who: Person, doc: Doc, threadId: string) => (await list(who, doc, 'all')).find((t) => t.id === threadId)!
+
+const activityOf = async (threadId: string) =>
+  (await w.t.admin`select verb, object_type, source, actor_user_id::text as actor, data from spec_activity where data->>'thread_id' = ${threadId} order by id`) as Array<{
+    verb: string
+    object_type: string
+    source: string
+    actor: string | null
+    data: Record<string, unknown>
+  }>
+const noticesOf = async (threadId: string) =>
+  (await w.t.admin`select user_id::text as "userId", type, payload, dedupe_key as "dedupeKey" from notifications where type like 'specs.comment.%' and payload->>'threadId' = ${threadId} order by created_at, id`) as Array<{
+    userId: string
+    type: string
+    payload: Record<string, unknown>
+    dedupeKey: string
+  }>
+
+async function ticketFor(who: Person, documentId: string): Promise<CollabTicket> {
+  const res = await w.call(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/collab-ticket`)
+  if (res.status !== 201) throw Object.assign(new Error(`ticket ${res.status}`), { status: res.status })
+  return res.body
+}
+
+const providers: CollabProvider[] = []
+async function connect(who: Person, doc: Doc): Promise<CollabProvider> {
+  const p = createCollabProvider({
+    documentId: doc.id,
+    doc: new Y.Doc(),
+    kind: doc.kind,
+    getTicket: () => ticketFor(who, doc.id),
+    createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
+    backoff: { minMs: 50, maxMs: 200 },
+  })
+  providers.push(p)
+  // a reader hears it is read-only before the document arrives: wait for the text as well
+  await until(() => (p.status() === 'synced' || p.status() === 'read-only') && yjsAdapter.toMarkdown(p.doc(), doc.kind).trim() !== '', 'synced')
+  return p
+}
+
+/** The range anchor an editor takes from a selection of the only occurrence of `exact`. */
+function selection(p: CollabProvider, doc: Doc, exact: string) {
+  const found = yjsAdapter.findQuote(p.doc(), doc.kind, { exact, prefix: '', suffix: '' })
+  expect(found.count).toBe(1)
+  const a = yjsAdapter.anchorAt(p.doc(), doc.kind, found.from!, found.to!)
+  return { type: 'range' as const, start: a.start, end: a.end, quote: a.quote }
+}
+/** The text a stored anchor covers in a connected document, or null. */
+function covered(p: CollabProvider, doc: Doc, anchor: unknown): string | null {
+  const range = yjsAdapter.resolveAnchor(p.doc(), doc.kind, anchor as never)
+  return range ? yjsAdapter.read(p.doc(), doc.kind).textBetween(range.from, range.to, '\n', '￼') : null
+}
+const sameText = (a: CollabProvider, b: CollabProvider, doc: Doc) => yjsAdapter.toMarkdown(a.doc(), doc.kind) === yjsAdapter.toMarkdown(b.doc(), doc.kind)
+
+describe('threads on a live document', () => {
+  test('a commenter comments on selected words; another member sees the thread and replies mentioning the owner, who gets one notification (AC1)', async () => {
+    const doc = await newDoc('Repeated failures lock the account for 15 minutes before another try.')
+    const ana = await connect(P.ana, doc)
+    const before = yjsAdapter.toMarkdown(ana.doc(), doc.kind)
+    const updates = await scalar(w.t.admin`select count(*)::int as n from spec_document_updates where document_id = ${doc.id}`)
+    const created = await newThread(P.ana, doc, kept('Should this be configurable?'), selection(ana, doc, 'lock the account for 15 minutes'))
+    expect(created.status).toBe(201)
+    const thread = SpecCommentThread.parse(created.body)
+    expect(thread).toMatchObject({ projectId, documentId: doc.id, status: 'open', orphanedAt: null, createdBy: P.ana.userId, unread: false })
+    expect(thread.anchor).toMatchObject({ type: 'range', quote: { exact: 'lock the account for 15 minutes' } })
+    expect(thread.comments).toEqual([expect.objectContaining({ authorUserId: P.ana.userId, source: 'person', sourceRef: {}, body: 'Should this be configurable?', mentions: [] })])
+    // commenting adds no change to the document
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_updates where document_id = ${doc.id}`)).toBe(updates)
+    expect(yjsAdapter.toMarkdown(ana.doc(), doc.kind)).toBe(before)
+    // the editor's list has it, unread, with the words it covers in their copy
+    const editor = await connect(P.editor, doc)
+    const seen = await one(P.editor, doc, thread.id)
+    expect(seen.unread).toBe(true)
+    expect(covered(editor, doc, seen.anchor)).toBe('lock the account for 15 minutes')
+    const answered = await reply(P.editor, thread.id, kept(`Yes, ${commentMention(P.owner.userId, 'Owner')} decides.`))
+    expect(answered.status).toBe(201)
+    expect(SpecCommentThread.parse(answered.body).comments.map((x) => [x.authorUserId, x.mentions])).toEqual([
+      [P.ana.userId, []],
+      [P.editor.userId, [P.owner.userId]],
+    ])
+    // the owner is told once (mentioned); Ana, who wrote in the thread, is told of the reply; ids only
+    const notices = await noticesOf(thread.id)
+    expect(notices.map((n) => [n.userId, n.type]).sort()).toEqual(
+      [
+        [P.owner.userId, 'specs.comment.mentioned'],
+        [P.ana.userId, 'specs.comment.replied'],
+      ].sort(),
+    )
+    for (const n of notices) {
+      expect(n.payload).toEqual({ projectKey: 'CMT', specSlug: expect.any(String), documentKind: 'design', documentId: doc.id, threadId: thread.id, actorName: expect.any(String) })
+      expect(n.dedupeKey).toMatch(new RegExp(`^comment:${thread.id}:${n.userId}:\\d+$`))
+    }
+    expect(JSON.stringify(notices)).not.toContain('decides')
+    // activity: ids, source and counts, never the text
+    const rows = await activityOf(thread.id)
+    expect(rows.map((r) => [r.verb, r.object_type, r.actor])).toEqual([
+      ['specs.comment.thread_created', 'spec_comment_thread', P.ana.userId],
+      ['specs.comment.replied', 'spec_comment', P.editor.userId],
+    ])
+    expect(rows[1]!.data).toMatchObject({ project_id: projectId, document_id: doc.id, thread_id: thread.id, anchor: 'range', source: 'person', mentions: 1 })
+    const audit = (await w.t.admin`select action from audit_events where action like 'specs.comment.%' and details->>'thread_id' = ${thread.id} order by id`) as Array<{ action: string }>
+    expect(audit.map((a) => a.action)).toEqual(['specs.comment.thread_created', 'specs.comment.replied'])
+    expect(JSON.stringify(rows)).not.toContain('configurable')
+  })
+
+  test('the anchor keeps covering the same words through 50 random edits around and inside it, and the thread is never orphaned (AC2)', async () => {
+    const words = 'copy a read-only link'
+    const doc = await newDoc(`Intro paragraph one.\n\nWHEN a reviewer opens the spec THEN the system SHALL ${words} for them.\n\nClosing paragraph two.`)
+    const editor = await connect(P.editor, doc)
+    const reader = await connect(P.viewer, doc)
+    const created = await newThread(P.ana, doc, 'Anchored', selection(editor, doc, words))
+    expect(created.status).toBe(201)
+    const stored = created.body.anchor
+    let seed = 0x5eed_0005
+    const random = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31), seed / 2 ** 31)
+    for (let k = 0; k < 50; k++) {
+      const pm = yjsAdapter.read(editor.doc(), doc.kind)
+      const range = yjsAdapter.resolveAnchor(editor.doc(), doc.kind, stored)!
+      const spots: number[] = []
+      pm.descendants((node, pos) => {
+        if (node.isText) for (let p = pos; p <= pos + node.nodeSize; p++) if (p < range.from || p > range.to) spots.push(p)
+        return true
+      })
+      const at = spots[Math.floor(random() * spots.length)]!
+      yjsAdapter.edit(
+        editor.doc(),
+        doc.kind,
+        (tr) => {
+          if (random() < 0.6) tr.insertText(['x', 'note ', ' more', '42 '][Math.floor(random() * 4)]!, at)
+          else {
+            const $at = tr.doc.resolve(at)
+            const [from, to] = at < range.from ? [Math.max(at - 2, $at.start()), at] : [at, Math.min(at + 2, $at.end())]
+            if (to > from) tr.delete(from, to)
+          }
+        },
+        'editor',
+      )
+    }
+    await until(() => sameText(editor, reader, doc), 'the reader has the edits')
+    expect(covered(reader, doc, stored)).toBe(words)
+    // typed inside the words: the range grows with them; taken out again: the same words
+    const range = yjsAdapter.resolveAnchor(editor.doc(), doc.kind, stored)!
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText('safe ', range.from + 'copy a '.length), 'editor')
+    await until(() => covered(reader, doc, stored) === 'copy a safe read-only link', 'the inner insertion is covered')
+    const inner = yjsAdapter.resolveAnchor(editor.doc(), doc.kind, stored)!
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.delete(inner.from + 'copy a '.length, inner.from + 'copy a safe '.length), 'editor')
+    await until(() => covered(reader, doc, stored) === words, 'the same words again')
+    // the server placed it after each revision and never found it gone
+    await tick(500)
+    expect((await one(P.ana, doc, created.body.id)).orphanedAt).toBeNull()
+    expect(await activityOf(created.body.id)).toHaveLength(1)
+  }, 60_000)
+
+  test('deleting the anchored text orphans the thread (with its quote), which can still be resolved; text that comes back un-orphans another (AC3)', async () => {
+    const doc = await newDoc('Keep this line.\n\nRemove this sentence entirely.\n\nAnd this one comes back.')
+    const editor = await connect(P.editor, doc)
+    const gone = await newThread(P.ana, doc, 'On the sentence', selection(editor, doc, 'this sentence'))
+    const back = await newThread(P.ana, doc, 'On the other', selection(editor, doc, 'comes back'))
+    const orphaned = w.deps.metrics.specsCommentThreadsOrphaned.get({})
+    const deleteParagraph = (start: string) =>
+      yjsAdapter.edit(
+        editor.doc(),
+        doc.kind,
+        (tr) => {
+          tr.doc.descendants((node, pos) => {
+            if (node.type.name === 'paragraph' && node.textContent.startsWith(start)) {
+              tr.delete(pos, pos + node.nodeSize)
+              return false
+            }
+            return true
+          })
+        },
+        'editor',
+      )
+    const started = Date.now()
+    deleteParagraph('Remove this')
+    deleteParagraph('And this one')
+    await until(async () => (await one(P.ana, doc, gone.body.id)).orphanedAt !== null && (await one(P.ana, doc, back.body.id)).orphanedAt !== null, 'both orphaned', 5000)
+    expect(Date.now() - started).toBeLessThan(5000)
+    expect(w.deps.metrics.specsCommentThreadsOrphaned.get({})).toBe(orphaned + 2)
+    const t = await one(P.ana, doc, gone.body.id)
+    expect(t).toMatchObject({ status: 'open', anchor: { quote: { exact: 'this sentence' } } })
+    expect((await activityOf(gone.body.id)).at(-1)).toMatchObject({ verb: 'specs.comment.orphaned', object_type: 'spec_comment_thread', source: 'system', actor: null })
+    // still listed, and resolved by its author
+    const resolved = await w.call(P.ana, 'POST', `${threadPath(gone.body.id)}/resolve`)
+    expect(resolved.status).toBe(200)
+    expect(resolved.body).toMatchObject({ status: 'resolved', resolvedBy: P.ana.userId })
+    // the other paragraph typed again as it was: its thread is placed by its quote and loses orphaned_at
+    yjsAdapter.edit(
+      editor.doc(),
+      doc.kind,
+      (tr) => tr.insert(tr.doc.content.size, tr.doc.type.schema.nodes.paragraph!.create(null, tr.doc.type.schema.text('And this one comes back.'))),
+      'editor',
+    )
+    await until(async () => (await one(P.ana, doc, back.body.id)).orphanedAt === null, 'un-orphaned', 5000)
+    expect((await activityOf(back.body.id)).filter((r) => r.verb === 'specs.comment.orphaned')).toHaveLength(1)
+  })
+
+  test('a quote alone from a stub MCP actor makes a range thread with the MCP badge; a repeated quote is 409 anchor_ambiguous (AC7)', async () => {
+    const doc = await newDoc('Retry the request. Then retry the request again: Retry the request.')
+    const mcp: CommentActor = { userId: P.editor.userId, source: 'mcp', sourceRef: 'Test client', sourceDetails: { clientName: 'Test client', clientVersion: '1.0' } }
+    const created = w.deps.metrics.specsCommentsCreated.get({ source: 'mcp' })
+    const made = await createThread(env, mcp, A, doc.id, { anchor: { type: 'quote', quote: { exact: 'Retry the request.', suffix: ' Then' } }, body: kept('From the desktop app') })
+    expect(made.anchor).toMatchObject({ type: 'range', quote: { exact: 'Retry the request.' } })
+    const shown = await one(P.viewer, doc, made.id)
+    expect(shown.comments[0]).toMatchObject({ source: 'mcp', sourceRef: { clientName: 'Test client', clientVersion: '1.0' }, authorUserId: P.editor.userId })
+    expect(w.deps.metrics.specsCommentsCreated.get({ source: 'mcp' })).toBe(created + 1)
+    expect((await activityOf(made.id))[0]).toMatchObject({ verb: 'specs.comment.thread_created', source: 'mcp', actor: P.editor.userId })
+    const reader = await connect(P.viewer, doc)
+    expect(covered(reader, doc, shown.anchor)).toBe('Retry the request.')
+    // over HTTP: twice in the text is 409 with the count; not in it at all is 409 anchor_not_found
+    const twice = await newThread(P.ana, doc, 'Which one?', { type: 'quote', quote: { exact: 'Retry the request.' } })
+    expect(twice.status).toBe(409)
+    expect(twice.body.error).toMatchObject({ code: 'anchor_ambiguous', details: { count: 2 } })
+    const missing = await newThread(P.ana, doc, 'Where?', { type: 'quote', quote: { exact: 'Not in this document' } })
+    expect(missing.status).toBe(409)
+    expect(missing.body.error.code).toBe('anchor_not_found')
+    // a source in the body is refused: it comes from the caller only
+    expect((await w.call(P.ana, 'POST', threadsPath(doc.id), { anchor: { type: 'document' }, body: 'x', source: 'agent' })).status).toBe(400)
+  })
+})
+
+describe('rights and refusals', () => {
+  test('a viewer reads but cannot create, reply or resolve; a non-member mention is 422; another organisation gets 404 (AC5)', async () => {
+    const doc = await newDoc('Rights are checked here.')
+    const t = await newThread(P.ana, doc, 'A thread')
+    expect(t.status).toBe(201)
+    expect((await list(P.viewer, doc)).map((x) => x.id)).toEqual([t.body.id])
+    expect((await newThread(P.viewer, doc, 'No')).status).toBe(403)
+    expect((await reply(P.viewer, t.body.id, 'No')).status).toBe(403)
+    expect((await w.call(P.viewer, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(403)
+    expect((await w.call(P.viewer, 'POST', `${threadPath(t.body.id)}/read`)).status).toBe(204)
+    // the stranger belongs to the organisation, not to the private project
+    const refused = w.deps.metrics.specsCommentsRefused.get({ reason: 'mention_not_member' })
+    const outside = await reply(P.ana, t.body.id, `${commentMention(P.stranger.userId, 'Stranger')} and ${commentMention(P.ben.userId, 'Ben')}`)
+    expect(outside.status).toBe(422)
+    expect(outside.body.error).toMatchObject({ code: 'mention_not_member', details: { userIds: [P.stranger.userId] } })
+    expect(w.deps.metrics.specsCommentsRefused.get({ reason: 'mention_not_member' })).toBe(refused + 1)
+    expect((await w.call(P.stranger, 'GET', threadsPath(doc.id))).status).toBe(404)
+    // another organisation: through A's paths and through its own
+    expect((await w.call(P.outsider, 'GET', threadsPath(doc.id))).status).toBe(404)
+    expect((await w.call(P.outsider, 'POST', `${threadPath(t.body.id, B)}/comments`, { body: 'x' })).status).toBe(404)
+    expect((await w.call(P.outsider, 'POST', `${threadPath(t.body.id, B)}/resolve`)).status).toBe(404)
+    expect((await w.call(P.outsider, 'PATCH', commentPath(t.body.comments[0].id, B), { body: 'x' })).status).toBe(404)
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_comments where thread_id = ${t.body.id}`)).toBe(1)
+  })
+
+  test('a comment holding a test API key is refused with secret_in_comment naming the rule, and nothing is stored (AC6)', async () => {
+    const doc = await newDoc('Credentials never belong in comments.')
+    const key = kept(['sk', 'live', 'Zq8wE2rT4yU6iO8pA1sD'].join('-'))
+    const threads = await scalar(w.t.admin`select count(*)::int as n from spec_comment_threads where document_id = ${doc.id}`)
+    const res = await newThread(P.ana, doc, `Deploy with ${key} please`)
+    expect(res.status).toBe(422)
+    expect(res.body.error.code).toBe('secret_in_comment')
+    expect(typeof res.body.error.details.rule).toBe('string')
+    expect(res.text).not.toContain(key)
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_comment_threads where document_id = ${doc.id}`)).toBe(threads)
+    const t = await newThread(P.ana, doc, 'Fine')
+    expect((await reply(P.ana, t.body.id, `Here: ${key}`)).body.error.code).toBe('secret_in_comment')
+    expect((await w.call(P.ana, 'PATCH', commentPath(t.body.comments[0].id), { body: `Edited: ${key}` })).body.error.code).toBe('secret_in_comment')
+    const stored = (await w.t.admin`select body from spec_comments c join spec_comment_threads t on t.id = c.thread_id where t.document_id = ${doc.id}`) as Array<{ body: string }>
+    expect(stored).toEqual([{ body: 'Fine' }])
+  })
+
+  test('idempotent replies, 401, 400 over 4,000 characters, 422 for 11 mentions and for the 201st comment and the 2,001st thread (AC13)', async () => {
+    const doc = await newDoc('Limits are counted here.')
+    const t = await newThread(P.ana, doc, 'Limits')
+    const key = `cmt-${Date.now()}`
+    const first = await reply(P.ben, t.body.id, 'Once', {}, { 'idempotency-key': key })
+    const again = await reply(P.ben, t.body.id, 'Once', {}, { 'idempotency-key': key })
+    expect([first.status, again.status]).toEqual([201, 201])
+    expect(again.body).toEqual(first.body)
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_comments where thread_id = ${t.body.id} and body = 'Once'`)).toBe(1)
+    expect((await reply(null, t.body.id, 'Signed out')).status).toBe(401)
+    expect((await newThread(null, doc, 'Signed out')).status).toBe(401)
+    expect((await reply(P.ben, t.body.id, 'a'.repeat(COMMENT_LIMITS.bodyChars + 1))).status).toBe(400)
+    expect((await reply(P.ben, t.body.id, 'a'.repeat(COMMENT_LIMITS.bodyChars))).status).toBe(201)
+    const eleven = Array.from({ length: 11 }, (_, i) => commentMention(`0190f0e0-0000-7000-8000-${String(i).padStart(12, '0')}`, `P${i}`)).join(' ')
+    const many = await reply(P.ben, t.body.id, eleven)
+    expect(many.status).toBe(422)
+    expect(many.body.error).toMatchObject({ code: 'too_many_mentions', details: { max: 10, count: 11 } })
+    // filled to 200 comments: the 201st is refused
+    const have = await scalar(w.t.admin`select count(*)::int as n from spec_comments where thread_id = ${t.body.id}`)
+    await w.t.admin`
+      insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, created_at)
+      select gen_random_uuid(), ${A}, ${t.body.id}, ${P.ben.userId}, 'person', 'filler ' || g, now() from generate_series(1, ${COMMENT_LIMITS.commentsPerThread - have}) g`
+    const full = await reply(P.ben, t.body.id, 'One too many')
+    expect(full.status).toBe(422)
+    expect(full.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'comments_per_thread', max: 200 } })
+    // a document with 2,000 threads takes no more
+    const crowded = await newDoc('Crowded document.')
+    await w.t.admin`
+      insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by)
+      select gen_random_uuid(), ${A}, ${projectId}, ${crowded.id}, '{"type":"document"}'::jsonb, ${P.ana.userId} from generate_series(1, ${COMMENT_LIMITS.threadsPerDocument}) g`
+    const tooMany = await newThread(P.ana, crowded, 'One more')
+    expect(tooMany.status).toBe(422)
+    expect(tooMany.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'threads_per_document', max: 2000 } })
+  })
+
+  test('the 31st comment in a minute from one person is 429 with Retry-After; the next minute takes more (AC11)', async () => {
+    const doc = await newDoc('Rate limits are counted here.')
+    const t = await newThread(P.chen, doc, 'First of thirty')
+    expect(t.status).toBe(201)
+    for (let i = 2; i <= COMMENT_LIMITS.perMinute; i++) expect((await reply(P.chen, t.body.id, `Comment ${i}`)).status).toBe(201)
+    const over = await reply(P.chen, t.body.id, 'The 31st')
+    expect(over.status).toBe(429)
+    expect(over.body.error.code).toBe('rate_limited')
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThanOrEqual(1)
+    // another person is not counted with Chen
+    expect((await reply(P.ben, t.body.id, 'Ben is not limited')).status).toBe(201)
+    w.clock.now += NEXT_LIMIT_WINDOW_MS
+    expect((await reply(P.chen, t.body.id, 'A new minute')).status).toBe(201)
+  })
+})
+
+describe('concurrent writers', () => {
+  test('two replies at the same moment are both stored in arrival order; resolve against a reply ends resolved with the reply kept (AC8)', async () => {
+    const doc = await newDoc('Two people at once.')
+    const t = await newThread(P.ana, doc, 'Start')
+    const [r1, r2] = await Promise.all([reply(P.ben, t.body.id, 'Ben at once'), reply(P.editor, t.body.id, 'Editor at once')])
+    expect([r1.status, r2.status]).toEqual([201, 201])
+    const rows = (await w.t.admin`select body, seq, created_at from spec_comments where thread_id = ${t.body.id} order by seq`) as Array<{ body: string; seq: string }>
+    expect(rows.map((r) => r.body).slice(1).sort()).toEqual(['Ben at once', 'Editor at once'])
+    // the thread lists them in the order they were stored
+    expect((await one(P.ana, doc, t.body.id)).comments.map((x) => x.body)).toEqual(rows.map((r) => r.body))
+    for (let i = 0; i < 5; i++) {
+      const [resolved, replied] = await Promise.all([w.call(P.ana, 'POST', `${threadPath(t.body.id)}/resolve`), reply(P.ben, t.body.id, `Reply while resolving ${i}`)])
+      expect([resolved.status, replied.status]).toEqual([200, 201])
+      const now = await one(P.ana, doc, t.body.id)
+      expect(now.status).toBe('resolved')
+      expect(now.comments.map((x) => x.body)).toContain(`Reply while resolving ${i}`)
+      expect((await w.call(P.ana, 'POST', `${threadPath(t.body.id)}/reopen`)).status).toBe(200)
+    }
+  })
+})
+
+describe('resolving, editing and deleting', () => {
+  test('resolve moves the thread under Resolved and tells its author; reopen brings it back; both in activity with who (AC4)', async () => {
+    const doc = await newDoc('Resolve and reopen.')
+    const t = await newThread(P.ana, doc, 'Please fix')
+    // Chen is neither the author nor a moderator
+    expect((await w.call(P.chen, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(403)
+    const resolved = await w.call(P.editor, 'POST', `${threadPath(t.body.id)}/resolve`)
+    expect(resolved.status).toBe(200)
+    expect(resolved.body).toMatchObject({ status: 'resolved', resolvedBy: P.editor.userId, resolvedAt: new Date(w.clock.now).toISOString() })
+    expect((await list(P.ana, doc, 'open')).map((x) => x.id)).not.toContain(t.body.id)
+    expect((await list(P.ana, doc, 'resolved')).map((x) => x.id)).toEqual([t.body.id])
+    // resolving again changes nothing
+    expect((await w.call(P.editor, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(200)
+    expect((await noticesOf(t.body.id)).map((n) => [n.userId, n.type])).toEqual([[P.ana.userId, 'specs.comment.resolved']])
+    // a reply leaves it resolved; reopen: true needs the author or a moderator
+    expect((await reply(P.chen, t.body.id, 'Still resolved')).body.status).toBe('resolved')
+    expect((await reply(P.chen, t.body.id, 'Reopen please', { reopen: true })).status).toBe(403)
+    const reopened = await reply(P.ana, t.body.id, 'Not fixed yet', { reopen: true })
+    expect(reopened.body).toMatchObject({ status: 'open', resolvedBy: null, resolvedAt: null })
+    expect((await w.call(P.ana, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(200)
+    expect((await w.call(P.ana, 'POST', `${threadPath(t.body.id)}/reopen`)).body.status).toBe('open')
+    const verbs = (await activityOf(t.body.id)).filter((r) => r.verb === 'specs.comment.resolved' || r.verb === 'specs.comment.reopened').map((r) => [r.verb, r.actor])
+    expect(verbs).toEqual([
+      ['specs.comment.resolved', P.editor.userId],
+      ['specs.comment.reopened', P.ana.userId],
+      ['specs.comment.resolved', P.ana.userId],
+      ['specs.comment.reopened', P.ana.userId],
+    ])
+  })
+
+  test('an edit that adds Chen tells only Chen; after 7 days an edit is 403; three mentions of Ben in 5 minutes are one notification (AC14)', async () => {
+    const doc = await newDoc('Mentions are counted here.')
+    const t = await newThread(P.ana, doc, kept(`Hello ${commentMention(P.ben.userId, 'Ben')}`))
+    const first = t.body.comments[0]
+    expect((await noticesOf(t.body.id)).map((n) => [n.userId, n.type])).toEqual([[P.ben.userId, 'specs.comment.mentioned']])
+    const edited = await w.call(P.ana, 'PATCH', commentPath(first.id), { body: kept(`Hello ${commentMention(P.ben.userId, 'Ben')} and ${commentMention(P.chen.userId, 'Chen')}`) })
+    expect(edited.status).toBe(200)
+    expect(SpecComment.parse(edited.body)).toMatchObject({ mentions: [P.ben.userId, P.chen.userId], editedAt: new Date(w.clock.now).toISOString() })
+    expect((await noticesOf(t.body.id)).map((n) => [n.userId, n.type])).toEqual([
+      [P.ben.userId, 'specs.comment.mentioned'],
+      [P.chen.userId, 'specs.comment.mentioned'],
+    ])
+    // only the author edits
+    expect((await w.call(P.editor, 'PATCH', commentPath(first.id), { body: 'Not mine' })).status).toBe(403)
+    // three replies mentioning Ben from Chen in the same 5 minutes: Ben has his one notification still
+    const t2 = await newThread(P.chen, doc, 'Another thread')
+    for (const n of [1, 2, 3]) expect((await reply(P.chen, t2.body.id, `Ping ${n} ${commentMention(P.ben.userId, 'Ben')}`)).status).toBe(201)
+    expect((await noticesOf(t2.body.id)).filter((n) => n.userId === P.ben.userId)).toHaveLength(1)
+    // nobody is told of their own comment
+    expect((await noticesOf(t2.body.id)).filter((n) => n.userId === P.chen.userId)).toEqual([])
+    // the service's clock 7 days and a minute on: the edit window is closed (the sessions' clock stays, so they live)
+    const later: CommentsEnv = { ...env, now: () => w.clock.now + EDIT_WINDOW_MS + 60_000 }
+    const late = await editComment(later, { userId: P.ana.userId, source: 'person' }, A, first.id, { body: 'Too late' }).catch((err: unknown) => err)
+    expect(late).toMatchObject({ code: 'edit_window_closed', status: 403 })
+    // and over HTTP, for a comment written 7 days and a minute ago
+    await w.t.admin`update spec_comments set created_at = created_at - interval '7 days 1 minute' where id = ${first.id}`
+    const closed = await w.call(P.ana, 'PATCH', commentPath(first.id), { body: 'Too late' })
+    expect(closed.status).toBe(403)
+    expect(closed.body.error.code).toBe('edit_window_closed')
+    expect((await one(P.ana, doc, t.body.id)).comments[0]!.body).toContain('Chen')
+  })
+
+  test('a deleted comment keeps its author and time with an empty body and no mentions; the author or a moderator deletes (AC15)', async () => {
+    const doc = await newDoc('Deleting is final.')
+    const t = await newThread(P.ana, doc, kept(`Delete me ${commentMention(P.ben.userId, 'Ben')}`))
+    const ben = await reply(P.ben, t.body.id, kept('Ben says something regrettable'))
+    const benComment = ben.body.comments[1]
+    // Chen may not delete Ana's; Ana deletes hers, the editor (a moderator) Ben's
+    expect((await w.call(P.chen, 'DELETE', commentPath(t.body.comments[0].id))).status).toBe(403)
+    const gone = await w.call(P.ana, 'DELETE', commentPath(t.body.comments[0].id))
+    expect(gone.status).toBe(200)
+    const deletedAt = gone.body.deletedAt
+    expect(deletedAt).toBe(new Date(w.clock.now).toISOString())
+    expect(gone.body).toMatchObject({ authorUserId: P.ana.userId, body: '', mentions: [] })
+    expect((await w.call(P.editor, 'DELETE', commentPath(benComment.id))).status).toBe(200)
+    // again: the same answer
+    expect((await w.call(P.ana, 'DELETE', commentPath(t.body.comments[0].id))).body.deletedAt).toBe(deletedAt)
+    const rows = (await w.t.admin`select body, mentions::text[] as mentions from spec_comments where thread_id = ${t.body.id} order by seq`) as Array<{ body: string; mentions: string[] }>
+    expect(rows).toEqual([
+      { body: '', mentions: [] },
+      { body: '', mentions: [] },
+    ])
+    expect((await one(P.viewer, doc, t.body.id)).comments.map((x) => [x.authorUserId, x.body, x.deletedAt !== null])).toEqual([
+      [P.ana.userId, '', true],
+      [P.ben.userId, '', true],
+    ])
+    expect((await w.call(P.ana, 'PATCH', commentPath(t.body.comments[0].id), { body: 'Back?' })).status).toBe(404)
+    expect((await activityOf(t.body.id)).map((r) => [r.verb, r.actor])).toEqual([
+      ['specs.comment.thread_created', P.ana.userId],
+      ['specs.comment.replied', P.ben.userId],
+      ['specs.comment.deleted', P.ana.userId],
+      ['specs.comment.deleted', P.editor.userId],
+    ])
+  })
+})
+
+describe('unread markers', () => {
+  test('a reply by someone else marks the thread unread; opening it clears the dot, which stays cleared (AC10)', async () => {
+    const doc = await newDoc('Unread dots.')
+    const t = await newThread(P.ana, doc, 'Mine')
+    expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
+    await reply(P.ben, t.body.id, 'A reply')
+    expect((await one(P.ana, doc, t.body.id)).unread).toBe(true)
+    expect((await w.call(P.ana, 'POST', `${threadPath(t.body.id)}/read`)).status).toBe(204)
+    expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
+    expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
+    // Ben's own reply is not unread to Ben
+    expect((await one(P.ben, doc, t.body.id)).unread).toBe(true)
+    await w.call(P.ben, 'POST', `${threadPath(t.body.id)}/read`)
+    w.clock.now += 1000
+    await reply(P.ben, t.body.id, 'Another')
+    expect((await one(P.ben, doc, t.body.id)).unread).toBe(false)
+    expect((await one(P.ana, doc, t.body.id)).unread).toBe(true)
+  })
+})
+
+describe('the personal export', () => {
+  test('comments.json holds the person’s comments with their thread and document; comment-reads.json their read markers', async () => {
+    const doc = await newDoc('Exported comments.')
+    const t = await newThread(P.chen, doc, kept('Chen wrote this for the export'))
+    await w.call(P.chen, 'POST', `${threadPath(t.body.id)}/read`)
+    const files: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    const ctx = {
+      userId: P.chen.userId,
+      db: w.t.db,
+      archive: {
+        addJson: (name: string, value: unknown) => void (files[name] = value),
+        addRedactedJson: (name: string, value: unknown) => void (files[name] = value),
+      },
+      count: (name: string, n: number) => void (counts[name] = (counts[name] ?? 0) + n),
+    } as unknown as ExportPartContext
+    await commentsPart(ctx)
+    const comments = files['comments.json'] as Array<Record<string, unknown>>
+    expect(comments.find((x) => x.id === t.body.comments[0].id)).toEqual({
+      id: t.body.comments[0].id,
+      orgId: A,
+      thread: { id: t.body.id, projectId, documentId: doc.id },
+      authorUserId: P.chen.userId,
+      source: 'person',
+      sourceRef: null,
+      body: 'Chen wrote this for the export',
+      mentions: [],
+      editedAt: null,
+      deletedAt: null,
+      createdAt: t.body.comments[0].createdAt,
+    })
+    expect(comments.every((x) => x.authorUserId === P.chen.userId)).toBe(true)
+    expect(counts.comments).toBe(comments.length)
+    const reads = files['comment-reads.json'] as Array<Record<string, unknown>>
+    expect(reads).toContainEqual({ orgId: A, threadId: t.body.id, userId: P.chen.userId, lastReadAt: expect.any(String) })
+    expect(counts.commentReads).toBe(reads.length)
+  })
+})
+
+describe('500 threads', () => {
+  test('the list of 500 threads and creating a comment are fast (list under 300 ms, create p95 under 200 ms)', async () => {
+    const doc = await newDoc('A busy document.')
+    await w.t.admin`
+      with t as (
+        insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by, created_at, updated_at)
+        select gen_random_uuid(), ${A}, ${projectId}, ${doc.id}, '{"type":"document"}'::jsonb, ${P.ana.userId}, now() - (g || ' seconds')::interval, now()
+        from generate_series(1, 500) g
+        returning id
+      )
+      insert into spec_comments (id, org_id, thread_id, author_user_id, source, body)
+      select gen_random_uuid(), ${A}, t.id, ${P.ana.userId}, 'person', 'Seeded comment' from t`
+    // warm up, then the list
+    await list(P.ben, doc)
+    const listed: number[] = []
+    for (let i = 0; i < 5; i++) {
+      const started = performance.now()
+      const items = await list(P.ben, doc)
+      listed.push(performance.now() - started)
+      expect(items).toHaveLength(500)
+    }
+    const times: number[] = []
+    for (let i = 0; i < 40; i++) {
+      if (i % 25 === 0) w.clock.now += NEXT_LIMIT_WINDOW_MS
+      const started = performance.now()
+      const res = await newThread(P.ben, doc, `Comment ${i}`)
+      times.push(performance.now() - started)
+      expect(res.status).toBe(201)
+    }
+    const median = [...listed].sort((a, b) => a - b)[2]!
+    const p95 = [...times].sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
+    console.log(`[SPC-05] 500 threads: list median ${median.toFixed(1)} ms; create p95 ${p95.toFixed(1)} ms`)
+    expect(median).toBeLessThan(300)
+    expect(p95).toBeLessThan(200)
+  }, 60_000)
+})

@@ -273,6 +273,33 @@ export const NOTIFICATION_TYPES = {
     batch: true,
     resource: { action: 'specs.suggestion.decide', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
+  // SPC-05: comments. Ids and the actor's name only, never the comment's text: the link opens the document with the
+  // thread (`?thread=`). One per person per thread per 5 minutes (the producer's dedupe key), to people who may still
+  // read the document. `mentioned`: a comment mentions the recipient; `replied`: someone else replied in a thread the
+  // recipient wrote in; `resolved`: someone else resolved the recipient's thread.
+  'specs.comment.mentioned': {
+    category: 'specs',
+    owner: 'SPC-05',
+    payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.comment.replied': {
+    category: 'specs',
+    owner: 'SPC-05',
+    payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    // replies come in bursts: one digest email (PLT-12's table)
+    batch: true,
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.comment.resolved': {
+    category: 'specs',
+    owner: 'SPC-05',
+    payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

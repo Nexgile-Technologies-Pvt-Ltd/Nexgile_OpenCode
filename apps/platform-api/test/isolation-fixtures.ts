@@ -19,6 +19,7 @@ import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invit
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -407,6 +408,36 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
       const j = await anAgentJob(ctx)
       const input = make(j.id, ctx)
       return { input, ids: j.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-05: a thread on A's document (on the whole document, so no live document is needed) with its first comment. */
+async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; commentId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const noop = { inc() {} }
+  const env: CommentsEnv = {
+    db: ctx.world.t.db,
+    events: { audit: ctx.world.deps.auditSink },
+    now: () => ctx.world.clock.now,
+    metrics: { created: noop, orphaned: noop, refused: noop },
+    logger: ctx.world.deps.logger,
+  }
+  const view = await createThread(env, { userId: ctx.members.A.owner.userId, source: 'person' }, ctx.orgA.id, p.documentIds[0] as string, {
+    anchor: { type: 'document' },
+    body: 'A secret comment',
+  })
+  const commentId = view.comments[0]!.id
+  return { threadId: view.id, commentId, ids: [...p.ids, view.id, commentId, 'A secret comment'] }
+}
+
+/** A fixture of a route that names A's comment thread, or one of its comments, in its path. */
+function commentFixture(make: (c: { threadId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aCommentThread(ctx)
+      const input = make(c, ctx)
+      return { input, ids: c.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1106,6 +1137,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  // SPC-05: A's document and a thread on it.
+  'specs.comments.listThreads': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { status: 'all' } })),
+  'specs.comments.createThread': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { anchor: { type: 'document' }, body: 'B was here' } })),
+  'specs.comments.reply': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId }, body: { body: 'B was here' } })),
+  'specs.comments.edit': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId }, body: { body: 'B was here' } })),
+  'specs.comments.delete': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId } })),
+  'specs.comments.resolve': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
+  'specs.comments.reopen': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
+  'specs.comments.markRead': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), threadId: c.threadId } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SPC-08: A's project and a steering document of it; B's owner gets 404 and nothing is made or changed in A
   'specs.projectDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

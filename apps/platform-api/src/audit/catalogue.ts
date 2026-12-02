@@ -69,6 +69,21 @@ const Count = z.number().int().min(0).max(1_000_000_000)
 const ProjectDocKind = z.enum(['product', 'steering'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
+/** SPC-05: what every comment thread event says about it. */
+const CommentThreadDetails = z.strictObject({
+  project_id: z.uuid(),
+  document_id: z.uuid(),
+  thread_id: z.uuid(),
+  anchor: z.enum(['range', 'document']),
+})
+/** SPC-05: a comment's event also names the comment, its source and sizes (never its text). */
+const CommentDetails = CommentThreadDetails.extend({
+  comment_id: z.uuid(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  body_chars: Count,
+  mentions: Count,
+})
+
 /** SPC-04: what every suggestion event says about it. */
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
@@ -991,6 +1006,50 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, revision: z.number().int().min(1), fields: z.array(z.enum(FRONT_MATTER_FIELDS)).min(1).max(FRONT_MATTER_FIELDS.length) }),
     description: "A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', revision: 4, fields: ['inclusion', 'fileMatchPattern'] },
+    },
+
+  // SPC-05: threaded comments (ids, source and counts; never their text).
+  'specs.comment.thread_created': {
+    targetType: 'spec_comment_thread',
+    details: CommentDetails,
+    description: 'A comment thread was started on a document (by a person, an agent, an MCP client or an API token).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.replied': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'A reply was added to a comment thread.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.edited': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'The author changed their comment.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
+  },
+  'specs.comment.deleted': {
+    targetType: 'spec_comment',
+    details: CommentDetails,
+    description: 'A comment was deleted: its text and mentions are gone, its author and time stay.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 0, mentions: 0 },
+  },
+  'specs.comment.resolved': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'A comment thread was resolved.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.reopened': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'A resolved comment thread was opened again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  'specs.comment.orphaned': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails,
+    description: 'The text a comment thread was on was removed from the document; the thread stays listed with its quote.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
   },
   // SAG-01: agent jobs (ids, kind, target, status, codes, counts and cost; never the instruction, the document or the answer).
   'specs.agent_job.requested': {

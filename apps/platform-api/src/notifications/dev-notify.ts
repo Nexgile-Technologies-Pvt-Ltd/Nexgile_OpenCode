@@ -71,6 +71,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), suggestionId: crypto.randomUUID(), decision: 'accepted', count: 1, deciderName: 'A development owner' }
     case 'specs.suggestion.proposed':
       return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), suggestionId: crypto.randomUUID(), source: 'agent', reason: 'proposed' }
+    case 'specs.comment.mentioned':
+    case 'specs.comment.replied':
+    case 'specs.comment.resolved':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), threadId: crypto.randomUUID(), actorName: 'A development owner' }
     default:
       return {}
   }

@@ -113,6 +113,15 @@ export const ERROR_CODES = {
   phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
   /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
   job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  // SPC-05: threaded comments.
+  /** A mentioned person cannot read the document (`details.userIds`). */
+  mention_not_member: { status: 422, i18nKey: 'specs.comments.errors.mentionNotMember' },
+  /** More than `COMMENT_LIMITS.mentionsPerComment` (10) people mentioned in one comment. */
+  too_many_mentions: { status: 422, i18nKey: 'specs.comments.errors.tooManyMentions' },
+  /** The comment is older than `COMMENT_LIMITS.editDays` (7 days) and can no longer be edited. */
+  edit_window_closed: { status: 403, i18nKey: 'specs.comments.errors.editWindowClosed' },
+  /** The comment holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
+  secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */
