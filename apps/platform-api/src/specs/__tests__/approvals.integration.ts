@@ -194,16 +194,25 @@ async function ticketFor(who: Person, documentId: string): Promise<CollabTicket>
 
 const providers: CollabProvider[] = []
 async function connect(who: Person, documentId: string, kind: SpecDocumentKind): Promise<CollabProvider> {
+  const tickets: string[] = []
   const p = createCollabProvider({
     documentId,
     doc: new Y.Doc(),
     kind,
-    getTicket: () => ticketFor(who, documentId),
+    getTicket: () => ticketFor(who, documentId).then(
+      (ticket) => (tickets.push('201'), ticket),
+      (error: { status?: number }) => {
+        tickets.push(String(error.status ?? 'error'))
+        throw error
+      },
+    ),
     createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
     backoff: { minMs: 50, maxMs: 200 },
   })
   providers.push(p)
-  await until(() => p.status() === 'synced' || p.status() === 'read-only', 'synced')
+  await until(() => p.status() === 'synced' || p.status() === 'read-only', 'synced').catch((error: Error) => {
+    throw new Error(`${error.message}: status ${p.status()}, tickets ${tickets.join(' ') || 'none'}`)
+  })
   return p
 }
 

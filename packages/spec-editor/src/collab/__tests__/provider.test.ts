@@ -464,6 +464,22 @@ describe('rights and closes', () => {
     await until(() => md(server.doc).includes('Written after the switch.'), 'the server has the edit')
   })
 
+  it('opened while approved (a read ticket, locked), then reopened: access() turns write and the same connection writes (SPC-07)', async () => {
+    const server = new FakeServer()
+    server.access = 'read'
+    server.readReason = 'locked'
+    const { provider } = start(server)
+    await until(() => provider.status() === 'read-only', 'read-only')
+    expect(provider.access()).toBe('read')
+    expect(provider.readOnlyReason()).toBe('locked')
+    server.setAccess('write')
+    await until(() => provider.status() === 'synced', 'writes after the reopen')
+    expect(provider.access()).toBe('write')
+    expect(provider.readOnlyReason()).toBeNull()
+    append(provider.doc(), 'Written after the reopen.')
+    await until(() => md(server.doc).includes('Written after the reopen.'), 'the server has the edit')
+  })
+
   for (const [sent, seen] of [
     ['locked', 'locked'],
     ['role', 'role'],

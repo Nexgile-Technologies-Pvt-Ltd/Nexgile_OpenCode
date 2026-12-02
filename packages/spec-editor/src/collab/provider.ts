@@ -100,6 +100,11 @@ export interface CollabProvider {
   status(): CollabStatus
   /** Why the server says `read-only` (null while it lets this person write, or before it said either). */
   readOnlyReason(): CollabReadOnlyReason | null
+  /**
+   * What the connection may do now: the ticket's `access`, then what the server says on the open socket (a document
+   * opened while approved is `read`, and `write` once it is reopened, SPC-07). `read` before the first ticket.
+   */
+  access(): 'write' | 'read'
   pendingUpdates(): number
   unsentText(): string | null
   sendStale(): void
@@ -484,6 +489,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     doc: () => doc,
     status: () => status,
     readOnlyReason: () => readReason,
+    access: () => access,
     pendingUpdates: () => pending,
     unsentText: () => unsent,
     sendStale() {
