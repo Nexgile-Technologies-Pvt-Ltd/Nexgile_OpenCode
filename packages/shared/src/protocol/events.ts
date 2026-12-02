@@ -13,6 +13,7 @@ import type { ProjectThreadsChangedEvent } from '../threads/types'
 import type { LoadedSkill } from '../skills/types'
 import type { SkillScanProgressEvent } from '../skills/skill-scan'
 import type { SpecSyncFilesResult, SpecTaskStoppedEvent } from '@nexgile/spec-model/types'
+import type { SpecAgentJobResult } from '@nexgile/spec-model/agent-jobs'
 import type { LoadedPlugin } from '../plugins/types'
 import type { ClaudeCodeSyncStatus } from '../claude-code-sync/types'
 import type { LoadedProject } from '../projects/types'
@@ -74,6 +75,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.specs.CHANGED]: [workspaceId: string, projectRoot: string]
   [RPC_CHANNELS.specs.SYNCED]: [workspaceId: string, result: SpecSyncFilesResult]
   [RPC_CHANNELS.specs.TASK_STOPPED]: [workspaceId: string, event: SpecTaskStoppedEvent]
+  // SAG-01: an agent job's turn ended (only to the specs-agent connection that started it)
+  [RPC_CHANNELS.specs.AGENT_JOB_FINISHED]: [workspaceId: string, result: SpecAgentJobResult]
   // Steering files changed (the client refetches with its own working directory)
   [RPC_CHANNELS.steering.CHANGED]: [workspaceId: string]
   // The organization's managed settings changed (issue #79)

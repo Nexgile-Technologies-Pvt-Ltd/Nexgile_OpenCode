@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { getAllChannelValues, RPC_CHANNELS } from '../channels'
-import { LOCAL_ONLY_CHANNELS, REMOTE_ELIGIBLE_CHANNELS } from '../routing'
+import { isLocalOnly, isRemoteEligible, LOCAL_ONLY_CHANNELS, REMOTE_ELIGIBLE_CHANNELS } from '../routing'
 
 describe('channel routing exhaustiveness', () => {
   const all = getAllChannelValues()
@@ -66,6 +66,27 @@ describe('channel routing behavior', () => {
       if (ch.startsWith('server:')) {
         throw new Error(`server:* channel "${ch}" must be REMOTE_ELIGIBLE, not LOCAL_ONLY`)
       }
+    }
+  })
+})
+
+describe('specs agent job channels (SAG-01)', () => {
+  // platform-api reaches these on the project's agent runner through PLT-15's callRunner, so they must be
+  // remote-eligible; a local-only classification would refuse every agent job on a cloud runner.
+  const channels = [
+    RPC_CHANNELS.specs.RUN_AGENT_JOB,
+    RPC_CHANNELS.specs.CANCEL_AGENT_JOB,
+    RPC_CHANNELS.specs.AGENT_JOB_FINISHED,
+  ]
+
+  test('the three channels have the names platform-api calls', () => {
+    expect(channels).toEqual(['specs:runAgentJob', 'specs:cancelAgentJob', 'specs:agentJobFinished'])
+  })
+
+  test('each is remote-eligible and not local-only', () => {
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
     }
   })
 })

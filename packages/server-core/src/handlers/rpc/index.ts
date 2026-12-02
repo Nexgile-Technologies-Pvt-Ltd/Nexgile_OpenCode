@@ -32,6 +32,7 @@ import { registerCatalogHandlers } from './catalog'
 import { registerMcpConfigHandlers } from './mcp-config'
 import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
+import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -87,6 +88,7 @@ export function registerCoreRpcHandlers(
   registerMcpConfigHandlers(server, deps)
   registerMcpServersHandlers(server, deps)
   registerSpecsHandlers(server, deps)
+  registerSpecAgentJobHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)

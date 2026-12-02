@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-884 channels.
+887 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 704 | 0 |
+| Served by runner | 707 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 126 | |
@@ -831,7 +831,7 @@ Works in the cloud:
 
 ### specs
 
-15 channels: 13 work, 2 not offered.
+18 channels: 16 work, 2 not offered.
 
 Works in the cloud:
 
@@ -850,6 +850,9 @@ Works in the cloud:
 | `specs:preparePropertyTests` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `specs:taskStopped` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `specs:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
+| `specs:runAgentJob` | Served by runner | platform services only | SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
+| `specs:cancelAgentJob` | Served by runner | platform services only | SAG-01: stops a running agent job's turn, from platform-api's specs-agent service (runner only). |
+| `specs:agentJobFinished` | Served by runner | sent to clients | SAG-01: the agent job's answer, pushed only to the specs-agent connection that started it (runner only). |
 
 Not offered:
 

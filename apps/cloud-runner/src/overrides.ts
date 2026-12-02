@@ -374,6 +374,8 @@ export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
     return []
   },
   [RPC_CHANNELS.projects.CREATE]: args => folderValue(record(args[1]).workingDirectory),
+  // SAG-01: an agent job's session works in the project's checkout
+  [RPC_CHANNELS.specs.RUN_AGENT_JOB]: args => folderValue(record(args[1]).workingDirectory),
   [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
   [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
   // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation

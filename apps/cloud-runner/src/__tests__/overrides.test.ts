@@ -395,6 +395,9 @@ describe('working folders (RUN-03)', () => {
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml('/h') }])).toEqual(['/h'])
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml() }])).toEqual([])
     expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: ': not yaml [' }])).toEqual([])
+    // SAG-01: an agent job's session works in the project's checkout; a project without one sends none
+    expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: '/data/workspace/acme/app' }])).toEqual(['/data/workspace/acme/app'])
+    expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).toEqual([])
   })
 
   it.skipIf(!posix)('takes a folder inside the checkouts folder or the temporary folder', async () => {
@@ -404,6 +407,9 @@ describe('working folders (RUN-03)', () => {
       expect(r.calls).toHaveLength(1)
     }
     expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'none' }])).refused).toBeNull()
+    const job = await call(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: repo }])
+    expect([job.refused, job.calls.length]).toEqual([null, 1])
+    expect((await call(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).refused).toBeNull()
   })
 
   it.skipIf(!posix)('refuses the config folder, the home folder, /, a link out, ~, a relative path and a non-string, logging the channel only', async () => {
@@ -421,6 +427,8 @@ describe('working folders (RUN-03)', () => {
       [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', config]],
       [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', 42]],
       [RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: taskYaml(config) }]],
+      [RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: config }]],
+      [RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: home }]],
     ] as const
     for (const [channel, args] of refusals) {
       lines = []

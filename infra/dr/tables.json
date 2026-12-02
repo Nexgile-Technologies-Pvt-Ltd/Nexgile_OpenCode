@@ -5,6 +5,9 @@
   "activity_events": {
     "optional": true
   },
+  "agent_jobs": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },

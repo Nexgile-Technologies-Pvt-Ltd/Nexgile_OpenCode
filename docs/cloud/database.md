@@ -182,6 +182,12 @@ The base tables:
   tenant convention with the key `(org_id, id)`: a suggestion's id is the one its marks carry inside one document, so it
   is unique within its organisation only, and registering an id another organisation uses makes the caller's own
   suggestion instead of telling them the id is taken there (OPS-12's finding). Rows go with their document and project.
+- `agent_jobs` (SAG-01, migration `0044_agent_jobs.sql`) follows the tenant convention with the key `(org_id, id)`:
+  one row per specs agent job, holding ids, counts, usage and error codes. The person's instruction and selected passage
+  are kept only until the job is final (a check refuses a final row that still has them). One job at a time per
+  document is a partial unique index. Rows go with their organisation and project (`on delete cascade`); a deleted spec
+  or document sets its id to null, and a deleted person sets `requested_by` to null (OPS-07). The same migration adds
+  `spec_projects.agent_workspace_id`, a pointer to the project's PLT-07 agent workspace.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
