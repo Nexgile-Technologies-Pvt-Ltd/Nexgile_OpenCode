@@ -35,16 +35,20 @@ export const EARS_VAGUE_TERMS = [
 	"as needed",
 ] as const
 
-const VAGUE_PATTERNS: [string, RegExp][] = [
-	["fast", /(?<![\w-])fast(?![\w-])/i],
-	["quickly", /(?<![\w-])quickly(?![\w-])/i],
-	["user-friendly", /(?<![\w-])user-friendly(?![\w-])/i],
-	["intuitive", /(?<![\w-])intuitive(?:ly)?(?![\w-])/i],
-	["robust", /(?<![\w-])robust(?:ly)?(?![\w-])/i],
-	["appropriate", /(?<![\w-])appropriate(?:ly)?(?![\w-])/i],
-	["etc.", /(?<![\w-])etc\b\.?/i],
-	["and/or", /(?<![\w-])and\/or(?![\w-])/i],
-	["as needed", /(?<![\w-])as needed(?![\w-])/i],
+/**
+ * Each pattern with the text it cannot match without (lower case): `includes` on the lower-cased text first is the
+ * same answer, and spares nine lookbehind patterns per criterion (SPC-08's checks lint every criterion on each edit).
+ */
+const VAGUE_PATTERNS: [string, string, RegExp][] = [
+	["fast", "fast", /(?<![\w-])fast(?![\w-])/i],
+	["quickly", "quickly", /(?<![\w-])quickly(?![\w-])/i],
+	["user-friendly", "user-friendly", /(?<![\w-])user-friendly(?![\w-])/i],
+	["intuitive", "intuitive", /(?<![\w-])intuitive(?:ly)?(?![\w-])/i],
+	["robust", "robust", /(?<![\w-])robust(?:ly)?(?![\w-])/i],
+	["appropriate", "appropriate", /(?<![\w-])appropriate(?:ly)?(?![\w-])/i],
+	["etc.", "etc", /(?<![\w-])etc\b\.?/i],
+	["and/or", "and/or", /(?<![\w-])and\/or(?![\w-])/i],
+	["as needed", "as needed", /(?<![\w-])as needed(?![\w-])/i],
 ]
 
 interface Word {
@@ -133,7 +137,8 @@ export function lintEars(raw: string, kind: SpecCriterionKind): EarsFinding[] {
 		}
 	}
 
-	const vague = VAGUE_PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([term]) => term)
+	const lower = text.toLowerCase()
+	const vague = VAGUE_PATTERNS.filter(([, needle, pattern]) => lower.includes(needle) && pattern.test(text)).map(([term]) => term)
 	if (vague.length) {
 		findings.push({
 			code: "EARS005",

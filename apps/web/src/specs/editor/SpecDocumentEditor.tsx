@@ -39,6 +39,9 @@ import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
 import { useSuggestModeController, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { installSuggestionMarks } from '../suggestions/marks-view'
+import { CheckAtCaret } from '../checks/ChecksPanel'
+import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
@@ -164,6 +167,15 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     mode,
   }
 
+  // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
+  // the document (synced, or its offline copy), so the first run never competes with opening it
+  const contentReady = collab.status !== 'connecting' && collab.status !== 'connected' && collab.status !== 'denied' && collab.status !== 'signed-out'
+  const [checkedEditor, setCheckedEditor] = useState<Editor | null>(null)
+  useEffect(() => {
+    if (editor && contentReady) setCheckedEditor(editor)
+  }, [editor, contentReady])
+  useSpecChecks(checkedEditor === editor ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+
   const lockedDate = approvedAt ? new Date(approvedAt).toLocaleDateString(i18n.language || 'en', { dateStyle: 'medium' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
 
@@ -238,6 +250,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         ) : (
           <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-editor-loading="" />
         )}
+        <CheckAtCaret editor={editor} />
+        <InsertEarsHost documentId={documentInfo.id} editor={editor} />
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">
         <EditorOutline editor={editor} />
@@ -369,6 +383,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         doc,
         provider,
         user: { name: user.name, color: '#4b5563' },
+        documentId: ctx.documentId,
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? 'specs.productDocs.frontMatter.usePanel' : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
@@ -376,7 +391,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
           callbacks.current.onContentError()
         },
       }),
-    [doc, kind, provider, t, user.name],
+    [doc, kind, provider, t, user.name, ctx.documentId],
   )
   const editor = useEditor({
     extensions,

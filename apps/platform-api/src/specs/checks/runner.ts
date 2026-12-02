@@ -1,0 +1,174 @@
+/**
+ * Runs the checks of SPC-08 step 8 off the event loop: a few worker threads (`worker.ts`), one run each at a time.
+ * A run that takes longer than {@link CHECKS_RUN_TIMEOUT_MS} is stopped (its thread is ended and a new one started),
+ * so a crafted document can neither hold a request for PLT-01's 30 s nor slow the API for everyone else. Results are
+ * kept per set of document revisions ({@link ChecksCache}): findings, never document text beyond what a finding
+ * quotes, and a revision that changes is simply never asked for again.
+ */
+import type { SpecCheckFile, SpecChecksOptions, SpecChecksResult } from '@nexgile/spec-model/checks'
+import type { ChecksWorkerRequest } from './worker.ts'
+
+/** One run's longest time (Proposed in the issue: 2 s). */
+export const CHECKS_RUN_TIMEOUT_MS = 2000
+/** Worker threads. Each takes one run at a time. */
+export const CHECKS_WORKERS = 2
+/** Runs that may wait for a thread; more answer 503 at once. */
+export const CHECKS_MAX_QUEUED = 32
+/** Results kept (each a few KB of findings). */
+export const CHECKS_CACHE_ENTRIES = 256
+
+/** The run took longer than its time and was stopped. */
+export class ChecksStopped extends Error {
+  constructor(readonly durationMs: number) {
+    super('The checks took too long and were stopped.')
+    this.name = 'ChecksStopped'
+  }
+}
+
+/** The checks could not run: the thread failed, or too many runs are waiting. */
+export class ChecksUnavailable extends Error {
+  constructor(readonly reason: 'failed' | 'busy' | 'closed') {
+    super(`The checks are unavailable (${reason}).`)
+    this.name = 'ChecksUnavailable'
+  }
+}
+
+export interface ChecksRunner {
+  run(files: SpecCheckFile[], options: Omit<SpecChecksOptions, 'secrets'>, test?: { fault?: 'throw' | 'hang' }): Promise<SpecChecksResult>
+  close(): void
+}
+
+interface Job {
+  request: ChecksWorkerRequest
+  resolve: (result: SpecChecksResult) => void
+  reject: (error: Error) => void
+}
+
+interface Slot {
+  worker: Worker | null
+  job: Job | null
+  timer: ReturnType<typeof setTimeout> | null
+  startedAt: number
+}
+
+export interface ChecksRunnerOptions {
+  timeoutMs?: number
+  workers?: number
+  maxQueued?: number
+  /** For tests: the worker to start (default: `worker.ts`). */
+  createWorker?: () => Worker
+}
+
+export function createChecksRunner(options: ChecksRunnerOptions = {}): ChecksRunner {
+  const timeoutMs = options.timeoutMs ?? CHECKS_RUN_TIMEOUT_MS
+  const maxQueued = options.maxQueued ?? CHECKS_MAX_QUEUED
+  const createWorker = options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href))
+  const slots: Slot[] = Array.from({ length: options.workers ?? CHECKS_WORKERS }, () => ({ worker: null, job: null, timer: null, startedAt: 0 }))
+  const queue: Job[] = []
+  let nextId = 1
+  let closed = false
+
+  const finish = (slot: Slot) => {
+    if (slot.timer) clearTimeout(slot.timer)
+    slot.timer = null
+    slot.job = null
+    pump()
+  }
+
+  const end = (slot: Slot) => {
+    slot.worker?.terminate()
+    slot.worker = null
+  }
+
+  const start = (slot: Slot): Worker => {
+    const worker = createWorker()
+    // the threads never keep the process running on their own (shutdown, tests)
+    ;(worker as Worker & { unref?: () => void }).unref?.()
+    worker.onmessage = (event: MessageEvent) => {
+      const message = event.data as { id: number; ok: boolean; result?: SpecChecksResult; error?: string }
+      const job = slot.job
+      if (!job || job.request.id !== message.id) return
+      if (message.ok) job.resolve(message.result!)
+      else job.reject(new ChecksUnavailable('failed'))
+      finish(slot)
+    }
+    worker.onerror = () => {
+      const job = slot.job
+      end(slot)
+      if (job) {
+        job.reject(new ChecksUnavailable('failed'))
+        finish(slot)
+      }
+    }
+    slot.worker = worker
+    return worker
+  }
+
+  const pump = () => {
+    for (const slot of slots) {
+      if (slot.job || queue.length === 0 || closed) continue
+      const job = queue.shift()!
+      slot.job = job
+      slot.startedAt = performance.now()
+      slot.timer = setTimeout(() => {
+        // a thread busy in a run cannot be interrupted: end it and start another for the next run
+        end(slot)
+        job.reject(new ChecksStopped(Math.round(performance.now() - slot.startedAt)))
+        finish(slot)
+      }, timeoutMs)
+      try {
+        ;(slot.worker ?? start(slot)).postMessage(job.request)
+      } catch {
+        end(slot)
+        job.reject(new ChecksUnavailable('failed'))
+        finish(slot)
+      }
+    }
+  }
+
+  return {
+    run(files, runOptions, test) {
+      if (closed) return Promise.reject(new ChecksUnavailable('closed'))
+      if (queue.length >= maxQueued) return Promise.reject(new ChecksUnavailable('busy'))
+      return new Promise<SpecChecksResult>((resolve, reject) => {
+        queue.push({ request: { id: nextId++, files, options: runOptions, ...(test?.fault ? { fault: test.fault } : {}) }, resolve, reject })
+        pump()
+      })
+    },
+    close() {
+      closed = true
+      for (const job of queue.splice(0)) job.reject(new ChecksUnavailable('closed'))
+      for (const slot of slots) {
+        if (slot.timer) clearTimeout(slot.timer)
+        slot.job?.reject(new ChecksUnavailable('closed'))
+        slot.job = null
+        end(slot)
+      }
+    },
+  }
+}
+
+/** The last results by key (least recently used goes first). */
+export class ChecksCache {
+  private readonly entries = new Map<string, SpecChecksResult>()
+
+  constructor(private readonly max = CHECKS_CACHE_ENTRIES) {}
+
+  get(key: string): SpecChecksResult | undefined {
+    const hit = this.entries.get(key)
+    if (hit === undefined) return undefined
+    this.entries.delete(key)
+    this.entries.set(key, hit)
+    return hit
+  }
+
+  set(key: string, result: SpecChecksResult): void {
+    this.entries.delete(key)
+    this.entries.set(key, result)
+    while (this.entries.size > this.max) this.entries.delete(this.entries.keys().next().value!)
+  }
+
+  get size(): number {
+    return this.entries.size
+  }
+}

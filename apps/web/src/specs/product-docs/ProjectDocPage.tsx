@@ -25,6 +25,8 @@ import { specsProblem } from '../specs-errors'
 import '../suggestions'
 // the Front matter tab
 import './index'
+// SPC-08: the Checks tab and Insert EARS criterion
+import '../checks'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',

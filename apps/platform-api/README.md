@@ -357,6 +357,24 @@ a steering file ([docs/specs/product-documents.md](../../docs/specs/product-docu
   changed, never their values). Logs: `specs.project_document.created`. Deleted documents are removed by
   `specs.purge` after 30 days.
 
+**Checks** (SPC-08; schemas in `packages/platform-client/src/schemas/specs-checks.ts`, code in `src/specs/checks/`,
+the checks themselves in [docs/specs/checks.md](../../docs/specs/checks.md)):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/checks` | `specs.checks.get` | `specs.document.read` |
+| `GET /documents/:documentId/checks` | `specs.document.checks` (a spec's document: its whole spec) | `specs.document.read` |
+
+- `runSpecChecks` of `@nexgile/spec-model/checks` on the stored Markdown, the function the web app's Checks tab runs
+  in the browser, with ART-23's credential check added (`SPEC_SECRET`: the line and the rule's name, never the value).
+  Findings in one shape (at most 1,000, `omitted` counts the rest) and each check's own result.
+- Runs on two worker threads (`runner.ts`), never on the request's thread; a run longer than 2 s is stopped and
+  answers 503 `unavailable` with `Retry-After: 5` (`details.reason: 'checks_stopped'`), as does a queue of 32 waiting
+  runs. Results are kept per set of document revisions (256 sets), so a revision is checked once.
+- 60 calls a minute a person on each route. Metrics: `specs_checks_cache_total{result}`,
+  `specs_checks_runs_stopped_total`, `specs_checks_findings_total{code}`; alert `SpecsChecksStopped`
+  ([runbook](../../docs/runbooks/specs-checks-stopped.md)).
+
 **Notifications** (PLT-12, in the transaction of the change; payloads carry ids only: `projectKey`, `specSlug`,
 `documentKind`, `documentId`, `suggestionId`, never a text):
 

@@ -28,6 +28,7 @@ import {
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
+import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -44,6 +45,8 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
+import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
+import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const LIMITS_DOC = join(ROOT, 'docs', 'cloud', 'limits.md')
@@ -111,6 +114,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.suggestions.*', 'SPC-04'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.agentJobs.*', 'SAG-01'],
+  ['specs.checks.*', 'SPC-08'],
+  ['specs.document.checks', 'SPC-08'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -581,6 +586,16 @@ function specsArea(c: PlatformConfig): LimitArea {
         over: 'co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit',
         owner: 'SPC-08',
       },
+      {
+        what: 'One run of the checks (`specs.checks.get`, `specs.document.checks`)',
+        key: 'request',
+        limit: `${num(CHECKS_RUN_TIMEOUT_MS / 1000)} s`,
+        window: '—',
+        over: `the run is stopped: 503 \`unavailable\` with \`Retry-After: ${CHECKS_RETRY_AFTER_SECONDS}\`, nothing kept (alert \`SpecsChecksStopped\`)`,
+        owner: 'SPC-08',
+      },
+      { what: 'Runs of the checks waiting for a thread', key: 'platform-api instance', limit: num(CHECKS_MAX_QUEUED), window: 'at once', over: `503 \`unavailable\` with \`Retry-After: ${CHECKS_RETRY_AFTER_SECONDS}\``, owner: 'SPC-08' },
+      { what: 'Findings the checks list', key: 'request', limit: num(MAX_SPEC_CHECK_FINDINGS), window: '—', over: 'the rest are counted in `omitted`', owner: 'SPC-08' },
       ...agentRows(c),
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),

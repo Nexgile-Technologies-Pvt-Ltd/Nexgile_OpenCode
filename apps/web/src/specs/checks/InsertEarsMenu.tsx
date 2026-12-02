@@ -1,0 +1,212 @@
+/**
+ * Insert EARS criterion (SPC-08 step 6): a dialog that lists `EARS_PATTERNS` with each one's description and example,
+ * takes the parts of the chosen pattern (each may stay empty), shows the criterion it will write and inserts it at the
+ * end of the Acceptance Criteria of the requirement the cursor is in, numbered with the next free number
+ * (`ears-insert.ts`). Parts left empty stay `<placeholder>`; the Checks tab lists each as `SPEC_PLACEHOLDER`.
+ *
+ * It opens from the document toolbar, from the menu beside selected text, and by typing `/` in an empty line inside a
+ * requirement's acceptance criteria (the editor has no slash menu of its own: this is the one entry of one). Outside a
+ * requirement with Acceptance Criteria the dialog says where to put the cursor instead. A native `<dialog>` opened
+ * with `showModal()`: focus stays inside, Escape closes it, and closing puts the focus back in the editor.
+ */
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Editor } from '@tiptap/core'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { EARS_PATTERNS, type EarsPatternId } from '@nexgile/spec-model/ears'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import type { SpecDocumentContext } from '../editor/registries'
+import { criteriaPlaceAt, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
+
+/** The parts a pattern's template asks for, in its order, with the field each fills. */
+const PART_FIELDS: Array<{ placeholder: string; field: keyof EarsFields }> = [
+  { placeholder: '<state>', field: 'state' },
+  { placeholder: '<trigger>', field: 'trigger' },
+  { placeholder: '<unwanted condition>', field: 'condition' },
+  { placeholder: '<feature is included>', field: 'feature' },
+  { placeholder: '<system>', field: 'system' },
+  { placeholder: '<response>', field: 'response' },
+]
+
+export function partsOf(pattern: EarsPatternId): Array<keyof EarsFields> {
+  const template = EARS_PATTERNS.find((p) => p.id === pattern)!.template
+  return PART_FIELDS.filter((part) => template.includes(part.placeholder))
+    .sort((a, b) => template.indexOf(a.placeholder) - template.indexOf(b.placeholder))
+    .map((part) => part.field)
+}
+
+/** Which editor's dialog is open, and for which place (null: the cursor is not in acceptance criteria). */
+interface OpenMenu {
+  documentId: string
+  place: CriteriaPlace | null
+}
+
+let open: OpenMenu | null = null
+const listeners = new Set<() => void>()
+
+function setOpen(next: OpenMenu | null) {
+  open = next
+  for (const listener of [...listeners]) listener()
+}
+
+/** Opens the dialog for the cursor of `editor` (the toolbar's, the selection menu's and `/`'s action). */
+export function openInsertEars(documentId: string, editor: Pick<Editor, 'state'>) {
+  setOpen({ documentId, place: criteriaPlaceAt(editor.state) })
+}
+
+function useOpenMenu(documentId: string): OpenMenu | null {
+  const current = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => open,
+    () => null,
+  )
+  return current?.documentId === documentId ? current : null
+}
+
+/** Whether the action shows: a requirements document someone can change. */
+export function insertEarsVisible(ctx: Pick<SpecDocumentContext, 'kind' | 'mode' | 'editor'>): boolean {
+  return ctx.kind === 'requirements' && ctx.mode !== 'viewing' && Boolean(ctx.editor?.isEditable)
+}
+
+export const insertEarsSlashKey = new PluginKey('specInsertEarsSlash')
+
+/** `/` typed in an empty line inside a requirement's acceptance criteria opens the dialog instead of writing `/`. */
+export function insertEarsSlashPlugin(documentId: string, onOpen: (place: CriteriaPlace) => void = (place) => setOpen({ documentId, place })): Plugin {
+  return new Plugin({
+    key: insertEarsSlashKey,
+    props: {
+      handleTextInput(view, from, to, text) {
+        if (text !== '/' || from !== to || !view.editable) return false
+        const $from = view.state.doc.resolve(from)
+        if (!$from.parent.isTextblock || $from.parent.content.size !== 0) return false
+        const place = criteriaPlaceAt(view.state, from)
+        if (!place) return false
+        onOpen(place)
+        return true
+      },
+    },
+  })
+}
+
+/** The dialog of one editor; rendered by the document page, open while `openInsertEars` says so. */
+export function InsertEarsHost({ documentId, editor }: { documentId: string; editor: Editor | null }) {
+  const menu = useOpenMenu(documentId)
+  // the `/` entry is one of the editor's own plugins (`specPageExtensions`)
+
+  useEffect(() => () => {
+    if (open?.documentId === documentId) setOpen(null)
+  }, [documentId])
+
+  if (!menu || !editor) return null
+  const close = () => {
+    setOpen(null)
+    if (!editor.isDestroyed) editor.view.focus()
+  }
+  return (
+    <InsertEarsDialog
+      place={menu.place}
+      onClose={close}
+      onInsert={(text) => {
+        if (editor.isDestroyed || !editor.isEditable) return close()
+        // the cursor may have moved, or others typed, since the dialog opened: find the place again
+        const place = criteriaPlaceAt(editor.state, menu.place?.fillAt ?? editor.state.selection.from) ?? menu.place
+        if (place) editor.view.dispatch(insertEarsCriterion(editor.state, place, text))
+        close()
+      }}
+    />
+  )
+}
+
+export interface InsertEarsDialogProps {
+  place: CriteriaPlace | null
+  onInsert(text: string): void
+  onClose(): void
+}
+
+export function InsertEarsDialog({ place, onInsert, onClose }: InsertEarsDialogProps) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  const [pattern, setPattern] = useState<EarsPatternId>('event')
+  const [fields, setFields] = useState<EarsFields>({})
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') dialog.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  const text = earsCriterionText(pattern, fields)
+  const chosen = EARS_PATTERNS.find((p) => p.id === pattern)!
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (place) onInsert(text)
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={`${id}-title`}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      className="w-full max-w-xl rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim"
+      data-insert-ears=""
+    >
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4 p-5">
+        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.productDocs.insertEars.title')}</h2>
+        {!place ? (
+          <p className="text-label-sm" data-insert-ears-nowhere="">{t('specs.productDocs.insertEars.nowhere')}</p>
+        ) : (
+          <>
+            <p className="text-label-sm text-foreground/70" data-insert-ears-where={place.number}>
+              {t('specs.productDocs.insertEars.where', { number: place.number, requirement: place.requirement })}
+            </p>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-label-sm font-medium">{t('specs.productDocs.insertEars.pattern')}</legend>
+              {EARS_PATTERNS.map((p) => (
+                <label key={p.id} className="flex cursor-pointer items-start gap-2 rounded-md border border-border p-2 has-[:checked]:border-accent" data-ears-pattern={p.id}>
+                  <input type="radio" name={`${id}-pattern`} value={p.id} checked={pattern === p.id} onChange={() => setPattern(p.id)} className="mt-1" />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-label-sm font-medium">{t(`specs.ears.pattern.${p.id}`)}</span>
+                    <span className="text-label-sm text-foreground/70">{t(`specs.productDocs.insertEars.description.${p.id}`)}</span>
+                    <code className="break-words font-mono text-label-sm text-foreground/70">{p.example}</code>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="flex flex-col gap-2">
+              {partsOf(chosen.id).map((field) => (
+                <div key={field} className="flex flex-col gap-1">
+                  <label htmlFor={`${id}-${field}`} className="text-label-sm font-medium">{t(`specs.productDocs.insertEars.field.${field}`)}</label>
+                  <input
+                    id={`${id}-${field}`}
+                    value={fields[field] ?? ''}
+                    maxLength={500}
+                    onChange={(event) => setFields({ ...fields, [field]: event.target.value })}
+                    className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    data-ears-field={field}
+                  />
+                </div>
+              ))}
+              <p className="text-label-sm text-foreground/70">{t('specs.productDocs.insertEars.emptyParts')}</p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-label-sm font-medium">{t('specs.productDocs.insertEars.preview')}</span>
+              <code className="break-words rounded-md bg-foreground/[0.04] p-2 font-mono text-label-sm" data-insert-ears-preview="">{`${place.number}. ${text}`}</code>
+            </div>
+          </>
+        )}
+        <div className="flex justify-end gap-2">
+          <SecondaryButton onClick={onClose}>{t('specs.productDocs.insertEars.cancel')}</SecondaryButton>
+          {place && <PrimaryButton type="submit" data-insert-ears-submit="">{t('specs.productDocs.insertEars.insert')}</PrimaryButton>}
+        </div>
+      </form>
+    </dialog>
+  )
+}

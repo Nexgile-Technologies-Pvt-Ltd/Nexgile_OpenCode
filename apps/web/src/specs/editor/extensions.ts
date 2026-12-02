@@ -39,6 +39,8 @@ import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteRefusal } from './status'
 import { cycleTaskState, duplicateTasks, enterInTask, indentTask, taskLineAtSelection, useNextFreeId } from './task-ids'
+import { checkDecorationsPlugin } from '../checks/CheckDecorations'
+import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -53,6 +55,8 @@ export interface SpecEditorSetup {
   onRefused?: (reason: SpecEditRefusal) => void
   /** The shared content stopped fitting the schema (it is kept; editing and writes pause). */
   onInvalidContent?: (error: Error) => void
+  /** The document's id, for Insert EARS criterion's `/` entry (SPC-08); without it there is none. */
+  documentId?: string
 }
 
 export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
@@ -300,12 +304,17 @@ export class LineBreaksAsText extends DOMParser {
   }
 }
 
-const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused'>) =>
+const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'documentId'>) =>
   Extension.create({
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
       return [
         ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t)] : []),
+        // SPC-08: the checks' underlines (empty until the checks run) and Insert EARS criterion's `/`. They are the
+        // editor's own from the start: a plugin added later recreates every plugin view, and the co-editing binding's
+        // redraws the whole document.
+        checkDecorationsPlugin(),
+        ...(setup.kind === 'requirements' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId)] : []),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind)),
         editableMirrorPlugin(),

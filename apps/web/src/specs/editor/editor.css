@@ -215,3 +215,30 @@
   color: var(--foreground);
   user-select: none;
 }
+
+/*
+ * Checks (SPC-08): the text of each finding is underlined in its severity's colour and style (an error wavy, a
+ * warning dashed, an info dotted), so the severity never rests on colour alone; the words are the underline's title
+ * and are shown under the editor while the caret is in it (`checks/ChecksPanel.tsx`, `CheckAtCaret`).
+ */
+.spec-editor .spec-check {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+.spec-editor .spec-check-error { text-decoration-style: wavy; text-decoration-color: var(--destructive-solid); }
+.spec-editor .spec-check-warning { text-decoration-style: dashed; text-decoration-color: var(--info-solid); }
+.spec-editor .spec-check-info { text-decoration-style: dotted; text-decoration-color: var(--accent-solid); }
+/* a finding on part of a text another finding underlines (a placeholder in a line that is not EARS): its line below */
+.spec-editor .spec-check .spec-check { text-underline-offset: 0.55em; }
+.spec-check-badge {
+  display: inline-block;
+  border-radius: 0.25rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.spec-check-badge-error { background: var(--destructive-tint); color: var(--destructive-text); }
+.spec-check-badge-warning { background: var(--info-tint); color: var(--info-text); }
+.spec-check-badge-info { background: var(--accent-tint); color: var(--accent-text); }

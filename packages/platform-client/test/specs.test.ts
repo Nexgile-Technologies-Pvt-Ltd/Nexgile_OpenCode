@@ -11,6 +11,7 @@ import {
   ROUTES,
   SPEC_PROJECT_KEY_PATTERN,
   SPECS_ACTIONS,
+  SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
   SPECS_ROLES,
@@ -29,8 +30,8 @@ const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
 describe('specs routes', () => {
   test('22 routes, ids specs.<area>.<verb>, all organisation routes of a session', () => {
     // SPC-01's routes; later issues add theirs in their own schema files (specs-collab.ts: SPC-02, specs-suggestions.ts:
-    // SPC-04, specs-project-docs.ts: SPC-08, specs-agent-jobs.ts: SAG-01)
-    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_AGENT_JOB_ROUTES }
+    // SPC-04, specs-project-docs.ts and specs-checks.ts: SPC-08, specs-agent-jobs.ts: SAG-01)
+    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES }
     const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !(r.id in later))
     expect(specs).toHaveLength(22)
     for (const r of specs) {

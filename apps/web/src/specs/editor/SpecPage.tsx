@@ -29,6 +29,8 @@ import { specsProblem } from '../specs-errors'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
 // SPC-04: Suggesting
 import '../suggestions'
+// SPC-08: the Checks tab and Insert EARS criterion
+import '../checks'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {

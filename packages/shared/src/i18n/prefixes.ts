@@ -305,6 +305,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.apiTokens.areas.*': 'apps/web/src/account/tokens/CreateTokenDialog.tsx',
   // PLT-18: why an owner's test of an identity provider failed, by the reason the test came back with.
   'web.sso.testFailed.*': 'apps/web/src/settings/pages/sso-model.ts',
+  // SPC-08: Insert EARS criterion, each pattern's description and each part's label, by the pattern's id and part.
+  'specs.productDocs.insertEars.description.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
+  'specs.productDocs.insertEars.field.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */
