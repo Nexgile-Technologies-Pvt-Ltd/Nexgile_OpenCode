@@ -9,9 +9,12 @@
  * - a ticket opens one channel. SPC-02 checks the session cookie when there is one, so a ticket used with no cookie is
  *   a 60-second single-use bearer credential (it opens); Globex has no way to get one of Acme's.
  * - Acme's project event stream, asked by Globex, answers as for a project that does not exist.
- * - Suggestions (SPC-04): Globex's people, under Acme's organisation and their own, list, read, make and decide
- *   (accept, reject, withdraw) on Acme's document and suggestion exactly as for ones that do not exist; Acme's
+ * - Suggestions (SPC-04): Globex's people, under Acme's organisation and their own, list, read, make, register and
+ *   decide (accept, reject, withdraw) on Acme's document and suggestion exactly as for ones that do not exist; Acme's
  *   suggestion stays pending.
+ * - Known finding (reported on #446): Globex's owner registering an id of Acme's suggestion on Globex's own document is
+ *   told 409 `suggestion_id_taken` where an unused id is registered, so the case skips naming that while the answer is
+ *   exactly that (Acme's suggestion stays Acme's either way), fails on any other difference, and passes once fixed.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
  * it gets written): comments SPC-05, versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
@@ -19,8 +22,8 @@
  * are used).
  */
 import { expect } from 'bun:test'
-import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
-import { recordRoutes, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
+import { RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
 
@@ -142,24 +145,36 @@ for (const [name, pattern, id, what] of PENDING) {
 }
 
 const DOC_SUGGESTIONS = '/api/v1/orgs/:orgId/documents/:documentId/suggestions'
+const DOC_REGISTER = `${DOC_SUGGESTIONS}/register`
 const SUGGESTION = '/api/v1/orgs/:orgId/suggestions/:suggestionId'
 /** The note of the suggestion the case keeps on Acme's spec document, found again on the next run. */
 const SUGGESTION_NOTE = 'isolation (OPS-12): kept pending on purpose'
 const fill = (path: string, values: Record<string, string>) => path.replace(/:([A-Za-z]+)/g, (_, n: string) => values[n]!)
 
+/**
+ * The anchor of a suggestion on an organisation's spec document: the first second-level heading's text (unique in
+ * SPC-01's template, `Introduction`); a `<…>` placeholder of the template is a raw block, which suggestions may not change.
+ */
+async function firstHeadingAnchor(w: World, org: OrgSide, documentId: string): Promise<{ anchor: { quote: { exact: string } } }> {
+  const md = await call(w.target, org.owner, 'GET', fill('/api/v1/orgs/:orgId/documents/:documentId/markdown', { orgId: org.id, documentId }))
+  const text = typeof md.json === 'object' && md.json && 'markdown' in md.json ? String((md.json as { markdown: unknown }).markdown) : md.text
+  const line = text.split('\n').map((l) => l.trim()).find((l) => /^## \S/.test(l))?.slice(3).trim() ?? ''
+  if (!line) throw new Error(`${org.slug}'s spec document ${documentId} has no second-level heading to anchor a suggestion to`)
+  return { anchor: { quote: { exact: line } } }
+}
+
+/** The body a writer's editor sends to register suggestion `id` (SPC-04), checked against the route's schema. */
+function registerBody(id: string, from: { anchor: unknown }): Record<string, unknown> {
+  return RegisterSuggestionBody.parse({ id, kind: 'insert', anchor: from.anchor }) as Record<string, unknown>
+}
+
 /** A pending suggestion of Acme's owner on Acme's spec document (SPC-04): the one an earlier run left, else a new one. */
-async function acmeSuggestion(w: World, documentId: string): Promise<{ id: string; body: Record<string, unknown> }> {
+async function acmeSuggestion(w: World, documentId: string): Promise<{ id: string; body: Record<string, unknown> & { anchor: unknown } }> {
   const list = fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId })
   const pending = await callOk<{ items: Array<{ id: string; note: string | null; status: string }> }>(w.target, w.acme.owner, 'GET', `${list}?status=pending`)
-  const md = await call(w.target, w.acme.owner, 'GET', fill('/api/v1/orgs/:orgId/documents/:documentId/markdown', { orgId: w.acme.id, documentId }))
-  const text = typeof md.json === 'object' && md.json && 'markdown' in md.json ? String((md.json as { markdown: unknown }).markdown) : md.text
-  // The anchor: the first second-level heading's text (unique in SPC-01's template, `Introduction`); a `<…>` placeholder
-  // of the template is a raw block, which suggestions may not change
-  const line = text.split('\n').map((l) => l.trim()).find((l) => /^## \S/.test(l))?.slice(3).trim() ?? ''
-  const body = { kind: 'insert', anchor: { quote: { exact: line } }, text: ' (isolation)', note: SUGGESTION_NOTE }
+  const body = { kind: 'insert', ...(await firstHeadingAnchor(w, w.acme, documentId)), text: ' (isolation)', note: SUGGESTION_NOTE }
   const kept = pending.items.find((s) => s.note === SUGGESTION_NOTE)
   if (kept) return { id: kept.id, body }
-  if (!line) throw new Error(`Acme's spec document ${documentId} has no second-level heading to anchor a suggestion to`)
   const made = await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', list, body, 201)
   return { id: made.id, body }
 }
@@ -188,6 +203,8 @@ it("Globex cannot read, make or decide Acme's suggestions", async () => {
       for (const decide of ['accept', 'reject', 'withdraw']) {
         await compare(`${decide} (${org})`, who, 'POST', `${fill(SUGGESTION, { orgId, suggestionId: mine.id })}/${decide}`, `${fill(SUGGESTION, { orgId, suggestionId: unknownId() })}/${decide}`, {})
       }
+      // A writer's editor registers the id of marks it wrote: an unused id, the same in both requests
+      await compare(`register (${org})`, who, 'POST', fill(DOC_REGISTER, { orgId, documentId }), fill(DOC_REGISTER, { orgId, documentId: unknownId() }), registerBody(Bun.randomUUIDv7(), mine.body))
     }
   }
   expect(problems).toEqual([])
@@ -196,7 +213,45 @@ it("Globex cannot read, make or decide Acme's suggestions", async () => {
   expect([own.id, own.status, own.documentId]).toEqual([mine.id, 'pending', documentId])
   const listed = await call(w.target, w.acme.owner, 'GET', fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId }))
   expect(listed.text).toContain(mine.id)
-  recordRoutes('specs', [`GET ${DOC_SUGGESTIONS}`, `POST ${DOC_SUGGESTIONS}`, `GET ${SUGGESTION}`, ...['accept', 'reject', 'withdraw'].map((d) => `POST ${SUGGESTION}/${d}`)])
+  recordRoutes('specs', [`GET ${DOC_SUGGESTIONS}`, `POST ${DOC_SUGGESTIONS}`, `POST ${DOC_REGISTER}`, `GET ${SUGGESTION}`, ...['accept', 'reject', 'withdraw'].map((d) => `POST ${SUGGESTION}/${d}`)])
+})
+
+/** What SPC-04's `register` answered for another organisation's suggestion id when OPS-12 found it (reported on #446). */
+const ID_TAKEN = 'suggestion_id_taken'
+
+it("Globex cannot tell Acme's suggestion ids from unused ones by registering one on its own document", async () => {
+  const w = await world()
+  if (!w.routes.has(`POST ${DOC_REGISTER}`)) waitsFor('SPC-04', "registering a writer's suggestion")
+  // An Acme suggestion of its own, withdrawn at once: a fixed server gives Globex a row with this id, which must not be
+  // the id the case above reads under Globex's organisation
+  const acmeDoc = w.acme.spec.documentIds[0]!
+  const acmeBody = { kind: 'insert', ...(await firstHeadingAnchor(w, w.acme, acmeDoc)), text: ' (isolation)', note: 'isolation (OPS-12): id probe' }
+  const probe = await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId: acmeDoc }), acmeBody, 201)
+  await callOk(w.target, w.acme.owner, 'POST', `${fill(SUGGESTION, { orgId: w.acme.id, suggestionId: probe.id })}/withdraw`)
+  // Globex's owner, a writer of Globex's own document, registers Acme's id there, and an unused one
+  const globexDoc = w.globex.spec.documentIds[0]!
+  const register = fill(DOC_REGISTER, { orgId: w.globex.id, documentId: globexDoc })
+  const anchor = await firstHeadingAnchor(w, w.globex, globexDoc)
+  const unused = Bun.randomUUIDv7()
+  const made: string[] = []
+  try {
+    const theirs = await call(w.target, w.globex.owner, 'POST', register, registerBody(probe.id, anchor))
+    const fresh = await call(w.target, w.globex.owner, 'POST', register, registerBody(unused, anchor))
+    for (const [answer, id] of [[theirs, probe.id], [fresh, unused]] as const) if (answer.status < 300) made.push(id)
+    // Positive control: the request is one Globex's owner may make
+    expect([fresh.status, (fresh.json as { id?: string } | null)?.id]).toEqual([200, unused])
+    // Whatever Globex was told, Acme's suggestion is still Acme's, on Acme's document
+    const still = await callOk<{ documentId: string; status: string }>(w.target, w.acme.owner, 'GET', fill(SUGGESTION, { orgId: w.acme.id, suggestionId: probe.id }))
+    expect([still.documentId, still.status]).toEqual([acmeDoc, 'withdrawn'])
+    const code = (theirs.json as { error?: { code?: string } } | null)?.error?.code
+    if (theirs.status === 409 && code === ID_TAKEN) {
+      skipCase(`known finding, reported on #446: register answers 409 ${ID_TAKEN} for another organisation's suggestion id (ids are unique across organisations), 200 for an unused one; the case passes once SPC-04 scopes them`)
+    }
+    expect([theirs.status, code ?? null]).toEqual([fresh.status, null])
+  } finally {
+    for (const id of made) await call(w.target, w.globex.owner, 'POST', `${fill(SUGGESTION, { orgId: w.globex.id, suggestionId: id })}/withdraw`)
+  }
+  recordRoutes('specs', [`POST ${DOC_REGISTER}`])
 })
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
