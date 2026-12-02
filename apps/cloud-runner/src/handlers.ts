@@ -11,6 +11,7 @@
  */
 import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
+import { registerCodebaseIndexHandlers, type CodebaseIndexes } from '@nexgile/server-core/handlers/rpc/codebase-index'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -64,6 +65,11 @@ export interface RunnerHandlerOptions {
   providers?: ProviderChannelOptions
   /** WEB-14: large files through object storage; without them both channels answer `CAPABILITY_UNAVAILABLE`. */
   fileTransfers?: FileTransfers | null
+  /**
+   * SAG-07: the connected repositories' code indexes, for platform-api's code-index service; without them (no GitHub
+   * access) the status is empty and every refresh or search is `unknown_repository`.
+   */
+  codeIndex?: CodebaseIndexes | null
   /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
   chromiumVersion?: () => string | null
   /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
@@ -123,6 +129,8 @@ export function registerRunnerHandlers(
   else registerUnavailableEditorHandlers(guarded)
   // WEB-14: file:importTransfer (editor) and file:exportTransfer (viewer, its path confined by the override above)
   registerFileTransferHandlers(guarded, deps, options.fileTransfers ?? null)
+  // SAG-07: codebaseIndex:status, refresh and search (platform-api's code-index service only)
+  registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

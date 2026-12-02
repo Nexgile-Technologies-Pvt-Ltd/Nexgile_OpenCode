@@ -1,0 +1,440 @@
+/**
+ * SAG-07 (#397): the runner's hosted code index against temporary Git repositories (`git init`, a local bare remote,
+ * a clone where RUN-03 would put it): the first build and a restart with the persisted index, a refresh with paths,
+ * full refreshes (more than 1,000 changed files, a force push), the catch-up to `origin/<default>` at start after
+ * pushes made while the runner was stopped, a stale search, and the corner cases of the test plan (names, empty and
+ * binary repositories, a runner killed during a checkout, limits, links, hooks, other branches).
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { IgnoreRules, walkIndexableFiles } from '@nexgile/shared/codebase-index'
+import { spawnCodeIndexGit, type CodeIndexGit } from '@nexgile/server-core/services/code-index'
+import { makeCodeIndexFixture } from '../../scripts/make-code-index-fixture.ts'
+import {
+  codeIndexPath,
+  codeIndexRootsOf,
+  createRunnerCodeIndex,
+  memoryNearLimit,
+  type RunnerCodeIndex,
+  type RunnerCodeIndexOptions,
+} from '../code-index.ts'
+import { onLogEvent, setLogWriters } from '../log.ts'
+import { MetricsRegistry, setMetricsRegistry } from '../telemetry/metrics.ts'
+
+let tmp: string
+let restoreWriters: () => void
+const open: RunnerCodeIndex[] = []
+const events: Array<Record<string, unknown>> = []
+let stopListening: () => void
+
+function git(cwd: string, ...args: string[]): string {
+  const run = Bun.spawnSync(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'init.defaultBranch=main', ...args], { cwd, stderr: 'pipe' })
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`)
+  return run.stdout.toString().trim()
+}
+
+function write(dir: string, rel: string, text: string | Buffer): void {
+  const path = join(dir, rel)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, text)
+}
+
+interface Repo {
+  name: string
+  remote: string
+  work: string
+  workspaceRoot: string
+  cacheDir: string
+  mountPath: string
+  indexPath: string
+  push(message: string, ...extra: string[]): string
+  /** What RUN-03's sync does: fetch the clone. */
+  sync(): void
+  connected(): Array<{ nameWithOwner: string; path: string; defaultBranch: string }>
+}
+
+let n = 0
+function repo(name = 'acme/app', fill: (work: string) => void = work => {
+  write(work, 'src/payments/charge.ts', 'export function chargeCustomerCard(id: string) {\n  return id\n}\n')
+  write(work, 'src/mail/welcome.ts', 'export function sendWelcomeEmail(user: string) {\n  return user\n}\n')
+}, options: { empty?: boolean } = {}): Repo {
+  const base = join(tmp, `r${++n}`)
+  const remote = join(base, 'remote.git')
+  const work = join(base, 'work')
+  const workspaceRoot = join(base, 'workspace')
+  mkdirSync(base, { recursive: true })
+  git(base, 'init', '--bare', '-q', '-b', 'main', remote)
+  git(base, 'clone', '-q', remote, work)
+  const push = (message: string, ...extra: string[]) => {
+    git(work, 'add', '-A')
+    git(work, 'commit', '-q', '-m', message)
+    git(work, 'push', '-q', ...extra, 'origin', 'HEAD:main')
+    return git(work, 'rev-parse', 'HEAD')
+  }
+  if (!options.empty) {
+    fill(work)
+    push('first')
+  }
+  const mountPath = join(workspaceRoot, ...name.split('/'))
+  mkdirSync(dirname(mountPath), { recursive: true })
+  git(base, 'clone', '-q', remote, mountPath)
+  return {
+    name,
+    remote,
+    work,
+    workspaceRoot,
+    cacheDir: join(base, 'config', 'code-index'),
+    mountPath,
+    indexPath: codeIndexPath(workspaceRoot, name),
+    push,
+    sync: () => { git(mountPath, 'fetch', '-q', '--prune', 'origin') },
+    connected: () => [{ nameWithOwner: name, path: mountPath, defaultBranch: 'main' }],
+  }
+}
+
+function make(r: Repo, extra: Partial<RunnerCodeIndexOptions> = {}): RunnerCodeIndex {
+  const index = createRunnerCodeIndex({
+    workspaceRoot: r.workspaceRoot,
+    cacheDir: r.cacheDir,
+    checkouts: () => r.connected(),
+    watch: false,
+    lowPriority: false,
+    shouldPause: () => false,
+    ...extra,
+  })
+  open.push(index)
+  return index
+}
+
+async function stop(index: RunnerCodeIndex): Promise<void> {
+  await index.indexes.settled()
+  index.indexes.dispose()
+  const i = open.indexOf(index)
+  if (i >= 0) open.splice(i, 1)
+}
+
+const refreshes = (repository: string) => events.filter(e => e.repository === repository)
+/** Whether a hit's text holds the symbol (a search may still return other chunks that share a word with it). */
+const holds = (result: { hits: Array<{ text: string }> }, symbol: string) => result.hits.some(h => h.text.includes(symbol))
+
+beforeAll(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'sag07-runner-'))
+  restoreWriters = setLogWriters({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} })
+  stopListening = onLogEvent((event, fields) => {
+    if (event === 'code_index.refresh') events.push(fields)
+  })
+})
+afterEach(async () => {
+  for (const index of open.splice(0)) {
+    await index.indexes.settled()
+    index.indexes.dispose()
+  }
+})
+afterAll(() => {
+  stopListening()
+  restoreWriters()
+  rmSync(tmp, { recursive: true, force: true })
+})
+
+describe('where the index lives', () => {
+  it('one worktree per repository under .index, named owner__repo', () => {
+    expect(codeIndexPath('/data/workspace', 'acme-dev/hello-world')).toBe('/data/workspace/.index/acme-dev__hello-world')
+    expect(codeIndexRootsOf('/w', [{ nameWithOwner: 'Acme/My.Repo_v2', path: '/w/Acme/My.Repo_v2', defaultBranch: 'trunk' }])).toEqual([
+      { repository: 'Acme/My.Repo_v2', path: '/w/.index/Acme__My.Repo_v2', defaultBranch: 'trunk', mountPath: '/w/Acme/My.Repo_v2' },
+    ])
+  })
+
+  it('pauses near the memory limit only when the cgroup says so', () => {
+    const files = (current: string, max: string) => (path: string) => (path.endsWith('memory.current') ? current : max)
+    expect(memoryNearLimit('/cg', files('950', '1000'))).toBe(true)
+    expect(memoryNearLimit('/cg', files('899', '1000'))).toBe(false)
+    expect(memoryNearLimit('/cg', files('950', 'max'))).toBe(false)
+    expect(memoryNearLimit('/cg', () => { throw new Error('ENOENT') })).toBe(false)
+  })
+})
+
+describe('build, restart and catch-up', () => {
+  it('a 5,000-file repository goes indexing then ready with every indexable file; a restart re-reads at most 1%', async () => {
+    const r = repo('acme/big', work => makeCodeIndexFixture(work, 5000))
+    const first = make(r)
+    const building = first.catchUp()
+    expect(first.indexes.status()[0]).toMatchObject({ repository: 'acme/big', state: 'indexing', commit: '' })
+    await building
+    const walked = await walkIndexableFiles(r.indexPath, new IgnoreRules(r.indexPath))
+    const head = git(r.work, 'rev-parse', 'HEAD')
+    const ready = first.indexes.status()[0]!
+    expect(ready).toMatchObject({ state: 'ready', commit: head, fileCount: walked.files.length, truncated: false, root: '.index/acme__big' })
+    expect(walked.files.length).toBe(5000)
+    expect(existsSync(join(r.indexPath, '.git'))).toBe(true)
+    expect(first.indexes.filesRead('acme/big')).toBe(5000)
+    expect(refreshes('acme/big').at(-1)).toMatchObject({ mode: 'build', result: 'ok', files: 5000, worktree: 'created' })
+    await stop(first)
+
+    // While the runner is stopped: a push that modifies ten files and removes one
+    for (let i = 0; i < 10; i++) {
+      const path = join(r.work, 'src', 'group0000', `file${i * 6}.ts`)
+      writeFileSync(path, `${readFileSync(path, 'utf8')}export function pushedWhileAsleep${i}() { return ${i} }\n`)
+    }
+    rmSync(join(r.work, 'src', 'group0000', 'file1.py'))
+    const after = r.push('ten changes and a removal')
+    r.sync()
+
+    // The next start: a search sent right away answers from the new commit
+    const second = make(r)
+    const result = await second.indexes.search({ repository: 'acme/big', query: 'pushedWhileAsleep3', maxHits: 5, maxChars: 6000 })
+    expect(result.stale).toBeUndefined()
+    expect(result.commit).toBe(after)
+    expect(result.hits[0]?.path).toBe('src/group0000/file18.ts')
+    expect(second.indexes.status()[0]).toMatchObject({ state: 'ready', commit: after, fileCount: 4999 })
+    expect(second.indexes.filesRead('acme/big')).toBeLessThanOrEqual(50)
+    expect(second.indexes.filesRead('acme/big')).toBe(10)
+    expect((await second.indexes.search({ repository: 'acme/big', query: 'fixtureSymbol1', maxHits: 5, maxChars: 6000 })).hits.some(h => h.path === 'src/group0000/file1.py')).toBe(false)
+  }, 180_000)
+
+  it('a search right after start waits at most its limit, then answers stale', async () => {
+    const r = repo()
+    const inner = spawnCodeIndexGit()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const held: CodeIndexGit = async (args, options) => {
+      if (args.includes('worktree') && args.includes('add')) await gate
+      return inner(args, options)
+    }
+    const index = make(r, { git: held, searchWaitMs: 100 })
+    const result = await index.indexes.search({ repository: 'acme/app', query: 'chargeCustomerCard', maxHits: 5, maxChars: 6000 })
+    expect(result).toMatchObject({ stale: true, hits: [] })
+    release()
+    await index.indexes.settled()
+    expect((await index.indexes.search({ repository: 'acme/app', query: 'chargeCustomerCard', maxHits: 5, maxChars: 6000 })).hits[0]?.path).toBe('src/payments/charge.ts')
+  })
+
+  it('a push to another branch does not change the index', async () => {
+    const r = repo()
+    const index = make(r)
+    await index.catchUp()
+    const head = git(r.work, 'rev-parse', 'HEAD')
+    git(r.work, 'checkout', '-q', '-b', 'feature')
+    write(r.work, 'src/feature.ts', 'export function featureOnly() {}\n')
+    git(r.work, 'add', '-A')
+    git(r.work, 'commit', '-q', '-m', 'feature')
+    git(r.work, 'push', '-q', 'origin', 'feature')
+    r.sync()
+    await index.catchUp()
+    expect(index.indexes.status()[0]?.commit).toBe(head)
+    expect(holds(await index.indexes.search({ repository: 'acme/app', query: 'featureOnly', maxHits: 5, maxChars: 6000 }), 'featureOnly')).toBe(false)
+  })
+})
+
+describe('refreshes', () => {
+  it('with paths, applies only the paths it was given', async () => {
+    const r = repo()
+    const index = make(r)
+    await index.catchUp()
+    write(r.work, 'src/payments/charge.ts', 'export function refundCustomerCard(id: string) {\n  return id\n}\n')
+    write(r.work, 'src/mail/welcome.ts', 'export function sendGoodbyeEmail(user: string) {\n  return user\n}\n')
+    const after = r.push('two changes')
+    const status = await index.indexes.refresh({ repository: 'acme/app', commit: after, paths: ['src/payments/charge.ts'] })
+    expect(status.commit).toBe(after)
+    expect(refreshes('acme/app').at(-1)).toMatchObject({ mode: 'incremental', result: 'ok' })
+    expect((await index.indexes.search({ repository: 'acme/app', query: 'refundCustomerCard', maxHits: 5, maxChars: 6000 })).hits[0]?.path).toBe('src/payments/charge.ts')
+    // The other file was not re-read: the index still has its old symbol
+    expect((await index.indexes.search({ repository: 'acme/app', query: 'sendWelcomeEmail', maxHits: 5, maxChars: 6000 })).hits[0]?.path).toBe('src/mail/welcome.ts')
+  })
+
+  it('more than 1,000 changed files: the whole tree again, and the status commit is the push\'s after', async () => {
+    const r = repo('acme/wide', work => makeCodeIndexFixture(work, 1200))
+    const index = make(r)
+    await index.catchUp()
+    for (let i = 0; i < 1001; i++) {
+      const ext = ['ts', 'py', 'go', 'rs', 'java', 'md'][i % 6]
+      const path = join(r.work, 'src', `group${String(Math.floor(i / 100)).padStart(4, '0')}`, `file${i}.${ext}`)
+      writeFileSync(path, `${readFileSync(path, 'utf8')}\n// renamedLedgerTotal${i}\n`)
+    }
+    const after = r.push('1,001 changes')
+    const status = await index.indexes.refresh({ repository: 'acme/wide', commit: after })
+    expect(status).toMatchObject({ commit: after, state: 'ready', fileCount: 1200 })
+    expect(refreshes('acme/wide').at(-1)).toMatchObject({ mode: 'full', result: 'ok' })
+    expect((await index.indexes.search({ repository: 'acme/wide', query: 'renamedLedgerTotal1000', maxHits: 5, maxChars: 6000 })).hits[0]?.path).toBe('src/group0010/file1000.java')
+  }, 60_000)
+
+  it('1,000 changed files still go one by one', async () => {
+    const r = repo('acme/thousand', work => makeCodeIndexFixture(work, 1000))
+    const index = make(r)
+    await index.catchUp()
+    for (let i = 0; i < 1000; i++) {
+      const ext = ['ts', 'py', 'go', 'rs', 'java', 'md'][i % 6]
+      const path = join(r.work, 'src', `group${String(Math.floor(i / 100)).padStart(4, '0')}`, `file${i}.${ext}`)
+      writeFileSync(path, `${readFileSync(path, 'utf8')}\n// edited\n`)
+    }
+    const after = r.push('1,000 changes')
+    expect((await index.indexes.refresh({ repository: 'acme/thousand', commit: after })).commit).toBe(after)
+    expect(refreshes('acme/thousand').at(-1)).toMatchObject({ mode: 'incremental', result: 'ok' })
+  }, 60_000)
+
+  it('a force push whose old commit is no longer in the history: the whole tree again', async () => {
+    const r = repo()
+    const index = make(r)
+    const base = git(r.work, 'rev-parse', 'HEAD')
+    write(r.work, 'src/doomed.ts', 'export function rewrittenAway() {}\n')
+    const doomed = r.push('to be rewritten')
+    await index.indexes.refresh({ repository: 'acme/app', commit: doomed })
+    expect((await index.indexes.search({ repository: 'acme/app', query: 'rewrittenAway', maxHits: 5, maxChars: 6000 })).hits).toHaveLength(1)
+
+    git(r.work, 'reset', '-q', '--hard', base)
+    write(r.work, 'src/kept.ts', 'export function forcePushedInstead() {}\n')
+    const after = r.push('rewritten', '--force')
+    const status = await index.indexes.refresh({ repository: 'acme/app', commit: after })
+    expect(status.commit).toBe(after)
+    expect(refreshes('acme/app').at(-1)).toMatchObject({ mode: 'full', result: 'ok' })
+    expect(holds(await index.indexes.search({ repository: 'acme/app', query: 'rewrittenAway', maxHits: 5, maxChars: 6000 }), 'rewrittenAway')).toBe(false)
+    expect((await index.indexes.search({ repository: 'acme/app', query: 'forcePushedInstead', maxHits: 5, maxChars: 6000 })).hits[0]?.path).toBe('src/kept.ts')
+  })
+
+  it('full: true (Rebuild index) reads every file again', async () => {
+    const r = repo()
+    const index = make(r)
+    await index.catchUp()
+    const before = index.indexes.filesRead('acme/app')
+    const head = git(r.work, 'rev-parse', 'HEAD')
+    const status = await index.indexes.refresh({ repository: 'acme/app', commit: head, full: true })
+    expect(status).toMatchObject({ commit: head, state: 'ready', fileCount: 2 })
+    expect(index.indexes.filesRead('acme/app') - before).toBe(2)
+    expect(refreshes('acme/app').at(-1)).toMatchObject({ mode: 'rebuild', result: 'ok' })
+  })
+
+  it('a clone made again (the old worktree\'s folder gone): the index worktree is made again', async () => {
+    const r = repo()
+    const first = make(r)
+    await first.catchUp()
+    await stop(first)
+    rmSync(r.mountPath, { recursive: true, force: true })
+    git(dirname(r.mountPath), 'clone', '-q', r.remote, r.mountPath)
+    const second = make(r)
+    await second.catchUp()
+    expect(second.indexes.status()[0]).toMatchObject({ state: 'ready', commit: git(r.work, 'rev-parse', 'HEAD') })
+    expect(refreshes('acme/app').at(-1)).toMatchObject({ result: 'ok', worktree: 'created' })
+  })
+})
+
+describe('corner cases', () => {
+  it('names with dots, dashes and capitals, unicode file names and paths with spaces', async () => {
+    const r = repo('Acme-Org/my.repo_v2', work => {
+      write(work, 'src/données/café.ts', 'export function calculerAddition(a: number) {\n  return a\n}\n')
+      write(work, 'docs/with space/read me.md', '# Release notes\n\nThe quarterlyForecastReport changed.\n')
+    })
+    const index = make(r)
+    await index.catchUp()
+    expect(r.indexPath.endsWith('/.index/Acme-Org__my.repo_v2')).toBe(true)
+    write(r.work, 'src/données/café.ts', 'export function calculerSoustraction(a: number) {\n  return -a\n}\n')
+    write(r.work, 'docs/with space/read me.md', '# Release notes\n\nThe annualForecastReport replaced it.\n')
+    const after = r.push('unicode and spaces')
+    await index.indexes.refresh({ repository: 'Acme-Org/my.repo_v2', commit: after })
+    expect(refreshes('Acme-Org/my.repo_v2').at(-1)).toMatchObject({ mode: 'incremental', result: 'ok' })
+    const search = (query: string) => index.indexes.search({ repository: 'Acme-Org/my.repo_v2', query, maxHits: 5, maxChars: 6000 })
+    expect((await search('calculerSoustraction')).hits[0]?.path).toBe('src/données/café.ts')
+    expect(holds(await search('calculerAddition'), 'calculerAddition')).toBe(false)
+    expect((await search('annualForecastReport')).hits[0]?.path).toBe('docs/with space/read me.md')
+  })
+
+  it('an empty repository reports an error and keeps running; one of binary files only is ready with no files', async () => {
+    const empty = repo('acme/empty', undefined, { empty: true })
+    const a = make(empty)
+    await a.catchUp()
+    expect(a.indexes.status()[0]).toMatchObject({ state: 'error', commit: '', lastError: { code: 'commit_not_found' } })
+    expect((await a.indexes.search({ repository: 'acme/empty', query: 'anything', maxHits: 5, maxChars: 6000 })).hits).toEqual([])
+
+    const binary = repo('acme/binary', work => {
+      write(work, 'images/logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]))
+      write(work, 'data/blob.bin', Buffer.alloc(64, 0))
+    })
+    const b = make(binary)
+    await b.catchUp()
+    expect(b.indexes.status()[0]).toMatchObject({ state: 'ready', fileCount: 0 })
+  })
+
+  it('a runner stopped during a checkout: the next start puts the files back and drops the stale lock', async () => {
+    const r = repo()
+    const first = make(r)
+    await first.catchUp()
+    await stop(first)
+    // What a stopped checkout leaves: a file half written and the worktree's index.lock
+    writeFileSync(join(r.indexPath, 'src', 'payments', 'charge.ts'), 'export function halfWrittenGarbage() {}\n')
+    const gitdir = readFileSync(join(r.indexPath, '.git'), 'utf8').replace(/^gitdir:\s*/, '').trim()
+    writeFileSync(join(gitdir, 'index.lock'), '')
+    const second = make(r)
+    await second.catchUp()
+    expect(second.indexes.status()[0]?.lastError).toBeUndefined()
+    const search = (query: string) => second.indexes.search({ repository: 'acme/app', query, maxHits: 5, maxChars: 6000 })
+    expect((await search('chargeCustomerCard')).hits[0]?.path).toBe('src/payments/charge.ts')
+    expect(holds(await search('halfWrittenGarbage'), 'halfWrittenGarbage')).toBe(false)
+    expect(existsSync(join(gitdir, 'index.lock'))).toBe(false)
+  })
+
+  it('a file over 512 KB is left out, and past the file limit the status says truncated', async () => {
+    const r = repo('acme/limits', work => {
+      for (let i = 0; i < 60; i++) write(work, `src/f${String(i).padStart(2, '0')}.ts`, `export function limitedSymbol${i}() {}\n`)
+      write(work, 'src/huge.ts', `export function hugeFileSymbol() {}\n// ${'x'.repeat(600 * 1024)}\n`)
+    })
+    const index = make(r, { limits: { maxFiles: 50 } })
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', fileCount: 50, truncated: true })
+    expect(holds(await index.indexes.search({ repository: 'acme/limits', query: 'hugeFileSymbol', maxHits: 5, maxChars: 6000 }), 'hugeFileSymbol')).toBe(false)
+  })
+
+  it('a link pointing outside the checkout is not followed', async () => {
+    const outside = join(tmp, `outside-${++n}`)
+    write(outside, 'secret.ts', 'export function outsideSecretSymbol() {}\n')
+    const r = repo('acme/links', work => {
+      write(work, 'src/inside.ts', 'export function insideSymbol() {}\n')
+      symlinkSync(outside, join(work, 'src', 'escape'))
+      symlinkSync(join(outside, 'secret.ts'), join(work, 'src', 'escape.ts'))
+    })
+    const index = make(r)
+    await index.catchUp()
+    const search = (query: string) => index.indexes.search({ repository: 'acme/links', query, maxHits: 5, maxChars: 6000 })
+    expect((await search('insideSymbol')).hits).toHaveLength(1)
+    const outsideHits = await search('outsideSecretSymbol')
+    expect(holds(outsideHits, 'outsideSecretSymbol')).toBe(false)
+    expect(outsideHits.hits.some(h => h.path.startsWith('src/escape'))).toBe(false)
+  })
+
+  it('runs no hook of the repository', async () => {
+    const r = repo()
+    const marker = join(tmp, `hook-ran-${++n}`)
+    for (const hook of ['post-checkout', 'reference-transaction', 'post-merge']) {
+      write(join(r.mountPath, '.git', 'hooks'), hook, `#!/bin/sh\ntouch ${marker}\n`)
+      Bun.spawnSync(['chmod', '+x', join(r.mountPath, '.git', 'hooks', hook)])
+    }
+    const index = make(r)
+    await index.catchUp()
+    write(r.work, 'src/more.ts', 'export function moreCode() {}\n')
+    await index.indexes.refresh({ repository: 'acme/app', commit: r.push('more') })
+    expect(index.indexes.status()[0]?.state).toBe('ready')
+    expect(existsSync(marker)).toBe(false)
+  })
+})
+
+describe('metrics', () => {
+  it('counts builds, refreshes and errors from code_index.refresh, with no repository label', async () => {
+    const m = new MetricsRegistry()
+    setMetricsRegistry(m)
+    try {
+      const r = repo()
+      const index = make(r)
+      await index.catchUp()
+      write(r.work, 'src/more.ts', 'export function moreCode() {}\n')
+      await index.indexes.refresh({ repository: 'acme/app', commit: r.push('more') })
+      await index.indexes.refresh({ repository: 'acme/app', commit: 'c'.repeat(40) })
+      const names = m.collect().map(x => x.name)
+      expect(names).toContain('runner_code_index_build_seconds')
+      expect(names).toContain('runner_code_index_refresh_seconds')
+      expect(m.value('runner_code_index_errors_total', { code: 'commit_not_found' })).toBe(1)
+      const labels = JSON.stringify(m.collect().filter(x => x.name.startsWith('runner_code_index')), (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+      expect(labels).not.toContain('acme')
+    } finally {
+      setMetricsRegistry(null)
+    }
+  })
+})

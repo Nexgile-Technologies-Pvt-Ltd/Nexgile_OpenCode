@@ -692,6 +692,23 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
   logEvent('trust.reconcile', { result: 'ok', untrusted: untrusted.length, trusted: Object.keys(trust.record.all()).length })
 }
 
+// SAG-07: the hosted code index, one per connected repository, caught up to its default branch after each sync
+// (so pushes made while the runner slept are applied at wake); served to platform-api's code-index service only.
+let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
+if (github) {
+  const g = github
+  const { createRunnerCodeIndex } = await import('./code-index.ts')
+  const index = createRunnerCodeIndex({
+    workspaceRoot: cfg.workspaceRoot,
+    cacheDir: join(cfg.configDir, 'code-index'),
+    checkouts: () => g.checkouts.connected(),
+    gitTransportArgs: () => g.gitTransportArgs(),
+  })
+  codeIndex = index
+  metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
+  g.onSynced(() => { void index.catchUp() })
+}
+
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
 /** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
 let beatSoon: (() => void) | null = null
@@ -1021,6 +1038,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     terminals,
     editorServices,
     fileTransfers,
+    // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
+    codeIndex: codeIndex?.indexes ?? null,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -1117,6 +1136,8 @@ const shutdown = createShutdown({
         // WEB-14: transfers still moving fail now (an import removes its partial file)
         fileTransfers?.stop()
         heartbeat?.stop()
+        // SAG-07: the code indexes stop watching and write what changed since their last save
+        codeIndex?.indexes.dispose()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()

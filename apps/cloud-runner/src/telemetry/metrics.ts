@@ -34,6 +34,7 @@ const START_SECONDS = [0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120] as const
 const CLONE_SECONDS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600] as const
 const FETCH_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const
 export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
+const CODE_INDEX_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600] as const
 const PORT_ROUTER_SECONDS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
@@ -139,6 +140,11 @@ export const METRICS = {
   runner_lsp_restarts_total: { kind: 'counter', help: 'Language servers started again after one failed (a crash loop shows here), by language.', unit: '{restart}', labels: { language: EDITOR_LANGUAGES } },
   runner_debug_sessions_total: { kind: 'counter', help: 'Debug sessions, by type and result (stopped_unattended: paused 30 minutes with no client attached).', unit: '{session}', labels: { type: ['node', 'python'], result: ['started', 'failed', 'refused', 'ended', 'stopped_unattended'] } },
   runner_debug_sessions: { kind: 'gauge', help: 'Debug sessions that have not ended (at most 2).', unit: '{session}' },
+  // SAG-07 (src/code-index.ts: code_index.refresh; the gauge reads the indexes)
+  runner_code_index_build_seconds: { kind: 'histogram', help: 'A repository\'s code index built (at start, or a Rebuild index), from the job\'s start to its save.', unit: 's', buckets: CODE_INDEX_SECONDS },
+  runner_code_index_refresh_seconds: { kind: 'histogram', help: 'A code index moved to a new commit (changed paths, or the whole tree after a force push or more than 1,000 changes).', unit: 's', labels: { mode: ['incremental', 'full'] }, buckets: CODE_INDEX_SECONDS },
+  runner_code_index_errors_total: { kind: 'counter', help: 'Code index jobs that failed, by code (the previous index kept).', unit: '{job}', labels: { code: ['unknown_repository', 'no_checkout', 'worktree_failed', 'fetch_failed', 'commit_not_found', 'checkout_failed', 'index_failed'] } },
+  runner_code_index_files: { kind: 'gauge', help: 'Files in the code indexes of the connected repositories.', unit: '{file}' },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -364,6 +370,15 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   },
   'org_ai_settings.restore': (m, f) => {
     if (typeof f.settings_version === 'number') m.set('runner_org_ai_settings_version', undefined, f.settings_version)
+  },
+  'code_index.refresh': (m, f) => {
+    if (f.result === 'error') {
+      m.inc('runner_code_index_errors_total', { code: f.code })
+      return
+    }
+    if (typeof f.seconds !== 'number') return
+    if (f.mode === 'build' || f.mode === 'rebuild') m.observe('runner_code_index_build_seconds', undefined, f.seconds)
+    else if (f.mode === 'incremental' || f.mode === 'full') m.observe('runner_code_index_refresh_seconds', { mode: f.mode }, f.seconds)
   },
   'artifact.job': (m, f) => {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })

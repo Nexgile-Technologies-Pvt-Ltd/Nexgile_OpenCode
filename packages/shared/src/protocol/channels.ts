@@ -831,6 +831,18 @@ export const RPC_CHANNELS = {
     /** Which files the agent ignore files exclude (`#current`, `#code`, Cmd/Ctrl+L editor content) */
     CHECK_FILES: 'chatContext:checkFiles',
   },
+  /**
+   * The hosted code index of a cloud workspace (SAG-07: protocol/code-index.ts), answered only by a cloud runner and
+   * called only by platform-api's code-index service; the desktop registers no handler.
+   */
+  codebaseIndex: {
+    // (workspaceId) → CodeIndexRepoStatus[]
+    STATUS: 'codebaseIndex:status',
+    // (workspaceId, CodeIndexRefreshRequest) → CodeIndexRepoStatus
+    REFRESH: 'codebaseIndex:refresh',
+    // (workspaceId, CodeIndexSearchRequest) → CodeIndexSearchResult
+    SEARCH: 'codebaseIndex:search',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',

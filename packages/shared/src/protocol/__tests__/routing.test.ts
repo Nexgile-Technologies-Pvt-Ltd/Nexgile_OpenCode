@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { getAllChannelValues, RPC_CHANNELS } from '../channels'
+import { CLOUD_CHANNELS } from '../cloud-availability'
 import { isLocalOnly, isRemoteEligible, LOCAL_ONLY_CHANNELS, REMOTE_ELIGIBLE_CHANNELS } from '../routing'
 
 describe('channel routing exhaustiveness', () => {
@@ -87,6 +88,28 @@ describe('specs agent job channels (SAG-01)', () => {
     for (const ch of channels) {
       expect(isRemoteEligible(ch)).toBe(true)
       expect(isLocalOnly(ch)).toBe(false)
+    }
+  })
+})
+
+describe('hosted code index channels (SAG-07)', () => {
+  // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
+  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH]
+
+  test('the three channels have the names platform-api calls', () => {
+    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'])
+  })
+
+  test('each is remote-eligible and not local-only', () => {
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+    }
+  })
+
+  test('the cloud table serves them on the runner to platform services only', () => {
+    for (const ch of channels) {
+      expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
     }
   })
 })

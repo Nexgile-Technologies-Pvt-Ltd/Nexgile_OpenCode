@@ -1053,6 +1053,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  // codebaseIndex — SAG-07: the hosted code index, on the cloud runner, for platform-api's code-index service
+  RPC_CHANNELS.codebaseIndex.STATUS,
+  RPC_CHANNELS.codebaseIndex.REFRESH,
+  RPC_CHANNELS.codebaseIndex.SEARCH,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

@@ -301,6 +301,13 @@ describe('RPC handler registration', () => {
     expect(duplicates).toEqual([])
   })
 
+  it('registers no codebaseIndex handler: the hosted code index is the cloud runner\'s only (SAG-07)', async () => {
+    const { registerAllRpcHandlers } = await import('../index')
+    registerAllRpcHandlers(createMockServer(), createMockDeps())
+    expect(registeredChannels.filter(ch => ch.startsWith('codebaseIndex:'))).toEqual([])
+    expect(registeredChannels).toContain('chatContext:resolve')
+  })
+
   it('keeps onboarding channels in registration coverage', async () => {
     const { HANDLED_CHANNELS } = await import('@nexgile/server-core/handlers/rpc/onboarding')
     const { registerAllRpcHandlers } = await import('../index')

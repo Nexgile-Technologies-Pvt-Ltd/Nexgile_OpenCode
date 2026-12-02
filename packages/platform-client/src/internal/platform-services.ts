@@ -40,6 +40,12 @@ export const PLATFORM_SERVICES = {
    * SAG-09 extend this entry.
    */
   'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
+  /**
+   * The hosted code index (SAG-07): platform-api reads the runner's one local workspace id (`workspaces:get`), each
+   * repository's index status, refreshes it after a push to the default branch (or rebuilds it) and searches it for
+   * agent jobs. Nothing is pushed back.
+   */
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

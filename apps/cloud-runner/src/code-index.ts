@@ -1,0 +1,107 @@
+/**
+ * The runner's hosted code index (SAG-07, #397; `@nexgile/server-core/services/code-index` does the work):
+ *
+ * - **Where.** One detached worktree per connected repository at `${NEXGILE_WORKSPACE_ROOT}/.index/<owner>__<repo>`,
+ *   made from RUN-03's clone at the repository's `mountPath` (`git worktree add --detach`, hooks off). No session uses
+ *   it as its working folder. The persisted indexes live in `<config>/code-index` on the same volume (RUN-04), so a
+ *   restart re-reads only the files that changed while the runner slept.
+ * - **When.** After each sync of the checkouts (the first one at start, then every 10 minutes and when the connected
+ *   list changes) every repository moves to `origin/<default>`: pushes made while the runner slept are applied at
+ *   wake without any call from platform-api. platform-api's `code-index` service refreshes it after each push to the
+ *   default branch (`codebaseIndex:refresh`) and searches it for agent jobs (`codebaseIndex:search`).
+ * - **How hard.** One repository's job at a time, `git` under `nice`, and a job waits while the runner's cgroup is at
+ *   90% of its memory limit (RUN-09), at most 10 minutes.
+ * - **Logs and metrics.** `code_index.refresh` (repository, short commit, mode, result, code, files, seconds; never a
+ *   file path), from which `runner_code_index_build_seconds`, `runner_code_index_refresh_seconds` and
+ *   `runner_code_index_errors_total{code}` are counted (`telemetry/metrics.ts`); `runner_code_index_files` is read
+ *   from the indexes.
+ */
+import { join } from 'node:path'
+import {
+  RepoCodeIndexes,
+  type CodeIndexGit,
+  type CodeIndexRoot,
+} from '@nexgile/server-core/services/code-index'
+import type { WalkLimits } from '@nexgile/shared/codebase-index'
+import { logEvent } from './log.ts'
+import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
+
+/** The folder of the index worktrees, inside the workspace root. */
+export const CODE_INDEX_FOLDER = '.index'
+/** A job waits while the cgroup's memory use is at least this share of its limit. */
+export const CODE_INDEX_MEMORY_PAUSE_RATIO = 0.9
+
+/** `${workspaceRoot}/.index/<owner>__<repo>`. */
+export function codeIndexPath(workspaceRoot: string, fullName: string): string {
+  return join(workspaceRoot, CODE_INDEX_FOLDER, fullName.replace('/', '__'))
+}
+
+/** The index roots of the connected checkouts (RUN-03's `Checkouts.connected()`). */
+export function codeIndexRootsOf(
+  workspaceRoot: string,
+  connected: ReadonlyArray<{ nameWithOwner: string; path: string; defaultBranch: string }>,
+): CodeIndexRoot[] {
+  return connected.map(c => ({
+    repository: c.nameWithOwner,
+    path: codeIndexPath(workspaceRoot, c.nameWithOwner),
+    defaultBranch: c.defaultBranch,
+    mountPath: c.path,
+  }))
+}
+
+/** Whether the runner's cgroup is near its memory limit (false where there is no limit or no cgroup v2). */
+export function memoryNearLimit(cgroupRoot = CGROUP_ROOT, read?: (path: string) => string): boolean {
+  const current = readCgroupNumber(join(cgroupRoot, 'memory.current'), read)
+  const max = readCgroupNumber(join(cgroupRoot, 'memory.max'), read)
+  return current !== null && max !== null && max > 0 && current / max >= CODE_INDEX_MEMORY_PAUSE_RATIO
+}
+
+export interface RunnerCodeIndexOptions {
+  workspaceRoot: string
+  /** The persisted indexes' folder (`<config>/code-index`). */
+  cacheDir: string | null
+  /** RUN-03's connected checkouts. */
+  checkouts: () => ReadonlyArray<{ nameWithOwner: string; path: string; defaultBranch: string }>
+  /** The runner's Git credential and transport settings (`runnerGitTransportArgs`). */
+  gitTransportArgs?: () => string[]
+  env?: () => NodeJS.ProcessEnv
+  /** Tests: replaces the spawned `git`, the watcher, the pause, the wait and the walk limits. */
+  git?: CodeIndexGit
+  watch?: boolean
+  lowPriority?: boolean
+  shouldPause?: () => boolean
+  searchWaitMs?: number
+  limits?: Partial<WalkLimits>
+}
+
+export interface RunnerCodeIndex {
+  indexes: RepoCodeIndexes
+  roots(): CodeIndexRoot[]
+  /** Moves every repository's index to its default branch's head (after each sync). */
+  catchUp(): Promise<void>
+}
+
+export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeIndex {
+  const roots = () => codeIndexRootsOf(opts.workspaceRoot, opts.checkouts())
+  const indexes = new RepoCodeIndexes({
+    roots,
+    cacheDir: opts.cacheDir,
+    ...(opts.git ? { git: opts.git } : {}),
+    ...(opts.gitTransportArgs ? { gitConfigArgs: opts.gitTransportArgs } : {}),
+    ...(opts.env ? { env: opts.env } : {}),
+    lowPriority: opts.lowPriority ?? true,
+    watch: opts.watch ?? true,
+    shouldPause: opts.shouldPause ?? (() => memoryNearLimit()),
+    ...(opts.searchWaitMs !== undefined ? { searchWaitMs: opts.searchWaitMs } : {}),
+    ...(opts.limits ? { limits: opts.limits } : {}),
+    concurrency: 1,
+    // The status names the worktree by its place in the workspace, never the runner's own folders
+    displayRoot: root => `${CODE_INDEX_FOLDER}/${root.repository.replace('/', '__')}`,
+    log: (event, fields, level) => logEvent(event as 'code_index.refresh', fields, level ?? 'info'),
+  })
+  return {
+    indexes,
+    roots,
+    catchUp: () => indexes.catchUp(),
+  }
+}
