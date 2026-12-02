@@ -83,3 +83,20 @@ export async function newProjectChat(window: Page): Promise<void> {
   await window.getByTestId('threads-panel-new-chat').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 }
+
+/**
+ * Lets the coordinator start threads itself: sets **Start threads** to "Start without asking" on every project
+ * of the first workspace, or on `slug` alone. A project proposes threads first by default (`startPolicy ?? 'propose'`,
+ * since 71d4b560, #549), and then the coordinator's `start_thread` is refused, so a test whose fake coordinator
+ * starts threads calls this once its project is made.
+ */
+export async function startThreadsWithoutAsking(window: Page, slug?: string): Promise<void> {
+  await window.evaluate(async (only) => {
+    const api = (globalThis as unknown as { electronAPI: any }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    const projects = await api.getProjects(workspace.id) as Array<{ config: { slug: string } }>
+    const slugs = only ? [only] : projects.map(project => project.config.slug)
+    if (slugs.length === 0) throw new Error('No project to let start threads')
+    for (const each of slugs) await api.threads.updateProjectSettings(workspace.id, each, { startPolicy: 'start' })
+  }, slug)
+}

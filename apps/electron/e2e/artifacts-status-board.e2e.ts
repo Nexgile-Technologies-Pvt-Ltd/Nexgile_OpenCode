@@ -23,7 +23,7 @@ import type { AppProfile, LaunchOptions, RunningApp } from './support/app'
 import { lastMessageRole, lastUserText, allMessagesText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { currentWorkspace } from './support/artifacts'
-import { openProjectPanel, openProjectSettings, closeProjectSettings } from './support/project-page'
+import { openProjectPanel, openProjectSettings, closeProjectSettings, startThreadsWithoutAsking } from './support/project-page'
 import { renderArtifactPage } from './support/artifact-render'
 
 let llm: FakeLlmServer | null = null
@@ -123,6 +123,7 @@ async function startShopWorkstream(launch: (options?: LaunchOptions) => Promise<
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   // A finished thread stays Finished (not resolved by itself), so its row can be read as such
   const ws = await currentWorkspace(window)

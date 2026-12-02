@@ -18,7 +18,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { openProjectPanel } from './support/project-page'
+import { openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 import { installFakeCommand } from './support/fake-command'
 
 let llm: FakeLlmServer
@@ -184,6 +184,7 @@ test('a thread asked for a PR opens one from its branch; the PR card appears and
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   // Project settings: "Open a pull request"; threads run as the workspace's Execute mode says (not
   // auto mode, which asks before every push), so the thread pushes without asking.
   await window.evaluate(async () => {

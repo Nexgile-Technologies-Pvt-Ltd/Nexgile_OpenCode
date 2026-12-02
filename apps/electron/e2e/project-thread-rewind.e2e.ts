@@ -17,7 +17,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { closeProjectPanel } from './support/project-page'
+import { closeProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 
 /** A file's text with Windows line ends as \n: git checks files out with CRLF where core.autocrlf is on (Git for Windows' default). */
 const textOf = (path: string) => readFileSync(path, 'utf8').split('\r\n').join('\n')
@@ -57,6 +57,8 @@ function thread(body: any, report: string, bash: string | undefined): FakeTurn |
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'ok',
+    // A thread runs in Auto mode, whose reviewer checks each command: allow the ones the thread was asked to run
+    autoModeReview: 'allow',
     respond: (body) => {
       const startThread = offeredToolName(body, /start_thread$/)
       if (startThread) return coordinator(body, startThread)
@@ -121,6 +123,7 @@ test('Rewind to here takes a worktree thread\'s files and conversation back to b
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   const projectSlug = await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     const [workspace] = await api.getWorkspaces()
