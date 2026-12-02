@@ -351,6 +351,8 @@ export interface HttpMetrics {
   /** SPC-06: versions written by kind, and versions the retention job deleted. */
   specsVersionsWritten: Counter
   specsVersionsPruned: Counter
+  specsVersionRestores: Counter
+  specsVersionsCompareSeconds: Histogram
   residentMemory: Gauge
 }
 
@@ -474,6 +476,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsCollabBufferedBytes: registry.gauge('specs_collab_buffered_bytes', 'Bytes of updates this instance holds that are not stored yet.'),
     specsVersionsWritten: registry.counter('specs_versions_written_total', 'Versions of spec documents written, by kind (auto, named, approval, import, export, restore; SPC-06).', ['kind']),
     specsVersionsPruned: registry.counter('specs_versions_pruned_total', 'Unnamed automatic versions of spec documents deleted by the retention job (SPC-06).'),
+    specsVersionRestores: registry.counter('specs_version_restores_total', 'Restores of spec documents to a version, by result (ok, stale, locked, mismatch; SPC-06).', ['result']),
+    specsVersionsCompareSeconds: registry.histogram('specs_versions_compare_seconds', 'Time to compare two versions of a spec document (SPC-06).', [], [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2.5]),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

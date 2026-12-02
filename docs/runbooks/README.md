@@ -36,7 +36,9 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-checks-stopped.md](specs-checks-stopped.md) | `SpecsChecksStopped` (SPC-08) | ticket |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports | page, ticket |
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page |
+| [specs-restore-mismatch.md](specs-restore-mismatch.md) | `SpecsVersionRestoreMismatch` (SPC-06) | page |
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket |
+| [specs-versions-prune.md](specs-versions-prune.md) | `SpecsVersionsPruneDead` (SPC-06) | ticket |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
 | [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |

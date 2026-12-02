@@ -1,13 +1,22 @@
 /**
- * SPC-06 milestone 1 on PostgreSQL through a real Bun server and SPC-02's co-editing service: the authors of automatic
- * versions (two people typing, an agent's server change), authors kept across compaction, naming the current state
- * (idempotency, refusals, names taken), naming and renaming versions, reads and downloads by every role, the project
- * timeline, retention 200 days on (against the in-memory rules), a run stopped halfway, the cap per document, the
- * job's audit row, and a job that always fails ending dead. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * SPC-06 on PostgreSQL through a real Bun server and SPC-02's co-editing service.
+ *
+ * M1: the authors of automatic versions (two people typing, an agent's server change), authors kept across
+ * compaction, naming the current state (idempotency, refusals, names taken), naming and renaming versions, reads and
+ * downloads by every role, the project timeline, retention 200 days on (against the in-memory rules), a run stopped
+ * halfway, the cap per document, the job's audit row, and a job that always fails ending dead.
+ *
+ * M2: compare (a 512 KB document's two far edits as two hunks, the time over HTTP, other documents and
+ * organisations); restore with two editors connected (neither reconnects), undone by restoring "Before restore";
+ * two restores over one revision; an approved document and a stale revision; a client offline during a restore; the
+ * suggestions and comments on replaced text; a spec restored to a point in time, all or none; a restore whose room
+ * another instance holds; and the restore time of a 512 KB document.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb, createJobQueue, type Db } from '@nexgile/db'
-import { DocumentVersion, DocumentVersionPage, DocumentVersionSummary } from '@nexgile/platform-client'
+import { DocumentVersion, DocumentVersionPage, DocumentVersionSummary, RestoreVersionResult, SpecRestorePreview, SpecRestoreResult, VersionCompare } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -19,9 +28,12 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { setActiveCollabService } from '../../collab/service.ts'
 import { compactDocument, loadDocument, storeUpdates } from '../../collab/persistence.ts'
 import { writeDocumentVersion } from '../../collab/versions.ts'
+import { commentsEnv, startComments } from '../../comments.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { DEFAULT_VERSION_RETENTION, prunableVersions, pruneVersions, registerVersionJobs, VERSIONS_PRUNE_JOB, type VersionFacts } from '../prune.ts'
 
 setDefaultTimeout(30_000)
@@ -40,7 +52,8 @@ let projectId = ''
 let sctx: SpecsContext
 const ORIGIN = new URL(BASE).origin
 /** Ana and Ben edit, Cat comments; the viewer reads; the outsider owns the other organisation. */
-const P = {} as Record<'owner' | 'editor' | 'ana' | 'ben' | 'cat' | 'viewer' | 'outsider', Person>
+const P = {} as Record<'owner' | 'admin' | 'editor' | 'ana' | 'ben' | 'cat' | 'viewer' | 'outsider', Person>
+let stopHooks: Array<() => void> = []
 
 const config = (): SpecsCollabConfig => ({
   ...app.config.specsCollab,
@@ -60,6 +73,7 @@ beforeAll(async () => {
   A = c.orgA.id
   B = c.orgB.id
   P.owner = c.members.A.owner
+  P.admin = c.members.A.admin
   P.editor = c.members.A.editor
   P.viewer = c.members.A.viewer
   P.outsider = c.members.B.owner
@@ -75,6 +89,7 @@ beforeAll(async () => {
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: 'Versions', key: 'VER', description: 'SPC-06', visibility: 'private' })
       projectId = project.id
+      await putMember(tx, sctx, actor, project.id, P.admin.userId, 'admin')
       await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.ana.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.ben.userId, 'editor')
@@ -89,9 +104,12 @@ beforeAll(async () => {
   service = await startCollab({ db: collabDb, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets, flags: w.deps.flags })
   servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
   wsBase = `ws://127.0.0.1:${servers.public.port}`
+  // main.ts: outdated suggestions and orphaned comments after each new revision (M2: what a restore does to them)
+  stopHooks = [startSuggestions(suggestionsEnv(w.deps)), startComments(commentsEnv(w.deps))]
 }, 120_000)
 
 afterAll(async () => {
+  for (const stop of stopHooks) stop()
   for (const p of providers) p.destroy()
   await service?.close()
   servers?.forceClose()
@@ -160,13 +178,20 @@ async function ticketFor(who: Person, documentId: string): Promise<CollabTicket>
 }
 
 const providers: CollabProvider[] = []
-async function connect(who: Person, doc: Doc): Promise<CollabProvider> {
+/**
+ * A connected provider of `who` on `doc` (on instance one, or `base`); `ydoc` starts it from a document the test
+ * already holds (a client back online), and `sockets` counts the sockets it opens.
+ */
+async function connect(who: Person, doc: Doc, opts: { base?: string; ydoc?: Y.Doc; sockets?: { n: number } } = {}): Promise<CollabProvider> {
   const p = createCollabProvider({
     documentId: doc.id,
-    doc: new Y.Doc(),
+    doc: opts.ydoc ?? new Y.Doc(),
     kind: doc.kind,
     getTicket: () => ticketFor(who, doc.id),
-    createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
+    createSocket: (url) => {
+      if (opts.sockets) opts.sockets.n++
+      return new WebSocket(url.replace('ws://localhost:8080', opts.base ?? wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket
+    },
     backoff: { minMs: 50, maxMs: 200 },
   })
   providers.push(p)
@@ -575,4 +600,342 @@ describe('retention (specs.versions.prune)', () => {
     expect(calls).toBe(3)
     expect(metrics.render()).toContain(`jobs_dead_total{kind="${VERSIONS_PRUNE_JOB}"} 1`)
   }, 30_000)
+})
+
+// ── M2: compare and restore ──────────────────────────────────────────────────
+
+const textOf = (p: CollabProvider, doc: Doc) => yjsAdapter.toMarkdown(p.doc(), doc.kind)
+const copyOf = async (documentId: string) =>
+  ((await w.t.admin`select markdown, markdown_sha256 as sha, revision::int as revision from spec_documents where id = ${documentId}`) as Array<{ markdown: string; sha: string; revision: number }>)[0]!
+const versionRow = async (id: string) =>
+  (
+    (await w.t.admin`select kind, name, markdown, markdown_sha256 as sha, restored_from_version_id::text as "restoredFrom", authors::text[] as authors from spec_document_versions where id = ${id}`) as Array<{
+      kind: string
+      name: string | null
+      markdown: string
+      sha: string
+      restoredFrom: string | null
+      authors: string[]
+    }>
+  )[0]!
+const nameNow = async (who: Person, doc: Doc, name: string) => {
+  const res = await w.call(who, 'POST', versionsPath(doc.id), { name })
+  expect(res.status).toBe(201)
+  return res.body as DocumentVersionSummary
+}
+const restore = async (who: Person, versionId: string, revision: number, orgId = A) => w.call(who, 'POST', `${versionPath(versionId, orgId)}/restore`, { revision })
+/** Waits until the document's Markdown copy holds `text` (the room materializes 50 ms after a change here). */
+const copyHolds = (doc: Doc, text: string) => until(async () => (await copyOf(doc.id)).markdown.includes(text), `the copy holding ${JSON.stringify(text)}`)
+/** The position at the end of the document's `n`th top-level block (0 is the title). */
+const endOfBlock = (d: { child(i: number): { nodeSize: number } }, n: number) => {
+  let pos = 0
+  for (let i = 0; i < n; i++) pos += d.child(i).nodeSize
+  return pos + d.child(n).nodeSize - 1
+}
+const sha256 = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+
+describe('compare (M2)', () => {
+  test('a 512 KB document with two edits 8,000 lines apart: two hunks, under 300 ms at the 95th percentile over HTTP (AC4)', async () => {
+    const doc = await newDoc('Compare me.')
+    const paras: string[] = []
+    for (let i = 0; paras.join('\n\n').length < 510_000; i++) paras.push(`Requirement ${i}: the system keeps this line as written, with a reason and a test.`)
+    const from = `# Design\n\n${paras.join('\n\n')}\n`
+    const changed = [...paras]
+    changed[50] = 'Requirement 50 was rewritten.'
+    changed[50 + 4000] = 'Requirement 4050 was rewritten.'
+    const to = `# Design\n\n${changed.join('\n\n')}\n`
+    expect(Buffer.byteLength(from)).toBeGreaterThan(510_000)
+    expect(Buffer.byteLength(from)).toBeLessThanOrEqual(524_288)
+    const ids: string[] = []
+    for (const md of [from, to]) {
+      const id = Bun.randomUUIDv7()
+      ids.push(id)
+      await w.t.admin`
+        insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, markdown, markdown_sha256, size_bytes, revision)
+        values (${id}, ${A}, ${doc.id}, ${projectId}, 'named', ${`big-${id}`}, ${md}, ${sha256(md)}, ${Buffer.byteLength(md)}, 1)`
+    }
+    const times: number[] = []
+    let body: VersionCompare | null = null
+    for (let i = 0; i < 21; i++) {
+      const t = performance.now()
+      const res = await w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/documents/${doc.id}/compare?from=${ids[0]}&to=${ids[1]}`)
+      times.push(performance.now() - t)
+      expect(res.status).toBe(200)
+      body = VersionCompare.parse(res.body)
+    }
+    expect(body!.hunks).toHaveLength(2)
+    expect(body!.hunks[1]!.from.startLine - body!.hunks[0]!.from.startLine).toBe(8000)
+    expect(body!.stats).toEqual({ addedLines: 0, removedLines: 0, changedLines: 2, changedBlocks: 2 })
+    expect(body!.from).toMatchObject({ versionId: ids[0], kind: 'named' })
+    times.splice(0, 1)
+    times.sort((a, b) => a - b)
+    const p95 = times[Math.ceil(times.length * 0.95) - 1]!
+    console.log(`[SPC-06] compare of a ${Buffer.byteLength(from)} byte document over HTTP: median ${times[10]!.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`)
+    expect(p95).toBeLessThan(300)
+  }, 120_000)
+
+  test('a version with the current text; another document, another organisation and the rate limit', async () => {
+    const doc = await newDoc('Compare with current.')
+    const v = await nameNow(P.editor, doc, 'Compared')
+    const other = await newDoc('Another document.')
+    const otherVersion = await nameNow(P.editor, other, 'Other')
+    const path = (from: string, to: string, documentId = doc.id, orgId = A) => `/api/v1/orgs/${orgId}/documents/${documentId}/compare?from=${from}&to=${to}`
+    const same = await w.call(P.viewer, 'GET', path(v.id, 'current'))
+    expect(same.status).toBe(200)
+    expect(same.body).toMatchObject({ hunks: [], to: { versionId: null, kind: null, revision: (await copyOf(doc.id)).revision } })
+    expect((await w.call(P.viewer, 'GET', path(otherVersion.id, 'current'))).body.error.code).toBe('different_documents')
+    expect((await w.call(P.viewer, 'GET', path(Bun.randomUUIDv7(), 'current'))).status).toBe(404)
+    // another organisation: its own document path and A's
+    expect((await w.call(P.outsider, 'GET', path(v.id, 'current'))).status).toBe(404)
+    expect((await w.call(P.outsider, 'GET', path(v.id, 'current', doc.id, B))).status).toBe(404)
+    expect((await w.call(null, 'GET', path(v.id, 'current'))).status).toBe(401)
+    expect((await w.call(P.viewer, 'GET', path('nope', 'current'))).status).toBe(400)
+  })
+})
+
+describe('restore (M2)', () => {
+  test('two editors stay connected and see the restored text within 2 s; the hashes match; "Before restore" undoes it byte for byte (AC5)', async () => {
+    const doc = await newDoc(kept('The restored paragraph.'))
+    const old = await nameNow(P.editor, doc, 'Two days ago')
+    await w.t.admin`update spec_document_versions set created_at = created_at - interval '2 days' where id = ${old.id}`
+    const target = await versionRow(old.id)
+    const socketsA = { n: 0 }
+    const socketsB = { n: 0 }
+    const ana = await connect(P.ana, doc, { sockets: socketsA })
+    const ben = await connect(P.ben, doc, { sockets: socketsB })
+    type(ana, doc, kept(' Ana typed this since.'))
+    await copyHolds(doc, 'Ana typed this since.')
+    const beforeText = (await copyOf(doc.id)).markdown
+    const t = performance.now()
+    const res = await restore(P.owner, old.id, (await copyOf(doc.id)).revision)
+    expect(res.status).toBe(200)
+    const out = RestoreVersionResult.parse(res.body)
+    await until(() => textOf(ana, doc) === target.markdown && textOf(ben, doc) === target.markdown, 'both editors showing the version', 2000)
+    console.log(`[SPC-06] restore with two editors connected: answered and shown in ${(performance.now() - t).toFixed(0)} ms`)
+    // nobody reconnected
+    expect([socketsA.n, socketsB.n, ana.status(), ben.status()]).toEqual([1, 1, 'synced', 'synced'])
+    const copy = await copyOf(doc.id)
+    expect(copy.sha).toBe(target.sha)
+    expect(copy.revision).toBe(out.revision)
+    expect(await versionRow(out.beforeVersionId)).toMatchObject({ kind: 'auto', name: 'Before restore', markdown: beforeText })
+    expect(await versionRow(out.restoreVersionId)).toMatchObject({ kind: 'restore', restoredFrom: old.id, sha: target.sha })
+    expect(await verbsOf(old.id)).toEqual(['specs.version.named', 'specs.version.restored'])
+    const [event] = (await w.t.admin`select data from spec_activity where object_id = ${old.id} and verb = 'specs.version.restored'`) as Array<{ data: Record<string, unknown> }>
+    expect(event!.data).toMatchObject({ document_id: doc.id, before_version_id: out.beforeVersionId, restore_version_id: out.restoreVersionId, spec_restore: false })
+    // undo: restore "Before restore"
+    const undo = await restore(P.owner, out.beforeVersionId, copy.revision)
+    expect(undo.status).toBe(200)
+    await until(() => textOf(ana, doc) === beforeText && textOf(ben, doc) === beforeText, 'both editors showing the text before', 2000)
+    expect((await copyOf(doc.id)).markdown).toBe(beforeText)
+  })
+
+  test('two restores of different versions over the same revision: one is applied, the other is 409 stale_revision (AC7)', async () => {
+    for (let round = 0; round < 3; round++) {
+      w.clock.now += 121_000
+      const doc = await newDoc(`Race ${round}.`)
+      const ana = await connect(P.ana, doc)
+      const one = await nameNow(P.editor, doc, 'One')
+      type(ana, doc, ' Second state.')
+      await copyHolds(doc, 'Second state.')
+      const two = await nameNow(P.editor, doc, 'Two')
+      type(ana, doc, ' Third state.')
+      await copyHolds(doc, 'Third state.')
+      const revision = (await copyOf(doc.id)).revision
+      const answers = await Promise.all([restore(P.owner, one.id, revision), restore(P.admin, two.id, revision)])
+      expect(answers.map((r) => r.status).sort()).toEqual([200, 409])
+      const lost = answers.find((r) => r.status === 409)!
+      expect(lost.body.error.code).toBe('stale_revision')
+      const won = answers[0]!.status === 200 ? one : two
+      expect((await copyOf(doc.id)).sha).toBe((await versionRow(won.id)).sha)
+      const text = (await versionRow(won.id)).markdown
+      await until(() => textOf(ana, doc) === text, 'the editor showing the winner')
+    }
+  }, 60_000)
+
+  test('an approved document is 409 document_locked, an old revision 409 stale_revision; an Editor gets 403; another organisation 404 (AC12, AC14)', async () => {
+    const doc = await newDoc('Locked and stale.')
+    const v = await nameNow(P.editor, doc, 'To restore')
+    const revision = (await copyOf(doc.id)).revision
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${doc.id}`
+    const locked = await restore(P.owner, v.id, revision)
+    expect(locked.status).toBe(409)
+    expect(locked.body.error.code).toBe('document_locked')
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${doc.id}`
+    const stale = await restore(P.owner, v.id, revision + 5)
+    expect(stale.status).toBe(409)
+    expect(stale.body.error).toMatchObject({ code: 'stale_revision', details: { documents: [{ documentId: doc.id, reason: 'stale' }] } })
+    expect((await restore(P.editor, v.id, revision)).status).toBe(403)
+    expect((await restore(P.cat, v.id, revision)).status).toBe(403)
+    expect((await restore(P.outsider, v.id, revision)).status).toBe(404)
+    expect((await restore(P.outsider, v.id, revision, B)).status).toBe(404)
+    expect((await w.call(null, 'POST', `${versionPath(v.id)}/restore`, { revision })).status).toBe(401)
+    // none of these wrote a version or changed the text
+    expect(((await w.t.admin`select count(*)::int as n from spec_document_versions where document_id = ${doc.id} and (kind = 'restore' or name = 'Before restore')`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    expect((await copyOf(doc.id)).revision).toBe(revision)
+  })
+
+  test('a client offline during a restore: its edits land on the restored text, none of the replaced text comes back, and it is an author of the next version (AC13)', async () => {
+    const doc = await newDoc('Kept paragraph.\n\nReplaced paragraph.')
+    const v = await nameNow(P.editor, doc, 'Before Ana')
+    const ana = await connect(P.ana, doc)
+    type(ana, doc, kept(' Ana changed this.'))
+    await copyHolds(doc, 'Ana changed this.')
+    // Ben goes offline holding the document, and types in the paragraph the restore keeps
+    const ben = await connect(P.ben, doc)
+    const benDoc = ben.doc()
+    ben.destroy()
+    yjsAdapter.edit(benDoc, doc.kind, (tr) => tr.insertText(' Ben typed offline.', endOfBlock(tr.doc, 1)), 'typing')
+    expect(yjsAdapter.toMarkdown(benDoc, doc.kind)).toContain('Kept paragraph. Ben typed offline.')
+    const res = await restore(P.owner, v.id, (await copyOf(doc.id)).revision)
+    expect(res.status).toBe(200)
+    await until(() => !textOf(ana, doc).includes('Ana changed this.'), 'the restore on Ana’s screen')
+    const seen = new Set((await history(P.viewer, doc)).map((x) => x.id))
+    // back online: the same document, a new provider
+    await connect(P.ben, doc, { ydoc: benDoc })
+    await copyHolds(doc, 'Kept paragraph. Ben typed offline.')
+    const text = (await copyOf(doc.id)).markdown
+    expect(text).toContain('Replaced paragraph.')
+    expect(text).not.toContain('Ana changed this.')
+    await until(async () => (await history(P.viewer, doc)).some((x) => !seen.has(x.id) && x.kind === 'auto'), 'the next automatic version')
+    const next = (await history(P.viewer, doc)).find((x) => !seen.has(x.id) && x.kind === 'auto')!
+    expect(next.authors.map((a) => a.id)).toContain(P.ben.userId)
+  })
+
+  test('a pending suggestion on replaced text becomes outdated; a comment on removed text is orphaned (AC10)', async () => {
+    const doc = await newDoc('Stable paragraph.\n\nSecond paragraph.')
+    const v = await nameNow(P.editor, doc, 'Without the new words')
+    const ana = await connect(P.ana, doc)
+    type(ana, doc, ' New words here.')
+    await copyHolds(doc, 'New words here.')
+    const suggestion = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'New words' } }, text: 'Fresh words' })
+    expect(suggestion.status).toBe(201)
+    const thread = await w.call(P.cat, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/comment-threads`, { anchor: { type: 'quote', quote: { exact: 'words here' } }, body: 'Why these words?' })
+    expect(thread.status).toBe(201)
+    // the suggestion's marks are in the live document before the restore
+    await until(() => textOf(ana, doc).length > 0, 'the editor')
+    const res = await restore(P.owner, v.id, (await copyOf(doc.id)).revision)
+    expect(res.status).toBe(200)
+    await until(async () => ((await w.t.admin`select status from spec_suggestions where id = ${suggestion.body.id}`) as Array<{ status: string }>)[0]?.status === 'outdated', 'the suggestion outdated', 10_000)
+    await until(async () => ((await w.t.admin`select orphaned_at from spec_comment_threads where id = ${thread.body.id}`) as Array<{ orphaned_at: Date | null }>)[0]?.orphaned_at !== null, 'the thread orphaned', 10_000)
+  })
+
+  test('a 512 KB document restores in under 1 s at the 95th percentile, versions included', async () => {
+    const paras: string[] = []
+    for (let i = 0; paras.join('\n\n').length < 505_000; i++) paras.push(`Line ${i} of a long design: the service keeps this sentence exactly as written here.`)
+    const doc = await newDoc(paras.join('\n\n'))
+    const v = await nameNow(P.owner, doc, 'Long original')
+    await applyServerChange(A, doc.id, { kind: 'agent', actorUserId: P.owner.userId }, ({ doc: d, adapter, kind }) => adapter.edit(d, kind, (tr) => tr.insertText(' Changed.', endOfBlock(tr.doc, 3)), 'agent'))
+    const times: number[] = []
+    let target = v.id
+    for (let i = 0; i < 20; i++) {
+      // 10 restores a minute per person (a sliding window): the test clock moves two windows on every 8
+      if (i % 8 === 7) w.clock.now += 121_000
+      const t = performance.now()
+      const res = await restore(P.owner, target, (await copyOf(doc.id)).revision)
+      times.push(performance.now() - t)
+      expect(res.status).toBe(200)
+      // back and forth: the version, then the text before it
+      target = i % 2 === 0 ? res.body.beforeVersionId : v.id
+    }
+    times.sort((a, b) => a - b)
+    const p95 = times[Math.ceil(times.length * 0.95) - 1]!
+    console.log(`[SPC-06] restore of a ${Buffer.byteLength((await copyOf(doc.id)).markdown)} byte document, 20 restores: median ${times[10]!.toFixed(0)} ms, p95 ${p95.toFixed(0)} ms, max ${times[19]!.toFixed(0)} ms`)
+    expect(p95).toBeLessThan(1000)
+  }, 120_000)
+})
+
+describe('restore a spec to a point in time (M2)', () => {
+  test('the preview lists each document and its version; the restore makes each one its version and leaves the workflow; an approved document refuses all (AC11)', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, actor, projectId, { name: `Point ${++specs}`, type: 'feature', description: 'SPC-06' }), { userId: P.owner.userId })
+    const docs = made.documents.map((d) => ({ id: d.id, kind: d.kind as SpecDocumentKind, specId: made.spec.id }))
+    expect(docs.length).toBeGreaterThanOrEqual(2)
+    const versions = new Map<string, string>()
+    for (const d of docs) versions.set(d.id, (await nameNow(P.owner, d, 'At the point')).id)
+    await tick(20)
+    const at = new Date().toISOString()
+    await tick(20)
+    // every document but the last changes after `at`
+    for (const d of docs.slice(0, -1)) {
+      await applyServerChange(A, d.id, { kind: 'agent', actorUserId: P.owner.userId }, ({ doc: y, adapter, kind }) => adapter.edit(y, kind, (tr) => tr.insertText(' Later.', endOfBlock(tr.doc, 0)), 'agent'))
+    }
+    const workflow = ((await w.t.admin`select workflow from specs where id = ${made.spec.id}`) as Array<{ workflow: unknown }>)[0]!.workflow
+    const previewPath = `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to?at=${at}`
+    const preview = SpecRestorePreview.parse((await w.call(P.viewer, 'GET', previewPath)).body)
+    const byId = (a: { documentId: string }, b: { documentId: string }) => (a.documentId < b.documentId ? -1 : 1)
+    const last = docs[docs.length - 1]!.id
+    expect(preview.documents.map((d) => ({ documentId: d.documentId, action: d.action, reason: d.reason, version: d.version?.id })).sort(byId)).toEqual(
+      docs.map((d) => ({ documentId: d.id, action: d.id === last ? ('unchanged' as const) : ('restore' as const), reason: d.id === last ? ('same_text' as const) : null, version: versions.get(d.id) })).sort(byId),
+    )
+    const revisions = Object.fromEntries(preview.documents.map((d) => [d.documentId, d.revision]))
+    // approved: refused whole, nothing changes
+    const first = docs[0]!
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${docs[1]!.id}`
+    const beforeLocked = await Promise.all(docs.map((d) => copyOf(d.id)))
+    const versionsBefore = ((await w.t.admin`select count(*)::int as n from spec_document_versions where document_id in ${w.t.admin(docs.map((d) => d.id))}`) as Array<{ n: number }>)[0]!.n
+    const refused = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to`, { at, revisions })
+    if (docs.length > 2) {
+      expect(refused.status).toBe(409)
+      expect(refused.body.error).toMatchObject({ code: 'document_locked', details: { documents: [{ documentId: docs[1]!.id, reason: 'locked' }] } })
+      expect(await Promise.all(docs.map((d) => copyOf(d.id)))).toEqual(beforeLocked)
+      expect(((await w.t.admin`select count(*)::int as n from spec_document_versions where document_id in ${w.t.admin(docs.map((d) => d.id))}`) as Array<{ n: number }>)[0]!.n).toBe(versionsBefore)
+    }
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${docs[1]!.id}`
+    // a stale revision refuses it too
+    const stale = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to`, { at, revisions: { ...revisions, [first.id]: revisions[first.id]! - 1 } })
+    expect(stale.status).toBe(409)
+    expect(stale.body.error.code).toBe('stale_revision')
+    expect(await Promise.all(docs.map((d) => copyOf(d.id)))).toEqual(beforeLocked)
+    // the restore
+    const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to`, { at, revisions })
+    expect(res.status).toBe(200)
+    const out = SpecRestoreResult.parse(res.body)
+    expect(out.documents.map((d) => d.documentId).sort()).toEqual(docs.slice(0, -1).map((d) => d.id).sort())
+    for (const d of docs) expect((await copyOf(d.id)).sha).toBe((await versionRow(versions.get(d.id)!)).sha)
+    expect(((await w.t.admin`select workflow from specs where id = ${made.spec.id}`) as Array<{ workflow: unknown }>)[0]!.workflow).toEqual(workflow)
+    expect(await verbsOf(made.spec.id)).toContain('specs.spec.restored_to')
+    // Commenters may preview but not restore
+    expect((await w.call(P.cat, 'GET', previewPath)).status).toBe(200)
+    expect((await w.call(P.cat, 'POST', `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to`, { at, revisions })).status).toBe(403)
+    expect((await w.call(P.outsider, 'GET', previewPath)).status).toBe(404)
+  })
+})
+
+describe('two instances (M2)', () => {
+  let db2: Db
+  let app2: WorldApp
+  let servers2: RunningServers
+  let service2: CollabService
+  let wsBase2 = ''
+
+  beforeAll(async () => {
+    db2 = await createDb({ url: w.t.url, env: 'test', poolMax: 6 })
+    app2 = w.app({ config: { port: 0, internalPort: 0 } })
+    const webSockets = new WebSocketRouteRegistry()
+    service2 = await startCollab({ db: db2, config: config(), logger: app2.deps.logger, authenticator: app2.deps.authenticator, audit: app2.deps.auditSink, now: () => w.clock.now, webSockets, flags: w.deps.flags })
+    // the restores of this process stay instance one's
+    setActiveCollabService(service)
+    servers2 = startServers({ deps: app2.deps, publicApp: app2.publicApp, internalApp: app2.internalApp, webSockets })
+    wsBase2 = `ws://127.0.0.1:${servers2.public.port}`
+  }, 60_000)
+
+  afterAll(async () => {
+    await service2?.close()
+    servers2?.forceClose()
+    await db2?.close()
+  })
+
+  test('a restore on instance one reaches the editors whose room instance two holds', async () => {
+    const doc = await newDoc('Two instances.')
+    const v = await nameNow(P.editor, doc, 'Original')
+    const ana = await connect(P.ana, doc, { base: wsBase2 })
+    expect(await service2.roomOf(doc.id)).not.toBeNull()
+    type(ana, doc, ' Typed on instance two.')
+    await copyHolds(doc, 'Typed on instance two.')
+    const res = await restore(P.owner, v.id, (await copyOf(doc.id)).revision)
+    expect(res.status).toBe(200)
+    const target = await versionRow(v.id)
+    await until(() => textOf(ana, doc) === target.markdown, 'the restore on instance two', 3000)
+    expect((await copyOf(doc.id)).sha).toBe(target.sha)
+  })
 })

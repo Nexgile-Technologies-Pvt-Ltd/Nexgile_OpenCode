@@ -27,6 +27,10 @@ export const VERSION_LIMITS = {
   nameChars: 100,
   /** Versions one person names or renames in a minute. */
   namesPerMinute: 30,
+  /** Compares one person asks for in a minute. */
+  comparesPerMinute: 60,
+  /** Restores one person makes in a minute (of a document, or of a spec to a point in time). */
+  restoresPerMinute: 10,
   pageMax: 100,
 } as const
 
@@ -112,7 +116,122 @@ export type CreateDocumentVersionBody = z.input<typeof CreateDocumentVersionBody
 export const RenameDocumentVersionBody = z.strictObject({ name: VersionName.nullable() })
 export type RenameDocumentVersionBody = z.input<typeof RenameDocumentVersionBody>
 
+/** A version of the document, or `current` (its Markdown copy now). */
+export const VersionRef = z.union([z.literal('current'), Id])
+export type VersionRef = z.infer<typeof VersionRef>
+
+export const CompareVersionsQuery = z.strictObject({ from: VersionRef, to: VersionRef })
+export type CompareVersionsQuery = z.input<typeof CompareVersionsQuery>
+
+/** One side of a compare: a version, or the document's current text (`versionId` null). */
+export const VersionCompareSide = z.strictObject({
+  versionId: Id.nullable(),
+  kind: z.enum(DOCUMENT_VERSION_KINDS).nullable(),
+  name: z.string().max(VERSION_LIMITS.nameChars).nullable(),
+  revision: z.number().int().min(0).nullable(),
+  createdAt: Timestamp.nullable(),
+  lineCount: z.number().int().min(0),
+})
+export type VersionCompareSide = z.infer<typeof VersionCompareSide>
+
+/** A line of a changed region: kept, removed (only in `from`) or added (only in `to`), with its line numbers in the whole texts. */
+export const VersionCompareLine = z.strictObject({
+  kind: z.enum(['same', 'added', 'removed']),
+  text: z.string(),
+  oldNo: z.number().int().min(1).optional(),
+  newNo: z.number().int().min(1).optional(),
+})
+export type VersionCompareLine = z.infer<typeof VersionCompareLine>
+
+/** The blocks of one side of a changed region, with the line they start on and how many lines they hold. */
+export const VersionCompareRange = z.strictObject({
+  startLine: z.number().int().min(1),
+  lineCount: z.number().int().min(0),
+  blocks: z.array(z.string()),
+})
+
+/** A run of top-level blocks that differ, between blocks that are equal on both sides. */
+export const VersionCompareHunk = z.strictObject({
+  from: VersionCompareRange,
+  to: VersionCompareRange,
+  lines: z.array(VersionCompareLine),
+})
+export type VersionCompareHunk = z.infer<typeof VersionCompareHunk>
+
+export const VersionCompareStats = z.strictObject({
+  /** Lines only in `to`, lines only in `from`, and lines changed in place (a removed line paired with an added one). */
+  addedLines: z.number().int().min(0),
+  removedLines: z.number().int().min(0),
+  changedLines: z.number().int().min(0),
+  changedBlocks: z.number().int().min(0),
+})
+export type VersionCompareStats = z.infer<typeof VersionCompareStats>
+
+export const VersionCompare = z.strictObject({
+  documentId: Id,
+  from: VersionCompareSide,
+  to: VersionCompareSide,
+  hunks: z.array(VersionCompareHunk),
+  stats: VersionCompareStats,
+})
+export type VersionCompare = z.infer<typeof VersionCompare>
+
+/** Restore over the revision the person saw (409 `stale_revision` when the document moved on). */
+export const RestoreVersionBody = z.strictObject({ revision: z.number().int().min(0) })
+export type RestoreVersionBody = z.input<typeof RestoreVersionBody>
+
+export const RestoreVersionResult = z.strictObject({
+  documentId: Id,
+  /** The document's revision after the restore. */
+  revision: z.number().int().min(0),
+  /** The version of the text before the restore ("Before restore"): restoring it undoes this restore. */
+  beforeVersionId: Id,
+  /** The `restore` version: the text the restore produced. */
+  restoreVersionId: Id,
+})
+export type RestoreVersionResult = z.infer<typeof RestoreVersionResult>
+
+export const SpecRestorePreviewQuery = z.strictObject({ at: Timestamp })
+export type SpecRestorePreviewQuery = z.input<typeof SpecRestorePreviewQuery>
+
+/** What restoring the spec to `at` does to one document: take `version`, or stay as it is (and why). */
+export const SpecRestoreDocument = z.strictObject({
+  documentId: Id,
+  documentKind: SpecDocumentKindSchema,
+  /** The document's current revision (send it back in the restore). */
+  revision: z.number().int().min(0),
+  action: z.enum(['restore', 'unchanged']),
+  /** `same_text`: the version at that time holds the current text; `no_version`: the document has no version that old. */
+  reason: z.enum(['same_text', 'no_version']).nullable(),
+  /** The latest version at or before `at`. */
+  version: DocumentVersionSummary.nullable(),
+})
+export type SpecRestoreDocument = z.infer<typeof SpecRestoreDocument>
+
+export const SpecRestorePreview = z.strictObject({
+  specId: Id,
+  at: Timestamp,
+  documents: z.array(SpecRestoreDocument),
+})
+export type SpecRestorePreview = z.infer<typeof SpecRestorePreview>
+
+/** Restore every changed document of the spec to its version at `at`, over the revisions of the preview: all or none. */
+export const SpecRestoreBody = z.strictObject({
+  at: Timestamp,
+  revisions: z.record(Id, z.number().int().min(0)),
+})
+export type SpecRestoreBody = z.input<typeof SpecRestoreBody>
+
+export const SpecRestoreResult = z.strictObject({
+  specId: Id,
+  at: Timestamp,
+  /** The documents restored (the unchanged ones are not listed). */
+  documents: z.array(RestoreVersionResult),
+})
+export type SpecRestoreResult = z.infer<typeof SpecRestoreResult>
+
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const VersionParams = z.strictObject({ orgId: Id, versionId: Id })
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 
@@ -165,6 +284,48 @@ export const SPECS_VERSIONS_ROUTES = {
     params: VersionParams,
     body: RenameDocumentVersionBody,
     response: DocumentVersionSummary,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Two versions of one document (or a version and `current`), as the runs of blocks that differ. */
+  'specs.versions.compare': defineRoute({
+    id: 'specs.versions.compare',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/compare',
+    params: DocumentParams,
+    query: CompareVersionsQuery,
+    response: VersionCompare,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** The document becomes this version for everyone ("Before restore" first, so it can be undone). */
+  'specs.versions.restore': defineRoute({
+    id: 'specs.versions.restore',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/document-versions/:versionId/restore',
+    params: VersionParams,
+    body: RestoreVersionBody,
+    response: RestoreVersionResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.versions.restoreToPreview': defineRoute({
+    id: 'specs.versions.restoreToPreview',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/restore-to',
+    params: SpecParams,
+    query: SpecRestorePreviewQuery,
+    response: SpecRestorePreview,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.versions.restoreTo': defineRoute({
+    id: 'specs.versions.restoreTo',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/restore-to',
+    params: SpecParams,
+    body: SpecRestoreBody,
+    response: SpecRestoreResult,
     auth: 'session',
     scope: 'org',
   }),

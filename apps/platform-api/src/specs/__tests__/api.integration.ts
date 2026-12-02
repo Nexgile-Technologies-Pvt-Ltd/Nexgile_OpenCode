@@ -454,7 +454,25 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.versions.download': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/download`) },
   'specs.versions.rename': { action: 'version.name', ok: 200, fresh: { version: true }, call: (s, who) => api(who, 'PATCH', `${org()}/document-versions/${s.versionId}`, { name: 'After review' }) },
   'specs.versions.timeline': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/versions`) },
+  'specs.versions.compare': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/compare?from=${s.versionId}&to=current`) },
+  // the scene's version holds the current text: the restore changes no word, and writes its versions
+  'specs.versions.restore': {
+    action: 'version.restore',
+    ok: 200,
+    fresh: { version: true },
+    call: async (s, who) => api(who, 'POST', `${org()}/document-versions/${s.versionId}/restore`, { revision: await revisionOf(s.designId) }),
+  },
+  'specs.versions.restoreToPreview': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/restore-to?at=${new Date(w.clock.now).toISOString()}`) },
+  'specs.versions.restoreTo': {
+    action: 'version.restore',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/restore-to`, { at: new Date(w.clock.now).toISOString(), revisions: {} }),
+  },
 }
+
+/** The document's current revision (a restore names the one the person saw). */
+const revisionOf = async (documentId: string) => ((await w.t.admin`select revision::int as r from spec_documents where id = ${documentId}`) as Array<{ r: number }>)[0]!.r
 
 /** The status the matrix says `caller` gets on a route. */
 function expectedStatus(route: RouteCase, caller: Caller): number {

@@ -641,6 +641,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Work item comments written', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-10' },
       { what: 'Work item brief (`?include=brief`)', key: 'work item', limit: `${bytes(WORK_ITEM_LIMITS.briefBytes)}; ${num(WORK_ITEM_LIMITS.briefSectionMs / 1000)} s per added section`, window: '—', over: 'the text is cut with a note; a slower or failing section is left out and logged', owner: 'SPC-10' },
       { what: 'Version names (naming the current state, naming or renaming a version)', key: 'person', limit: num(VERSION_LIMITS.namesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version compares', key: 'person', limit: num(VERSION_LIMITS.comparesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version restores (a document, or a spec to a point in time)', key: 'person', limit: num(VERSION_LIMITS.restoresPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
       { what: 'A version name', key: 'version', limit: `${num(VERSION_LIMITS.nameChars)} characters, unique in its document`, window: '—', over: '400 `validation_failed`; 409 `name_taken`', owner: 'SPC-06' },
       {
         what: 'Versions of a document',

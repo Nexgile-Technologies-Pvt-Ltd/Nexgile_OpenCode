@@ -61,6 +61,9 @@
  * SPC-10: the work item routes and schemas, which the item page and the list call, took the own code past 156 KB
  * minified (154,277 before them, 166,991 with them; gzip 39,979 and 42,882, past 41 KB). The budgets are now 172 KB
  * and 44 KB, room for the phase and view routes (SPC-11).
+ *
+ * SPC-06: the version routes and schemas, which the History tab, the compare view and the restore dialogs call, take
+ * the own code from 166,991 to 172,783 bytes minified (gzip 42,882 to 44,111), inside the 172 KB and 44 KB budgets.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

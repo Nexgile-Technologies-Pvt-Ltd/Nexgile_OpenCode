@@ -4,9 +4,9 @@
  * materializes it first (step 7) and stores the state and the Markdown of that revision. A room writes an `auto`
  * version after SPECS_VERSIONS_AUTO_IDLE_SECONDS without a change, and at least every
  * SPECS_VERSIONS_AUTO_MAX_SECONDS of continuous change (and when it unloads with changes since its last version).
- * SPC-06 (named and restore), SPC-07 (`approval`) and SPC-13 (`import`, `export`) call it too. An `auto` version whose
- * Markdown equals the newest version's is not written again (two instances that both held the document idle after the
- * same changes write one).
+ * SPC-06 (named and restore), SPC-07 (`approval`) and SPC-13 (`import`, `export`) call it too. An unnamed `auto` version
+ * whose Markdown equals the newest version's is not written again (two instances that both held the document idle after
+ * the same changes write one); SPC-06's "Before restore" is an `auto` version with a name, always written.
  *
  * SPC-06: every new row also holds the revision, its size, and who changed the document since the previous version
  * (`authors`, `sources`: the document's lists of `authors.ts`, emptied in the same transaction, whatever the kind). The
@@ -66,7 +66,8 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     // the people of every stored update the state above holds (the row lock keeps group commits out)
     await collectAuthorsInTx(tx, documentId)
     const sha = sha256Hex(markdown)
-    if (v.kind === 'auto') {
+    // an unnamed `auto` version of the text the newest version holds is that version (a named one, "Before restore", is written)
+    if (v.kind === 'auto' && v.name === undefined) {
       const [last] = await tx.named('specs.collab.version.last')<{ id: string; sha: string }>`
         select id, markdown_sha256 as sha from spec_document_versions where org_id = ${tx.orgId} and document_id = ${documentId} order by created_at desc, id desc limit 1`
       if (last?.sha === sha) return { versionId: last.id, revision: out.revision, materialized }

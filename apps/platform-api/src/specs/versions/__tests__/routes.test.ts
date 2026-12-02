@@ -1,6 +1,16 @@
 /** SPC-06 step 3 without a database: request schemas, cursors and the download's file name. */
 import { describe, expect, test } from 'bun:test'
-import { CreateDocumentVersionBody, ListDocumentVersionsQuery, ProjectVersionTimelineQuery, RenameDocumentVersionBody, SPECS_VERSIONS_ROUTES } from '@nexgile/platform-client'
+import {
+  CompareVersionsQuery,
+  CreateDocumentVersionBody,
+  ListDocumentVersionsQuery,
+  ProjectVersionTimelineQuery,
+  RenameDocumentVersionBody,
+  RestoreVersionBody,
+  SPECS_VERSIONS_ROUTES,
+  SpecRestoreBody,
+  SpecRestorePreviewQuery,
+} from '@nexgile/platform-client'
 import { ApiError } from '../../../http/errors.ts'
 import { decodeVersionCursor, encodeVersionCursor, versionFileName } from '../store.ts'
 
@@ -23,9 +33,33 @@ describe('request schemas', () => {
     expect(ProjectVersionTimelineQuery.safeParse({ since: '2026-12-01T00:00:00.000Z', userId: 'nope' }).success).toBe(false)
   })
 
-  test('six routes under the organisation, naming with an Idempotency-Key, the download as a Markdown stream', () => {
+  test('compare takes a version id or current on each side; a restore names the revision the person saw', () => {
+    const id = '01a2273d-97a2-7000-9e62-918f72541c90'
+    expect(CompareVersionsQuery.parse({ from: id, to: 'current' })).toEqual({ from: id, to: 'current' })
+    expect(CompareVersionsQuery.safeParse({ from: 'latest', to: 'current' }).success).toBe(false)
+    expect(CompareVersionsQuery.safeParse({ from: id }).success).toBe(false)
+    expect(RestoreVersionBody.parse({ revision: 7 })).toEqual({ revision: 7 })
+    for (const bad of [{}, { revision: -1 }, { revision: 1.5 }, { revision: '7' }, { revision: 7, force: true }]) expect(RestoreVersionBody.safeParse(bad).success).toBe(false)
+    expect(SpecRestorePreviewQuery.safeParse({ at: '2026-12-01T10:00:00.000Z' }).success).toBe(true)
+    expect(SpecRestorePreviewQuery.safeParse({ at: 'yesterday' }).success).toBe(false)
+    expect(SpecRestoreBody.parse({ at: '2026-12-01T10:00:00.000Z', revisions: { [id]: 3 } })).toEqual({ at: '2026-12-01T10:00:00.000Z', revisions: { [id]: 3 } })
+    expect(SpecRestoreBody.safeParse({ at: '2026-12-01T10:00:00.000Z', revisions: { nope: 3 } }).success).toBe(false)
+  })
+
+  test('ten routes under the organisation, naming with an Idempotency-Key, the download as a Markdown stream', () => {
     const routes = Object.values(SPECS_VERSIONS_ROUTES)
-    expect(routes.map((r) => r.id).sort()).toEqual(['specs.versions.create', 'specs.versions.download', 'specs.versions.get', 'specs.versions.list', 'specs.versions.rename', 'specs.versions.timeline'])
+    expect(routes.map((r) => r.id).sort()).toEqual([
+      'specs.versions.compare',
+      'specs.versions.create',
+      'specs.versions.download',
+      'specs.versions.get',
+      'specs.versions.list',
+      'specs.versions.rename',
+      'specs.versions.restore',
+      'specs.versions.restoreTo',
+      'specs.versions.restoreToPreview',
+      'specs.versions.timeline',
+    ])
     for (const r of routes) expect(r.path.startsWith('/api/v1/orgs/:orgId/')).toBe(true)
     expect(SPECS_VERSIONS_ROUTES['specs.versions.create'].idempotency).toBe('supported')
     expect(SPECS_VERSIONS_ROUTES['specs.versions.download'].response).toEqual({ kind: 'stream', contentTypes: ['text/markdown'] })

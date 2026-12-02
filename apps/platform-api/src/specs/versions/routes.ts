@@ -1,15 +1,17 @@
 /**
  * The routes of document versions (SPC-06 step 3; `SPECS_VERSIONS_ROUTES`). Reads need `specs.document.read` on the
  * document (a version: on its document, through the `spec_document_version` resolver; the timeline: on the project);
- * naming needs `specs.version.name`. A version id of another organisation, or of a document the caller cannot read, is
- * 404.
+ * naming needs `specs.version.name`; compare needs `specs.document.read` and restore `specs.version.restore` (on the
+ * version's document, or the spec). A version id of another organisation, or of a document the caller cannot read,
+ * is 404.
  */
 import { SPEC_MARKDOWN_CONTENT_TYPE, type SPECS_VERSIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, traceProject, WRITES } from '../http.ts'
+import { compareVersions, previewSpecRestore, restoreSpecTo, restoreVersion } from './restore.ts'
 import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionFileName, versionResource, type VersionsEnv } from './store.ts'
 
 type R = typeof SPECS_VERSIONS_ROUTES
@@ -22,7 +24,7 @@ export function versionsEnv(deps: AppDeps): VersionsEnv {
     now: deps.now,
     logger: deps.logger,
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
-    metrics: { written: m.specsVersionsWritten },
+    metrics: { written: m.specsVersionsWritten, restores: m.specsVersionRestores, compareSeconds: m.specsVersionsCompareSeconds },
     rateLimits: deps.rateLimitStore,
   }
 }
@@ -86,6 +88,43 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
         const version = await renameVersion(env(), actorOf(ctx), params.orgId, params.versionId, body.name)
         traceProject(ctx, version.projectId)
         return version
+      },
+    },
+
+    'specs.versions.compare': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return compareVersions(env(), actorOf(ctx).userId, orgScope(ctx).tx, params.documentId, query.from, query.to)
+      },
+    },
+
+    'specs.versions.restore': {
+      // the restore runs in transactions of its own around SPC-02's server change
+      authz: { action: 'specs.version.restore', orgFrom: 'params.orgId', resource: versionResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return restoreVersion(env(), actorOf(ctx), params.orgId, params.versionId, body.revision)
+      },
+    },
+
+    'specs.versions.restoreToPreview': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return previewSpecRestore(orgScope(ctx).tx, params.specId, query.at)
+      },
+    },
+
+    'specs.versions.restoreTo': {
+      authz: { action: 'specs.version.restore', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return restoreSpecTo(env(), actorOf(ctx), params.orgId, params.specId, body.at, body.revisions)
       },
     },
 

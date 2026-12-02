@@ -1,8 +1,8 @@
 # Versions
 
-How a spec document's history is kept: which versions exist, who appears on them, names, and how long versions are
-kept, for support and for the web app's help link. The service and its API are the "Versions" section of
-[`apps/platform-api/README.md`](../../apps/platform-api/README.md#versions) (SPC-06).
+How a spec document's history is kept: which versions exist, who appears on them, names, comparing and restoring
+versions, and how long versions are kept, for support and for the web app's help link. The service and its API are the
+"Versions" section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#versions) (SPC-06).
 
 ## What a version is
 
@@ -33,6 +33,36 @@ suggestion). Who changed what is kept even after the editor has folded old chang
 
 **Download this version** saves the version's Markdown as a file named after its kind and time (UTC), such as
 `named-2026-12-02-1405.md`. Anyone who can read the document can download its versions.
+
+## Compare
+
+**Compare** shows two versions of a document side by side, or a version and the current text: removed lines on the
+left, added lines on the right, and only the parts that changed, with their line numbers. Above it, the number of lines
+added, removed and changed. Anyone who can read the document can compare its versions (60 compares a minute per
+person).
+
+## Restore
+
+Admins and Owners can **Restore** an older version of a document. The document's text becomes that version's text for
+everyone, at once: people who have it open stay connected and see the change, and their cursor stays where it was when
+the text around it did not change.
+
+- Before the restore, the current text is kept as a version named "Before restore". To undo a restore, restore that
+  version.
+- The restore itself is listed as a `restore` version, with a link to the version it came from.
+- An approved document cannot be restored: reopen it first. If someone changed the document since you opened the
+  restore dialog, you are asked to look again ("The document changed").
+- Suggestions on text the restore replaced are marked outdated, and comments on removed text are kept in the
+  comments panel without their place in the text.
+- Someone editing offline during the restore keeps their edits: they are added to the restored text when they come
+  back online.
+
+**Restore spec to a point in time** (on the spec's History tab) restores every document of the spec to its last
+version at or before the time you choose. The dialog lists what changes; documents whose text is already the same are
+left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
+phase and approvals do not change.
+
+One person can restore 10 times a minute.
 
 ## How long versions are kept
 

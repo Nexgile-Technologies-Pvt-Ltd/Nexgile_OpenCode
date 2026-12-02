@@ -721,12 +721,47 @@ retention and restore-source indexes. People read the history in the spec page's
 | `GET /document-versions/:versionId/download` | `specs.versions.download` (`text/markdown; charset=utf-8`, attachment `<kind>-<yyyy-mm-dd-hhmm>.md`, `nosniff`) | `specs.document.read` |
 | `PATCH /document-versions/:versionId` `{ name: string \| null }` | `specs.versions.rename` | `specs.version.name` |
 | `GET /spec-projects/:projectId/versions?specId=&documentId=&userId=&kind=&since=&until=&limit=&cursor=` | `specs.versions.timeline` | `specs.document.read` on the project |
+| `GET /documents/:documentId/compare?from=&to=` (a version id or `current`) | `specs.versions.compare` | `specs.document.read` |
+| `POST /document-versions/:versionId/restore` `{ revision }` | `specs.versions.restore` | `specs.version.restore` (Admins, Owners) |
+| `GET /specs/:specId/restore-to?at=` | `specs.versions.restoreToPreview` | `specs.document.read` on the spec |
+| `POST /specs/:specId/restore-to` `{ at, revisions }` | `specs.versions.restoreTo` | `specs.version.restore` on the spec |
 
 Lists are newest first, 25 a page by default and at most 100. A version summary has no text; `get` and `download` do. The
 timeline leaves out deleted documents and the documents of deleted specs; `userId` keeps the versions that person made
 or is an author of. Naming the current state materializes the document first and writes a `named` version; renaming
 gives any version a name, and `null` removes it. Naming and renaming together: 30 a minute per person (429
 `rate_limited` with `Retry-After`).
+
+**Compare** (`versions/compare.ts`): both texts are split into top-level blocks with SPC-15's `splitSpecBlocks`, equal
+blocks are paired by their exact text (Myers' shortest edit script over the blocks; past 2,000 block edits, anchored on
+the blocks unique on both sides), and the line diff of `@nexgile/shared/artifacts/version-diff` runs only inside each
+run of blocks that differ. So two edits far apart are two hunks, and the line diff's size limit applies to one changed
+region, never to the document. A hunk has the blocks and line ranges of both sides (line numbers of the whole texts) and
+its lines; `stats` counts added, removed and changed lines and changed blocks. 422 `different_documents` for a version
+of another document; 60 compares a minute per person; `specs_versions_compare_seconds`.
+
+**Restore** (`versions/restore.ts`, 10 restores a minute per person, including restores of a spec):
+1. With the document's row locked: 409 `document_locked` for an approved document, 409 `stale_revision` (with
+   `details.documents`) when `revision` is not the document's; then a "Before restore" version of the text as it is
+   (an `auto` version with that name; restoring it undoes the restore).
+2. `applyServerChange` with source `restore` replaces the live text through SPC-15's `applyMarkdown` (only the blocks
+   that differ change, so open editors keep their place and their connection). Its `precondition` checks the revision
+   again under the document's server-change lock, so of two restores over one revision one is applied and the other
+   gets 409 `stale_revision`.
+3. A `restore` version of the result (`restored_from_version_id` is the version restored) whose `markdown_sha256` must
+   be the version's. If it is not, the "Before restore" text is applied back, `specs.version.restore_failed` is audited
+   and logged (ids and hashes), and the answer is 500 `restore_mismatch`
+   ([runbook](../../docs/runbooks/specs-restore-mismatch.md)).
+4. Activity `specs.version.restored` with event type `document.restored`. Pending suggestions whose text the restore
+   replaced become `outdated` and comment threads on removed text are orphaned, as after any change.
+
+A client offline during a restore sends its edits when it reconnects; they merge into the restored text like any
+concurrent edit. **Restore a spec to a point in time** takes, for each live document of the spec, its latest version at
+or before `at`; the preview lists each document with `restore` or `unchanged` (`same_text`, `no_version`). The restore
+checks every document first (an approved document or a revision other than the preview's refuses the whole request,
+with `details.documents`), then restores them one by one; a failure applies every "Before restore" text back. The
+spec's workflow and approvals are not changed. `specs.spec.restored_to` sums it up. Metric:
+`specs_version_restores_total{result}` (`ok`, `stale`, `locked`, `mismatch`).
 
 **Retention** (`versions/prune.ts`, the hourly `specs.versions.prune` job on the worker role, system task
 `retention.sweep`): every version is kept for `SPECS_VERSIONS_KEEP_ALL_DAYS` (30); after that the last unnamed `auto`
@@ -737,11 +772,17 @@ unnamed `auto` versions older than 30 days is dropped (the Markdown stays). Batc
 checks the row again; a run stopped halfway and run again deletes exactly what one run would.
 
 Audit and activity: `specs.version.named`, `.renamed` and `.unnamed` (ids, kind, revision and the name's length; never
-the name or the text), and one `specs.versions.pruned` row per organisation a retention run changed (counts and bytes,
+the name or the text), `specs.version.restored`, `specs.version.restore_failed`, `specs.spec.restored_to`, and one `specs.versions.pruned` row per organisation a retention run changed (counts and bytes,
 also logged as `specs.versions.pruned` with what the organisation's versions hold after it). Metrics:
-`specs_versions_written_total{kind}` and `specs_versions_pruned_total`.
+`specs_versions_written_total{kind}`, `specs_versions_pruned_total`, `specs_version_restores_total{result}` and
+`specs_versions_compare_seconds`. Alerts: any restore mismatch (page) and a dead prune job (ticket), in
+`infra/observability/alerts/specs.yaml`.
 
 Tests: `src/specs/versions/__tests__/retention.test.ts` (the rules over 10,000 generated versions with a test clock),
-`routes.test.ts` (cursors, file names), and `versions.integration.ts` (PostgreSQL: authors of two people and an agent,
+`routes.test.ts` (cursors, file names), `authors.test.ts` (where authors are collected), `compare.test.ts` (the block
+pairing, line numbers, a 512 KB document), `restore.test.ts` (every file of SPC-15's corpus: 50 random edits, then the
+restore gives version 1 byte for byte), and `versions.integration.ts` (PostgreSQL: authors of two people and an agent,
 authors after compaction, naming, renaming and idempotency, refusals, the timeline, retention at 200 days, a run
-stopped halfway, a job that always fails ending `dead`).
+stopped halfway, a job that always fails ending `dead`; compare over HTTP; restore with two editors connected, two
+restores over one revision, an approved document, a client offline, suggestions and comments, a spec to a point in
+time, a room another instance holds, and the restore time).

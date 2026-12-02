@@ -205,11 +205,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.versions.compare` (GET /api/v1/orgs/:orgId/documents/:documentId/compare) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.download` (GET /api/v1/orgs/:orgId/document-versions/:versionId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.get` (GET /api/v1/orgs/:orgId/document-versions/:versionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.list` (GET /api/v1/orgs/:orgId/documents/:documentId/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.rename` (PATCH /api/v1/orgs/:orgId/document-versions/:versionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
+| `specs.versions.restore` (POST /api/v1/orgs/:orgId/document-versions/:versionId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
+| `specs.versions.restoreTo` (POST /api/v1/orgs/:orgId/specs/:specId/restore-to) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
+| `specs.versions.restoreToPreview` (GET /api/v1/orgs/:orgId/specs/:specId/restore-to) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.timeline` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.workItems.addDependency` (POST /api/v1/orgs/:orgId/work-items/:key/dependencies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.addLink` (POST /api/v1/orgs/:orgId/work-items/:key/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -497,6 +501,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Work item comments written | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | Work item brief (`?include=brief`) | work item | 64 KiB; 2 s per added section | — | the text is cut with a note; a slower or failing section is left out and logged | SPC-10 |
 | Version names (naming the current state, naming or renaming a version) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
+| Version compares | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
+| Version restores (a document, or a spec to a point in time) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | A version name | version | 100 characters, unique in its document | — | 400 `validation_failed`; 409 `name_taken` | SPC-06 |
 | Versions of a document | document | 5,000 (`SPECS_MAX_VERSIONS_PER_DOCUMENT`) | hourly retention job | the oldest unnamed automatic versions are deleted first; past 30 days one is kept per hour, past 90 days one per day | SPC-06 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |

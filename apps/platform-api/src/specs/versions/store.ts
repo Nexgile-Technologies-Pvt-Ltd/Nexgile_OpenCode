@@ -18,15 +18,19 @@ import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } f
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { Counter } from '../../observability/metrics.ts'
+import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { specsResolver } from '../authz.ts'
 import { runMaterializedHandlers } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
-/** Names and renames one person makes in a minute (step 7). */
-export const VERSION_NAMES = { limit: VERSION_LIMITS.namesPerMinute, windowSeconds: 60 } as const
+/** What one person may do in a minute (step 7): name or rename, compare, restore. */
+export const VERSION_RATES = {
+  name: { limit: VERSION_LIMITS.namesPerMinute, windowSeconds: 60 },
+  compare: { limit: VERSION_LIMITS.comparesPerMinute, windowSeconds: 60 },
+  restore: { limit: VERSION_LIMITS.restoresPerMinute, windowSeconds: 60 },
+} as const
 
 /** What the version functions need: the database, the audit sink, the clock, the limits and the routes' rate-limit store. */
 export interface VersionsEnv {
@@ -36,8 +40,8 @@ export interface VersionsEnv {
   logger: Logger
   /** SPECS_MAX_DOCUMENT_BYTES (a version materializes the document first). */
   maxDocumentBytes: number
-  metrics: { written: Pick<Counter, 'inc'> }
-  /** For `VERSION_NAMES`; without one nobody is limited by it. */
+  metrics: { written: Pick<Counter, 'inc'>; restores?: Pick<Counter, 'inc'>; compareSeconds?: Pick<Histogram, 'observe'> }
+  /** For `VERSION_RATES`; without one nobody is limited by them. */
   rateLimits?: Pick<RateLimitStore, 'hit'>
 }
 
@@ -204,10 +208,11 @@ export async function projectTimeline(tx: OrgTx, projectId: string, query: Timel
 
 // ── names ───────────────────────────────────────────────────────────────────
 
-/** 429 `rate_limited` past `VERSION_NAMES` for the person. */
-async function checkRate(env: VersionsEnv, actor: SpecsChangeActor): Promise<void> {
+/** 429 `rate_limited` past the person's `VERSION_RATES[what]`. */
+export async function checkVersionRate(env: Pick<VersionsEnv, 'rateLimits' | 'now'>, userId: string, what: keyof typeof VERSION_RATES): Promise<void> {
   if (!env.rateLimits) return
-  const hit = await env.rateLimits.hit(`specs.versions.name:user:${actor.userId}`, VERSION_NAMES.limit, VERSION_NAMES.windowSeconds)
+  const rate = VERSION_RATES[what]
+  const hit = await env.rateLimits.hit(`specs.versions.${what}:user:${userId}`, rate.limit, rate.windowSeconds)
   if (hit.allowed) return
   const seconds = Math.max(1, Math.ceil((hit.resetAt - env.now()) / 1000))
   throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
@@ -235,7 +240,7 @@ async function checkNameFree(tx: OrgTx, documentId: string, name: string, except
  * document first). Handlers of a new revision run after the commit.
  */
 export async function nameCurrentVersion(env: VersionsEnv, actor: SpecsChangeActor, orgId: string, documentId: string, name: string): Promise<DocumentVersionSummary> {
-  await checkRate(env, actor)
+  await checkVersionRate(env, actor.userId, 'name')
   const { version, materialized } = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -271,7 +276,7 @@ export async function nameCurrentVersion(env: VersionsEnv, actor: SpecsChangeAct
 
 /** Names or renames a version, or removes its name (`null`); unchanged when the name is the one it has. */
 export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, orgId: string, versionId: string, name: string | null): Promise<DocumentVersionSummary> {
-  await checkRate(env, actor)
+  await checkVersionRate(env, actor.userId, 'name')
   return env.db.withOrg(
     orgId,
     async (tx) => {

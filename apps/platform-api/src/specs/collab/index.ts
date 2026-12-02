@@ -76,7 +76,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
   return service
 }
 
-export { applyServerChange, CollabService, readLiveDocument } from './service.ts'
+export { applyServerChange, CollabService, readLiveDocument, type ServerChangeOptions } from './service.ts'
 export { onDocumentMaterialized, type DocumentMaterialized } from './materialize.ts'
 export { notifyRightsChanged } from './rights.ts'
 export { writeDocumentVersion, type DocumentVersionInput, type DocumentVersionKind } from './versions.ts'

@@ -1,8 +1,10 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
-# apps/platform-api/src/specs/suggestions.ts) and the checks route (SPC-08, apps/platform-api/src/specs/checks).
+# apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks) and
+# versions (SPC-06, apps/platform-api/src/specs/versions).
 # Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts,
-# apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts
-# and apps/platform-api/src/specs/checks/__tests__/alerts.test.ts (every metric a rule reads is registered).
+# apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
+# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts and apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
+# (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -80,3 +82,23 @@ groups:
           summary: More than 10 runs of the spec checks were stopped after 2 s in 15 minutes.
           description: '{{ $value | humanize }} runs stopped (each answered 503 with Retry-After 5, nothing kept). People still see the checks the browser runs; agents reading the checks route get none for those documents. The specs.checks.stopped lines name the documents, their size and the time.'
           runbook_url: docs/runbooks/specs-checks-stopped.md
+  - name: specs-versions
+    rules:
+      - alert: SpecsVersionRestoreMismatch
+        expr: |
+          sum(increase(specs_version_restores_total{job="nexgile-platform-api",result="mismatch"}[10m])) > 0
+        labels: { severity: page, owner: SPC-06, service: nexgile-platform-api }
+        annotations:
+          title: A restore did not give the version's text
+          summary: A restore of a spec document gave a text other than the version's in the last 10 minutes.
+          description: 'The restore was undone (the "Before restore" text was applied back) and the person saw an error, but SPC-15''s editor codec changed a document''s bytes: other edits may change text too. The specs.version.restore_failed lines name the version, the document and the two hashes.'
+          runbook_url: docs/runbooks/specs-restore-mismatch.md
+      - alert: SpecsVersionsPruneDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind="specs.versions.prune"}[2h])) > 0
+        labels: { severity: ticket, owner: SPC-06, service: nexgile-platform-api }
+        annotations:
+          title: Version retention job failing
+          summary: The hourly specs.versions.prune job failed its last attempt in the last 2 hours.
+          description: 'No version was lost: old automatic versions are kept longer than the retention rules say until a run succeeds, so documents keep growing toward SPECS_MAX_VERSIONS_PER_DOCUMENT. The job_dead and job_failed lines of the worker name the error.'
+          runbook_url: docs/runbooks/specs-versions-prune.md
