@@ -750,6 +750,12 @@ export interface ElectronAPI {
    * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts.
    */
   checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[] }>
+  /**
+   * RUN-11's provider policy of a cloud workspace (WEB-06, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:get-provider-policy')`): the sign-ins offered now and whether members may add
+   * the workspace's own AI connections.
+   */
+  getCloudProviderPolicy(): Promise<import('@nexgile/shared/config/provider-availability').CloudProviderPolicy>
 
   // Session content search (full-text search via ripgrep)
   searchSessionContent(workspaceId: string, query: string, searchId?: string): Promise<SessionSearchResult[]>

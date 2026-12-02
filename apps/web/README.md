@@ -217,6 +217,19 @@ workspace's runner, through the platform's gateway. The person-facing guide is `
   that changes once the shared app has run loads the page again at the same address.
 - **Desktop-only actions** in threads (Copy wake link, Open trace) are hidden where the host lacks
   `threads.getWakeLink` or `threads.openTrace` (app-ui `useThreadDesktopActions`).
+- **AI connections** (WEB-06, person-facing guide `docs/cloud/ai-connections.md`): the host capability `providerHost` is
+  `'cloud'` here (`host-capabilities.ts`; the desktop's is `'desktop'`), read with app-ui's `useProviderHost()`. The
+  provider screens pass it to RUN-11's `providerAvailability` and `checkCloudEndpointUrl` (`packages/shared/src/config/`)
+  and keep no copy of their rules: what a hosted runner cannot use is listed under "Only in the desktop app" with its
+  reason, a base URL it cannot reach keeps Finish disabled, and the form checks RUN-11's limits before sending
+  (app-ui `components/apisetup/cloud-setup.ts`). RUN-11's policy channel (`cloud-workspace:get-provider-policy`) is read
+  each time a provider screen mounts. Only the owner manages connections (`pages/settings/ai-settings-roles.ts`, RUN-10's
+  lowest roles); a `FORBIDDEN_ROLE` refusal on an AI connection or sign-in channel says `cloud.ai.ownerManages` instead of
+  the view-only words. The runner's English refusals are worded by key (`src/host/ai-error-keys.ts`: its limit messages
+  by exact text, its reason keys, the egress gateway's refusal); any other text, such as the provider's own error, is
+  shown as it came. In development builds `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` (`bun run cloud:dev` sets the fake
+  model's `127.0.0.1:4120,host.docker.internal:4120`) lists the exact `host:port` addresses the form accepts although
+  they are local, matching the runner's `NEXGILE_DEV_ENDPOINT_HOSTS` (`src/host/dev-endpoint-hosts.ts`, `AppHost.devEndpointHosts`).
 
 Tests: unit tests in `src/host/connectors/__tests__/` (close codes, the watch with a fake client, platform and clock,
 the connector) and `src/host/__tests__/` (the `FORBIDDEN_ROLE` toast, `workspaceAccess`); e2e on the local stack with
@@ -480,6 +493,8 @@ What the frames origin can and cannot reach is in [docs/cloud/security.md](../..
 - fails when a production chunk holds the development connection's marker (`nexgile-dev-runner`), so the token form and its
   connection never ship, the call counter's global (`__nexgileWebPendingCalls`) or the frame reports' global
   (`__nexgileWebFrameReports`);
+- fails a `production` or `staging` build (`NEXGILE_ENV`) that sets `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`, so the AI
+  connection form never accepts a local model address outside development (WEB-06);
 - writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, and the locale
   chunks on their own line.
 

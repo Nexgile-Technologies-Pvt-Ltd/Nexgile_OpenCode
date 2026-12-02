@@ -217,10 +217,16 @@ describe('capabilities', () => {
   })
 
   test('every flag of the type is listed here, so a new flag gets a value in each host', () => {
-    const keys = (caps: HostCapabilities) => Object.keys(caps).filter(key => !['kind', 'isMethodAvailable', 'isSettingsPageAvailable'].includes(key)).sort()
+    const keys = (caps: HostCapabilities) => Object.keys(caps).filter(key => !['kind', 'providerHost', 'isMethodAvailable', 'isSettingsPageAvailable'].includes(key)).sort()
     expect(keys(DESKTOP_CAPABILITIES)).toEqual([...FLAGS].sort())
     expect(keys(TEST_CAPABILITIES)).toEqual([...FLAGS].sort())
     expect(keys(BROWSER_PAGE_CAPABILITIES)).toEqual([...FLAGS].sort())
+  })
+
+  test('providerHost is desktop in these hosts: the provider screens change nothing outside the web app (WEB-06)', () => {
+    expect(DESKTOP_CAPABILITIES.providerHost).toBe('desktop')
+    expect(TEST_CAPABILITIES.providerHost).toBe('desktop')
+    expect(BROWSER_PAGE_CAPABILITIES.providerHost).toBe('desktop')
   })
 })
 

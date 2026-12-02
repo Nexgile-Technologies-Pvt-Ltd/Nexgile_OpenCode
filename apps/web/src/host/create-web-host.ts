@@ -20,7 +20,9 @@
  *
  * A call the gateway or the runner refuses for the person's workspace role (`FORBIDDEN_ROLE`, a viewer's change,
  * WEB-05 step 5) shows the `cloud.workspace.viewOnlyRefused` toast and still rejects, so the screen that made it
- * keeps its own handling; it is never an error screen.
+ * keeps its own handling; it is never an error screen. On an AI connection or sign-in channel the toast says
+ * `cloud.ai.ownerManages` instead (WEB-06, D11), and the runner's AI connection refusals reach the screens worded by
+ * key (`ai-error-keys.ts`).
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
@@ -69,6 +71,7 @@ import { platform as tabPlatform } from '../shell/platform'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
+import { AI_RESULT_METHODS, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -203,7 +206,9 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     invoke: (channel, ...args) =>
       client.invoke(channel, ...args).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
-        if (isForbiddenRole(error)) page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t('cloud.workspace.viewOnlyRefused') })
+        if (isForbiddenRole(error)) {
+          page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(isAiConnectionChannel(channel) ? 'cloud.ai.ownerManages' : 'cloud.workspace.viewOnlyRefused') })
+        }
         return Promise.reject(error)
       }),
     on: (channel, callback) => client.on(channel, callback),
@@ -275,6 +280,17 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   const runnerExport = getMethod(api, 'exportArtifact') as ElectronAPI['exportArtifact']
   setMethod(api, 'exportArtifact', (workspaceId: string, request: Parameters<ElectronAPI['exportArtifact']>[1]) =>
     runnerExport(workspaceId, request).catch((error: unknown) => { throw exportTooLargeOf(error, breadcrumb) ?? error }))
+
+  // AI connections (WEB-06): the runner's refusals in the person's words
+  const word = (key: string) => i18n.t(key)
+  for (const method of AI_RESULT_METHODS) {
+    const runnerMethod = getMethod(api, method) as ((...args: unknown[]) => Promise<unknown>) | undefined
+    if (typeof runnerMethod !== 'function') continue
+    setMethod(api, method, (...args: unknown[]) => runnerMethod(...args).then(
+      result => wordAiResult(result, word),
+      (error: unknown) => { throw wordAiError(error, word) },
+    ))
+  }
 
   // Browser methods
   const confirmDialog = confirmDialogMethods()

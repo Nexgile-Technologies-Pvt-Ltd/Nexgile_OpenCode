@@ -13,6 +13,7 @@
  */
 import type { ElectronAPI } from '../../shared/types'
 import type { AppHost, HostCapabilities, HostMethodName, WorkspaceAccess } from './types'
+import type { ProviderHostKind } from '@config/provider-availability'
 
 export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
@@ -87,6 +88,30 @@ export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'minRoleO
   const access = host?.workspaceAccess ?? 'owner'
   const min = host?.minRoleOf?.(channel) ?? 'viewer'
   return ACCESS_RANK[access] >= ACCESS_RANK[min]
+}
+
+/**
+ * Where the agent that uses an AI connection runs (WEB-06): the host's `providerHost`, `'desktop'` before a host is
+ * installed (screens rendered by tests that install none). The provider screens pass it to RUN-11's
+ * `providerAvailability`, which answers available for everything on the desktop.
+ */
+export function useProviderHost(): ProviderHostKind {
+  return peekAppHost()?.capabilities.providerHost ?? 'desktop'
+}
+
+const NO_HOSTS: readonly string[] = Object.freeze([])
+
+/** The local stack's model addresses the provider form accepts (WEB-06, development builds of the web app only). */
+export function useDevEndpointHosts(): readonly string[] {
+  return peekAppHost()?.devEndpointHosts ?? NO_HOSTS
+}
+
+/**
+ * The person's role in this workspace, or `'owner'` before a host is installed: `useWorkspaceAccess` for screens that
+ * tests also render without a host (Settings > AI, the provider form, WEB-06).
+ */
+export function useWorkspaceAccessOrOwner(): WorkspaceAccess {
+  return peekAppHost()?.workspaceAccess ?? 'owner'
 }
 
 /**

@@ -14,6 +14,7 @@ import type { ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
 import type { SettingsSubpage } from '../../shared/settings-registry'
 import type { ActionOverrides } from '../actions/registry'
+import type { ProviderHostKind } from '@config/provider-availability'
 
 export type HostKind = 'desktop' | 'web' | 'test'
 
@@ -40,6 +41,12 @@ export interface HostCapabilities {
   computerUse: boolean
   localOAuthCallback: boolean  // provider sign-ins that need a localhost callback
   localSpeechModel: boolean    // voice input's fallback: Whisper on this device, whose model comes from huggingface.co (WEB-10: not on the web)
+  /**
+   * Where the agent that uses an AI connection runs (WEB-06): `'desktop'` on this computer, `'cloud'` on a hosted
+   * runner, which cannot reach the person's computer. The provider screens ask RUN-11's `providerAvailability` with
+   * it, so on the desktop every provider stays as it was.
+   */
+  providerHost: ProviderHostKind
   /** False for client methods this host does not implement (WEB-02 derives it for the web host). */
   isMethodAvailable(name: HostMethodName): boolean
   /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */
@@ -53,7 +60,7 @@ export interface HostCapabilities {
 }
 
 /** The boolean flags of `HostCapabilities`, in the order above. */
-export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
+export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'providerHost' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
 
 export interface HostLogger {
   scope(name: string): Pick<Console, 'debug' | 'info' | 'warn' | 'error'>
@@ -134,4 +141,10 @@ export interface AppHost {
    * client must list as its redirect URI. Not set on desktop, whose sign-in uses a callback server on the computer.
    */
   sourceCallbackUrl?: string
+  /**
+   * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
+   * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;
+   * never on desktop.
+   */
+  devEndpointHosts?: readonly string[]
 }

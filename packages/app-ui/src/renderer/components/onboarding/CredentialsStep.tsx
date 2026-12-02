@@ -80,6 +80,8 @@ export function CredentialsStep({
 
   // Copilot device code clipboard handling
   const [copiedCode, setCopiedCode] = useState(false)
+  // The key form says when Continue can send (WEB-06: the cloud's checks; always on the desktop)
+  const [canSubmit, setCanSubmit] = useState(true)
 
   // Auto-copy device code to clipboard when it appears
   useEffect(() => {
@@ -293,9 +295,10 @@ export function CredentialsStep({
           <ContinueButton
             type="submit"
             form="api-key-form"
-            disabled={false}
+            disabled={!canSubmit}
             loading={status === 'validating'}
             loadingText={t("common.validating")}
+            data-testid="credentials-continue"
           />
         </>
       }
@@ -307,6 +310,7 @@ export function CredentialsStep({
         onSubmit={onSubmit}
         providerType={providerType}
         initialValues={editInitialValues}
+        onCanSubmitChange={setCanSubmit}
       />
     </StepFormLayout>
   )

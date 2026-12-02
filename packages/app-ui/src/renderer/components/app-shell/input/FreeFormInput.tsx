@@ -80,6 +80,7 @@ import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { FolderTrustBanner } from './FolderTrustBanner'
 import { HookReviewBanner } from './HookReviewBanner'
+import { NoConnectionNotice } from './NoConnectionNotice'
 import { getModelContextWindow } from '@config/models'
 import {
   isCompatProvider,
@@ -2193,6 +2194,8 @@ export function FreeFormInput({
             className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
           />
         )}
+        {/* A cloud workspace without an AI connection: a chat needs one (WEB-06) */}
+        <NoConnectionNotice className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'} />
         {/* Project hooks run only once approved (MSH-15) */}
         {workspaceId && folderTrusted && (
           <HookReviewBanner

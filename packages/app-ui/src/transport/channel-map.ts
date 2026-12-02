@@ -337,6 +337,8 @@ export const CHANNEL_MAP = {
   oauthRevoke: invoke(RPC_CHANNELS.oauth.REVOKE),
   // Cloud runner only (WEB-16): the network allow-list's answer for a source's hosts
   checkEgress: invoke(RPC_CHANNELS.cloudWorkspace.CHECK_EGRESS),
+  // Cloud runner only (WEB-06): the sign-ins offered now and whether members add the workspace's own AI connections
+  getCloudProviderPolicy: invoke(RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY),
 
   // Sources change listener
   onSourcesChanged: listener(RPC_CHANNELS.sources.CHANGED),

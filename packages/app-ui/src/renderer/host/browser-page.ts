@@ -26,6 +26,7 @@ export const BROWSER_PAGE_CAPABILITIES: HostCapabilities = Object.freeze({
   computerUse: false,
   localOAuthCallback: false,
   localSpeechModel: false,
+  providerHost: 'desktop',
   isMethodAvailable: () => true,
   isSettingsPageAvailable: () => true,
 })

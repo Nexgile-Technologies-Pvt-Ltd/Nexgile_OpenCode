@@ -4,7 +4,8 @@
  * person's role (WEB-05 step 5, D11), which screens read with `useWorkspaceAccess()`, and the top bar's right end
  * (WEB-15's notification bell). With a role, each channel's lowest role comes from RUN-10's table (`minRoleOf`), so
  * screens hide what the role cannot do (`useRoleAllows`, WEB-16), and the hosted sign-in's redirect URI
- * (`sourceCallbackUrl`) is shown to people who bring their own Google client.
+ * (`sourceCallbackUrl`) is shown to people who bring their own Google client. In development builds the local stack's
+ * model addresses (`devEndpointHosts`) pass the AI connection form's address check (WEB-06).
  */
 import type { ComponentType } from 'react'
 import type { AppHost, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
@@ -13,6 +14,7 @@ import { cloudChannel } from '@nexgile/shared/protocol/cloud-availability'
 import type { WebHost } from './create-web-host'
 import { webCrashReporter, webLogger } from './shell-host'
 import { SOURCE_CALLBACK_PATH } from './source-oauth'
+import { devEndpointHosts } from './dev-endpoint-hosts'
 
 export interface SharedAppHostExtras {
   workspaceMenu?: HostWorkspaceMenu
@@ -21,9 +23,12 @@ export interface SharedAppHostExtras {
   topBarEnd?: ComponentType
   /** The page's origin, for the hosted sign-in's redirect URI (default: `location.origin`). */
   origin?: string
+  /** The local stack's model addresses the AI connection form accepts (default: the build's, `dev-endpoint-hosts.ts`). */
+  devEndpointHosts?: readonly string[]
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
+  const endpointHosts = extras.devEndpointHosts ?? devEndpointHosts()
   return {
     api: host.api,
     capabilities: host.capabilities,
@@ -33,6 +38,8 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.workspaceMenu ? { workspaceMenu: extras.workspaceMenu } : {}),
     ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
+    // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
+    ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }
 }
 
