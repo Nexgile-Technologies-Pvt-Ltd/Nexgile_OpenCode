@@ -471,6 +471,27 @@ filter (`crashBeforeSend`) and then `scrubWebEvent`: no user, no cookies, no cre
 route pattern (`/o/:orgSlug/agents/w/:workspaceId`) with query values replaced and the fragment dropped, the current path's
 values replaced wherever they appear, and three tags: `route`, `area`, `release`.
 
+## Supported browsers
+
+The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happens outside it are in
+[docs/cloud/supported-browsers.md](../../docs/cloud/supported-browsers.md) (WEB-12).
+
+- **The feature check.** `src/main.tsx` runs `missingFeatures()` (`src/browser-support/check.ts`) right after `setupI18n`.
+  With a required feature missing, `BrowserSupportGate` shows `UnsupportedBrowserPage` (strings `web.browser.unsupported.*`)
+  instead of the shell, until the person chooses "Continue anyway", kept in the tab's `sessionStorage`
+  (`nexgile.browser.continueAnyway`). The crash reporter gets the breadcrumbs `browser_unsupported` and
+  `browser_continue_anyway` (category `browser`: the missing ids and the browser family, nothing else).
+- **The fallback notice, the one string outside `en.json`.** A browser that cannot parse the ES2022 bundle never runs
+  `main.tsx`, so no translation can load. `src/index.html` holds a short English notice (`#_unsupported`) inside `#root`
+  after the loader, hidden until a CSS animation shows it after 15 seconds (no script, so the policy of WEB-10 needs no
+  new hash). React replaces it with the loader when the app renders. Like the loader, it is not translated.
+- **Optional features.** A browser without `field-sizing: content` still grows the message boxes:
+  `useFieldSizingFallback` (`packages/app-ui/src/renderer/hooks/`) in `ComposerTextarea`, the shared `Textarea` and the
+  task board's two boxes. Desktop builds (Chromium) have the property, so the hook does nothing there.
+- **Tests.** `src/browser-support/__tests__/` (each check, the page, the tab's choice, the breadcrumbs, the docs table, the
+  notice), `packages/app-ui/src/renderer/hooks/__tests__/useFieldSizingFallback.test.ts`, and `e2e/browsers.e2e.ts` in
+  every project.
+
 ## Frames origin
 
 Agents and people make HTML: creations, pages, app creations, HTML previews, HTML blocks in Markdown, SVG pictures and Office

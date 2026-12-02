@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { AnimatedCollapsibleContent, StarSpinner } from '@nexgile/ui'
 import { DEFAULT_MODEL, getModelShortName } from '@config/models'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { cn } from '@/lib/utils'
 import { getProviderIcon } from '@/lib/provider-icons'
 import { formatShortAge } from '@/utils/session'
@@ -439,6 +440,7 @@ function AddSubtask({
   const [composing, setComposing] = React.useState(false)
   const [draft, setDraft] = React.useState('')
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
+  useFieldSizingFallback(inputRef, draft)
 
   const options = React.useMemo(() => (modelGroups ?? []).flatMap(g => g.models), [modelGroups])
   const [model, setModel] = React.useState(() => defaultModel ?? options[0]?.id ?? DEFAULT_MODEL)
