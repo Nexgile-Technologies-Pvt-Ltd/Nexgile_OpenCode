@@ -28,22 +28,25 @@ let agentBundleBuilt = false
  */
 export function ensureAgentBundle(): void {
   if (agentBundleBuilt) return
-  // Its `build` script (`bun build src/index.ts --outdir=dist …`), into a folder of its own
+  // Its `build` script (`bun run build.ts`, upstream's since v0.16.2), into a folder of its own
   const script = (JSON.parse(readFileSync(join(PI_AGENT_SERVER_DIR, 'package.json'), 'utf8')) as { scripts: { build: string } }).scripts.build
-  const words = script.trim().split(/\s+/)
-  if (words[0] !== 'bun' || words[1] !== 'build' || !words.includes('--outdir=dist')) throw new Error(`pi-agent-server's build script is not "bun build … --outdir=dist …" any more: ${script}`)
+  if (script.trim() !== 'bun run build.ts') throw new Error(`pi-agent-server's build script is not "bun run build.ts" any more: ${script}`)
   const dist = join(PI_AGENT_SERVER_DIR, 'dist')
   mkdirSync(dist, { recursive: true })
   const out = mkdtempSync(join(dist, '.build-'))
   try {
-    const args = words.slice(1).map(w => (w === '--outdir=dist' ? `--outdir=${out}` : w))
-    const build = Bun.spawnSync([process.execPath, ...args], { cwd: PI_AGENT_SERVER_DIR, stdout: 'pipe', stderr: 'pipe' })
+    const build = Bun.spawnSync([process.execPath, '--eval', buildInto(out)], { cwd: PI_AGENT_SERVER_DIR, stdout: 'pipe', stderr: 'pipe' })
     if (build.exitCode !== 0) throw new Error(`building pi-agent-server failed: ${build.stderr.toString() || build.stdout.toString()}`)
     for (const name of readdirSync(out)) renameSync(join(out, name), join(dist, name))
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
   agentBundleBuilt = true
+}
+
+/** The script that runs build.ts's `buildPiAgentServer` with `outDir` set to `out`. */
+function buildInto(out: string): string {
+  return `const { buildPiAgentServer } = await import(${JSON.stringify(join(PI_AGENT_SERVER_DIR, 'build.ts'))}); await buildPiAgentServer(undefined, { outDir: ${JSON.stringify(out)} })`
 }
 
 export interface RunnerDirs {

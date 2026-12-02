@@ -134,6 +134,20 @@ Even with a DSN, no crash report is sent unless the user opts in.
 
 **Note:** Google OAuth credentials are not baked into the build. Users provide their own through the source configuration, see below.
 
+**Microsoft without `MICROSOFT_OAUTH_CLIENT_ID`:** a Microsoft source can bring its own app registration instead. Register an app in the Microsoft Entra admin center with the redirect URIs `https://code.nexgile.com/auth/callback` (the sign-in relay; a build with `NEXGILE_OAUTH_RELAY_URL` set uses that address instead) and `http://localhost/callback` under **Mobile and desktop applications** (not Web, no client secret), then add its IDs to the source's `config.json`:
+
+```json
+{
+  "api": {
+    "microsoftService": "outlook",
+    "microsoftOAuthClientId": "your-application-client-id",
+    "microsoftTenantId": "your-directory-tenant-id"
+  }
+}
+```
+
+`microsoftTenantId` is needed only for a single-tenant app. Changing `microsoftOAuthClientId` signs the source out; sign in again afterwards.
+
 ### Google OAuth Setup (Gmail, Calendar, Drive, YouTube, Search Console)
 
 Google integrations require you to create your own OAuth credentials. This is a one-time setup.
@@ -351,6 +365,7 @@ Nexgile_OpenCode/
 │   │       ├── shared/        # Client-side types, routes, settings registry
 │   │       └── transport/     # RPC client
 │   ├── core/                  # Shared types
+│   ├── protocol/              # RPC channels, events and data shapes between clients and hosts
 │   ├── pi-agent-server/       # Pi agent subprocess (JSONL over stdio)
 │   ├── server-core/           # RPC handlers and session management
 │   ├── session-mcp-server/    # Session tools exposed over MCP

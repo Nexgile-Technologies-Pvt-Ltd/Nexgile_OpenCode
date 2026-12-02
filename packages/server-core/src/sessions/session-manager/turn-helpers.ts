@@ -138,14 +138,25 @@ export function resolveMidStreamDeliveryOutcome(
  * Whether a mid-stream text message should be steered into the live turn.
  * A manual compaction owns the turn without an agent loop to consume steers,
  * so the message is queued for replay after `complete` instead (OSS #1058).
+ * So is a message that arrives while the agent isn't streaming the turn (its setup, or its end):
+ * redirect() would abort an agent with nothing to abort, and the replay would be told the turn
+ * was interrupted.
  */
 export function shouldAttemptMidStreamSteer(
   behavior: MidStreamBehavior,
   textOnly: boolean,
-  agent: { isCompactionInFlight?: () => boolean } | null | undefined,
+  agent: { isCompactionInFlight?: () => boolean; canSteerNow?: () => boolean } | null | undefined,
 ): boolean {
   if (behavior !== 'steer' || !textOnly || !agent) return false
-  return agent.isCompactionInFlight?.() !== true
+  return agent.isCompactionInFlight?.() !== true && agent.canSteerNow?.() !== false
+}
+
+/** A place in a session's admission order (see `SessionManager.sendMessage`). */
+export interface AdmissionSlot {
+  /** Resolves once every earlier send to the session is admitted. */
+  ready: Promise<void>
+  /** Lets the next send in (idempotent); it still waits for the earlier sends. */
+  release: () => void
 }
 
 /**

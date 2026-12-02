@@ -2,10 +2,10 @@
  * PR watcher rules shared by the chat-header chip (renderer) and the server-side auto-fix monitor:
  * which one-click action a PR's card offers, the chip's status glyph, and the fixed prompt templates
  * the buttons — and auto-fix — send. Pure and model-free; the data shapes are the protocol contract
- * (`../protocol/pr-watch`). The renderer re-exports these from `pr-watch-state.ts`.
+ * (`@nexgile/protocol/pr-watch`). The renderer re-exports these from `pr-watch-state.ts`.
  */
 
-import type { PrDetails, PrEntry, PrSummary } from '../protocol/pr-watch'
+import type { PrDetails, PrEntry, PrSummary } from '@nexgile/protocol/pr-watch'
 
 /**
  * The card footer's one action slot, by priority:

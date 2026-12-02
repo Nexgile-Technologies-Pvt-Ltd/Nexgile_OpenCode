@@ -7,7 +7,7 @@ import type { Dirent } from "fs"
 import * as fs from "fs/promises"
 import * as path from "path"
 
-import { isAppAddress } from "../../protocol/browser-page-health.ts"
+import { isAppAddress } from "@nexgile/protocol/browser-page-health"
 
 import { readLines } from "./citations.ts"
 

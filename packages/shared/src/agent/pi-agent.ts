@@ -46,6 +46,11 @@ import * as subprocessRequests from './pi-agent/subprocess-requests.ts'
 import * as chat from './pi-agent/chat.ts'
 import * as control from './pi-agent/control.ts'
 import * as miniAndErrors from './pi-agent/mini-and-errors.ts'
+import { getProxyEnvVars } from '../config/proxy-env.ts'
+import { withStartupManagedAuthEnv } from '../config/llm-connections.ts'
+import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.ts'
+import { isSandboxForced } from '../sandbox/settings.ts'
+import { getExtraCommandEnv } from './extra-env.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
 
 export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
@@ -54,6 +59,38 @@ export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
 // takes `this: PiAgent`, and the method here calls it with `.call(this, ...)`. Small methods,
 // the constructor, accessors, static members and methods that use `super` stay in this file.
 // Members are not marked `private` because those modules use them.
+/**
+ * The Pi subprocess's environment. The Pi SDK authenticates from it, and its agent runs shell
+ * commands with it, so it never carries a connection's credentials from process.env: the auth
+ * variables Craft manages are at their startup values (the user's own). The session's own
+ * values (a Bedrock connection's IAM keys) go in after that.
+ */
+export function buildPiSubprocessEnv(input: {
+  envOverrides?: Record<string, string>;
+  awsEnv: Record<string, string>;
+  /** The provider's own endpoint variables (PRV-05, `buildProviderEnv`) */
+  providerEnv?: Record<string, string>;
+  sessionDir?: string;
+}): NodeJS.ProcessEnv {
+  const providerEnv = input.providerEnv ?? {};
+  return {
+    // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
+    ...withoutDeniedEnv(withStartupManagedAuthEnv(process.env)),
+    ...getProxyEnvVars(),
+    // The cloud runner's workspace secrets (RUN-04); empty on the desktop
+    ...getExtraCommandEnv(),
+    ...input.envOverrides,
+    ...input.awsEnv,
+    ...providerEnv,
+    // RUN-16: the subprocess needs the connection's provider variables, its Bash commands must not get them
+    ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(input.awsEnv), ...Object.keys(providerEnv)].join(',') } : {}),
+    // Pass session dir for cross-process toolMetadataStore
+    ...(input.sessionDir ? { NEXGILE_SESSION_DIR: input.sessionDir } : {}),
+    // Propagate debug mode
+    NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
+  };
+}
+
 /**
  * Backend implementation using the Pi coding agent SDK via subprocess.
  *
@@ -91,6 +128,13 @@ export class PiAgent extends BaseAgent {
 
   // State
   _isProcessing: boolean = false;
+  /**
+   * The subprocess reported this turn's agent run (`agent_start`) and not its end yet. A steer
+   * reaches the turn only then: pi-agent-server handles its stdin concurrently and creates its
+   * Pi session while handling the prompt, so a steer sent earlier is dropped ("Steer ignored —
+   * no active session") although redirect() reported it delivered.
+   */
+  agentRunActive = false;
 
   abortReason?: AbortReason;
 
@@ -594,7 +638,7 @@ export class PiAgent extends BaseAgent {
    * Events flow through the existing generator — no abort needed.
    */
   override canSteerNow(): boolean {
-    return this._isProcessing && !!this.subprocess && !this.isCompactionInFlight();
+    return this._isProcessing && this.agentRunActive && !!this.subprocess && !this.isCompactionInFlight();
   }
 
   override redirect(message: string, metadata?: RedirectMetadata): boolean {

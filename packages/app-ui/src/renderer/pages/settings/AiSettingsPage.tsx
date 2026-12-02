@@ -73,6 +73,7 @@ import { loadAiSettings } from './ai-settings-loader'
 import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
+import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-identity'
 import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useProviderHost, useWorkspaceAccess } from '@/host'
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
@@ -254,7 +255,7 @@ export interface ConnectionRowProps {
   sharesSignInWith?: string
   validationState: ValidationState
   validationError?: string
-  /** True when another OAuth connection resolves to the same Anthropic account (issue #838) */
+  /** True when another connection signs in to the same Anthropic account, unless known to use another organization (issue #838) */
   isDuplicateAccount?: boolean
   /** What the person's role may do with it (WEB-06, D11); every action on the desktop */
   actions: ConnectionRowActions
@@ -1477,16 +1478,11 @@ export default function AiSettingsPage() {
     return llmConnections.find(c => c.isDefault)
   }, [llmConnections])
 
-  // Anthropic account UUIDs that resolve from 2+ connections (issue #838).
-  // Surfaces a warning when several Claude connections share one account/quota.
-  const duplicateAccountUuids = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const conn of llmConnections) {
-      const uuid = conn.oauthAccountUuid
-      if (uuid) counts.set(uuid, (counts.get(uuid) ?? 0) + 1)
-    }
-    return new Set([...counts].filter(([, n]) => n > 1).map(([uuid]) => uuid))
-  }, [llmConnections])
+  // Claude connections signed in to the same Anthropic account and organization (issue #838).
+  const duplicateAnthropicConnectionSlugs = useMemo(
+    () => getDuplicateAnthropicConnectionSlugs(llmConnections),
+    [llmConnections],
+  )
 
   const defaultModel = defaultConnection?.defaultModel ?? ''
 
@@ -1964,7 +1960,7 @@ export default function AiSettingsPage() {
                 sharesSignInWith={conn.credentialsFrom ? llmConnections.find(c => c.slug === conn.credentialsFrom)?.name : undefined}
                 validationState={validationStates[conn.slug]?.state || 'idle'}
                 validationError={validationStates[conn.slug]?.error}
-                isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
+                isDuplicateAccount={duplicateAnthropicConnectionSlugs.has(conn.slug)}
                 cloudProblem={cloudProblems.get(conn.slug)}
                 managedByOrg={isOrgManagedConnection(conn.slug, providerHost, providerPolicy)}
                 actions={connectionRowActions(access, allows, !!cloudProblems.get(conn.slug), isOrgManagedConnection(conn.slug, providerHost, providerPolicy))}

@@ -429,7 +429,7 @@ shared app shows the shared app's own crash screen (its root boundary) and repor
 ## Desktop-only methods
 
 The shared screens call about 860 methods on `window.electronAPI`. `src/host/method-dispositions.ts` (WEB-02) gives each one a
-web behaviour, following RUN-10's channel table (`CLOUD_CHANNELS` in `packages/shared/src/protocol/cloud-availability.ts`):
+web behaviour, following RUN-10's channel table (`CLOUD_CHANNELS` in `packages/protocol/src/cloud-availability.ts`):
 
 - **`browser`**: the tab answers it, one group per file in `src/host/methods/` (links in the click's call stack, the window and
   tabs, notifications with the browser's Notification API, the unread count in the title, edit commands, the colour theme per

@@ -62,7 +62,7 @@ import type { BrowserInstanceInfo, BrowserPanelFrame, BrowserPanelInput, Browser
 import { CliRpcClient } from '../../apps/cli/src/client.ts'
 import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
-import { BROWSER_LIVE_VIEW_LIMITS, BROWSER_LIVE_VIEW_MESSAGES } from '../../packages/shared/src/protocol/browser-live-view.ts'
+import { BROWSER_LIVE_VIEW_LIMITS, BROWSER_LIVE_VIEW_MESSAGES } from '../../packages/protocol/src/browser-live-view.ts'
 import { BROWSER_SWITCHED_OFF } from '../../packages/browser-host/src/manager.ts'
 import { STALLED_PAUSE_MS } from '../../packages/browser-host/src/live-view.ts'
 import { BROWSER_TOOL_FEATURE } from '../../apps/cloud-runner/src/browser.ts'

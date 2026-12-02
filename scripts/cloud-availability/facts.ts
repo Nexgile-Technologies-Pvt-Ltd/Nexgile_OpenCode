@@ -1,6 +1,6 @@
 /**
  * What the code says about each RPC channel, for the cloud channel table's draft rules and report
- * (RUN-10, `packages/shared/src/protocol/cloud-availability.ts`):
+ * (RUN-10, `packages/protocol/src/cloud-availability.ts`):
  * - its namespace (the `RPC_CHANNELS` key) and whether it is LOCAL_ONLY;
  * - whether `registerCoreRpcHandlers` registers a handler for it (measured with a fake `RpcServer`
  *   and a temporary config folder, as the runner registers them);

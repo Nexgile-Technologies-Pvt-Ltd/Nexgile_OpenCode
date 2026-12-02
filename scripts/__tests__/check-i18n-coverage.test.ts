@@ -38,8 +38,8 @@ function fixture(files: Record<string, string>): string {
 }
 
 describe('i18n coverage over the new folders', () => {
-  it('scans the desktop folders and every new product folder', () => {
-    for (const dir of ['apps/electron/src', 'packages/app-ui/src', 'packages/shared/src', 'packages/ui/src', ...NEW_PRODUCT_DIRS]) {
+  it('scans the desktop folders, the protocol package and every new product folder', () => {
+    for (const dir of ['apps/electron/src', 'packages/app-ui/src', 'packages/shared/src', 'packages/protocol/src', 'packages/ui/src', ...NEW_PRODUCT_DIRS]) {
       expect(SCAN_DIRS).toContain(dir)
     }
   })

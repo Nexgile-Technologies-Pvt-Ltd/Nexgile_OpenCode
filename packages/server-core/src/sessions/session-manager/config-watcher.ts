@@ -74,6 +74,11 @@ export function applyExternalSessionMetadata(this: SessionManager, managed: Mana
     changed = true
   }
 
+  if (managed.projectOverride !== header.projectOverride) {
+    managed.projectOverride = header.projectOverride
+    changed = true
+  }
+
   // Kanban column (mutable via drag; reconcile external/multi-window changes)
   if (managed.kanbanColumn !== header.kanbanColumn) {
     managed.kanbanColumn = header.kanbanColumn

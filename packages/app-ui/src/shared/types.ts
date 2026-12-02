@@ -318,6 +318,7 @@ import type {
   SessionCommand,
   ShareResult,
   RefreshTitleResult,
+  ProjectMoveResult,
   FileSearchResult,
   SessionSearchResult,
   LlmConnectionSetup,
@@ -401,6 +402,8 @@ export interface ElectronAPI {
   getUnreadSummary(): Promise<UnreadSummary>
   markAllSessionsRead(workspaceId: string): Promise<void>
   getSessionMessages(sessionId: string): Promise<Session | null>
+  /** One session without its messages (servers before `sessions:getMetadata` reject it). */
+  getSessionMetadata(sessionId: string): Promise<Session | null>
   createSession(workspaceId: string, options?: CreateSessionOptions): Promise<Session>
   deleteSession(sessionId: string): Promise<void>
   sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<void>
@@ -450,7 +453,9 @@ export interface ElectronAPI {
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setAdditionalDirectories' }>): Promise<{ dirs: string[] }>
   /** Editor commands (MSH-09): the result for the request's kind */
   sessionCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(sessionId: string, command: { type: 'editorCommand'; request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }> }): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
-  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'planPreviewEdit' | 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
+  /** `undefined` from a server older than project families (it moved only `sessionId`). */
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'setProjectId' | 'restoreProjectIds' }>): Promise<ProjectMoveResult | undefined>
+  sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'planPreviewEdit' | 'markPendingPlanExecutionDispatched' | 'continueInNewSession' | 'listCheckpoints' | 'previewCheckpointRestore' | 'restoreCheckpoint' | 'revertLatestTurn' | 'setAdditionalDirectories' | 'editorCommand' | 'setProjectId' | 'restoreProjectIds' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 
   // Server info (the embedded local server's home directory)
   getServerHomeDir(): Promise<string>
@@ -461,6 +466,8 @@ export interface ElectronAPI {
   getDefaultZoomLevel?(): Promise<number>
   /** Saves and applies the default zoom; resolves to the stored (snapped) level. */
   setDefaultZoomLevel?(level: number): Promise<number>
+  /** Nexgile Assist, the system-wide helper (internally `crafty`; Electron on macOS only; see `shared/crafty.ts`). */
+  crafty?: import('./crafty').CraftyApi
 
   // Session transfer between local workspaces (main-process orchestrated)
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>

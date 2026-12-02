@@ -132,6 +132,8 @@ describe('SessionPersistenceQueue', () => {
 
     queue.enqueue({ ...createTestSession(id, testDir), name: 'Computer Use for Calculations' });
     const writing = queue.flush(id);
+    // Writes run in turn per session (upstream v0.16 `serialize`): this one starts a microtask later
+    await Promise.resolve();
     // Mid-write: the title's header is recorded, and the file still holds the earlier one, ours too
     const titled = queue.getLastWrittenSignature(id)!;
     expect(titled).not.toBe(firstMessage);

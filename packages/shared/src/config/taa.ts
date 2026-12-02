@@ -106,13 +106,13 @@ export function isTaaRestrictedEndpointUrl(url: string | undefined | null): bool
  * `Qwen/…`) or use the bare family (`glm-4.6`, `kimi-k2.6`, `MiniMax-M3`).
  *
  * The reference's pattern, plus families the Pi SDK catalogs carry under bare names:
- * Kimi `k3`, Ant Group's Ling / Ring, Tencent's `hy3`, rednote's `dots`.
+ * Kimi `k3` and `k3.1` (Pi SDK 1.6.1), Ant Group's Ling / Ring, Tencent's `hy3`, rednote's `dots`.
  *
  * Maintenance: add a family here on the strength of who built it, not only when one of
  * the registries we ship lists it. For aggregator catalogs this pattern is the only control.
  */
 export const taaRestrictedModelIdPattern: RegExp =
-  /deepseek|\bglm|chatglm|kimi|qwen|qwq|minimax|moonshot|\bz-?ai\b|zai-org|zhipu|thudm|bigmodel|\byi-|01-ai|ernie|qianfan|baidu|hunyuan|tencent|baichuan|doubao|bytedance|seed-oss|longcat|meituan|internlm|stepfun|pangu|inclusionai|xiaomi|\bmimo|minicpm|openbmb|skywork|sensenova|iflytek|(?:^|\/)k\d+(?:-|$)|\b[lr]ing-\d|\bhy\d|rednote|\bdots[.-]/i
+  /deepseek|\bglm|chatglm|kimi|qwen|qwq|minimax|moonshot|\bz-?ai\b|zai-org|zhipu|thudm|bigmodel|\byi-|01-ai|ernie|qianfan|baidu|hunyuan|tencent|baichuan|doubao|bytedance|seed-oss|longcat|meituan|internlm|stepfun|pangu|inclusionai|xiaomi|\bmimo|minicpm|openbmb|skywork|sensenova|iflytek|(?:^|\/)k\d+(?:\.\d+)?(?:-|$)|\b[lr]ing-\d|\bhy\d|rednote|\bdots[.-]/i
 
 export function isTaaRestrictedModelId(modelId: string | undefined | null): boolean {
   return !!modelId && taaRestrictedModelIdPattern.test(modelId)

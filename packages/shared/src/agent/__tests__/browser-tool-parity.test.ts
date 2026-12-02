@@ -7,9 +7,9 @@ import { describe, expect, it } from 'bun:test'
 import type { BrowserPaneFns } from '../browser-tools'
 import { executeBrowserToolCommand, getBrowserToolHelp } from '../browser-tool-runtime'
 import { BROWSER_TOOL_PARITY, PARITY_COMMANDS, parseFormFields, parsePageToolCommand } from '../browser-tool-parity'
-import type { BrowserElementFacts, BrowserPageToolRequest } from '../../protocol/browser-page-tools'
-import { captionForBrowserCommand } from '../../protocol/browser-steps'
-import { describeBrowserHeldCommand } from '../../protocol/browser-takeover'
+import type { BrowserElementFacts, BrowserPageToolRequest } from '@nexgile/protocol/browser-page-tools'
+import { captionForBrowserCommand } from '@nexgile/protocol/browser-steps'
+import { describeBrowserHeldCommand } from '@nexgile/protocol/browser-takeover'
 
 /** The 48 tools of the Coding Agent's `src/shared/browserTools.ts` (f23a485). */
 const REFERENCE_TOOLS = [

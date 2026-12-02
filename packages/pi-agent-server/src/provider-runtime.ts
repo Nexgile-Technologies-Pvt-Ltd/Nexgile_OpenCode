@@ -1,12 +1,11 @@
 /**
- * How the Pi subprocess turns its init message into provider routing: the credential it
- * stores for the provider, the `custom-endpoint` provider of an OpenAI / Anthropic
- * compatible endpoint, and the base URL overrides of a known provider. The subprocess
+ * How the Pi subprocess turns its init message into provider routing: the `custom-endpoint`
+ * provider of an OpenAI / Anthropic compatible endpoint and its key (where the credential may
+ * go otherwise: credential-routing.ts). The subprocess
  * (index.ts) and the provider regression suite (PRV-08) both build on these, so the
  * suite checks the requests the app really sends.
  */
-import type { InMemoryCredentialStore } from '@earendil-works/pi-ai';
-import { adaptCredentialForPiSdk, type PiCredential } from './adapt-credential.ts';
+import type { PiCredential } from './adapt-credential.ts';
 import {
   buildCustomEndpointModelDef,
   customEndpointProviderHeaders,
@@ -18,6 +17,8 @@ import {
 /** The parts of the init message that decide where requests go and how they authenticate. */
 export interface ProviderRoutingConfig {
   apiKey?: string;
+  /** The connection's provider (Pi SDK id), sent apart from piAuth (credential-routing.ts) */
+  piAuthProvider?: string;
   piAuth?: { provider: string; credential: PiCredential };
   baseUrl?: string;
   customEndpoint?: CustomEndpointConfig;
@@ -53,11 +54,6 @@ export function customEndpointApiKey(config: ProviderRoutingConfig | null | unde
   return { key, missing: false };
 }
 
-/** Whether model lookups go to the custom-endpoint provider first. */
-export function prefersCustomEndpoint(config: ProviderRoutingConfig | null | undefined): boolean {
-  return Boolean(config?.customEndpoint && config?.baseUrl?.trim());
-}
-
 /**
  * The `custom-endpoint` provider for `registry.registerProvider`, with every model id
  * known so far (registerProvider replaces the whole provider).
@@ -87,28 +83,4 @@ export function customEndpointProviderConfig(
       api,
     )),
   };
-}
-
-/**
- * Stores the init message's credential for its provider. Returns what was stored:
- * the credential type the SDK sees, `ambient` (resolved from the env, nothing stored),
- * `legacy` (the bare API key, as Anthropic's) or null without any credential.
- */
-export async function storeProviderCredential(
-  credentials: InMemoryCredentialStore,
-  config: ProviderRoutingConfig | null | undefined,
-): Promise<string | 'ambient' | 'legacy' | null> {
-  if (config?.piAuth) {
-    const { provider, credential } = config.piAuth;
-    const adapted = adaptCredentialForPiSdk(provider, credential);
-    if (!adapted) return 'ambient';
-    await credentials.modify(provider, async () => adapted);
-    return adapted.type;
-  }
-  if (config?.apiKey) {
-    const apiKey = config.apiKey;
-    await credentials.modify('anthropic', async () => ({ type: 'api_key', key: apiKey }));
-    return 'legacy';
-  }
-  return null;
 }
