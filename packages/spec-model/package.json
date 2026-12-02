@@ -16,7 +16,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "js-yaml": "3.14.2",
+    "js-yaml": "5.5.0",
     "yaml": "^2.8.2"
   },
   "peerDependencies": {
