@@ -73,11 +73,15 @@ The table lists the workspaces you can see, with their repositories, owner, stat
   Viewer. Everyone who can open a workspace acts with the same AI connections and sees the same chats. A role change
   reconnects that person: made a viewer, their page reloads read only; removed, their page closes and the workspace
   leaves their list.
+- **Code index** (everyone who sees a workspace that checks out a repository): how fresh the workspace's search index
+  of each repository's default branch is ("Ready, 12,345 files, at a1b2c3d, updated 3 minutes ago", "Indexing…",
+  "Waiting for the workspace to start (2 pushes since)", or why the last update failed). The workspace's owner and
+  organisation owners and admins can **Rebuild index** while the workspace runs ([code index](code-index.md)).
 - **Stop** and **Delete**: the workspace's owner, and organisation owners and admins for any workspace.
 - **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. Pick a
   member who is an owner, admin or editor.
 - **Specs agent workspaces** (organisation owners and admins): the workspaces the Specs agent works in. Nobody opens
-  them, so they have Stop and Delete only.
+  them, so they have Code index, Stop and Delete only.
 
 ## Git
 

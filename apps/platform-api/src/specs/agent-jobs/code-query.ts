@@ -3,7 +3,8 @@
  *
  * The query is the spec's name and the headings of its documents (the design document's own first, then the
  * requirements or bugfix document's), without the headings every spec has ("Introduction", "Acceptance Criteria",
- * "Requirement 3"...), each kept once, at most `CODE_QUERY_MAX_CHARS` characters. The index searches words and
+ * "Requirement 3"...) and without a numbered label in front of one ("Requirement 1: Idle logout" is "Idle logout"),
+ * each kept once, at most `CODE_QUERY_MAX_CHARS` characters. The index searches words and
  * identifiers (`tokenize`), so a heading like "Mention parser" meets `parseMentions`.
  */
 import type { SpecAgentDocument } from '@nexgile/spec-model'
@@ -24,9 +25,12 @@ const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/gm
 /** Fenced code blocks: a `# comment` in one is not a heading. */
 const FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm
 
+/** A numbered label in front of a heading ("Requirement 1:", "Task 2.", "User story 3 -"): only what follows it says something. */
+const LABEL = /^(?:requirement|req|user story|story|task|bug|issue|step|phase)\s*\d+(?:\.\d+)*\s*[:.)-]?\s+(?=\S)/i
+
 /** The words of a heading worth searching, or '' when every word is generic. */
 function headingText(heading: string): string {
-  const text = heading.replace(/[`*~[\]()<>]/g, ' ').replace(/\s+/g, ' ').trim()
+  const text = heading.replace(/[`*~[\]()<>]/g, ' ').replace(/\s+/g, ' ').trim().replace(LABEL, '')
   const words = text.split(' ').filter((w) => /[\p{L}]/u.test(w))
   return words.some((w) => !GENERIC.has(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))) ? text : ''
 }

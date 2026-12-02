@@ -52,8 +52,8 @@ Until OPS-04 M2's dashboards exist, use Explore in Grafana (locally `http://127.
 
 ## Mitigations
 
-- **One workspace's index is stuck or broken**: its owner (or an organisation admin) presses **Rebuild index** on the
-  repository settings page, or calls `POST /api/v1/orgs/<org>/workspaces/<workspace>/code-index/rebuild` with
+- **One workspace's index is stuck or broken**: its owner (or an organisation admin) presses **Rebuild index** in
+  **Settings > Workspaces > Code index**, or calls `POST /api/v1/orgs/<org>/workspaces/<workspace>/code-index/rebuild` with
   `{ "repositoryId": "<id>" }` while the workspace runs. Restarting the workspace also moves every index to the default
   branch.
 - **Runners cannot be reached**: follow PLT-07's and PLT-15's runbooks. Searches answer nothing meanwhile and jobs go

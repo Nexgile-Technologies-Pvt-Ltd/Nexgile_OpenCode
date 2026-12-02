@@ -68,6 +68,18 @@ describe('row controls', () => {
     expect(workspaceControls({ ...agent, myAccess: 'owner' })).toEqual(['stop', 'delete'])
   })
 
+  test('Code index for anyone who sees a workspace with a repository (SAG-07), never for one being deleted', () => {
+    const repositories = [{ id: id(50), fullName: 'acme/app', removed: false }] as Workspace['repositories']
+    expect(workspaceControls(ws({ repositories }))).toEqual(['access', 'secrets', 'codeIndex', 'stop', 'delete'])
+    expect(workspaceControls(ws({ repositories, myAccess: 'manage' }))).toEqual(['codeIndex', 'stop', 'delete'])
+    expect(workspaceControls(ws({ repositories, myAccess: 'editor' }))).toEqual(['codeIndex'])
+    expect(workspaceControls(ws({ repositories, myAccess: 'viewer' }))).toEqual(['codeIndex'])
+    expect(workspaceControls(ws({ repositories, kind: 'specs_agent', myAccess: 'manage' }))).toEqual(['codeIndex', 'stop', 'delete'])
+    expect(workspaceControls(ws({ repositories: [{ ...repositories[0]!, removed: true }], myAccess: 'viewer' }))).toEqual([])
+    expect(workspaceControls(ws({ repositories, myAccess: 'viewer', desiredState: 'deleted' }))).toEqual([])
+    expect(workspaceControls(ws({ repositories, myAccess: null as never }))).toEqual([])
+  })
+
   test('a workspace being deleted offers nothing, in every state', () => {
     for (const state of WORKSPACE_STATES) {
       expect(workspaceControls(ws({ state, desiredState: 'deleted' }))).toEqual([])

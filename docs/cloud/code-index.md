@@ -45,6 +45,23 @@ sentence, never a path), `indexedAt` and `updatedAt`. While the workspace runs i
 otherwise, or when the runner does not answer, it answers what it kept with `cached: true`. At most 60 a minute per
 person.
 
+In the web app, **Settings > Workspaces** has a **Code index** button on each workspace that checks out a repository,
+for everyone who sees the workspace there (specs agent workspaces included). Its dialog has one line per repository,
+in a polite live region, read again every 10 seconds while something changes and every 30 seconds otherwise:
+
+| status | line |
+|---|---|
+| a push while the workspace was stopped | Waiting for the workspace to start (2 pushes since) |
+| `indexing` | Indexing… |
+| `ready` | Ready, 12,345 files, at a1b2c3d, updated 3 minutes ago |
+| `error` | The last update failed: the default branch could not be fetched (one fixed reason per error code) |
+| `idle` / `unknown` | Waiting to be indexed / Not indexed yet: the workspace indexes it when it starts |
+
+A failure beside a usable index adds "The previous index still answers.", and `truncated` adds "Only the first 20,000
+files are indexed." The runner's own message is never shown. **Rebuild index** (per repository) is offered to the
+workspace's owner and to organisation owners and admins while the workspace runs; a stopped workspace's dialog says to
+start it first, and says that the lines are the last status the workspace reported.
+
 ## Who sees code
 
 Search hits leave the runner only for the same organisation's features:

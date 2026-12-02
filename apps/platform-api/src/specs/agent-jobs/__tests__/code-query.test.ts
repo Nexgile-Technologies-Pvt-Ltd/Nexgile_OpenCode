@@ -15,6 +15,13 @@ describe('codeQueryOf', () => {
     expect(q).toBe('Session timeout Token refresh middleware Error Handling Idle logout')
   })
 
+  test('a numbered label in front of a heading is dropped, so the same words are not searched twice', () => {
+    const q = codeQueryOf('Idle stop warning', [
+      doc('requirements', '# Requirements\n\n### Requirement 1: Idle stop warning\n\n### Requirement 2. Keep running button\n\n### Task 3 - Activity ping\n\n### Requirement 4\n\n### Phase 2 rollout\n'),
+    ])
+    expect(q).toBe('Idle stop warning Keep running button Activity ping rollout')
+  })
+
   test('a heading in a fenced code block is not a heading, and Markdown marks are dropped', () => {
     const q = codeQueryOf('x', [doc('design', '## `parseMentions` and **mention** parser\n\n```bash\n# install the cli\nnpm i\n```\n\n~~~\n# not this\n~~~\n')])
     expect(q).toBe('x parseMentions and mention parser')
