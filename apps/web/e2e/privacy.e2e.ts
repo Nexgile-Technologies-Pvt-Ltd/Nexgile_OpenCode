@@ -312,6 +312,9 @@ test('error-report consent: nothing reaches the tracker before it, even for an e
     await holds(() => events().length, 1, 3_000, 'error reports after turning them off')
     await expectNoSeriousViolations(page)
   } finally {
+    // Leave the test's web server before it stops: closing it under an open page cuts the notification stream and
+    // Vite's client socket, which the page logs as errors
+    await page.goto('about:blank').catch(() => undefined)
     await app.close()
   }
 })
