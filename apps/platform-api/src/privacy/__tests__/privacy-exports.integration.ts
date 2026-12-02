@@ -300,6 +300,9 @@ describe('an organisation export', () => {
 
   test('the job builds the archive: sessions from both runners, the stopped one stopped again, the row ready for 7 days', async () => {
     await sealAll(w.t.db)
+    // The world's clock stands still from its start, and the audit part's range ends at the job's clock: move it to
+    // now, so the rows written since (stamped by the database) are in the range, as they are in production.
+    w.clock.now = Math.max(w.clock.now, Date.now())
     const tokensBefore = tr.tokens.length
     const callsBefore = app.logs().filter((l) => l.event === 'runner.platform_call').length
     const result = await runJob(acmeExport.id)
@@ -362,13 +365,21 @@ describe('an organisation export', () => {
     expect(json(files, 'members.json').map((m: { userId: string }) => m.userId).sort()).toEqual([acme.owner.userId, acme.admin.userId, acme.editor.userId].sort())
     expect(json(files, 'org.json')).toMatchObject({ id: org, name: acme.org.name, slug: acme.org.slug })
 
-    // The audit log is PLT-10's sealed file: one platform_event line per sealed row (those of the export's own start
-    // are sealed later), between its header and footer.
+    // The audit log is PLT-10's sealed file, between its header and footer: one platform_event line for every row of
+    // the organisation sealed when the job ran (all of them: the test sealed them first), counted in the database.
     const audit = jsonl(files, 'audit-log.jsonl')
-    expect(audit[0]!.type).toBe('audit_export')
+    const header = audit[0]! as { type: string; sealedThrough: { seq: number } | null }
+    expect(header.type).toBe('audit_export')
     expect(audit.at(-1)!.type).toBe('audit_export_end')
-    expect(audit.filter((l) => l.type === 'platform_event')).toHaveLength(manifest.counts.auditEvents)
-    expect(manifest.counts.auditEvents).toBeGreaterThan(5)
+    const events = audit.filter((l) => l.type === 'platform_event') as Array<{ chainSeq: number }>
+    expect(events).toHaveLength(manifest.counts.auditEvents)
+    expect(header.sealedThrough).not.toBeNull()
+    const sealed = await count(w.t.admin`
+      select count(*)::int as n from audit_events where chain_id = ${org} and org_id = ${org} and seq > 0 and seq <= ${header.sealedThrough!.seq}::bigint`)
+    expect(manifest.counts.auditEvents).toBe(sealed)
+    expect(sealed).toBeGreaterThan(5)
+    expect(events.map((e) => e.chainSeq)).toEqual([...events.map((e) => e.chainSeq)].sort((a, b) => a - b))
+    expect(events.every((e) => e.chainSeq <= header.sealedThrough!.seq)).toBe(true)
 
     // Each table file: the rows of the organisation, the declared columns only, as many as the manifest says.
     const tableCounts: Record<string, number> = {
