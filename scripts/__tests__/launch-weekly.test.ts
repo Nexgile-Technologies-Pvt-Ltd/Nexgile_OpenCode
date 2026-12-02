@@ -111,9 +111,10 @@ describe('the pieces', () => {
   })
 
   test('the body: one table row per failing row, pipes and new lines escaped, the run linked', () => {
-    const body = gateIssueBody([row('G10', 'missing', true, 'G10 Suspension drill on staging: no line\nin docs | here')], { product: 'cloud', stage: 'closed-beta', today: '2027-02-01', runUrl: 'https://github.test/run/9' })
+    const body = gateIssueBody([row('G10', 'missing', true, 'G10 Suspension drill on staging: no line\nin docs | here')], { product: 'cloud', stage: 'closed-beta', today: '2027-02-01', runUrl: 'https://github.test/run/9', reported: true })
     expect(body).toContain('Nexgile Cloud at its current stage, `closed-beta` (docs/launch/cloud.md), found 1 required row(s) that do not pass on 2027-02-01.')
-    expect(body).toContain('Run: https://github.test/run/9')
+    expect(body).toContain('Run: https://github.test/run/9 (its `launch-cloud` artefact holds the whole report).')
+    expect(gateIssueBody([FORCED_ROW], { product: 'cloud', stage: 'internal', today: '2027-02-01', runUrl: 'https://github.test/run/9' })).toContain('Run: https://github.test/run/9.\n')
     expect(body).toContain('| G10 | sign-off missing | Title of G10 | OPS-10 | G10 Suspension drill on staging: no line in docs \\| here |')
     expect(gateIssueTitle('specs')).toBe('Launch gate: Specs rows not passing')
   })
@@ -144,6 +145,7 @@ describe('report against a fake GitHub', () => {
     expect(gh.issues[0]).toMatchObject({ title: 'Launch gate: Cloud rows not passing', labels: [GATE_LABEL], state: 'open' })
     expect(gh.issues[0]!.body).toContain('| G10 | sign-off missing |')
     expect(gh.issues[0]!.body).toContain('| G12 | FAIL |')
+    expect(gh.issues[0]!.body).toContain('Run: https://github.test/o/r/actions/runs/9 (its `launch-cloud` artefact holds the whole report).')
     expect(gh.issues[0]!.body).not.toContain('| G01 |')
     expect(gh.writes).toEqual(['POST /labels', 'POST /issues'])
 
@@ -167,6 +169,7 @@ describe('report against a fake GitHub', () => {
     expect((await report(env(w.root, w.reports), gh.api, quiet)).gate).toEqual({ cloud: 'none', specs: 'open' })
     expect(gh.issues.map((i) => i.number)).toEqual([5, 101])
     expect(gh.issues[1]!.body).toContain('| RUN | unknown | The gate wrote no report |')
+    expect(gh.issues[1]!.body).toContain('Run: https://github.test/o/r/actions/runs/9.\n')
   })
 
   test('a wrong report or a broken stage line changes no issue', async () => {

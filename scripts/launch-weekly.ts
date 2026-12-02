@@ -100,13 +100,15 @@ export interface IssueContext {
   stage: string
   today: string
   runUrl?: string
+  /** The gate wrote a report this run (none while the product is internal). */
+  reported?: boolean
 }
 
 export function gateIssueBody(failing: readonly ReportRow[], ctx: IssueContext): string {
   const file = SIGNOFF_FILES[ctx.product]
   return [
     `The weekly launch check of Nexgile ${PRODUCT_NAMES[ctx.product]} at its current stage, \`${ctx.stage}\` (${file}), found ${failing.length} required row(s) that do not pass on ${ctx.today}.`,
-    ctx.runUrl ? `Run: ${ctx.runUrl} (its \`launch-${ctx.product}\` artefact holds the whole report).` : '',
+    ctx.runUrl ? `Run: ${ctx.runUrl}${ctx.reported ? ` (its \`launch-${ctx.product}\` artefact holds the whole report)` : ''}.` : '',
     '',
     '| Row | Outcome | Title | Issues | Detail |',
     '|---|---|---|---|---|',
@@ -214,18 +216,18 @@ export async function report(env: Environment, api: Api = restApi(env.token), lo
       failing = [{ id: 'RUN', title: 'The gate wrote no report', outcome: 'unknown', detail: `No ${file}: the gate job of this run stopped before writing it; its log says why.`, issues: ['OPS-10'], required: true }]
     }
     if (env.forceFailure) failing = [...failing, FORCED_ROW]
-    return { product, stage: current.stage, failing }
+    return { product, stage: current.stage, failing, reported: gate !== null }
   })
 
   const outcomes: Outcomes = { gate: { cloud: 'none', specs: 'none' }, reminder: 'not due' }
-  for (const { product, stage, failing } of products) {
+  for (const { product, stage, failing, reported } of products) {
     const title = gateIssueTitle(product)
     const open = await findIssue(api, env.repo, GATE_LABEL, title, 'open')
     const action = plan(failing, open)
     outcomes.gate[product] = action
     log(`${PRODUCT_NAMES[product]} at ${stage}: ${failing.length} required row(s) not passing${failing.length ? ` (${failing.map((r) => r.id).join(', ')})` : ''}; open issue: ${open ? `#${open}` : 'none'}; action: ${action}${env.dryRun ? ' (dry run)' : ''}`)
     if (env.dryRun || action === 'none') continue
-    const ctx: IssueContext = { product, stage, today: env.today, runUrl: env.runUrl }
+    const ctx: IssueContext = { product, stage, today: env.today, runUrl: env.runUrl, reported }
     if (action === 'open') {
       await ensureLabel(api, env.repo, GATE_LABEL, 'Opened and closed by the Launch check workflow (OPS-10)')
       const created = await api.send<Issue>('POST', `/repos/${env.repo}/issues`, { title, body: gateIssueBody(failing, ctx), labels: [GATE_LABEL] })
