@@ -5,8 +5,11 @@
  *   top-level blocks (`splitSpecBlocks`) and aligned with a longest-common-subsequence diff on each block's text (line
  *   endings as LF, without the blank lines after it). Each run of changed blocks is a hunk: base blocks replaced or
  *   deleted, answer blocks inserted.
- * - A run of inserted blocks is split before each heading of its top level (the smallest heading level after its first
- *   block), so an agent that adds three requirements proposes three suggestions a person can take one by one.
+ * - A run of inserted blocks is split before each heading of its top level, so an agent that adds three requirements
+ *   proposes three suggestions a person can take one by one. When the run starts with a heading of level 2 to 6, that
+ *   level is its top and the heading keeps its subheadings (a new "### Requirement 2" with its "#### Acceptance
+ *   Criteria" is one suggestion); otherwise (a paragraph, or the document's level-1 title) the top is the smallest
+ *   heading level after the first block.
  * - With a selection (Ask agent), only hunks that touch the selected blocks become suggestions; the others are
  *   counted as skipped.
  * - Each suggestion is placed in the live document when it is written (`placeHunk`): its base blocks must still be
@@ -111,11 +114,15 @@ export function headingLevel(block: string): number {
   return HEADING.exec(blockKey(block))?.[1]?.length ?? 0
 }
 
-/** A run of inserted blocks split before each heading of its top level; a replacement or deletion stays whole. */
+/**
+ * A run of inserted blocks split before each heading of its top level (its first block's level when that is a heading
+ * of level 2 to 6, else the smallest heading level after it); a replacement or deletion stays whole.
+ */
 export function splitInsertion(hunk: BlockHunk, reply: readonly string[]): BlockHunk[] {
   if (hunk.baseTo > hunk.baseFrom || hunk.replyTo - hunk.replyFrom < 2) return [hunk]
-  let top = 0
-  for (let k = hunk.replyFrom + 1; k < hunk.replyTo; k++) {
+  const first = headingLevel(reply[hunk.replyFrom]!)
+  let top = first >= 2 ? first : 0
+  for (let k = hunk.replyFrom + 1; first < 2 && k < hunk.replyTo; k++) {
     const level = headingLevel(reply[k]!)
     if (level > 0 && (top === 0 || level < top)) top = level
   }
@@ -123,7 +130,8 @@ export function splitInsertion(hunk: BlockHunk, reply: readonly string[]): Block
   const out: BlockHunk[] = []
   let start = hunk.replyFrom
   for (let k = hunk.replyFrom + 1; k < hunk.replyTo; k++) {
-    if (headingLevel(reply[k]!) !== top) continue
+    const level = headingLevel(reply[k]!)
+    if (level === 0 || level > top) continue
     out.push({ ...hunk, replyFrom: start, replyTo: k })
     start = k
   }

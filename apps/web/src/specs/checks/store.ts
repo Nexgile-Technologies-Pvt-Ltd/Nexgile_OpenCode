@@ -1,0 +1,97 @@
+/**
+ * What the checks of each open document found (SPC-08 step 5), for the Checks tab and the line under the editor. The
+ * runner (`runner.ts`) writes it; the views read it with `useSpecChecksView`. Kept by document id, outside React, so
+ * the tab shows the same findings whether it was open during the run or not.
+ */
+import { useSyncExternalStore } from 'react'
+import type { SpecCheckDocumentKind, SpecCheckFinding } from '@nexgile/spec-model/checks'
+import type { ChecksFailureReason } from './worker-client'
+
+/** A finding as the tab lists it: an id, the words shown and whether it has an underline. */
+export interface ShownFinding extends SpecCheckFinding {
+  id: string
+  text: string
+  underlined: boolean
+}
+
+export type ChecksStatus = 'idle' | 'running' | 'ready' | 'unavailable'
+
+export interface ChecksView {
+  status: ChecksStatus
+  /** The open document's kind: its findings are drawn; the other documents' are listed. */
+  kind: SpecCheckDocumentKind | null
+  findings: readonly ShownFinding[]
+  omitted: number
+  failure: ChecksFailureReason | 'broken' | null
+  /** The last run's time in ms. */
+  durationMs: number | null
+  /** The server's credential check (ART-23), which the browser cannot run. */
+  server: { status: 'idle' | 'loading' | 'ready' | 'unavailable'; findings: readonly ShownFinding[] }
+}
+
+export const EMPTY_CHECKS_VIEW: ChecksView = Object.freeze({
+  status: 'idle',
+  kind: null,
+  findings: [],
+  omitted: 0,
+  failure: null,
+  durationMs: null,
+  server: Object.freeze({ status: 'idle', findings: [] }),
+}) as ChecksView
+
+interface Entry {
+  view: ChecksView
+  actions: { retry(): void; reveal(id: string): void } | null
+}
+
+const entries = new Map<string, Entry>()
+const listeners = new Map<string, Set<() => void>>()
+
+function emit(documentId: string): void {
+  for (const listener of [...(listeners.get(documentId) ?? [])]) listener()
+}
+
+export const checksStore = {
+  get(documentId: string): ChecksView {
+    return entries.get(documentId)?.view ?? EMPTY_CHECKS_VIEW
+  },
+  update(documentId: string, change: Partial<ChecksView>): void {
+    const entry = entries.get(documentId) ?? { view: EMPTY_CHECKS_VIEW, actions: null }
+    entries.set(documentId, { ...entry, view: { ...entry.view, ...change } })
+    emit(documentId)
+  },
+  /** The runner's Retry and "go to finding"; the function returned removes them and the document's findings. */
+  attach(documentId: string, actions: Entry['actions']): () => void {
+    const entry = entries.get(documentId) ?? { view: EMPTY_CHECKS_VIEW, actions: null }
+    entries.set(documentId, { ...entry, actions })
+    emit(documentId)
+    return () => {
+      if (entries.get(documentId)?.actions !== actions) return
+      entries.delete(documentId)
+      emit(documentId)
+    }
+  },
+  retry(documentId: string): void {
+    entries.get(documentId)?.actions?.retry()
+  },
+  reveal(documentId: string, id: string): void {
+    entries.get(documentId)?.actions?.reveal(id)
+  },
+  subscribe(documentId: string, listener: () => void): () => void {
+    let set = listeners.get(documentId)
+    if (!set) listeners.set(documentId, (set = new Set()))
+    set.add(listener)
+    return () => {
+      set!.delete(listener)
+      if (set!.size === 0) listeners.delete(documentId)
+    }
+  },
+}
+
+export function useSpecChecksView(documentId: string): ChecksView {
+  return useSyncExternalStore(
+    (listener) => checksStore.subscribe(documentId, listener),
+    () => checksStore.get(documentId),
+    () => checksStore.get(documentId),
+  )
+}

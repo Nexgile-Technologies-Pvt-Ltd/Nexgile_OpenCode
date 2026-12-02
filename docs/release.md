@@ -895,10 +895,14 @@ with `--release` also with `Electron <x.y.z> is behind <x.y.w>, released <date>`
 When the list cannot be fetched it fails with `--release` (re-run the job) and
 only warns otherwise.
 
-`--eol-within <days>` also fails when the major's end of life on endoflife.date
-is less than that many days away. CI does not run it yet: the Release workflow
-step and the weekly job are written (DSK-17 #477) and land once a push may
-change `.github/workflows/`. Until then, run it by hand before tagging a release.
+- **Release workflow:** `prepare` runs it with `--release` on a tag push and
+  without it on a by-hand dry run, so an unsupported or stale Electron stops a
+  release before anything is built.
+- **Weekly:** `.github/workflows/electron-support.yml` (Mondays 05:41 UTC, and
+  by hand) runs it with `--eol-within 60` and opens one issue titled
+  "Electron support", or comments on the open one, when the major is not
+  supported or its end of life on endoflife.date is less than 60 days away.
+  Run it by hand with `releases_file` set to the fixture above to test that path.
 
 ## Supported systems
 

@@ -2,7 +2,7 @@
 
 An organisation's owners and admins can add the company's AI keys once and share them with the organisation's cloud
 workspaces, and set the rules every cloud workspace follows: which models may be used, which MCP servers may start,
-the permission mode new sessions start in, and whether members may add their own AI connections. This page is for
+the permissions new sessions start with, and whether members may add their own AI connections. This page is for
 those admins, and for whoever runs the platform. The issue is WEB-17 (#459); a workspace's own connections are
 [ai-connections.md](ai-connections.md) (WEB-06), and which providers work in the cloud is
 [`docs/cloud-providers.md`](../cloud-providers.md) (RUN-11).
@@ -67,7 +67,7 @@ their next call. When it was the policy's default connection, the default is cle
 |---|---|---|
 | Allowed models | not managed, or up to 100 globs (`*` any characters) of up to 200 characters; empty: none | the model pickers list only matching models; the engine refuses others |
 | Allowed MCP servers | not managed, or up to 100 globs on the server's name, `url:` or `command:`; empty: none | the engine starts only matching servers |
-| Starting permission mode | not managed, or one of the engine's modes (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start in it |
+| Default permissions | not managed, or one of the engine's permission levels (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start with them |
 | Members may add their own AI connections | yes (default) or no | with no, nobody adds a connection in a workspace (set up, save of a new one, duplicate: "Your organisation only allows its shared AI connections."); the workspace's existing ones stay and can still be changed or deleted |
 | Default shared connection | none, or a shared connection's slug | a workspace whose default is unset, gone or a shared connection uses it; a workspace's own default stays |
 
@@ -80,6 +80,49 @@ Every connection and the policy carry a `version`. A change sends the version th
 policy never saved); when someone else changed it meanwhile, the answer is 409 `conflict` with
 `details: { reason: 'version_conflict', currentVersion }` and nothing is changed, so nobody overwrites another's
 change without seeing it. Saving the same values again changes nothing and writes no audit row.
+
+## The AI page
+
+Every member of the organisation finds it in the organisation's settings, **AI** (`/o/<slug>/settings/ai`; the web
+app's `apps/web/src/settings/AiSettingsOrgPage.tsx`). Owners and admins change it; everyone else sees it read only,
+without the ends of the keys.
+
+- **Shared connections**: a table with each connection's name and workspace slug (`org-<slug>`), provider, models,
+  workspaces ("All workspaces" or how many were chosen), the key as `••••` and its last four characters (owners and
+  admins), and when it was last changed. **Add connection** opens a dialog with the name (the slug is made from it and
+  shown), the provider (the presets the cloud can share first; the others under "Cannot be shared" with the reason
+  when picked), the API for a custom endpoint (OpenAI-compatible or Anthropic), the base URL, the models (one a line,
+  with the preset's known models a click away), the default model, the API key (a password field, emptied when the
+  dialog closes) and the workspaces. **Edit** changes everything but the slug and the key; **Replace key** stores a new
+  key; **Delete** waits until the connection's name is typed. At 50 connections Add connection is disabled with the
+  limit's words.
+- **Policies**: each allowed list is off (not managed) or a list, one glob a line, with how many entries it holds and
+  a warning when it is empty (nothing allowed); "Test a model id" says whether the allowed-models list lets a model id
+  through (`isModelAllowed`, as the engine checks it). Then the default permissions, "Members may add their own AI
+  connections in their workspaces" and the default shared connection. Save says the change applies to running
+  workspaces within a minute.
+- **Checks in the browser**: the dialog and the policy form refuse what the API would refuse with the same reason
+  keys (the shared rules above, the key's length and characters, 100 globs of 200 characters) before sending anything.
+  A field the server still refuses shows the server's reason under it.
+- **Two admins at once**: when the answer is 409 `version_conflict`, the dialog or the policy form says "Someone else
+  changed these settings. Reload to see their change; your edits are kept below." with **Reload**, which shows the
+  stored values; the edits stay until then.
+
+## In a workspace
+
+In a cloud workspace's Settings > AI a shared connection carries the label **Organisation**; its menu offers Set as
+default and Validate Connection, never Rename, Edit, Model settings, Duplicate or Delete (the runner refuses those
+anyway). The list follows a change without a reload: the runner tells the open tabs as soon as it stored one. When the
+policy turns off members' own connections, a change the runner refuses shows the organisation's words ("Your
+organisation only allows its shared AI connections.", "This connection is managed by your organisation.") instead of
+WEB-06's owner note.
+
+Settings > Enterprise shows the managed policies with "Set by your organisation in Nexgile Cloud" in place of the
+policy file's location (`cloud.enterprise.source`), and its words name the organisation where the desktop's name MDM,
+Group Policy or a policy file (`cloud.enterprise.description`, `managedDescription`, `noneDesc`). A change shows on an
+open page at the runner's next heartbeat, as the connections do. The web host offers that page whenever the runner
+answers `managedSettings:get`; its OpenTelemetry section shows while the runner offers it, and the desktop's audit
+record export does not (the organisation's audit log replaces it).
 
 ## Limits
 
@@ -195,5 +238,12 @@ counts and slugs; never a key).
   removal, default, policy file, refresh), the retries and the restart; `provider-channels.test.ts`: the workspace's
   refusals.
 - `apps/cloud-runner/test/org-ai-settings.integration.test.ts`: a running runner against the fake platform and the
-  fake model (applied before ready, a chat on the shared key, the refusals, a new key, the platform down, removal,
-  restart).
+  fake model (applied before ready, a chat on the shared key, the refusals, a new key, an MCP server outside the
+  allowed list not contacted, the platform down, removal, restart).
+- `apps/web/src/settings/__tests__/ai-settings-org.test.ts`: the page's rules (roles, presets, the checks before
+  sending, the bodies, the policy lists, "Test a model id", the words for the server's refusals);
+  `apps/web/src/host/__tests__/ai-settings-roles.test.tsx`, `ai-error-keys.test.ts` and `create-web-host.test.ts`, and
+  app-ui's `cloud-setup.test.ts`: the workspace's Organisation label, read-only menu, refusal words and Enterprise page.
+- `apps/web/e2e/org-ai-settings.e2e.ts` (WEB-11 suite): the page as owner, member and two admins, the checks before
+  sending and the same bodies by hand, the 51st connection, axe at 1280 and 390 px; with runner containers, a shared
+  connection and the policies reaching a running workspace within 60 s and leaving it after a delete.

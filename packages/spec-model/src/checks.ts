@@ -1,0 +1,338 @@
+/**
+ * The checks of a spec and of product and steering documents (SPC-08 step 5): one pure function the browser's
+ * checks worker and platform-api's checks route both call, on the same Markdown the export writes, so people and
+ * agents see the same findings.
+ *
+ * - `lintSpec` (the grammar: `EARS001` to `EARS006`, `SPEC101` to `SPEC113`, `PBT1xx`) over the spec's documents
+ *   together, so a criterion no task covers (`SPEC104`) is found;
+ * - `lintEarsRequirements` and `analyzeRequirements` on the requirements document. Where the two EARS linters
+ *   disagree on a criterion both findings are kept, each with its code (FND-06's open question; the table over the
+ *   corpus is `packages/spec-editor/src/__tests__/checks-corpus.test.ts`). The analysis's own `ears` findings are `lintEarsRequirements` again, so
+ *   only the latter is listed among the findings;
+ * - `validateBugfixMd` on the bugfix document, each issue placed on its section's heading;
+ * - `findTemplatePlaceholders` (`SPEC_PLACEHOLDER`) on every document;
+ * - for product and steering documents, the front matter rule of `steering/front-matter-rules.ts`
+ *   (`SPEC_FRONT_MATTER_*`) and the 16,000 characters a chat keeps (`SPEC_STEERING_CUT`);
+ * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
+ *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
+ *
+ * Every line is 1-based. The desktop's `lintEarsRequirements` and `analyzeRequirements` count lines from 0; their
+ * lines are moved by one here.
+ */
+import { analyzeRequirements, type RequirementsAnalysis, type RequirementsFinding } from './analyze.ts';
+import { BUGFIX_SECTIONS, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
+import { lintEarsRequirements, parseRequirementsMd, type EarsLintIssue } from './ears.ts';
+import { lintSpec } from './grammar/spec/lint.ts';
+import { parseSpec } from './grammar/spec/document.ts';
+import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './grammar/spec/schema.ts';
+import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
+import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
+import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
+
+/** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
+export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design';
+
+export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design'];
+
+export interface SpecCheckFile {
+  kind: SpecCheckDocumentKind;
+  markdown: string;
+}
+
+export type SpecCheckSeverity = 'error' | 'warning' | 'info';
+
+/** Which check found it; the Checks tab groups findings by it. */
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'placeholder' | 'frontMatter' | 'secret';
+
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'placeholder', 'frontMatter', 'secret'];
+
+export interface SpecCheckFinding {
+  /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
+  code: string;
+  source: SpecCheckSource;
+  severity: SpecCheckSeverity;
+  /** The document it is in. */
+  file: SpecCheckDocumentKind;
+  /** 1-based line in that document's Markdown. */
+  line: number;
+  /** In English, as the desktop words it. */
+  message: string;
+  /** For findings this package words itself: the i18n key the web app shows instead, and its values. */
+  messageKey?: string;
+  values?: Record<string, string | number>;
+  criterionId?: string;
+  /** 1-based column and length of the text it is about, when it is a part of the line (a placeholder). */
+  column?: number;
+  length?: number;
+  suggestion?: string;
+}
+
+/** A credential the caller's check found: its line and the rule's name. */
+export interface SpecCheckSecretHit {
+  line: number;
+  rule: string;
+  label: string;
+}
+
+export interface SpecChecksOptions {
+  /** The spec's name, for messages that name it (`lintSpec`). */
+  name?: string;
+  type?: SpecType;
+  workflow?: SpecWorkflow;
+  /** ART-23's credential check, given by the caller. */
+  secrets?: (markdown: string) => readonly SpecCheckSecretHit[];
+}
+
+export interface SpecFrontMatterCheck {
+  file: 'steering' | 'product';
+  problem: FrontMatterProblem | null;
+  issues: FrontMatterFieldIssue[];
+  /** The YAML did not parse and was read leniently. */
+  readLeniently: boolean;
+  /** Characters of the body a chat would get, and whether it is cut there. */
+  promptChars: number;
+  cut: boolean;
+}
+
+export interface SpecChecksResult {
+  /** `lintSpec` over the spec's documents, each with its `file`. */
+  diagnostics: SpecDiagnostic[];
+  /** `lintEarsRequirements` of the requirements document, lines 1-based. */
+  earsIssues: EarsLintIssue[];
+  /** `analyzeRequirements` of the requirements document, lines 1-based; null without one. */
+  analysis: RequirementsAnalysis | null;
+  /** `validateBugfixMd` of the bugfix document; null without one. */
+  bugfix: BugfixIssue[] | null;
+  placeholders: Array<PlaceholderFinding & { file: SpecCheckDocumentKind }>;
+  frontMatter: SpecFrontMatterCheck[];
+  /** Everything above in one shape, by document, line and severity; at most {@link MAX_SPEC_CHECK_FINDINGS}. */
+  findings: SpecCheckFinding[];
+  /** Findings left out past {@link MAX_SPEC_CHECK_FINDINGS}. */
+  omitted: number;
+}
+
+/** The most findings one result lists (a document full of placeholders would otherwise list thousands). */
+export const MAX_SPEC_CHECK_FINDINGS = 1000;
+
+const SPEC_FILE_KINDS = ['requirements', 'bugfix', 'design', 'tasks'] as const;
+const SEVERITY_ORDER: Record<SpecCheckSeverity, number> = { error: 0, warning: 1, info: 2 };
+
+/** The 1-based line of a bugfix section's `## ` heading, or 1 when the section is missing. */
+function bugfixSectionLine(markdown: string, section: BugfixSectionId): number {
+  const aliases = BUGFIX_SECTIONS.find((s) => s.id === section)!.aliases;
+  const lines = markdown.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const heading = /^#{2}\s+(.+?)\s*$/.exec(lines[i]!);
+    if (heading && aliases.test(heading[1]!.trim())) return i + 1;
+  }
+  return 1;
+}
+
+/** The line the body starts on, after the front matter (1 without front matter). */
+function bodyStartLine(markdown: string): number {
+  const body = bodyOfMarkdown(markdown);
+  const head = markdown.replace(/^﻿/, '').slice(0, markdown.replace(/^﻿/, '').length - body.length);
+  return head.split(/\r?\n/).length;
+}
+
+/** `validateBugfixMd` words its issues without codes; these follow its five sentences. */
+function bugfixCode(issue: BugfixIssue): string {
+  if (issue.message.startsWith('Missing')) return 'BUGFIX_MISSING';
+  if (issue.message.endsWith('is still empty.')) return 'BUGFIX_EMPTY';
+  if (issue.message.includes('placeholders')) return 'BUGFIX_PLACEHOLDERS';
+  if (issue.section === 'current') return 'BUGFIX_NO_STEPS';
+  return issue.section === 'expected' ? 'BUGFIX_NO_EARS' : 'BUGFIX_INCOMPLETE';
+}
+
+function analysisCode(finding: RequirementsFinding): string {
+  return `ANALYZE_${finding.category.toUpperCase().replace(/-/g, '_')}`;
+}
+
+const FRONT_MATTER_PROBLEM: Record<FrontMatterProblem, { code: string; key: string; message: string }> = {
+  too_large: {
+    code: 'SPEC_FRONT_MATTER_COMPLEX',
+    key: 'specs.productDocs.checks.frontMatterComplex',
+    message: 'This front matter is too large or complex to edit here; it is kept as written.',
+  },
+  too_complex: {
+    code: 'SPEC_FRONT_MATTER_COMPLEX',
+    key: 'specs.productDocs.checks.frontMatterComplex',
+    message: 'This front matter is too large or complex to edit here; it is kept as written.',
+  },
+  invalid: {
+    code: 'SPEC_FRONT_MATTER_INVALID',
+    key: 'specs.productDocs.checks.frontMatterInvalid',
+    message: 'This front matter is not valid YAML; the desktop reads it leniently.',
+  },
+};
+
+const FIELD_ISSUE: Record<FrontMatterFieldIssue, { code: string; key: string; message: string }> = {
+  patterns_required: {
+    code: 'SPEC_FRONT_MATTER_PATTERNS',
+    key: 'specs.productDocs.checks.patternsRequired',
+    message: 'A File match document needs at least one file pattern; without one no chat reads it.',
+  },
+  description_required: {
+    code: 'SPEC_FRONT_MATTER_DESCRIPTION',
+    key: 'specs.productDocs.checks.descriptionRequired',
+    message: 'An Auto document needs a description; the agent reads it to decide whether to read the document.',
+  },
+  invalid_name: {
+    code: 'SPEC_FRONT_MATTER_NAME',
+    key: 'specs.productDocs.checks.invalidName',
+    message: 'The name can hold only letters, digits, dots, dashes and underscores, and cannot end in .md.',
+  },
+};
+
+/** The checks of a spec's documents, or of one product or steering document. Pure. */
+export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChecksOptions = {}): SpecChecksResult {
+  const byKind = new Map<SpecCheckDocumentKind, string>();
+  for (const file of files) if (!byKind.has(file.kind)) byKind.set(file.kind, file.markdown);
+  const findings: SpecCheckFinding[] = [];
+
+  // The grammar, over the spec's documents together
+  const specFiles: SpecFiles = {};
+  for (const kind of SPEC_FILE_KINDS) {
+    const markdown = byKind.get(kind);
+    if (markdown !== undefined) specFiles[kind] = markdown;
+  }
+  let diagnostics: SpecDiagnostic[] = [];
+  if (Object.keys(specFiles).length > 0) {
+    const type = options.type ?? (specFiles.bugfix !== undefined ? 'bugfix' : 'feature');
+    // parseSpec reads `workflow` only when it is set
+    const doc = parseSpec(options.name ?? 'spec', specFiles, { type, workflow: options.workflow } as Parameters<typeof parseSpec>[2]);
+    diagnostics = lintSpec(doc, options.workflow ? { workflow: options.workflow } : undefined);
+    for (const d of diagnostics) {
+      findings.push({ code: d.code, source: 'grammar', severity: d.severity, file: d.file ?? 'requirements', line: Math.max(1, d.line), message: d.message });
+    }
+  }
+
+  // The desktop's EARS linter and analysis, on the requirements document
+  let earsIssues: EarsLintIssue[] = [];
+  let analysis: RequirementsAnalysis | null = null;
+  const requirements = byKind.get('requirements');
+  if (requirements !== undefined) {
+    const parsed = parseRequirementsMd(requirements);
+    const issues = lintEarsRequirements(parsed);
+    earsIssues = issues.map((issue) => ({ ...issue, line: issue.line + 1 }));
+    for (const issue of earsIssues) {
+      findings.push({
+        code: issue.severity === 'error' ? 'EARS_FORM' : 'EARS_CASE',
+        source: 'ears',
+        severity: issue.severity,
+        file: 'requirements',
+        line: issue.line,
+        message: issue.message,
+        criterionId: issue.criterionId,
+      });
+    }
+    const raw = analyzeRequirements(parsed, { earsIssues: issues });
+    analysis = { ...raw, findings: raw.findings.map((f) => (f.line === undefined ? f : { ...f, line: f.line + 1 })) };
+    for (const f of analysis.findings) {
+      if (f.category === 'ears') continue;
+      findings.push({
+        code: analysisCode(f),
+        source: 'analysis',
+        severity: f.severity,
+        file: 'requirements',
+        line: f.line ?? 1,
+        message: f.message,
+        ...(f.criterionId ? { criterionId: f.criterionId } : {}),
+        ...(f.suggestion ? { suggestion: f.suggestion } : {}),
+      });
+    }
+  }
+
+  // The bugfix document's sections
+  let bugfix: BugfixIssue[] | null = null;
+  const bugfixMd = byKind.get('bugfix');
+  if (bugfixMd !== undefined) {
+    bugfix = validateBugfixMd(bugfixMd);
+    for (const issue of bugfix) {
+      findings.push({
+        code: bugfixCode(issue),
+        source: 'bugfix',
+        severity: issue.severity,
+        file: 'bugfix',
+        line: bugfixSectionLine(bugfixMd, issue.section),
+        message: issue.message,
+      });
+    }
+  }
+
+  // Placeholders, front matter and credentials, document by document
+  const placeholders: SpecChecksResult['placeholders'] = [];
+  const frontMatter: SpecFrontMatterCheck[] = [];
+  for (const [kind, markdown] of byKind) {
+    for (const p of findTemplatePlaceholders(markdown)) {
+      placeholders.push({ ...p, file: kind });
+      findings.push({
+        code: p.code,
+        source: 'placeholder',
+        severity: 'info',
+        file: kind,
+        line: p.line,
+        message: p.message,
+        messageKey: 'specs.productDocs.checks.placeholder',
+        values: { placeholder: p.placeholder },
+        column: p.column,
+        length: p.placeholder.length,
+      });
+    }
+
+    if (kind === 'steering' || kind === 'product') {
+      const state = readFrontMatter(frontMatterOfMarkdown(markdown));
+      const issues = frontMatterFieldIssues(state.fields);
+      const promptChars = steeringPromptChars(bodyOfMarkdown(markdown));
+      const cut = reachesChatsUnnamed(state.fields.inclusion) && promptChars > STEERING_FILE_MAX_CHARS;
+      frontMatter.push({ file: kind, problem: state.problem, issues, readLeniently: Boolean(state.warning), promptChars, cut });
+      const problem = state.problem === 'invalid' || (state.problem === null && state.warning) ? FRONT_MATTER_PROBLEM.invalid : state.problem ? FRONT_MATTER_PROBLEM[state.problem] : null;
+      if (problem) findings.push({ code: problem.code, source: 'frontMatter', severity: 'warning', file: kind, line: 1, message: problem.message, messageKey: problem.key });
+      for (const issue of issues) {
+        const words = FIELD_ISSUE[issue];
+        findings.push({ code: words.code, source: 'frontMatter', severity: 'warning', file: kind, line: 1, message: words.message, messageKey: words.key });
+      }
+      if (cut) {
+        findings.push({
+          code: 'SPEC_STEERING_CUT',
+          source: 'frontMatter',
+          severity: 'info',
+          file: kind,
+          line: bodyStartLine(markdown),
+          message: `Only the first ${STEERING_FILE_MAX_CHARS} characters reach the agent in a chat. This document has ${promptChars}.`,
+          messageKey: 'specs.productDocs.promptTooLong',
+          values: { max: STEERING_FILE_MAX_CHARS, count: promptChars },
+        });
+      }
+    }
+
+    const secretLines = new Set<number>();
+    for (const hit of options.secrets?.(markdown) ?? []) {
+      // one warning a line, however many rules match it (an API token and a Stripe key, say)
+      if (secretLines.has(hit.line)) continue;
+      secretLines.add(hit.line);
+      findings.push({
+        code: 'SPEC_SECRET',
+        source: 'secret',
+        severity: 'warning',
+        file: kind,
+        line: Math.max(1, hit.line),
+        message: `This line looks like a credential (${hit.label}). Remove it: the document is exported to a repository.`,
+        messageKey: 'specs.productDocs.checks.secret',
+        values: { rule: hit.label },
+      });
+    }
+  }
+
+  const order = new Map(SPEC_CHECK_DOCUMENT_KINDS.map((kind, i) => [kind, i]));
+  findings.sort(
+    (a, b) =>
+      order.get(a.file)! - order.get(b.file)! ||
+      a.line - b.line ||
+      SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+      (a.column ?? 0) - (b.column ?? 0) ||
+      a.code.localeCompare(b.code),
+  );
+  const omitted = Math.max(0, findings.length - MAX_SPEC_CHECK_FINDINGS);
+  return { diagnostics, earsIssues, analysis, bugfix, placeholders, frontMatter, findings: omitted ? findings.slice(0, MAX_SPEC_CHECK_FINDINGS) : findings, omitted };
+}

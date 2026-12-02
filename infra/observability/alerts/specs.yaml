@@ -1,7 +1,8 @@
-# Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab) and suggestions (SPC-04,
-# apps/platform-api/src/specs/suggestions.ts). Prometheus rule format, as slo-api.yaml; checked by
-# scripts/__tests__/runbook-links.test.ts, apps/platform-api/src/specs/collab/__tests__/alerts.test.ts and
-# apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts (every metric a rule reads is registered).
+# Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
+# apps/platform-api/src/specs/suggestions.ts) and the checks route (SPC-08, apps/platform-api/src/specs/checks).
+# Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts,
+# apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts
+# and apps/platform-api/src/specs/checks/__tests__/alerts.test.ts (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -68,3 +69,14 @@ groups:
           summary: 'Accepting or rejecting a suggestion failed on {{ $labels.instance }} in the last 10 minutes.'
           description: 'The suggestions stayed pending and the documents unchanged; people saw "This change could not be applied. Try again." The specs.suggestion.apply_failed lines name the suggestions, the document and the error.'
           runbook_url: docs/runbooks/specs-suggestions-apply.md
+  - name: specs-checks
+    rules:
+      - alert: SpecsChecksStopped
+        expr: |
+          sum(increase(specs_checks_runs_stopped_total{job="nexgile-platform-api"}[15m])) > 10
+        labels: { severity: ticket, owner: SPC-08, service: nexgile-platform-api }
+        annotations:
+          title: Spec checks stopped
+          summary: More than 10 runs of the spec checks were stopped after 2 s in 15 minutes.
+          description: '{{ $value | humanize }} runs stopped (each answered 503 with Retry-After 5, nothing kept). People still see the checks the browser runs; agents reading the checks route get none for those documents. The specs.checks.stopped lines name the documents, their size and the time.'
+          runbook_url: docs/runbooks/specs-checks-stopped.md

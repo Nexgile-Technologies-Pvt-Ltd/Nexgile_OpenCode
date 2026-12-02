@@ -45,6 +45,9 @@
  * SAG-01: the agent job routes and schemas, which the web app's agent panel calls, took the own code past 132 KB
  * minified (134,694 before them, 138,675 with them; gzip 35,581 and 36,483, past 35 KB). The budgets are now 140 KB
  * and 37 KB.
+ *
+ * SPC-08: the checks routes and their finding schema, which the editor's Checks tab calls for the credential check,
+ * fit in them (138,675 before them, 140,072 with them; gzip 36,483 and 36,856).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

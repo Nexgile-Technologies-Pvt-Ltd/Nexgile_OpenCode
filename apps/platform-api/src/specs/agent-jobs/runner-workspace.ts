@@ -10,7 +10,7 @@ import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../
 export interface RunnerWorkspace {
   /** The engine workspace's id on the runner. */
   id: string
-  /** Its folder on the runner (the checkouts folder of a cloud workspace), when the runner says. */
+  /** The engine workspace's folder on the runner, when it says: on a cloud runner a folder of its config, not a checkout (agent jobs work in the checkouts folder, `REPOSITORY_MOUNT_ROOT`). */
   rootPath: string | null
 }
 

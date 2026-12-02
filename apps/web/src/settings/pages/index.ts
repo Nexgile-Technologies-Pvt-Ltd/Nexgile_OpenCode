@@ -17,6 +17,9 @@ registerOrgSettingsPage({ id: 'workspaces', titleKey: 'web.settings.workspaces.t
 registerOrgSettingsPage({ id: 'git', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
 // Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
+// WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and
+// admins change it (`secret.org.manage`, `org.update`).
+registerOrgSettingsPage({ id: 'ai', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
 // WEB-18. API tokens: owners and admins, only while platform-client has PLT-14's organisation token routes.

@@ -323,6 +323,10 @@ export interface HttpMetrics {
   specsCollabFanoutLatency: Histogram
   specsCollabFanoutConnected: Gauge
   specsCollabMessages: Counter
+  /** SPC-08: the checks route's cache hits and misses, runs stopped after 2 s, and findings by code (once per revision). */
+  specsChecksCache: Counter
+  specsChecksStopped: Counter
+  specsChecksFindings: Counter
   specsCollabUpdateBytes: Counter
   specsCollabApplyLatency: Histogram
   specsCollabPropagation: Histogram
@@ -417,6 +421,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsCollabFanoutLatency: registry.histogram('specs_collab_fanout_latency_seconds', "Time from another instance's update notification to its updates applied in this instance's room, in seconds.", [], COLLAB_LATENCY_BUCKETS),
     specsCollabFanoutConnected: registry.gauge('specs_collab_fanout_connected', "Whether this instance's co-editing listener receives its own pings: 1, else 0."),
     specsCollabMessages: registry.counter('specs_collab_messages_total', 'Messages received on collaboration sockets, by type (sync_step1, sync_update, awareness, query_awareness, malformed).', ['type']),
+    specsChecksCache: registry.counter('specs_checks_cache_total', 'Calls of the spec checks routes answered from the cache (hit) or by a run (miss; SPC-08).', ['result']),
+    specsChecksStopped: registry.counter('specs_checks_runs_stopped_total', 'Spec checks runs stopped after 2 s, answered 503 (SPC-08).'),
+    specsChecksFindings: registry.counter('specs_checks_findings_total', 'Findings of the spec checks routes, by code, counted once per set of document revisions (SPC-08).', ['code']),
     specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
     specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
     specsCollabPropagation: registry.histogram(

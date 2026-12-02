@@ -128,7 +128,8 @@ beforeAll(async () => {
   })
 
   runner = createFakeRunnerCalls()
-  runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/workspace' }])
+  // as a cloud runner answers: the engine workspace's folder is in its config folder, not the checkouts folder
+  runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
   runner.onCall('specs:runAgentJob', (args) => {
     const req = args[1] as SpecAgentJobRequest
     requests.push(req)
@@ -247,11 +248,11 @@ async function createDirect(input: Partial<CreateAgentJobInput> & { requestedBy:
 const jobRow = async (id: string, org = A) => w.t.db.withOrg(org, (tx) => readJob(tx, id))
 
 /** Claims the due PLT-02 jobs of `kind` and runs them as the worker does; returns each run's error (null when it passed). */
-async function runQueued(kind = DISPATCH_JOB, now: () => number = () => w.clock.now): Promise<Array<Error | null>> {
+async function runQueued(kind = DISPATCH_JOB, now: () => number = () => w.clock.now, batch = 100, worker = 'test-worker'): Promise<Array<Error | null>> {
   const def = registry.get(kind)
   if (!def) throw new Error(`${kind} is not registered`)
   const out: Array<Error | null> = []
-  for (const job of await queue.claim('test-worker', [kind], 100, 60)) {
+  for (const job of await queue.claim(worker, [kind], batch, 60)) {
     const ctx: JobContext = {
       jobId: job.id,
       kind,
@@ -266,10 +267,10 @@ async function runQueued(kind = DISPATCH_JOB, now: () => number = () => w.clock.
     }
     try {
       await def.handler(job.payload, ctx)
-      await queue.complete(job.id, 'test-worker')
+      await queue.complete(job.id, worker)
       out.push(null)
     } catch (err) {
-      await queue.fail(job.id, 'test-worker', err)
+      await queue.fail(job.id, worker, err)
       out.push(err as Error)
     }
   }
@@ -404,6 +405,11 @@ describe('draft a requirements document (happy path)', () => {
     expect(list.body.next).toBeNull()
     const active = await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}&status=active`)
     expect(active.body.jobs).toEqual([])
+    // one document's jobs (the job panel)
+    const ofDoc = await api.call(P.viewer, 'GET', `${jobsPath()}?documentId=${docId}&limit=1`)
+    expect(ofDoc.body.jobs.map((j: { id: string }) => j.id)).toEqual([jobId])
+    const ofOther = await api.call(P.viewer, 'GET', `${jobsPath()}?documentId=${spec.docs.design!}`)
+    expect(ofOther.body.jobs).toEqual([])
     const bad = await api.call(P.viewer, 'GET', `${jobsPath()}?cursor=bm90LWEtY3Vyc29y`)
     expect(bad.status).toBe(400)
     expect(bad.body.error.details).toEqual([{ path: 'query.cursor', message: 'is not a cursor of this list' }])
@@ -673,6 +679,26 @@ describe('permissions and refusals', () => {
     await cancelActive()
   })
 
+  test('a selection cut inside a surrogate pair, or text with NUL, answers 400 naming the field; nothing is stored (C2)', async () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['selection.prefix', { selection: { exact: 'End idle', prefix: '\uDE00 sessions' } }],
+      ['selection.suffix', { selection: { exact: 'End idle', suffix: 'after \uD83D' } }],
+      ['selection.exact', { selection: { exact: 'End \u0000idle' } }],
+      ['instruction', { instruction: 'Shorter\u0000' }],
+      ['instruction', { instruction: 'Half an emoji \uD83D' }],
+    ]
+    for (const [field, extra] of cases) {
+      const res = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, ...extra }, undefined, app)
+      expect(res.status).toBe(400)
+      expect(res.body.error.code).toBe('validation_failed')
+      expect(res.body.error.details.map((d: { path: string }) => d.path)).toContain(`body.${field}`)
+    }
+    // a whole emoji is fine in each of them
+    const ok = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Keep 🌍 as it is', selection: { exact: 'End idle', prefix: '🌍 ', suffix: ' 🌍' } }, undefined, app)
+    expect(ok.status).toBe(202)
+    await cancelActive()
+  })
+
   test('a document over 200,000 characters: draft and refine without a selection 422 document_too_large; with one it is taken (A8)', async () => {
     const big = `# Requirements Document: Big\n\n${'A long paragraph of requirements text. '.repeat(5200)}\n`
     expect(big.length).toBeGreaterThan(200_000)
@@ -826,6 +852,42 @@ describe('what becomes a suggestion', () => {
     const id = await created(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId })
     await dispatchAll()
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 0, skippedCount: 0 })
+  })
+
+  test("a project with a connected repository: the turn works in the runner's checkouts folder, never the engine workspace's own folder", async () => {
+    // a repository of the organisation's installation (rows as PLT-05's sync writes them), connected to a new project
+    const n = Date.now().toString(36)
+    const inst = Bun.randomUUIDv7()
+    const repoId = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${inst}, ${A}, 'github', ${`agj-${n}`}, ${`agj-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${P.owner.userId}, ${at}, ${at})`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${repoId}, ${A}, ${inst}, 'github', ${`agj-repo-${n}`}, ${`agj-${n}/app`}, 'main', true, ${`https://github.com/agj-${n}/app`}, ${`https://github.com/agj-${n}/app.git`}, ${at}, ${at})`
+    const withRepo = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const project = await createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: 'With a repository', key: `R${n.slice(-5).toUpperCase()}`, description: 'SAG-01', visibility: 'private' })
+        await putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, project.id, P.editor.userId, 'editor')
+        return project.id
+      },
+      { userId: P.owner.userId },
+    )
+    const connected = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${withRepo}/repositories`, { gitRepositoryId: repoId })
+    expect(connected.status, connected.text).toBe(201)
+    const spec = await newSpec({ project: withRepo })
+    script = () => ({ reply: replyWith(ONE_LINE) })
+    const res = await api.call(P.editor, 'POST', jobsPath(A, withRepo), { kind: 'draft', target: 'requirements', specId: spec.specId })
+    expect(res.status, res.text).toBe(202)
+    const id = res.body.job.id as string
+    await dispatchAll()
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
+    const req = requestOf(id)!
+    // RUN-03's checkouts folder (the runner refuses any other working folder); `workspaces:get`'s rootPath is not it
+    expect(req.workingDirectory).toBe('/data/workspace')
+    expect(req.prompt).toContain("The project's repository is checked out in your working directory.")
   })
 })
 
@@ -1104,13 +1166,15 @@ describe('the concurrency limit', () => {
     try {
       const [s1, s2] = await Promise.all([newSpec(), newSpec()])
       script = () => null
-      const first = await created(P.editor, { kind: 'draft', target: 'requirements', specId: s1!.specId })
-      const second = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: s2!.specId })
+      const a = await created(P.editor, { kind: 'draft', target: 'requirements', specId: s1!.specId })
+      const b = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: s2!.specId })
       const before = callsOf('specs:runAgentJob').length
       await runQueued()
       expect(callsOf('specs:runAgentJob').length).toBe(before + 1)
-      expect((await jobRow(first))!.status).toBe('running')
-      expect((await jobRow(second))!.status).toBe('queued')
+      // one of the two takes the only place (the queue's order between two jobs made at the same moment is not fixed)
+      const statuses = [(await jobRow(a))!.status, (await jobRow(b))!.status]
+      expect([...statuses].sort()).toEqual(['queued', 'running'])
+      const [first, second] = statuses[0] === 'running' ? [a, b] : [b, a]
       // 10 seconds after the worker's clock (the world's clock stands still)
       const [again] = (await w.t.admin`select payload, (extract(epoch from run_at) * 1000)::float8 as at from jobs where dedupe_key = ${`agent-job:${second}:1`}`) as Array<{ payload: unknown; at: number }>
       expect(again).toEqual({ payload: { jobId: second, wait: 1 }, at: w.clock.now + 10_000 })
@@ -1132,6 +1196,51 @@ describe('the concurrency limit', () => {
       await cancelActive()
     }
   })
+  test('20 jobs at once, dispatched by 5 workers in parallel: never more than 3 runner turns in flight, and every job ends (B9)', async () => {
+    await cancelActive()
+    expect(cfg.orgConcurrentJobs).toBe(3)
+    cfg.orgDailyCostUsd = 1000
+    const answered = new Set<string>()
+    try {
+      const made = await Promise.all(Array.from({ length: 20 }, () => newSpec()))
+      script = () => null
+      const app = freshApp()
+      const ids = await Promise.all(made.map((s, i) => created(i % 2 ? P.editor : P.editor2, { kind: 'draft', target: 'requirements', specId: s.specId }, app)))
+      const ours = () => requests.filter((r) => ids.includes(r.jobId))
+      const idArray = `{${ids.join(',')}}`
+      const active = async () =>
+        ((await w.t.admin`select count(*)::int as n from agent_jobs where id = any(${idArray}::uuid[]) and status in ('dispatched', 'running')`) as Array<{ n: number }>)[0]!.n
+      // a worker claims one PLT-02 job at a time until none is due; five of them at once. They read the real clock, so
+      // a job told to look again in 10 s is not due again within the round (the world's clock stands still, and after
+      // 10 s of this file it is behind the database's)
+      const drain = async (worker: string) => {
+        while ((await runQueued(DISPATCH_JOB, () => Date.now(), 1, worker)).length > 0);
+      }
+      let peak = 0
+      for (let round = 0; round < 20 && answered.size < ids.length; round++) {
+        // the jobs told to look again in 10 s are due now (the world's clock stands still)
+        await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = any(${idArray}::text[])`
+        await Promise.all(Array.from({ length: 5 }, (_, k) => drain(`b9-worker-${k}`)))
+        const inFlight = ours().length - answered.size
+        expect(inFlight).toBeLessThanOrEqual(3)
+        expect(await active()).toBeLessThanOrEqual(3)
+        peak = Math.max(peak, inFlight)
+        // the runner answers every turn in flight
+        for (const r of ours().filter((x) => !answered.has(x.jobId))) {
+          answered.add(r.jobId)
+          runner.push('specs:agentJobFinished', [ENGINE_WS, result(r.jobId, { reply: replyWith(`${ONE_LINE}\nDone.\n`) })])
+        }
+        await agentJobWaitsIdle()
+      }
+      expect(peak).toBe(3)
+      expect(answered.size).toBe(20)
+      expect(new Set(ours().map((r) => r.jobId)).size).toBe(20)
+      for (const id of ids) expect((await jobRow(id))!.status).toBe('succeeded')
+    } finally {
+      cfg.orgDailyCostUsd = DEFAULTS.orgDailyCostUsd
+      await cancelActive()
+    }
+  }, 120_000)
 })
 
 // ── A23, C9: the watchdog ───────────────────────────────────────────────────

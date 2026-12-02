@@ -147,8 +147,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.get` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
+| `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
 | `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
+| `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
@@ -426,6 +428,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Suggestions decided at once | request | 500 | — | 400 `validation_failed` | SPC-04 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | The Markdown of one product or steering document | document | 256 KiB | — | co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit | SPC-08 |
+| One run of the checks (`specs.checks.get`, `specs.document.checks`) | request | 2 s | — | the run is stopped: 503 `unavailable` with `Retry-After: 5`, nothing kept (alert `SpecsChecksStopped`) | SPC-08 |
+| Runs of the checks waiting for a thread | platform-api instance | 32 | at once | 503 `unavailable` with `Retry-After: 5` | SPC-08 |
+| Findings the checks list | request | 1,000 | — | the rest are counted in `omitted` | SPC-08 |
 | An agent job's model cost | job | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | — | the runner stops the turn; the job ends `failed` / `cost_limit` | SAG-01 |
 | An agent job without an answer | job | 10 min (`SPECS_AGENT_JOB_TIMEOUT_MS`) | — | the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted) | SAG-01 |
 | Cost of agent jobs (finished, plus the cap of each job not final) | organisation | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`) | SAG-01 |

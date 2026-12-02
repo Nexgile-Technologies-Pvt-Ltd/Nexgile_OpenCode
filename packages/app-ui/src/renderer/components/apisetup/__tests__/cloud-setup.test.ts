@@ -13,6 +13,7 @@ import {
   connectionNameTooLong,
   credentialTooLong,
   DEFAULT_PROVIDER_POLICY,
+  isOrgManagedConnection,
   normalisePolicy,
   PROVIDER_POLICY_CHANNEL,
   readCloudProviderPolicy,
@@ -166,6 +167,17 @@ describe('the runner\'s provider policy', () => {
       getCloudProviderPolicy: async () => ({ enabledSignIns: ['copilot', 'claude', 'claude', 'other'], allowWorkspaceConnections: false, orgConnectionSlugs: ['org-1', 3], aiSettingsVersion: 4 }),
     }
     expect(await readCloudProviderPolicy(api)).toEqual({ enabledSignIns: ['claude', 'copilot'], allowWorkspaceConnections: false, orgConnectionSlugs: ['org-1'], aiSettingsVersion: 4 })
+  })
+
+  test('WEB-17: a connection the organisation shares is read only in the cloud, by the runner\'s list or its org- slug', () => {
+    const policy = { orgConnectionSlugs: ['org-acme-openai'] }
+    expect(isOrgManagedConnection('org-acme-openai', 'cloud', policy)).toBe(true)
+    // Before the policy read answers, the prefix the runner keeps for them is enough
+    expect(isOrgManagedConnection('org-acme-openai', 'cloud', { orgConnectionSlugs: [] })).toBe(true)
+    expect(isOrgManagedConnection('mine', 'cloud', policy)).toBe(false)
+    expect(isOrgManagedConnection('organic', 'cloud', policy)).toBe(false)
+    // On the desktop a connection named "Org …" is the person's own
+    expect(isOrgManagedConnection('org-acme-openai', 'desktop', policy)).toBe(false)
   })
 
   test('the default when the runner has no such channel, the read fails, or there is no client', async () => {

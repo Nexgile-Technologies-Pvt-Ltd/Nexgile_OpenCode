@@ -452,7 +452,9 @@ Each call:
    waits for it up to `RUNNER_START_TIMEOUT_SECONDS`; with `wake: false` a workspace that is not running now answers
    `workspace_unavailable` (`not_running`) and is left as it is;
 3. connects to the runner's RPC endpoint (from the provider) with a `WsRpcClient` and a platform-call token, or reuses
-   the open connection of the same runner instance, service and `act.sub`. A connection never reconnects by itself
+   the open connection of the same runner instance, service and `act.sub`; callers that ask while that connection is
+   still being opened share it too, so a subscription and the call made right after it are on one connection (a
+   runner answers some calls with a push to the connection that asked, such as SAG-01's `specs:agentJobFinished`). A connection never reconnects by itself
    (a token is used once at the runner) and is closed after 60 s without a call or a subscription. A runner opens
    its RPC listener a moment after it registers and answers health (RUN-01's runner loads its engine first; about a
    second after the workspace is `running` in the live check), so during the first 30 s after the instance became

@@ -32,8 +32,9 @@ export const HIDDEN_PAGE_METHODS = {
   account: 'getNexgileAccountStatus',
   // The runner's logs are RUN-12's
   output: 'listOutputLogs',
-  // Audit export, OpenTelemetry and managed policies of one machine; the cloud's are WEB-18 and OPS-04
-  enterprise: 'exportAuditRecord',
+  // The organisation's policies the runner applied (WEB-17); the page leaves out audit export (PLT-10's) and shows
+  // OpenTelemetry only while the runner offers it
+  enterprise: 'getManagedSettings',
 } as const satisfies Partial<Record<SettingsSubpage, string>>
 
 export interface WebHostCapabilityOptions {

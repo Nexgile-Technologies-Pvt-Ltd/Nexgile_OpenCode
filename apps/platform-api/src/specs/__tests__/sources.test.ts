@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_AGENT_JOB_ROUTES, SPECS_COLLAB_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
+import { SPECS_AGENT_JOB_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -60,6 +60,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
       ...Object.keys(SPECS_AGENT_JOB_ROUTES),
+      ...Object.keys(SPECS_CHECKS_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
@@ -79,7 +80,9 @@ describe('the specs module sources', () => {
         'specs.agentJobs.create specs.document.edit spec_project',
         'specs.agentJobs.get specs.project.view spec_agent_job',
         'specs.agentJobs.list specs.project.view spec_project',
+        'specs.checks.get specs.document.read spec',
         'specs.collab.ticket specs.document.read spec_document',
+        'specs.document.checks specs.document.read spec_document',
         'specs.document.get specs.document.read spec_document',
         'specs.document.markdown specs.document.read spec_document',
         'specs.events.stream specs.project.view spec_project',

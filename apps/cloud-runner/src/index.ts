@@ -885,10 +885,12 @@ if (platformApi && session && orgPolicyFile) {
     },
     // As the setup screen's save does: open chats on a changed connection get its new routing and re-resolve its key
     // (`reinitializeAuth(slug)`), and the process ends on the default connection's auth; open tabs re-read the list.
-    // One apply's refresh at a time, in order.
+    // One apply's refresh at a time, in order. The list is stored already, so open tabs hear of it at once, and again
+    // once the refresh is done: it can wait for a provider's own model list.
     onApplied: ({ changed }) => {
       const sm = browserSessions
       if (!sm) return
+      sm.broadcastLlmConnectionsChanged()
       orgRuntimeRefresh = orgRuntimeRefresh.then(async () => {
         for (const slug of changed) {
           await sm.refreshConnectionRuntime(slug).catch(() => {})

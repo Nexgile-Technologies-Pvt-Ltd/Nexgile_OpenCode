@@ -879,8 +879,9 @@ provider's own list when no model is listed), by `upsertManagedLlmConnection`, w
 `removeManagedLlmConnection`, with its key, even the workspace's only one (the workspace then has none), and never
 through `deleteLlmProfile`, which would hand its key to a connection that borrows it. The organisation's default is set
 when the workspace's default, read before the change, was unset, missing or another `org-` connection; a workspace's
-own default stays. Then, as the setup screen's save does, open chats on a changed connection get its new routing and
-re-resolve its key, and open tabs re-read the list (`LLM_Connection:changed`). A chat whose Pi process is already
+own default stays. Open tabs re-read the list at once (`LLM_Connection:changed`). Then, as the setup screen's save
+does, open chats on a changed connection get its new routing and re-resolve its key, and the tabs re-read the list
+again once that is done (it can wait for a provider's own model list). A chat whose Pi process is already
 running keeps the key it started with until that process restarts; new chats use the new key at once.
 
 **Policies.** `allowedModels`, `allowedMcpServers` and `defaultPermissionMode` (only those the organisation manages)

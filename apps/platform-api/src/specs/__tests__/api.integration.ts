@@ -274,6 +274,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.agentJobs.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/agent-jobs/${s.agentJobId}`) },
   // the scene's job is the owner's: its requester or a project Admin cancels it (a requester who is not an Admin: jobs.integration.ts)
   'specs.agentJobs.cancel': { action: 'project.manage', ok: 200, fresh: { agentJob: true }, call: (s, who) => api(who, 'POST', `${org()}/agent-jobs/${s.agentJobId}/cancel`) },
+  // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)
+  'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
+  'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */

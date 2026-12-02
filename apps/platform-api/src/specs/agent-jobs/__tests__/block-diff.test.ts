@@ -185,11 +185,19 @@ describe('the parts', () => {
     expect(diffBlocks(['a\n'], ['b\n'])).toEqual([{ baseFrom: 0, baseTo: 1, replyFrom: 0, replyTo: 1 }])
   })
 
-  it('splitInsertion splits only insertions, at the smallest heading level after the first block', () => {
+  it('splitInsertion splits only insertions, before each heading of the run\'s top level', () => {
     const reply = ['## A\n', 'text\n', '### B\n', '## C\n', 'more\n']
     expect(splitInsertion({ baseFrom: 0, baseTo: 0, replyFrom: 0, replyTo: 5 }, reply).map((h) => [h.replyFrom, h.replyTo])).toEqual([[0, 3], [3, 5]])
     expect(splitInsertion({ baseFrom: 0, baseTo: 1, replyFrom: 0, replyTo: 5 }, reply)).toHaveLength(1)
     expect(splitInsertion({ baseFrom: 0, baseTo: 0, replyFrom: 0, replyTo: 2 }, ['p\n', 'q\n'])).toHaveLength(1)
+    const spans = (reply: string[]) => splitInsertion({ baseFrom: 0, baseTo: 0, replyFrom: 0, replyTo: reply.length }, reply).map((h) => [h.replyFrom, h.replyTo])
+    // a new requirement keeps its own subheading: one suggestion
+    expect(spans(['### Requirement 2\n', 'Story.\n', '#### Acceptance Criteria\n', '1. WHEN x THEN y\n'])).toEqual([[0, 4]])
+    // two new requirements: two suggestions; a heading above the first one's level splits too
+    expect(spans(['### R2\n', 'a\n', '#### AC\n', '1. x\n', '### R3\n', 'b\n', '## Glossary\n', 'c\n'])).toEqual([[0, 4], [4, 6], [6, 8]])
+    // a run that starts with text (or the document's title) splits at the smallest heading level after it
+    expect(spans(['p\n', '### R2\n', '#### AC\n', '### R3\n'])).toEqual([[0, 1], [1, 3], [3, 4]])
+    expect(spans(['# Requirements Document\n', '## Introduction\n', 'p\n', '## Requirements\n', '### R1\n'])).toEqual([[0, 1], [1, 3], [3, 5]])
     expect(headingLevel('    # code')).toBe(0)
     expect(headingLevel('#hashtag')).toBe(0)
   })

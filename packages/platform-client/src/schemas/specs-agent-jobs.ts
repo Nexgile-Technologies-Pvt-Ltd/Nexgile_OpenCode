@@ -74,11 +74,34 @@ export const AGENT_JOB_LIMITS = {
   listMax: 100,
 } as const
 
+/**
+ * Whether PostgreSQL can store `s`: no NUL, and no half of a UTF-16 surrogate pair (a quote's context cut inside an
+ * emoji). Both are refused there, in `text` and `jsonb`, so the route answers 400 instead of failing.
+ */
+export function isStorableText(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c === 0) return false
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = s.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        i++
+        continue
+      }
+      return false
+    }
+    if (c >= 0xdc00 && c <= 0xdfff) return false
+  }
+  return true
+}
+
+const StorableText = (max: number, min = 0) => z.string().min(min).max(max).refine(isStorableText, 'must not contain NUL or half of a surrogate pair')
+
 /** The passage a person selected for Ask agent: a quote as SPC-04 anchors it. */
 export const AgentJobSelection = z.strictObject({
-  exact: z.string().min(1).max(AGENT_JOB_LIMITS.selectionExactChars),
-  prefix: z.string().max(AGENT_JOB_LIMITS.selectionContextChars).optional(),
-  suffix: z.string().max(AGENT_JOB_LIMITS.selectionContextChars).optional(),
+  exact: StorableText(AGENT_JOB_LIMITS.selectionExactChars, 1),
+  prefix: StorableText(AGENT_JOB_LIMITS.selectionContextChars).optional(),
+  suffix: StorableText(AGENT_JOB_LIMITS.selectionContextChars).optional(),
 })
 export type AgentJobSelection = z.infer<typeof AgentJobSelection>
 
@@ -92,7 +115,7 @@ export const CreateAgentJobBody = z.strictObject({
   target: z.enum(AGENT_JOB_TARGETS),
   specId: Id.optional(),
   documentId: Id.optional(),
-  instruction: z.string().max(AGENT_JOB_LIMITS.instructionChars).optional(),
+  instruction: StorableText(AGENT_JOB_LIMITS.instructionChars).optional(),
   selection: AgentJobSelection.optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
@@ -139,6 +162,8 @@ export const AgentJobAnswer = z.strictObject({ job: AgentJob })
 
 export const ListAgentJobsQuery = z.strictObject({
   specId: Id.optional(),
+  /** One document's jobs (the job panel of a spec or steering document). */
+  documentId: Id.optional(),
   /** `active` is queued, dispatched and running; `final` the others. */
   status: z.enum([...AGENT_JOB_STATUSES, 'active', 'final']).optional(),
   limit: z.coerce.number().int().min(1).max(AGENT_JOB_LIMITS.listMax).default(20),

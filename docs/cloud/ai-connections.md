@@ -25,6 +25,10 @@ Organisation owners and admins have no workspace role unless the workspace's own
 When the organisation keeps its workspaces to the organisation's own connections, the owner sees no **Add connection**
 and a note saying so.
 
+Connections the organisation shares (WEB-17, [organisation-ai.md](organisation-ai.md)) are listed with the label
+**Organisation**: the owner can make one the default and anyone who may validate can test it, but nobody in the
+workspace renames, edits, duplicates or removes it ("This connection is managed by your organisation.").
+
 ## The first connection
 
 A new workspace has no AI connection. The first time its owner opens it, the app opens on **Choose your provider**, as

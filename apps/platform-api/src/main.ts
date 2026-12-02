@@ -68,6 +68,7 @@ import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
+import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -342,6 +343,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
   }
+  // SPC-08: the checks' threads, started by the first checks call
+  deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null

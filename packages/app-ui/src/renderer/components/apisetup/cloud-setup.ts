@@ -19,6 +19,7 @@ import {
 } from '@config/provider-availability'
 import { checkCloudEndpointUrl, CLOUD_ENDPOINT_URL_MAX_LENGTH, type CloudEndpointUrlReason } from '@config/cloud-endpoint-url'
 import { bedrockAuthMethodOf, type BedrockProviderOptions } from '@config/provider-options'
+import { isOrgConnectionSlug } from '@config/org-ai-connections'
 
 /** RUN-11's runner channel; offered by a cloud runner only. */
 export const PROVIDER_POLICY_CHANNEL = 'cloud-workspace:get-provider-policy'
@@ -202,9 +203,19 @@ export function normalisePolicy(value: unknown): CloudProviderPolicy {
   }
 }
 
+/**
+ * Whether the organisation shares this connection with the workspace (WEB-17): listed in the runner's
+ * `orgConnectionSlugs`, or named with the `org-` prefix the runner keeps for them (its guard refuses to change any
+ * such slug, so the screen offers no change before the policy read answers). Never on the desktop.
+ */
+export function isOrgManagedConnection(slug: string, host: ProviderHostKind, policy: Pick<CloudProviderPolicy, 'orgConnectionSlugs'>): boolean {
+  return host === 'cloud' && (policy.orgConnectionSlugs.includes(slug) || isOrgConnectionSlug(slug))
+}
+
 interface PolicyApi {
   isChannelAvailable?: (channel: string) => boolean
   getCloudProviderPolicy?: () => Promise<unknown>
+  onLlmConnectionsChanged?: (callback: () => void) => () => void
 }
 
 /** Reads the runner's policy; the default when this runner has no policy channel or the read fails. */
@@ -231,17 +242,32 @@ export function resetCloudProviderPolicyForTests(policy?: unknown): void {
  * RUN-11's provider policy, read from the runner each time a provider screen mounts in the cloud (so a sign-in that
  * OPS-16's `cloud.signin` switched off is hidden at the next screen), the last answer meanwhile. On the desktop the
  * default policy, never read.
+ *
+ * WEB-17: the runner announces the organisation's shared connections and policy with `LLM_Connection:changed` when
+ * it applies them, so an open screen reads the policy again then (its `orgConnectionSlugs` and
+ * `allowWorkspaceConnections` follow the organisation without a reload). A later read always wins over an earlier one.
  */
 export function useCloudProviderPolicy(host: ProviderHostKind): CloudProviderPolicy {
   const [policy, setPolicy] = useState<CloudProviderPolicy>(() => (host === 'cloud' ? lastPolicy : DEFAULT_PROVIDER_POLICY))
   useEffect(() => {
     if (host !== 'cloud' || typeof window === 'undefined') return
+    const api = (window as unknown as { electronAPI?: PolicyApi }).electronAPI
     let live = true
-    void readCloudProviderPolicy((window as unknown as { electronAPI?: PolicyApi }).electronAPI).then((next) => {
-      lastPolicy = next
-      if (live) setPolicy(next)
-    })
-    return () => { live = false }
+    let reads = 0
+    const read = () => {
+      const read = ++reads
+      void readCloudProviderPolicy(api).then((next) => {
+        if (read !== reads) return
+        lastPolicy = next
+        if (live) setPolicy(next)
+      })
+    }
+    read()
+    const unsubscribe = typeof api?.onLlmConnectionsChanged === 'function' ? api.onLlmConnectionsChanged(read) : undefined
+    return () => {
+      live = false
+      unsubscribe?.()
+    }
   }, [host])
   return policy
 }

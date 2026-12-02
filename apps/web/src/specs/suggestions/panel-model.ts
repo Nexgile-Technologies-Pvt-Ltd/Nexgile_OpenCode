@@ -20,15 +20,19 @@ export interface SourceBadge {
   source: SuggestionSource
   /** The badge's word ("Spec agent"). */
   label: string
-  /** The automation's, MCP client's or API token's name, when the source has one. */
+  /** The agent run's model (SAG-01), or the automation's, MCP client's or API token's name, when the source has one. */
   name: string | null
 }
 
-/** "MCP" with "Test client 1.0", "API" with "CI token", "Automation" with "Nightly"; a person's or the agent's has no name. */
+/**
+ * "MCP" with "Test client 1.0", "API" with "CI token", "Automation" with "Nightly", "Spec agent" with the run's model
+ * ("deepseek-chat", SAG-01); a person's has no name, nor an agent suggestion whose run reported no model.
+ */
 export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t: Translate): SourceBadge {
   const ref = record.sourceRef
   let name: string | null = null
-  if (record.source === 'automation') name = ref.automationName ?? null
+  if (record.source === 'agent') name = ref.model ?? null
+  else if (record.source === 'automation') name = ref.automationName ?? null
   else if (record.source === 'mcp') name = ref.clientName ? [ref.clientName, ref.clientVersion].filter(Boolean).join(' ') : null
   else if (record.source === 'api') name = ref.tokenName ?? null
   return { source: record.source, label: t(SOURCE_BADGE_KEYS[record.source]), name }

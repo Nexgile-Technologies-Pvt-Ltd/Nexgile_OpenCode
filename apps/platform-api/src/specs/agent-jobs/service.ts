@@ -21,7 +21,6 @@ import { createJobQueue, sqlState } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
-import type { Authorizer } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
@@ -31,7 +30,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveProject, type SpecsActor } from '../authz.ts'
+import { effectiveRole, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, type AgentLimit } from './limits.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
@@ -73,8 +72,8 @@ export interface AgentJobsEnv {
   runners: Pick<RunnerServices, 'createAgentWorkspace'>
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
-  /** The app's authorizer (`deps.authorizer`), for the kind's own check of the target; PLT-04's default registry without it. */
-  authorizer?: Pick<Authorizer, 'check'>
+  /** The kind's own check of the target (`specsCheckOf(deps)`: the app's authorizer); PLT-04's default registry without it. */
+  checkSpecs?: SpecsCheck
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
   waitPollMs?: number
   flagPollMs?: number

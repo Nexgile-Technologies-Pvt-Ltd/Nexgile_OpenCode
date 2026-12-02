@@ -8,14 +8,15 @@ in `infra/observability/alerts/specs-agents.yaml`.
 "Draft with agent" and "Ask agent" on a spec document create an agent job (`agent_jobs`). PLT-02's worker dispatches it
 (`specs.agent_job.dispatch`): it makes or finds the spec project's agent workspace, calls the runner
 (`specs:runAgentJob`, PLT-15, service `specs-agent`), and waits for `specs:agentJobFinished`. The runner runs one
-read-only turn on the project owner's AI connection; the answer becomes suggestions (SPC-04) that a person accepts or
+read-only turn on the organisation's default shared AI connection (WEB-17: the agent workspace has no connection of
+its own, since nobody can open it); the answer becomes suggestions (SPC-04) that a person accepts or
 rejects. Nothing is applied by the agent.
 
 - **`SpecsAgentJobsFailing`**: more than 20% of the jobs that ended in the last 30 minutes (at least 10) ended `failed`
   with `runner_unavailable` (the runner could not be reached after 4 attempts with backoff), `turn_failed` (the runner
   answered with an error, or the model failed) or `lost` (no answer within the job's timeout plus 60 s, or the
-  connection to the runner dropped while waiting). People see "The project's agent could not be reached. Try again in a
-  few minutes." or "The agent stopped with an error". Their documents are unchanged.
+  connection to the runner dropped while waiting). People see "The agent could not be reached. Try again in a few
+  minutes." or "The agent stopped with an error". Their documents are unchanged.
 - **`SpecsAgentDailyCostReached`**: one instance refused more than 3 organisations at the day's agent cost limit
   (`SPECS_AGENT_ORG_DAILY_COST_USD`, default 25 USD per organisation and UTC day, counting what finished jobs cost plus
   the cap of each job still running) in the last hour. Those people get 402 `quota_exceeded`
@@ -58,12 +59,14 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
      alerts and capacity first.
    - `turn_failed`: `error_detail` is the runner's code: `runner_error:…` (the runner refused the call, for example
      `Workspace not found`), `turn_error`, `turn_stalled`, `turn_timeout`, `turn_stopped`, `reply_too_large`. Read the
-     runner's `SPECS_AGENT_JOB` lines for that job id: a provider error (the owner's AI connection: an expired key, a
-     model that does not exist, the provider down) shows up there and in the owner's connection test (WEB-06).
+     runner's `SPECS_AGENT_JOB` lines for that job id: a provider error (the organisation's shared AI connection: an expired
+     key, a model that does not exist, the provider down) shows up there; a runner with no connection at all ends
+     the turn the same way. WEB-17's `ai.connections.list` and `ai.policy.get` show the organisation's shared connections,
+     their scope and the default ([organisation-ai.md](../cloud/organisation-ai.md)).
    - `lost`: `error_detail` is the status the watchdog found (`dispatched`, `running`) or `subscription_closed` and
      PLT-15's reason. Many at once point at a platform-api restart or the runner connections (PLT-15's gateway).
 3. One organisation or many? Group the `specs.agent_job.finished` lines by `org_id`. One organisation points at its
-   project owner's AI connection or its agent workspace; many point at runners, the gateway or a deploy.
+   shared AI connection or its agent workspace; many point at runners, the gateway or a deploy.
 4. Did a deploy of platform-api or of the runner image happen in the last hour?
 5. For `SpecsAgentDailyCostReached`: which organisations (`| event = "specs.agent_job.refused" | limit = "daily_cost"`)
    and what their jobs cost today (`sum(cost_usd)` of `agent_jobs` finished since midnight UTC, per organisation).
@@ -77,8 +80,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   runner is told to stop its turn. Only when the API cannot be used, end it in the database as the organisation:
   `begin; set local app.org_id = '<org>'; update agent_jobs set status = 'canceled', error_code = 'canceled',
   instruction = null, selection = null, finished_at = now() where id = '<id>' and finished_at is null; commit;`.
-- **One project owner's AI connection fails** (`turn_failed` with a provider error for one organisation): tell the
-  organisation's owner to fix the connection in the workspace settings; the runner logs never contain the key.
+- **One organisation's AI connection fails** (`turn_failed` with a provider error for one organisation): tell the
+  organisation's owner or an admin to fix its shared AI connection (one for every workspace, the default one;
+  [organisation-ai.md](../cloud/organisation-ai.md)); the runner logs never contain the key.
 - **The agent misbehaves or costs too much everywhere**: turn the kill switch off, `kill specs.agent_drafting`
   ([kill-switches.md](kill-switches.md#specsagent_drafting-specsrun_in_cloud-specsautomations)). New jobs answer
   `feature_disabled`, queued ones end `refused`, running ones are stopped within 10 seconds. Suggestions already made

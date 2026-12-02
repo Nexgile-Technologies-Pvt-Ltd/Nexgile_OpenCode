@@ -25,6 +25,11 @@ import { specsProblem } from '../specs-errors'
 import '../suggestions'
 // the Front matter tab
 import './index'
+// SPC-08: the Checks tab and Insert EARS criterion
+import '../checks'
+// SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab on the steering documents (after the
+// Checks tab, as on a spec's page)
+import '../agent'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',
@@ -100,7 +105,7 @@ function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: 
               projectId={project.id}
               allowed={project.allowed}
               specId={null}
-              document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: `${ready.name}.md` }}
+              document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: `${ready.name}.md`, name: ready.name }}
               approvedAt={null}
               user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
               onRightsChanged={onRightsChanged}

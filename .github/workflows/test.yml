@@ -18,6 +18,12 @@ on:
         description: "Only these end-to-end test files, space-separated (for example performance.e2e.ts for the per-OS runtime numbers, docs/quality.md); empty runs them all"
         type: string
         default: ""
+      unit-os:
+        description: "Only the unit job, on one other runner image (DSK-12's Intel Mac, DSK-06's Windows on Arm); all runs every job on the usual three"
+        # A fixed list: these jobs run pull request code, so never on a runner named by hand (DSK-02)
+        type: choice
+        options: [all, macos-15-intel, windows-11-arm]
+        default: all
 
 permissions:
   contents: read
@@ -43,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.unit-os && inputs.unit-os != 'all' && format('["{0}"]', inputs.unit-os) || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout
@@ -108,6 +114,8 @@ jobs:
 
   e2e-build:
     name: Build for end-to-end (${{ matrix.os }})
+    # A run by hand with unit-os is the unit job alone
+    if: ${{ !inputs.unit-os || inputs.unit-os == 'all' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -337,7 +345,7 @@ jobs:
   merge-reports:
     name: End-to-end report (${{ matrix.os }})
     needs: e2e
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

@@ -357,6 +357,24 @@ a steering file ([docs/specs/product-documents.md](../../docs/specs/product-docu
   changed, never their values). Logs: `specs.project_document.created`. Deleted documents are removed by
   `specs.purge` after 30 days.
 
+**Checks** (SPC-08; schemas in `packages/platform-client/src/schemas/specs-checks.ts`, code in `src/specs/checks/`,
+the checks themselves in [docs/specs/checks.md](../../docs/specs/checks.md)):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/checks` | `specs.checks.get` | `specs.document.read` |
+| `GET /documents/:documentId/checks` | `specs.document.checks` (a spec's document: its whole spec) | `specs.document.read` |
+
+- `runSpecChecks` of `@nexgile/spec-model/checks` on the stored Markdown, the function the web app's Checks tab runs
+  in the browser, with ART-23's credential check added (`SPEC_SECRET`: the line and the rule's name, never the value).
+  Findings in one shape (at most 1,000, `omitted` counts the rest) and each check's own result.
+- Runs on two worker threads (`runner.ts`), never on the request's thread; a run longer than 2 s is stopped and
+  answers 503 `unavailable` with `Retry-After: 5` (`details.reason: 'checks_stopped'`), as does a queue of 32 waiting
+  runs. Results are kept per set of document revisions (256 sets), so a revision is checked once.
+- 60 calls a minute a person on each route. Metrics: `specs_checks_cache_total{result}`,
+  `specs_checks_runs_stopped_total`, `specs_checks_findings_total{code}`; alert `SpecsChecksStopped`
+  ([runbook](../../docs/runbooks/specs-checks-stopped.md)).
+
 **Notifications** (PLT-12, in the transaction of the change; payloads carry ids only: `projectKey`, `specSlug`,
 `documentKind`, `documentId`, `suggestionId`, never a text):
 
@@ -401,7 +419,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 | Route | Id | Action |
 |---|---|---|
 | `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | `specs.document.edit` |
-| `GET /spec-projects/:projectId/agent-jobs?specId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
+| `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
 
@@ -409,7 +427,8 @@ by the person who asked. Nothing is applied until a person accepts it.
   with `registerAgentJobKind`): the kill switch, the kind's target and permission (document-kinds.ts: 422
   `invalid_target`, 409 `phase_gate` with `gateBlockReason`'s text, 409 `phase_approved`, 422 `document_too_large`
   over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
-  it), the per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
+  it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
+  per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
   `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
   `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
 - **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
@@ -440,6 +459,11 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
 with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`.
+
+The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
+agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
+document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"
+(SPC-04's bulk decision with the run's suggestion ids).
 
 Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and `alerts.test.ts`, and
 `jobs.integration.ts` (PostgreSQL, SPC-02's rooms, PLT-02's queue and a fake runner: every target, the gates and

@@ -74,7 +74,11 @@ to `main` a group of its own commit and runs every one of them.
   `continue-on-error: true` until DSK-12 (macOS) and DSK-06 (Windows) fix the
   OS-specific failures. When the job fails it lists the failing test files in
   the job summary and uploads them (`unit-failures-<os>`, 14 days), using
-  `scripts/ci/failing-test-files.ts` on the saved output.
+  `scripts/ci/failing-test-files.ts` on the saved output. A run started by hand
+  with the **unit-os** input (`macos-15-intel` for DSK-12's Intel run,
+  `windows-11-arm` for DSK-06's; `all` is the usual run) runs only this job, on
+  that runner image, and skips the e2e jobs and reports:
+  `gh workflow run Tests --ref main -f unit-os=macos-15-intel`.
 - **`e2e-build`** (each OS, 30 minutes): builds the app once
   (`bun run electron:build`), packs `apps/electron/dist` and
   `packages/pi-agent-server/dist` into a tar (zips lose the executable bit of

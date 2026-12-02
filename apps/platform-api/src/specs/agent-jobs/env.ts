@@ -1,5 +1,6 @@
 /** The agent jobs' environment from platform-api's dependencies (main.ts, and an app built without main.ts). */
 import type { AppDeps } from '../../http/deps.ts'
+import { specsCheckOf } from '../authz.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { dailyCostRefusedOrgs } from './limits.ts'
 import type { AgentJobsEnv } from './service.ts'
@@ -20,6 +21,6 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,
     suggestions: suggestionsEnv(deps),
-    authorizer: deps.authorizer,
+    checkSpecs: specsCheckOf(deps),
   }
 }

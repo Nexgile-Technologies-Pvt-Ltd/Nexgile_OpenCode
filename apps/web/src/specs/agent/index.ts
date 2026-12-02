@@ -1,0 +1,64 @@
+/**
+ * SAG-01 on the spec page: registers **Draft with agent** and **Refine with agent** in the document toolbar, **Ask
+ * agent** in the selection menu (SPC-03's `registerSpecDocumentAction`), and the Agent tab of the side panel
+ * (`registerSpecSidePanel`). The buttons show to people who may edit the document and are not only viewing
+ * (`agentActionsShown`), on a spec's four documents and a project's product, tech and structure steering documents.
+ *
+ * Draft with agent starts a job at once; Refine with agent and Ask agent open the instruction box in the Agent tab
+ * (Ask agent with the selected passage). Imported once by the spec page and the project document page, in the
+ * browser only; a hot reload removes the registrations before the module runs again.
+ */
+import { createElement } from 'react'
+import { platform } from '../../shell/platform'
+import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
+import { AgentJobPanel } from './AgentJobPanel'
+import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, targetBody } from './model'
+import { agentJobStoreFor, resetAgentJobStores } from './store'
+
+const deps = { client: platform }
+
+function draft(ctx: SpecDocumentContext): void {
+  const body = targetBody(ctx)
+  if (!body) return
+  showSpecSidePanel(AGENT_PANEL_ID)
+  void agentJobStoreFor(platform, ctx).start({ kind: 'draft', ...body })
+}
+
+function refine(ctx: SpecDocumentContext): void {
+  if (!targetBody(ctx)) return
+  agentJobStoreFor(platform, ctx).compose({ selection: null })
+  showSpecSidePanel(AGENT_PANEL_ID)
+}
+
+function ask(ctx: SpecDocumentContext): void {
+  if (!targetBody(ctx) || !ctx.editor || !ctx.selection) return
+  const store = agentJobStoreFor(platform, ctx)
+  const quote = selectionQuote(ctx.editor.state.doc, ctx.selection)
+  showSpecSidePanel(AGENT_PANEL_ID)
+  if (!quote.ok) {
+    store.showProblem({ key: quote.reason === 'tooLong' ? 'specs.agent.errors.selectionTooLong' : 'specs.agent.errors.selectionEmpty' })
+    return
+  }
+  store.compose({ selection: quote.selection })
+}
+
+if (typeof window !== 'undefined') {
+  const removals = [
+    registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
+    registerSpecDocumentAction({ id: 'agent.refine', labelKey: 'specs.agent.actions.refine', placement: 'toolbar', visible: agentActionsShown, run: refine }),
+    registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', visible: agentActionsShown, run: ask }),
+    registerSpecSidePanel({
+      id: AGENT_PANEL_ID,
+      titleKey: 'specs.agent.panel.title',
+      // after SPC-04's Suggestions, which stays the tab that opens first
+      order: 110,
+      component: ({ ctx }) => createElement(AgentJobPanel, { ctx, deps }),
+      visible: (ctx) => agentTargetOf(ctx) !== null,
+    }),
+  ]
+  if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+      for (const remove of removals) remove()
+      resetAgentJobStores()
+    })
+}

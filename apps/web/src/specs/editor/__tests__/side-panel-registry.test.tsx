@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { DocumentToolbar, SelectionMenu } from '../DocumentActions'
-import { registerSpecDocumentAction, registerSpecSidePanel, registerSuggestModeController, shownActions, suggestModeController, documentActions, sidePanels, isShown, type SpecDocumentAction, type SpecDocumentContext, type SpecSidePanel } from '../registries'
+import { registerSpecDocumentAction, registerSpecSidePanel, registerSuggestModeController, showSpecSidePanel, shownActions, suggestModeController, documentActions, sidePanels, isShown, useSpecSidePanelRequest, type SpecDocumentAction, type SpecDocumentContext, type SpecSidePanel } from '../registries'
 import { SidePanel, shownPanels } from '../SidePanel'
 import { render, textOf } from '../../__tests__/fixtures'
 
@@ -112,6 +112,23 @@ describe('what shows', () => {
     expect(reported).toEqual(['broken'])
     // a truthy value that is not true does not count
     expect(isShown(action({ visible: () => 'yes' as unknown as boolean }), ctx(), () => undefined)).toBe(false)
+  })
+})
+
+describe('opening a tab from an action (SAG-01)', () => {
+  test('showSpecSidePanel makes a request with a growing number, which the side panel follows', () => {
+    let seen: ReturnType<typeof useSpecSidePanelRequest> = null
+    const Probe = () => {
+      seen = useSpecSidePanelRequest()
+      return null
+    }
+    showSpecSidePanel('agent')
+    render(createElement(Probe))
+    const first = seen!
+    expect(first.id).toBe('agent')
+    showSpecSidePanel('suggestions')
+    render(createElement(Probe))
+    expect(seen!).toEqual({ id: 'suggestions', seq: first.seq + 1 })
   })
 })
 

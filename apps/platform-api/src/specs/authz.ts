@@ -330,6 +330,18 @@ export async function authorizeSpecs(
   if (actor.scopes && !actor.scopes.includes(specsAction(action))) throw new SpecsForbidden(action)
 }
 
+/** `authorizeSpecs` with its `via` fixed: the check that code outside this file is handed (SAG-01's job kinds). */
+export type SpecsCheck = (tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget) => Promise<void>
+
+/**
+ * `authorizeSpecs` through the app's authorizer when `deps` has one (its registry, and its decisions counted as a
+ * route's), else PLT-04's default registry. So only this file reads the authorizer.
+ */
+export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check'> }): SpecsCheck {
+  const via = deps?.authorizer ?? defaultResourceGrants
+  return (tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, via)
+}
+
 /** The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. */
 export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[] }> {
   const role = await effectiveRole(tx, actor, project)

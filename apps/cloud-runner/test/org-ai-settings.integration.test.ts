@@ -10,7 +10,8 @@
  * - a chat on it reaches the model with the organisation's key; a model outside the allowed list is refused;
  * - an owner cannot delete, change, set up or duplicate it, or add a connection while workspace connections are off;
  * - a new key and a new policy reach the runner at the next heartbeat (`managedSettings:changed` pushed, the old key
- *   gone from the decrypted `credentials.enc`, a new chat on the new key);
+ *   gone from the decrypted `credentials.enc`, a new chat on the new key); with allowed MCP servers set, the engine
+ *   refuses to contact any other server;
  * - with the platform down the runner keeps what it applied, and applies the newer version once it is back;
  * - a connection the organisation stops sharing is removed with its key, even the workspace's only one;
  * - a restart with the platform down writes the kept policy again, with no warning; a new runner that never reached
@@ -20,7 +21,7 @@
  */
 import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { randomInt, randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import type { RunnerAiConnection, RunnerAiSettingsResponse } from '@nexgile/platform-client/internal'
@@ -282,17 +283,25 @@ describe.skipIf(!platformModeRunnable)('organisation AI settings on a running ru
     expect(refusedLines.map(f => f.reason).sort()).toEqual(['org_managed', 'org_managed', 'org_managed', 'org_managed', 'org_policy', 'org_policy'])
   }, 30_000)
 
-  step('a new key and policy arrive at the next heartbeat: managedSettings:changed is pushed, the old key leaves the store, a new chat uses the new key', async () => {
+  step('a new key and policy arrive at the next heartbeat: managedSettings:changed is pushed, the old key leaves the store, a new chat uses the new key, another MCP server is refused', async () => {
     const owner = await connect(runner!, platform)
     const from = owner.events.length
     const at = performance.now()
-    platform.setAiSettings(settings(2, { connections: [connection({ apiKey: KEY_2 })], policy: { allowedModels: ['fake-*', 'gpt-4.1*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: SLUG } }))
+    platform.setAiSettings(settings(2, { connections: [connection({ apiKey: KEY_2 })], policy: { allowedModels: ['fake-*', 'gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: SLUG } }))
     await until('version 2', async () => (await providerPolicy(owner)).aiSettingsVersion === 2)
     const ms = Math.round(performance.now() - at)
     console.log(`[web-17] a new key and policy applied ${ms} ms after the platform changed them (heartbeat every 1.5 s at this time scale; 30 s in production)`)
     expect(ms).toBeLessThan(10_000)
     const changed = await until('managedSettings:changed', () => owner.events.slice(from).find(e => e.channel === 'managedSettings:changed' && JSON.stringify(e.args).includes('gpt-4.1*')))
-    expect((changed.args?.[0] as { settings: Record<string, unknown> }).settings).toEqual({ allowedModels: ['fake-*', 'gpt-4.1*'], defaultPermissionMode: 'ask' })
+    expect((changed.args?.[0] as { settings: Record<string, unknown> }).settings).toEqual({ allowedModels: ['fake-*', 'gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask' })
+    // The engine's own check: an MCP server outside the list is not contacted. The source is marked tested on disk,
+    // since only a tested one is ever reached.
+    const other = await owner.invoke<{ slug: string }>('sources:create', wsId, { name: 'Other MCP', type: 'mcp', mcp: { transport: 'http', url: 'https://mcp.other.example.org/mcp', authType: 'none' } })
+    const sourceFile = walk(dirs.root).find(file => file.endsWith(`/sources/${other.slug}/config.json`))!
+    writeFileSync(sourceFile, JSON.stringify({ ...JSON.parse(readFileSync(sourceFile, 'utf8')), connectionStatus: 'connected' }))
+    const tools = await owner.invoke<{ success: boolean; error?: string }>('sources:getMcpTools', wsId, other.slug)
+    expect(tools.success).toBe(false)
+    expect(tools.error).toMatch(/^Your organization does not allow the MCP server ".+" \(managed settings: allowedMcpServers\)\.$/)
     expect(await owner.invoke<string | null>('LLM_Connection:getApiKey', SLUG)).toEndWith(KEY_2.slice(-4))
     const store = decryptedStore(dirs, platform)
     expect([store.includes(KEY_2), store.includes(KEY_1)]).toEqual([true, false])

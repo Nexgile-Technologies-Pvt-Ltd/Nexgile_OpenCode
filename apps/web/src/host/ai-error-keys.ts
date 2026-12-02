@@ -102,9 +102,28 @@ export function wordAiError(error: unknown, t: (key: string) => string): unknown
 }
 
 /**
+ * WEB-17's refusals of RUN-10's guard (apps/cloud-runner/src/providers/org-ai-settings.ts), by exact text: an owner
+ * changing a connection the organisation shares, or adding one while the organisation keeps workspaces to its shared
+ * connections. They come as `FORBIDDEN_ROLE`, as a role refusal does, so their words are chosen here.
+ */
+export const ORG_POLICY_MESSAGES = Object.freeze({
+  'This connection is managed by your organisation.': 'cloud.ai.orgPolicy.managed',
+  'Your organisation only allows its shared AI connections.': 'cloud.ai.orgPolicy.workspaceConnectionsOff',
+} as const)
+
+/** The words of a `FORBIDDEN_ROLE` on an AI connection channel: the organisation's rule, else the owner's (D11). */
+export function aiRoleRefusalKey(error: unknown): (typeof ORG_POLICY_MESSAGES)[keyof typeof ORG_POLICY_MESSAGES] | 'cloud.ai.ownerManages' {
+  const message = error instanceof Error ? error.message : (error as { message?: unknown } | null)?.message
+  if (typeof message === 'string' && Object.prototype.hasOwnProperty.call(ORG_POLICY_MESSAGES, message)) {
+    return ORG_POLICY_MESSAGES[message as keyof typeof ORG_POLICY_MESSAGES]
+  }
+  return 'cloud.ai.ownerManages'
+}
+
+/**
  * The channels of AI connections and sign-ins: a refusal for the person's role on one of them shows
  * `cloud.ai.ownerManages` ("Only the workspace's owner can change AI connections.") instead of the general view-only
- * toast (D11).
+ * toast (D11), or the organisation's rule (`aiRoleRefusalKey`, WEB-17).
  */
 export function isAiConnectionChannel(channel: string): boolean {
   return channel.startsWith('LLM_Connection:')
