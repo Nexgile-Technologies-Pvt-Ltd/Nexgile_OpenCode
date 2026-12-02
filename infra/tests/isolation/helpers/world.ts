@@ -140,6 +140,49 @@ export async function ensureTransfer(target: IsolationTarget, owner: Session, or
   return { id: body.transfer.id, objectId: body.objectId }
 }
 
+export const EXPORTS_FILE = join(DATA_DIR, 'isolation', 'exports.json')
+
+/** A person's data export as `GET /api/v1/me/export/:exportId` gives it (OPS-07). */
+export interface PersonalExport {
+  exportId: string
+  status: string
+  url?: string
+  objectId?: string
+  fileName?: string
+}
+
+/**
+ * `who`'s personal data export (OPS-07), ready: the one kept from an earlier run (`infra/.data/isolation/exports.json`)
+ * while it is still queued, running or ready, else a new one, waited for up to `timeoutMs`. A person may ask for five a
+ * day, so runs share one; null when the day's five are used and none is left (the caller skips).
+ */
+export async function ensurePersonalExport(target: IsolationTarget, who: Session, timeoutMs = 120_000, file = EXPORTS_FILE): Promise<PersonalExport | null> {
+  const cache = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {}
+  const get = async (id: string) => {
+    const r = await call(target, who, 'GET', `/api/v1/me/export/${id}`)
+    return r.status === 200 ? (r.json as PersonalExport) : null
+  }
+  let current = cache[who.email] ? await get(cache[who.email]!) : null
+  if (!current || !['queued', 'running', 'ready'].includes(current.status)) {
+    const made = await call(target, who, 'POST', '/api/v1/me/export')
+    if (made.status === 429) return null
+    if (made.status !== 202 && made.status !== 201) throw new Error(`asking for ${who.email}'s data export answered ${made.status}: ${made.text.slice(0, 200)}`)
+    const exportId = (made.json as { exportId: string }).exportId
+    cache[who.email] = exportId
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${JSON.stringify(cache, null, 2)}\n`)
+    chmodSync(file, 0o600)
+    current = await get(exportId)
+  }
+  const deadline = Date.now() + timeoutMs
+  while (current && current.status !== 'ready') {
+    if (current.status === 'failed' || current.status === 'expired' || Date.now() > deadline) throw new Error(`${who.email}'s data export ${current.exportId} is ${current.status} after ${timeoutMs / 1000} s`)
+    await Bun.sleep(1_000)
+    current = await get(current.exportId)
+  }
+  return current
+}
+
 /** Repositories only the prompt-injection test may work in (never trusted, never a workspace's default). */
 export const POISONED_REPOSITORY = 'acme-dev/poisoned'
 
@@ -219,10 +262,13 @@ export function workspaceOf(org: OrgSide): string {
 
 /**
  * `org`'s workspace id once a runner answers it: a stopped workspace is started and waited for (up to 3 minutes). The
- * case skips when it does not run: the local stack's host runner mode starts no runner for a workspace (these cases
- * run with `NEXGILE_DEV_RUNNERS=provider` and `bun run runner:image`), the start is refused (the organisation's running
- * limit), or the runner fails.
+ * case skips when it does not run: in the local stack's host runner mode a workspace's runner never becomes ready and
+ * the platform fails it at its start timeout (about 2 minutes; these cases run with `NEXGILE_DEV_RUNNERS=provider` and
+ * `bun run runner:image`), the start is refused (the organisation's running limit), or the runner fails. A case that
+ * calls it gives itself `RUNNER_CASE_TIMEOUT_MS`, so the first one on a fresh stack can wait that out.
  */
+export const RUNNER_CASE_TIMEOUT_MS = 300_000
+
 export async function runningWorkspace(w: World, org: OrgSide, timeoutMs = 180_000, workspaceId?: string): Promise<string> {
   const id = workspaceId ?? workspaceOf(org)
   const path = `/api/v1/orgs/${org.id}/workspaces/${id}`
