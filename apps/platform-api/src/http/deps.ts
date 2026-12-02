@@ -19,6 +19,7 @@ import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
+import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
@@ -142,6 +143,8 @@ export interface AppDeps {
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
    */
   sso: SsoServices
+  /** The OAuth authorization server (HND-06): its `oauth_*` metrics. */
+  oauth: { metrics: OAuthMetrics }
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -270,5 +273,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     billing,
     gitTokens,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
+    oauth: overrides.oauth ?? { metrics: createOAuthMetrics(metrics.registry) },
   }
 }

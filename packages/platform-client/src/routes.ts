@@ -19,6 +19,7 @@ import { ME_ROUTES } from './schemas/me.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
+import { OAUTH_ROUTES } from './schemas/oauth.ts'
 import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
@@ -61,6 +62,7 @@ export const ROUTES = {
   ...SPECS_COLLAB_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
+  ...OAUTH_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

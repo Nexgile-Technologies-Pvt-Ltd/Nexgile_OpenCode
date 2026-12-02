@@ -988,4 +988,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'sso.auth.samlAcs': { exempt: "the SAML identity provider's post; checks nothing and answers only a page that posts it on" },
   'sso.auth.samlContinue': { exempt: "a SAML provider's response; bound to the browser's sign-in attempt" },
   'sso.auth.samlMetadata': { exempt: "public: this service's SAML metadata for a provider id, which names no organisation" },
+  // HND-06: the OAuth discovery documents and registration belong to no organisation (GLOBAL_TABLES.md).
+  'oauth.serverMetadata': { exempt: 'public OAuth discovery document (RFC 8414); no organisation data' },
+  'oauth.resourceMetadataMcp': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },
+  'oauth.resourceMetadataApi': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },
+  'oauth.register': { exempt: 'public dynamic client registration (RFC 7591); a client belongs to no organisation' },
 }

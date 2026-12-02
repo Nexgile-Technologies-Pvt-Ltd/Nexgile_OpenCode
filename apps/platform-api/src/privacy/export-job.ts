@@ -15,7 +15,8 @@
  *
  * A person's archive, `nexgile-export-personal-<yyyy-mm-dd>.zip`: manifest.json, profile.json, identities.json,
  * sign-in-sessions.json (never a token or its hash), memberships.json (every organisation they belong to),
- * notification-preferences.json and notifications.json (theirs, from every organisation).
+ * notification-preferences.json and notifications.json (theirs, from every organisation), and oauth-grants.json (HND-06's
+ * part, the apps they allowed to act for them).
  *
  * Which table columns each kind carries is `EXPORTED_COLUMNS` (export-tables.ts), held equal to the data inventory's
  * "Exported" column by a test.

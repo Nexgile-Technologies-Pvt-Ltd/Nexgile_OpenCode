@@ -166,8 +166,9 @@ run. Once the cause is fixed, the next sweep (within 15 minutes) finishes it; ch
 Answer from the inventory: the `personal` rows of [data-inventory.md](../privacy/data-inventory.md), and the person's
 own export (`POST /api/v1/me/export`; the account's privacy tab once OPS-07 M3 adds it), which has their account,
 sign-in identities, sign-in sessions (when, from which address and browser, never a token), memberships of every
-organisation, notification settings and notifications; its `manifest.json` says what is not in it yet (comments,
-saved views, attachments, feedback, agent chats and OAuth grants, as the issues that add them land). The rows marked
+organisation, notification settings, notifications and the apps they allowed to act for them (OAuth grants, with each
+app's name); its `manifest.json` says what is not in it yet (comments, saved views, attachments, feedback and agent
+chats, as the issues that add them land). The rows marked
 `personal export` in the inventory are exactly what it holds. What they wrote inside an organisation belongs to that
 organisation's export; point them to its owners.
 

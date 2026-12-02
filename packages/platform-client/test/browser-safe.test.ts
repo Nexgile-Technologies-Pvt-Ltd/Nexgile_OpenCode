@@ -29,6 +29,10 @@
  * 104 KB, room for the provider routes of PLT-18's later milestones. Its identity provider routes (M2) took the own
  * code to 102,891 minified and 27,807 gzip, past 27 KB: the budgets are now 108 KB and 29 KB, room for the SAML
  * fields (M3) and the single sign-on settings route (M4).
+ *
+ * HND-06: the OAuth discovery documents and client registration took the own code past 108 KB minified (107,720
+ * before them, 110,655 with them; gzip 28,771 and 29,577, inside 29 KB). The budgets are now 116 KB and 31 KB, room
+ * for the consent and Connected apps routes the web app calls (HND-06 M2 and M3).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -44,7 +48,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 108 * 1024, gzipBytes: 29 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 116 * 1024, gzipBytes: 31 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

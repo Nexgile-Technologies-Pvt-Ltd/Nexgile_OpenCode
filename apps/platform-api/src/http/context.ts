@@ -109,6 +109,8 @@ export interface AppVariables {
   responseHeaders: Headers
   /** The request carried a Cookie or Authorization header. */
   credentialed: boolean
+  /** A CORS preflight for a `cors: 'any'` route answered every origin (the security headers keep its CORS headers). */
+  corsAny?: boolean
   /** A `rawBody` route's body, read from the start of the request (`bodyLimitMiddleware`). */
   rawBodyStream?: ReadableStream<Uint8Array>
 }

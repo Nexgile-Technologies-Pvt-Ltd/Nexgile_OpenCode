@@ -1,0 +1,99 @@
+/**
+ * HND-06 step 3 (acceptance criterion 1): the discovery documents parse with the MCP SDK's own schemas and hold the
+ * values of the issue; through the app they are public, cacheable for an hour and readable from every origin.
+ */
+import { describe, expect, test } from 'bun:test'
+import { OAuthMetadataSchema, OAuthProtectedResourceMetadataSchema } from '@modelcontextprotocol/sdk/shared/auth.js'
+import { buildTestApp } from '../../../../test/helpers/test-app.ts'
+import { authorizationServerMetadata, protectedResourceMetadata } from '../metadata.ts'
+
+const PUBLIC = 'http://localhost:5180'
+
+describe('the documents', () => {
+  test('protected resource metadata for /mcp and /api (RFC 9728)', () => {
+    for (const path of ['/mcp', '/api'] as const) {
+      const doc = protectedResourceMetadata(`${PUBLIC}/`, path)
+      expect(OAuthProtectedResourceMetadataSchema.parse(doc)).toEqual(doc)
+      expect(doc).toEqual({
+        resource: `${PUBLIC}${path}`,
+        authorization_servers: [PUBLIC],
+        scopes_supported: ['specs:read', 'specs:write'],
+        bearer_methods_supported: ['header'],
+        resource_name: 'Nexgile Specs',
+      })
+    }
+  })
+
+  test('authorization server metadata (RFC 8414): public clients, PKCE S256, metadata documents, iss in the response', () => {
+    const doc = authorizationServerMetadata(PUBLIC)
+    expect(OAuthMetadataSchema.parse(doc)).toEqual(doc)
+    expect(doc).toEqual({
+      issuer: PUBLIC,
+      authorization_endpoint: `${PUBLIC}/api/v1/oauth/authorize`,
+      token_endpoint: `${PUBLIC}/api/v1/oauth/token`,
+      registration_endpoint: `${PUBLIC}/api/v1/oauth/register`,
+      revocation_endpoint: `${PUBLIC}/api/v1/oauth/revoke`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      revocation_endpoint_auth_methods_supported: ['none'],
+      scopes_supported: ['specs:read', 'specs:write'],
+      client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
+    })
+  })
+})
+
+describe('through the app', () => {
+  const app = buildTestApp({ config: { publicUrl: PUBLIC, publicOrigin: PUBLIC } })
+
+  test('each document: 200, JSON, Cache-Control one hour, Access-Control-Allow-Origin * without credentials', async () => {
+    const paths = {
+      '/.well-known/oauth-authorization-server': OAuthMetadataSchema,
+      '/.well-known/oauth-protected-resource/mcp': OAuthProtectedResourceMetadataSchema,
+      '/.well-known/oauth-protected-resource/api': OAuthProtectedResourceMetadataSchema,
+    }
+    for (const [path, schema] of Object.entries(paths)) {
+      const res = await app.request(path, { headers: { origin: 'https://inspector.example', 'mcp-protocol-version': '2025-11-25' } })
+      expect([path, res.status]).toEqual([path, 200])
+      expect(res.headers.get('cache-control')).toBe('public, max-age=3600')
+      expect(res.headers.get('access-control-allow-origin')).toBe('*')
+      expect(res.headers.get('access-control-allow-credentials')).toBeNull()
+      expect(res.headers.get('content-type')).toContain('application/json')
+      schema.parse(await res.json())
+    }
+    const issuer = (await (await app.request('/.well-known/oauth-authorization-server')).json()) as { issuer: string }
+    expect(issuer.issuer).toBe(PUBLIC)
+  })
+
+  test('the preflight answers any origin for these routes, with the MCP protocol header, and no credentials', async () => {
+    const res = await app.request('/.well-known/oauth-protected-resource/mcp', {
+      method: 'OPTIONS',
+      headers: { origin: 'https://inspector.example', 'access-control-request-method': 'GET', 'access-control-request-headers': 'mcp-protocol-version' },
+    })
+    expect(res.status).toBe(204)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+    expect(res.headers.get('access-control-allow-methods')).toBe('GET')
+    expect(res.headers.get('access-control-allow-headers')).toContain('MCP-Protocol-Version')
+    expect(res.headers.get('access-control-allow-credentials')).toBeNull()
+    const reg = await app.request('/api/v1/oauth/register', { method: 'OPTIONS', headers: { origin: 'https://inspector.example', 'access-control-request-method': 'POST' } })
+    expect([reg.status, reg.headers.get('access-control-allow-origin'), reg.headers.get('access-control-allow-methods')]).toEqual([204, '*', 'POST'])
+  })
+
+  test('other routes still answer CORS only to the allowed origins', async () => {
+    const res = await app.request('/healthz', { headers: { origin: 'https://inspector.example' } })
+    expect(res.headers.get('access-control-allow-origin')).toBeNull()
+    const pre = await app.request('/api/v1/me', { method: 'OPTIONS', headers: { origin: 'https://inspector.example', 'access-control-request-method': 'GET' } })
+    expect(pre.headers.get('access-control-allow-origin')).toBeNull()
+  })
+
+  test('a refusal on a cors any route (429) is still readable from another origin', async () => {
+    const limited = buildTestApp({ config: { publicUrl: PUBLIC, publicOrigin: PUBLIC } })
+    let last: Response | undefined
+    for (let i = 0; i < 61; i++) last = await limited.request('/.well-known/oauth-authorization-server', { headers: { origin: 'https://inspector.example' } })
+    expect(last?.status).toBe(429)
+    expect(last?.headers.get('access-control-allow-origin')).toBe('*')
+    expect(last?.headers.get('retry-after')).not.toBeNull()
+  })
+})

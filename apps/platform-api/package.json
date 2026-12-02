@@ -17,6 +17,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.947.0",
     "@aws-sdk/s3-request-presigner": "^3.947.0",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@nexgile/db": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",

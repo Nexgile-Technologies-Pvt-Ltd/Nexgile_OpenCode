@@ -170,6 +170,14 @@ The base tables:
   other owners; later requests of that session find the row. The rows go with their provider, their organisation and
   the owner's account (`on delete cascade`)
   ([single-sign-on.md](single-sign-on.md#enforcement)).
+- `0039_oauth.sql` (HND-06) creates the OAuth authorization server's five global tables, which belong to a person or
+  to no one, never to an organisation ([oauth.md](oauth.md)): `oauth_clients` (no grant for `nexgile_app` but a read of
+  the columns the consent page and Connected apps show; written through `Db.system('oauth.clients')`, which also seeds
+  back the first-party client `nexgile-desktop-cloud` the migration inserts), `oauth_requests` (row-level security
+  `user_isolation`: a signed-in person sees their own requests and unclaimed ones and writes only their own; inserted
+  through `Db.system('oauth.clients')`), `oauth_grants` (row-level security on `user_id`, one live grant per person and
+  client), `oauth_codes` (the request role may only insert) and `oauth_tokens` (no grant; `Db.system('oauth.verify')`).
+  Codes and tokens are stored as SHA-256 hashes only. Every row of a person goes with their account.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -54,4 +54,16 @@ describe('security headers and CORS', () => {
     expect(evil.headers.get('access-control-allow-methods')).toBeNull()
     expect((await t.request('/nope', { method: 'OPTIONS', headers: { Origin: 'http://localhost:5180' } })).status).toBe(404)
   })
+
+  test("a cors 'any' route (HND-06's OAuth documents): every origin, the allowed ones too, gets * and never credentials", async () => {
+    const t = buildTestApp({ config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] } })
+    for (const origin of ['http://localhost:5180', 'https://evil.example', 'null']) {
+      const res = await t.request('/.well-known/oauth-authorization-server', { headers: { Origin: origin } })
+      expect([origin, res.headers.get('access-control-allow-origin'), res.headers.get('access-control-allow-credentials')]).toEqual([origin, '*', null])
+      expect(res.headers.get('access-control-expose-headers')).toContain('Retry-After')
+      const pre = await t.request('/api/v1/oauth/register', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' } })
+      expect([origin, pre.headers.get('access-control-allow-origin'), pre.headers.get('access-control-allow-credentials')]).toEqual([origin, '*', null])
+      expect(pre.headers.get('access-control-allow-headers')).not.toContain('X-CSRF-Token')
+    }
+  })
 })

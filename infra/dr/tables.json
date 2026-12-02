@@ -86,6 +86,21 @@
   "notifications": {
     "optional": true
   },
+  "oauth_clients": {
+    "optional": true
+  },
+  "oauth_codes": {
+    "optional": true
+  },
+  "oauth_grants": {
+    "optional": true
+  },
+  "oauth_requests": {
+    "optional": true
+  },
+  "oauth_tokens": {
+    "optional": true
+  },
   "objects": {
     "optional": true
   },

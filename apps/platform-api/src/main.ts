@@ -66,6 +66,9 @@ import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
+import { ensureFirstPartyClient, FIRST_PARTY_SEED } from './modules/oauth/clients.ts'
+import { registerOAuthJobs } from './modules/oauth/jobs.ts'
+import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
@@ -197,6 +200,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
+  // check does not stop startup (the client's routes answer unknown_client until it is there).
+  if (config.roles.has('api')) {
+    try {
+      if (await ensureFirstPartyClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: FIRST_PARTY_SEED.id })
+    } catch (err) {
+      logger.warn('The first-party OAuth client could not be checked', { event: 'oauth_first_party_check_failed', err })
+    }
+  }
   // OPS-16 and PLT-15: the runner hears of the flags that are off for its organisation in each heartbeat answer.
   const removeDisabledFeatures = registerDisabledFeaturesSource(async (orgId) => deps.flags.disabledKeys(orgId))
   deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
@@ -360,6 +372,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceSignInJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
     registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
+    // HND-06: unused OAuth clients and long-expired requests, codes, tokens and revoked grants go daily; a person's
+    // grants are part of their personal export
+    registerOAuthJobs(registry)
+    registerOAuthExportPart()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

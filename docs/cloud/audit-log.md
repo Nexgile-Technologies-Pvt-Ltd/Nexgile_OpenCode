@@ -390,4 +390,5 @@ audit rows until retention or OPS-07 removes them.
 | `sso.member.jit_added` | `user` | `role`, `provider_id` | `member.joined` (org) | Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18). |
 | `sso.settings.changed` | `org_identity_provider` | `fields`, `enforced` |  | An owner changed the single sign-on settings of the active identity provider: the names of the fields, and whether enforcement is on afterwards (PLT-18). |
 | `sso.break_glass_used` | `org_identity_provider` | `via` |  | An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token): recorded once per session or token, and the other owners are told (PLT-18). |
+| `oauth.client_registered` | `oauth_client` | `client_id`, `client_kind`, `scopes`, `resources`, `reason` |  | An app registered itself as an OAuth client (RFC 7591), anonymously from the address in the row; it may ask for the MCP endpoint only (HND-06). |
 <!-- catalogue:end -->

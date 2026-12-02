@@ -9,8 +9,7 @@
  * - `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`, with
  *   any suffix (`/.well-known/oauth-protected-resource/mcp`): HND-06's metadata documents.
  *
- * Until HND-01 and HND-06 land, platform-api answers those paths with its 404; the shell router
- * never sees them.
+ * Until HND-01 lands, platform-api answers `/mcp` with its 404; the shell router never sees it.
  */
 import type { ProxyOptions } from 'vite'
 

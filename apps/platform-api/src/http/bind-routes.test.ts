@@ -48,6 +48,20 @@ const sessionHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
   ({ authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }), ...overrides }) as HandlerDef
 
 describe('startup refusals', () => {
+  test("cors 'any' (HND-06) only on public routes, which read no cookie; logged at startup", () => {
+    const pub = defineRoute({ id: 'things.doc', method: 'GET', path: '/api/v1/doc', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none', cors: 'any' })
+    const pubHandler = sessionHandler({ authz: { public: 'a public document' }, audit: null })
+    const { bound, logs } = bind({ 'things.doc': pub }, { 'things.doc': pubHandler })
+    expect(bound[0]?.corsAny).toBe(true)
+    expect(logs().find((l) => l.event === 'route_bound')?.cors).toBe('any origin, no credentials')
+    for (const auth of ['session', 'session_or_token'] as const) {
+      const route = defineRoute({ ...postRoute, auth, cors: 'any', ...(auth === 'session_or_token' ? { scopes: ['org:read'] } : {}) })
+      expect(bindError({ 'things.make': route }, { 'things.make': sessionHandler() }).message).toContain("cors 'any' is only for public routes")
+    }
+    const odd = { ...pub, cors: 'everyone' } as unknown as typeof pub
+    expect(bindError({ 'things.doc': odd }, { 'things.doc': pubHandler }).message).toContain("cors must be 'any'")
+  })
+
   test('a route without a handler', () => {
     const err = bindError({ 'things.make': postRoute }, {})
     expect(err.message).toContain('things.make')

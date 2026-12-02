@@ -26,6 +26,7 @@ import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
+import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -72,6 +73,7 @@ export type CountedAction =
   | 'git_webhook_setups'
   | 'sso_writes'
   | 'sso_domain_verifies'
+  | 'oauth_registrations'
 
 export interface CountedLimit {
   route: string
@@ -184,6 +186,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: RATE_LIMITED,
   })),
   { route: 'sso.domains.verify', action: 'sso_domain_verifies', what: 'DNS checks of one domain', key: 'domain', limit: SSO_VERIFIES_PER_DOMAIN_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  {
+    route: 'oauth.register',
+    action: 'oauth_registrations',
+    what: 'OAuth client registrations of everyone together',
+    key: 'global',
+    limit: REGISTRATIONS_PER_DAY,
+    windowSeconds: 86_400,
+    over: `${RATE_LIMITED}; logged \`oauth_registration_flood\` (OPS-04 ticket)`,
+  },
 ]
 
 /** platform-api's handlers on dependencies with no database and no output: enough to read each one's declared limits. */

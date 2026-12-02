@@ -204,6 +204,8 @@ export interface BoundRoute {
   method: HttpMethod
   path: string
   pattern: RegExp
+  /** The route's `cors: 'any'`: its preflight answers every origin. */
+  corsAny?: boolean
 }
 
 export interface BindOptions {
@@ -297,6 +299,11 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!Number.isInteger(route.rawBody.timeoutSeconds) || route.rawBody.timeoutSeconds < 1 || route.rawBody.timeoutSeconds > 3600) {
       throw new RouteBindingError(id, 'rawBody.timeoutSeconds must be a whole number from 1 to 3600')
     }
+  }
+  if (route.cors !== undefined) {
+    if (route.cors !== 'any') throw new RouteBindingError(id, "cors must be 'any' when it is set")
+    // A route every origin may call must not act on the caller's cookie: only public routes read none.
+    if (route.auth !== 'public') throw new RouteBindingError(id, `cors 'any' is only for public routes, which read no cookie (got auth ${route.auth})`)
   }
   if (route.maxBodyBytes !== undefined && (!Number.isInteger(route.maxBodyBytes) || route.maxBodyBytes < 1)) {
     throw new RouteBindingError(id, 'maxBodyBytes must be a whole number of at least 1')
@@ -962,6 +969,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     if (flagGates.has(id)) reasons.flags = flagGates.get(id)
     if (handler.signedOut) reasons.signed_out = `handler: ${handler.signedOut.handler}`
     if (handler.dynamicRedirect) reasons.dynamic_redirect = handler.dynamicRedirect.reason
+    if (route.cors === 'any') reasons.cors = 'any origin, no credentials'
 
     if (route.auth === 'operator' && !config.operatorToken) {
       logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'PLATFORM_OPERATOR_TOKEN is not set' })
@@ -1019,7 +1027,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
       }),
       handlerStage(route, handler, deps, redirectOrigins, flagGates.get(id) ?? []),
     )
-    bound.push({ id, method: route.method, path: route.path, pattern: pathPattern(route.path) })
+    bound.push({ id, method: route.method, path: route.path, pattern: pathPattern(route.path), ...(route.cors === 'any' ? { corsAny: true } : {}) })
     logger.info(`Route ${id} bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, auth: route.auth, ...reasons })
   }
   return bound

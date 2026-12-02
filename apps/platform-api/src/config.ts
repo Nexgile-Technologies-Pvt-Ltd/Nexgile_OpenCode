@@ -158,6 +158,23 @@ export interface PlatformConfig {
   gitHosts: GitHostsConfig
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
   sso: SsoConfig
+  /** The OAuth authorization server for MCP clients and the desktop app (HND-06, docs/cloud/oauth.md). */
+  oauth: OAuthConfig
+}
+
+export interface OAuthConfig {
+  /** OAUTH_ACCESS_TOKEN_TTL_SECONDS: how long an access token works (3600; 60 to 86400). */
+  accessTokenTtlSeconds: number
+  /** OAUTH_REFRESH_IDLE_DAYS: a refresh token unused this long stops working (30; 1 to 365). */
+  refreshIdleDays: number
+  /** OAUTH_REFRESH_ABSOLUTE_DAYS: a token family ends this long after its code exchange, used or not (90; 1 to 365, at least the idle days). */
+  refreshAbsoluteDays: number
+  /**
+   * OAUTH_EXTRA_REDIRECT_SCHEMES: private-use redirect URI schemes (RFC 8252 §7.1, reverse domain form such as
+   * `com.example.app`) allowed besides https and loopback http, for a client whose HND-04 record shows it needs one.
+   * Empty by default.
+   */
+  extraRedirectSchemes: readonly string[]
 }
 
 export const SSO_DNS_RESOLVERS = ['system', 'dev-test-tld'] as const
@@ -875,6 +892,10 @@ const EnvSchema = z.object({
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
+  OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
+  OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
+  OAUTH_EXTRA_REDIRECT_SCHEMES: z.string().max(1024).optional(),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -1224,6 +1245,23 @@ function parseSso(e: z.infer<typeof EnvSchema>, problems: string[]): SsoConfig {
   }
   if (dnsServers.length > 0 && dnsResolver !== 'system') problems.push('PLATFORM_SSO_DNS_SERVERS: only used with PLATFORM_SSO_DNS_RESOLVER=system')
   return { dnsResolver, dnsServers: Object.freeze(dnsServers), enforcementOff: e.PLATFORM_SSO_ENFORCEMENT_OFF === '1' }
+}
+
+/** The OAuth section (HND-06): token lifetimes and the private-use redirect schemes allowed. */
+function parseOAuth(e: z.infer<typeof EnvSchema>, problems: string[]): OAuthConfig {
+  if (e.OAUTH_REFRESH_ABSOLUTE_DAYS < e.OAUTH_REFRESH_IDLE_DAYS) problems.push('OAUTH_REFRESH_ABSOLUTE_DAYS: must be at least OAUTH_REFRESH_IDLE_DAYS')
+  const schemes: string[] = []
+  for (const raw of (e.OAUTH_EXTRA_REDIRECT_SCHEMES ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const scheme = raw.toLowerCase()
+    if (/^[a-z][a-z0-9+-]*(\.[a-z0-9+-]+)+$/.test(scheme) && scheme.length <= 100) schemes.push(scheme)
+    else problems.push(`OAUTH_EXTRA_REDIRECT_SCHEMES: "${raw.slice(0, 60)}" is not a private-use scheme in reverse domain form (for example com.example.app)`)
+  }
+  return {
+    accessTokenTtlSeconds: e.OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+    refreshIdleDays: e.OAUTH_REFRESH_IDLE_DAYS,
+    refreshAbsoluteDays: e.OAUTH_REFRESH_ABSOLUTE_DAYS,
+    extraRedirectSchemes: Object.freeze(schemes),
+  }
 }
 
 /** The billing section (PLT-16 step 10). */
@@ -1646,6 +1684,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const billing = parseBilling(e, problems, publicOrigin)
   const gitHosts = parseGitHosts(e, problems)
   const sso = parseSso(e, problems)
+  const oauth = parseOAuth(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
@@ -1718,6 +1757,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     gitHosts,
     sso,
+    oauth,
   }
 }
 
@@ -1853,6 +1893,10 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,
     sso_enforcement_off: config.sso.enforcementOff,
+    oauth_access_token_ttl_seconds: config.oauth.accessTokenTtlSeconds,
+    oauth_refresh_idle_days: config.oauth.refreshIdleDays,
+    oauth_refresh_absolute_days: config.oauth.refreshAbsoluteDays,
+    oauth_extra_redirect_schemes: config.oauth.extraRedirectSchemes,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

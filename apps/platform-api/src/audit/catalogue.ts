@@ -23,7 +23,10 @@ import {
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
+  OAUTH_CLIENT_KINDS,
   OAUTH_DONE_RESULTS,
+  OAUTH_RESOURCE_PATHS,
+  OAUTH_SCOPES,
   ORG_ROLES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
@@ -56,6 +59,14 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** HND-06: the client an OAuth action is about, and what it was given or why it lost it. */
+const OAuthDetails = z.strictObject({
+  client_id: z.string().min(1).max(200),
+  client_kind: z.enum(OAUTH_CLIENT_KINDS),
+  scopes: z.array(z.enum(OAUTH_SCOPES)).max(OAUTH_SCOPES.length).optional(),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length).optional(),
+  reason: Code.optional(),
+})
 const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
@@ -1118,6 +1129,15 @@ export const AUDIT_ACTIONS = {
     description:
       "An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token): recorded once per session or token, and the other owners are told (PLT-18).",
     sample: { via: 'session' },
+  },
+
+  // HND-06: the OAuth authorization server. These rows belong to a person or to no one, never to an organisation
+  // (`orgId` null); the details name the client and what it was given, never a token, a code or a redirect URI.
+  'oauth.client_registered': {
+    targetType: 'oauth_client',
+    details: OAuthDetails,
+    description: 'An app registered itself as an OAuth client (RFC 7591), anonymously from the address in the row; it may ask for the MCP endpoint only (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', resources: ['/mcp'] },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

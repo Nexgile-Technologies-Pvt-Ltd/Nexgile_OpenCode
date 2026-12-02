@@ -91,6 +91,13 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   maxBodyBytes?: number
   /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
+  /**
+   * `'any'`: every origin may call it from a browser. Answers carry `Access-Control-Allow-Origin: *` without
+   * credentials, and the preflight answers any origin. Only for `auth: 'public'` routes, which read no cookie (the
+   * OAuth protocol endpoints and discovery documents of HND-06, which browser-based MCP clients call). Other routes
+   * answer CORS only to the exact origins of PLATFORM_ALLOWED_ORIGINS.
+   */
+  cors?: 'any'
 }
 
 export type AnyRouteDef = RouteDef<any, any, any, any>
