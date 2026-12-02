@@ -241,7 +241,9 @@ describe('POST /api/v1/oauth/register', () => {
     // Refused registrations count toward the hour too, so probing redirect URIs cannot go on for ever.
     expect((await register({ ...CLIENT, redirect_uris: ['http://evil.example/cb'] }, ip)).status).toBe(429)
     expect((await register(CLIENT, '10.77.1.2')).status).toBe(201)
-    w.clock.now += 3601_000
+    // The count is a sliding window: in the first tenth of the next hour, the previous hour's 10 still fill it.
+    // An hour and six minutes on, the address registers again
+    w.clock.now += 3_961_000
     expect((await register(CLIENT, ip)).status).toBe(201)
   })
 
