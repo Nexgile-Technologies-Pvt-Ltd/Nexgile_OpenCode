@@ -16,8 +16,12 @@
  *   suggestion of Globex's own; ids are unique per organisation since SPC-04's migration 0042, after this suite found
  *   the 409 `suggestion_id_taken` it answered before, reported on #446). The case still names that answer if it returns.
  *
+ * - Comments (SPC-05): Globex's people, under Acme's organisation and their own, list, start, reply to, edit, delete,
+ *   resolve, reopen and mark read Acme's thread and comment exactly as unknown ones, and no answer holds Acme's text;
+ *   Acme's thread stays open with the same comments (it is kept between runs).
+ *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): comments SPC-05, versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
+ * it gets written): versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
  * SAG-02, agent chats SAG-09, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
  * are used).
  */
@@ -127,7 +131,6 @@ it("Globex's request for Acme's project event stream answers as for a project th
 })
 
 const PENDING: Array<[string, RegExp, string, string]> = [
-  ["Globex cannot read or write Acme's comments", /\/comment(-thread)?s\b/, 'SPC-05', 'threaded comments'],
   ["Globex cannot read, compare or restore Acme's versions", /\/documents\/:documentId\/versions\b|\/document-versions\//, 'SPC-06', 'version history'],
   ["Globex cannot read or change Acme's work items", /\/work-items\b/, 'SPC-10', 'work items'],
   ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
@@ -260,6 +263,71 @@ it("Globex cannot tell Acme's suggestion ids from unused ones by registering one
     for (const id of made) await call(w.target, w.globex.owner, 'POST', `${fill(SUGGESTION, { orgId: w.globex.id, suggestionId: id })}/withdraw`)
   }
   recordRoutes('specs', [`POST ${DOC_REGISTER}`])
+})
+
+const DOC_THREADS = '/api/v1/orgs/:orgId/documents/:documentId/comment-threads'
+const THREAD = '/api/v1/orgs/:orgId/comment-threads/:threadId'
+const COMMENT = '/api/v1/orgs/:orgId/comments/:commentId'
+/** The bodies of the thread the case keeps on Acme's spec document; no answer to Globex may hold them. */
+const THREAD_BODY = 'isolation (OPS-12): a thread kept open on purpose'
+const REPLY_BODY = 'isolation (OPS-12): its reply'
+
+interface CommentThread {
+  id: string
+  status: string
+  comments: Array<{ id: string; body: string }>
+}
+
+/** Acme's owner's open thread on Acme's spec document, with a reply (SPC-05): the one an earlier run left, else a new one. */
+async function acmeThread(w: World, documentId: string): Promise<CommentThread> {
+  const list = fill(DOC_THREADS, { orgId: w.acme.id, documentId })
+  const all = await callOk<{ items: CommentThread[] }>(w.target, w.acme.owner, 'GET', `${list}?status=all`)
+  const kept = all.items.find((t) => t.comments[0]?.body === THREAD_BODY)
+  if (kept && kept.status === 'open' && kept.comments.some((c) => c.body === REPLY_BODY)) return kept
+  const thread = kept ?? (await callOk<CommentThread>(w.target, w.acme.owner, 'POST', list, { anchor: { type: 'document' }, body: THREAD_BODY }, 201))
+  const path = fill(THREAD, { orgId: w.acme.id, threadId: thread.id })
+  if (thread.status !== 'open') await callOk(w.target, w.acme.owner, 'POST', `${path}/reopen`, {})
+  if (!thread.comments.some((c) => c.body === REPLY_BODY)) await callOk(w.target, w.acme.owner, 'POST', `${path}/comments`, { body: REPLY_BODY }, 201)
+  return (await callOk<{ items: CommentThread[] }>(w.target, w.acme.owner, 'GET', `${list}?status=all`)).items.find((t) => t.id === thread.id)!
+}
+
+it("Globex cannot read or write Acme's comments", async () => {
+  const w = await world()
+  if (!w.routes.has(`POST ${DOC_THREADS}`)) waitsFor('SPC-05', 'threaded comments')
+  const documentId = w.acme.spec.documentIds[0]!
+  const mine = await acmeThread(w, documentId)
+  const reply = mine.comments.find((c) => c.body === REPLY_BODY)!
+  const secrets = [...secretsOf(w.acme), THREAD_BODY, REPLY_BODY]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400) problems.push(`${label} as ${who.email}: ${a.status}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  const thread = (orgId: string, threadId: string) => fill(THREAD, { orgId, threadId })
+  const comment = (orgId: string, commentId: string) => fill(COMMENT, { orgId, commentId })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's ids
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      await compare(`list threads (${org})`, who, 'GET', `${fill(DOC_THREADS, { orgId, documentId })}?status=all`, `${fill(DOC_THREADS, { orgId, documentId: unknownId() })}?status=all`)
+      await compare(`start a thread (${org})`, who, 'POST', fill(DOC_THREADS, { orgId, documentId }), fill(DOC_THREADS, { orgId, documentId: unknownId() }), { anchor: { type: 'document' }, body: 'Globex was here' })
+      await compare(`reply (${org})`, who, 'POST', `${thread(orgId, mine.id)}/comments`, `${thread(orgId, unknownId())}/comments`, { body: 'Globex was here' })
+      await compare(`edit (${org})`, who, 'PATCH', comment(orgId, reply.id), comment(orgId, unknownId()), { body: 'Globex was here' })
+      await compare(`delete (${org})`, who, 'DELETE', comment(orgId, reply.id), comment(orgId, unknownId()))
+      for (const act of ['resolve', 'reopen', 'read']) {
+        await compare(`${act} (${org})`, who, 'POST', `${thread(orgId, mine.id)}/${act}`, `${thread(orgId, unknownId())}/${act}`, {})
+      }
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner lists the thread, still open, with the same comments and bodies
+  const after = (await callOk<{ items: CommentThread[] }>(w.target, w.acme.owner, 'GET', `${fill(DOC_THREADS, { orgId: w.acme.id, documentId })}?status=all`)).items.find((t) => t.id === mine.id)
+  expect([after?.status, after?.comments.map((c) => [c.id, c.body])]).toEqual(['open', mine.comments.map((c) => [c.id, c.body])])
+  recordRoutes('specs', [`GET ${DOC_THREADS}`, `POST ${DOC_THREADS}`, `POST ${THREAD}/comments`, `PATCH ${COMMENT}`, `DELETE ${COMMENT}`, ...['resolve', 'reopen', 'read'].map((a) => `POST ${THREAD}/${a}`)])
 })
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
