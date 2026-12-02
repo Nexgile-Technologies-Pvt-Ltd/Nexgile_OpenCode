@@ -70,6 +70,7 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
 
 /** PATCH: the fields to change (at least one). */
 export const UpdateApprovalPolicyBody = ApprovalPolicy.partial().refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
+export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 
 export const APPROVAL_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
 export const WITHDRAW_REASONS = ['withdrawn', 'reopened', 'approver_removed'] as const
@@ -135,6 +136,12 @@ export const SpecPhaseStatus = z.strictObject({
   mayReopen: z.boolean(),
   /** The caller has an open approval of this phase. */
   approvedByMe: z.boolean(),
+  /** The caller may Finish approval: `required` was lowered to (or below) the open approvals. */
+  mayFinish: z.boolean(),
+  /** The phase document's revision (what Approve sends), its pending suggestions and open comment threads. */
+  revision: z.number().int().min(0).nullable(),
+  pendingSuggestions: z.number().int().min(0),
+  openComments: z.number().int().min(0),
 })
 export type SpecPhaseStatus = z.infer<typeof SpecPhaseStatus>
 
@@ -153,6 +160,8 @@ export const SpecApprovals = z.strictObject({
   mayRequestReview: z.boolean(),
   /** People who may approve with this policy (their count bounds `required`). */
   approverCount: z.number().int().min(0),
+  /** Those people by name, sorted by name (Request review offers them); at most 500. */
+  approvers: z.array(z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })).max(500),
   history: z.strictObject({
     approvals: z.array(SpecPhaseApproval).max(200),
     reopens: z.array(SpecPhaseReopen).max(200),

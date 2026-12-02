@@ -302,8 +302,10 @@ describe('approve', () => {
     expect(first.body).toMatchObject({ count: 1, required: 2, approved: false })
     expect(await lockOf(reqId)).toBe('none')
     const view = await approvals(P.owner, spec)
-    expect(view.phases[0]).toMatchObject({ state: 'current', mayApprove: true, approvedByMe: false })
+    expect(view.phases[0]).toMatchObject({ state: 'current', mayApprove: true, approvedByMe: false, mayFinish: false, revision: await revisionOf(reqId), pendingSuggestions: 0, openComments: 0 })
     expect(view.phases[0]!.approvals.map((a) => a.userId)).toEqual([P.admin.userId])
+    // the one who approved may withdraw, not approve again
+    expect((await approvals(P.admin, spec)).phases[0]).toMatchObject({ mayApprove: false, approvedByMe: true, mayFinish: false })
     // a retry changes nothing
     const versions = await scalar<number>(w.t.admin`select count(*)::int as n from spec_document_versions where document_id = ${reqId}`)
     const again = await approve(P.admin, spec, 'requirements')
@@ -464,6 +466,12 @@ describe('blocks and the policy', () => {
     expect(blocked.body.error).toMatchObject({ code: 'pending_suggestions', details: { count: 1 } })
     const thread = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${reqId}/comment-threads`, { anchor: { type: 'document' }, body: 'Is this ready?' })
     expect(thread.status).toBe(201)
+    // what the Approve dialog shows before anyone tries
+    expect((await approvals(P.owner, spec)).phases.map((p) => [p.phase, p.pendingSuggestions, p.openComments])).toEqual([
+      ['requirements', 1, 1],
+      ['design', 0, 0],
+      ['tasks', 0, 0],
+    ])
     expect((await policy(P.owner, spec, { blockOnPendingSuggestions: false, blockOnOpenComments: true })).status).toBe(200)
     const comments = await approve(P.owner, spec, 'requirements')
     expect(comments.status).toBe(409)
@@ -480,8 +488,14 @@ describe('blocks and the policy', () => {
     expect((await policy(P.owner, spec, {})).status).toBe(400)
     expect((await policy(P.owner, spec, { approvers: [P.outsider.userId] })).body.error).toMatchObject({ code: 'not_org_member', details: { userIds: [P.outsider.userId] } })
     // owners and admins of the organisation and the project's owner: count them, then ask for one more
-    const count = (await approvals(P.owner, spec)).approverCount
+    const before = await approvals(P.owner, spec)
+    const count = before.approverCount
     expect(count).toBeGreaterThanOrEqual(2)
+    // Request review offers these people, by name
+    expect(before.approvers).toHaveLength(count)
+    expect(before.approvers.map((a) => a.userId)).toEqual(expect.arrayContaining([P.owner.userId, P.admin.userId]))
+    expect(before.approvers.map((a) => a.userId)).not.toContain(P.editor.userId)
+    expect(before.approvers.find((a) => a.userId === P.owner.userId)!.displayName).toBeTruthy()
     const tooMany = await policy(P.owner, spec, { required: Math.min(5, count + 1) })
     if (count + 1 <= 5) {
       expect(tooMany.status).toBe(422)
@@ -489,7 +503,9 @@ describe('blocks and the policy', () => {
     }
     const editors = await policy(P.admin, spec, { approverRoles: ['owner', 'admin', 'editor'], required: 3 })
     expect(editors.status).toBe(200)
-    expect((await approvals(P.owner, spec)).approverCount).toBeGreaterThan(count)
+    const after = await approvals(P.owner, spec)
+    expect(after.approverCount).toBeGreaterThan(count)
+    expect(after.approvers.map((a) => a.userId)).toContain(P.editor.userId)
     expect((await policy(P.outsider, spec, { required: 1 })).status).toBe(404)
   })
 })
@@ -528,6 +544,10 @@ describe('approvers who lose their rights', () => {
     expect((await finish(P.admin, spec, 'requirements')).body.error).toMatchObject({ code: 'approvals_missing', details: { count: 1, required: 2 } })
     expect((await policy(P.owner, spec, { required: 1 })).status).toBe(200)
     expect((await workflowOf(spec.id)).approvals).toEqual({})
+    // the bar offers Finish approval to people who may approve, the one who approved included
+    expect((await approvals(P.admin, spec)).phases[0]).toMatchObject({ mayFinish: true, approvedByMe: true, mayApprove: false })
+    expect((await approvals(P.owner, spec)).phases[0]).toMatchObject({ mayFinish: true, mayApprove: true })
+    expect((await approvals(P.editor, spec)).phases[0]).toMatchObject({ mayFinish: false, mayApprove: false })
     expect(await lockOf(spec.docs.requirements as string)).toBe('none')
     // Finish: only someone who may approve
     expect((await finish(P.editor, spec, 'requirements')).status).toBe(403)

@@ -10,12 +10,16 @@
  * it outdated), after this person's decisions, and when the tab opens. A failed decision shows its sentence
  * (`specs.suggestions.errors.*`, `notApplied` for a 5xx) with Retry, and nothing is half applied (the server decides
  * all or none).
+ *
+ * On an approved document (SPC-07) each decision asks first, naming the file: deciding reopens its phase and every
+ * later approved one, which the server does before the decision for people who may reopen (others get 403).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { DecideSuggestionsResult, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
+import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { SpecDocumentContext } from '../editor/registries'
@@ -65,6 +69,11 @@ export interface SuggestionsPanelViewProps {
   changed: ReadonlySet<string>
   /** A bulk decision waiting for its confirmation. */
   confirming: Decision | null
+  /** The document's file name when it is approved (SPC-07): deciding reopens its phase, so each decision asks first. */
+  lockedFile?: string | null
+  /** A decision on one suggestion of an approved document, waiting for its confirmation. */
+  reopening?: { id: string; decision: Decision } | null
+  onReopen?(target: { id: string; decision: Decision } | null): void
   /** The sentence of the last failure (an i18n key), shown with Retry. */
   error: string | null
   /** What the last decision did (i18n keys and values). */
@@ -155,10 +164,10 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
       )}
       {props.canDecide && (
         <div className="flex gap-1.5">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => props.onDecide(record.id, 'accept')} data-suggestion-accept="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'accept' }) : props.onDecide(record.id, 'accept'))} data-suggestion-accept="">
             {t('specs.suggestions.panel.accept')}
           </SecondaryButton>
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => props.onDecide(record.id, 'reject')} data-suggestion-reject="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'reject' }) : props.onDecide(record.id, 'reject'))} data-suggestion-reject="">
             {t('specs.suggestions.panel.reject')}
           </SecondaryButton>
         </div>
@@ -263,10 +272,11 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
             <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-confirm" data-suggestions-confirm={props.confirming}>
               <p id="spec-suggestions-confirm" className="text-label-sm">
                 {t(props.confirming === 'accept' ? 'specs.suggestions.panel.confirmAccept' : 'specs.suggestions.panel.confirmReject', { count: shown.length })}
+                {props.lockedFile && <> {t(props.confirming === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}</>}
               </p>
               <div className="flex gap-1.5">
                 <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onBulk(props.confirming!)} data-suggestions-confirm-yes="">
-                  {t(props.confirming === 'accept' ? 'specs.suggestions.panel.accept' : 'specs.suggestions.panel.reject')}
+                  {t(props.lockedFile ? (props.confirming === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject') : props.confirming === 'accept' ? 'specs.suggestions.panel.accept' : 'specs.suggestions.panel.reject')}
                 </SecondaryButton>
                 <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm(null)} data-suggestions-confirm-no="">
                   {t('specs.suggestions.panel.cancel')}
@@ -274,6 +284,21 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+      {props.lockedFile && props.reopening && (
+        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-reopen" data-suggestions-reopen={props.reopening.decision}>
+          <p id="spec-suggestions-reopen" className="text-label-sm">
+            {t(props.reopening.decision === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}
+          </p>
+          <div className="flex gap-1.5">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} autoFocus onClick={() => props.onDecide(props.reopening!.id, props.reopening!.decision)} data-suggestions-reopen-yes="">
+              {t(props.reopening.decision === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject')}
+            </SecondaryButton>
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onReopen?.(null)} data-suggestions-reopen-no="">
+              {t('specs.suggestions.panel.cancel')}
+            </SecondaryButton>
+          </div>
         </div>
       )}
       {shown.length > 0 && (
@@ -378,6 +403,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<Decision | null>(null)
+  const [reopening, setReopening] = useState<{ id: string; decision: Decision } | null>(null)
   const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
   const [now, setNow] = useState(() => Date.now())
@@ -457,13 +483,15 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   )
 
   const decideOne = useCallback(
-    (id: string, decision: Decision) =>
+    (id: string, decision: Decision) => {
+      setReopening(null)
       void run(async () => {
         await client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id } })
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))
         setOutcome([{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: 1 } }])
-      }),
+      })
+    },
     [client, ctx.orgId, run],
   )
 
@@ -495,6 +523,9 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       busy={busy}
       changed={changed}
       confirming={confirming}
+      lockedFile={ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null}
+      reopening={reopening}
+      onReopen={setReopening}
       error={error?.key ?? null}
       outcome={outcome}
       onFilter={(f) => {

@@ -555,6 +555,10 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | `POST /phases/:phase/reopen` `{ reason }` | `specs.phases.reopen` | owners, admins and the policy's approvers |
 | `POST /phases/:phase/review-requests` `{ userIds }` | `specs.phases.requestReview` (201, `Idempotency-Key`) | editors and up |
 
+- **`GET /approvals`** is the web app's workflow bar and Approvals tab: per phase of the flow its state, open
+  approvals and review requests, the document's `revision`, `pendingSuggestions` and `openComments` (the Approve
+  dialog), and what the caller may do (`mayApprove`, `mayFinish`, `mayReopen`, `approvedByMe`); the people who may
+  approve (`approverCount`, and `approvers` by name for Request review, at most 500); the history, newest first.
 - **Who may approve.** The person's effective project role is in `approverRoles` (default owner and admin), or their
   id is in `approvers` and their role is at least editor. A person always may; an API token or MCP client only with
   the scope `specs:approve` (for a person who may); an agent or an automation never (403).

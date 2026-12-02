@@ -10,7 +10,13 @@ A Requirements-First spec goes through Requirements, Design and Tasks; a Design-
 Requirements and Tasks; a Bugfix spec through Bugfix, Design and Tasks. One phase at a time is current: the first one
 that is not approved yet. A Quick spec has no phases to approve and its documents never lock.
 
-- **Approve** records your approval of the current phase's document as you see it. When the phase has the approvals
+The workflow bar above a spec's documents shows each phase: Waiting, Waiting for approval ("1 of 2 approvals" when it
+needs more than one), In review (with the people asked), or Approved by the people who approved it and the date. Its
+buttons are what you may do now; Owners and Admins of the project also see **Approval settings**. The **Approvals**
+tab beside the document shows the policy and the history.
+
+- **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
+  approve, how many approvals the phase has and needs, and its pending suggestions and open comments. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
@@ -21,7 +27,8 @@ that is not approved yet. A Quick spec has no phases to approve and its document
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
   are told.
-- Accepting a suggestion on an approved document reopens its phase first, if you may reopen it.
+- Accepting or rejecting a suggestion on an approved document reopens its phase first, if you may reopen it. The
+  Suggestions tab asks before it does, naming the file.
 
 ## Who may approve
 

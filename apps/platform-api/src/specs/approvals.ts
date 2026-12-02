@@ -157,20 +157,25 @@ export async function mayReopen(tx: OrgTx, actor: SpecsActor, spec: SpecPolicyRe
   return roleMayReopen(spec.approvalPolicy, actor.userId, await roleOn(tx, actor, spec.projectId))
 }
 
-/** The people of the organisation who may approve with `policy` on the project (their ids, sorted). */
-export async function approversOf(tx: OrgTx, projectId: string, policy: ApprovalPolicy): Promise<string[]> {
+/** The people of the organisation who may approve with `policy` on the project, with their names. */
+export async function approverPeopleOf(tx: OrgTx, projectId: string, policy: ApprovalPolicy): Promise<Array<{ userId: string; displayName: string | null }>> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
-  const rows = await tx.named('specs.approvals.people')<{ userId: string; orgRole: 'owner' | 'admin' | 'editor' | 'viewer'; projectRole: SpecsRole | null }>`
-    select m.user_id::text as "userId", m.role as "orgRole", pm.role as "projectRole"
+  const rows = await tx.named('specs.approvals.people')<{ userId: string; displayName: string | null; orgRole: 'owner' | 'admin' | 'editor' | 'viewer'; projectRole: SpecsRole | null }>`
+    select m.user_id::text as "userId", u.display_name as "displayName", m.role as "orgRole", pm.role as "projectRole"
     from memberships m
     join organizations o on o.id = m.org_id
+    left join users u on u.id = m.user_id
     left join spec_project_members pm on pm.project_id = ${projectId} and pm.user_id = m.user_id
     where m.org_id = ${tx.orgId} and o.deleted_at is null`
   return rows
     .filter((r) => roleMayApprove(policy, r.userId, combineRoles(r.orgRole, r.projectRole, project.visibility)))
-    .map((r) => r.userId)
-    .sort()
+    .map((r) => ({ userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null }))
+}
+
+/** Their ids, sorted. */
+export async function approversOf(tx: OrgTx, projectId: string, policy: ApprovalPolicy): Promise<string[]> {
+  return (await approverPeopleOf(tx, projectId, policy)).map((p) => p.userId).sort()
 }
 
 // ---- rows ----
@@ -806,30 +811,43 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const canReopen = sourceMayApprove(actor) && roleMayReopen(spec.approvalPolicy, actor.userId, role)
   const open = await openApprovals(tx, specId)
   const openRequests = await readRequests(tx, specId, { open: true })
-  const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string }>`
-    select id, kind from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null`
+  const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string; revision: number }>`
+    select id, kind, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null`
+  // what the Approve dialog shows of each document: its pending suggestions and open comment threads
+  const counts = await tx.named('specs.approvals.blocking_counts')<{ documentId: string; suggestions: number; comments: number }>`
+    select d.id::text as "documentId",
+      (select count(*)::int from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.id and s.status = 'pending') as suggestions,
+      (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
+    from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
   const phases = gated
     ? (flowPhases(workflow.flow) as SpecPhase[]).map((phase) => {
         const approvals = open.filter((a) => a.phase === phase).map(approvalJson)
         const approvedAt = workflow.approvals[phase]?.approvedAt ?? null
         const state = approvedAt ? ('approved' as const) : phase === cur ? ('current' as const) : ('waiting' as const)
         const approvedByMe = approvals.some((a) => a.userId === actor.userId)
+        const doc = docs.find((d) => d.kind === phase)
+        const count = doc ? counts.find((c) => c.documentId === doc.id) : undefined
         return {
           phase,
           state,
           approvedAt,
-          documentId: docs.find((d) => d.kind === phase)?.id ?? null,
+          documentId: doc?.id ?? null,
           approvals,
           reviewRequests: openRequests.filter((r) => r.phase === phase),
           mayApprove: state === 'current' && canApprove && !approvedByMe,
           mayReopen: canReopen && (state === 'approved' || approvals.length > 0),
           approvedByMe,
+          mayFinish: state === 'current' && canApprove && approvals.length > 0 && approvals.length >= spec.approvalPolicy.required,
+          revision: doc ? doc.revision : null,
+          pendingSuggestions: count?.suggestions ?? 0,
+          openComments: count?.comments ?? 0,
         }
       })
     : []
   const historyApprovals = await tx.named('specs.approvals.history')<ApprovalRow>`
     select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id
     where a.org_id = ${tx.orgId} and a.spec_id = ${specId} order by a.created_at desc, a.id desc limit 200`
+  const people = await approverPeopleOf(tx, spec.projectId, spec.approvalPolicy)
   const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; createdAt: Date }>`
     select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
@@ -843,7 +861,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     phases,
     mayManagePolicy: actor.source === 'person' && (role === 'owner' || role === 'admin'),
     mayRequestReview: !!role && RANK[role] >= RANK.editor,
-    approverCount: (await approversOf(tx, spec.projectId, spec.approvalPolicy)).length,
+    approverCount: people.length,
+    approvers: people.sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
     history: {
       approvals: historyApprovals.map(approvalJson),
       reopens: reopens.map((r) => ({
