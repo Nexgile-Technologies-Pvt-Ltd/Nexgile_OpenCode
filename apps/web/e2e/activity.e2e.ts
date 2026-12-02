@@ -56,6 +56,9 @@ test('a new organisation: everyone sees its creation and no thread; a workspace 
     await expectNoSeriousViolations(page)
     await shot(page, 'activity-editor-1280')
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await deleteWorkspaces(org)
   }
 })
@@ -92,6 +95,9 @@ test('thread rows (by page.route, so every stack mode runs it): the title as tex
     await link.click()
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/${workspace.id}\\?route=`))
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await deleteWorkspaces(org)
   }
 })
@@ -176,6 +182,9 @@ test.describe('a finished thread', () => {
       expect(answer.items.map(i => i.verb)).not.toContain('thread.finished')
       expect(JSON.stringify(answer)).not.toContain(title)
     } finally {
+      // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+      // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+      await page.close()
       await deleteWorkspaces(org)
     }
   })

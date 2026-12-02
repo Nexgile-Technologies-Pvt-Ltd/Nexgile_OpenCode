@@ -56,10 +56,10 @@ const t = (id: string) => en(`web.settings.${id}.title`)
 /** Editors and viewers: the read-only pages, Usage (its plan block) and Activity (WEB-18). */
 const PAGES = () => ['general', 'members', 'workspaces', 'git', 'usage', 'activity'].map(t)
 /**
- * Owners also see Secrets (`secret.org.manage`), Network access (WEB-16), Single sign-on (PLT-18, owners only), API
- * tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on.
+ * Owners also see Data (OPS-07, `org.export`), Secrets (`secret.org.manage`), Network access (WEB-16), Single sign-on
+ * (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on.
  */
-const MANAGER_PAGES = () => [...['general', 'members', 'workspaces', 'git', 'secrets', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
+const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
 const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
@@ -164,6 +164,9 @@ test('General as owner: rename, then a new URL name moves the page; the old addr
     await page.goto(settings(moved, 'general'))
     await expectNoSeriousViolations(page)
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await dropOrg(org)
   }
 })
@@ -288,6 +291,9 @@ test('Delete: the button waits for the exact URL name, confirm_mismatch keeps th
     await page.reload()
     await expect(page.getByText(en('web.settings.general.deleted', { name: org.name }))).toHaveCount(0)
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await dropOrg(org)
   }
 })
@@ -324,6 +330,9 @@ test('names in other scripts: an 80-character name with right-to-left text and e
     await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p')).toHaveAttribute('title', name)
     await expectNoSeriousViolations(page)
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await dropOrg(org)
   }
 })

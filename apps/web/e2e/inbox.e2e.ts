@@ -171,6 +171,9 @@ test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the titl
     await expectNoSeriousViolations(page)
     await shot(page, 'inbox')
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await deleteWorkspaces(org)
   }
 })
@@ -313,6 +316,9 @@ test('hidden tabs: one browser notification across three tabs; clicking it opens
     await expect(owner).toHaveURL(`${stack.web}/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent('projects/project/hello-world')}`)
     await expect.poll(async () => (await serverItems(page, org.id))[0]?.readAt ?? null).not.toBeNull()
   } finally {
+    // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+    // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+    await page.close()
     await deleteWorkspaces(org)
   }
 })
@@ -398,15 +404,18 @@ test('isolation: another person\'s notification and one of an organisation the p
 test('leaving pages while the notification code loads leaves no error, and the next page has the bell', async ({ page, org }) => {
   // The dev server's module or the built chunk of each part, and the store they share
   const late = /\/(?:NotificationBell|ShellToaster|runtime|inbox-store)[^/]*\.(?:tsx?|js)(?:\?|$)/
+  // Held back only while `holding` (a route removed while its requests wait made WebKit fail the next page's own
+  // scripts once in nine runs)
+  let holding = true
   await page.route(late, async (route) => {
-    await new Promise(resolve => setTimeout(resolve, 1_500))
+    if (holding) await new Promise(resolve => setTimeout(resolve, 1_500))
     await route.continue().catch(() => {})
   })
   for (let visit = 0; visit < 3; visit++) {
     await page.goto(`/o/${org.slug}/settings/general?visit=${visit}`)
     await expect(page.locator('h1').first()).toBeVisible()
   }
-  await page.unroute(late)
+  holding = false
   await page.goto(`/o/${org.slug}/settings/members`)
   await expect(bell(page)).toBeVisible()
   await expect(page.locator('section[aria-label^="Notifications"]')).toBeAttached()
@@ -540,6 +549,9 @@ test.describe('the real way', () => {
       await page.goto('/inbox')
       await expect(inboxItems(page).filter({ hasText: title('thread.finished') }).first()).toBeVisible()
     } finally {
+      // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
+      // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
+      await page.close()
       await deleteWorkspaces(org)
     }
   })
