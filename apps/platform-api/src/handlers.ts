@@ -4,6 +4,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
+import { aiSettingsHandlers } from './modules/ai-settings/handlers.ts'
 import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
@@ -64,5 +65,6 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...privacyExportHandlers(deps),
     ...oauthHandlers(deps),
     ...legalHandlers(deps),
+    ...aiSettingsHandlers(deps),
   }
 }

@@ -21,6 +21,7 @@ import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestion
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
+import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 export interface FixtureRequest {
@@ -235,6 +236,20 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
  * A stopped workspace of A owned by A's owner, with one repository of A (rows written directly, as the create route
  * and the reconciler would), so B's calls name A's workspace id, name and repository.
  */
+/** WEB-17: a shared AI connection of A (for every workspace), made through the service with A's owner. */
+async function aAiConnection(ctx: TwoOrgContext): Promise<{ id: string; slug: string }> {
+  const owner = ctx.members.A.owner.userId
+  const slug = `iso-a-${++n}`
+  const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
+  const service = new AiSettingsService({ keys: ctx.world.deps.keys, audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, env: 'test' })
+  const connection = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' }),
+    { userId: owner },
+  )
+  return { id: connection.id, slug }
+}
+
 async function aWorkspace(ctx: TwoOrgContext): Promise<{ id: string; name: string; repoId: string; fullName: string }> {
   const inst = await aInstallation(ctx)
   const id = Bun.randomUUIDv7()
@@ -621,6 +636,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.gitCredentials': { exempt: "a runner's session token names its workspace and organisation; repository ids of another workspace are 403 (runner-control.integration.ts)" },
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.aiSettings': { exempt: "a runner's session token names its workspace and organisation; takes no id (ai-settings.integration.ts: another organisation's and another workspace's connections never reach it)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
   'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
@@ -742,6 +758,54 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       const ws = sec.workspaceId as string
       return { input: { params: { orgId: A(ctx), workspaceId: ws, name: sec.name } }, ids: [sec.id, sec.name, ws], mixed: { params: { orgId: B(ctx), workspaceId: ws, name: sec.name } } }
     },
+  },
+
+  // WEB-17: the organisation's AI connections and policy. B's members get 404 for A's organisation, and A's connection
+  // id under B's organisation is no connection there.
+  'ai.connections.list': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [c.id, c.slug] }
+    },
+  },
+  'ai.connections.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { slug: `iso-b-${++n}`, name: 'Intruder', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } },
+      ids: [],
+    }),
+  },
+  'ai.connections.update': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      const body = { expectedVersion: 1, name: 'Renamed by B' }
+      return { input: { params: { orgId: A(ctx), connectionId: c.id }, body }, ids: [c.id, c.slug], mixed: { params: { orgId: B(ctx), connectionId: c.id }, body } }
+    },
+  },
+  'ai.connections.rotateKey': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), connectionId: c.id }, body: { apiKey: guardedValue() } },
+        ids: [c.id, c.slug],
+        mixed: { params: { orgId: B(ctx), connectionId: c.id }, body: { apiKey: guardedValue() } },
+      }
+    },
+  },
+  'ai.connections.delete': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx)
+      return { input: { params: { orgId: A(ctx), connectionId: c.id } }, ids: [c.id, c.slug], mixed: { params: { orgId: B(ctx), connectionId: c.id } } }
+    },
+  },
+  'ai.policy.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'ai.policy.put': {
+    setup: async (ctx) => ({
+      input: {
+        params: { orgId: A(ctx) },
+        body: { expectedVersion: 0, allowedModels: ['intruder-*'], allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: false, defaultConnectionSlug: null },
+      },
+      ids: [],
+    }),
   },
 
   'workspaces.create': {

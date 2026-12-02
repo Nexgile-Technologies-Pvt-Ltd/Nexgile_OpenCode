@@ -20,6 +20,11 @@
  */
 import {
   ACCEPTED_DOCUMENTS,
+  AI_PERMISSION_MODES,
+  AI_POLICY_GLOB_MAX,
+  AI_POLICY_LIST_MAX,
+  AI_PROVIDER_TYPES,
+  AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
@@ -119,6 +124,11 @@ const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
 const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
+/** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
+const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
+const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
+const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 'models', 'default_model', 'workspace_scope', 'workspaces'] as const
+const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -1247,6 +1257,60 @@ export const AUDIT_ACTIONS = {
     details: OAuthDetails,
     description: 'A person chose Cancel on the consent page of an OAuth client (HND-06).',
     sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] },
+  },
+
+  // WEB-17: the organisation's AI connections and policies for its cloud workspaces (docs/cloud/organisation-ai.md).
+  // Never the key, its last characters, a base URL or a connection's name; field names avoid "key", which the audit
+  // writer would replace with [REDACTED].
+  'ai_connection.created': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({
+      slug: AiSlug,
+      preset_id: Code,
+      provider_type: z.enum(AI_PROVIDER_TYPES),
+      workspace_scope: z.enum(AI_WORKSPACE_SCOPES),
+      workspaces: Count,
+      models: Count,
+    }),
+    description: 'An admin added a shared AI connection for the organisation\'s cloud workspaces (its slug, preset and scope; never the API key).',
+    sample: { slug: 'acme-openai', preset_id: 'openai', provider_type: 'pi', workspace_scope: 'all', workspaces: 0, models: 2 },
+  },
+  'ai_connection.updated': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug, changed: z.array(z.enum(AI_CONNECTION_FIELDS)).max(AI_CONNECTION_FIELDS.length), workspace_scope: z.enum(AI_WORKSPACE_SCOPES), workspaces: Count }),
+    description: 'An admin changed a shared AI connection (which fields, and its scope after the change; never the API key).',
+    sample: { slug: 'acme-openai', changed: ['models', 'workspace_scope', 'workspaces'], workspace_scope: 'selected', workspaces: 2 },
+  },
+  'ai_connection.key_rotated': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug }),
+    description: "An admin replaced a shared AI connection's API key (never the key).",
+    sample: { slug: 'acme-openai' },
+  },
+  'ai_connection.deleted': {
+    targetType: 'org_ai_connection',
+    details: z.strictObject({ slug: AiSlug }),
+    description: 'An admin deleted a shared AI connection; runners remove it from their workspaces at their next heartbeat.',
+    sample: { slug: 'acme-openai' },
+  },
+  'ai_connection.delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: Uuid, version: Count, connection_ids: z.array(Uuid).max(50), count: Count }),
+    description: "A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c81', version: 4, connection_ids: ['01a2273d-97a2-7000-9e62-918f72541c82'], count: 1 },
+  },
+  'ai_policy.updated': {
+    targetType: ORG,
+    details: z.strictObject({
+      changed: z.array(z.enum(AI_POLICY_FIELDS)).max(AI_POLICY_FIELDS.length),
+      allowed_models: AiGlobs.optional(),
+      allowed_mcp_servers: AiGlobs.optional(),
+      default_permission_mode: z.enum(AI_PERMISSION_MODES).nullable().optional(),
+      allow_workspace_connections: z.boolean().optional(),
+      default_connection_slug: AiSlug.nullable().optional(),
+    }),
+    description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
+    sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

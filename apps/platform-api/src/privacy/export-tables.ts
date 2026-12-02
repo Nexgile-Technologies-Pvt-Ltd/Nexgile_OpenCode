@@ -294,6 +294,33 @@ export const TABLE_FILES: Record<string, TableFile> = {
         and (${after?.meter ?? null}::text is null or (meter, day) > (${after?.meter ?? null}::text, ${after ? (after.day as string) : null}::date))
       order by meter, day limit ${limit}`,
   },
+  // WEB-17: the shared AI connections (never the key or its last characters), their workspaces and the policy.
+  org_ai_connections: {
+    columns: ['id', 'org_id', 'slug', 'name', 'provider_type', 'preset_id', 'base_url', 'models', 'default_model', 'workspace_scope', 'version', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_ai_connections')<Row>`
+      select id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, workspace_scope, version, created_by, updated_by, created_at, updated_at
+      from org_ai_connections where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  org_ai_connection_workspaces: {
+    columns: ['org_id', 'connection_id', 'workspace_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_ai_connection_workspaces')<Row>`
+      select org_id, connection_id, workspace_id
+      from org_ai_connection_workspaces
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'connection_id')}::uuid is null
+          or (connection_id, workspace_id) > (${afterId(after, 'connection_id')}::uuid, ${afterId(after, 'workspace_id')}::uuid))
+      order by connection_id, workspace_id limit ${limit}`,
+  },
+  org_ai_policies: {
+    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_workspace_connections', 'default_connection_slug', 'version', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after
+        ? []
+        : tx.named('privacy.export_t_org_ai_policies')<Row>`
+            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_workspace_connections, default_connection_slug, version, updated_by, updated_at
+            from org_ai_policies where org_id = ${tx.orgId}`,
+  },
 }
 
 /**

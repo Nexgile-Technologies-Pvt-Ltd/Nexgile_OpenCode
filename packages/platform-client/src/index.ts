@@ -14,7 +14,8 @@
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
- * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16).
+ * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
+ * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -26,6 +27,7 @@ export * from './pagination.ts'
 export * from './route-rules.ts'
 export * from './routes.ts'
 export * from './schemas/activity.ts'
+export * from './schemas/ai-settings.ts'
 export * from './schemas/audit.ts'
 export * from './schemas/auth.ts'
 export * from './schemas/billing.ts'

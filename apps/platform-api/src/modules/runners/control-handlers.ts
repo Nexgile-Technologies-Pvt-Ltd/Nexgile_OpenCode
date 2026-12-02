@@ -9,6 +9,7 @@
  * GET  /internal/v1/runner/protector-key    runner.protectorKey    session token  30 per hour per instance
  * GET  /internal/v1/runner/secrets          runner.secrets         session token  30 per hour per instance
  * POST /internal/v1/runner/events           runner.events          session token  120 per minute per instance
+ * GET  /internal/v1/runner/ai-settings      runner.aiSettings      session token  120 per hour per instance (WEB-17, ai-settings/handlers.ts)
  *
  * The binder authenticates with `deps.runnerControl.authenticator` (bind-routes.ts) and counts the limits per runner
  * instance (`key: 'runner'`). A route another issue adds under `/internal/v1/runner/` (WEB-14, WEB-16, WEB-17) uses

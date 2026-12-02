@@ -11,6 +11,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | `activity.list` (GET /api/v1/orgs/:orgId/activity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
+| `ai.connections.create` (POST /api/v1/orgs/:orgId/ai-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.connections.delete` (DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.connections.list` (GET /api/v1/orgs/:orgId/ai-connections) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.connections.rotateKey` (PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.connections.update` (PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.policy.put` (PUT /api/v1/orgs/:orgId/ai-policy) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.list` (GET /api/v1/orgs/:orgId/audit-events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `auth.callback` (GET /api/v1/auth/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
@@ -110,6 +117,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.fileTransfers.claimed` (POST /internal/v1/runner/file-transfers/:transferId/claimed) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.fileTransfers.complete` (POST /internal/v1/runner/file-transfers/:transferId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
@@ -324,6 +332,8 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Repositories of one workspace | workspace | 5 | — | 400 `validation_failed` | PLT-07 |
 | Hosts on the egress allow list | organisation | 200 | — | 400 `validation_failed` | RUN-09 |
 | The value of one secret | secret | 64 KiB | — | 400 `validation_failed` | PLT-09 |
+| Shared AI connections ([organisation-ai.md](organisation-ai.md)) | organisation | 50 | — | 402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'` | WEB-17 |
+| Entries of an allowed-models or allowed-MCP-servers list | organisation | 100, each at most 200 characters | — | 400 `validation_failed` | WEB-17 |
 
 ## Runners
 

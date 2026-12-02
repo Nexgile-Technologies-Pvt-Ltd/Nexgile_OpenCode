@@ -15,6 +15,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  AI_CONNECTIONS_PER_ORG,
+  AI_POLICY_GLOB_MAX,
+  AI_POLICY_LIST_MAX,
   EGRESS_MAX_HOSTS,
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
@@ -115,6 +118,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.fileTransfers.*', 'WEB-14'],
   ['sourceSignIns.*', 'WEB-16'],
   ['runner.sourceSignIns.*', 'WEB-16'],
+  ['ai.*', 'WEB-17'],
+  ['runner.aiSettings', 'WEB-17'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
@@ -377,6 +382,22 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
       { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },
       { what: 'The value of one secret', key: 'secret', limit: bytes(SECRET_VALUE_MAX_BYTES), window: '—', over: '400 `validation_failed`', owner: 'PLT-09' },
+      {
+        what: 'Shared AI connections ([organisation-ai.md](organisation-ai.md))',
+        key: 'organisation',
+        limit: num(AI_CONNECTIONS_PER_ORG),
+        window: '—',
+        over: "402 `quota_exceeded` with `details.limit: 'ai_connections_per_org'`",
+        owner: 'WEB-17',
+      },
+      {
+        what: 'Entries of an allowed-models or allowed-MCP-servers list',
+        key: 'organisation',
+        limit: `${num(AI_POLICY_LIST_MAX)}, each at most ${num(AI_POLICY_GLOB_MAX)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'WEB-17',
+      },
     ],
   }
 }

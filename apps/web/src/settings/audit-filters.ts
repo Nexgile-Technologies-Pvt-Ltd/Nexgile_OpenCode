@@ -55,6 +55,8 @@ export const AUDIT_ACTION_FAMILIES = [
   'llm_connection',
   'browser_secret',
   'browser_project_file',
+  'ai_connection',
+  'ai_policy',
 ] as const
 export type AuditActionFamily = (typeof AUDIT_ACTION_FAMILIES)[number]
 

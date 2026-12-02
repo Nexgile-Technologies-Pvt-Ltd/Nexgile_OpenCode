@@ -3,6 +3,7 @@
  * Every endpoint issue adds its schema file under `schemas/` and its routes here (PLT-13 owns the route rules).
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
+import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
 import { AUDIT_ROUTES } from './schemas/audit.ts'
@@ -67,6 +68,7 @@ export const ROUTES = {
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,
   ...LEGAL_ROUTES,
+  ...AI_SETTINGS_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

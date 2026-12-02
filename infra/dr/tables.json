@@ -107,6 +107,18 @@
   "objects": {
     "optional": true
   },
+  "org_ai_connection_workspaces": {
+    "optional": true
+  },
+  "org_ai_connections": {
+    "optional": true
+  },
+  "org_ai_policies": {
+    "optional": true
+  },
+  "org_ai_settings": {
+    "optional": true
+  },
   "org_domains": {
     "optional": true
   },

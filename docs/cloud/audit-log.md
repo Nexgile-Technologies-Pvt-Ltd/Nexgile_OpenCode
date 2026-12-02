@@ -404,4 +404,10 @@ audit rows until retention or OPS-07 removes them.
 | `oauth.refresh_reuse` | `oauth_grant` | `client_id`, `client_kind`, `scopes`, `resources`, `reason` |  | A refresh token that had already been used came back more than 10 seconds later, so it may have been stolen: the grant was revoked (HND-06). |
 | `oauth.client_changed` | `oauth_client` | `client_id`, `client_kind`, `disabled`, `grants_revoked`, `reason` |  | An operator revoked every grant of an OAuth client, and may have turned it off or back on (`bun run admin oauth revoke-client` or `enable-client`, docs/runbooks/oauth.md) (HND-06). |
 | `oauth.consent_denied` | `oauth_client` | `client_id`, `client_kind`, `scopes`, `resources`, `reason` |  | A person chose Cancel on the consent page of an OAuth client (HND-06). |
+| `ai_connection.created` | `org_ai_connection` | `slug`, `preset_id`, `provider_type`, `workspace_scope`, `workspaces`, `models` |  | An admin added a shared AI connection for the organisation's cloud workspaces (its slug, preset and scope; never the API key). |
+| `ai_connection.updated` | `org_ai_connection` | `slug`, `changed`, `workspace_scope`, `workspaces` |  | An admin changed a shared AI connection (which fields, and its scope after the change; never the API key). |
+| `ai_connection.key_rotated` | `org_ai_connection` | `slug` |  | An admin replaced a shared AI connection's API key (never the key). |
+| `ai_connection.deleted` | `org_ai_connection` | `slug` |  | An admin deleted a shared AI connection; runners remove it from their workspaces at their next heartbeat. |
+| `ai_connection.delivered` | `workspace` | `runner_instance_id`, `version`, `connection_ids`, `count` |  | A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version). |
+| `ai_policy.updated` | `organization` | `changed`, `allowed_models`, `allowed_mcp_servers`, `default_permission_mode`, `allow_workspace_connections`, `default_connection_slug` |  | An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values. |
 <!-- catalogue:end -->
