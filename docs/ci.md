@@ -130,15 +130,23 @@ under the 45-minute job timeout). Measured times:
 
 | OS | Slowest shard | Notes |
 |---|---|---|
-| Linux | *pending* | with 4 shards (Tests run 46730050153 on 2a915374, 1 Dec), every shard reached 45 minutes: shard 1 had run 181 of its 190 tests after 43 minutes, 17 of them failing twice (screenshots, timeouts of 60 to 90 seconds) |
-| macOS | *pending* | with 4 shards, no shard finished in the same run |
-| Windows | *pending* | with 4 shards, every shard reached 45 minutes; shard 1 had run 124 of 190 tests after 38 minutes, none failing |
+| Linux | 44 min (shard 6); shard 7 reached 45 | 8 shards, Tests run 46784581908 on be6ed021 (2 Dec): the other six took 22 to 35 minutes. 73 tests failed in the seven shards that finished |
+| macOS | 45 min (shards 1, 3, 6 and 7 reached the limit) | same run; macOS jobs waited up to 22 minutes for a runner, and the four shards that reached the limit had each failed 12 to 25 tests by then |
+| Windows | 42 min (shards 1 and 6); shards 2 and 7 reached 45 | same run: the other four took 33 to 39 minutes. 55 tests failed in the six shards that finished, 48 of them the same tests as on Linux |
+
+With 4 shards (Tests run 46730050153 on 2a915374, 1 Dec) every shard reached 45 minutes: Linux
+shard 1 had run 181 of its 190 tests after 43 minutes, 17 of them failing twice, and Windows
+shard 1 124 of 190 after 38 minutes, 13 of them failing twice. (Windows logs mark a failure `x`,
+not `✘`; an earlier count here missed them.)
 
 Each test that fails waits out its timeout and then runs once more (`retries: 1` in CI), so
-the failing tests cost the most time; more shards keep the run inside the limit while their
-issues fix them. If a shard goes over 35 minutes, raise the shard count in `test.yml` (the
-`shard` list, the job name and the `/8` in both run steps, which `tests-workflow.test.ts`
-keeps equal) and update these tables.
+the failing tests cost the most time: the fastest Linux shard (shard 5, 8 failures) took 22
+minutes, and each failing test can add up to four minutes (a 2-minute timeout, run twice).
+With 8 shards the time is over 35 minutes because of the failing tests, not the number of
+tests, so the next step is fixing them (most fail on Linux and Windows alike), not more shards. When a shard goes over
+35 minutes with few failures, raise the shard count in `test.yml` (the `shard` list, the job
+name and the `/8` in both run steps, which `tests-workflow.test.ts` keeps equal) and update
+these tables.
 
 ## Tests skipped on older Bun
 
