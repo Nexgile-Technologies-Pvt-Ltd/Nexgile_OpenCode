@@ -27,6 +27,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
+import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { navigateShell } from './router'
 import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
@@ -99,7 +100,8 @@ export class SessionStore {
 
   constructor(private readonly deps: SessionStoreDeps) {
     this.now = deps.now ?? (() => Date.now())
-    this.assign = deps.assign ?? (url => window.location.assign(url))
+    // The app's own page load: the terminal does not ask "Leave site?" for it (page-leave.ts)
+    this.assign = deps.assign ?? (url => leavePageOnPurpose(() => window.location.assign(url)))
     this.later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms))
     deps.channel?.addEventListener('message', event => {
       if ((event.data as { type?: unknown } | null)?.type === SIGNED_OUT_MESSAGE.type) this.clear(false)

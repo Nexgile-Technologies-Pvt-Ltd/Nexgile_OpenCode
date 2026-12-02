@@ -117,6 +117,7 @@ import { SessionFilterMenu } from "./SessionFilterMenu"
 import { ShellResizeHandle } from "./ShellResizeHandle"
 import { useSession } from "@/hooks/useSession"
 import { useTerminalListSync } from "@/hooks/useTerminalListSync"
+import { useChannelAvailable } from "@/hooks/useChannelAvailable"
 import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
@@ -475,6 +476,9 @@ function AppShellContent({
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   // Dev servers the agent starts open the session's terminal panel on their tab (issue #30)
   useTerminalListSync()
+  // The terminal and the Browser panel only where the server offers them (the web app: the runner's RUN-07 and RUN-06 channels, WEB-08)
+  const terminalAvailable = useChannelAvailable('terminal:open')
+  const browserAvailable = useChannelAvailable('browser-pane:create')
   // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
   useBrowserPaneSync(!isAutoCompact)
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
@@ -1221,7 +1225,7 @@ function AppShellContent({
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
     if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
-  }, { enabled: () => !!effectiveSessionId && !isAutoCompact })
+  }, { enabled: () => !!effectiveSessionId && !isAutoCompact && terminalAvailable })
 
   // The status bar along the bottom of the window (desktop)
   const showStatusBar = statusBarVisible && !isAutoCompact
@@ -3191,6 +3195,8 @@ function AppShellContent({
             <TitleBarActions
               browserOpen={!!effectiveSessionId && browserDockSessions.has(effectiveSessionId)}
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
+              browserAvailable={browserAvailable}
+              terminalAvailable={terminalAvailable}
               editorOpen={workbenchOpen}
               onToggleEditor={() => toggleWorkbench()}
               sourceControlOpen={!!effectiveSessionId && sourceControlDockSessions.has(effectiveSessionId)}

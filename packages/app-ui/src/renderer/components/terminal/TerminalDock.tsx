@@ -90,11 +90,15 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
     requestAnimationFrame(() => document.getElementById(tabIdFor(tab.terminalId))?.focus())
   }
 
-  const clamp = React.useCallback((value: number) => {
+  /** The tallest the dock may be: the chat above keeps its least height (none known before the first layout) */
+  const maxHeight = React.useCallback(() => {
     const column = dockRef.current?.parentElement?.clientHeight ?? 0
-    const max = column > 0 ? Math.max(TERMINAL_DOCK_MIN_HEIGHT, column - MIN_CHAT_HEIGHT) : Number.POSITIVE_INFINITY
-    return Math.round(Math.min(max, Math.max(TERMINAL_DOCK_MIN_HEIGHT, value)))
+    return column > 0 ? Math.max(TERMINAL_DOCK_MIN_HEIGHT, column - MIN_CHAT_HEIGHT) : Number.POSITIVE_INFINITY
   }, [])
+  const clamp = React.useCallback((value: number) =>
+    Math.round(Math.min(maxHeight(), Math.max(TERMINAL_DOCK_MIN_HEIGHT, value))), [maxHeight])
+  const shownHeight = clamp(height)
+  const shownMax = maxHeight()
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
@@ -130,12 +134,16 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
       ref={dockRef}
       // It shrinks only once the chat above is at its least (the chat is flex-1 from no height)
       className={cn('relative flex shrink flex-col border-t border-subtle', className)}
-      style={{ height: clamp(height), minHeight: TERMINAL_DOCK_MIN_HEIGHT }}
+      style={{ height: shownHeight, minHeight: TERMINAL_DOCK_MIN_HEIGHT }}
     >
+      {/* A focusable separator is a slider to assistive technology: it says the height and its range, in pixels */}
       <div
         role="separator"
         aria-orientation="horizontal"
         aria-label={t('terminal.resize')}
+        aria-valuenow={shownHeight}
+        aria-valuemin={TERMINAL_DOCK_MIN_HEIGHT}
+        aria-valuemax={Number.isFinite(shownMax) ? shownMax : Math.max(shownHeight, TERMINAL_DOCK_MIN_HEIGHT)}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onKeyDown={onKeyDown}

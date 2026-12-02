@@ -1908,6 +1908,7 @@
   "cloud.browser.everyoneSees": "Everyone in this workspace who opens this browser sees what it shows.",
   "cloud.browser.holder": "{{name}} has the browser",
   "cloud.browser.holderYou": "You have the browser",
+  "cloud.browser.insideWorkspace": "This address is inside the workspace. Your browser cannot reach it, and the Browser panel is not available here.",
   "cloud.browser.ownerTakeOver": "Take it from {{name}}",
   "cloud.browser.signingIn": "{{name}} is signing in. You will see the page again when they give it back.",
   "cloud.browser.viewOnly": "View only",
