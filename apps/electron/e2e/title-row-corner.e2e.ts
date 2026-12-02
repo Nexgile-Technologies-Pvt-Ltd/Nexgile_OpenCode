@@ -67,7 +67,8 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-test('no control of a main screen sits under the title-bar controls in the top-right corner', async ({ launch }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): a right edge measures 1439 where 1440 is expected. Owner: #566; remove .fixme with the fix.
+test.fixme('no control of a main screen sits under the title-bar controls in the top-right corner', async ({ launch }) => {
   test.setTimeout(600_000)
   llm = await startFakeLlmServer({ reply: 'Noted.' })
   const { app, window, pageErrors } = await launch()

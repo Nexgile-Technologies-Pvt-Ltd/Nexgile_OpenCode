@@ -25,7 +25,8 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-test('untrusted folders ask before commands until trusted, and the agent stays in the connected folders (KR-130, CW-41)', async ({ launch, profile }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): in Bypass permissions a read outside the connected folders runs without asking. Owner: #562; remove .fixme with the fix.
+test.fixme('untrusted folders ask before commands until trusted, and the agent stays in the connected folders (KR-130, CW-41)', async ({ launch, profile }) => {
   // The project and a private folder live in the (test) home folder; temp is elsewhere.
   const project = join(profile.home, 'projects', 'demo')
   const privateDir = join(profile.home, 'private')

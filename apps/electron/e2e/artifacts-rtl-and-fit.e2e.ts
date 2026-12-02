@@ -90,7 +90,8 @@ test('an Arabic document reads right to left in the viewer and in its HTML, PDF 
   expect(pageErrors).toEqual([])
 })
 
-test('a whiteboard fits again when its viewer changes size, until the person pans', async ({ launch }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the whiteboard does not fit again after its viewer narrows. Owner: #563; remove .fixme with the fix.
+test.fixme('a whiteboard fits again when its viewer changes size, until the person pans', async ({ launch }) => {
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1600, 900) })

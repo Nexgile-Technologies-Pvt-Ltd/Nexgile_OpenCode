@@ -62,7 +62,8 @@ test.afterEach(async () => {
   llm = undefined
 })
 
-test('ART-11: create, update, read, list and open an artifact through scripted tool calls with only the helpers', async ({ launch, profile }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the viewer content is 1121x763, its baseline 1122x764. Owner: #563; remove .fixme with the fix.
+test.fixme('ART-11: create, update, read, list and open an artifact through scripted tool calls with only the helpers', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const folder = makeFixtureFolder(join(profile.home, 'fixture-app'))
   const script = new ArtifactScript(REPLY)

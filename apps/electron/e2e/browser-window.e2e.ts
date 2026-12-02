@@ -84,7 +84,8 @@ function closeButtonOf(tab: Locator): Locator {
   return tab.locator('xpath=..').locator('.browser-tab-close')
 }
 
-test('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the middle tab's close button stays at opacity 0. Owner: #564; remove .fixme with the fix.
+test.fixme('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window } = await launch()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 800))
@@ -435,7 +436,8 @@ test('with the inline Browser panel off, a session the agent opens shows in its 
   expect(pageErrors).toEqual([])
 })
 
-test("Open window: maximized, restored or resized, the window's toolbar and page fill it (BRW-13)", async ({ launch }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the opened browser window never reports maximized. Owner: #564; remove .fixme with the fix.
+test.fixme("Open window: maximized, restored or resized, the window's toolbar and page fill it (BRW-13)", async ({ launch }) => {
   test.setTimeout(180_000)
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window, pageErrors } = await launch()

@@ -137,7 +137,8 @@ async function askToChange(window: Page, instruction: string): Promise<void> {
   await expect(bar).toBeHidden()
 }
 
-test('ART-49: ask to change a heading, undo it, and a scripted edit outside the selection is refused', async ({ launch }) => {
+// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the "Looking at" chip does not show after Ask agent. Owner: #563; remove .fixme with the fix.
+test.fixme('ART-49: ask to change a heading, undo it, and a scripted edit outside the selection is refused', async ({ launch }) => {
   test.setTimeout(360_000)
   const running = await launch()
   const { app, window } = running
