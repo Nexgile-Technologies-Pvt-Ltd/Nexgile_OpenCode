@@ -1,6 +1,6 @@
 import { test, expect } from './support/fixtures'
 import { setUpFakeModel, sendPrompt, transcriptMessage } from './support/chat'
-import { startFakeLlmServer } from './support/fake-llm-server'
+import { agentTurnRequests, startFakeLlmServer } from './support/fake-llm-server'
 import { navigateTo } from './support/artifacts'
 import type { Page } from '@playwright/test'
 
@@ -37,7 +37,7 @@ test('deleting a started chat connection immediately selects the default and con
 
     await sendPrompt(window, 'Continue my project')
     await expect(transcriptMessage(window, 'Replacement provider replied.')).toBeVisible({ timeout: 60_000 })
-    const continuation = replacement.requests.find(r => r.body?.model === 'replacement-model' && JSON.stringify(r.body?.messages).includes('Continue my project'))
+    const continuation = agentTurnRequests(replacement.requests, 'Continue my project').find(r => r.body?.model === 'replacement-model')
     expect(continuation).toBeDefined()
     expect(JSON.stringify(continuation!.body.messages)).toContain('blue project')
 
@@ -80,7 +80,7 @@ test('an open project coordinator updates immediately and continues on the defau
     await input.press('Enter')
     await expect(transcriptMessage(window, 'Replacement coordinator replied.')).toBeVisible({ timeout: 60_000 })
     await expect(transcriptMessage(window, 'Original coordinator replied.')).toBeVisible()
-    const continuation = replacement.requests.find(r => r.body?.model === 'replacement-model' && JSON.stringify(r.body?.messages).includes('Continue the green project'))
+    const continuation = agentTurnRequests(replacement.requests, 'Continue the green project').find(r => r.body?.model === 'replacement-model')
     expect(continuation).toBeDefined()
     expect(JSON.stringify(continuation!.body.messages)).toContain('Remember my green project')
   } finally {
