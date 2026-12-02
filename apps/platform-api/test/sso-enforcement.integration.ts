@@ -6,7 +6,8 @@
  * gets in once signed in through Acme's provider; a contractor of another domain is not affected; an owner gets in
  * through the default provider and `sso.break_glass_used` is written once per session, with one notice to the other
  * owner; the kill switch `PLATFORM_SSO_ENFORCEMENT_OFF=1` lets the member in while `enforced` stays true; a lapsed
- * domain and a disabled provider end enforcement. The settings route's own refusals are here too. Run by
+ * domain and a disabled provider end enforcement. The settings route's own refusals are here too, and who may call the
+ * provider and settings routes (acceptance criterion 7; the domain routes' are in sso-domains.integration.ts). Run by
  * `bun run test:platform` with TEST_DATABASE_URL.
  *
  * A single sign-on session older than `session_max_hours` (401) and disabling a provider revoking its sessions are in
@@ -156,6 +157,69 @@ describe('turning enforcement on (step 8 settings)', () => {
     expect(error(await app.call(o.owner, 'PATCH', settings(o), { enforced: true }))).toEqual([409, 'conflict', 'no_verified_domain'])
     // the other settings need none
     expect((await app.call(o.owner, 'PATCH', settings(o), { jitEnabled: true })).body.jitEnabled).toBe(true)
+  })
+})
+
+describe('who may (acceptance criterion 7, provider and settings routes)', () => {
+  /** Every provider and settings route, as [method, path, body]; the domain routes are in sso-domains.integration.ts. */
+  const routes = (o: Acme): Array<[string, string, unknown]> => {
+    const one = `${providersOf(o)}/${o.provider.id}`
+    return [
+      ['GET', providersOf(o), undefined],
+      ['POST', providersOf(o), { kind: 'oidc', displayName: 'Another', oidcIssuer: idp.issuer, oidcClientId: idp.clientId, oidcClientSecret: IDP_SECRET }],
+      ['GET', one, undefined],
+      ['PATCH', one, { displayName: 'Renamed' }],
+      ['POST', `${one}/test`, undefined],
+      ['POST', `${one}/activate`, undefined],
+      ['POST', `${one}/disable`, undefined],
+      ['DELETE', one, undefined],
+      ['PATCH', settings(o), { enforced: true }],
+    ]
+  }
+  const writes = (o: Acme) => routes(o).filter(([method]) => method !== 'GET')
+  const unchanged = async (o: Acme) => {
+    const now = await app.call(o.owner, 'GET', `${providersOf(o)}/${o.provider.id}`)
+    expect([now.status, now.body.state, now.body.displayName, now.body.enforced]).toEqual([200, 'active', 'Acme sign-in', false])
+    expect((await app.call(o.owner, 'GET', providersOf(o))).body.items).toHaveLength(1)
+  }
+
+  test('owners only: admins, editors and viewers get 403 on every route; an owner of another organisation 404; the reads without a sign-in 401', async () => {
+    const o = await acme()
+    const admin = await app.signIn(uniqueEmail('admin', o.domain))
+    const viewer = await app.signIn(uniqueEmail('viewer', o.domain))
+    await addMember(w, o.org.id, admin, 'admin')
+    await addMember(w, o.org.id, viewer, 'viewer')
+    const stranger = await app.signIn(uniqueEmail('stranger', 'elsewhere.test'))
+    await createOrg(app, stranger, `Elsewhere ${o.org.slug}`, `else-${o.org.slug}`)
+    for (const [method, path, body] of routes(o)) {
+      // the contractor is an editor of another domain, so enforcement (off here anyway) is not what refuses them
+      for (const who of [admin, o.contractor, viewer]) expect([method, path, ...error(await app.call(who, method, path, body))]).toEqual([method, path, 403, 'forbidden', undefined])
+      expect([method, path, ...error(await app.call(stranger, method, path, body))]).toEqual([method, path, 404, 'not_found', undefined])
+      if (method === 'GET') expect([method, path, ...error(await app.call(null, method, path, body))]).toEqual([method, path, 401, 'unauthenticated', undefined])
+    }
+    await unchanged(o)
+  })
+
+  test('every write needs a sign-in within 5 minutes (401 reauth_required with a signInUrl); the reads do not', async () => {
+    const o = await acme()
+    w.clock.now += 301_000
+    for (const [method, path, body] of writes(o)) {
+      const res = await app.call(o.owner, method, path, body)
+      expect([method, path, ...error(res)]).toEqual([method, path, 401, 'reauth_required', undefined])
+      expect(res.body.error.details.signInUrl).toMatch(/^\/api\/v1\/auth\/sign-in\?prompt=login&returnTo=/)
+    }
+    await unchanged(o)
+  })
+
+  test('a plan without features.sso: 402 quota_exceeded with limitKey features.sso on every route, also for a provider left from before', async () => {
+    const o = await acme()
+    await assignPlan({ db: w.t.db, auditSink }, { org: o.org.id, planId: 'team-test', overrides: {}, operator: 'sso-test' })
+    for (const [method, path, body] of routes(o)) {
+      const res = await app.call(o.owner, method, path, body)
+      expect([method, path, ...error(res), res.body.error?.details?.limitKey]).toEqual([method, path, 402, 'quota_exceeded', undefined, 'features.sso'])
+    }
+    await assignPlan({ db: w.t.db, auditSink }, { org: o.org.id, planId: 'sso-test', overrides: {}, operator: 'sso-test' })
+    await unchanged(o)
   })
 })
 
