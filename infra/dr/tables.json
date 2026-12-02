@@ -221,6 +221,12 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_phase_approvals": {
+    "optional": true
+  },
+  "spec_phase_reopens": {
+    "optional": true
+  },
   "spec_project_members": {
     "optional": true
   },
@@ -228,6 +234,9 @@
     "optional": true
   },
   "spec_projects": {
+    "optional": true
+  },
+  "spec_review_requests": {
     "optional": true
   },
   "spec_suggestions": {

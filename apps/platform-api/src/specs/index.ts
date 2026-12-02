@@ -1,10 +1,11 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-07's approvals, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
 import type {
   SPECS_AGENT_JOB_ROUTES,
+  SPECS_APPROVAL_ROUTES,
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENTS_ROUTES,
@@ -15,6 +16,7 @@ import type {
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
+import { approvalHandlers } from './approvals.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
@@ -37,7 +39,8 @@ export function specsHandlers(
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
-    typeof SPECS_CHECKS_ROUTES
+    typeof SPECS_CHECKS_ROUTES &
+    typeof SPECS_APPROVAL_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -52,6 +55,7 @@ export function specsHandlers(
     ...projectDocHandlers(deps),
     ...agentJobHandlers(deps),
     ...checksHandlers(deps),
+    ...approvalHandlers(deps),
   })
 }
 

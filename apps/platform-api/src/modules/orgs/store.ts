@@ -19,7 +19,7 @@ import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditS
 import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
-import { runMemberRemovedHooks, seatsAvailable } from './hooks.ts'
+import { runMemberRemovedHooks, runMemberRoleChangedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { reservationCutoff } from './slug.ts'
 
@@ -417,6 +417,7 @@ export class OrgStore {
     await tx.named('orgs.member_role')`update memberships set role = ${role} where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
     await notifyMembershipChanged(tx, targetId)
+    await runMemberRoleChangedHooks(tx, { orgId: tx.orgId, userId: targetId, from: target.role, to: role, at: this.clock(), audit: this.audit })
   }
 
   /**

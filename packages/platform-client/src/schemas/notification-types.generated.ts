@@ -38,4 +38,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.comment.mentioned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.comment.mentioned.title' },
   { type: 'specs.comment.replied', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.comment.replied.title' },
   { type: 'specs.comment.resolved', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.comment.resolved.title' },
+  { type: 'specs.review.requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.review.requested.title' },
+  { type: 'specs.phase.approved', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.approved.title' },
+  { type: 'specs.phase.reopened', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.reopened.title' },
 ]

@@ -533,6 +533,65 @@ comments a thread and 2,000 threads a document (422 `limit_reached`, `details.li
 read markers are in their personal export (`comments.json`, `comment-reads.json`); when they delete their account
 their comments stay with the organisation with the author set to null ("Deleted user").
 
+## Approvals
+
+`src/specs/approvals.ts` is approvals of a spec's phases (SPC-07; migration `0048_specs_approvals.sql`). A spec's
+`approval_policy` says who may approve and how many approvals a phase needs; each approval is bound to an `approval`
+version of the document (the exact text approved); when a phase's open approvals reach `required`, `specs.workflow`
+becomes `approvePhase(workflow, phase)` of `@nexgile/spec-model` and the document is locked (`lock = 'approved'`), so
+SPC-02's group commit refuses every person's update and live editors turn read-only. `specs.workflow` is only ever
+changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.json` (SPC-13).
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-approvals.ts`, all under
+`/api/v1/orgs/:orgId/specs/:specId`; each route checks `specs.document.read`, the service the rest):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions? }` | `specs.approvals.updatePolicy` | owners and admins (a person) |
+| `POST /phases/:phase/approve` `{ revision, note? }` | `specs.phases.approve` | the policy's approvers |
+| `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
+| `POST /phases/:phase/finish` | `specs.phases.finish` | the policy's approvers, when `required` was lowered |
+| `POST /phases/:phase/reopen` `{ reason }` | `specs.phases.reopen` | owners, admins and the policy's approvers |
+| `POST /phases/:phase/review-requests` `{ userIds }` | `specs.phases.requestReview` (201, `Idempotency-Key`) | editors and up |
+
+- **Who may approve.** The person's effective project role is in `approverRoles` (default owner and admin), or their
+  id is in `approvers` and their role is at least editor. A person always may; an API token or MCP client only with
+  the scope `specs:approve` (for a person who may); an agent or an automation never (403).
+- **Approve** locks the spec row and then the document row (`for no key update`), so two approvers are counted one
+  after the other: with `required: 2` both are stored and the phase is approved once. Refusals, in order: 409
+  `already_approved` (`details.approvalId`), 409 `not_current_phase` (`details.currentPhase`; a Quick spec has no
+  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 422
+  `limit_reached` when the version cannot be written, 409 `stale_revision` when the document changed after the
+  revision the person looked at (`details.revision`: the one to look at again). Nothing is stored on a refusal.
+- **Withdraw** takes back one's own open approval (404 without one); after the phase is approved it is 409
+  `phase_approved` (reopen instead). **Finish** completes a phase whose open approvals already reach a lowered
+  `required` (409 `approvals_missing` otherwise); lowering `required` approves nothing by itself.
+- **Reopen** withdraws the open approvals of the phase and every later one (reason `reopened`), unlocks their
+  documents, stores `reopenPhase(workflow, phase)` and the reason in `spec_phase_reopens`; 409 `phase_not_approved`
+  when there is nothing to reopen. Accepting a suggestion on an approved document (SPC-04) reopens it first when the
+  person may reopen (cause `suggestion`), and is 403 otherwise.
+- **Approvers who lose the right.** Removed from the project or the organisation, demoted (project or organisation
+  role) or taken out of the policy: their open approvals are withdrawn with reason `approver_removed` in the same
+  transaction (`withdrawStaleApprovals`, the member routes, `registerOnMemberRemoved` and
+  `registerOnMemberRoleChanged`). A person who leaves the organisation is also taken out of its policies and review
+  requests.
+- **Policy.** `required` 1 to 5 and not more than the people who may approve (422 `not_enough_approvers`), named
+  approvers must be members of the organisation (422 `not_org_member`).
+- **Review requests** ask approvers to review the current phase: one a phase every 10 minutes (429 with `Retry-After`),
+  1 to 20 people who may approve (400 otherwise). They close when the phase is approved or reopened.
+- **Notifications** (PLT-12, ids only): `specs.review.requested` to the people asked, `specs.phase.approved` to the
+  spec's creator and the people who asked for review, `specs.phase.reopened` to the approvers of the phases reopened.
+- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested` and
+  `specs.approval_policy.changed` with ids, phases and counts, never a note or a reason; the project event stream
+  carries them as `approval.changed`. SPC-10 subscribes to `specs.phase.approved`.
+
+Metrics `specs_phase_approvals_total{result}`, `specs_phase_reopens_total{cause}`, `specs_approval_duration_seconds`; logs
+`specs.approval.refused` (code and ids) and `specs.approval.locked`. 30 approve, withdraw, finish and reopen calls a
+minute per person. Tests: `src/specs/__tests__/approvals.test.ts` and `approvals.integration.ts` (PostgreSQL and live
+co-editing sockets: locks seen within 2 s, two approvers at once 100 times, approving while two people type 50 times,
+the 512 KB timing).
+
 ## Code index
 
 `src/code-index/` is SAG-07's platform side of the hosted code index ([docs/cloud/code-index.md](../../docs/cloud/code-index.md)).

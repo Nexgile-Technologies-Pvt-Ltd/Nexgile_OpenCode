@@ -201,6 +201,12 @@ The base tables:
   so the migration takes no long lock. Commits are checked to be 40 or 64 lower-case hex, the status to be a JSON object
   of at most 4 KB. The row's `org_id` and policy cover them; they go with the workspace
   ([code-index.md](code-index.md)).
+- `0048_specs_approvals.sql` (SPC-07) adds `specs.approval_policy` (a JSON object: who may approve and how many
+  approvals a phase needs) and three tables that follow the tenant convention: `spec_phase_approvals` (one row per
+  approval, bound to the `approval` version of the document it approved; never deleted, only withdrawn, and one open
+  approval per person and phase is a partial unique index), `spec_review_requests` and `spec_phase_reopens` (with the
+  reason a person gave). `specs.workflow` stays a `SpecWorkflowState`. Rows go with their spec and project; a person
+  who deletes their account is set to null ([approvals.md](../specs/approvals.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

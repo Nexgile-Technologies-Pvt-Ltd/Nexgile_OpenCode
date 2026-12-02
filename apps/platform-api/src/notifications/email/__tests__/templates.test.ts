@@ -66,6 +66,8 @@ describe('every type', () => {
       renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
       renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null }, ctx)
     }
+    // SPC-07: a phase notice without the actor's name (an account that was deleted)
+    for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {

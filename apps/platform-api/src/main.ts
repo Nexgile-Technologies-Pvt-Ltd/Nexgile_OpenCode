@@ -60,6 +60,7 @@ import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapsh
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
+import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -352,6 +353,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
     const stopComments = startComments(commentsEnv(deps))
     deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
+    // SPC-07: suggestions decided on an approved document reopen it (people who may reopen); an approver who leaves the
+    // organisation loses their open approvals
+    const stopApprovals = startApprovals(approvalsEnv(deps))
+    deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())

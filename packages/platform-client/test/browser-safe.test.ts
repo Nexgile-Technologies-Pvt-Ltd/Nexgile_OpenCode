@@ -53,6 +53,10 @@
  * SPC-05: the comment routes and schemas, which the editor's Comments panel calls, took the own code past 140 KB
  * minified (141,039 before them, 146,316 with them; gzip 37,093 and 38,352, past 37 KB). The budgets are now 148 KB
  * and 39 KB, room for the version history routes (SPC-06).
+ *
+ * SPC-07: the approval routes and schemas, which the spec page's workflow bar and Approvals panel call, took the own
+ * code past 148 KB minified (147,827 before them, 154,033 with them; gzip 38,680 and 39,952, past 39 KB). The budgets
+ * are now 156 KB and 41 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -68,7 +72,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 148 * 1024, gzipBytes: 39 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 156 * 1024, gzipBytes: 41 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

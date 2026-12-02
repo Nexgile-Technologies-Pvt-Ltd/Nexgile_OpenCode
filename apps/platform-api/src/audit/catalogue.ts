@@ -85,6 +85,9 @@ const CommentDetails = CommentThreadDetails.extend({
 })
 
 /** SPC-04: what every suggestion event says about it. */
+/** SPC-07: a spec's phases and the approvals a phase needs. */
+const SpecPhase = z.enum(['requirements', 'bugfix', 'design', 'tasks'])
+const ApprovalsRequired = z.number().int().min(1).max(5)
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
   document_id: z.uuid(),
@@ -1050,6 +1053,50 @@ export const AUDIT_ACTIONS = {
     details: CommentThreadDetails,
     description: 'The text a comment thread was on was removed from the document; the thread stays listed with its quote.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  // SPC-07: approvals of a spec's phases (ids, phases, codes and counts; never a note or a reason).
+  'specs.phase.approval_added': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsRequired }),
+    description: "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
+  },
+  'specs.phase.approved': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, versionId: Uuid }),
+    description: "A spec's phase is approved (its open approvals reached the policy's count): the document is locked at the version named.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', versionId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'specs.phase.approval_withdrawn': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed']), count: Count, required: ApprovalsRequired }),
+    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, or because the approver may no longer approve.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', reason: 'approver_removed', count: 0, required: 2 },
+  },
+  'specs.phase.reopened': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4) }),
+    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
+  },
+  'specs.phase.review_requested': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, requestId: Uuid, recipients: Count }),
+    description: 'Someone asked people who may approve to review a phase.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'design', requestId: '01a2273d-97a2-7000-9e62-918f72541c9b', recipients: 2 },
+  },
+  'specs.approval_policy.changed': {
+    targetType: 'approval',
+    details: z.strictObject({
+      specId: Uuid,
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions'])).min(1).max(5),
+      approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
+      approvers: Count,
+      required: ApprovalsRequired,
+      withdrawn: Count,
+    }),
+    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals of people it no longer lets approve.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {

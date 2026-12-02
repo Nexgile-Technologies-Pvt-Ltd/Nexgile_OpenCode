@@ -8,6 +8,9 @@
  *   left (`member.removed`, `member.left`), after the membership row is deleted, so what a hook changes commits or
  *   rolls back with the removal (PLT-07 removes their workspace access and stops the workspaces they owned). A hook
  *   that throws fails the removal.
+ * - `registerOnMemberRoleChanged(name, hook)`: called inside the transaction that changes a member's organisation role
+ *   (`member.role_changed`), after the row is updated (SPC-07 withdraws the open approvals of a person who may no
+ *   longer approve). A hook that throws fails the change.
  * - `registerSeatsHook(hook)`: PLT-11's plans decide whether an organisation has a free seat. Until then the limit is
  *   `PLATFORM_DEFAULT_MAX_MEMBERS`, counting members plus open, unexpired invitations.
  */
@@ -75,6 +78,40 @@ export async function runMemberRemovedHooks(tx: OrgTx, event: MemberRemoved): Pr
       await hook(tx, event)
     } catch (err) {
       throw new Error(`onMemberRemoved hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    }
+  }
+}
+
+export interface MemberRoleChanged {
+  orgId: string
+  userId: string
+  from: OrgRole
+  to: OrgRole
+  at: Date
+  /** The audit sink of the change, so the hooks' rows join the same transaction. */
+  audit: AuditSink
+}
+
+export type MemberRoleChangedHook = (tx: OrgTx, event: MemberRoleChanged) => Promise<void>
+
+const ROLE_CHANGED_HOOKS = new Map<string, MemberRoleChangedHook>()
+
+/** Register an `onMemberRoleChanged` hook under a unique name. Returns a function that removes it (tests). */
+export function registerOnMemberRoleChanged(name: string, hook: MemberRoleChangedHook): () => void {
+  if (ROLE_CHANGED_HOOKS.has(name)) throw new Error(`an onMemberRoleChanged hook named "${name}" is already registered`)
+  ROLE_CHANGED_HOOKS.set(name, hook)
+  return () => {
+    if (ROLE_CHANGED_HOOKS.get(name) === hook) ROLE_CHANGED_HOOKS.delete(name)
+  }
+}
+
+/** Runs every `onMemberRoleChanged` hook in registration order, in the change's transaction. */
+export async function runMemberRoleChangedHooks(tx: OrgTx, event: MemberRoleChanged): Promise<void> {
+  for (const [name, hook] of ROLE_CHANGED_HOOKS) {
+    try {
+      await hook(tx, event)
+    } catch (err) {
+      throw new Error(`onMemberRoleChanged hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
     }
   }
 }

@@ -4,11 +4,13 @@
  * Only members of the organisation can be added (422 `not_org_member`). The project keeps at least one owner: a
  * change that would leave none answers 409 `last_owner` (the deferred trigger of migration 0012 decides, so two
  * owners demoting each other at once leave one). Giving or taking the `owner` role is for project owners only (403).
+ * A change that leaves someone unable to approve withdraws their open approvals (SPC-07's `withdrawStaleApprovals`).
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { withdrawStaleApprovals } from './approvals.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { getMember, listMembers, type MemberView } from './reads.ts'
 import { putMember, removeMember } from './store.ts'
@@ -34,7 +36,10 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        await putMember(tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.userId, body.role).catch(noteLastOwner(ctx, params.projectId))
+        const sctx = specsContext(deps, ctx)
+        await putMember(tx, sctx, actorOf(ctx), params.projectId, params.userId, body.role).catch(noteLastOwner(ctx, params.projectId))
+        // SPC-07: a person whose new role no longer lets them approve loses their open approvals
+        await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
         return memberJson((await getMember(tx, params.projectId, params.userId)) as MemberView)
       },
     },
@@ -44,7 +49,11 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        await removeMember(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.userId).catch(noteLastOwner(ctx, params.projectId))
+        const { tx } = orgScope(ctx)
+        const sctx = specsContext(deps, ctx)
+        await removeMember(tx, sctx, actorOf(ctx), params.projectId, params.userId).catch(noteLastOwner(ctx, params.projectId))
+        // SPC-07: a person who left the project loses their open approvals
+        await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
         return undefined
       },
     },

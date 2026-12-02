@@ -122,6 +122,23 @@ export const ERROR_CODES = {
   edit_window_closed: { status: 403, i18nKey: 'specs.comments.errors.editWindowClosed' },
   /** The comment holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
+  // SPC-07: approvals of a spec's phases.
+  /** The phase is not the spec's current one (`message` is `SpecGateError`'s text; a Quick spec has none). */
+  not_current_phase: { status: 409, i18nKey: 'specs.approvals.errors.notCurrentPhase' },
+  /** The document changed since the person looked: `details.revision` is the current revision. */
+  stale_revision: { status: 409, i18nKey: 'specs.approvals.errors.staleRevision' },
+  /** The policy blocks approval while the document has pending suggestions (`details.count`). */
+  pending_suggestions: { status: 409, i18nKey: 'specs.approvals.errors.pendingSuggestions' },
+  /** The policy blocks approval while the document has open comment threads (`details.count`). */
+  open_comments: { status: 409, i18nKey: 'specs.approvals.errors.openComments' },
+  /** The person already has an open approval of this phase: nothing changed. */
+  already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
+  /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */
+  phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
+  /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */
+  approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
+  /** `required` is more than the people who may approve with the policy (`details.approvers`). */
+  not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

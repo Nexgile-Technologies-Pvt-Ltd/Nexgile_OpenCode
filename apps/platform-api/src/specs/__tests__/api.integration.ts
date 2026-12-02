@@ -23,6 +23,7 @@ import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
+import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -97,6 +98,8 @@ interface Scene {
   /** A thread on the design document (SPC-05's routes) and its first comment, when asked for one. */
   threadId: string | null
   commentId: string | null
+  /** The requirements document (SPC-07's routes: requirements is the current phase of the spec). */
+  requirementsId: string
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -109,7 +112,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved' } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -149,6 +152,7 @@ async function scene(
         agentJobId: agentJob?.id ?? null,
         threadId: null,
         commentId: null,
+        requirementsId: documents.find((d) => d.kind === 'requirements')!.id,
       }
     },
     { userId: P.owner.userId },
@@ -167,7 +171,34 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
   return result
+}
+
+/**
+ * SPC-07's starting points, made through the service: `own`: requirements needs 2 approvals and `author` gave one (when
+ * they may: what withdraw takes back); `finishable`: the owner approved while 2 were needed, then 1 is (what Finish
+ * completes); `approved`: the owner approved requirements (what reopen opens again).
+ */
+type SceneApproval = 'own' | 'finishable' | 'approved'
+async function approvalScene(s: { specId: string; requirementsId: string }, kind: SceneApproval, author: Person): Promise<void> {
+  const env = approvalsEnv(w.deps)
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const policy = (required: number) => w.t.db.withOrg(A, (tx) => updatePolicyOf(env, tx, owner, s.specId, { required }), { userId: P.owner.userId })
+  const approveAs = async (who: Person) => {
+    const [row] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${s.requirementsId}`) as Array<{ revision: number }>
+    return approvePhaseOf(env, { userId: who.userId, source: 'person' }, A, s.specId, 'requirements', { revision: row!.revision })
+  }
+  if (kind === 'approved') {
+    await approveAs(P.owner)
+    return
+  }
+  await policy(2)
+  if (kind === 'own') await approveAs(author).catch(() => undefined)
+  else {
+    await approveAs(P.owner)
+    await policy(1)
+  }
 }
 
 const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: string }) => {
@@ -188,7 +219,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved' }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -324,6 +355,27 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.comments.resolve': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/resolve`) },
   'specs.comments.reopen': { action: 'document.comment', ok: 200, fresh: { thread: 'resolved' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/reopen`) },
   'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
+  // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
+  'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },
+  'specs.approvals.updatePolicy': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/approval-policy`, { blockOnOpenComments: true }) },
+  'specs.phases.approve': {
+    action: 'phase.approve',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      const [row] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${s.requirementsId}`) as Array<{ revision: number }>
+      return api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/approve`, { revision: row!.revision })
+    },
+  },
+  'specs.phases.withdrawApproval': { action: 'phase.approve', ok: 200, fresh: { approval: 'own' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/approvals/withdraw`) },
+  'specs.phases.finish': { action: 'phase.approve', ok: 200, fresh: { approval: 'finishable' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/finish`) },
+  'specs.phases.reopen': { action: 'phase.reopen', ok: 200, fresh: { approval: 'approved' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/reopen`, { reason: 'One more look' }) },
+  'specs.phases.requestReview': {
+    action: 'document.edit',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/review-requests`, { userIds: [P.owner.userId] }),
+  },
 }
 
 /** The status the matrix says `caller` gets on a route. */
