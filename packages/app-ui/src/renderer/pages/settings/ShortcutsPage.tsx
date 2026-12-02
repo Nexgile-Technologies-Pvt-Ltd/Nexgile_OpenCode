@@ -17,7 +17,6 @@ import { Button, IconButton } from '@/components/ui/button'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { isMac } from '@/lib/platform'
 import {
-  actions,
   actionsByCategory,
   formatHotkeyKeys,
   isActionHidden,
@@ -26,6 +25,7 @@ import {
   type ActionId,
 } from '@/actions'
 import { ACTION_LABEL_KEYS } from '@/actions/labels'
+import { defaultHotkeyOf } from '@/actions/effective-hotkey'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 
 export const meta: DetailsPageMeta = {
@@ -210,7 +210,8 @@ function ActionShortcutRow({
 
   const hotkey = getHotkey(actionId)
   const overridden = isOverridden(actionId)
-  const defaultHotkey = actions[actionId].defaultHotkey
+  // The host's default where it has one (the web app moves keys the browser keeps, WEB-12)
+  const defaultHotkey = defaultHotkeyOf(actionId)
   const keys = hotkey ? <Keycaps keys={formatHotkeyKeys(hotkey)} /> : (
     <span className="text-label text-tertiary">{t('settings.shortcuts.notSet')}</span>
   )

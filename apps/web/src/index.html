@@ -30,6 +30,7 @@
       @keyframes _spin { to { transform:rotate(360deg) } }
       @media (prefers-color-scheme:dark) { #_loader svg { color:rgba(255,255,255,0.4) } }
       @media (prefers-color-scheme:light) { #_loader svg { color:rgba(0,0,0,0.3) } }
+      @media (prefers-reduced-motion:reduce) { #_loader svg { animation:none } }
       /* WEB-12: a browser that cannot run the app never replaces this; the notice shows after 15 s, without a script */
       #_unsupported { position:fixed; top:0; left:0; right:0; margin:0; padding:16px 24px; text-align:center; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:#1f1f24; background:#fff; visibility:hidden; animation:_late 0s 15s forwards; }
       @keyframes _late { to { visibility:visible } }

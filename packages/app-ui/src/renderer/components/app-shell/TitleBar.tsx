@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronLeft, ChevronRight, Copy, Minus, Square, X, Code2, GitBranch, Globe, SquareTerminal, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { isMac, isWindows } from "@/lib/platform"
+import { peekAppHost } from "@/host"
 import { useActionLabel } from "@/actions"
 import { TopBarButton } from "../ui/TopBarButton"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
@@ -27,10 +28,20 @@ import { AppMenu, type AppMenuProps } from "../AppMenu"
 import { TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_WIDTH } from "../../../shared/window-chrome"
 import type { ShellSide } from "./shell-layout"
 
+/**
+ * The space the window's own controls take at the title row's ends: the macOS traffic lights (left)
+ * and the Windows caption buttons (right). Only a host with window controls has them (FND-03's
+ * `windowControls`): a browser tab has none on any OS (WEB-12), the desktop window always has them.
+ */
+export function windowControlInsets(mac: boolean, windows: boolean, windowControls: boolean): { stoplight: number; caption: number } {
+  return { stoplight: mac && windowControls ? 86 : 0, caption: windows && windowControls ? TITLE_BAR_OVERLAY_WIDTH : 0 }
+}
+// Read when the shell loads, after the host is installed (mountApp); with no host (tests, the playground) as on desktop
+const INSETS = windowControlInsets(isMac, isWindows, peekAppHost()?.capabilities.windowControls ?? true)
 /** Space the macOS traffic lights take at the row's left edge (Electron window only) */
-export const TITLE_BAR_STOPLIGHT_INSET = isMac ? 86 : 0
+export const TITLE_BAR_STOPLIGHT_INSET = INSETS.stoplight
 /** Space Windows reserves for its caption buttons at the row's right edge (Electron window only) */
-export const TITLE_BAR_CAPTION_INSET = isWindows ? TITLE_BAR_OVERLAY_WIDTH : 0
+export const TITLE_BAR_CAPTION_INSET = INSETS.caption
 /** Floating title-bar controls sit over the panels' header row: above --z-panel (50), below popovers/modals */
 const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */

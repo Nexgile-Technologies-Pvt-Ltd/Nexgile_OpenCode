@@ -129,8 +129,9 @@ export function TopBar({
   // Stoplight padding clears macOS traffic-light controls, which only exist
   // in the Electron desktop window. The webui runs in a regular browser tab
   // and has no traffic lights regardless of host OS — there the first glyph
-  // lands on the 16px gutter (28px desktop buttons pad 6px, 36px compact ones 8px).
-  const menuLeftPadding = isMac ? 86 : isCompact ? 8 : 10
+  // lands on the 16px gutter (28px desktop buttons pad 6px, 36px compact ones 8px). A host without
+  // window controls (the browser, FND-03) has none, whatever OS the browser runs on (WEB-12).
+  const menuLeftPadding = isMac && (peekAppHost()?.capabilities.windowControls ?? true) ? 86 : isCompact ? 8 : 10
   // The last glyph lines up with the panel headers' trailing glyphs: 6px window inset + 16px gutter,
   // minus the button's 6px inner padding.
   const menuRightPadding = 16

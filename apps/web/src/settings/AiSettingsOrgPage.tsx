@@ -466,7 +466,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           value={form.permissionMode}
           disabled={busy}
           onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-          className={`h-9 w-fit ${INPUT} border-border`}
+          className={`h-9 w-fit max-w-full ${INPUT} border-border`}
           aria-describedby={`${id}-mode-hint`}
           data-ai-policy-field="defaultPermissionMode"
         >

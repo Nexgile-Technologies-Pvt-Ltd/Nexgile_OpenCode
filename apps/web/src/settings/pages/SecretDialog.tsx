@@ -18,6 +18,7 @@
 import { useId, useReducer, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SecretKind, SecretMeta } from '@nexgile/platform-client'
+import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -74,7 +75,10 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
 
   function submit() {
     const intent = submitIntent(state, checks, mode)
-    if (intent === 'show-problems') dispatch({ type: 'touch', field: 'all' })
+    if (intent === 'show-problems') {
+      dispatch({ type: 'touch', field: 'all' })
+      errors.show(true)
+    }
     else if (intent === 'confirm' && canSave) dispatch({ type: 'confirm' })
     else if (intent === 'save') void save()
   }
@@ -100,12 +104,18 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
       return
     }
     dispatch({ type: 'failed', problem })
+    if (problem.field || problem.fieldProblems) errors.show(true)
     if (problem.retryAfterSeconds) wait.hold(problem.retryAfterSeconds)
     if (problem.field === 'name' && problem.key === 'web.settings.secrets.nameExists') onNameTaken()
   }
 
   const dialogProblem = state.problem && !state.problem.field && !state.problem.fieldProblems ? state.problem : null
   const words = (problem: FieldProblem | null) => (problem ? t(problem.key, problem.values) : null)
+  const errors = useErrorSummary([
+    { id: `${id}-name`, label: t('web.settings.secrets.name'), message: mode === 'add' ? words(checks.name) : null },
+    { id: `${id}-value`, label: t('web.settings.secrets.value'), message: words(checks.value) },
+    { id: `${id}-expires`, label: t('web.settings.secrets.expires'), message: words(checks.expires) },
+  ])
 
   const actions = state.step === 'confirm'
     ? (
@@ -140,6 +150,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
         </p>
       ) : (
         <>
+          {errors.summary}
           {mode === 'add' ? (
             <Field
               id={`${id}-name`}

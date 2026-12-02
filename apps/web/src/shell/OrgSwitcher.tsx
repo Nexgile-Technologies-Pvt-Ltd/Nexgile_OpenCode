@@ -38,53 +38,56 @@ export function OrgSwitcher() {
   const current = memberships.find(m => m.orgId === currentOrgId)
   const label = current ? `${shortName(current.name, 40)} · ${roleLabel(current.role)}` : t('web.orgs.switcher.choose')
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger
-        className="flex max-w-[60vw] items-center gap-1.5 rounded-md px-2 py-1 text-label text-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        aria-label={t('web.orgs.switcher.label', { current: current ? `${current.name}, ${roleLabel(current.role)}` : t('web.orgs.switcher.choose') })}
-        title={current && current.name !== shortName(current.name, 40) ? current.name : undefined}
-        data-org-switcher=""
-      >
-        <span className="truncate">{label}</span>
-        <span aria-hidden="true" className="text-foreground/50">▾</span>
-      </DropdownMenuTrigger>
-      <StyledDropdownMenuContent align="end" minWidth="min-w-56" className="max-w-[min(22rem,calc(100vw-2rem))]">
-        {memberships.length > 0 && (
-          <>
-            <DropdownMenuPrimitive.Label className="px-2 pt-1 pb-0.5 text-label-sm text-foreground/60">{t('web.orgs.switcher.heading')}</DropdownMenuPrimitive.Label>
-            <DropdownMenuPrimitive.RadioGroup value={currentOrgId ?? ''} onValueChange={orgId => {
-              const org = memberships.find(m => m.orgId === orgId)
-              if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
-            }}
-            >
-              {memberships.map(org => (
-                <DropdownMenuPrimitive.RadioItem
-                  key={org.orgId}
-                  value={org.orgId}
-                  data-org-slug={org.slug}
-                  className="relative flex min-h-row-menu cursor-default items-center gap-2 rounded-md pl-7 pr-3 text-label outline-hidden select-none hover:bg-fill-hover focus:bg-fill-hover"
-                >
-                  <span className="absolute left-2 flex w-4 justify-center" aria-hidden="true">
-                    <DropdownMenuPrimitive.ItemIndicator>✓</DropdownMenuPrimitive.ItemIndicator>
-                  </span>
-                  <span className="min-w-0 flex-1 truncate" {...nameProps(org.name, 40)} />
-                  <span className="text-label-sm text-foreground/60">{roleLabel(org.role)}</span>
-                </DropdownMenuPrimitive.RadioItem>
-              ))}
-            </DropdownMenuPrimitive.RadioGroup>
-            <StyledDropdownMenuSeparator />
-          </>
-        )}
-        {current && (
-          <StyledDropdownMenuItem onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
-            {t('web.orgs.switcher.settings')}
-          </StyledDropdownMenuItem>
-        )}
-        <StyledDropdownMenuItem onSelect={() => navigateShell('/orgs/new')}>{t('web.orgs.switcher.create')}</StyledDropdownMenuItem>
-        <StyledDropdownMenuItem onSelect={() => navigateShell('/account')}>{t('web.orgs.switcher.account')}</StyledDropdownMenuItem>
-        <StyledDropdownMenuSeparator />
-        <StyledDropdownMenuItem onSelect={() => void sessionStore.signOut()}>{t('web.signOut.action')}</StyledDropdownMenuItem>
-      </StyledDropdownMenuContent>
-    </DropdownMenu>
+    // WEB-12: the organisations, a navigation landmark of the shell's header
+    <nav aria-label={t('web.a11y.organisations')} className="min-w-0">
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger
+          className="flex max-w-[min(60vw,100%)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-label text-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          aria-label={t('web.orgs.switcher.label', { current: current ? `${current.name}, ${roleLabel(current.role)}` : t('web.orgs.switcher.choose') })}
+          title={current && current.name !== shortName(current.name, 40) ? current.name : undefined}
+          data-org-switcher=""
+        >
+          <span className="truncate">{label}</span>
+          <span aria-hidden="true" className="text-foreground/50">▾</span>
+        </DropdownMenuTrigger>
+        <StyledDropdownMenuContent align="end" minWidth="min-w-56" className="max-w-[min(22rem,calc(100vw-2rem))]">
+          {memberships.length > 0 && (
+            <>
+              <DropdownMenuPrimitive.Label className="px-2 pt-1 pb-0.5 text-label-sm text-foreground/60">{t('web.orgs.switcher.heading')}</DropdownMenuPrimitive.Label>
+              <DropdownMenuPrimitive.RadioGroup value={currentOrgId ?? ''} onValueChange={orgId => {
+                const org = memberships.find(m => m.orgId === orgId)
+                if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
+              }}
+              >
+                {memberships.map(org => (
+                  <DropdownMenuPrimitive.RadioItem
+                    key={org.orgId}
+                    value={org.orgId}
+                    data-org-slug={org.slug}
+                    className="relative flex min-h-row-menu cursor-default items-center gap-2 rounded-md pl-7 pr-3 text-label outline-hidden select-none hover:bg-fill-hover focus:bg-fill-hover"
+                  >
+                    <span className="absolute left-2 flex w-4 justify-center" aria-hidden="true">
+                      <DropdownMenuPrimitive.ItemIndicator>✓</DropdownMenuPrimitive.ItemIndicator>
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" {...nameProps(org.name, 40)} />
+                    <span className="text-label-sm text-foreground/60">{roleLabel(org.role)}</span>
+                  </DropdownMenuPrimitive.RadioItem>
+                ))}
+              </DropdownMenuPrimitive.RadioGroup>
+              <StyledDropdownMenuSeparator />
+            </>
+          )}
+          {current && (
+            <StyledDropdownMenuItem onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
+              {t('web.orgs.switcher.settings')}
+            </StyledDropdownMenuItem>
+          )}
+          <StyledDropdownMenuItem onSelect={() => navigateShell('/orgs/new')}>{t('web.orgs.switcher.create')}</StyledDropdownMenuItem>
+          <StyledDropdownMenuItem onSelect={() => navigateShell('/account')}>{t('web.orgs.switcher.account')}</StyledDropdownMenuItem>
+          <StyledDropdownMenuSeparator />
+          <StyledDropdownMenuItem onSelect={() => void sessionStore.signOut()}>{t('web.signOut.action')}</StyledDropdownMenuItem>
+        </StyledDropdownMenuContent>
+      </DropdownMenu>
+    </nav>
   )
 }

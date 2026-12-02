@@ -10,6 +10,9 @@
  *
  * WEB-15: the header's bell, and the notification runtime (stream, alerts and, on the shell's own pages, the
  * toaster), all loaded once someone is signed in (`notifications/shell-parts.tsx`).
+ *
+ * WEB-12: each page's title (`titles.ts`: the route's, or the page's own) and the route announcer, which reads the new
+ * title after a route change.
  */
 import { Suspense, type ReactNode } from 'react'
 import { webCrashReporter } from '../host/shell-host'
@@ -21,11 +24,13 @@ import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
 import { ReauthNotice } from './ReauthNotice'
+import { RouteAnnouncer } from './RouteAnnouncer'
 import { useShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'
 import { SignedInRoute } from './SignedInRoute'
+import { ROUTE_TITLE_KEYS, ShellTitle } from './titles'
 
 /** The prefix of every organisation page (#367, "Web routes"). */
 export const ORG_PATTERN_PREFIX = '/o/:orgSlug'
@@ -40,6 +45,8 @@ export function guardPage(definition: ShellRouteDefinition, params: Record<strin
   let content = page
   // Inside `OrgRoute`, so an organisation page's flag is read for that organisation
   if (definition.flag) content = <FlagGate flag={definition.flag}>{content}</FlagGate>
+  // WEB-12: the route's title, inside OrgRoute for the organisation's name; a page's own title wins (titles.ts)
+  content = <><ShellTitle titleKey={ROUTE_TITLE_KEYS[definition.name]} />{content}</>
   const orgPage = definition.pattern === ORG_PATTERN_PREFIX || definition.pattern.startsWith(`${ORG_PATTERN_PREFIX}/`)
   if (orgPage) content = <OrgRoute slug={params.orgSlug ?? ''}>{content}</OrgRoute>
   if (definition.signIn || orgPage) content = <SignedInRoute>{content}</SignedInRoute>
@@ -60,6 +67,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
     <>
       {definition?.fullScreen ? <div className="h-full">{content}</div> : <ShellFrame headerEnd={<ShellHeaderEnd />}>{content}</ShellFrame>}
       <ReauthNotice />
+      <RouteAnnouncer />
       <NotificationsRuntime toaster={!definition?.fullScreen} />
     </>
   )

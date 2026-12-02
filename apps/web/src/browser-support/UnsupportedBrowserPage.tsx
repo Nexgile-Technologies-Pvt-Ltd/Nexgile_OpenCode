@@ -3,19 +3,18 @@
  * browsers (`SUPPORTED_BROWSERS`), the missing feature ids in a closed "Details" section, and "Continue anyway" for
  * this tab. `BrowserSupportGate` decides between it and the shell; `main.tsx` renders the gate.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageColumn, PrimaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
+import { useShellTitle } from '../shell/titles'
 import { continuedAnyway, rememberContinueAnyway, showsUnsupportedPage } from './gate'
 import { SUPPORTED_BROWSERS } from './policy'
 
 export function UnsupportedBrowserPage({ missing, onContinue }: { missing: readonly string[]; onContinue: () => void }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  useEffect(() => {
-    document.title = t('web.titles.unsupported')
-  }, [t])
+  useShellTitle('web.titles.unsupported')
   return (
     <main id="main" className="h-full overflow-auto bg-background text-foreground" data-testid="unsupported-browser">
       <PageColumn>

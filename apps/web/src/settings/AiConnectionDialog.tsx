@@ -15,6 +15,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AiConnection, AiProviderType, Workspace } from '@nexgile/platform-client'
+import { useErrorSummary } from '../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -105,6 +106,8 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     if (running.current) return
     if (hasProblems(problems)) {
       setTouched('all')
+      // WEB-12: the summary, and the first field in error takes the focus
+      errors.show(true)
       return
     }
     running.current = true
@@ -124,6 +127,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     } catch (error) {
       const found = aiProblem(error)
       if (!found.silent) setProblem(found)
+      if (!found.silent && found.fieldReasons) errors.show(true)
       if (!found.fieldReasons && !found.conflict && !found.notAllowed && !found.gone && !found.retryAfterSeconds && found.key.startsWith('web.common.unexpected')) {
         reportSettingsProblem(error, 'ai')
       }
@@ -151,6 +155,16 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   }
 
   const slug = mode === 'add' ? slugFromName(form.name, takenSlugs) : stored?.slug ?? ''
+  const errors = useErrorSummary([
+    { id: `${id}-name`, label: t('web.settings.ai.name'), message: words(shown('name')) },
+    { id: `${id}-preset`, label: t('web.settings.ai.provider'), message: words(shown('presetId')) },
+    { id: `${id}-api`, label: t('web.settings.ai.api'), message: preset && preset.providerTypes.length > 1 ? words(shown('providerType')) : null },
+    { id: `${id}-url`, label: t('web.settings.ai.baseUrl'), message: words(shown('baseUrl')) },
+    { id: `${id}-models`, label: t('web.settings.ai.models'), message: words(shown('models')) },
+    { id: `${id}-default`, label: t('web.settings.ai.defaultModel'), message: words(shown('defaultModel')) },
+    { id: `${id}-key`, label: t('web.settings.ai.apiKey'), message: mode === 'add' ? words(shown('apiKey')) : null },
+    { id: `${id}-scope-chosen`, label: t('web.settings.ai.workspaces'), message: words(shown('workspaceIds')) },
+  ])
   const required = modelsRequired(form)
   const shareable = presets.filter(option => !option.problem)
   const refused = presets.filter(option => option.problem)
@@ -182,6 +196,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
         </div>
       )}
 
+      {errors.summary}
       <Field id={`${id}-name`} label={t('web.settings.ai.name')} hint={slug ? t('web.settings.ai.nameHint', { slug: workspaceSlugOf(slug) }) : undefined} error={words(shown('name'))}>
         {described => (
           <input
@@ -406,7 +421,7 @@ function WorkspaceScope({ id, form, busy, error, onChange }: {
         {t('web.settings.ai.allWorkspaces')}
       </label>
       <label className="flex items-center gap-2 text-label-sm">
-        <input type="radio" name={`${id}-scope`} checked={chosen} disabled={busy} onChange={() => onChange({ scope: 'selected' })} data-ai-scope="selected" />
+        <input type="radio" id={`${id}-chosen`} name={`${id}-scope`} checked={chosen} disabled={busy} onChange={() => onChange({ scope: 'selected' })} data-ai-scope="selected" />
         {t('web.settings.ai.chosenWorkspaces')}
       </label>
       {chosen && (

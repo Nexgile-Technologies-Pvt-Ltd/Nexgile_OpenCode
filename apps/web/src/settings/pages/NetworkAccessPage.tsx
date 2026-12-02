@@ -8,9 +8,10 @@
  * The rules and the words for each wrong entry are in `network-model.ts`; each shows under the list before anything
  * is sent, and a refusal of the server is shown for the entry its `details[].path` names.
  */
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
+import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -110,6 +111,14 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
   const blocked = faults.length > 0
   const disabled = busy || !changed || blocked
   const faultsId = `${id}-faults`
+  const hostsRef = useRef<HTMLTextAreaElement>(null)
+  const faultTexts = [
+    ...faults.map(entry => t('web.settings.network.faultLine', { line: entry.line, host: shorten(entry.host), message: t(HOST_FAULT_KEYS[entry.fault!], { max: EGRESS_MAX_HOSTS }) })),
+    ...serverFaults.map(entry => t('web.settings.network.faultLine', { line: entry.line, host: shorten(entry.host), message: t(HOST_FAULT_KEYS[hostFault(entry.host) ?? 'invalid'], { max: EGRESS_MAX_HOSTS }) })),
+    ...(listRefused ? [t(HOST_FAULT_KEYS.tooMany, { max: EGRESS_MAX_HOSTS })] : []),
+  ]
+  // WEB-12: after the server refused hosts, the summary (the list's first problem) and the focus on the list
+  const errors = useErrorSummary([{ id: `${id}-hosts`, label: t('web.settings.network.hostsLabel'), message: faultTexts[0] }])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -125,8 +134,11 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
       setJustSaved(true)
     } catch (error) {
       const found = refusedEntries(error)
-      if (found.indexes.length > 0 || found.list) setRefused({ sent: hosts, ...found })
-      else setProblem(settingsProblem(error))
+      if (found.indexes.length > 0 || found.list) {
+        setRefused({ sent: hosts, ...found })
+        errors.show()
+        hostsRef.current?.focus()
+      } else setProblem(settingsProblem(error))
     } finally {
       setBusy(false)
     }
@@ -134,10 +146,12 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
 
   return (
     <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-3" aria-labelledby="settings-network-allowed" data-network-form="">
+      {errors.summary}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-hosts`} className="text-label-sm font-medium">{t('web.settings.network.hostsLabel')}</label>
         <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('web.settings.network.hostsHint', { max: EGRESS_MAX_HOSTS })}</p>
         <textarea
+          ref={hostsRef}
           id={`${id}-hosts`}
           name="allowedHosts"
           rows={10}
@@ -159,14 +173,14 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
       </div>
       {(blocked || serverFaults.length > 0 || listRefused) && (
         <ul id={faultsId} className="flex flex-col gap-1 text-label-sm text-destructive" data-network-faults="">
-          {faults.map(entry => (
+          {faults.map((entry, index) => (
             <li key={`${entry.line}:${entry.host}`} data-network-fault={entry.fault} data-line={entry.line}>
-              {t('web.settings.network.faultLine', { line: entry.line, host: shorten(entry.host), message: t(HOST_FAULT_KEYS[entry.fault!], { max: EGRESS_MAX_HOSTS }) })}
+              {faultTexts[index]}
             </li>
           ))}
-          {serverFaults.map(entry => (
+          {serverFaults.map((entry, index) => (
             <li key={`server:${entry.line}:${entry.host}`} data-network-fault="server" data-line={entry.line}>
-              {t('web.settings.network.faultLine', { line: entry.line, host: shorten(entry.host), message: t(HOST_FAULT_KEYS[hostFault(entry.host) ?? 'invalid'], { max: EGRESS_MAX_HOSTS }) })}
+              {faultTexts[faults.length + index]}
             </li>
           ))}
           {listRefused && <li data-network-fault="list">{t(HOST_FAULT_KEYS.tooMany, { max: EGRESS_MAX_HOSTS })}</li>}

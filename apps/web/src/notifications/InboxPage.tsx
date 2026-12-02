@@ -98,13 +98,13 @@ export default function InboxPage() {
           ))}
         </div>
         {memberships.length > 1 && (
-          <label className="flex items-center gap-2 text-label-sm">
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-label-sm">
             <span className="text-foreground/70">{t('web.notifications.inbox.organisation')}</span>
             <select
               value={orgId ?? ALL_ORGS}
               onChange={event => setOrg(event.target.value)}
               data-inbox-org=""
-              className="h-8 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {memberships.map(m => (
                 <option key={m.orgId} value={m.orgId}>{m.name}</option>

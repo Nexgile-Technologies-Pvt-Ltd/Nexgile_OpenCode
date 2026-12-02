@@ -1,7 +1,8 @@
 /**
  * `/orgs/new` (WEB-03 step 6): Name and URL name (filled from the name until the person edits it),
  * checked as the person types and again on Create; the rules and the answers' messages are in
- * `create-org.ts`. After a failed submit, focus goes to the first field in error.
+ * `create-org.ts`. After a failed submit, focus goes to the first field in error, under the summary of the errors
+ * (WEB-12).
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +11,7 @@ import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem, type NameFault, type SlugFault } from './create-org'
+import { useErrorSummary } from './error-summary'
 import { Notice, PageColumn, PrimaryButton, TextField } from './page-parts'
 import { platform } from '../shell/platform'
 
@@ -54,6 +56,10 @@ export default function CreateOrgPage() {
   const nameError = nameFault ? t(NAME_FAULT_KEYS[nameFault], { max: ORG_NAME_MAX }) : problem?.field === 'name' ? t(problem.key, problem.values) : null
   const slugError = slugFault ? t(SLUG_FAULT_KEYS[slugFault], { max: SLUG_MAX_CHARS }) : problem?.field === 'slug' ? t(problem.key, problem.values) : null
   const formProblem = problem && !problem.field ? problem : null
+  const errors = useErrorSummary([
+    { id: 'org-name', label: t('web.orgs.create.name'), message: nameError },
+    { id: 'org-slug', label: t('web.orgs.create.slug'), message: slugError },
+  ])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -63,6 +69,7 @@ export default function CreateOrgPage() {
     const slugNow = checkSlug(slug)
     if (nameNow || slugNow) {
       setProblem(null)
+      errors.show()
       ;(nameNow ? nameRef : slugRef).current?.focus()
       return
     }
@@ -77,6 +84,7 @@ export default function CreateOrgPage() {
     if (outcome.kind === 'failed') {
       setProblem(outcome.problem)
       if (outcome.problem.retryAfterSeconds) setHeld(form.heldSeconds())
+      if (outcome.problem.field) errors.show()
       if (outcome.problem.field === 'slug') slugRef.current?.focus()
       else if (outcome.problem.field === 'name') nameRef.current?.focus()
     }
@@ -91,6 +99,7 @@ export default function CreateOrgPage() {
         <p className="text-label-sm text-foreground/70">{t('web.orgs.create.description')}</p>
       </div>
       <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-4" aria-label={t('web.orgs.create.title')}>
+        {errors.summary}
         <TextField
           ref={nameRef}
           id="org-name"
