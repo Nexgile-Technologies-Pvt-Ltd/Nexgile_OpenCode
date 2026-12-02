@@ -3,8 +3,9 @@
  * by stub program sources (an API token, an MCP client, an agent), their marks seen by a connected reader, the
  * Markdown copy (the text as if every pending suggestion were rejected), accept and reject byte for byte, two deciders
  * at once, outdated suggestions, withdraw, an approved document, a writer's registered suggestion, the refusals and
- * limits of the routes, and a decision whose persistence step loses its database connection. Run by
- * `bun run test:platform` with TEST_DATABASE_URL.
+ * limits of the routes, and a decision whose persistence step loses its database connection (M1); bulk decisions,
+ * notifications, the per-program minute, the hourly pause, 500 pending suggestions with the create and bulk-accept times,
+ * and two instances (M3). Run by `bun run test:platform` with TEST_DATABASE_URL.
  *
  * The co-editing service runs on its own pool behind a TCP proxy (`@nexgile/db`'s `startTcpProxy`), so a test can
  * drop its connections exactly when a server change is stored.
@@ -19,8 +20,9 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import type { SpecsCollabConfig } from '../../config.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
 import { applyServerChange, ServerChangeStoredError, startCollab, type CollabService } from '../collab/index.ts'
+import { setActiveCollabService } from '../collab/service.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
-import { createSuggestion, decideSuggestion, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createSuggestion, decideSuggestion, PAUSE_WINDOW_MS, registerLockedDecisionCheck, startSuggestions, suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 
 setDefaultTimeout(30_000)
 
@@ -633,6 +635,39 @@ describe('a writer’s suggestion (register)', () => {
     expect((await activityOf(id)).map((r) => r.verb)).toEqual(['specs.suggestion.created'])
   })
 
+  test('registering the id of another organisation’s suggestion makes the caller’s own, as an unused id does; the other stays as it was (OPS-12’s finding)', async () => {
+    const doc = await newDoc('Ids of another organisation.')
+    const theirs = await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: ' of another organisation' } } })
+    expect(theirs.status).toBe(201)
+    // a document of B's, where B's owner writes
+    const B = c.orgB.id
+    const bActor = { userId: P.outsider.userId, source: 'person' as const }
+    const bDoc = await w.t.db.withOrg(
+      B,
+      async (tx) => {
+        const project = await createProject(tx, sctx, bActor, { name: 'Other suggestions', key: 'SUGB', description: 'SPC-04', visibility: 'private' })
+        const made = await createSpec(tx, sctx, bActor, project.id, { name: 'B spec', type: 'feature', description: 'SPC-04', markdown: { design: '# Design\n\nB writes here.\n' } })
+        return (made.documents.find((x) => x.kind === 'design') ?? made.documents[0]!).id
+      },
+      { userId: P.outsider.userId },
+    )
+    const register = (id: string) => w.call(P.outsider, 'POST', `${listPath(bDoc, B)}/register`, { id, kind: 'insert', anchor: { quote: { exact: 'writes' } } })
+    const taken = await register(theirs.body.id)
+    const unused = await register(Bun.randomUUIDv7())
+    expect([taken.status, unused.status]).toEqual([200, 200])
+    expect(Suggestion.parse(taken.body)).toMatchObject({ id: theirs.body.id, documentId: bDoc, authorUserId: P.outsider.userId, source: 'person', status: 'pending' })
+    // retried, it is the same record
+    expect((await register(theirs.body.id)).body).toEqual(taken.body)
+    // A's is untouched, and each organisation reads its own
+    const own = await w.call(P.owner, 'GET', onePath(theirs.body.id))
+    expect(own.body).toMatchObject({ id: theirs.body.id, documentId: doc.id, authorUserId: P.commenter.userId, kind: 'delete', status: 'pending' })
+    expect((await w.call(P.outsider, 'GET', onePath(theirs.body.id, B))).body).toMatchObject({ documentId: bDoc })
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_suggestions where id = ${theirs.body.id}`)).toBe(2)
+    // deciding one leaves the other pending
+    expect((await decide(P.owner, theirs.body.id, 'reject')).status).toBe(200)
+    expect((await w.call(P.outsider, 'GET', onePath(theirs.body.id, B))).body.status).toBe('pending')
+  })
+
   test('the writer’s marks fill the record’s kind and texts after the next revision; Accept then applies them', async () => {
     const doc = await newDoc('Use the old words here.')
     const editor = await connect(P.editor, doc)
@@ -655,6 +690,38 @@ describe('a writer’s suggestion (register)', () => {
     expect(accepted.status).toBe(200)
     expect(await markdownOf(doc.id)).toContain('Use the new words here.')
     await until(() => yjsAdapter.toMarkdown(editor.doc(), doc.kind).includes('Use the new words here.') && marksIn(editor, doc.kind).size === 0, 'the editor has the accepted text')
+  })
+
+  test('a writer’s suggestion decided before the next revision filled its record keeps its kind and texts (one and bulk)', async () => {
+    // no reconcile runs here: the decision is the first to read the marks
+    stopSuggestions()
+    try {
+      const doc = await newDoc('Decide early here, and bulk early there.')
+      const editor = await connect(P.editor, doc)
+      const reader = await connect(P.viewer, doc)
+      const one = Bun.randomUUIDv7()
+      const two = Bun.randomUUIDv7()
+      for (const [id, exact] of [
+        [one, 'early here'],
+        [two, 'early there'],
+      ] as const) {
+        expect((await w.call(P.editor, 'POST', `${listPath(doc.id)}/register`, { id, kind: 'insert', anchor: { quote: { exact } } })).status).toBe(200)
+        const range = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact, prefix: '', suffix: '' })
+        yjsAdapter.edit(editor.doc(), doc.kind, (tr) => proposeSuggestion(tr, { id, kind: 'replace', from: range.from!, to: range.to!, text: kept(`${exact.replace('early', 'filled')}`) }), 'editor')
+      }
+      await until(() => marksIn(reader, doc.kind).size === 2, 'the server has both marks')
+      expect((await w.call(P.viewer, 'GET', onePath(one))).body).toMatchObject({ kind: 'insert', beforeText: '', afterText: '' })
+      const rejected = await decide(P.owner, one, 'reject')
+      expect(rejected.status).toBe(200)
+      expect(rejected.body).toMatchObject({ status: 'rejected', kind: 'replace', beforeText: 'early here', afterText: 'filled here' })
+      const accepted = await bulk(P.owner, doc, { decision: 'accept', ids: [two] })
+      expect(accepted.status).toBe(200)
+      expect(accepted.body.decided).toMatchObject([{ id: two, status: 'accepted', kind: 'replace', beforeText: 'early there', afterText: 'filled there' }])
+      expect((await activityOf(two)).at(-1)!.data).toMatchObject({ kind: 'replace', before_bytes: 11, after_bytes: 12 })
+      expect(await markdownOf(doc.id)).toContain('Decide early here, and bulk filled there.')
+    } finally {
+      stopSuggestions = startSuggestions(env)
+    }
   })
 
   test('a registered suggestion whose marks never arrive is outdated 10 minutes after it was registered', async () => {
@@ -711,5 +778,447 @@ describe('the decide path on the service', () => {
     // the stored update names the suggestion
     const [last] = (await w.t.admin`select source_ref from spec_document_updates where document_id = ${doc.id} order by id desc limit 1`) as Array<{ source_ref: unknown }>
     expect(last!.source_ref).toEqual({ kind: 'suggestions', ref: s.id })
+  })
+})
+
+// M3: bulk decisions, notifications, limits and pauses
+
+const agentOf = (run: string, userId = P.owner.userId): SuggestionActor => ({ userId, source: 'agent', sourceRef: run, sourceDetails: { agentRunId: run, model: 'test-model' } })
+/** `specs.agent_drafting` on (agents' suggestions are refused without it). */
+const agentEnv = (): SuggestionsEnv => ({ ...env, flagEnabled: () => true })
+const bulk = (who: Person | null, doc: Doc, body: unknown) => w.call(who, 'POST', `${listPath(doc.id)}/decide`, body)
+const notificationsOf = async (type: string, documentId: string) =>
+  (await w.t.admin`select user_id::text as "userId", payload from notifications where type = ${type} and payload->>'documentId' = ${documentId} order by created_at, id`) as Array<{
+    userId: string
+    payload: Record<string, unknown>
+  }>
+/** `count` sentences `Item 000.` … that each occur once. */
+const items = (count: number) => Array.from({ length: count }, (_, i) => `Item ${String(i).padStart(3, '0')}.`)
+const statusCounts = async (documentId: string) =>
+  Object.fromEntries(((await w.t.admin`select status, count(*)::int as n from spec_suggestions where document_id = ${documentId} group by status`) as Array<{ status: string; n: number }>).map((r) => [r.status, r.n]))
+/** Stored changes made by the server (an editor's own updates may still be on their way). */
+const serverUpdates = (documentId: string) => scalar(w.t.admin`select count(*)::int as n from spec_document_updates where document_id = ${documentId} and source = 'server'`)
+const p95 = (ms: number[]) => [...ms].sort((a, b) => a - b)[Math.ceil(ms.length * 0.95) - 1]!
+
+describe('bulk decisions', () => {
+  test('“Accept all from” the spec agent accepts only its pending suggestions, in one stored change; the others stay pending (AC8)', async () => {
+    const doc = await newDoc('Alpha one. Beta two. Gamma three. Delta four.')
+    const reader = await connect(P.viewer, doc)
+    const a1 = await createSuggestion(agentEnv(), agentOf('run_bulk_1'), A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'one' } }, text: kept('uno-bulk') })
+    const a2 = await createSuggestion(agentEnv(), agentOf('run_bulk_2'), A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'Beta' } }, text: kept(' prime-bulk') })
+    const person = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'three' } }, text: kept('tres-bulk') })
+    const mcp: SuggestionActor = { userId: P.editor.userId, source: 'mcp', sourceRef: 'Bulk client', sourceDetails: { clientName: 'Bulk client', clientVersion: '2.0' } }
+    const fromMcp = await createSuggestion(env, mcp, A, doc.id, { kind: 'delete', anchor: { quote: { exact: ' Delta four.' } } })
+    await until(() => marksIn(reader, doc.kind).size === 4, 'four suggestions seen')
+    const updates = await storedUpdates(doc.id)
+    const decided = w.deps.metrics.specsSuggestionsDecided.get({ decision: 'accept' })
+    const res = await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })
+    expect(res.status).toBe(200)
+    expect({ decided: res.body.decided.map((s: { id: string }) => s.id).sort(), skipped: res.body.skipped }).toEqual({ decided: [a1.id, a2.id].sort(), skipped: [] })
+    for (const s of res.body.decided) expect(Suggestion.parse(s)).toMatchObject({ status: 'accepted', decidedBy: P.owner.userId, source: 'agent' })
+    expect(await storedUpdates(doc.id)).toBe(updates + 1)
+    expect(w.deps.metrics.specsSuggestionsDecided.get({ decision: 'accept' })).toBe(decided + 2)
+    expect({ person: await statusOf(person.body.id), mcp: await statusOf(fromMcp.id) }).toEqual({ person: 'pending', mcp: 'pending' })
+    // the stored Markdown has the agent's texts and still none of the others
+    const markdown = await markdownOf(doc.id)
+    expect(markdown).toContain('Alpha uno-bulk. Beta prime-bulk two. Gamma three. Delta four.')
+    for (const id of [a1.id, a2.id]) expect((await activityOf(id)).map((r) => r.verb)).toEqual(['specs.suggestion.created', 'specs.suggestion.accepted'])
+    await until(() => [...marksIn(reader, doc.kind).keys()].sort().join() === [person.body.id, fromMcp.id].sort().join(), 'the reader keeps only the others')
+    // by author: the commenter's alone, rejected
+    const byAuthor = await bulk(P.owner, doc, { decision: 'reject', authorUserId: P.commenter.userId })
+    expect(byAuthor.status).toBe(200)
+    expect(byAuthor.body.decided.map((s: { id: string }) => s.id)).toEqual([person.body.id])
+    expect(await statusOf(fromMcp.id)).toBe('pending')
+  })
+
+  test('a bulk accept skips an agent suggestion an Editor typed into after it was proposed (changed_after_proposal); it can then be accepted alone (AC13)', async () => {
+    const doc = await newDoc('Deploy the service. Rotate the keys.')
+    const editor = await connect(P.editor, doc)
+    const typedIn = await createSuggestion(agentEnv(), agentOf('run_typed'), A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'Deploy' } }, text: kept(' and verify') })
+    const untouched = await createSuggestion(agentEnv(), agentOf('run_typed'), A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'keys' } }, text: kept('vault-held secrets') })
+    await until(() => marksIn(editor, doc.kind).has(typedIn.id) && marksIn(editor, doc.kind).has(untouched.id), 'marks seen')
+    // the Editor types a word inside the agent's insertion: the text it carries is no longer what was proposed
+    const insertion = marksIn(editor, doc.kind).get(typedIn.id)!.parts.find((p) => p.kind === 'insert')!
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText('carefully ', insertion.from + ' and '.length), 'editor')
+    const reader = await connect(P.viewer, doc)
+    await until(() => marksIn(reader, doc.kind).get(typedIn.id)?.inserted === ' and carefully verify', 'the typed word reached the server')
+    const updates = await serverUpdates(doc.id)
+    const res = await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })
+    expect(res.status).toBe(200)
+    expect(res.body.decided.map((s: { id: string }) => s.id)).toEqual([untouched.id])
+    expect(res.body.skipped).toEqual([{ id: typedIn.id, reason: 'changed_after_proposal' }])
+    expect(await serverUpdates(doc.id)).toBe(updates + 1)
+    expect(await statusOf(typedIn.id)).toBe('pending')
+    // on its own it may be accepted, with the words typed into it
+    const alone = await decide(P.owner, typedIn.id, 'accept')
+    expect(alone.status).toBe(200)
+    expect(await markdownOf(doc.id)).toContain('Deploy and carefully verify the service. Rotate the vault-held secrets.')
+    // a bulk reject does not skip it (rejecting takes the typed word away with it)
+    const again = await createSuggestion(agentEnv(), agentOf('run_typed'), A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'Rotate' } }, text: ' now' })
+    await until(() => marksIn(editor, doc.kind).has(again.id), 'marks seen')
+    const part = marksIn(editor, doc.kind).get(again.id)!.parts.find((p) => p.kind === 'insert')!
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText('right', part.from + 1), 'editor')
+    await until(() => marksIn(reader, doc.kind).get(again.id)?.inserted === ' rightnow', 'typed')
+    const rejected = await bulk(P.owner, doc, { decision: 'reject', source: 'agent' })
+    expect(rejected.body).toMatchObject({ skipped: [] })
+    expect(rejected.body.decided.map((s: { id: string }) => s.id)).toEqual([again.id])
+  })
+
+  test('ids of another document 404 and over 500 ids 400, deciding nothing; decided and outdated ids are skipped; Commenter and Viewer 403 (C26)', async () => {
+    const doc = await newDoc('First document text. Removed soon.')
+    const other = await newDoc('Second document text.')
+    const editor = await connect(P.editor, doc)
+    const mine = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'First' } }, text: 'Initial' })
+    const theirs = await create(P.commenter, other, { kind: 'replace', anchor: { quote: { exact: 'Second' } }, text: 'Next' })
+    const updates = await storedUpdates(doc.id)
+    const crossed = await bulk(P.owner, doc, { decision: 'accept', ids: [mine.body.id, theirs.body.id] })
+    expect(crossed.status).toBe(404)
+    const unknown = await bulk(P.owner, doc, { decision: 'accept', ids: [Bun.randomUUIDv7()] })
+    expect(unknown.status).toBe(404)
+    const tooMany = await bulk(P.owner, doc, { decision: 'accept', ids: Array.from({ length: SUGGESTION_LIMITS.bulkMax + 1 }, () => Bun.randomUUIDv7()) })
+    expect(tooMany.status).toBe(400)
+    expect(tooMany.body.error.code).toBe('validation_failed')
+    expect((await bulk(P.owner, doc, { decision: 'withdraw' })).status).toBe(400)
+    expect((await bulk(P.commenter, doc, { decision: 'accept' })).status).toBe(403)
+    expect((await bulk(P.viewer, doc, { decision: 'accept' })).status).toBe(403)
+    expect((await bulk(P.outsider, doc, { decision: 'accept' })).status).toBe(404)
+    expect((await bulk(null, doc, { decision: 'accept' })).status).toBe(401)
+    expect({ mine: await statusOf(mine.body.id), theirs: await statusOf(theirs.body.id), updates: await storedUpdates(doc.id) }).toEqual({ mine: 'pending', theirs: 'pending', updates })
+    // one decided, one whose text is gone: both skipped, nothing changed
+    const gone = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'Removed' } }, text: 'Deleted' })
+    await until(() => marksIn(editor, doc.kind).has(gone.body.id), 'marks seen')
+    expect((await decide(P.owner, mine.body.id, 'accept')).status).toBe(200)
+    const part = marksIn(editor, doc.kind).get(gone.body.id)!
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.delete(part.from, part.to), 'editor')
+    await until(async () => (await markdownOf(doc.id)).includes('Initial document text.') && !(await markdownOf(doc.id)).includes('Removed'), 'the text is gone')
+    const before = await storedUpdates(doc.id)
+    const skipped = await bulk(P.owner, doc, { decision: 'reject', ids: [mine.body.id, gone.body.id] })
+    expect(skipped.status).toBe(200)
+    expect(skipped.body).toEqual({ decided: [], skipped: expect.arrayContaining([{ id: mine.body.id, reason: 'already_decided' }, { id: gone.body.id, reason: 'outdated' }]) })
+    expect(skipped.body.skipped).toHaveLength(2)
+    expect(await storedUpdates(doc.id)).toBe(before)
+    expect(await statusOf(gone.body.id)).toBe('outdated')
+    // nothing pending: an empty answer
+    expect((await bulk(P.owner, doc, { decision: 'accept' })).body).toEqual({ decided: [], skipped: [] })
+  })
+
+  test('an approved document: without a check 409 document_locked; reopen_then_decide decides', async () => {
+    const doc = await newDoc('Locked bulk text.')
+    const s = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'bulk' } }, text: 'many' })
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${doc.id}`
+    try {
+      const locked = await bulk(P.owner, doc, { decision: 'accept' })
+      expect(locked.status).toBe(409)
+      expect(locked.body.error.code).toBe('document_locked')
+      const asked: string[] = []
+      const off = registerLockedDecisionCheck(async (_tx, actor, row) => (asked.push(`${actor.userId}:${row.id}`), 'reopen_then_decide'))
+      try {
+        const res = await bulk(P.owner, doc, { decision: 'accept' })
+        expect(res.status).toBe(200)
+        expect(asked).toEqual([`${P.owner.userId}:${s.body.id}`])
+      } finally {
+        off()
+      }
+    } finally {
+      await w.t.admin`update spec_documents set lock = 'none' where id = ${doc.id}`
+    }
+  })
+})
+
+describe('notifications', () => {
+  test('the author is told once of a decision on their suggestion, with ids only; one bulk call is one notification with its count; deciding one’s own tells nobody (AC5)', async () => {
+    const doc = await newDoc('Notify one. Notify two. Notify three. Notify four. Own words.')
+    const ones = []
+    for (const word of ['one', 'two', 'three']) ones.push(await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: word } }, text: kept(`${word}!`) }))
+    const single = await create(P.editor, doc, { kind: 'delete', anchor: { quote: { exact: ' four' } } })
+    const own = await create(P.owner, doc, { kind: 'replace', anchor: { quote: { exact: 'Own' } }, text: 'My' })
+    expect((await decide(P.owner, single.body.id, 'accept')).status).toBe(200)
+    expect((await decide(P.owner, own.body.id, 'accept')).status).toBe(200)
+    expect((await bulk(P.owner, doc, { decision: 'reject', authorUserId: P.commenter.userId })).body.decided).toHaveLength(3)
+    const rows = await notificationsOf('specs.suggestion.decided', doc.id)
+    const [link] = (await w.t.admin`select p.key as "projectKey", s.slug as "specSlug" from spec_projects p join specs s on s.project_id = p.id where s.id = ${doc.specId}`) as Array<{ projectKey: string; specSlug: string }>
+    const [owner] = (await w.t.admin`select display_name as name from users where id = ${P.owner.userId}`) as Array<{ name: string | null }>
+    const base = { projectKey: link!.projectKey, specSlug: link!.specSlug, documentKind: doc.kind, documentId: doc.id, deciderName: owner!.name }
+    expect(rows).toEqual([
+      { userId: P.editor.userId, payload: { ...base, suggestionId: single.body.id, decision: 'accepted', count: 1 } },
+      { userId: P.commenter.userId, payload: { ...base, suggestionId: ones[0]!.body.id, decision: 'rejected', count: 3 } },
+    ])
+    // no text of a suggestion is in a payload or an email of the outbox
+    const outbox = JSON.stringify(await w.t.admin`select data from email_outbox where template = 'specs.suggestion.decided' and data::text like ${`%${doc.id}%`}`)
+    for (const t of ['one!', 'two!', 'three!']) expect(JSON.stringify(rows).includes(t) || outbox.includes(t)).toBe(false)
+  })
+
+  test('people who may decide are told of an agent’s suggestions once per document in 10 minutes; Commenters and Viewers are not', async () => {
+    const doc = await newDoc(items(4).join(' '))
+    for (const i of [0, 1, 2]) await createSuggestion(agentEnv(), agentOf('run_notify'), A, doc.id, { kind: 'delete', anchor: { quote: { exact: `Item 00${i}.` } } })
+    const rows = await notificationsOf('specs.suggestion.proposed', doc.id)
+    const told = rows.map((r) => r.userId)
+    expect(new Set(told).size).toBe(told.length)
+    expect(told).toEqual(expect.arrayContaining([P.editor.userId, P.editor2.userId]))
+    for (const nobody of [P.owner, P.commenter, P.viewer, P.outsider]) expect(told).not.toContain(nobody.userId)
+    expect(rows[0]!.payload).toMatchObject({ source: 'agent', reason: 'proposed', documentId: doc.id })
+    // the next window: told again
+    w.clock.now += 10 * 60_000
+    await createSuggestion(agentEnv(), agentOf('run_notify'), A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 003.' } } })
+    expect(await notificationsOf('specs.suggestion.proposed', doc.id)).toHaveLength(rows.length * 2)
+  })
+})
+
+describe('limits and pauses', () => {
+  test('the 31st creation in a minute from one API token answers 429 with Retry-After; other tokens and MCP clients have their own minute (AC10)', async () => {
+    const doc = await newDoc(items(40).join(' '))
+    const token = `tok_${Bun.randomUUIDv7().slice(-12)}`
+    const api: SuggestionActor = { userId: P.owner.userId, source: 'api', sourceRef: token, sourceDetails: { tokenId: token, tokenName: 'CI token' } }
+    for (let i = 0; i < SUGGESTION_LIMITS.programPerMinute; i++) {
+      await createSuggestion(env, api, A, doc.id, { kind: 'delete', anchor: { quote: { exact: `Item ${String(i).padStart(3, '0')}.` } } })
+    }
+    const refused = await createSuggestion(env, api, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 030.' } } }).catch((e: unknown) => e)
+    expect(refused).toMatchObject({ code: 'rate_limited', status: 429 })
+    const seconds = Number((refused as { headers: Record<string, string> }).headers['Retry-After'])
+    expect(seconds).toBeGreaterThanOrEqual(1)
+    expect(seconds).toBeLessThanOrEqual(60)
+    expect(await statusCounts(doc.id)).toEqual({ pending: 30 })
+    const other: SuggestionActor = { ...api, sourceRef: `${token}_2`, sourceDetails: { tokenId: `${token}_2`, tokenName: 'Other token' } }
+    expect((await createSuggestion(env, other, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 030.' } } })).source).toBe('api')
+    const mcp: SuggestionActor = { userId: P.owner.userId, source: 'mcp', sourceRef: token, sourceDetails: { clientName: token, clientVersion: '1.0' } }
+    expect((await createSuggestion(env, mcp, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 031.' } } })).source).toBe('mcp')
+    // a minute later, the token may again
+    w.clock.now += 61_000
+    expect((await createSuggestion(env, api, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 032.' } } })).sourceKey).toBe(`api:${token}`)
+  })
+
+  test('the 201st suggestion of one agent run in a document within an hour answers 429 suggestions_paused; deciders are told once; after the hour it may again (AC14)', async () => {
+    const doc = await newDoc(items(205).join(' '))
+    const elsewhere = await newDoc('Another document for the paused run.')
+    const run = agentOf(`run_pause_${Bun.randomUUIDv7().slice(-8)}`)
+    const quote = (i: number) => ({ quote: { exact: `Item ${String(i).padStart(3, '0')}.` } })
+    for (let i = 0; i < SUGGESTION_LIMITS.perSourceHourly; i++) await createSuggestion(agentEnv(), run, A, doc.id, { kind: 'delete', anchor: quote(i) })
+    const paused = w.deps.metrics.specsSuggestionsPaused.get({ source: 'agent' })
+    const updates = await storedUpdates(doc.id)
+    for (const attempt of [1, 2, 3]) {
+      const refused = await createSuggestion(agentEnv(), run, A, doc.id, { kind: 'delete', anchor: quote(200) }).catch((e: unknown) => e)
+      expect({ attempt, refused }).toMatchObject({ attempt, refused: { code: 'suggestions_paused', status: 429, headers: { 'Retry-After': '3600' } } })
+    }
+    expect(await statusCounts(doc.id)).toEqual({ pending: 200 })
+    expect(await storedUpdates(doc.id)).toBe(updates)
+    expect(w.deps.metrics.specsSuggestionsPaused.get({ source: 'agent' })).toBe(paused + 3)
+    // one pause notification for each person who may decide (the person the run acts for is not told of their own run)
+    const notes = (await notificationsOf('specs.suggestion.proposed', doc.id)).filter((n) => n.payload.reason === 'paused')
+    const told = notes.map((n) => n.userId)
+    expect(new Set(told).size).toBe(told.length)
+    expect(told).toEqual(expect.arrayContaining([P.editor.userId, P.editor2.userId]))
+    for (const nobody of [P.owner, P.commenter, P.viewer]) expect(told).not.toContain(nobody.userId)
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_suggestions where id = ${String(notes[0]!.payload.suggestionId)} and document_id = ${doc.id}`)).toBe(1)
+    // the log line names the source by a digest only
+    const logged = [...w.lines, ...app.lines].filter((l) => l.includes('specs.suggestion.paused') && l.includes(doc.id))
+    expect(logged.length).toBe(3)
+    for (const l of logged) expect(l.includes(run.sourceRef!)).toBe(false)
+    // other runs here, and this run elsewhere, are not paused
+    expect((await createSuggestion(agentEnv(), agentOf('run_pause_other'), A, doc.id, { kind: 'delete', anchor: quote(201) })).status).toBe('pending')
+    expect((await createSuggestion(agentEnv(), run, A, elsewhere.id, { kind: 'delete', anchor: { quote: { exact: 'Another' } } })).status).toBe('pending')
+    // an hour after its suggestions, the run may suggest here again (this environment's clock only)
+    const later: SuggestionsEnv = { ...agentEnv(), now: () => w.clock.now + PAUSE_WINDOW_MS + 1000 }
+    expect((await createSuggestion(later, run, A, doc.id, { kind: 'delete', anchor: quote(202) })).status).toBe('pending')
+  }, 120_000)
+})
+
+describe('500 pending suggestions', () => {
+  test('creating with up to 500 pending is fast (p95 under 300 ms); the 501st answers 422 limit_reached; register too (AC16, E4)', async () => {
+    const doc = await newDoc(items(SUGGESTION_LIMITS.pendingPerDocument + 1).join('\n\n'))
+    big = doc
+    const quote = (i: number) => ({ quote: { exact: `Item ${String(i).padStart(3, '0')}.` } })
+    const commenter: SuggestionActor = { userId: P.commenter.userId, source: 'person' }
+    for (let i = 0; i < 450; i++) await createSuggestion(env, commenter, A, doc.id, { kind: 'replace', anchor: quote(i), text: `Point ${i}.` })
+    // the last 50 over HTTP, timed (a fresh minute for the person's rate limit)
+    w.clock.now += 61_000
+    const times: number[] = []
+    for (let i = 450; i < 500; i++) {
+      const started = performance.now()
+      const res = await create(P.editor2, doc, { kind: 'replace', anchor: quote(i), text: `Point ${i}.` })
+      times.push(performance.now() - started)
+      expect(res.status).toBe(201)
+    }
+    measured.createP95 = p95(times)
+    expect(measured.createP95).toBeLessThan(300)
+    const full = await create(P.editor2, doc, { kind: 'replace', anchor: quote(500), text: 'Point 500.' })
+    expect(full.status).toBe(422)
+    expect(full.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'pending_suggestions', max: 500 } })
+    const registered = await w.call(P.editor, 'POST', `${listPath(doc.id)}/register`, { id: Bun.randomUUIDv7(), kind: 'insert', anchor: quote(500) })
+    expect(registered.status).toBe(422)
+    expect(await statusCounts(doc.id)).toEqual({ pending: 500 })
+  }, 180_000)
+
+  test('a bulk accept of 500 whose persistence step loses its connection leaves all 500 pending; the retry accepts all 500 once, in under 2 s (AC15, E4)', async () => {
+    const doc = big!
+    const reader = await connect(P.viewer, doc)
+    await until(() => marksIn(reader, doc.kind).size === 500, 'all 500 seen', 20_000)
+    const before = await markdownOf(doc.id)
+    const updates = await storedUpdates(doc.id)
+    const applyFailures = w.deps.metrics.specsSuggestionsApplyFailures.get()
+    fault.persist = true
+    const failed = await bulk(P.owner, doc, { decision: 'accept' }).finally(() => proxy.up())
+    expect(failed.status).toBe(503)
+    expect(failed.body.error.code).toBe('unavailable')
+    expect(fault.persist).toBe(false)
+    expect(w.deps.metrics.specsSuggestionsApplyFailures.get()).toBe(applyFailures + 1)
+    expect(await statusCounts(doc.id)).toEqual({ pending: 500 })
+    expect(await storedUpdates(doc.id)).toBe(updates)
+    expect(await markdownOf(doc.id)).toBe(before)
+    await tick(200)
+    expect(marksIn(reader, doc.kind).size).toBe(500)
+    // the retry after the fault: all 500 at once, timed
+    let took = 0
+    await until(async () => {
+      const started = performance.now()
+      const again = await bulk(P.owner, doc, { decision: 'accept' })
+      if (again.status === 503) return false
+      took = performance.now() - started
+      expect(again.status).toBe(200)
+      expect({ decided: again.body.decided.length, skipped: again.body.skipped }).toEqual({ decided: 500, skipped: [] })
+      return true
+    }, 'the retry accepted', 30_000)
+    measured.bulkAcceptMs = took
+    expect(took).toBeLessThan(2000)
+    expect(await statusCounts(doc.id)).toEqual({ accepted: 500 })
+    expect(await storedUpdates(doc.id)).toBe(updates + 1)
+    const after = await markdownOf(doc.id)
+    for (const i of [0, 249, 499]) expect(after).toContain(`Point ${i}.`)
+    expect(after).toContain('Item 500.')
+    expect(after).not.toContain('Item 499.')
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_activity where object_type = 'spec_suggestion' and verb = 'specs.suggestion.accepted' and data->>'document_id' = ${doc.id}`)).toBe(500)
+    // each author is told once, with their count
+    const told = (await notificationsOf('specs.suggestion.decided', doc.id)).map((n) => [n.userId, n.payload.count])
+    expect(told.sort()).toEqual(
+      [
+        [P.commenter.userId, 450],
+        [P.editor2.userId, 50],
+      ].sort(),
+    )
+    await until(() => marksIn(reader, doc.kind).size === 0, 'the reader has the accepted text', 20_000)
+    console.log(`[SPC-04 E4] create p95 with up to 500 pending: ${measured.createP95?.toFixed(1)} ms; bulk accept of 500: ${measured.bulkAcceptMs?.toFixed(1)} ms`)
+  }, 180_000)
+})
+
+let big: Doc | null = null
+const measured: { createP95?: number; bulkAcceptMs?: number } = {}
+
+describe('two instances', () => {
+  let db2: Db
+  let app2: WorldApp
+  let servers2: RunningServers
+  let service2: CollabService
+  let wsBase2 = ''
+
+  beforeAll(async () => {
+    db2 = await createDb({ url: w.t.url, env: 'test', poolMax: 6 })
+    app2 = w.app({ config: { port: 0, internalPort: 0 } })
+    const webSockets = new WebSocketRouteRegistry()
+    service2 = await startCollab({ db: db2, config: config(), logger: app2.deps.logger, authenticator: app2.deps.authenticator, audit: app2.deps.auditSink, now: () => w.clock.now, webSockets, flags: w.deps.flags })
+    // applyServerChange of this process stays instance one's
+    setActiveCollabService(service)
+    servers2 = startServers({ deps: app2.deps, publicApp: app2.publicApp, internalApp: app2.internalApp, webSockets })
+    wsBase2 = `ws://127.0.0.1:${servers2.public.port}`
+  }, 60_000)
+
+  afterAll(async () => {
+    await service2?.close()
+    servers2?.forceClose()
+    await db2?.close()
+  })
+
+  test('a suggestion made on one instance is seen by a reader on the other; accepted on the other, the first instance’s reader has the text (C33)', async () => {
+    const doc = await newDoc('Two instances share this text.')
+    const one = await connect(P.viewer, doc)
+    const two = createCollabProvider({
+      documentId: doc.id,
+      doc: new Y.Doc(),
+      kind: doc.kind,
+      getTicket: () => ticketFor(P.editor, doc.id),
+      createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase2), { headers: { origin: ORIGIN, cookie: P.editor.cookie } } as unknown as string[]) as unknown as CollabSocket,
+      backoff: { minMs: 50, maxMs: 200 },
+    })
+    providers.push(two)
+    await until(() => two.status() === 'synced', 'synced on instance two')
+    expect(await service2.roomOf(doc.id)).not.toBeNull()
+    const made = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'share' } }, text: 'keep' })
+    expect(made.status).toBe(201)
+    await until(() => marksIn(two, doc.kind).get(made.body.id)?.inserted === 'keep', 'seen on instance two', 3000)
+    const onTwo: SuggestionsEnv = { ...env, applyServerChange: service2.applyServerChange.bind(service2) as typeof applyServerChange }
+    const owner: SuggestionActor = { userId: P.owner.userId, source: 'person' }
+    expect((await decideSuggestion(onTwo, owner, A, made.body.id, 'accept')).status).toBe('accepted')
+    await until(() => yjsAdapter.toMarkdown(one.doc(), doc.kind).includes('Two instances keep this text.') && marksIn(one, doc.kind).size === 0, 'accepted on instance one', 3000)
+    await until(() => marksIn(two, doc.kind).size === 0, 'accepted on instance two', 3000)
+    expect(await markdownOf(doc.id)).toContain('Two instances keep this text.')
+  })
+})
+
+describe('listing', () => {
+  test('order=desc lists newest first, page by page, with the same records as the default order', async () => {
+    const doc = await newDoc(items(5).join(' '))
+    const made: string[] = []
+    for (let i = 0; i < 5; i++) {
+      w.clock.now += 1000
+      made.push((await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: `Item ${String(i).padStart(3, '0')}.` } } })).body.id)
+    }
+    for (const id of made.slice(0, 3)) expect((await decide(P.owner, id, 'reject')).status).toBe(200)
+    const pages: string[] = []
+    let cursor: string | null = null
+    do {
+      const res = await w.call(P.viewer, 'GET', `${listPath(doc.id)}?status=decided&limit=2&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+      expect(res.status).toBe(200)
+      const page = SuggestionList.parse(res.body)
+      pages.push(...page.items.map((s) => s.id))
+      cursor = page.nextCursor
+    } while (cursor)
+    expect(pages).toEqual(made.slice(0, 3).reverse())
+    const asc = SuggestionList.parse((await w.call(P.viewer, 'GET', `${listPath(doc.id)}?status=all`)).body).items.map((s) => s.id)
+    expect(asc).toEqual(made)
+    expect((await w.call(P.viewer, 'GET', `${listPath(doc.id)}?order=sideways`)).status).toBe(400)
+  })
+})
+
+describe('editing alongside, and what is deleted', () => {
+  test('accept and reject while an Editor types in the same paragraph keep both; every copy ends the same (C1)', async () => {
+    const doc = await newDoc('Shared line with old text inside and spare words here.')
+    const editor = await connect(P.editor, doc)
+    const reader = await connect(P.viewer, doc)
+    const accepted = await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'old text' } }, text: kept('fresh text') })
+    const rejected = await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: ' spare words' } } })
+    expect([accepted.status, rejected.status]).toEqual([201, 201])
+    await until(() => marksIn(editor, doc.kind).size === 2, 'the editor has both marks')
+    // the Editor types at the end of the paragraph while each decision is on its way
+    const typeAfter = (exact: string, words: string) => {
+      const range = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact, prefix: '', suffix: '' })
+      yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText(words, range.to!), 'editor')
+    }
+    const [one] = await Promise.all([decide(P.owner, accepted.body.id, 'accept'), tick(1).then(() => typeAfter('here.', ' Typed first.'))])
+    const [two] = await Promise.all([decide(P.owner, rejected.body.id, 'reject'), tick(1).then(() => typeAfter('Typed first.', ' Typed second.'))])
+    expect([one.status, two.status]).toEqual([200, 200])
+    const expected = 'Shared line with fresh text inside and spare words here. Typed first. Typed second.'
+    await until(async () => (await markdownOf(doc.id)).includes(expected), 'the stored Markdown has both decisions and the typing')
+    for (const p of [editor, reader]) {
+      await until(() => yjsAdapter.toMarkdown(p.doc(), doc.kind).includes(expected) && marksIn(p, doc.kind).size === 0, 'every copy ends the same')
+    }
+    expect(yjsAdapter.toMarkdown(editor.doc(), doc.kind)).toBe(yjsAdapter.toMarkdown(reader.doc(), doc.kind))
+  })
+
+  test('a deleted person leaves their suggestions with no author or decider; a removed document takes its suggestions with it (C30)', async () => {
+    const doc = await newDoc('Gone people and gone documents.')
+    const made = await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: ' and gone documents' } } })
+    expect(made.status).toBe(201)
+    expect((await decide(P.owner, made.body.id, 'reject')).status).toBe(200)
+    // a person who is then deleted (a row of their own, so the world's people stay)
+    const gone = Bun.randomUUIDv7()
+    await w.t.admin`insert into users (id, display_name) values (${gone}, 'Leaving Person')`
+    await w.t.admin`update spec_suggestions set author_user_id = ${gone}, decided_by = ${gone} where id = ${made.body.id}`
+    await w.t.admin`delete from users where id = ${gone}`
+    const after = await w.call(P.viewer, 'GET', onePath(made.body.id))
+    expect(after.status).toBe(200)
+    expect(Suggestion.parse(after.body)).toMatchObject({ authorUserId: null, authorName: null, decidedBy: null, decidedByName: null, status: 'rejected' })
+    // the document's row removed (as a purge does): its suggestions go with it
+    const pendingOne = await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: 'Gone ' } } })
+    expect(pendingOne.status).toBe(201)
+    await w.t.admin`delete from spec_documents where id = ${doc.id}`
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${doc.id}`)).toBe(0)
   })
 })

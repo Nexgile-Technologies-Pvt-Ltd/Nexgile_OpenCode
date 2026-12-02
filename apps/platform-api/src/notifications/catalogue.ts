@@ -59,6 +59,16 @@ export const ThreadNotificationPayload = z.strictObject({
   title: Display.nullable(),
 })
 
+/**
+ * Where a `specs.*` notification leads (SPC-16 step 9 builds the link from these): the project's key, the spec's slug
+ * (null for a project's steering document), the document's kind and id.
+ */
+export const SpecsDocumentPayload = z.strictObject({
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).nullable(),
+  documentKind: z.string().regex(/^[a-z_]{1,40}$/),
+  documentId: Id,
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -232,6 +242,36 @@ export const NOTIFICATION_TYPES = {
       usedAt: z.iso.datetime({ offset: true }),
     }),
     defaults: { inApp: true, email: true },
+  },
+  // SPC-04: someone else accepted or rejected the recipient's suggestions in one call (`count` of them, `suggestionId` the
+  // first). Ids and codes only: never the text (the email says who decided, not what). To the author, while they may
+  // still read the document.
+  'specs.suggestion.decided': {
+    category: 'specs',
+    owner: 'SPC-04',
+    payload: SpecsDocumentPayload.extend({
+      suggestionId: Id,
+      decision: z.enum(['accepted', 'rejected']),
+      count: z.number().int().min(1).max(500),
+      deciderName: Display.nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-04: an agent or an automation suggested changes in a document (at most once per document in 10 minutes), or a
+  // program source was paused there for making too many (`reason: 'paused'`). To everyone who may decide them.
+  'specs.suggestion.proposed': {
+    category: 'specs',
+    owner: 'SPC-04',
+    payload: SpecsDocumentPayload.extend({
+      suggestionId: Id,
+      source: z.enum(['agent', 'automation', 'mcp', 'api']),
+      reason: z.enum(['proposed', 'paused']),
+    }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.suggestion.decide', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 

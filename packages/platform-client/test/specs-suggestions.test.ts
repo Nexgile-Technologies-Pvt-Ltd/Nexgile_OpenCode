@@ -1,8 +1,11 @@
 /** The suggestion routes and bodies (SPC-04): what a body accepts and refuses before the server sees it. */
 import { describe, expect, test } from 'bun:test'
 import {
+  BULK_SKIP_REASONS,
   CreateSuggestionBody,
   DecideSuggestionBody,
+  DecideSuggestionsBody,
+  DecideSuggestionsResult,
   ERROR_CODES,
   ListSuggestionsQuery,
   RegisterSuggestionBody,
@@ -15,7 +18,7 @@ import {
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
 describe('suggestion routes', () => {
-  test('seven organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
+  test('eight organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
     expect(Object.keys(SPECS_SUGGESTIONS_ROUTES)).toEqual([
       'specs.suggestions.create',
       'specs.suggestions.register',
@@ -23,6 +26,7 @@ describe('suggestion routes', () => {
       'specs.suggestions.get',
       'specs.suggestions.accept',
       'specs.suggestions.reject',
+      'specs.suggestions.decide',
       'specs.suggestions.withdraw',
     ])
     for (const r of Object.values(SPECS_SUGGESTIONS_ROUTES)) {
@@ -95,5 +99,35 @@ describe('suggestion bodies', () => {
     expect(ListSuggestionsQuery.parse({ status: 'decided', limit: '20' })).toEqual({ status: 'decided', limit: 20 })
     expect(ListSuggestionsQuery.safeParse({ limit: '501' }).success).toBe(false)
     expect(ListSuggestionsQuery.safeParse({ status: 'accepted' }).success).toBe(false)
+    expect(ListSuggestionsQuery.parse({ status: 'decided', limit: '20', order: 'desc' })).toEqual({ status: 'decided', limit: 20, order: 'desc' })
+    expect(ListSuggestionsQuery.safeParse({ order: 'newest' }).success).toBe(false)
+  })
+
+  test('a bulk decision: accept or reject, with ids (1 to 500), an author or a source; nothing else', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `01a2273d-97a2-7000-9e62-${String(i).padStart(12, '0')}`)
+    for (const ok of [
+      { decision: 'accept' },
+      { decision: 'reject', ids: ids(1) },
+      { decision: 'accept', ids: ids(SUGGESTION_LIMITS.bulkMax) },
+      { decision: 'accept', authorUserId: ID, source: 'agent' },
+      { decision: 'reject', source: 'person' },
+    ]) {
+      expect({ ok, parsed: DecideSuggestionsBody.safeParse(ok).success }).toEqual({ ok, parsed: true })
+    }
+    for (const bad of [
+      {},
+      { decision: 'withdraw' },
+      { decision: 'accept', ids: [] },
+      { decision: 'accept', ids: ids(SUGGESTION_LIMITS.bulkMax + 1) },
+      { decision: 'accept', ids: ['not-an-id'] },
+      { decision: 'accept', source: 'robot' },
+      { decision: 'accept', note: 'x' },
+    ]) {
+      expect({ bad, parsed: DecideSuggestionsBody.safeParse(bad).success }).toEqual({ bad, parsed: false })
+    }
+    expect(BULK_SKIP_REASONS).toEqual(['changed_after_proposal', 'outdated', 'already_decided'])
+    expect(DecideSuggestionsResult.safeParse({ decided: [], skipped: [{ id: ID, reason: 'changed_after_proposal' }] }).success).toBe(true)
+    expect(DecideSuggestionsResult.safeParse({ decided: [], skipped: [{ id: ID, reason: 'other' }] }).success).toBe(false)
+    expect({ programPerMinute: SUGGESTION_LIMITS.programPerMinute, bulkMax: SUGGESTION_LIMITS.bulkMax }).toEqual({ programPerMinute: 30, bulkMax: 500 })
   })
 })

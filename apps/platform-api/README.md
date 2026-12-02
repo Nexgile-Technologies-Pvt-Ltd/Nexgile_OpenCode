@@ -248,3 +248,102 @@ platform-api processes started from `test/fixtures/platform-process.ts`, all gon
 
 `--base <url> --as <email,…>` runs the load and soak scripts against a running stack instead (staging: OPS-08's load
 run, with `--target-ms 500`).
+
+## Suggestions
+
+`src/specs/suggestions.ts` is tracked suggestions on spec documents (SPC-04): proposed insertions, deletions and
+replacements that people with `specs.suggestion.decide` accept or reject. SAG-01 (the spec agent), SAG-04
+(automations), HND-01 (MCP clients) and PLT-14 (API tokens) propose through these routes or `createSuggestion`; people
+see them in the spec page's Suggesting mode and Suggestions panel ([docs/specs/suggestions.md](../../docs/specs/suggestions.md)).
+
+A suggestion is marks in the document plus a `spec_suggestions` row (migrations `0040_specs_suggestions.sql` and
+`0042_specs_suggestion_ids.sql`: the key is `(org_id, id)`, so an id is unique within its organisation only). An
+insertion is text carrying `suggestionInsert { suggestionId }`, a deletion is existing text carrying
+`suggestionDelete { suggestionId }`, a replacement is both with one id (SPC-15's schema). The Markdown copy, the
+markdown route and exports hold the text as if every pending suggestion were rejected, so a pending one never reaches
+a repository. `source` (`person`, `agent`, `automation`, `mcp`, `api`) and `sourceRef` (the agent run and model, the
+automation, the MCP client and version, the token's id and name) come from the authenticated caller
+(`SuggestionActor`), never from a body.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-suggestions.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
+| `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
+| `GET /suggestions/:suggestionId` | `specs.suggestions.get` | `specs.document.read` |
+| `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
+| `POST /documents/:documentId/suggestions/decide` `{ decision, ids?, authorUserId?, source? }` | `specs.suggestions.decide` | `specs.suggestion.decide` |
+| `POST /suggestions/:suggestionId/withdraw` | `specs.suggestions.withdraw` | the author |
+
+- **Anchors.** `{ quote: { exact, prefix?, suffix? } }` (at most 4,000, 64 and 64 characters) or `{ relative: { start,
+  end }, quote? }` (Yjs relative positions, from `yjsAdapter.anchorAt`). Relative positions are tried first, then the
+  one occurrence of `prefix + exact + suffix` in the current text: none is 409 `anchor_not_found`, more than one 409
+  `anchor_ambiguous` with `details.count`. A `baseRevision` older than the document's is accepted while the anchor
+  resolves.
+- **Create** writes the marks in one `applyServerChange` (source `server`, `source_ref { kind: <source>, ref: <id> }`)
+  and then the record. The same `Idempotency-Key` and body answer the first record again with `Idempotent-Replayed:
+  true`. `register` is for writers in Suggesting mode, whose editor writes the marks: the same id from its author
+  answers 200 with the record, from anyone else in the organisation 409 `suggestion_id_taken` (an id another
+  organisation uses makes the caller's own suggestion, as an unused one does); the record's texts are filled from the
+  marks after the next Markdown copy, or by its decision when that comes first.
+- **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
+  record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
+  pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).
+  Marks that are gone make the record `outdated` (409 `suggestion_outdated`); after every Markdown copy the
+  `suggestions.outdated` handler marks every pending record whose marks are gone, and a writer's registered record
+  whose marks never came after 10 minutes. On an approved document the check registered with
+  `registerLockedDecisionCheck` decides (`reopen_then_decide` or `refuse`); without one, 409 `document_locked`.
+- **Bulk decisions** (`decide`): the document's pending suggestions with these `ids` (an id of another document is
+  404), or by `authorUserId`, or from `source` (the filters given all apply; none is every pending one), at most 500,
+  in one server change, all or none. The answer is `{ decided, skipped }`; `skipped` lists ids with `already_decided`,
+  `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
+  no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
+  be accepted on its own.
+- **Failures.** When the change cannot be stored the record stays pending, nothing is half applied, and the route
+  answers 503 `unavailable` (`specs_suggestions_apply_failures_total`, log `specs.suggestion.apply_failed` with the
+  suggestion ids, the document id and the error name). The panel shows `specs.suggestions.errors.notApplied` with
+  Retry.
+
+**Limits.** At most `SPECS_MAX_PENDING_SUGGESTIONS` (default and maximum 500) pending per document (422
+`limit_reached`, `details.limit: 'pending_suggestions'`; create and register); `text` at most 64 KB (400; the record
+keeps the first 16 KB of each text with `truncated`, the document the whole text); `note` at most 2,000 characters;
+creation 60 a minute per person (the route) and 30 a minute per API token or MCP client (429 `rate_limited` with
+`Retry-After`). A program source (one agent run, automation, MCP client or token) that made 200 suggestions in a
+document in the last hour is paused there until the oldest of them is an hour old: 429 `suggestions_paused` with
+`Retry-After`, `specs_suggestions_paused_total{source}`, the log `specs.suggestion.paused` (the source kind, a digest of
+its ref and the document id), and one `specs.suggestion.proposed` notification (reason `paused`) to the people who
+may decide. Agents' suggestions stop with OPS-16's `specs.agent_drafting` (403 `feature_disabled`); every route stops
+with `specs.enabled`.
+
+**Notifications** (PLT-12, in the transaction of the change; payloads carry ids only: `projectKey`, `specSlug`,
+`documentKind`, `documentId`, `suggestionId`, never a text):
+
+- `specs.suggestion.decided` to the author of a suggestion someone else accepted or rejected: one per author and call,
+  with `count` (a bulk decision of 12 of theirs is one notification) and the decider's name. Deciding one's own tells
+  nobody.
+- `specs.suggestion.proposed` to the people who may decide (`specs.suggestion.decide` on the document) when an agent or
+  automation suggests: at most once per document in 10 minutes (`dedupeKey` `suggestions:<documentId>:<window>`;
+  the person the program acts for is not told of their own program's work), and once per pause (`reason: 'paused'`).
+
+**Activity and audit:** `specs.suggestion.created`, `accepted`, `rejected`, `withdrawn` and `outdated` with ids, the
+source, the kind and byte counts (never the texts), through `recordSpecsEvent`; the project event stream sends them
+as `suggestion.changed`.
+
+Metrics: `specs_suggestions_created_total{source}`, `specs_suggestions_decided_total{decision}`,
+`specs_suggestions_outdated_total`, `specs_suggestions_anchor_failures_total{reason}` (`not_found`, `ambiguous`),
+`specs_suggestions_apply_failures_total` and `specs_suggestions_paused_total{source}`. The alert
+`SpecsSuggestionsApplyFailing` (ticket) is in [infra/observability/alerts/specs.yaml](../../infra/observability/alerts/specs.yaml)
+with the runbook [specs-suggestions-apply](../../docs/runbooks/specs-suggestions-apply.md).
+
+Measured on the local stack (`suggestions.integration.ts`, which prints them): creating through the API with up to 500
+pending suggestions in the document, p95 about 90 ms (budget 300 ms); accepting 500 at once, about 0.7 s (budget 2 s).
+
+Tests: `src/specs/__tests__/suggestions.test.ts` (anchors, texts, sources), `src/specs/__tests__/suggestions.integration.ts`
+(real servers on PostgreSQL with SPC-02's rooms: every source, accept and reject byte for byte, two deciders at once,
+outdated, withdraw, approved documents, register, bulk decisions, notifications, limits, the pause with the test clock,
+500 pending with a fault injected into the persistence step, two instances), the route matrix of
+`src/specs/__tests__/api.integration.ts`, `packages/spec-editor/src/__tests__/suggestion-marks.test.ts` and the web
+app's `apps/web/src/specs/suggestions/__tests__/` and `e2e/specs/specs-suggestions.e2e.ts`.

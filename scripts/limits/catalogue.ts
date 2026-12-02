@@ -20,6 +20,7 @@ import {
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
   SECRET_VALUE_MAX_BYTES,
+  SUGGESTION_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -136,7 +137,6 @@ export function routeOwner(id: string): string | null {
 
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'Suggestions waiting for review in one document', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'], owner: 'SPC-04' },
   { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
   { what: 'The project agent: runs, turns and tool calls', variables: ['SPECS_AGENT_*'], owner: 'SAG-01' },
@@ -537,6 +537,17 @@ function specsArea(c: PlatformConfig): LimitArea {
       row('Documents', 'project', num(s.maxDocumentsPerProject), 'SPECS_MAX_DOCUMENTS_PER_PROJECT', 'documents_per_project'),
       row('The Markdown of one document', 'document', bytes(s.maxDocumentBytes), 'SPECS_MAX_DOCUMENT_BYTES', 'document_bytes'),
       row('A spec title', 'spec', `${num(s.maxTitleChars)} characters`, 'SPECS_MAX_TITLE_CHARS', 'title_chars'),
+      { what: 'Suggestions waiting for a decision', key: 'document', limit: withVariable(num(s.maxPendingSuggestions), 'SPECS_MAX_PENDING_SUGGESTIONS'), window: '—', over: reached('pending_suggestions'), owner: 'SPC-04', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'] },
+      { what: 'Suggestions created by one API token or MCP client', key: 'token or MCP client', limit: num(SUGGESTION_LIMITS.programPerMinute), window: '1 min', over: '429 `rate_limited` with `Retry-After`', owner: 'SPC-04' },
+      {
+        what: 'Suggestions from one agent run, automation, MCP client or API token',
+        key: 'source and document',
+        limit: num(SUGGESTION_LIMITS.perSourceHourly),
+        window: '1 h',
+        over: '429 `suggestions_paused` with `Retry-After` until the oldest is an hour old; the people who may decide are told once',
+        owner: 'SPC-04',
+      },
+      { what: 'Suggestions decided at once', key: 'request', limit: num(SUGGESTION_LIMITS.bulkMax), window: '—', over: '400 `validation_failed`', owner: 'SPC-04' },
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),

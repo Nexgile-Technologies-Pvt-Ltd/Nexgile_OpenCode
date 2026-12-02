@@ -810,7 +810,7 @@ describe('internal listener transport (PLT-15 step 9)', () => {
 
 describe('the specs limits (SPC-01)', () => {
   test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
-    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200 })
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
     const c = loadConfig({
       SPECS_MAX_PROJECTS_PER_ORG: '3',
       SPECS_MAX_MEMBERS_PER_PROJECT: '4',
@@ -818,9 +818,10 @@ describe('the specs limits (SPC-01)', () => {
       SPECS_MAX_DOCUMENTS_PER_PROJECT: '6',
       SPECS_MAX_DOCUMENT_BYTES: '1024',
       SPECS_MAX_TITLE_CHARS: '1',
+      SPECS_MAX_PENDING_SUGGESTIONS: '7',
     })
-    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1 })
-    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1 })
+    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1, maxPendingSuggestions: 7 })
+    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1, specs_max_pending_suggestions: 7 })
     for (const [name, value] of [
       ['SPECS_MAX_PROJECTS_PER_ORG', '0'],
       ['SPECS_MAX_PROJECTS_PER_ORG', '100001'],
@@ -830,6 +831,8 @@ describe('the specs limits (SPC-01)', () => {
       ['SPECS_MAX_DOCUMENT_BYTES', '1023'],
       ['SPECS_MAX_DOCUMENT_BYTES', '524289'],
       ['SPECS_MAX_TITLE_CHARS', '201'],
+      ['SPECS_MAX_PENDING_SUGGESTIONS', '0'],
+      ['SPECS_MAX_PENDING_SUGGESTIONS', '501'],
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
     }

@@ -9,6 +9,7 @@ export const SAMPLE_ORG = { name: 'Acme Robotics', slug: 'acme' } as const
 
 const WORKSPACE = '0195d8a4-6c1e-7a00-8000-0000000000c1'
 const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_7f3a', title: 'Fix the flaky sign-in test' }
+const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
 export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
   'invitation.received': {
@@ -52,4 +53,6 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     via: 'session',
     usedAt: '2026-12-01T09:30:00.000Z',
   },
+  'specs.suggestion.decided': { ...SPEC_DOCUMENT, suggestionId: '0195d8a4-6c1e-7a00-8000-0000000000b2', decision: 'accepted', count: 3, deciderName: 'Dana Owner' },
+  'specs.suggestion.proposed': { ...SPEC_DOCUMENT, suggestionId: '0195d8a4-6c1e-7a00-8000-0000000000b3', source: 'agent', reason: 'proposed' },
 }

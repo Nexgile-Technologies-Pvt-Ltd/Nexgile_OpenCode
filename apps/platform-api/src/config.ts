@@ -489,6 +489,8 @@ export interface SpecsConfig {
   maxDocumentBytes: number
   /** SPECS_MAX_TITLE_CHARS: spec titles, at most 200 (the database's check); default 200. */
   maxTitleChars: number
+  /** SPECS_MAX_PENDING_SUGGESTIONS: pending suggestions of one document (SPC-04), at most 500; default 500 (also when unset here). */
+  maxPendingSuggestions?: number
 }
 
 /** The largest message Bun's WebSocket takes (`BUN_WS_MAX_MESSAGE_BYTES`), so the most GATEWAY_MAX_MESSAGE_BYTES may be. */
@@ -844,6 +846,7 @@ const EnvSchema = z.object({
   SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
+  SPECS_MAX_PENDING_SUGGESTIONS: int(1, 500).default(500),
   GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
   GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: int(1, 100_000).default(20),
   GATEWAY_MAX_CONNECTIONS_PER_ORG: int(1, 1_000_000).default(200),
@@ -1740,6 +1743,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxDocumentsPerProject: e.SPECS_MAX_DOCUMENTS_PER_PROJECT,
       maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
       maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
+      maxPendingSuggestions: e.SPECS_MAX_PENDING_SUGGESTIONS,
     },
     gateway: {
       maxConnectionsPerUser: e.GATEWAY_MAX_CONNECTIONS_PER_USER,
@@ -1851,6 +1855,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_max_documents_per_project: config.specs.maxDocumentsPerProject,
     specs_max_document_bytes: config.specs.maxDocumentBytes,
     specs_max_title_chars: config.specs.maxTitleChars,
+    specs_max_pending_suggestions: config.specs.maxPendingSuggestions,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

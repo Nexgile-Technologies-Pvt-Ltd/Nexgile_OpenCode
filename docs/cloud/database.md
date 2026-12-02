@@ -178,6 +178,10 @@ The base tables:
   through `Db.system('oauth.clients')`), `oauth_grants` (row-level security on `user_id`, one live grant per person and
   client), `oauth_codes` (the request role may only insert) and `oauth_tokens` (no grant; `Db.system('oauth.verify')`).
   Codes and tokens are stored as SHA-256 hashes only. Every row of a person goes with their account.
+- `spec_suggestions` (SPC-04, migrations `0040_specs_suggestions.sql` and `0042_specs_suggestion_ids.sql`) follows the
+  tenant convention with the key `(org_id, id)`: a suggestion's id is the one its marks carry inside one document, so it
+  is unique within its organisation only, and registering an id another organisation uses makes the caller's own
+  suggestion instead of telling them the id is taken there (OPS-12's finding). Rows go with their document and project.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

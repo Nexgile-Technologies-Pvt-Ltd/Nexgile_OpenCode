@@ -300,6 +300,7 @@ export interface HttpMetrics {
   specsSuggestionsOutdated: Counter
   specsSuggestionsAnchorFailures: Counter
   specsSuggestionsApplyFailures: Counter
+  specsSuggestionsPaused: Counter
   /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
   specsCollabConnections: Gauge
   specsCollabRooms: Gauge
@@ -385,6 +386,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsSuggestionsOutdated: registry.counter('specs_suggestions_outdated_total', 'Suggestions that became outdated because the text they changed is gone (SPC-04).'),
     specsSuggestionsAnchorFailures: registry.counter('specs_suggestions_anchor_failures_total', 'Suggestions refused because their anchor was not found or occurs more than once, by reason (not_found, ambiguous; SPC-04).', ['reason']),
     specsSuggestionsApplyFailures: registry.counter('specs_suggestions_apply_failures_total', 'Suggestion decisions whose document change could not be applied (nothing changed; SPC-04).'),
+    specsSuggestionsPaused: registry.counter('specs_suggestions_paused_total', 'Suggestions refused because their source made more than 200 in the document in the last hour, by source (agent, automation, mcp, api; SPC-04).', ['source']),
     specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
     specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
     specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),

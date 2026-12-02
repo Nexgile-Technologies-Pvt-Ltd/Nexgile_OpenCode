@@ -46,7 +46,7 @@ describe('what a switch shows', () => {
 
   test('the tables: categories in order, each type once', () => {
     const groups = typesByCategory(NOTIFICATION_TYPES_PUBLIC)
-    expect(groups.map(g => g.category)).toEqual(['agents', 'organization', 'security', 'billing'])
+    expect(groups.map(g => g.category)).toEqual(['agents', 'specs', 'organization', 'security', 'billing'])
     expect(groups.flatMap(g => g.types).length).toBe(NOTIFICATION_TYPES_PUBLIC.length)
   })
 })

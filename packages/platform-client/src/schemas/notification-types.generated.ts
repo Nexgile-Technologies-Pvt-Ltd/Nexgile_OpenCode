@@ -33,4 +33,6 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'org.deletion_scheduled', category: 'security', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.org.deletion_scheduled.title' },
   { type: 'privacy.breach_notice', category: 'security', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.privacy.breach_notice.title' },
   { type: 'sso.break_glass_used', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.sso.break_glass_used.title' },
+  { type: 'specs.suggestion.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.suggestion.decided.title' },
+  { type: 'specs.suggestion.proposed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.suggestion.proposed.title' },
 ]

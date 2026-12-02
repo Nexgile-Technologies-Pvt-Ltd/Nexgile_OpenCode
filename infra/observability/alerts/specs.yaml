@@ -1,6 +1,7 @@
-# Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab). Prometheus rule format, as
-# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and apps/platform-api/src/specs/collab/__tests__/
-# alerts.test.ts (every metric a rule reads is registered).
+# Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab) and suggestions (SPC-04,
+# apps/platform-api/src/specs/suggestions.ts). Prometheus rule format, as slo-api.yaml; checked by
+# scripts/__tests__/runbook-links.test.ts, apps/platform-api/src/specs/collab/__tests__/alerts.test.ts and
+# apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -56,3 +57,14 @@ groups:
           summary: More than 10 co-editing updates outside the document schema were refused in 10 minutes.
           description: '{{ $value | humanize }} refused (closed with 4422, never applied): a web app built with another schema than the API, or a hand-made client.'
           runbook_url: docs/runbooks/specs-collab-not-syncing.md#schema-rejections
+  - name: specs-suggestions
+    rules:
+      - alert: SpecsSuggestionsApplyFailing
+        expr: |
+          sum by (instance) (increase(specs_suggestions_apply_failures_total{job="nexgile-platform-api"}[10m])) > 0
+        labels: { severity: ticket, owner: SPC-04, service: nexgile-platform-api }
+        annotations:
+          title: Suggestions not applied
+          summary: 'Accepting or rejecting a suggestion failed on {{ $labels.instance }} in the last 10 minutes.'
+          description: 'The suggestions stayed pending and the documents unchanged; people saw "This change could not be applied. Try again." The specs.suggestion.apply_failed lines name the suggestions, the document and the error.'
+          runbook_url: docs/runbooks/specs-suggestions-apply.md

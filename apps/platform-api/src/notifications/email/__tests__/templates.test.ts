@@ -55,6 +55,12 @@ describe('every type', () => {
     }
     renderEmail('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
     renderEmail('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
+    for (const decision of ['accepted', 'rejected'] as const) {
+      for (const count of [1, 3]) renderEmail('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)
+    }
+    for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
+      for (const reason of ['proposed', 'paused'] as const) renderEmail('specs.suggestion.proposed', { ...SAMPLE_PAYLOADS['specs.suggestion.proposed'], source, reason }, ctx)
+    }
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {

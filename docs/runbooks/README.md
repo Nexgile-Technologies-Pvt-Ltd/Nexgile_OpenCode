@@ -33,6 +33,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [privacy-requests.md](privacy-requests.md) | `PrivacyDeletionOverdue`, `PrivacyDeletionStepFailing`, `PrivacyExportsFailing` (OPS-07); also requests that arrive by email: deleting an account, "what do you hold about me", content inside an organisation | ticket |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports | page, ticket |
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page |
+| [specs-suggestions-apply.md](specs-suggestions-apply.md) | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
 | [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |

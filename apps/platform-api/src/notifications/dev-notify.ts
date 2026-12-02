@@ -66,6 +66,11 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { incident: 'INC-DEV-1', detectedAt: at(-2 * 60 * 60 * 1000), data: ['personal'] }
     case 'sso.break_glass_used':
       return { providerId: crypto.randomUUID(), providerName: 'Acme Okta', ownerId: crypto.randomUUID(), ownerName: 'A development owner', via: 'session', usedAt: ctx.now.toISOString() }
+    // a document the person may read is needed for them to get these: pass its id with --data '{"documentId":"…"}'
+    case 'specs.suggestion.decided':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), suggestionId: crypto.randomUUID(), decision: 'accepted', count: 1, deciderName: 'A development owner' }
+    case 'specs.suggestion.proposed':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), suggestionId: crypto.randomUUID(), source: 'agent', reason: 'proposed' }
     default:
       return {}
   }

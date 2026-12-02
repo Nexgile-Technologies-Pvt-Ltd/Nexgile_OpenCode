@@ -327,7 +327,7 @@ async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; ids: strin
     db: ctx.world.t.db,
     events: { audit: ctx.world.deps.auditSink },
     now: () => ctx.world.clock.now,
-    metrics: { created: noop, decided: noop, outdated: noop, anchorFailures: noop, applyFailures: noop },
+    metrics: { created: noop, decided: noop, outdated: noop, anchorFailures: noop, applyFailures: noop, paused: noop },
     logger: ctx.world.deps.logger,
   }
   const row = await registerSuggestion(env, { userId: ctx.members.A.owner.userId, source: 'person' }, ctx.orgA.id, p.documentIds[0] as string, {
@@ -991,6 +991,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.get': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
   'specs.suggestions.accept': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
+  'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.collab.socket': {

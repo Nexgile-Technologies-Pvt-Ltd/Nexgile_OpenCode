@@ -178,6 +178,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
+| `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
 | `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
 | `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |

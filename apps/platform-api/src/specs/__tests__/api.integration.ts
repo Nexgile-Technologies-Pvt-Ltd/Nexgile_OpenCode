@@ -219,6 +219,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
   'specs.suggestions.reject': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/reject`, { note: 'Not now' }) },
+  'specs.suggestions.decide': {
+    action: 'suggestion.decide',
+    ok: 200,
+    fresh: { suggestion: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/decide`, { decision: 'reject' }),
+  },
   // the author withdraws (the scene's suggestion is the caller's own)
   'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
 }

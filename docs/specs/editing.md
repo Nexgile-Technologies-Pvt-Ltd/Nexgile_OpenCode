@@ -37,7 +37,7 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
   each person chose on each document (a convenience only: the server decides what is saved).
 - Shortcuts: Ctrl+Alt+E, Ctrl+Alt+S and Ctrl+Alt+V (Cmd+Option on macOS) switch to Editing, Suggesting and Viewing.
   A mode that is not offered is not in the picker; a mode change is announced to screen readers.
-- Until SPC-04 ships, Suggesting shows "(Coming soon)" and cannot be chosen.
+- What Suggesting does, and how suggestions are accepted and rejected, is in [suggestions.md](suggestions.md).
 - An approved document shows "Approved on <date>. Changes are suggestions until someone reopens it." and offers
   Suggesting and Viewing only, to Editors too.
 - When the server holds someone read-only, the page says why: their role only lets them read, their role changed

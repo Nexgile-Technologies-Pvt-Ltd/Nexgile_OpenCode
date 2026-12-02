@@ -12,12 +12,25 @@
  * - `registerSuggestion` (`POST …/suggestions/register`, `specs.document.edit`): a writer's editor writes the marks
  *   itself and registers the id with its first mark. Idempotent per person: the same id from its author answers the
  *   record, from anyone else 409 `suggestion_id_taken`.
+ * - Limits (step 9): at most `SPECS_MAX_PENDING_SUGGESTIONS` (500) pending in a document (422 `limit_reached`); an
+ *   API token or MCP client creates at most 30 a minute (429 `rate_limited` with `Retry-After`; a person's own are the
+ *   route's 60); a program source (an agent run, an automation, an MCP client, a token) that made 200 in a document in
+ *   the last hour is paused there until the oldest of them is an hour old (429 `suggestions_paused` with
+ *   `Retry-After`), and the people who may decide are told once (`specs.suggestion.proposed`, reason `paused`).
  * - `decideSuggestion` (accept, reject; `specs.suggestion.decide`) and `withdrawSuggestion` (the author): the record
  *   row is locked (`for update`), only a `pending` one is decided (409 `already_decided` with who and when), and the
  *   decision is one server change through SPC-15's `adapter.edit`. Marks no longer in the document make the record
  *   `outdated` (409 `suggestion_outdated`). A server change is stored before any connection sees it (SPC-02's room),
  *   so a change that cannot be stored leaves the record `pending` and the document as it was (503 `unavailable`,
  *   which the panel shows as `specs.suggestions.errors.notApplied` with Retry).
+ * - `decideSuggestions` (`POST …/suggestions/decide`): up to 500 of a document's pending suggestions, by ids, author or
+ *   source, in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
+ *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), and ones whose
+ *   text is gone (`outdated`).
+ * - Notifications (PLT-12 through `SpecsNotifier`, in the decision's transaction, ids only): the author is told of a
+ *   decision by someone else (`specs.suggestion.decided`, one per author and decision call); the people who may decide
+ *   are told of an agent's or automation's suggestions at most once per document in 10 minutes
+ *   (`specs.suggestion.proposed`).
  * - On an approved document (`spec_documents.lock = 'approved'`) a decision asks the check registered with
  *   `registerLockedDecisionCheck` (SPC-07's `canDecideOnLocked`), in a transaction of its own that commits first;
  *   without one it is 409 `document_locked`.
@@ -32,6 +45,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   SUGGESTION_LIMITS,
+  type BulkSkipReason,
   type CreateSuggestionBody,
   type RegisterSuggestionBody,
   type SPECS_SUGGESTIONS_ROUTES,
@@ -58,7 +72,8 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import type { RateLimitRule, RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } from './activity.ts'
@@ -76,8 +91,14 @@ export interface SuggestionActor extends SpecsChangeActor {
 
 /** A writer's record that never showed its marks is outdated after this long (its marks may arrive after it). */
 export const UNSEEN_MARKS_GRACE_MS = 10 * 60_000
-/** Per person, 60 creations a minute (step 9; programs have their own limit per source, M3). */
+/** Per person, 60 creations a minute (step 9; an API token or MCP client also has `PROGRAM_CREATES`). */
 export const SUGGESTION_CREATES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** Per API token or MCP client, 30 creations a minute (counted in the routes' rate-limit store). */
+export const PROGRAM_CREATES = { limit: SUGGESTION_LIMITS.programPerMinute, windowSeconds: 60 } as const
+/** A program source's suggestions in a document are counted over this window (the hourly pause). */
+export const PAUSE_WINDOW_MS = 60 * 60_000
+/** `specs.suggestion.proposed` is sent at most once per document in this window. */
+export const PROPOSED_WINDOW_MS = 10 * 60_000
 
 export type LockedDecision = 'reopen_then_decide' | 'refuse'
 /** SPC-07's rule for deciding on an approved document. */
@@ -255,6 +276,22 @@ async function readDocument(tx: OrgTx, documentId: string): Promise<DocumentInfo
   return row && !row.deleted ? row : null
 }
 
+/** What a notification names a document by (its link is built from these; SPC-16 step 9). */
+interface DocumentLink {
+  projectKey: string
+  specSlug: string | null
+  documentKind: SpecDocumentKind
+  documentId: string
+}
+
+async function documentLink(tx: OrgTx, documentId: string): Promise<DocumentLink | null> {
+  const rows = await tx.named('specs.suggestions.document_link')<DocumentLink>`
+    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId"
+    from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id
+    where d.id = ${documentId} and d.org_id = ${tx.orgId}`
+  return rows[0] ?? null
+}
+
 // ── the service ─────────────────────────────────────────────────────────────
 
 export interface SuggestionsMetrics {
@@ -263,6 +300,7 @@ export interface SuggestionsMetrics {
   outdated: Pick<Counter, 'inc'>
   anchorFailures: Pick<Counter, 'inc'>
   applyFailures: Pick<Counter, 'inc'>
+  paused: Pick<Counter, 'inc'>
 }
 
 /** What the suggestion functions need: the database, the audit sink, the clock, metrics, logs and the live documents. */
@@ -277,6 +315,12 @@ export interface SuggestionsEnv {
   /** SPC-02's `applyServerChange` and `readLiveDocument` (tests may pass others). */
   applyServerChange?: typeof applyServerChange
   readLiveDocument?: typeof readLiveDocument
+  /** SPECS_MAX_PENDING_SUGGESTIONS (at most 500). */
+  maxPending?: number
+  /** The routes' rate-limit store, for `PROGRAM_CREATES`; without one programs are limited by the pause only. */
+  rateLimits?: Pick<RateLimitStore, 'hit'>
+  /** PLT-12's notifier for `specs.*` types; without one nobody is notified. */
+  notifier?: SpecsNotifier
 }
 
 export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
@@ -285,9 +329,19 @@ export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
     db: deps.db,
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
     now: deps.now,
-    metrics: { created: m.specsSuggestionsCreated, decided: m.specsSuggestionsDecided, outdated: m.specsSuggestionsOutdated, anchorFailures: m.specsSuggestionsAnchorFailures, applyFailures: m.specsSuggestionsApplyFailures },
+    metrics: {
+      created: m.specsSuggestionsCreated,
+      decided: m.specsSuggestionsDecided,
+      outdated: m.specsSuggestionsOutdated,
+      anchorFailures: m.specsSuggestionsAnchorFailures,
+      applyFailures: m.specsSuggestionsApplyFailures,
+      paused: m.specsSuggestionsPaused,
+    },
     logger: deps.logger,
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
+    maxPending: deps.config.specs.maxPendingSuggestions,
+    rateLimits: deps.rateLimitStore,
+    notifier: createSpecsNotifier(deps.notifier),
   }
 }
 
@@ -370,15 +424,139 @@ function suggestionEvent(e: EventInput) {
   }
 }
 
+/** 422 `limit_reached` when the document already holds the most pending suggestions it may. */
+async function checkPending(env: SuggestionsEnv, tx: OrgTx, documentId: string): Promise<void> {
+  const max = Math.min(env.maxPending ?? SUGGESTION_LIMITS.pendingPerDocument, SUGGESTION_LIMITS.pendingPerDocument)
+  const rows = await tx.named('specs.suggestions.pending_count')<{ n: number }>`
+    select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`
+  if ((rows[0]?.n ?? 0) >= max) throw new ApiError('limit_reached', 'This document has as many pending suggestions as it may; decide some first.', { details: { limit: 'pending_suggestions', max } })
+}
+
+/**
+ * When a program source's pause in this document ends (epoch ms), or null when it is not paused: it made
+ * `perSourceHourly` suggestions there in the last hour, so it may make another once the oldest of them is an hour old.
+ * `since` is when that oldest one was made (the pause's notification is sent once for it).
+ */
+async function pauseOf(env: SuggestionsEnv, tx: OrgTx, documentId: string, sourceKey: string): Promise<{ until: number; since: number; oldestId: string } | null> {
+  const since = new Date(env.now() - PAUSE_WINDOW_MS)
+  const rows = await tx.named('specs.suggestions.source_hour')<{ id: string; createdAt: Date }>`
+    select id, created_at as "createdAt" from spec_suggestions
+    where org_id = ${tx.orgId} and document_id = ${documentId} and source_key = ${sourceKey} and created_at > ${since}
+    order by created_at desc
+    offset ${SUGGESTION_LIMITS.perSourceHourly - 1} limit 1`
+  const oldest = rows[0]
+  return oldest ? { until: oldest.createdAt.getTime() + PAUSE_WINDOW_MS, since: oldest.createdAt.getTime(), oldestId: oldest.id } : null
+}
+
+const retryAfter = (env: SuggestionsEnv, until: number) => Math.max(1, Math.ceil((until - env.now()) / 1000))
+
+/** 429 `rate_limited` past `PROGRAM_CREATES` for an API token or MCP client. */
+async function checkProgramRate(env: SuggestionsEnv, actor: SuggestionActor): Promise<void> {
+  if ((actor.source !== 'api' && actor.source !== 'mcp') || !env.rateLimits) return
+  const hit = await env.rateLimits.hit(`specs.suggestions.program:${sourceKeyOf(actor)}`, PROGRAM_CREATES.limit, PROGRAM_CREATES.windowSeconds)
+  if (hit.allowed) return
+  const seconds = retryAfter(env, hit.resetAt)
+  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
+}
+
+/** A short, stable form of a source key for dedupe keys (they hold no names). */
+const sourceDigest = (key: string) => sha256Hex(key).slice(0, 16)
+
+/**
+ * Pauses whose deciders this instance already told (dedupe key → when the pause ends), so a source that keeps trying
+ * while paused costs no notifier call (the dedupe key keeps it to one notification across instances too).
+ */
+const pausesTold = new Map<string, number>()
+function rememberPause(key: string, until: number, now: number): void {
+  if (pausesTold.size >= 1000) for (const [k, end] of pausesTold) if (end <= now) pausesTold.delete(k)
+  if (pausesTold.size < 1000) pausesTold.set(key, until)
+}
+
+/** Whether an agent or automation already suggested in this document in this 10-minute window (its deciders were told then). */
+async function proposedInWindow(env: SuggestionsEnv, tx: OrgTx, documentId: string, exceptId: string): Promise<boolean> {
+  const start = new Date(Math.floor(env.now() / PROPOSED_WINDOW_MS) * PROPOSED_WINDOW_MS)
+  const rows = await tx.named('specs.suggestions.proposed_window')<{ id: string }>`
+    select id from spec_suggestions
+    where org_id = ${tx.orgId} and document_id = ${documentId} and created_at >= ${start} and source in ('agent', 'automation') and id <> ${exceptId}
+    limit 1`
+  return rows.length > 0
+}
+
+/** The people who may decide are told of an agent's or automation's suggestion (at most once per document in 10 minutes). */
+async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, link: DocumentLink, suggestionId: string, reason: 'proposed' | 'paused', dedupeKey: string): Promise<void> {
+  if (!env.notifier) return
+  await env.notifier.notify(tx, {
+    type: 'specs.suggestion.proposed',
+    orgId: tx.orgId,
+    recipients: { resource: { type: 'spec_document', id: link.documentId, orgId: tx.orgId } },
+    payload: { ...link, suggestionId, source: actor.source as 'agent' | 'automation' | 'mcp' | 'api', reason },
+    actorId: actor.userId,
+    dedupeKey,
+  })
+}
+
+/** Each author is told once of what someone else decided of theirs in one call (`count` of them, the first's id). */
+async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, documentId: string, rows: readonly SuggestionRow[], decision: SuggestionDecisionName, callId: string): Promise<void> {
+  if (!env.notifier || rows.length === 0) return
+  const byAuthor = new Map<string, SuggestionRow[]>()
+  for (const r of rows) {
+    if (!r.authorUserId || r.authorUserId === actor.userId) continue
+    byAuthor.set(r.authorUserId, [...(byAuthor.get(r.authorUserId) ?? []), r])
+  }
+  if (byAuthor.size === 0) return
+  const link = await documentLink(tx, documentId)
+  if (!link) return
+  const decider = await tx.named('specs.suggestions.decider_name')<{ name: string | null }>`select display_name as name from users where id = ${actor.userId}`
+  const deciderName = decider[0]?.name ? decider[0].name.slice(0, 200) : null
+  for (const [author, theirs] of byAuthor) {
+    await env.notifier.notify(tx, {
+      type: 'specs.suggestion.decided',
+      orgId: tx.orgId,
+      recipients: [author],
+      payload: { ...link, suggestionId: theirs[0]!.id, decision: decision === 'accept' ? 'accepted' : 'rejected', count: theirs.length, deciderName },
+      actorId: actor.userId,
+      dedupeKey: `suggestion-decided:${callId}`,
+    })
+  }
+}
+
 /** A new suggestion from the API: anchor, marks (one server change), then the record. */
 export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
   checkCreateInput(input)
   if (actor.source === 'agent' && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
     throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_drafting' } })
   }
-  const doc = await env.db.withOrg(orgId, (tx) => readDocument(tx, documentId), { userId: actor.userId, name: 'specs.suggestions.document' })
-  if (!doc) throw new ApiError('not_found')
+  await checkProgramRate(env, actor)
   const id = Bun.randomUUIDv7()
+  const checked = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const found = await readDocument(tx, documentId)
+      if (!found) throw new ApiError('not_found')
+      await checkPending(env, tx, documentId)
+      if (actor.source === 'person') return { doc: found, paused: null }
+      const key = sourceKeyOf(actor)
+      const paused = await pauseOf(env, tx, documentId, key)
+      if (!paused) return { doc: found, paused: null }
+      // the deciders hear of it once per pause (this transaction commits; the refusal follows)
+      const dedupeKey = `suggestions-paused:${documentId}:${sourceDigest(key)}:${paused.since}`
+      if (!pausesTold.has(dedupeKey)) {
+        const link = await documentLink(tx, documentId)
+        // the link opens the oldest suggestion of the hour (the refused one has no record)
+        if (link) await notifyProposed(env, tx, actor, link, paused.oldestId, 'paused', dedupeKey)
+      }
+      return { doc: found, paused: { ...paused, dedupeKey } }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.document' },
+  )
+  if (checked.paused) {
+    rememberPause(checked.paused.dedupeKey, checked.paused.until, env.now())
+    env.metrics.paused.inc({ source: actor.source })
+    env.logger.warn('Suggestions paused for a source', { event: 'specs.suggestion.paused', source: actor.source, source_ref: sourceDigest(sourceKeyOf(actor)), document_id: documentId })
+    const seconds = retryAfter(env, checked.paused.until)
+    throw new ApiError('suggestions_paused', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
+  }
+  const doc = checked.doc
   let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
   try {
     await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
@@ -423,6 +601,10 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       const created = await readRow(tx, id)
       if (!created) throw new Error('spec_suggestions: the insert returned no row')
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
+      if ((actor.source === 'agent' || actor.source === 'automation') && !(await proposedInWindow(env, tx, documentId, id))) {
+        const link = await documentLink(tx, documentId)
+        if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
+      }
       return created
     },
     { userId: actor.userId, name: 'specs.suggestions.create' },
@@ -439,12 +621,18 @@ export async function registerSuggestion(env: SuggestionsEnv, actor: SuggestionA
     async (tx) => {
       const doc = await readDocument(tx, documentId)
       if (!doc) throw new ApiError('not_found')
+      const existing = await readRow(tx, input.id)
+      if (existing) {
+        if (existing.authorUserId === actor.userId && existing.documentId === documentId) return { row: existing, created: false }
+        throw new ApiError('suggestion_id_taken')
+      }
+      await checkPending(env, tx, documentId)
       const now = new Date(env.now())
       const inserted = await tx.named('specs.suggestions.register')<{ id: string }>`
         insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor, created_at, updated_at)
         values (${input.id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, 'person', null, ${sourceKeyOf({ ...actor, source: 'person' })}, ${input.kind},
                 ${anchor}::jsonb, ${now}, ${now})
-        on conflict (id) do nothing
+        on conflict (org_id, id) do nothing
         returning id`
       const row = await readRow(tx, input.id)
       if (inserted.length === 0) {
@@ -465,6 +653,7 @@ export interface ListQuery {
   status: 'pending' | 'outdated' | 'decided' | 'all'
   limit: number
   cursor?: string | undefined
+  order?: 'asc' | 'desc' | undefined
 }
 
 const STATUS_SETS: Record<ListQuery['status'], readonly SuggestionStatus[]> = {
@@ -494,12 +683,13 @@ export function decodeSuggestionCursor(cursor: string | undefined): { at: Date; 
 export async function listSuggestions(tx: OrgTx, documentId: string, query: ListQuery): Promise<{ items: SuggestionRow[]; nextCursor: string | null }> {
   const after = decodeSuggestionCursor(query.cursor)
   const statuses = `{${STATUS_SETS[query.status].join(',')}}`
+  const desc = query.order === 'desc'
   const rows = await tx.named('specs.suggestions.list')<SuggestionRow>`
     select ${ROW_COLUMNS(tx)}
     from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
     where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = any(${statuses}::text[])
-      and (${after?.at ?? null}::timestamptz is null or (s.created_at, s.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
-    order by s.created_at, s.id
+      and (${after?.at ?? null}::timestamptz is null or ${desc ? tx.fragment`(s.created_at, s.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)` : tx.fragment`(s.created_at, s.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)`})
+    order by ${desc ? tx.fragment`s.created_at desc, s.id desc` : tx.fragment`s.created_at, s.id`}
     limit ${query.limit + 1}`
   const more = rows.length > query.limit
   const items = rows.slice(0, query.limit)
@@ -558,8 +748,12 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       if (!row) throw new ApiError('not_found')
       if (row.status !== 'pending') throw alreadyDecided(row)
       let found = false
+      let fill: TextFill | null = null
       try {
         await change(env, orgId, row.documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: id }, ({ doc, adapter, kind }) => {
+          // a writer's record decided before the next revision filled it takes its texts from the marks now
+          const inDoc = row.source === 'person' ? suggestionsIn(adapter.read(doc, kind)).get(id) : undefined
+          fill = inDoc ? textFill(row, inDoc) : null
           adapter.edit(doc, kind, (tr) => (found = decideMarks(tr, id, decision)), 'suggestions')
         })
       } catch (err) {
@@ -572,12 +766,14 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
         return { outdated: true }
       }
       const now = new Date(env.now())
+      if (fill) await writeFills(tx, [fill], now)
       const status: SuggestionStatus = decision === 'accept' ? 'accepted' : 'rejected'
       await tx.named('specs.suggestions.decide')`
         update spec_suggestions set status = ${status}, decided_by = ${actor.userId}, decided_at = ${now}, decision_note = ${note ?? null}, updated_at = ${now}
         where id = ${id} and org_id = ${tx.orgId}`
       const decided = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
+      await notifyDecided(env, tx, actor, row.documentId, [decided], decision, id)
       return { row: decided }
     },
     { userId: actor.userId, name: 'specs.suggestions.decide' },
@@ -597,6 +793,183 @@ async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
       const doc = await readDocument(tx, row.documentId)
       if (!doc) throw new ApiError('not_found')
       if (doc.lock !== 'approved' || row.status !== 'pending') return
+      const verdict = lockedCheck ? await lockedCheck(tx, actor, row) : 'refuse'
+      if (verdict !== 'reopen_then_decide') throw new ApiError('document_locked')
+    },
+    { userId: actor.userId, name: 'specs.suggestions.locked_check' },
+  )
+}
+
+export interface BulkDecision {
+  decision: SuggestionDecisionName
+  ids?: readonly string[] | undefined
+  authorUserId?: string | undefined
+  source?: SuggestionSource | undefined
+}
+
+export interface BulkResult {
+  decided: SuggestionRow[]
+  skipped: Array<{ id: string; reason: BulkSkipReason }>
+}
+
+/**
+ * The suggestions a bulk decision is about, locked (`for update`): with `ids`, those of this document whatever their
+ * status (an id of another document is 404); else the pending ones of the author and source given.
+ */
+async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Promise<SuggestionRow[]> {
+  const ids = input.ids ? uuidArray([...new Set(input.ids)]) : null
+  const rows = await tx.named('specs.suggestions.bulk_lock')<SuggestionRow>`
+    select ${ROW_COLUMNS(tx)}
+    from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
+    where s.org_id = ${tx.orgId} and s.document_id = ${documentId}
+      and (${ids}::uuid[] is null or s.id = any(${ids}::uuid[]))
+      and (${ids}::uuid[] is not null or s.status = 'pending')
+      and (${input.authorUserId ?? null}::uuid is null or s.author_user_id = ${input.authorUserId ?? null}::uuid)
+      and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
+    order by s.created_at, s.id
+    limit ${SUGGESTION_LIMITS.bulkMax + 1}
+    for update of s`
+  if (ids && rows.length !== new Set(input.ids).size) throw new ApiError('not_found')
+  if (rows.length > SUGGESTION_LIMITS.bulkMax) throw invalid('body', `selects more than ${SUGGESTION_LIMITS.bulkMax} suggestions`)
+  return rows
+}
+
+/** Whether a program's suggestion still holds the text it proposed (a person's may be changed by its author). */
+function changedAfterProposal(row: SuggestionRow, inDoc: SuggestionInDoc): boolean {
+  return row.source !== 'person' && row.afterSha256 !== null && sha256Hex(inDoc.inserted) !== row.afterSha256
+}
+
+interface TextFill {
+  id: string
+  kind: SuggestionKindName
+  before: { text: string; cut: boolean }
+  after: { text: string; cut: boolean }
+  sha: string
+}
+
+/**
+ * A writer's record takes its kind, before and after text from its marks (a program's has them from when it was made);
+ * null when the record already holds them.
+ */
+function textFill(row: Pick<SuggestionRow, 'id' | 'source' | 'kind' | 'beforeText' | 'afterText'>, inDoc: SuggestionInDoc): TextFill | null {
+  if (row.source !== 'person') return null
+  const before = cutUtf8(inDoc.deleted, SUGGESTION_LIMITS.displayBytes)
+  const after = cutUtf8(inDoc.inserted, SUGGESTION_LIMITS.displayBytes)
+  if (before.text === row.beforeText && after.text === row.afterText && inDoc.kind === row.kind) return null
+  return { id: row.id, kind: inDoc.kind, before, after, sha: sha256Hex(inDoc.inserted) }
+}
+
+async function writeFills(tx: OrgTx, fills: readonly TextFill[], at: Date): Promise<void> {
+  for (const f of fills) {
+    await tx.named('specs.suggestions.fill')`
+      update spec_suggestions set kind = ${f.kind}, before_text = ${f.before.text}, after_text = ${f.after.text}, after_sha256 = ${f.sha},
+             truncated = ${f.before.cut || f.after.cut}, updated_at = ${at}
+      where id = ${f.id} and org_id = ${tx.orgId} and status = 'pending'`
+  }
+}
+
+/**
+ * Accepts or rejects up to 500 suggestions of one document in one server change, all or none: a change that cannot
+ * be stored leaves every one pending (503 `unavailable`). On an approved document the registered check is asked once.
+ */
+export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: BulkDecision): Promise<BulkResult> {
+  await checkLockedDocument(env, actor, orgId, documentId, input)
+  const callId = Bun.randomUUIDv7()
+  const out = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<BulkResult & { outdated: number }> => {
+      const doc = await readDocument(tx, documentId)
+      if (!doc) throw new ApiError('not_found')
+      const rows = await lockBulk(tx, documentId, input)
+      const skipped: BulkResult['skipped'] = []
+      const pending: SuggestionRow[] = []
+      for (const r of rows) {
+        if (r.status === 'pending') pending.push(r)
+        else skipped.push({ id: r.id, reason: r.status === 'outdated' ? 'outdated' : 'already_decided' })
+      }
+      let chosen: SuggestionRow[] = []
+      let gone: string[] = []
+      let changed: string[] = []
+      let fills: TextFill[] = []
+      if (pending.length > 0) {
+        try {
+          await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, ({ doc: live, adapter, kind }) => {
+            const marks = suggestionsIn(adapter.read(live, kind))
+            chosen = []
+            gone = []
+            changed = []
+            fills = []
+            for (const r of pending) {
+              const inDoc = marks.get(r.id)
+              if (!inDoc) gone.push(r.id)
+              else if (input.decision === 'accept' && changedAfterProposal(r, inDoc)) changed.push(r.id)
+              else {
+                chosen.push(r)
+                const fill = textFill(r, inDoc)
+                if (fill) fills.push(fill)
+              }
+            }
+            if (chosen.length === 0) return
+            adapter.edit(
+              live,
+              kind,
+              (tr) => {
+                for (const r of chosen) decideMarks(tr, r.id, input.decision)
+              },
+              'suggestions',
+            )
+          })
+        } catch (err) {
+          env.metrics.applyFailures.inc()
+          env.logger.warn('Suggestions not applied', { event: 'specs.suggestion.apply_failed', suggestion_ids: pending.map((r) => r.id), document_id: documentId, error_name: err instanceof Error ? err.name : typeof err })
+          throw err instanceof ApiError ? err : new ApiError('unavailable', 'The change could not be applied; try again.', { cause: err })
+        }
+      }
+      for (const id of changed) skipped.push({ id, reason: 'changed_after_proposal' })
+      for (const id of gone) skipped.push({ id, reason: 'outdated' })
+      const outdated = await markOutdated(env, tx, gone, () => doc.specId)
+      if (chosen.length === 0) return { decided: [], skipped, outdated }
+      const now = new Date(env.now())
+      await writeFills(tx, fills, now)
+      const status: SuggestionStatus = input.decision === 'accept' ? 'accepted' : 'rejected'
+      const ids = uuidArray(chosen.map((r) => r.id))
+      await tx.named('specs.suggestions.bulk_decide')`
+        update spec_suggestions set status = ${status}, decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now}
+        where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and status = 'pending'`
+      const decided = await tx.named('specs.suggestions.bulk_read')<SuggestionRow>`
+        select ${ROW_COLUMNS(tx)}
+        from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
+        where s.org_id = ${tx.orgId} and s.id = any(${ids}::uuid[])
+        order by s.created_at, s.id`
+      const verb = input.decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected'
+      for (const row of decided) await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb, row, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
+      await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
+      return { decided, skipped, outdated }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },
+  )
+  if (out.decided.length > 0) env.metrics.decided.inc({ decision: input.decision }, out.decided.length)
+  return { decided: out.decided, skipped: out.skipped }
+}
+
+/** A bulk decision on an approved document asks the registered check once, with the first suggestion it is about. */
+async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: BulkDecision): Promise<void> {
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const doc = await readDocument(tx, documentId)
+      if (!doc) throw new ApiError('not_found')
+      if (doc.lock !== 'approved') return
+      const ids = input.ids ? uuidArray([...new Set(input.ids)]) : null
+      const first = await tx.named('specs.suggestions.bulk_first')<{ id: string }>`
+        select id from spec_suggestions
+        where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'
+          and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
+          and (${input.authorUserId ?? null}::uuid is null or author_user_id = ${input.authorUserId ?? null}::uuid)
+          and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
+        order by created_at, id limit 1`
+      const row = first[0] ? await readRow(tx, first[0].id) : null
+      if (!row) return
       const verdict = lockedCheck ? await lockedCheck(tx, actor, row) : 'refuse'
       if (verdict !== 'reopen_then_decide') throw new ApiError('document_locked')
     },
@@ -659,7 +1032,7 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
   const now = env.now()
   const gone: string[] = []
   const seen: string[] = []
-  const fills: Array<{ id: string; kind: SuggestionKindName; before: { text: string; cut: boolean }; after: { text: string; cut: boolean }; sha: string }> = []
+  const fills: TextFill[] = []
   for (const p of pending) {
     const s = marks.get(p.id)
     if (!s) {
@@ -667,10 +1040,8 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
       continue
     }
     if (p.marksSeenAt === null) seen.push(p.id)
-    if (p.source !== 'person') continue
-    const before = cutUtf8(s.deleted, SUGGESTION_LIMITS.displayBytes)
-    const after = cutUtf8(s.inserted, SUGGESTION_LIMITS.displayBytes)
-    if (before.text !== p.beforeText || after.text !== p.afterText || s.kind !== p.kind) fills.push({ id: p.id, kind: s.kind, before, after, sha: sha256Hex(s.inserted) })
+    const fill = textFill(p, s)
+    if (fill) fills.push(fill)
   }
   if (gone.length === 0 && seen.length === 0 && fills.length === 0) return { outdated: 0, filled: 0 }
   return env.db.withOrg(
@@ -682,12 +1053,7 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
           update spec_suggestions set marks_seen_at = coalesce(marks_seen_at, ${at})
           where org_id = ${tx.orgId} and id = any(${uuidArray(seen)}::uuid[]) and status = 'pending'`
       }
-      for (const f of fills) {
-        await tx.named('specs.suggestions.fill')`
-          update spec_suggestions set kind = ${f.kind}, before_text = ${f.before.text}, after_text = ${f.after.text}, after_sha256 = ${f.sha},
-                 truncated = ${f.before.cut || f.after.cut}, updated_at = ${at}
-          where id = ${f.id} and org_id = ${tx.orgId} and status = 'pending'`
-      }
+      await writeFills(tx, fills, at)
       const outdated = await markOutdated(env, tx, gone, () => e.specId)
       return { outdated, filled: fills.length }
     },
@@ -782,6 +1148,16 @@ export function suggestionHandlers(deps: AppDeps): Handlers<R> {
         const row = await decideSuggestion(env(), suggestionActorOf(ctx), params.orgId, params.suggestionId, 'reject', body?.note)
         traceProject(ctx, row.projectId)
         return suggestionJson(row)
+      },
+    },
+
+    'specs.suggestions.decide': {
+      authz: { action: 'specs.suggestion.decide', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const result = await decideSuggestions(env(), suggestionActorOf(ctx), params.orgId, params.documentId, body)
+        return { decided: result.decided.map(suggestionJson), skipped: result.skipped }
       },
     },
 

@@ -27,6 +27,15 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}` : page
 }
 
+/**
+ * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
+ * the project's page for a document without a spec (steering).
+ */
+export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string }): string {
+  const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
+  return data.specSlug ? `${project}/s/${enc(data.specSlug)}/${enc(data.documentKind)}` : project
+}
+
 /** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
 function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {
   const title = ctx.detail === 'full' ? data.title : null
@@ -245,6 +254,28 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
         { key: `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
       ],
       action: { label: { key: `${P}.privacy.breach_notice.action` }, href: orgPath(ctx) },
+      reason: reason(ctx),
+    }
+  },
+  'specs.suggestion.decided': (data, ctx) => {
+    const params = { count: data.count, deciderName: data.deciderName ?? String(ctx.t(`${P}.specs.suggestion.someone`)) }
+    const subject: Msg = { key: `${P}.specs.suggestion.decided.${data.decision}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
+      action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+  'specs.suggestion.proposed': (data, ctx) => {
+    const source = String(ctx.t(`${P}.specs.suggestion.sources.${data.source}`))
+    const subject: Msg = { key: `${P}.specs.suggestion.proposed.${data.reason}.subject`, params: { source } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.specs.suggestion.proposed.${data.reason}.body` }],
+      action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
       reason: reason(ctx),
     }
   },

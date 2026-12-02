@@ -1,0 +1,69 @@
+# Suggestions
+
+How people, the spec agent and other programs propose changes to a spec document that its owners accept or reject,
+for support and for the web app's help link. The editor side is `apps/web/src/specs/suggestions/`; the service and
+its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#suggestions)
+(SPC-04).
+
+## Suggesting a change
+
+- Choose **Suggesting** in the mode picker (Ctrl+Alt+S, Cmd+Option+S on macOS). Commenters open a document in
+  Suggesting; on an approved document Editors get Suggesting and Viewing only ([editing.md](editing.md#modes)).
+- Type, delete or select text and type over it. New text is underlined and deleted text struck through, in your
+  colour, with a marker in the margin of the paragraph; everyone who has the document open sees it within a moment.
+  Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
+- Keystrokes in one place within 30 seconds are one suggestion. Deleting text you suggested yourself removes it
+  instead of striking it through. Enter inside a paragraph suggests a line break.
+- Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so. Switch to
+  Editing to change those, or replace the text.
+- People who may only suggest (Commenters, and everyone on an approved document) see their change as a draft first,
+  marked "Sending…", until the server has added it to the document; a draft the server refused stays visible with
+  the reason and **Retry**.
+- A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds
+  the text as if every pending suggestion were rejected.
+
+## The Suggestions panel
+
+The **Suggestions** tab beside the document lists the pending suggestions in document order. Each shows who it is from,
+a badge for its source, when it was made, the text it deletes and inserts, and the note it came with:
+
+| Badge | Made by |
+|---|---|
+| Person | a person in Suggesting mode |
+| Spec agent | the spec agent, for the person who asked it |
+| Automation "<name>" | an automation |
+| MCP "<client>" | a coding agent connected over MCP (its client name and version) |
+| API "<token name>" | a program using an API token |
+
+- Choosing a suggestion's text selects it in the document and scrolls to it.
+- **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above.
+- Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
+  the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's
+  pending suggestions.
+- A bulk accept leaves out a suggestion of the spec agent, an automation or another program that someone typed in after
+  it was proposed: it shows "Changed after it was proposed". Read it and accept it on its own.
+- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when.
+- A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer
+  be applied.
+- If a decision could not be applied, the panel says "This change could not be applied. Try again." with **Retry**.
+  Nothing was changed: all the suggestions of that decision are still pending.
+
+## Notifications
+
+- When someone accepts or rejects your suggestion, you get a notification (in the inbox, and by email unless you turned
+  it off). A bulk decision is one notification with the number of your suggestions it decided. Deciding your own
+  suggestion tells nobody.
+- When the spec agent or an automation suggests changes, the people who may accept them are told, at most once per
+  document every 10 minutes.
+- Notifications and emails name the document and who decided, never the suggested text.
+
+## Limits
+
+- At most 500 pending suggestions per document (fewer if the operators set `SPECS_MAX_PENDING_SUGGESTIONS`): accept or
+  reject some before suggesting more.
+- A suggestion adds at most 64 KB of text, and its note is at most 2,000 characters.
+- A person can suggest 60 changes a minute through the API; an API token or MCP client 30 a minute.
+- A program source (one agent run, automation, MCP client or API token) that makes 200 suggestions in a document within
+  an hour is paused for that document until the hour is over, and the people who may decide are told once.
+- Operators can stop the agent's suggestions with the kill switch `specs.agent_drafting`, and all of Specs with
+  `specs.enabled` ([kill-switches.md](../runbooks/kill-switches.md)).

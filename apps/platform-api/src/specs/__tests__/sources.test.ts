@@ -94,6 +94,7 @@ describe('the specs module sources', () => {
         'specs.specs.update specs.document.edit spec',
         'specs.suggestions.accept specs.suggestion.decide spec_suggestion',
         'specs.suggestions.create specs.document.suggest spec_document',
+        'specs.suggestions.decide specs.suggestion.decide spec_document',
         'specs.suggestions.get specs.document.read spec_suggestion',
         'specs.suggestions.list specs.document.read spec_document',
         'specs.suggestions.register specs.document.edit spec_document',

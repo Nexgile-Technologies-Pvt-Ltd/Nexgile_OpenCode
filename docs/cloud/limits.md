@@ -161,6 +161,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.specs.update` (PATCH /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.suggestions.accept` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.suggestions.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.get` (GET /api/v1/orgs/:orgId/suggestions/:suggestionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.list` (GET /api/v1/orgs/:orgId/documents/:documentId/suggestions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
@@ -396,6 +397,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Documents | project | 1,000 (`SPECS_MAX_DOCUMENTS_PER_PROJECT`) | — | 422 `limit_reached` (`details.limit`: `documents_per_project`) | SPC-01 |
 | The Markdown of one document | document | 512 KiB (`SPECS_MAX_DOCUMENT_BYTES`) | — | 422 `limit_reached` (`details.limit`: `document_bytes`) | SPC-01 |
 | A spec title | spec | 200 characters (`SPECS_MAX_TITLE_CHARS`) | — | 422 `limit_reached` (`details.limit`: `title_chars`) | SPC-01 |
+| Suggestions waiting for a decision | document | 500 (`SPECS_MAX_PENDING_SUGGESTIONS`) | — | 422 `limit_reached` (`details.limit`: `pending_suggestions`) | SPC-04 |
+| Suggestions created by one API token or MCP client | token or MCP client | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| Suggestions from one agent run, automation, MCP client or API token | source and document | 200 | 1 h | 429 `suggestions_paused` with `Retry-After` until the oldest is an hour old; the people who may decide are told once | SPC-04 |
+| Suggestions decided at once | request | 500 | — | 400 `validation_failed` | SPC-04 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing connections | person | 20 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing messages | connection | 60 (`SPECS_COLLAB_MESSAGES_PER_SECOND`) | 1 s | the socket closes with 4429 once its burst (200, `SPECS_COLLAB_MESSAGES_BURST`) is spent | SPC-02 |
@@ -411,7 +416,6 @@ Limits later issues add. When one lands, its variables are added to an area abov
 
 | What | Variables | Owner |
 |---|---|---|
-| Suggestions waiting for review in one document | `SPECS_MAX_PENDING_SUGGESTIONS` | SPC-04 |
 | Versions kept of one document | `SPECS_MAX_VERSIONS_PER_DOCUMENT` | SPC-06 |
 | One spec attachment | `SPECS_ATTACHMENT_MAX_BYTES` | SPC-17 |
 | The project agent: runs, turns and tool calls | `SPECS_AGENT_*` | SAG-01 |

@@ -10,11 +10,11 @@
  *   a 60-second single-use bearer credential (it opens); Globex has no way to get one of Acme's.
  * - Acme's project event stream, asked by Globex, answers as for a project that does not exist.
  * - Suggestions (SPC-04): Globex's people, under Acme's organisation and their own, list, read, make, register and
- *   decide (accept, reject, withdraw) on Acme's document and suggestion exactly as for ones that do not exist; Acme's
- *   suggestion stays pending.
- * - Known finding (reported on #446): Globex's owner registering an id of Acme's suggestion on Globex's own document is
- *   told 409 `suggestion_id_taken` where an unused id is registered, so the case skips naming that while the answer is
- *   exactly that (Acme's suggestion stays Acme's either way), fails on any other difference, and passes once fixed.
+ *   decide (accept, reject, withdraw, and the bulk decision on a document) on Acme's document and suggestion exactly as
+ *   for ones that do not exist; Acme's suggestion stays pending.
+ * - Globex's owner registering an id of Acme's suggestion on Globex's own document is answered as for an unused id (a
+ *   suggestion of Globex's own; ids are unique per organisation since SPC-04's migration 0042, after this suite found
+ *   the 409 `suggestion_id_taken` it answered before, reported on #446). The case still names that answer if it returns.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
  * it gets written): comments SPC-05, versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
@@ -22,7 +22,7 @@
  * are used).
  */
 import { expect } from 'bun:test'
-import { RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import { DecideSuggestionsBody, RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import { recordRoutes, skipCase, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
@@ -146,6 +146,7 @@ for (const [name, pattern, id, what] of PENDING) {
 
 const DOC_SUGGESTIONS = '/api/v1/orgs/:orgId/documents/:documentId/suggestions'
 const DOC_REGISTER = `${DOC_SUGGESTIONS}/register`
+const DOC_DECIDE = `${DOC_SUGGESTIONS}/decide`
 const SUGGESTION = '/api/v1/orgs/:orgId/suggestions/:suggestionId'
 /** The note of the suggestion the case keeps on Acme's spec document, found again on the next run. */
 const SUGGESTION_NOTE = 'isolation (OPS-12): kept pending on purpose'
@@ -205,6 +206,10 @@ it("Globex cannot read, make or decide Acme's suggestions", async () => {
       }
       // A writer's editor registers the id of marks it wrote: an unused id, the same in both requests
       await compare(`register (${org})`, who, 'POST', fill(DOC_REGISTER, { orgId, documentId }), fill(DOC_REGISTER, { orgId, documentId: unknownId() }), registerBody(Bun.randomUUIDv7(), mine.body))
+      // "Accept all" and "Reject all" on the document: everything pending, or Acme's suggestion by its id
+      for (const body of [{ decision: 'accept' }, { decision: 'reject', ids: [mine.id] }]) {
+        await compare(`bulk ${body.decision} (${org})`, who, 'POST', fill(DOC_DECIDE, { orgId, documentId }), fill(DOC_DECIDE, { orgId, documentId: unknownId() }), DecideSuggestionsBody.parse(body))
+      }
     }
   }
   expect(problems).toEqual([])
@@ -213,7 +218,7 @@ it("Globex cannot read, make or decide Acme's suggestions", async () => {
   expect([own.id, own.status, own.documentId]).toEqual([mine.id, 'pending', documentId])
   const listed = await call(w.target, w.acme.owner, 'GET', fill(DOC_SUGGESTIONS, { orgId: w.acme.id, documentId }))
   expect(listed.text).toContain(mine.id)
-  recordRoutes('specs', [`GET ${DOC_SUGGESTIONS}`, `POST ${DOC_SUGGESTIONS}`, `POST ${DOC_REGISTER}`, `GET ${SUGGESTION}`, ...['accept', 'reject', 'withdraw'].map((d) => `POST ${SUGGESTION}/${d}`)])
+  recordRoutes('specs', [`GET ${DOC_SUGGESTIONS}`, `POST ${DOC_SUGGESTIONS}`, `POST ${DOC_REGISTER}`, `POST ${DOC_DECIDE}`, `GET ${SUGGESTION}`, ...['accept', 'reject', 'withdraw'].map((d) => `POST ${SUGGESTION}/${d}`)])
 })
 
 /** What SPC-04's `register` answered for another organisation's suggestion id when OPS-12 found it (reported on #446). */

@@ -4,7 +4,8 @@
  * switch and what an editor failure reports (ids and names only, never text).
  */
 import { describe, expect, test } from 'bun:test'
-import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { parseSpecMarkdown, proposeSuggestion, specSchema } from '@nexgile/spec-editor'
+import { EditorState } from '@tiptap/pm/state'
 import { perfRequested } from '../editor-perf'
 import { forgetSpecsPerson, isPersonSignOut, noteSpecsPerson, OFFLINE_PERSON_KEY } from '../offline-copies'
 import { SESSION_ENDED_MESSAGE, SIGNED_OUT_MESSAGE } from '../../../shell/session'
@@ -52,6 +53,19 @@ describe('the outline', () => {
 
   test('top-level headings in order, with their level', () => {
     expect(outlineOf(doc).map(e => `${e.level} ${e.text}`)).toEqual(['1 Requirements Document', '2 Introduction', '2 Requirements', '3 Requirement 1: Toggle', '3 Requirement 2: Save'])
+  })
+
+  test('a heading with a pending suggestion reads as the Markdown copy does, its suggested insertion left out (SPC-04)', () => {
+    const tr = EditorState.create({ doc }).tr
+    let from = -1
+    doc.descendants((n, pos) => {
+      if (from < 0 && n.isText && n.text!.includes('Toggle')) from = pos + n.text!.indexOf('Toggle')
+    })
+    proposeSuggestion(tr, { id: '01a2273d-97a2-7000-9e62-000000000001', kind: 'replace', from, to: from + 'Toggle'.length, text: 'Switch' })
+    const end = tr.doc.child(0).nodeSize - 1
+    proposeSuggestion(tr, { id: '01a2273d-97a2-7000-9e62-000000000002', kind: 'insert', from: end, to: end, text: ' draft' })
+    expect(tr.doc.textContent).toContain('ToggleSwitch')
+    expect(outlineOf(tr.doc).map(e => e.text)).toEqual(['Requirements Document', 'Introduction', 'Requirements', 'Requirement 1: Toggle', 'Requirement 2: Save'])
   })
 
   test('the section of a position is the nearest heading before it', () => {

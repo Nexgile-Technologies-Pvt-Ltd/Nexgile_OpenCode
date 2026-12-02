@@ -62,12 +62,21 @@ export interface OutlineEntry {
   pos: number
 }
 
+/** A heading's text as the Markdown copy has it: a pending suggested insertion is not part of it yet (SPC-04). */
+function headingText(node: ProseMirrorNode): string {
+  let text = ''
+  node.descendants((child) => {
+    if (child.isText && !child.marks.some((m) => m.type.name === N.suggestionInsert)) text += child.text ?? ''
+  })
+  return text
+}
+
 /** The document's headings, in order (headings inside lists or quotes are not part of the outline). */
 export function outlineOf(doc: ProseMirrorNode): OutlineEntry[] {
   const entries: OutlineEntry[] = []
   doc.forEach((node, offset) => {
     if (node.type.name !== N.heading) return
-    const text = node.textContent.trim()
+    const text = headingText(node).trim()
     if (text) entries.push({ level: Number(node.attrs.level) || 1, text: text.slice(0, 200), pos: offset })
   })
   return entries
