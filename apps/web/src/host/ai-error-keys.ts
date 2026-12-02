@@ -72,6 +72,24 @@ export function wordAiResult<T>(result: T, t: (key: string) => string): T {
   return key ? { ...record, error: t(key) } as T : result
 }
 
+/**
+ * A failed answer's code for the crash reporter's breadcrumb (WEB-06 observability): RUN-11's reason key, the key of a
+ * runner message this file words, else `failed`. Null for an answer that did not fail. Never the runner's text, which
+ * can hold the provider's words or an address.
+ */
+export function aiFailureCode(result: unknown): string | null {
+  if (!result || typeof result !== 'object' || (result as { success?: unknown }).success !== false) return null
+  const record = result as { error?: unknown; reasonKey?: unknown }
+  if (typeof record.reasonKey === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(record.reasonKey)) return record.reasonKey
+  return aiErrorKey(record.error) ?? 'failed'
+}
+
+/** A thrown error's code for the breadcrumb: the runner's (`FORBIDDEN_ROLE`, `NOT_OFFERED_IN_CLOUD`…), else `error`. */
+export function aiErrorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error'
+}
+
 /** An error the runner threw (a sign-in not offered, `NOT_OFFERED_IN_CLOUD`) with its message worded by key. */
 export function wordAiError(error: unknown, t: (key: string) => string): unknown {
   if (!(error instanceof Error)) return error

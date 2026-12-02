@@ -107,6 +107,10 @@ connection, so an address that changes later is still refused.
   ([`audit-log.md`](audit-log.md): `llm_connection.saved`, `llm_connection.deleted`) with the person, the provider and
   the host, never the key.
 
+If the page loses its connection to the workspace while you fill in the form (the shared app shows "Reconnecting to
+remote server"), what you typed stays in the form, and **Finish** works once the page is connected again. The key waits
+in the open form only; it is not written to the browser's storage meanwhile.
+
 ## Removing a key
 
 In **Settings > AI**, the connection's **···** menu > **Remove** (owner only) deletes the connection and its key from
@@ -122,5 +126,5 @@ The runner keeps these, and the form checks them before sending:
   characters ("This value is too long.");
 - at most 100 connections in a workspace ("This workspace has the most AI connections it can hold. Remove one to add
   another.");
-- connection tests: a person starts at most 20 in 10 minutes ("Too many connection tests. Try again in a few
-  minutes.").
+- connection tests: at most 2 run at once on the workspace's runner, and a person starts at most 20 in 10 minutes
+  ("Too many connection tests. Try again in a few minutes.").

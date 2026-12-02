@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils"
 import { Check, ChevronDown, Eye, EyeOff, Loader2 } from "lucide-react"
 import { catalogTierDefaults, resolveTierModels, type PiModelInfo } from "./tier-models"
 import {
+  getPresetForUrl,
   resolveCustomEndpointPayload,
   resolvePiAuthProviderForSubmit,
   resolvePresetStateForBaseUrlChange,
@@ -208,12 +209,6 @@ const getPresetsForProvider = presetsForProviderType
 /** The key form lists API-key providers only: no sign-in is one of its presets. */
 const NO_SIGN_INS: ReadonlySet<never> = new Set()
 
-function getPresetForUrl(url: string, presets: Preset[]): PresetKey {
-  // Catalog providers are picked from the list, never guessed from a URL (LM Studio's
-  // localhost URL would otherwise claim every local server).
-  const match = presets.find(p => p.key !== 'custom' && !p.catalog && p.url === url)
-  return match?.key ?? 'custom'
-}
 
 /** An example for the Default Model field that fits the endpoint's protocol. */
 export function defaultModelPlaceholder(preset: string, customApi: CustomEndpointApi): string {

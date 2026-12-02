@@ -28,6 +28,19 @@ export function resolvePiAuthProviderForSubmit(
   return PI_AUTH_PROVIDER_ALIASES[activePreset] ?? activePreset
 }
 
+/**
+ * The preset a typed base URL names: a preset whose fixed address it is, else `custom`. Catalog providers are picked
+ * from the list, never guessed from a URL (LM Studio's localhost URL would otherwise claim every local server). An
+ * emptied field names none: the presets without a fixed address (Azure OpenAI, Cloudflare) have url '' too, and
+ * clearing the field switched an "OpenAI compatible" form to Azure OpenAI (WEB-06: in the cloud the form then took no
+ * address at all).
+ */
+export function getPresetForUrl(url: string, presets: ReadonlyArray<{ key: PresetKey; url: string; catalog?: unknown }>): PresetKey {
+  if (!url.trim()) return 'custom'
+  const match = presets.find(p => p.key !== 'custom' && !p.catalog && p.url === url)
+  return match?.key ?? 'custom'
+}
+
 export function resolvePresetStateForBaseUrlChange(params: {
   matchedPreset: PresetKey
   activePreset: PresetKey

@@ -72,7 +72,7 @@ import { platform as tabPlatform } from '../shell/platform'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
-import { AI_RESULT_METHODS, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
+import { AI_RESULT_METHODS, aiErrorCode, aiFailureCode, isAiConnectionChannel, wordAiError, wordAiResult } from './ai-error-keys'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -287,14 +287,23 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   setMethod(api, 'exportArtifact', (workspaceId: string, request: Parameters<ElectronAPI['exportArtifact']>[1]) =>
     runnerExport(workspaceId, request).catch((error: unknown) => { throw exportTooLargeOf(error, breadcrumb) ?? error }))
 
-  // AI connections (WEB-06): the runner's refusals in the person's words
+  // AI connections (WEB-06): the runner's refusals in the person's words, each failure a breadcrumb for the next crash
+  // report with its code only (never a field's value or the runner's text)
   const word = (key: string) => i18n.t(key)
+  const aiBreadcrumb = (method: string, code: string) => crash.addBreadcrumb?.({ category: 'settings', message: `${method}: ${code}`, data: { area: 'settings', code } })
   for (const method of AI_RESULT_METHODS) {
     const runnerMethod = getMethod(api, method) as ((...args: unknown[]) => Promise<unknown>) | undefined
     if (typeof runnerMethod !== 'function') continue
     setMethod(api, method, (...args: unknown[]) => runnerMethod(...args).then(
-      result => wordAiResult(result, word),
-      (error: unknown) => { throw wordAiError(error, word) },
+      (result) => {
+        const code = aiFailureCode(result)
+        if (code) aiBreadcrumb(method, code)
+        return wordAiResult(result, word)
+      },
+      (error: unknown) => {
+        aiBreadcrumb(method, aiErrorCode(error))
+        throw wordAiError(error, word)
+      },
     ))
   }
 
