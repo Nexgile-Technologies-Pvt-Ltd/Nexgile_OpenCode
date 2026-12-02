@@ -1,0 +1,101 @@
+/**
+ * The routes of document versions (SPC-06 step 3; `SPECS_VERSIONS_ROUTES`). Reads need `specs.document.read` on the
+ * document (a version: on its document, through the `spec_document_version` resolver; the timeline: on the project);
+ * naming needs `specs.version.name`. A version id of another organisation, or of a document the caller cannot read, is
+ * 404.
+ */
+import { SPEC_MARKDOWN_CONTENT_TYPE, type SPECS_VERSIONS_ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionFileName, versionResource, type VersionsEnv } from './store.ts'
+
+type R = typeof SPECS_VERSIONS_ROUTES
+
+export function versionsEnv(deps: AppDeps): VersionsEnv {
+  const m = deps.metrics
+  return {
+    db: deps.db,
+    events: { audit: deps.auditSink, onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
+    now: deps.now,
+    logger: deps.logger,
+    maxDocumentBytes: deps.config.specs.maxDocumentBytes,
+    metrics: { written: m.specsVersionsWritten },
+    rateLimits: deps.rateLimitStore,
+  }
+}
+
+export function versionHandlers(deps: AppDeps): Handlers<R> {
+  const env = () => versionsEnv(deps)
+  return {
+    'specs.versions.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(_ctx, { params, query }) {
+        return listVersions(orgScope(_ctx).tx, params.documentId, { ...query, limit: query.limit ?? 25 })
+      },
+    },
+
+    'specs.versions.create': {
+      authz: { action: 'specs.version.name', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const version = await nameCurrentVersion(env(), actorOf(ctx), params.orgId, params.documentId, body.name)
+        traceProject(ctx, version.projectId)
+        return version
+      },
+    },
+
+    'specs.versions.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const version = await readVersionText(orgScope(ctx).tx, params.versionId)
+        if (!version) throw new ApiError('not_found')
+        traceProject(ctx, version.projectId)
+        return version
+      },
+    },
+
+    'specs.versions.download': {
+      // a stream route: the decision has its own transaction, and the read opens one as the caller
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const version = await deps.db.withOrg(params.orgId, (tx) => readVersionText(tx, params.versionId), { userId: actorOf(ctx).userId, name: 'specs.versions.download' })
+        if (!version) throw new ApiError('not_found')
+        traceProject(ctx, version.projectId)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${versionFileName(version)}"`)
+        ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
+        ctx.responseHeaders.set('Cache-Control', 'private, no-store')
+        return { body: version.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
+      },
+    },
+
+    'specs.versions.rename': {
+      authz: { action: 'specs.version.name', orgFrom: 'params.orgId', resource: versionResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const version = await renameVersion(env(), actorOf(ctx), params.orgId, params.versionId, body.name)
+        traceProject(ctx, version.projectId)
+        return version
+      },
+    },
+
+    'specs.versions.timeline': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return projectTimeline(orgScope(ctx).tx, params.projectId, { ...query, limit: query.limit ?? 25 })
+      },
+    },
+  }
+}

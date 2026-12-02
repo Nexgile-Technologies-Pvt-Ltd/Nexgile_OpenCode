@@ -136,6 +136,14 @@ const AgentJobDetails = z.strictObject({
   skipped_count: Count.optional(),
   duration_ms: Count.optional(),
 })
+/** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
+const VersionNameDetails = z.strictObject({
+  project_id: Uuid,
+  document_id: Uuid,
+  kind: z.enum(['auto', 'named', 'approval', 'import', 'export', 'restore']),
+  revision: z.number().int().min(0).nullable(),
+  name_chars: z.number().int().min(0).max(100),
+})
 /** HND-06: the client an OAuth action is about, and what it was given or why it lost it. */
 const OAuthDetails = z.strictObject({
   client_id: z.string().min(1).max(200),
@@ -1206,6 +1214,31 @@ export const AUDIT_ACTIONS = {
       skipped_count: 0,
       duration_ms: 42000,
     },
+  },
+  // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
+  'specs.version.named': {
+    targetType: 'spec_document_version',
+    details: VersionNameDetails,
+    description: "A version of a document was given a name: the document's current state named, or an existing version named.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'named', revision: 12, name_chars: 22 },
+  },
+  'specs.version.renamed': {
+    targetType: 'spec_document_version',
+    details: VersionNameDetails,
+    description: "A version's name was changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'auto', revision: 9, name_chars: 14 },
+  },
+  'specs.version.unnamed': {
+    targetType: 'spec_document_version',
+    details: VersionNameDetails,
+    description: "A version's name was removed (an unnamed automatic version may then be pruned).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'auto', revision: 9, name_chars: 0 },
+  },
+  'specs.versions.pruned': {
+    targetType: 'organization',
+    details: z.strictObject({ deleted: Count, states_dropped: Count, bytes_freed: Bytes, versions: Count, version_bytes: Bytes }),
+    description: "The hourly retention job deleted unnamed automatic versions of the organisation's documents and dropped the editing state of old ones; what the versions hold after it.",
+    sample: { deleted: 120, states_dropped: 40, bytes_freed: 1_048_576, versions: 5_000, version_bytes: 52_428_800 },
   },
 
   // PLT-10: the audit log itself.

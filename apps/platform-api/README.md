@@ -691,3 +691,57 @@ Tests: `src/code-index/__tests__/push-events.test.ts`, `search.test.ts`, `alerts
 and stopped workspaces, pending pushes, the runner's failures, stored errors without paths, the status and rebuild
 routes with their access, limits and audit row, `searchCode`, the kill switch and the metric labels);
 `src/specs/agent-jobs/__tests__/code-query.test.ts` and the SAG-07 case of `jobs.integration.ts`.
+
+## Versions
+
+`src/specs/versions/` is the history of spec documents (SPC-06). Every `spec_document_versions` row is written by
+SPC-02's `writeDocumentVersion` (`src/specs/collab/versions.ts`): an `auto` version after a pause in a document's changes,
+a `named` one when a person names the current state, `approval` (SPC-07), `import` and `export` (SPC-13), and `restore`.
+Migrations `0051_specs_versions.sql` and `0052_specs_versions_indexes.sql` add the columns below and the timeline,
+retention and restore-source indexes. People read the history in the spec page's History tab
+([docs/specs/versions.md](../../docs/specs/versions.md)).
+
+- **Authors.** A version lists the people whose changes are in it and not in the previous version (`authors`), and the
+  kinds of server changes among them (`sources`: `agent`, `import`, `restore`, `suggestions`, …). They are gathered on
+  `spec_documents` (`authors_since_version`, `sources_since_version`, up to `authors_upto_update_id`) from the stored
+  updates when compaction folds updates into a snapshot, before it deletes them, and when a version is written
+  (`collab/authors.ts`), so deleting old updates never loses who changed what. A new version copies both lists and
+  empties them. Compaction and version writes lock the document's row before the compaction lock, as group commits do.
+- **Names.** 1 to 100 characters, unique among the document's versions (409 `name_taken`, checked under the document's
+  row lock); `named_by` and `named_at` say who gave it and when.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-versions.ts`, all under
+`/api/v1/orgs/:orgId`; a version resolves to its document's project as `spec_document_version`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/versions?kind=&named=true&limit=&cursor=` | `specs.versions.list` | `specs.document.read` |
+| `POST /documents/:documentId/versions` `{ name }` | `specs.versions.create` (201, `Idempotency-Key`) | `specs.version.name` |
+| `GET /document-versions/:versionId` | `specs.versions.get` (with `markdown`) | `specs.document.read` |
+| `GET /document-versions/:versionId/download` | `specs.versions.download` (`text/markdown; charset=utf-8`, attachment `<kind>-<yyyy-mm-dd-hhmm>.md`, `nosniff`) | `specs.document.read` |
+| `PATCH /document-versions/:versionId` `{ name: string \| null }` | `specs.versions.rename` | `specs.version.name` |
+| `GET /spec-projects/:projectId/versions?specId=&documentId=&userId=&kind=&since=&until=&limit=&cursor=` | `specs.versions.timeline` | `specs.document.read` on the project |
+
+Lists are newest first, 25 a page by default and at most 100. A version summary has no text; `get` and `download` do. The
+timeline leaves out deleted documents and the documents of deleted specs; `userId` keeps the versions that person made
+or is an author of. Naming the current state materializes the document first and writes a `named` version; renaming
+gives any version a name, and `null` removes it. Naming and renaming together: 30 a minute per person (429
+`rate_limited` with `Retry-After`).
+
+**Retention** (`versions/prune.ts`, the hourly `specs.versions.prune` job on the worker role, system task
+`retention.sweep`): every version is kept for `SPECS_VERSIONS_KEEP_ALL_DAYS` (30); after that the last unnamed `auto`
+version of each hour (UTC) is kept until `SPECS_VERSIONS_KEEP_HOURLY_DAYS` (90), then the last of each day. A named
+version, any other kind, a version a restore copied and a document's newest version are never pruned. Past
+`SPECS_MAX_VERSIONS_PER_DOCUMENT` (5,000) the oldest prunable versions go first, whatever their age. The CRDT state of
+unnamed `auto` versions older than 30 days is dropped (the Markdown stays). Batches of 1,000, one statement each, which
+checks the row again; a run stopped halfway and run again deletes exactly what one run would.
+
+Audit and activity: `specs.version.named`, `.renamed` and `.unnamed` (ids, kind, revision and the name's length; never
+the name or the text), and one `specs.versions.pruned` row per organisation a retention run changed (counts and bytes,
+also logged as `specs.versions.pruned` with what the organisation's versions hold after it). Metrics:
+`specs_versions_written_total{kind}` and `specs_versions_pruned_total`.
+
+Tests: `src/specs/versions/__tests__/retention.test.ts` (the rules over 10,000 generated versions with a test clock),
+`routes.test.ts` (cursors, file names), and `versions.integration.ts` (PostgreSQL: authors of two people and an agent,
+authors after compaction, naming, renaming and idempotency, refusals, the timeline, retention at 200 days, a run
+stopped halfway, a job that always fails ending `dead`).

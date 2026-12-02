@@ -61,6 +61,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
             applied: (ms) => m.specsCollabApplyLatency.observe(undefined, ms / 1000),
             propagated: (ms) => m.specsCollabPropagation.observe(undefined, ms / 1000),
             bufferedBytes: (n) => m.specsCollabBufferedBytes.set(n),
+            versionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
           },
         }
       : {}),
@@ -78,6 +79,6 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
 export { applyServerChange, CollabService, readLiveDocument } from './service.ts'
 export { onDocumentMaterialized, type DocumentMaterialized } from './materialize.ts'
 export { notifyRightsChanged } from './rights.ts'
-export { writeDocumentVersion, type DocumentVersionInput } from './versions.ts'
+export { writeDocumentVersion, type DocumentVersionInput, type DocumentVersionKind } from './versions.ts'
 export { ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 export { COLLAB_SOCKET_KIND } from './socket.ts'

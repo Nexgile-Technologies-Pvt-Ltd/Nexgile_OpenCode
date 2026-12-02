@@ -75,6 +75,8 @@ export interface ApprovalsMetrics {
   approvals: Pick<Counter, 'inc'>
   reopens: Pick<Counter, 'inc'>
   duration: Pick<Histogram, 'observe'>
+  /** SPC-06's `specs_versions_written_total{kind}`, which counts the `approval` versions too. */
+  versionsWritten?: Pick<Counter, 'inc'>
 }
 
 /** What the approval functions need: the database, the event sinks, the clock, the limits, metrics and logs. */
@@ -92,6 +94,13 @@ export interface ApprovalsEnv {
   check?: SpecsCheck
 }
 
+/** The context of an `approval` version (SPC-06 counts it). */
+const versionCtx = (env: ApprovalsEnv) => ({
+  ...env.events,
+  maxDocumentBytes: env.maxDocumentBytes,
+  ...(env.metrics.versionsWritten ? { onVersionWritten: (kind: string) => env.metrics.versionsWritten!.inc({ kind }) } : {}),
+})
+
 export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
   const m = deps.metrics
   return {
@@ -99,7 +108,7 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
     now: deps.now,
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
-    metrics: { approvals: m.specsPhaseApprovals, reopens: m.specsPhaseReopens, duration: m.specsApprovalDuration },
+    metrics: { approvals: m.specsPhaseApprovals, reopens: m.specsPhaseReopens, duration: m.specsApprovalDuration, versionsWritten: m.specsVersionsWritten },
     logger: deps.logger,
     notifier: createSpecsNotifier(deps.notifier),
     check: specsCheckOf(deps),
@@ -383,7 +392,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           if (n > 0) throw new ApiError('open_comments', undefined, { details: { count: n } })
         }
         // the stored updates are materialized first: the version is the text at the revision compared
-        const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, { ...env.events, maxDocumentBytes: env.maxDocumentBytes })
+        const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
@@ -445,7 +454,7 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         if (open.length < spec.approvalPolicy.required) throw new ApiError('approvals_missing', undefined, { details: { count: open.length, required: spec.approvalPolicy.required } })
         const last = open[open.length - 1] as ApprovalRow
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
-        const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, { ...env.events, maxDocumentBytes: env.maxDocumentBytes })
+        const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
         if (version.revision !== Number(last.revision)) throw new ApiError('stale_revision', 'The document changed after the last approval: approve it again.', { details: { revision: version.revision } })
         const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId)
         return { approval: null, phase, count: done.count, required: spec.approvalPolicy.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] }

@@ -61,7 +61,7 @@ import {
   type AccessReason,
   type AwarenessEntry,
 } from './protocol.ts'
-import { writeDocumentVersion, type DocumentVersionInput, type WrittenVersion } from './versions.ts'
+import { writeDocumentVersion, type DocumentVersionInput, type DocumentVersionKind, type WrittenVersion } from './versions.ts'
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
@@ -169,8 +169,11 @@ export interface RoomStorage {
   version(orgId: string, documentId: string, v: DocumentVersionInput): Promise<WrittenVersion>
 }
 
-/** Storage on the database; with `instanceId`, each group commit notifies the other instances (fan-out). */
-export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string): RoomStorage {
+/**
+ * Storage on the database; with `instanceId`, each group commit notifies the other instances (fan-out).
+ * `onVersionWritten` counts the versions rooms write (`specs_versions_written_total{kind}`).
+ */
+export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string, onVersionWritten?: (kind: DocumentVersionKind) => void): RoomStorage {
   return {
     store: (orgId, documentId, batch, newClients, afterId, receivedAt) =>
       storeUpdates(db, orgId, documentId, batch, newClients, {
@@ -181,7 +184,8 @@ export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentByte
     compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
     materialize: (orgId, documentId, input) =>
       db.withOrg(orgId, (tx) => materializeInTx(tx, events, { documentId, ...input, maxBytes: maxDocumentBytes }), { name: 'specs.collab.materialize' }),
-    version: (orgId, documentId, v) => db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes }), { name: 'specs.collab.version' }),
+    version: (orgId, documentId, v) =>
+      db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes, ...(onVersionWritten ? { onVersionWritten } : {}) }), { name: 'specs.collab.version' }),
   }
 }
 

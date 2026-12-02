@@ -93,7 +93,7 @@ describe('docs/cloud/limits.md', () => {
 
   test('the limits of later issues are not on main yet (move one into its area when it lands)', () => {
     expect(CONFIG_VARIABLES.filter((v) => NOT_ON_MAIN.some((p) => matchesVariable(v, p.variables)))).toEqual([])
-    expect(NOT_ON_MAIN.map((p) => p.owner)).toEqual(['SPC-06', 'SPC-17', 'SAG-09', 'SAG-02', 'SAG-05', 'HND-01', 'HND-02'])
+    expect(NOT_ON_MAIN.map((p) => p.owner)).toEqual(['SPC-17', 'SAG-09', 'SAG-02', 'SAG-05', 'HND-01', 'HND-02'])
     expect(matchesVariable('MCP_CALLS_PER_HOUR_PER_USER', ['MCP_*_PER_HOUR_*'])).toBe(true)
     expect(matchesVariable('SPECS_COLLAB_MAX_EDITORS', ['SPECS_COLLAB_*'])).toBe(true)
     expect(matchesVariable('HND_CLOUD_RUNS_PER_DAY', ['HND_CLOUD_RUN*'])).toBe(true)

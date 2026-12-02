@@ -348,6 +348,9 @@ export interface HttpMetrics {
   specsCollabApplyLatency: Histogram
   specsCollabPropagation: Histogram
   specsCollabBufferedBytes: Gauge
+  /** SPC-06: versions written by kind, and versions the retention job deleted. */
+  specsVersionsWritten: Counter
+  specsVersionsPruned: Counter
   residentMemory: Gauge
 }
 
@@ -469,6 +472,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       COLLAB_PROPAGATION_BUCKETS,
     ),
     specsCollabBufferedBytes: registry.gauge('specs_collab_buffered_bytes', 'Bytes of updates this instance holds that are not stored yet.'),
+    specsVersionsWritten: registry.counter('specs_versions_written_total', 'Versions of spec documents written, by kind (auto, named, approval, import, export, restore; SPC-06).', ['kind']),
+    specsVersionsPruned: registry.counter('specs_versions_pruned_total', 'Unnamed automatic versions of spec documents deleted by the retention job (SPC-06).'),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

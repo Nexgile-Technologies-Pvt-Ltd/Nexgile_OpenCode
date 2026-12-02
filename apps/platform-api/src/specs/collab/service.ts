@@ -42,6 +42,7 @@ import { runMaterializedHandlers } from './materialize.ts'
 import { latestStoredIds, loadDocument } from './persistence.ts'
 import { COLLAB_RIGHTS_CHANNEL, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
 import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
+import type { DocumentVersionKind } from './versions.ts'
 
 /** The document id of the listener's ping (no document has it). */
 const PING_DOCUMENT = '00000000-0000-4000-8000-000000000000'
@@ -74,6 +75,8 @@ export interface CollabServiceDeps {
     fanoutLatency?(ms: number): void
     fanoutConnected?(up: boolean): void
     bufferedBytes?(n: number): void
+    /** A room wrote a version (SPC-06's `specs_versions_written_total{kind}`). */
+    versionWritten?(kind: DocumentVersionKind): void
   }
 }
 
@@ -125,7 +128,7 @@ export class CollabService {
       propagated: (ms) => m.propagated?.(ms),
     }
     this.host = {
-      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes, this.instanceId),
+      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes, this.instanceId, deps.metrics?.versionWritten),
       config: deps.config,
       log: deps.logger,
       now: () => this.now(),

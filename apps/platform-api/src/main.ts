@@ -96,6 +96,8 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerVersionJobs } from './specs/versions/prune.ts'
+import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
 import { startCollab } from './specs/collab/index.ts'
@@ -238,6 +240,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerCommentResolvers()
   // SPC-10: a work item (by key or id) resolves to its project (idempotent)
   registerWorkItemResolver()
+  // SPC-06: a document version resolves to its document's project (idempotent)
+  registerVersionResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -451,6 +455,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
+    // SPC-06: the hourly retention of document versions
+    registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

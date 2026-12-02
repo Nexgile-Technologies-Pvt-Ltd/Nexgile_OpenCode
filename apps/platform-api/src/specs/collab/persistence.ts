@@ -13,13 +13,16 @@
  *   the same lock the batch also reads what other instances stored after the room's last id (`remote`).
  * - Compaction: a new snapshot built from the stored rows alone (the previous snapshot and the updates up to the
  *   newest one), and the updates it covers deleted, in one transaction. Loads and fan-out reads hold the compaction
- *   lock in shared mode, so a snapshot and the updates after it are always read from the same state.
+ *   lock in shared mode, so a snapshot and the updates after it are always read from the same state. Before deleting,
+ *   it adds the authors of the updates it folds to the document's lists (SPC-06, `authors.ts`), under the document's
+ *   row lock, taken before the compaction lock as group commits and version writes take them.
  * - Ids are read as text (`id::text as id`), so every read orders by the qualified column (`order by u.id`): a bare
  *   `order by id` names the text alias and sorts 10 before 9, and a room that applied 10 first skipped 9.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { isSpecDocumentKind, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
+import { collectAuthorsInTx } from './authors.ts'
 
 export interface LoadedDocument {
   documentId: string
@@ -244,6 +247,8 @@ export async function compactDocument(db: Db, orgId: string, documentId: string)
   return db.withOrg(
     orgId,
     async (tx) => {
+      // the row before the compaction lock: the order of group commits and version writes, so none of them deadlocks with this
+      await tx.named('specs.collab.compact.document')`select 1 from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
       await tx.named('specs.collab.compact.lock')`select pg_advisory_xact_lock(hashtextextended(${lockKey('compact', documentId)}, 0))`
       const snapshot = await latestSnapshot(tx, documentId)
       if (!snapshot) return null
@@ -259,6 +264,7 @@ export async function compactDocument(db: Db, orgId: string, documentId: string)
       doc.destroy()
       await tx.named('specs.collab.compact.snapshot')`
         insert into spec_document_snapshots (org_id, document_id, upto_update_id, state) values (${tx.orgId}, ${documentId}, ${upto.toString()}::bigint, ${state})`
+      await collectAuthorsInTx(tx, documentId, upto)
       await tx.named('specs.collab.compact.delete_updates')`
         delete from spec_document_updates where document_id = ${documentId} and org_id = ${tx.orgId} and id <= ${upto.toString()}::bigint`
       await tx.named('specs.collab.compact.delete_snapshots')`

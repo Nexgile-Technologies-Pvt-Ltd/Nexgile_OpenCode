@@ -25,6 +25,7 @@ import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
 import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
+import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -109,6 +110,8 @@ interface Scene {
   otherKey: string | null
   thirdKey: string | null
   linkId: string | null
+  /** A named version of the design document (SPC-06's routes), when asked for one. */
+  versionId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -121,7 +124,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled' } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -148,6 +151,9 @@ async function scene(
       const agentJob = opts.agentJob
         ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
         : null
+      const version = opts.version
+        ? await writeDocumentVersion(tx, designId, { kind: 'named', name: 'Shared with the client', createdBy: P.owner.userId }, { audit: sctx.audit, maxDocumentBytes: 524_288 })
+        : null
       return {
         projectId: project.id,
         key,
@@ -166,6 +172,7 @@ async function scene(
         otherKey: null as string | null,
         thirdKey: null as string | null,
         linkId: null as string | null,
+        versionId: version?.versionId ?? null,
       }
     },
     { userId: P.owner.userId },
@@ -255,7 +262,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled' }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -440,6 +447,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
   // SPC-10 M2: the scene's tasks.md has no task lines, so a generation makes nothing (the cases with lines: work-items.integration.ts)
   'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
+  // SPC-06 versions (the rest of their cases: src/specs/versions/__tests__/versions.integration.ts)
+  'specs.versions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/versions`) },
+  'specs.versions.create': { action: 'version.name', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/versions`, { name: 'Before review' }) },
+  'specs.versions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}`) },
+  'specs.versions.download': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/download`) },
+  'specs.versions.rename': { action: 'version.name', ok: 200, fresh: { version: true }, call: (s, who) => api(who, 'PATCH', `${org()}/document-versions/${s.versionId}`, { name: 'After review' }) },
+  'specs.versions.timeline': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/versions`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */
@@ -461,7 +475,7 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene({ suggestion: true, agentJob: true, workItems: true })
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
@@ -1033,7 +1047,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene({ suggestion: true, agentJob: true, workItems: true })
+      const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)
