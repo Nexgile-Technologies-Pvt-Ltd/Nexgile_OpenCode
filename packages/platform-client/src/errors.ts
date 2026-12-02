@@ -75,6 +75,21 @@ export const ERROR_CODES = {
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
+  // SPC-04: tracked suggestions.
+  /** The suggestion's anchor is not in the document's current text. */
+  anchor_not_found: { status: 409, i18nKey: 'specs.suggestions.errors.anchorNotFound' },
+  /** The quote occurs more than once (`details.count`): add `prefix` or `suffix`. */
+  anchor_ambiguous: { status: 409, i18nKey: 'specs.suggestions.errors.anchorAmbiguous' },
+  /** Someone decided it first (`details`: `status`, `decidedBy`, `decidedAt`). */
+  already_decided: { status: 409, i18nKey: 'specs.suggestions.errors.alreadyDecided' },
+  /** The text it changed is gone from the document; it is now `outdated`. */
+  suggestion_outdated: { status: 409, i18nKey: 'specs.suggestions.errors.outdated' },
+  /** Another person registered a suggestion with this id. */
+  suggestion_id_taken: { status: 409, i18nKey: 'specs.suggestions.errors.idTaken' },
+  /** The document is approved and no rule lets this person decide on it (SPC-07). */
+  document_locked: { status: 409, i18nKey: 'specs.suggestions.errors.documentLocked' },
+  /** This source made too many suggestions in this document in the last hour; `Retry-After` says when it may again. */
+  suggestions_paused: { status: 429, i18nKey: 'specs.suggestions.errors.paused' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

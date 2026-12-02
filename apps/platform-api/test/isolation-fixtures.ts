@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto'
 import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -307,6 +308,36 @@ function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Re
       const p = await aSpecProject(ctx, opts)
       const input = make(p, ctx)
       return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-04: a suggestion A's owner registered on A's document (its id), with the project's ids. */
+async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const noop = { inc() {} }
+  const env: SuggestionsEnv = {
+    db: ctx.world.t.db,
+    events: { audit: ctx.world.deps.auditSink },
+    now: () => ctx.world.clock.now,
+    metrics: { created: noop, decided: noop, outdated: noop, anchorFailures: noop, applyFailures: noop },
+    logger: ctx.world.deps.logger,
+  }
+  const row = await registerSuggestion(env, { userId: ctx.members.A.owner.userId, source: 'person' }, ctx.orgA.id, p.documentIds[0] as string, {
+    id: crypto.randomUUID(),
+    kind: 'insert',
+    anchor: { quote: { exact: 'A secret suggestion' } },
+  })
+  return { id: row.id, ids: [...p.ids, row.id, 'A secret suggestion'] }
+}
+
+/** A fixture of a route that names A's suggestion in its path. */
+function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aSuggestion(ctx)
+      const input = make(s.id, ctx)
+      return { input, ids: s.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -943,6 +974,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'notifications.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: acts only on the person and organisation its signed token names (test/unsubscribe.integration.ts)' },
   'notifications.unsubscribe.describe': { exempt: 'public: describes only what its signed token names, and changes nothing (test/unsubscribe.integration.ts)' },
   'specs.collab.ticket': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  // SPC-04: A's document and a suggestion on it (registered, so no live document is needed).
+  'specs.suggestions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { kind: 'delete', anchor: { quote: { exact: 'Introduction' } } } })),
+  'specs.suggestions.register': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { id: crypto.randomUUID(), kind: 'insert', anchor: { quote: { exact: 'Introduction' } } } })),
+  'specs.suggestions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { status: 'all' } })),
+  'specs.suggestions.get': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  'specs.suggestions.accept': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
+  'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
+  'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
   'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.collab.socket': {
     exempt:

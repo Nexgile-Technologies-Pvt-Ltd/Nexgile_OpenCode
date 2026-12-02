@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_COLLAB_ROUTES, SPECS_ROUTES } from '@nexgile/platform-client'
+import { SPECS_COLLAB_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,8 +53,8 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01 and SPC-02 (the collaboration socket is a WebSocket route, with no handler here)
-    const jsonRoutes = [...Object.keys(SPECS_ROUTES), ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket')]
+    // every JSON route of SPC-01, SPC-02 and SPC-04 (the collaboration socket is a WebSocket route, with no handler here)
+    const jsonRoutes = [...Object.keys(SPECS_ROUTES), ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'), ...Object.keys(SPECS_SUGGESTIONS_ROUTES)]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
@@ -92,6 +92,13 @@ describe('the specs module sources', () => {
         'specs.specs.list specs.document.read spec_project',
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
+        'specs.suggestions.accept specs.suggestion.decide spec_suggestion',
+        'specs.suggestions.create specs.document.suggest spec_document',
+        'specs.suggestions.get specs.document.read spec_suggestion',
+        'specs.suggestions.list specs.document.read spec_document',
+        'specs.suggestions.register specs.document.edit spec_document',
+        'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
+        'specs.suggestions.withdraw specs.document.suggest spec_suggestion',
       ].sort(),
     )
   })

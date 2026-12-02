@@ -203,6 +203,9 @@
   "spec_projects": {
     "optional": true
   },
+  "spec_suggestions": {
+    "optional": true
+  },
   "specs": {
     "optional": true
   },

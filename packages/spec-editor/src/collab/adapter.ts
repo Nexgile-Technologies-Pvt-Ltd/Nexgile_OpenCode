@@ -59,6 +59,8 @@ export interface CollabDocAdapter {
   fromMarkdown(markdown: string, kind: SpecDocumentKind): CollabDoc
   /** The document's Markdown (SPC-02's materializer). */
   toMarkdown(doc: CollabDoc, kind: SpecDocumentKind): string
+  /** The ProseMirror document it holds, read without changing it (SPC-04 reads suggestion marks); throws `SpecSerializeError` like `toMarkdown`. */
+  read(doc: CollabDoc, kind: SpecDocumentKind): ProseMirrorNode
   /** Changes the document to `markdown`, replacing only the blocks and task lines that differ (SPC-06 restore, SPC-13 import). */
   applyMarkdown(doc: CollabDoc, markdown: string, kind: SpecDocumentKind, origin: unknown): void
   encodeState(doc: CollabDoc): Uint8Array
@@ -647,6 +649,10 @@ export const yjsAdapter: CollabDocAdapter = {
   toMarkdown(doc, kind) {
     // Without meta: the line ending and the final newline are read from the blocks' sources.
     return serializeSpecDoc(projectDoc(doc, kind))
+  },
+
+  read(doc, kind) {
+    return projectDoc(doc, kind)
   },
 
   applyMarkdown(doc, markdown, kind, origin) {

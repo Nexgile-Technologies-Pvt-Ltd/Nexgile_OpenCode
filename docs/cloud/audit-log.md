@@ -356,6 +356,11 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
 | `specs.document.changed` | `spec_document` | `project_id`, `revision`, `size_bytes`, `previous_size_bytes` |  | A document's Markdown copy has a new revision (live editing or a server change; never its text). |
+| `specs.suggestion.created` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was proposed on a document (by a person, an agent, an automation, an MCP client or an API token). |
+| `specs.suggestion.accepted` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was accepted: its change is now in the document. |
+| `specs.suggestion.rejected` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was rejected: the document keeps its text. |
+| `specs.suggestion.withdrawn` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The author took their suggestion back. |
+| `specs.suggestion.outdated` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The text a suggestion changed is gone from the document, so it can no longer be decided. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
 | `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
 | `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |

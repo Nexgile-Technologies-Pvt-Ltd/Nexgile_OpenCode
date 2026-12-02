@@ -1,0 +1,224 @@
+/**
+ * SPC-04: suggestion marks in the schema, the serializer and the CRDT adapter. A pending suggestion is never in the
+ * Markdown (insertions left out, deletions kept); accepting gives exactly the after-text and rejecting exactly the
+ * before-text; the marks survive the CRDT round trip.
+ */
+import { describe, expect, it } from 'bun:test'
+import { EditorState } from '@tiptap/pm/state'
+import * as Y from 'yjs'
+import { yjsAdapter as A } from '../collab/adapter.ts'
+import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
+import type { SpecDocumentKind } from '../kinds.ts'
+import { specSchema } from '../schema.ts'
+import { decideSuggestion, proposeSuggestion, suggestionIdsAt, suggestionsIn, SuggestionTargetError, type ProposedSuggestion } from '../suggestions.ts'
+
+const REQUIREMENTS = `# Requirements Document
+
+## Introduction
+
+Sign-in links for **the web app** expire after 15 minutes.
+
+## Requirements
+
+### Requirement 1
+
+**User Story:** As a person, I want a link, so that I can sign in.
+
+#### Acceptance Criteria
+
+1. WHEN the link is older than 15 minutes THEN the system SHALL refuse it
+2. WHEN a code block is shown THEN the system SHALL keep it
+
+\`\`\`ts
+const minutes = 15
+\`\`\`
+`
+
+const KIND: SpecDocumentKind = 'requirements'
+
+/** The range of the only occurrence of `exact` after `prefix`. */
+function range(doc: Y.Doc, exact: string, prefix = ''): { from: number; to: number } {
+  const found = A.findQuote(doc, KIND, { exact, prefix, suffix: '' })
+  if (found.count !== 1) throw new Error(`"${prefix}${exact}" occurs ${found.count} times`)
+  return { from: found.from!, to: found.to! }
+}
+
+function propose(doc: Y.Doc, s: Omit<ProposedSuggestion, 'from' | 'to'> & { exact: string; prefix?: string }): void {
+  const { from, to } = range(doc, s.exact, s.prefix)
+  A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: s.id, kind: s.kind, from, to, ...(s.text !== undefined ? { text: s.text } : {}) }), 'test')
+}
+
+function decide(doc: Y.Doc, id: string, decision: 'accept' | 'reject'): boolean {
+  let found = false
+  A.edit(doc, KIND, (tr) => (found = decideSuggestion(tr, id, decision)), 'test')
+  return found
+}
+
+describe('a pending suggestion is not in the Markdown', () => {
+  it('a replacement keeps the before-text; accept gives the after-text, reject the before-text, byte for byte', () => {
+    for (const decision of ['accept', 'reject'] as const) {
+      const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+      propose(doc, { id: 's1', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text: '30 minutes' })
+      expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+      const s = suggestionsIn(A.read(doc, KIND)).get('s1')!
+      expect(s).toMatchObject({ kind: 'replace', inserted: '30 minutes', deleted: '15 minutes' })
+      expect(decide(doc, 's1', decision)).toBe(true)
+      const expected = decision === 'accept' ? REQUIREMENTS.replace('older than 15 minutes', 'older than 30 minutes') : REQUIREMENTS
+      expect(A.toMarkdown(doc, KIND)).toBe(expected)
+      expect(suggestionsIn(A.read(doc, KIND)).size).toBe(0)
+    }
+  })
+
+  it('an insertion goes after the quoted text and is left out until accepted', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'i1', kind: 'insert', exact: 'refuse it', text: ' and log it' })
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+    decide(doc, 'i1', 'accept')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace('refuse it', 'refuse it and log it'))
+  })
+
+  it('a deletion stays in the Markdown until accepted', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'd1', kind: 'delete', exact: ' THEN the system SHALL keep it' })
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+    decide(doc, 'd1', 'accept')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace(' THEN the system SHALL keep it', ''))
+  })
+
+  it('a replacement inside bold text stays bold', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'b1', kind: 'replace', exact: 'web app', text: 'desktop app' })
+    decide(doc, 'b1', 'accept')
+    expect(A.toMarkdown(doc, KIND)).toContain('Sign-in links for **the desktop app** expire')
+  })
+
+  it('a line break in inserted text stays pending with it, and is a soft line break once accepted', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'h1', kind: 'insert', exact: 'expire after 15 minutes.', text: '\nAsk again after that.' })
+    const s = suggestionsIn(A.read(doc, KIND)).get('h1')!
+    expect(s.inserted).toBe('\nAsk again after that.')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+    decide(doc, 'h1', 'accept')
+    const md = A.toMarkdown(doc, KIND)
+    expect(md).toBe(REQUIREMENTS.replace('expire after 15 minutes.', 'expire after 15 minutes.\nAsk again after that.'))
+    expect(A.toMarkdown(A.fromMarkdown(md, KIND), KIND)).toBe(md)
+  })
+
+  it('text in other scripts and emoji come back exactly', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const text = '30 دقائق 日本語 עברית 👩🏽‍💻'
+    propose(doc, { id: 'u1', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text })
+    expect(suggestionsIn(A.read(doc, KIND)).get('u1')!.inserted).toBe(text)
+    decide(doc, 'u1', 'accept')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace('older than 15 minutes', `older than ${text}`))
+  })
+
+  it('the serializer leaves out marked insertions from editor JSON too (what SPC-13 exports)', () => {
+    const schema = specSchema(KIND)
+    const pm = schema.nodeFromJSON(parseSpecMarkdown(REQUIREMENTS, KIND).doc)
+    const state = EditorState.create({ schema, doc: pm })
+    const tr = state.tr
+    const text = pm.textContent.indexOf('15 minutes')
+    expect(text).toBeGreaterThan(0)
+    let at = -1
+    pm.descendants((node, pos) => {
+      if (at === -1 && node.isText && node.text?.includes('expire after 15 minutes')) at = pos + node.text.indexOf('15 minutes')
+      return at === -1
+    })
+    proposeSuggestion(tr, { id: 'x', kind: 'replace', from: at, to: at + '15 minutes'.length, text: 'never' })
+    expect(serializeSpecDoc(tr.doc)).toBe(REQUIREMENTS)
+  })
+})
+
+describe('the marks in the CRDT', () => {
+  it('survive the round trip to another document (a reload, a reconnect)', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'r1', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text: '30 minutes' })
+    propose(doc, { id: 'r2', kind: 'delete', exact: ' THEN the system SHALL keep it' })
+    const other = A.createDoc()
+    A.applyUpdate(other, A.encodeState(doc))
+    const read = suggestionsIn(A.read(other, KIND))
+    expect([...read.keys()]).toEqual(['r1', 'r2'])
+    expect(read.get('r1')).toMatchObject({ kind: 'replace', inserted: '30 minutes', deleted: '15 minutes' })
+    expect(read.get('r2')).toMatchObject({ kind: 'delete', inserted: '', deleted: ' THEN the system SHALL keep it' })
+    expect(A.toMarkdown(other, KIND)).toBe(REQUIREMENTS)
+  })
+
+  it('a decision on one document reaches the other as one update', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'r1', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text: '30 minutes' })
+    const other = A.createDoc()
+    A.applyUpdate(other, A.encodeState(doc))
+    const updates: Uint8Array[] = []
+    doc.on('update', (u: Uint8Array) => updates.push(u))
+    decide(doc, 'r1', 'accept')
+    expect(updates).toHaveLength(1)
+    Y.applyUpdate(other, updates[0]!)
+    expect(A.toMarkdown(other, KIND)).toBe(REQUIREMENTS.replace('older than 15 minutes', 'older than 30 minutes'))
+  })
+})
+
+describe('where a suggestion can go', () => {
+  it('not in a code block (no marks there)', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const { from, to } = range(doc, 'const minutes = 15')
+    for (const kind of ['delete', 'replace', 'insert'] as const) {
+      expect(() => A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: 'c', kind, from, to, text: 'x' }), 'test')).toThrow(SuggestionTargetError)
+    }
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+  })
+
+  it('refuses empty text, an empty range and a range outside the document', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const { from, to } = range(doc, '15 minutes', 'older than ')
+    const attempt = (p: ProposedSuggestion) => {
+      try {
+        A.edit(doc, KIND, (tr) => proposeSuggestion(tr, p), 'test')
+        return 'ok'
+      } catch (e) {
+        return e instanceof SuggestionTargetError ? e.reason : String(e)
+      }
+    }
+    expect(attempt({ id: 'e', kind: 'insert', from, to, text: '' })).toBe('empty')
+    expect(attempt({ id: 'e', kind: 'delete', from, to: from })).toBe('empty')
+    expect(attempt({ id: 'e', kind: 'replace', from, to, text: '' })).toBe('empty')
+    expect(attempt({ id: 'e', kind: 'delete', from: to, to: from })).toBe('range')
+    expect(attempt({ id: 'e', kind: 'delete', from, to: 10_000_000 })).toBe('range')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+  })
+
+  it('a deletion across two blocks reads as two lines and is decided whole', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const first = range(doc, 'SHALL refuse it')
+    const second = range(doc, 'WHEN a code block')
+    A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: 'two', kind: 'delete', from: first.from, to: second.to }), 'test')
+    const s = suggestionsIn(A.read(doc, KIND)).get('two')!
+    expect(s.deleted).toBe('SHALL refuse it\nWHEN a code block')
+    expect(s.parts).toHaveLength(2)
+    decide(doc, 'two', 'reject')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+  })
+})
+
+describe('reading suggestions', () => {
+  it('lists them in document order, finds the ids at a position, and answers false for a missing one', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'late', kind: 'delete', exact: ' THEN the system SHALL keep it' })
+    propose(doc, { id: 'early', kind: 'replace', exact: 'web app', text: 'site' })
+    const pm = A.read(doc, KIND)
+    const all = suggestionsIn(pm)
+    expect([...all.keys()]).toEqual(['early', 'late'])
+    expect(suggestionIdsAt(pm, all.get('early')!.from + 1)).toEqual(['early'])
+    expect(suggestionIdsAt(pm, 1)).toEqual([])
+    expect(decide(doc, 'nothing-here', 'accept')).toBe(false)
+  })
+
+  it('accepting a deletion of another suggestion’s insertion takes that insertion away (it is then outdated)', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'a', kind: 'insert', exact: 'refuse it', text: ' at once' })
+    propose(doc, { id: 'b', kind: 'delete', exact: ' at once' })
+    decide(doc, 'b', 'accept')
+    expect(suggestionsIn(A.read(doc, KIND)).has('a')).toBe(false)
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+  })
+})

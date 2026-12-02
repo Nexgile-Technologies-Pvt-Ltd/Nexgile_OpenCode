@@ -1,0 +1,99 @@
+/** The suggestion routes and bodies (SPC-04): what a body accepts and refuses before the server sees it. */
+import { describe, expect, test } from 'bun:test'
+import {
+  CreateSuggestionBody,
+  DecideSuggestionBody,
+  ERROR_CODES,
+  ListSuggestionsQuery,
+  RegisterSuggestionBody,
+  ROUTES,
+  SPECS_SUGGESTIONS_ROUTES,
+  SUGGESTION_LIMITS,
+  SuggestionAnchorInput,
+} from '@nexgile/platform-client'
+
+const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
+
+describe('suggestion routes', () => {
+  test('seven organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
+    expect(Object.keys(SPECS_SUGGESTIONS_ROUTES)).toEqual([
+      'specs.suggestions.create',
+      'specs.suggestions.register',
+      'specs.suggestions.list',
+      'specs.suggestions.get',
+      'specs.suggestions.accept',
+      'specs.suggestions.reject',
+      'specs.suggestions.withdraw',
+    ])
+    for (const r of Object.values(SPECS_SUGGESTIONS_ROUTES)) {
+      expect(ROUTES[r.id]).toBe(r as never)
+      expect({ id: r.id, auth: r.auth, scope: r.scope, org: r.path.startsWith('/api/v1/orgs/:orgId/') }).toEqual({ id: r.id, auth: 'session', scope: 'org', org: true })
+    }
+    const create = SPECS_SUGGESTIONS_ROUTES['specs.suggestions.create']
+    expect({ status: create.status, idempotency: create.idempotency, maxBodyBytes: create.maxBodyBytes }).toEqual({ status: 201, idempotency: 'supported', maxBodyBytes: 131_072 })
+  })
+
+  test('the error codes and their statuses', () => {
+    expect({
+      anchor_not_found: ERROR_CODES.anchor_not_found.status,
+      anchor_ambiguous: ERROR_CODES.anchor_ambiguous.status,
+      already_decided: ERROR_CODES.already_decided.status,
+      suggestion_outdated: ERROR_CODES.suggestion_outdated.status,
+      suggestion_id_taken: ERROR_CODES.suggestion_id_taken.status,
+      document_locked: ERROR_CODES.document_locked.status,
+      suggestions_paused: ERROR_CODES.suggestions_paused.status,
+    }).toEqual({ anchor_not_found: 409, anchor_ambiguous: 409, already_decided: 409, suggestion_outdated: 409, suggestion_id_taken: 409, document_locked: 409, suggestions_paused: 429 })
+  })
+})
+
+describe('suggestion bodies', () => {
+  test('a create names no source: source and sourceRef come from the caller (C18)', () => {
+    const ok = { kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '30 minutes' }
+    expect(CreateSuggestionBody.safeParse(ok).success).toBe(true)
+    for (const extra of [{ source: 'agent' }, { sourceRef: { tokenName: 'forged' } }, { authorUserId: ID }, { status: 'accepted' }]) {
+      expect({ extra, ok: CreateSuggestionBody.safeParse({ ...ok, ...extra }).success }).toEqual({ extra, ok: false })
+    }
+  })
+
+  test('an anchor is a quote, or relative positions with an optional quote; quote parts have their limits', () => {
+    expect(SuggestionAnchorInput.safeParse({ quote: { exact: 'a', prefix: 'b', suffix: 'c' } }).success).toBe(true)
+    expect(SuggestionAnchorInput.safeParse({ relative: { start: { item: { client: 1, clock: 2 }, assoc: 0 }, end: { item: { client: 1, clock: 5 }, assoc: -1 } } }).success).toBe(true)
+    expect(SuggestionAnchorInput.safeParse({ relative: { start: { type: null, tname: 'doc', item: null }, end: {} }, quote: { exact: 'a' } }).success).toBe(true)
+    for (const bad of [
+      {},
+      { quote: { exact: '' } },
+      { quote: { exact: 'x'.repeat(SUGGESTION_LIMITS.quoteExact + 1) } },
+      { quote: { exact: 'a', prefix: 'p'.repeat(65) } },
+      { quote: { exact: 'a', other: 1 } },
+      { relative: { start: { item: { client: -1, clock: 0 } }, end: {} } },
+      { relative: { start: { assoc: 1 }, end: {} } },
+      { quote: { exact: 'a' }, relative: { start: {}, end: {} }, extra: true },
+    ]) {
+      expect({ bad, ok: SuggestionAnchorInput.safeParse(bad).success }).toEqual({ bad, ok: false })
+    }
+  })
+
+  test('text, note and base revision limits', () => {
+    const anchor = { quote: { exact: 'a' } }
+    expect(CreateSuggestionBody.safeParse({ kind: 'insert', anchor, text: 'x'.repeat(SUGGESTION_LIMITS.textBytes) }).success).toBe(true)
+    expect(CreateSuggestionBody.safeParse({ kind: 'insert', anchor, text: 'x'.repeat(SUGGESTION_LIMITS.textBytes + 1) }).success).toBe(false)
+    expect(CreateSuggestionBody.safeParse({ kind: 'insert', anchor, text: 'x', note: 'n'.repeat(2001) }).success).toBe(false)
+    expect(CreateSuggestionBody.safeParse({ kind: 'insert', anchor, text: 'x', baseRevision: 0 }).success).toBe(false)
+    expect(CreateSuggestionBody.safeParse({ kind: 'move', anchor, text: 'x' }).success).toBe(false)
+  })
+
+  test('register needs an id; a decision’s body is optional; the list defaults to pending, at most 500', () => {
+    expect(RegisterSuggestionBody.safeParse({ id: ID, kind: 'insert', anchor: { quote: { exact: 'a' } } }).success).toBe(true)
+    expect(RegisterSuggestionBody.safeParse({ kind: 'insert', anchor: { quote: { exact: 'a' } } }).success).toBe(false)
+    expect(RegisterSuggestionBody.safeParse({ id: 'not-an-id', kind: 'insert', anchor: { quote: { exact: 'a' } } }).success).toBe(false)
+    const accept = SPECS_SUGGESTIONS_ROUTES['specs.suggestions.accept'].body
+    expect(accept.safeParse(undefined).success).toBe(true)
+    expect(accept.safeParse({ note: 'ok' }).success).toBe(true)
+    expect(accept.safeParse({ note: 'ok', decision: 'reject' }).success).toBe(false)
+    expect(DecideSuggestionBody.safeParse({ note: 'n'.repeat(2001) }).success).toBe(false)
+    expect(ListSuggestionsQuery.parse({})).toEqual({ status: 'pending', limit: 500 })
+    expect(ListSuggestionsQuery.parse({ status: 'decided', limit: '20' })).toEqual({ status: 'decided', limit: 20 })
+    expect(ListSuggestionsQuery.safeParse({ limit: '501' }).success).toBe(false)
+    expect(ListSuggestionsQuery.safeParse({ status: 'accepted' }).success).toBe(false)
+  })
+})

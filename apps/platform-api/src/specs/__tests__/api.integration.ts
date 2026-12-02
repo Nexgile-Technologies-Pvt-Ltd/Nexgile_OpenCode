@@ -16,6 +16,8 @@ import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person
 import { roleAllowsSpecs, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { changeFlag } from '../../flags/store.ts'
+import { startCollab, type CollabService } from '../collab/index.ts'
+import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -24,6 +26,7 @@ let c: TwoOrgContext
 let A = ''
 const P = {} as Record<FixturePerson, Person>
 let sctx: SpecsContext
+let collab: CollabService
 
 /** The world's limits: high enough that the hundreds of projects the matrix makes in A never reach one. */
 const WORLD_LIMITS: SpecsLimits = { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 100_000 }
@@ -41,8 +44,11 @@ beforeAll(async () => {
   P.orgAdmin = c.members.A.admin
   P.outsider = c.members.B.owner
   sctx = { audit: w.deps.auditSink, limits: WORLD_LIMITS, now: () => w.clock.now }
+  // SPC-04: suggestions change live documents through this process's co-editing service, as main.ts starts it
+  collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
 }, 120_000)
 afterAll(async () => {
+  await collab?.close()
   await w?.close()
 })
 
@@ -75,16 +81,23 @@ interface Scene {
   slug: string
   documentIds: string[]
   connectionId: string | null
+  /** The design document (SPC-04's routes) and its pending suggestion, when asked for one. */
+  designId: string
+  suggestionId: string | null
 }
+
+/** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
+const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor sentence.\n'
 
 /**
  * A private project of A owned by the fixture's `owner`, with the fixture's project roles, a feature spec `login-flow`
- * and, when asked, a connected repository or the spec deleted: what the matrix calls each write route on.
+ * and, when asked, a connected repository, the spec deleted, or a pending suggestion on its design document (by
+ * `author`, the owner when none): what the matrix calls each write route on.
  */
-async function scene(opts: { repository?: boolean; deletedSpec?: boolean } = {}): Promise<Scene> {
+async function scene(opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean } = {}, author?: Person | null): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const repo = opts.repository ? await aRepository() : null
-  return w.t.db.withOrg(
+  const made = await w.t.db.withOrg(
     A,
     async (tx) => {
       const key = nextKey()
@@ -92,13 +105,23 @@ async function scene(opts: { repository?: boolean; deletedSpec?: boolean } = {})
       for (const who of ['admin', 'editor', 'commenter', 'viewer', 'orgViewer'] as const) {
         await putMember(tx, sctx, owner, project.id, P[who].userId, FIXTURE_ROLES[who].projectRole as SpecsRole)
       }
-      const { spec, documents } = await createSpec(tx, sctx, owner, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
+      const { spec, documents } = await createSpec(tx, sctx, owner, project.id, {
+        name: 'Login flow',
+        type: 'feature',
+        description: 'Sign in with email',
+        ...(opts.suggestion ? { markdown: { design: SUGGESTION_DESIGN } } : {}),
+      })
       if (opts.deletedSpec) await deleteSpec(tx, sctx, owner, spec.id)
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
-      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, documentIds: documents.map((d) => d.id), connectionId: connection?.id ?? null }
+      const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
+      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, documentIds: documents.map((d) => d.id), connectionId: connection?.id ?? null, designId, suggestionId: null }
     },
     { userId: P.owner.userId },
   )
+  if (!opts.suggestion) return made
+  const by = { userId: (author ?? P.owner).userId, source: 'person' as const }
+  const suggestion = await createSuggestion(suggestionsEnv(w.deps), by, A, made.designId, { kind: 'replace', anchor: { quote: { exact: 'First anchor' } }, text: 'Primary anchor' })
+  return { ...made, suggestionId: suggestion.id }
 }
 
 const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: string }) => {
@@ -119,7 +142,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -179,6 +202,25 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.collab.ticket': { action: 'document.read', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/collab-ticket`) },
   // the project event stream (its events, resume and limit: src/specs/collab/__tests__/collab.integration.ts)
   'specs.events.stream': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/events`) },
+  // SPC-04 (the rest of the suggestion cases: src/specs/__tests__/suggestions.integration.ts)
+  'specs.suggestions.create': {
+    action: 'document.suggest',
+    ok: 201,
+    fresh: { suggestion: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'Second anchor' } }, text: 'Next anchor' }),
+  },
+  'specs.suggestions.register': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: { suggestion: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/register`, { id: Bun.randomUUIDv7(), kind: 'insert', anchor: { quote: { exact: 'Second anchor' } } }),
+  },
+  'specs.suggestions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/suggestions`) },
+  'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
+  'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
+  'specs.suggestions.reject': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/reject`, { note: 'Not now' }) },
+  // the author withdraws (the scene's suggestion is the caller's own)
+  'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */
@@ -200,12 +242,12 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene()
+    const shared = await scene({ suggestion: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
       for (const caller of CALLERS) {
-        const s = route.fresh ? await scene(route.fresh) : shared
+        const s = route.fresh ? await scene(route.fresh, caller === 'anonymous' ? null : P[caller]) : shared
         const want = expectedStatus(route, caller)
         const before = want >= 400 ? await count('spec_activity', {}) : 0
         const answer = await route.call(s, caller === 'anonymous' ? null : P[caller])
@@ -772,7 +814,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene()
+      const shared = await scene({ suggestion: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)

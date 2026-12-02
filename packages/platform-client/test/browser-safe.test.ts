@@ -33,6 +33,10 @@
  * HND-06: the OAuth discovery documents and client registration took the own code past 108 KB minified (107,720
  * before them, 110,655 with them; gzip 28,771 and 29,577, inside 29 KB). The budgets are now 116 KB and 31 KB, room
  * for the consent and Connected apps routes the web app calls (HND-06 M2 and M3).
+ *
+ * SPC-04: the suggestion routes and schemas, which the editor's Suggesting mode and the Suggestions panel call, took
+ * the own code past 116 KB minified (114,922 before them, 119,839 with them; gzip 30,605 and 31,568, inside 31 KB).
+ * The budgets are now 124 KB and 33 KB, room for the bulk decision route (SPC-04 M3) and the comment routes (SPC-05).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,7 +52,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 116 * 1024, gzipBytes: 31 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 124 * 1024, gzipBytes: 33 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -61,6 +61,7 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
@@ -214,6 +215,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
+  // SPC-04: a suggestion resolves to its document's project (idempotent)
+  registerSuggestionResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -324,6 +327,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     collab = started
     deps.lifecycle.onShutdown('specs.collab', () => started.close())
+    // SPC-04: after each new revision, suggestions whose marks are gone become outdated (where the rooms are)
+    const stopSuggestions = startSuggestions(suggestionsEnv(deps))
+    deps.lifecycle.onShutdown('specs.suggestions', async () => stopSuggestions())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 

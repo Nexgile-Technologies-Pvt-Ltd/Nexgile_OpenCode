@@ -59,6 +59,15 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** SPC-04: what every suggestion event says about it. */
+const SuggestionDetails = z.strictObject({
+  project_id: z.uuid(),
+  document_id: z.uuid(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  kind: z.enum(['insert', 'delete', 'replace']),
+  before_bytes: Count,
+  after_bytes: Count,
+})
 /** HND-06: the client an OAuth action is about, and what it was given or why it lost it. */
 const OAuthDetails = z.strictObject({
   client_id: z.string().min(1).max(200),
@@ -882,6 +891,38 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, revision: z.number().int().min(1), size_bytes: Count, previous_size_bytes: Count }),
     description: "A document's Markdown copy has a new revision (live editing or a server change; never its text).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', revision: 7, size_bytes: 2048, previous_size_bytes: 1990 },
+  },
+
+  // SPC-04: tracked suggestions (ids, source, kind and byte counts; never their text).
+  'specs.suggestion.created': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was proposed on a document (by a person, an agent, an automation, an MCP client or an API token).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.accepted': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was accepted: its change is now in the document.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.rejected': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'A suggestion was rejected: the document keeps its text.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.withdrawn': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The author took their suggestion back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+  'specs.suggestion.outdated': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
   },
 
   // PLT-10: the audit log itself.

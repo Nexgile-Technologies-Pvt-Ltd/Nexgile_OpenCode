@@ -28,6 +28,7 @@ import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
+import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -60,6 +61,7 @@ export const ROUTES = {
   ...FLAGS_ROUTES,
   ...RUNNER_ROUTES,
   ...SPECS_COLLAB_ROUTES,
+  ...SPECS_SUGGESTIONS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,
