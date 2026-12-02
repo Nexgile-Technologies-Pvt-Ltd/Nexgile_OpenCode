@@ -19,7 +19,9 @@ import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
+import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.ts'
+import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
@@ -143,8 +145,12 @@ export interface AppDeps {
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
    */
   sso: SsoServices
-  /** The OAuth authorization server (HND-06): its `oauth_*` metrics. */
-  oauth: { metrics: OAuthMetrics }
+  /**
+   * The OAuth authorization server (HND-06): its `oauth_*` metrics and `verifier.verifyAccessToken(raw, resource)`,
+   * the only way other modules (HND-01's `/mcp`) read OAuth tokens; every route already gets `oauth` principals,
+   * because `authenticator` is wrapped with it.
+   */
+  oauth: { metrics: OAuthMetrics; verifier: OAuthVerifier }
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -183,6 +189,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     sessionCookie: cookieNames(config).session,
   }
   const apiTokens = overrides.apiTokens ?? createApiTokenAuth(apiTokenDeps)
+  // HND-06: OAuth access tokens on `oauth` and `session_or_token` routes, in front of API tokens.
+  const oauthMetrics = overrides.oauth?.metrics ?? createOAuthMetrics(metrics.registry)
+  const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
   const runners =
@@ -240,7 +249,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       }),
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
-    authenticator: withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps),
+    authenticator: withOAuthTokens(withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps), oauth.verifier, {
+      rateLimitStore,
+      now,
+      publicUrl: config.publicUrl,
+      sessionCookie: apiTokenDeps.sessionCookie,
+    }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
@@ -273,6 +287,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     billing,
     gitTokens,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
-    oauth: overrides.oauth ?? { metrics: createOAuthMetrics(metrics.registry) },
+    oauth,
   }
 }

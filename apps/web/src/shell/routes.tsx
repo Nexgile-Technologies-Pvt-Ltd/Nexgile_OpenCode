@@ -124,8 +124,9 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
   // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: lazy(() => import('../specs/routes')), signIn: true, area: 'specs', flag: 'specs.enabled' },
-  placeholder('oauthConsent', '/oauth/consent', 'HND-06', true, 'auth'),
-  placeholder('oauthError', '/oauth/error', 'HND-06', false, 'auth'),
+  // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
+  { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
+  { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },
   placeholder('feedbackForm', '/f/:orgId/:token', 'SAG-05', false, 'shell'),
   placeholder('legal', '/legal/:document', 'OPS-14', false, 'shell'),
   ...DEV_ROUTES,

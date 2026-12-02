@@ -51,7 +51,7 @@ export async function recordBreakGlass(deps: BreakGlassDeps, tx: OrgTx, principa
     on conflict do nothing
     returning used_at`
   if (inserted.length === 0) return false
-  const via = principal.kind === 'api_token' ? 'api_token' : 'session'
+  const via = principal.kind === 'api_token' ? 'api_token' : principal.kind === 'oauth' ? 'oauth' : 'session'
   const actor = auditActor(principal)
   await deps.auditSink.record(
     {

@@ -1125,9 +1125,9 @@ export const AUDIT_ACTIONS = {
   },
   'sso.break_glass_used': {
     targetType: 'org_identity_provider',
-    details: z.strictObject({ via: z.enum(['session', 'api_token']) }),
+    details: z.strictObject({ via: z.enum(['session', 'api_token', 'oauth']) }),
     description:
-      "An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token): recorded once per session or token, and the other owners are told (PLT-18).",
+      "An owner reached the organisation without its enforced identity provider (the default sign-in, a personal API token or an OAuth token): recorded once per session, token or grant, and the other owners are told (PLT-18, HND-06).",
     sample: { via: 'session' },
   },
 
@@ -1138,6 +1138,36 @@ export const AUDIT_ACTIONS = {
     details: OAuthDetails,
     description: 'An app registered itself as an OAuth client (RFC 7591), anonymously from the address in the row; it may ask for the MCP endpoint only (HND-06).',
     sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', resources: ['/mcp'] },
+  },
+  'oauth.grant_created': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'A person allowed an OAuth client to act for them on the consent page: the scopes and resources it got (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read'], resources: ['/mcp'] },
+  },
+  'oauth.grant_extended': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: "A person allowed an OAuth client more than its grant had: the grant's scopes and resources after the change (HND-06).",
+    sample: { client_id: 'nexgile-desktop-cloud', client_kind: 'first_party', scopes: ['specs:read', 'specs:write'], resources: ['/mcp', '/api'] },
+  },
+  'oauth.grant_revoked': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'An OAuth grant and every token of it stopped working: `reason` person (Connected apps), refresh_reuse, admin or account_deleted (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', reason: 'refresh_reuse' },
+  },
+  'oauth.refresh_reuse': {
+    targetType: 'oauth_grant',
+    details: OAuthDetails,
+    description: 'A refresh token that had already been used came back more than 10 seconds later, so it may have been stolen: the grant was revoked (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered' },
+  },
+  'oauth.consent_denied': {
+    targetType: 'oauth_client',
+    details: OAuthDetails,
+    description: 'A person chose Cancel on the consent page of an OAuth client (HND-06).',
+    sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', scopes: ['specs:read', 'specs:write'], resources: ['/mcp'] },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

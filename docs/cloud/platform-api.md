@@ -249,7 +249,7 @@ export const thingsCreate = defineRoute({
   body: z.strictObject({ name: z.string().min(1).max(100) }),
   response: z.strictObject({ id: z.uuid() }),
   status: 201,
-  auth: 'session',                     // public | session | session_or_token | runner | operator | webhook
+  auth: 'session',                     // public | session | session_or_token | oauth | runner | operator | webhook
   scope: 'org',                        // org | user | none: whose data it is about
   idempotency: 'supported',            // every POST answering 201 or 202 declares it ('supported' or { refuse })
 })
@@ -324,6 +324,9 @@ the startup log shows every exception.
    - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
      binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
      management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - A route that MCP clients call with an OAuth access token (HND-06) is `auth: 'oauth'` with OAuth `scopes`
+     (`specs:read`, `specs:write`); a `session_or_token` route may list OAuth scopes too, for the desktop app's `/api`
+     token ([OAuth](oauth.md#checking-a-token)).
    - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
      it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
    - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.

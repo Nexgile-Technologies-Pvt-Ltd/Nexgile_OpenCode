@@ -17,9 +17,13 @@ export const HTTP_METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH
 /** Methods that change state: they need an audit action (or a reason why they change nothing) and CSRF checks. */
 export const UNSAFE_METHODS: readonly HttpMethod[] = ['POST', 'PUT', 'PATCH', 'DELETE']
 
-export type RouteAuth = 'public' | 'session' | 'session_or_token' | 'runner' | 'webhook' | 'operator'
+/**
+ * `oauth` (HND-06): only an OAuth access token for the route's resource (`/mcp` for a path under `/mcp`, else `/api`)
+ * holding one of the route's `scopes`; `session_or_token` routes also take one for `/api` (first-party clients).
+ */
+export type RouteAuth = 'public' | 'session' | 'session_or_token' | 'runner' | 'webhook' | 'operator' | 'oauth'
 
-export const ROUTE_AUTH_KINDS: readonly RouteAuth[] = ['public', 'session', 'session_or_token', 'runner', 'webhook', 'operator']
+export const ROUTE_AUTH_KINDS: readonly RouteAuth[] = ['public', 'session', 'session_or_token', 'runner', 'webhook', 'operator', 'oauth']
 
 /** Responses that are not one JSON body. Later issues use these kinds instead of inventing their own. */
 export type NonJsonResponse =
@@ -79,7 +83,7 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   scope: RouteScope
   /** `Idempotency-Key` support: required on every `POST` answering 201 or 202. */
   idempotency?: RouteIdempotency
-  /** API token scopes (PLT-14). */
+  /** API token scopes (PLT-14) of a `session_or_token` route, or OAuth scopes (HND-06) of an `oauth` route or a `session_or_token` one. */
   scopes?: readonly string[]
   /**
    * A route on its way out (PLT-14 step 12): answers carry `Deprecation: @<unix seconds of since>` (RFC 9745),

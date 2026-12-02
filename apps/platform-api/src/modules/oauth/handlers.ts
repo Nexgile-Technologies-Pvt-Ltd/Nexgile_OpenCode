@@ -1,6 +1,7 @@
 /**
- * The OAuth routes of M1 (HND-06 steps 3 and 5): the three discovery documents and dynamic client registration. All
- * are public, read no cookie and answer every origin (`cors: 'any'` in packages/platform-client).
+ * The OAuth routes (HND-06): the three discovery documents, dynamic client registration, authorize, the token endpoint
+ * and revocation, all public and cookie-free (every origin but authorize, which a browser navigates to: `cors: 'any'`
+ * in packages/platform-client); and the consent page's two routes, which are the signed-in person's (session, CSRF).
  *
  * Registration (`POST /api/v1/oauth/register`, RFC 7591): 10 per hour from one address (the route's rule) and 1,000 per
  * day from everyone together (counted here, logged `oauth_registration_flood` and alerted by OPS-04 when reached). A
@@ -9,12 +10,17 @@
  */
 import { OAUTH_SCOPES, type Routes } from '@nexgile/platform-client'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { authorizeRequest } from './authorize.ts'
 import { registerClient } from './clients.ts'
-import { authorizationServerMetadata, METADATA_CACHE_CONTROL, protectedResourceMetadata } from './metadata.ts'
+import { consentView } from './consent.ts'
+import { authorizationServerMetadata, issuerOf, METADATA_CACHE_CONTROL, protectedResourceMetadata } from './metadata.ts'
 import { checkRegistration } from './register.ts'
 import { scopeString } from './resources.ts'
+import { decideRequest, openRequest, touchClient } from './store.ts'
+import { readForm, revokeRequest, TOKEN_REQUESTS_PER_CLIENT_MINUTE, tokenError, tokenRequest } from './token.ts'
 
 /** Registrations from one address per hour (the route's rule). */
 export const REGISTRATIONS_PER_IP_HOUR = 10
@@ -29,6 +35,23 @@ type OAuthHandlers = {
   'oauth.resourceMetadataMcp': HandlerDef<Routes['oauth.resourceMetadataMcp']>
   'oauth.resourceMetadataApi': HandlerDef<Routes['oauth.resourceMetadataApi']>
   'oauth.register': HandlerDef<Routes['oauth.register']>
+  'oauth.authorize': HandlerDef<Routes['oauth.authorize']>
+  'oauth.token': HandlerDef<Routes['oauth.token']>
+  'oauth.revoke': HandlerDef<Routes['oauth.revoke']>
+  'oauth.requests.get': HandlerDef<Routes['oauth.requests.get']>
+  'oauth.requests.decide': HandlerDef<Routes['oauth.requests.decide']>
+}
+
+/** Authorization requests from one address per minute. */
+export const AUTHORIZE_PER_IP_MINUTE = 60
+
+const signedIn = (ctx: RequestContext): string => {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return ctx.principal.userId
+}
+
+async function formOf(bodyStream: ReadableStream<Uint8Array> | undefined) {
+  return readForm(await new Response(bodyStream ?? null).text())
 }
 
 const oauthError = (status: number, error: string, description: string) => new WithStatus(status, { error, error_description: description })
@@ -112,6 +135,100 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           ...(client.softwareId ? { software_id: client.softwareId } : {}),
           ...(client.softwareVersion ? { software_version: client.softwareVersion } : {}),
         }
+      },
+    },
+    'oauth.authorize': {
+      authz: { public: 'the OAuth authorization request (RFC 6749 §4.1.1): a browser arrives from a client before anyone signs in; the consent page asks for the session' },
+      rateLimit: { key: 'ip', limit: AUTHORIZE_PER_IP_MINUTE, windowSeconds: 60 },
+      audit: null,
+      registeredRedirect: { reason: "an OAuth error goes back to the client's redirect URI after authorize checked it against the client's registered ones (RFC 6749 §4.1.2.1), which may be a loopback http or private-use URI" },
+      async handle(ctx, { query }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return authorizeRequest(
+          { db: deps.db, publicUrl: config.publicUrl, extraSchemes: config.oauth.extraRedirectSchemes, registrationOpen: true, metrics, log: ctx.log, now: new Date(deps.now()) },
+          query,
+        )
+      },
+    },
+    'oauth.token': {
+      authz: { public: 'the OAuth token endpoint (RFC 6749 §3.2): public clients authenticate with PKCE and their code or refresh token, never a cookie' },
+      rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
+      audit: { none: "issuing tokens changes nothing a person sees: the grant's rows are audited at consent, and a refresh token reuse writes oauth.refresh_reuse in its own transaction" },
+      async handle(ctx, { bodyStream }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        ctx.responseHeaders.set('Pragma', 'no-cache')
+        const form = await formOf(bodyStream)
+        if (!form.ok) return tokenError(400, 'invalid_request', form.description)
+        const clientId = form.get('client_id')
+        if (clientId) {
+          const own = await deps.rateLimitStore.hit(`oauth.token|client:${clientId.slice(0, 200)}`, TOKEN_REQUESTS_PER_CLIENT_MINUTE, 60)
+          if (!own.allowed) {
+            const retryAfter = Math.max(1, Math.ceil((own.resetAt - deps.now()) / 1000))
+            throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+          }
+        }
+        const answer = await tokenRequest(
+          {
+            db: deps.db,
+            audit: deps.auditSink,
+            publicUrl: config.publicUrl,
+            lifetimes: config.oauth,
+            metrics,
+            log: ctx.log,
+            now: new Date(deps.now()),
+            meta: { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId },
+          },
+          form,
+        )
+        if (answer.ok) return answer.body
+        if (answer.status === 503) ctx.responseHeaders.set('Retry-After', '5')
+        return tokenError(answer.status, answer.error, answer.description)
+      },
+    },
+    'oauth.revoke': {
+      authz: { public: 'OAuth token revocation (RFC 7009): whoever holds a token may revoke it, with no cookie' },
+      rateLimit: { key: 'ip', limit: 60, windowSeconds: 60 },
+      audit: { none: 'a client revoking its own token ends only that token or its family, as signing out of that client does' },
+      async handle(ctx, { bodyStream }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const form = await formOf(bodyStream)
+        if (!form.ok) return tokenError(400, 'invalid_request', form.description)
+        const done = await revokeRequest({ db: deps.db, log: ctx.log, now: new Date(deps.now()) }, form)
+        return done ? {} : tokenError(400, 'invalid_request', 'token is required.')
+      },
+    },
+    'oauth.requests.get': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: { key: 'user', limit: 60, windowSeconds: 60 },
+      audit: null,
+      async handle(ctx, { params }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const request = await openRequest(deps.db, signedIn(ctx), params.requestId, new Date(deps.now()))
+        if (!request) throw new ApiError('not_found')
+        return consentView(request)
+      },
+    },
+    'oauth.requests.decide': {
+      authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
+      rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
+      audit: { none: 'oauth.grant_created, oauth.grant_extended and oauth.consent_denied are written in the transaction of the decision' },
+      async handle(ctx, { params, body }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const now = new Date(deps.now())
+        const result = await decideRequest(deps.db, deps.auditSink, signedIn(ctx), params.requestId, {
+          allow: body.allow,
+          scopes: body.scopes,
+          issuer: issuerOf(config.publicUrl),
+          now,
+          ip: ctx.clientIp,
+          userAgent: ctx.headers.get('user-agent'),
+          requestId: ctx.requestId,
+        })
+        if (result.kind === 'not_found') throw new ApiError('not_found')
+        if (result.kind === 'scope_not_requested') throw new ApiError('scope_not_requested')
+        ctx.log.info('OAuth consent decided', { event: 'oauth_consent', client_id: result.clientId, decision: body.allow ? 'allow' : 'deny', grant_id: result.grantId })
+        await touchClient(deps.db, result.clientId, now).catch((err) => ctx.log.warn('OAuth client last-use update failed', { event: 'oauth_client_touch_failed', client_id: result.clientId, err }))
+        return { redirectTo: result.redirectTo }
       },
     },
   }

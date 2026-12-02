@@ -22,6 +22,8 @@ export function auditActor(principal: AuditEvent['principal']): { actorType: Aud
     case 'operator':
       return { actorType: 'operator', actorId: str(p.name), orgId: null }
     case 'user':
+    case 'oauth':
+      // an OAuth client acts as its person (HND-06), as the consent page said
       return { actorType: 'user', actorId: str(p.userId), orgId: null }
     case 'api_token':
       return { actorType: 'api_token', actorId: str(p.tokenId), orgId: str(p.orgId) }

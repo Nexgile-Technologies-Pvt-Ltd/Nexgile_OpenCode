@@ -203,8 +203,8 @@ export const NOTIFICATION_TYPES = {
     mandatory: true,
     sentForDeletedOrg: true,
   },
-  // PLT-18 M4: an owner reached the organisation without its enforced identity provider (break-glass), once per session
-  // or personal API token; to the other owners.
+  // PLT-18 M4: an owner reached the organisation without its enforced identity provider (break-glass), once per session,
+  // personal API token or OAuth grant (HND-06); to the other owners.
   'sso.break_glass_used': {
     category: 'security',
     owner: 'PLT-18',
@@ -213,7 +213,7 @@ export const NOTIFICATION_TYPES = {
       providerName: Display,
       ownerId: Id,
       ownerName: Display,
-      via: z.enum(['session', 'api_token']),
+      via: z.enum(['session', 'api_token', 'oauth']),
       usedAt: z.iso.datetime({ offset: true }),
     }),
     defaults: { inApp: true, email: true },

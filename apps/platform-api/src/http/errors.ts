@@ -44,6 +44,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   not_org_member: 'This person is not a member of the organisation.',
   limit_reached: 'A limit has been reached.',
   checksum_mismatch: 'The file does not have the SHA-256 declared for it.',
+  scope_not_requested: 'The app did not ask for this permission.',
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
   mcp_disabled: 'The MCP endpoint is turned off for now. Try again later.',

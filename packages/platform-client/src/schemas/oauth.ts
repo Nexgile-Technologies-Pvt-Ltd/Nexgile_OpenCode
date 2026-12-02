@@ -6,9 +6,15 @@
  * GET  /.well-known/oauth-protected-resource/mcp       oauth.resourceMetadataMcp   RFC 9728, the Specs MCP endpoint
  * GET  /.well-known/oauth-protected-resource/api       oauth.resourceMetadataApi   RFC 9728, the REST API (first-party clients)
  * POST /api/v1/oauth/register                          oauth.register              RFC 7591, public clients only
+ * GET  /api/v1/oauth/authorize                         oauth.authorize             302 to the consent page, the client or the error page
+ * POST /api/v1/oauth/token                             oauth.token                 code exchange and refresh (form body)
+ * POST /api/v1/oauth/revoke                            oauth.revoke                RFC 7009 (form body), always 200
+ * GET  /api/v1/oauth/requests/:requestId               oauth.requests.get          the consent page's request (session)
+ * POST /api/v1/oauth/requests/:requestId/decision      oauth.requests.decide       Allow or Cancel (session, CSRF)
  *
- * Every route here is public, reads no cookie and answers every origin (`cors: 'any'`), so browser-based MCP clients
- * work. The discovery documents may be cached for an hour.
+ * The protocol routes are public, read no cookie and answer every origin (`cors: 'any'`, but authorize, which a
+ * browser navigates to), so browser-based MCP clients work. The discovery documents may be cached for an hour. The
+ * consent routes are the web app's: the signed-in person, with PLT-03's CSRF check.
  *
  * Registration takes its body as JSON read by the handler (`rawBody`), because RFC 7591 §2 says unknown client
  * metadata is ignored rather than refused, and its refusals are OAuth error bodies (`invalid_client_metadata`,
@@ -16,6 +22,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
 
 /** What a client may ask for: `specs:read` (the read tools) and `specs:write` (status, links, comments, suggestions). */
 export const OAUTH_SCOPES = ['specs:read', 'specs:write'] as const
@@ -94,6 +101,85 @@ export type OAuthRegisteredClient = z.infer<typeof OAuthRegisteredClient>
 /** Most redirect URIs one client may register. */
 export const OAUTH_MAX_REDIRECT_URIS = 10
 
+/** The web app's pages of the flow (same origin as the API): the consent page and the error page. */
+export const OAUTH_WEB_PATHS = { consent: '/oauth/consent', error: '/oauth/error' } as const
+
+/**
+ * Why the error page is shown instead of sending the browser back to the client (a client or redirect URI that cannot
+ * be trusted with the answer, RFC 6749 §4.1.2.1): `code` of `/oauth/error?code=…`.
+ */
+export const OAUTH_ERROR_PAGE_CODES = ['invalid_request', 'unknown_client', 'client_disabled', 'client_document', 'registration_disabled', 'invalid_redirect_uri', 'request_expired'] as const
+export type OAuthErrorPageCode = (typeof OAUTH_ERROR_PAGE_CODES)[number]
+
+const Text = (max: number) => z.string().max(max)
+
+/**
+ * The authorization request's query. Not strict: RFC 6749 §3.1 says unknown parameters are ignored, and every value is
+ * checked by the handler, which decides between the error page and an error sent to the client. `resource` may repeat
+ * (RFC 8707: a first-party client asks for several).
+ */
+export const OAuthAuthorizeQuery = z.object({
+  response_type: Text(64).optional(),
+  client_id: Text(2048).optional(),
+  redirect_uri: Text(4096).optional(),
+  code_challenge: Text(256).optional(),
+  code_challenge_method: Text(64).optional(),
+  state: Text(4096).optional(),
+  scope: Text(1024).optional(),
+  resource: z.union([Text(2048), z.array(Text(2048)).max(10)]).optional(),
+})
+export type OAuthAuthorizeQuery = z.infer<typeof OAuthAuthorizeQuery>
+
+/** A token answer (RFC 6749 §5.1): opaque bearer tokens, never stored by the server in the clear. */
+export const OAuthTokenResponse = z.strictObject({
+  access_token: z.string().min(1).max(200),
+  token_type: z.literal('Bearer'),
+  expires_in: z.number().int().min(1),
+  refresh_token: z.string().min(1).max(200),
+  scope: z.string().max(200),
+})
+export type OAuthTokenResponse = z.infer<typeof OAuthTokenResponse>
+
+const RequestParams = z.strictObject({ requestId: Id })
+
+/** What the consent page shows: who asks, where the answer goes, and what for. */
+export const OAuthConsentRequest = z.strictObject({
+  id: Id,
+  client: z.strictObject({
+    id: z.string().min(1).max(200),
+    name: z.string().min(1).max(100),
+    kind: z.enum(OAUTH_CLIENT_KINDS),
+    /** The host of a metadata document's URL or of `client_uri` ("from example.com"); null when there is none. */
+    host: z.string().max(255).nullable(),
+    /** True only for Nexgile's own clients ("Verified by Nexgile"). */
+    verified: z.boolean(),
+  }),
+  /** The host name of the redirect URI, which the page shows (the MCP specification asks for it). */
+  redirectHost: z.string().max(255),
+  /** Every redirect URI of the client is on this computer: the page warns to allow only a sign-in you started. */
+  loopbackOnly: z.boolean(),
+  /** Each requested scope, and whether the person's grant already covers it. */
+  scopes: z.array(z.strictObject({ scope: z.enum(OAUTH_SCOPES), granted: z.boolean() })).min(1).max(OAUTH_SCOPES.length),
+  resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
+  /** A first-party client whose live grant covers the request: the page allows it without asking. */
+  covered: z.boolean(),
+  expiresAt: Timestamp,
+})
+export type OAuthConsentRequest = z.infer<typeof OAuthConsentRequest>
+
+/** Allow or Cancel. `scopes`, when sent, narrows what is granted (Allow read only): a subset of the requested scopes. */
+export const OAuthConsentDecision = z.strictObject({
+  allow: z.boolean(),
+  scopes: z.array(z.enum(OAUTH_SCOPES)).min(1).max(OAUTH_SCOPES.length).optional(),
+})
+export type OAuthConsentDecision = z.infer<typeof OAuthConsentDecision>
+
+/** Where the browser goes next: the client's redirect URI with `code` (or `error`), `state` and `iss`. */
+export const OAuthConsentRedirect = z.strictObject({ redirectTo: z.string().min(1).max(8192) })
+export type OAuthConsentRedirect = z.infer<typeof OAuthConsentRedirect>
+
+const FORM = { contentTypes: ['application/x-www-form-urlencoded'], timeoutSeconds: 10 } as const
+
 const PUBLIC_DOCUMENT = { auth: 'public', scope: 'none', cors: 'any' } as const
 
 export const OAUTH_ROUTES = {
@@ -128,5 +214,52 @@ export const OAUTH_ROUTES = {
     status: 201,
     idempotency: { refuse: 'each registration makes a new client, and an anonymous caller has no key to store an answer under' },
     ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.authorize': defineRoute({
+    id: 'oauth.authorize',
+    method: 'GET',
+    path: OAUTH_PATHS.authorize,
+    query: OAuthAuthorizeQuery,
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'public',
+    scope: 'none',
+  }),
+  'oauth.token': defineRoute({
+    id: 'oauth.token',
+    method: 'POST',
+    path: OAUTH_PATHS.token,
+    rawBody: FORM,
+    maxBodyBytes: 8192,
+    response: z.union([OAuthTokenResponse, OAuthErrorBody]),
+    ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.revoke': defineRoute({
+    id: 'oauth.revoke',
+    method: 'POST',
+    path: OAUTH_PATHS.revoke,
+    rawBody: FORM,
+    maxBodyBytes: 8192,
+    response: z.union([z.strictObject({}), OAuthErrorBody]),
+    ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.requests.get': defineRoute({
+    id: 'oauth.requests.get',
+    method: 'GET',
+    path: '/api/v1/oauth/requests/:requestId',
+    params: RequestParams,
+    response: OAuthConsentRequest,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'oauth.requests.decide': defineRoute({
+    id: 'oauth.requests.decide',
+    method: 'POST',
+    path: '/api/v1/oauth/requests/:requestId/decision',
+    params: RequestParams,
+    body: OAuthConsentDecision,
+    response: OAuthConsentRedirect,
+    auth: 'session',
+    scope: 'user',
   }),
 } as const

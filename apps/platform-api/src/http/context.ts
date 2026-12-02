@@ -21,6 +21,9 @@ import type { Logger } from '../observability/logger.ts'
  * default provider. Only the session authenticator sets it, and single sign-on enforcement (authz/sso-enforcement.ts)
  * applies only to principals that have it, so a principal a service makes for itself (the notifier, a job) is not
  * subject to it.
+ *
+ * `oauth` (HND-06, modules/oauth/verify.ts): a person through an OAuth client, by an access token for one resource.
+ * It reaches `oauth` routes, and `session_or_token` routes when the token is for `/api` (first-party clients).
  */
 export type Principal =
   | { kind: 'anonymous' }
@@ -28,6 +31,22 @@ export type Principal =
   | { kind: 'user'; userId: string; sessionId: string; identityProviderId?: string | null }
   | ApiTokenPrincipal
   | RunnerPrincipal
+  | OAuthPrincipal
+
+/** A person through an OAuth client and grant (HND-06): what `verifyAccessToken` returns. */
+export interface OAuthPrincipal {
+  kind: 'oauth'
+  userId: string
+  clientId: string
+  clientName: string
+  grantId: string
+  /** OAuth scope names (`specs:read`, `specs:write`), mapped to actions by `OAUTH_SCOPE_ACTIONS` (authz/scopes.ts). */
+  scopes: readonly string[]
+  /** The resource identifier the token is for: `<PLATFORM_PUBLIC_URL>/mcp` or `/api`. */
+  resource: string
+  /** When the token expires, in seconds since the epoch (as the MCP SDK's `AuthInfo`). */
+  expiresAt: number
+}
 
 export interface ApiTokenPrincipal {
   kind: 'api_token'

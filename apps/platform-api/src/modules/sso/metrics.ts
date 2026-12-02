@@ -10,7 +10,7 @@
  * - `sso_enforcement_refusals_total`: requests refused 403 `sso_required` because the organisation enforces its
  *   provider (M4);
  * - `sso_break_glass_total{via}`: owners who reached an organisation without its enforced provider, once per session
- *   (`session`) or personal API token (`api_token`) (M4).
+ *   (`session`), personal API token (`api_token`) or OAuth grant (`oauth`, HND-06) (M4).
  * Three are signals for OPS-04's alerts about one organisation, which a metric cannot name (no organisation label);
  * the organisation is in the log line each time:
  * - `sso_sign_in_failures_excess_total`: failed sign-ins through an organisation's provider beyond the 20th of that
@@ -50,7 +50,7 @@ export function createSsoMetrics(registry: MetricsRegistry): SsoMetrics {
       signIns: registry.counter('sso_sign_in_total', "Sign-ins through an organisation's identity provider, by protocol and outcome (succeeded or the sign-in error code).", ['kind', 'outcome']),
       issuerRequests: registry.counter('sso_issuer_requests_total', 'Calls to organisation identity providers, by outcome (ok, http_error or why the call was refused or lost).', ['outcome']),
       enforcementRefusals: registry.counter('sso_enforcement_refusals_total', "Requests refused with sso_required: the organisation enforces its identity provider and the session did not come from it.", []),
-      breakGlass: registry.counter('sso_break_glass_total', "Owners who reached an organisation without its enforced identity provider, once per session or personal API token, by how.", ['via']),
+      breakGlass: registry.counter('sso_break_glass_total', "Owners who reached an organisation without its enforced identity provider, once per session, personal API token or OAuth grant, by how.", ['via']),
       signInFailuresExcess: registry.counter('sso_sign_in_failures_excess_total', "Failed sign-ins through an organisation's identity provider beyond the 20th of that organisation within 10 minutes.", []),
       breakGlassExcess: registry.counter('sso_break_glass_excess_total', 'Break-glass uses beyond the 3rd of one organisation within 24 hours (its provider is probably broken).', []),
       certificatesExpiring: registry.counter('sso_certificates_expiring_total', "Warnings of the daily check for a certificate of an active SAML provider within 7 days of its notAfter.", []),
@@ -59,7 +59,7 @@ export function createSsoMetrics(registry: MetricsRegistry): SsoMetrics {
     for (const kind of SSO_PROVIDER_KINDS) for (const outcome of ['succeeded', ...SIGN_IN_ERRORS]) m.signIns.inc({ kind, outcome }, 0)
     for (const outcome of ISSUER_OUTCOMES) m.issuerRequests.inc({ outcome }, 0)
     m.enforcementRefusals.inc({}, 0)
-    for (const via of ['session', 'api_token']) m.breakGlass.inc({ via }, 0)
+    for (const via of ['session', 'api_token', 'oauth']) m.breakGlass.inc({ via }, 0)
     m.signInFailuresExcess.inc({}, 0)
     m.breakGlassExcess.inc({}, 0)
     m.certificatesExpiring.inc({}, 0)

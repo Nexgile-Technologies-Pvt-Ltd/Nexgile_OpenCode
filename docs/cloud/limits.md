@@ -67,10 +67,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.sessions.revokeOthers` (POST /api/v1/me/sessions/revoke-others) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
+| `oauth.authorize` (GET /api/v1/oauth/authorize) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.register` (POST /api/v1/oauth/register) | IP address | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.requests.decide` (POST /api/v1/oauth/requests/:requestId/decision) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.requests.get` (GET /api/v1/oauth/requests/:requestId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.resourceMetadataApi` (GET /.well-known/oauth-protected-resource/api) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.resourceMetadataMcp` (GET /.well-known/oauth-protected-resource/mcp) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.revoke` (POST /api/v1/oauth/revoke) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.serverMetadata` (GET /.well-known/oauth-authorization-server) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.token` (POST /api/v1/oauth/token) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `objects.complete` (POST /api/v1/orgs/:orgId/objects/:objectId/complete) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `objects.downloadUrl` (GET /api/v1/orgs/:orgId/objects/:objectId/download-url) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `objects.get` (GET /api/v1/orgs/:orgId/objects/:objectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
@@ -241,6 +246,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `sso.settings.update`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `oauth.register`: OAuth client registrations of everyone together | all callers together | 1,000 | 1 day | 429 `rate_limited` with `Retry-After`; logged `oauth_registration_flood` (OPS-04 ticket) | HND-06 |
+| `oauth.token`: token requests (code exchanges and refreshes) of one OAuth client id | OAuth client | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 
 ## Requests and the edge
 
@@ -255,6 +261,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
+| A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
+| A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.fileTransfers.complete` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
@@ -283,6 +291,13 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 |---|---|---|---|---|---|
 | A session, from its sign-in | session | 30 days (`PLATFORM_SESSION_MAX_DAYS`) | — | 401 `unauthenticated`: sign in again | PLT-03 |
 | A session without use | session | 7 days (`PLATFORM_SESSION_IDLE_DAYS`) | — | 401 `unauthenticated`: sign in again | PLT-03 |
+| An OAuth access token of an app signed in as the person ([oauth.md](oauth.md)) | token | 1 hour (`OAUTH_ACCESS_TOKEN_TTL_SECONDS`) | — | 401 `invalid_token`: the app refreshes it | HND-06 |
+| An OAuth refresh token without use | token | 30 days (`OAUTH_REFRESH_IDLE_DAYS`) | — | 400 `invalid_grant`: the app signs in again | HND-06 |
+| An app's OAuth sign-in, from its code exchange, refreshes included | sign-in | 90 days (`OAUTH_REFRESH_ABSOLUTE_DAYS`) | — | 400 `invalid_grant`: the app signs in again | HND-06 |
+| An OAuth authorization request waiting for the person | request | 10 min | — | the consent page says the request is gone | HND-06 |
+| An OAuth authorization code | code | 1 min, used once | — | 400 `invalid_grant`; a second use also ends the tokens the first gave | HND-06 |
+| Apps signed in as one person (live OAuth grants) | person | 50 | at once | the grant used least recently is revoked (`grant_limit`) | HND-06 |
+| Refused OAuth bearer tokens from one address | IP address | 30 | 1 min | the address's next OAuth bearer requests answer 429 `rate_limited` with `Retry-After` | HND-06 |
 | Organisations a person created and belongs to | person | 10 (`PLATFORM_MAX_ORGS_PER_USER`) | at once | 402 `quota_exceeded` (`details.limit`: `orgs_per_user`) | PLT-04 |
 | Members and open invitations (`members.max`) | organisation | 50 (`PLATFORM_DEFAULT_MAX_MEMBERS`) | at once | 402 `quota_exceeded` (`details.limit`: `members`) | PLT-04, PLT-11 |
 | Workspaces (`workspaces.max`) | organisation | 20 (`PLATFORM_DEFAULT_MAX_WORKSPACES`) | at once | 402 `quota_exceeded` (`details.limitKey`: `workspaces.max`) | PLT-07, PLT-11 |

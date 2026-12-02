@@ -48,10 +48,17 @@ export function isScope(value: unknown): value is ApiTokenScope {
   return typeof value === 'string' && Object.hasOwn(SCOPES, value)
 }
 
-/** The actions a set of scopes allows (unknown names allow nothing). */
+export function isOAuthScope(value: unknown): value is OAuthScope {
+  return typeof value === 'string' && Object.hasOwn(OAUTH_SCOPE_ACTIONS, value)
+}
+
+/** The actions a set of scopes allows, API token or OAuth scopes (unknown names allow nothing). */
 export function actionsOfScopes(scopes: readonly string[]): ReadonlySet<Action> {
   const out = new Set<Action>()
-  for (const s of scopes) if (isScope(s)) for (const a of SCOPES[s]) out.add(a)
+  for (const s of scopes) {
+    if (isScope(s)) for (const a of SCOPES[s]) out.add(a)
+    else if (Object.hasOwn(OAUTH_SCOPE_ACTIONS, s)) for (const a of OAUTH_SCOPE_ACTIONS[s as OAuthScope]) out.add(a)
+  }
   return out
 }
 

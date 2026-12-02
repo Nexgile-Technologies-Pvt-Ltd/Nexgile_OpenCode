@@ -27,6 +27,9 @@ import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
+import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
+import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
+import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
@@ -176,6 +179,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   workspace: 'workspace',
   installation: 'GitHub installation',
   domain: 'domain',
+  client: 'OAuth client',
 }
 
 const code = (s: string) => `\`${s}\``
@@ -324,6 +328,36 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
     limits: [
       { what: 'A session, from its sign-in', key: 'session', limit: withVariable(duration(c.identity.sessionMaxDays * 86_400), 'PLATFORM_SESSION_MAX_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03', variables: ['PLATFORM_SESSION_MAX_DAYS'] },
       { what: 'A session without use', key: 'session', limit: withVariable(duration(c.identity.sessionIdleDays * 86_400), 'PLATFORM_SESSION_IDLE_DAYS'), window: '—', over: '401 `unauthenticated`: sign in again', owner: 'PLT-03' },
+      {
+        what: 'An OAuth access token of an app signed in as the person ([oauth.md](oauth.md))',
+        key: 'token',
+        limit: withVariable(duration(c.oauth.accessTokenTtlSeconds), 'OAUTH_ACCESS_TOKEN_TTL_SECONDS'),
+        window: '—',
+        over: '401 `invalid_token`: the app refreshes it',
+        owner: 'HND-06',
+        variables: ['OAUTH_ACCESS_TOKEN_TTL_SECONDS'],
+      },
+      { what: 'An OAuth refresh token without use', key: 'token', limit: withVariable(duration(c.oauth.refreshIdleDays * 86_400), 'OAUTH_REFRESH_IDLE_DAYS'), window: '—', over: '400 `invalid_grant`: the app signs in again', owner: 'HND-06', variables: ['OAUTH_REFRESH_IDLE_DAYS'] },
+      {
+        what: "An app's OAuth sign-in, from its code exchange, refreshes included",
+        key: 'sign-in',
+        limit: withVariable(duration(c.oauth.refreshAbsoluteDays * 86_400), 'OAUTH_REFRESH_ABSOLUTE_DAYS'),
+        window: '—',
+        over: '400 `invalid_grant`: the app signs in again',
+        owner: 'HND-06',
+        variables: ['OAUTH_REFRESH_ABSOLUTE_DAYS'],
+      },
+      { what: 'An OAuth authorization request waiting for the person', key: 'request', limit: duration(OAUTH_REQUEST_TTL_SECONDS), window: '—', over: 'the consent page says the request is gone', owner: 'HND-06' },
+      { what: 'An OAuth authorization code', key: 'code', limit: `${duration(OAUTH_CODE_TTL_SECONDS)}, used once`, window: '—', over: '400 `invalid_grant`; a second use also ends the tokens the first gave', owner: 'HND-06' },
+      { what: 'Apps signed in as one person (live OAuth grants)', key: 'person', limit: num(MAX_LIVE_GRANTS), window: 'at once', over: 'the grant used least recently is revoked (`grant_limit`)', owner: 'HND-06' },
+      {
+        what: 'Refused OAuth bearer tokens from one address',
+        key: 'IP address',
+        limit: num(OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE),
+        window: '1 min',
+        over: "the address's next OAuth bearer requests answer 429 `rate_limited` with `Retry-After`",
+        owner: 'HND-06',
+      },
       { what: 'Organisations a person created and belongs to', key: 'person', limit: withVariable(num(c.orgs.maxOrgsPerUser), 'PLATFORM_MAX_ORGS_PER_USER'), window: 'at once', over: quota('orgs_per_user'), owner: 'PLT-04', variables: ['PLATFORM_MAX_ORGS_PER_USER'] },
       { what: 'Members and open invitations (`members.max`)', key: 'organisation', limit: withVariable(num(c.orgs.defaultMaxMembers), 'PLATFORM_DEFAULT_MAX_MEMBERS'), window: 'at once', over: quota('members'), owner: 'PLT-04, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_MEMBERS'] },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },

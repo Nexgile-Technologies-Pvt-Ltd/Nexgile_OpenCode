@@ -11,10 +11,14 @@ import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
 import { FlagService, staticFlagSource } from '../flags/flags.ts'
-import { bindRoutes, isAllowedRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
+import { bindRoutes, isAllowedRedirect, isRegisteredRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
 import type { AppEnv } from './context.ts'
 import { createDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
+import { createOAuthMetrics } from '../modules/oauth/metrics.ts'
+import { newCredential } from '../modules/oauth/tokens.ts'
+import type { OAuthVerifier } from '../modules/oauth/verify.ts'
+import { MetricsRegistry } from '../observability/metrics.ts'
 
 function bind(routes: RouteTable, handlers: Record<string, unknown>, listener: 'public' | 'internal' = 'public', config = testConfig()) {
   const { logger, entries } = createCapturingLogger()
@@ -680,6 +684,107 @@ describe('dynamicRedirect: one more origin per answer, read by the handler (PLT-
     expect(bindError({ 'things.go': go }, { 'things.go': handler({ dynamicRedirect: { reason: '' } }) }).message).toContain('needs a reason')
     const { logs } = bind({ 'things.go': go }, { 'things.go': handler() })
     expect(logs().find((l) => l.event === 'route_bound')?.dynamic_redirect).toBe("an organisation's identity provider")
+  })
+})
+
+describe('registeredRedirect: back to a URI the caller registered (HND-06)', () => {
+  const go = defineRoute({ id: 'things.go', method: 'GET', path: '/api/v1/go', query: z.strictObject({ to: z.string(), target: z.string().optional() }), response: { kind: 'redirect' }, status: 302, auth: 'public', scope: 'none' })
+  const handler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: { public: 'test' },
+      rateLimit: { key: 'ip', limit: 100, windowSeconds: 60 },
+      audit: null,
+      registeredRedirect: { reason: "an OAuth client's redirect URI" },
+      handle: async (_ctx: unknown, input: { query: { to: string; target?: string } }) => ({ location: input.query.to, ...(input.query.target ? { allowTarget: input.query.target } : {}) }),
+      ...overrides,
+    }) as HandlerDef
+  const t = (h: HandlerDef = handler()) => buildTestApp({ routes: { 'things.go': go }, handlers: { 'things.go': h } })
+  const at = (to: string, target?: string) => `/api/v1/go?to=${encodeURIComponent(to)}${target ? `&target=${encodeURIComponent(target)}` : ''}`
+
+  test('the target itself, or with query parameters added, whatever its scheme (loopback http, private-use)', async () => {
+    const app = t()
+    for (const [to, target] of [
+      ['http://localhost:6477/callback?error=access_denied&state=s', 'http://localhost:6477/callback'],
+      ['http://127.0.0.1:9/cb?code=x', 'http://127.0.0.1:9/cb'],
+      ['com.example.app:/cb?error=invalid_scope', 'com.example.app:/cb'],
+      ['https://client.example.com/cb?tenant=1&error=x', 'https://client.example.com/cb?tenant=1'],
+      ['https://client.example.com/cb', 'https://client.example.com/cb'],
+    ]) {
+      const res = await app.request(at(to!, target))
+      expect([to, res.status]).toEqual([to, 302])
+      expect(res.headers.get('location')).toBe(to!)
+    }
+  })
+
+  test('anything else is refused', async () => {
+    const app = t()
+    for (const [to, target] of [
+      ['https://evil.example/cb?code=x', 'https://client.example.com/cb'],
+      ['https://client.example.com/cb2?code=x', 'https://client.example.com/cb'],
+      ['https://client.example.com/cb/x?code=x', 'https://client.example.com/cb'],
+      ['https://client.example.com/cb?code=x#frag', 'https://client.example.com/cb'],
+      ['javascript:alert(1)?x=1', 'javascript:alert(1)'],
+      ['data:text/html,hi?x', 'data:text/html,hi'],
+      ['https://user@client.example.com/cb?x=1', 'https://user@client.example.com/cb'],
+      ['http://localhost:6477/callback?x=1', undefined],
+    ]) {
+      expect([to, (await app.request(at(to!, target))).status]).toEqual([to, 500])
+    }
+  })
+
+  test('isRegisteredRedirect refuses control characters, backslashes and spaces on either side', () => {
+    expect(isRegisteredRedirect('http://localhost/cb?x=1', 'http://localhost/cb')).toBe(true)
+    expect(isRegisteredRedirect('http://localhost/cb?x=\u0000', 'http://localhost/cb')).toBe(false)
+    expect(isRegisteredRedirect('http://localhost/cb?x=a b', 'http://localhost/cb')).toBe(false)
+    expect(isRegisteredRedirect('http://localhost/cb\\?x', 'http://localhost/cb\\')).toBe(false)
+    expect(isRegisteredRedirect('not a uri?x', 'not a uri')).toBe(false)
+    expect(isRegisteredRedirect(undefined, 'http://localhost/cb')).toBe(false)
+  })
+
+  test('without registeredRedirect allowTarget is ignored; startup refuses it on other routes and without a reason', async () => {
+    const { registeredRedirect: _, ...plain } = handler()
+    expect((await t(plain as HandlerDef).request(at('http://localhost:6477/cb?x=1', 'http://localhost:6477/cb'))).status).toBe(500)
+    const json = defineRoute({ id: 'things.json', method: 'GET', path: '/api/v1/json', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'user' })
+    expect(bindError({ 'things.json': json }, { 'things.json': handler() }).message).toContain('registeredRedirect is only for redirect routes')
+    expect(bindError({ 'things.go': go }, { 'things.go': handler({ registeredRedirect: { reason: '' } }) }).message).toContain('needs a reason')
+    const { logs } = bind({ 'things.go': go }, { 'things.go': handler() })
+    expect(logs().find((l) => l.event === 'route_bound')?.registered_redirect).toBe("an OAuth client's redirect URI")
+  })
+})
+
+describe('oauth routes: an OAuth access token holding one of the route\'s OAuth scopes (HND-06)', () => {
+  const tool = (over: Record<string, unknown> = {}) =>
+    defineRoute({ id: 'things.tool', method: 'GET', path: '/mcp/things', response: z.strictObject({ who: z.string() }), auth: 'oauth', scope: 'user', scopes: ['specs:read'], ...over } as never)
+  const handler: HandlerDef = { authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: null, handle: async (ctx: { principal: { kind: string } }) => ({ who: ctx.principal.kind }) } as never
+  const token = newCredential('access')
+  /** The deps of an app whose OAuth verifier takes `token` with `scopes`. */
+  const oauthAs = (scopes: string[]) => {
+    const verifier: OAuthVerifier = {
+      verifyAccessToken: async () => null,
+      check: async (raw) =>
+        raw === token
+          ? { principal: { kind: 'oauth', userId: 'u1', clientId: 'c1', clientName: 'C', grantId: 'g1', scopes: scopes as never, resource: 'http://localhost:8080/mcp', expiresAt: 2_000_000_000 }, outcome: 'ok' }
+          : { principal: null, outcome: 'unknown' },
+    }
+    return { oauth: { metrics: createOAuthMetrics(new MetricsRegistry()), verifier } }
+  }
+
+  test('a token with one of the scopes passes; one without answers 403 with insufficient_scope; no token 401', async () => {
+    const app = (scopes: string[]) => buildTestApp({ routes: { 'things.tool': tool() }, handlers: { 'things.tool': handler }, deps: oauthAs(scopes) })
+    const bearer = { headers: { authorization: `Bearer ${token}` } }
+    const ok = await app(['specs:read', 'specs:write']).request('/mcp/things', bearer)
+    expect([ok.status, await ok.json()]).toEqual([200, { who: 'oauth' }])
+    const narrow = await app(['specs:write']).request('/mcp/things', bearer)
+    expect([narrow.status, narrow.headers.get('www-authenticate')]).toEqual([403, 'Bearer error="insufficient_scope", scope="specs:read"'])
+    expect((await app(['specs:read']).request('/mcp/things')).status).toBe(401)
+  })
+
+  test('startup refuses an oauth route without scopes or with an API token scope; a session_or_token route may list OAuth scopes', () => {
+    expect(bindError({ 'things.tool': tool({ scopes: undefined }) }, { 'things.tool': handler }).message).toContain('is an oauth route without scopes')
+    expect(bindError({ 'things.tool': tool({ scopes: ['org:read'] }) }, { 'things.tool': handler }).message).toContain('scope "org:read" is not an OAuth scope of')
+    expect(bindError({ 'things.tool': tool({ auth: 'session', scopes: ['specs:read'] }) }, { 'things.tool': handler }).message).toContain('only session_or_token and oauth routes take tokens')
+    expect(() => bind({ 'things.tool': tool({ auth: 'session_or_token', path: '/api/v1/things', scopes: ['org:read', 'specs:read'] }) }, { 'things.tool': handler })).not.toThrow()
+    expect(bindError({ 'things.tool': tool({ auth: 'session_or_token', path: '/api/v1/things', scopes: ['specs:nothing'] }) }, { 'things.tool': handler }).message).toContain('scope "specs:nothing" is not in')
   })
 })
 

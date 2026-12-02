@@ -114,17 +114,20 @@ export function registerResourceGrantResolver(resolver: ResourceGrantResolver): 
   defaultResourceGrants.register(resolver)
 }
 
-/** The person a principal acts for as an organisation member: a signed-in person, or the owner of an API token. */
+/**
+ * The person a principal acts for as an organisation member: a signed-in person, the owner of an API token, or the
+ * person of an OAuth token (HND-06).
+ */
 export function memberIdOf(principal: Principal): string | null {
   const p = principal as { kind: string; userId?: unknown }
-  if ((p.kind === 'user' || p.kind === 'api_token') && typeof p.userId === 'string') return p.userId
+  if ((p.kind === 'user' || p.kind === 'api_token' || p.kind === 'oauth') && typeof p.userId === 'string') return p.userId
   return null
 }
 
-/** The scopes of an API token (PLT-14); null for callers without scopes (a session has its role's rights). */
+/** The scopes of an API token (PLT-14) or an OAuth token (HND-06); null for callers without scopes (a session has its role's rights). */
 export function scopesOf(principal: Principal): readonly string[] | null {
   const p = principal as { kind: string; scopes?: unknown }
-  if (p.kind !== 'api_token') return null
+  if (p.kind !== 'api_token' && p.kind !== 'oauth') return null
   return Array.isArray(p.scopes) ? (p.scopes as string[]) : []
 }
 
@@ -149,12 +152,14 @@ export function deniedError(decision: Denied, forbiddenMessage?: string): ApiErr
 
 /**
  * The principal single sign-on enforcement applies to, with the key its break-glass use is recorded under: a session
- * the session authenticator made (it sets `identityProviderId`, null for the default provider), or a personal API
- * token (which never came from a provider). Null for everything else.
+ * the session authenticator made (it sets `identityProviderId`, null for the default provider), a personal API token
+ * or an OAuth token (HND-06; neither came from a provider, and a grant outlives the session it was made in). Null for
+ * everything else.
  */
 function ssoSubject(principal: Principal): { identityProviderId: string | null; principalKey: string } | null {
   if (principal.kind === 'user') return principal.identityProviderId === undefined ? null : { identityProviderId: principal.identityProviderId, principalKey: `session:${principal.sessionId}` }
   if (principal.kind === 'api_token' && principal.tokenKind === 'personal') return { identityProviderId: null, principalKey: `token:${principal.tokenId}` }
+  if (principal.kind === 'oauth') return { identityProviderId: null, principalKey: `oauth:${principal.grantId}` }
   return null
 }
 

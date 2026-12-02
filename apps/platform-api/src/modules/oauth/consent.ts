@@ -1,0 +1,58 @@
+/**
+ * What the consent page shows (HND-06 step 7), from a request the person opened (store.ts `openRequest`). Pure.
+ *
+ * - `client.verified` only for a first-party client ("Verified by Nexgile"); every other client "registered itself".
+ * - `client.host`: the host of a metadata document's URL, else of `client_uri`; null when there is neither.
+ * - `redirectHost`: where the answer goes, which the MCP specification says the page must show: the redirect URI's
+ *   host name, or the scheme of a private-use URI (`com.example.app`).
+ * - `loopbackOnly`: a client that is not first-party and whose redirect URIs are all loopback; the page warns that the
+ *   approval goes to an app on this computer.
+ * - `covered`: a first-party client whose live grant already covers every requested scope and resource; the page then
+ *   allows it without asking.
+ */
+import type { OAuthConsentRequest } from '@nexgile/platform-client'
+import { allLoopback } from './redirects.ts'
+import type { ConsentRequest } from './store.ts'
+
+function hostOf(uri: string | null): string | null {
+  if (!uri) return null
+  try {
+    const url = new URL(uri)
+    return url.hostname ? url.hostname.slice(0, 255) : null
+  } catch {
+    return null
+  }
+}
+
+/** The redirect URI's host name, or the scheme of a private-use URI. */
+export function redirectHostOf(uri: string): string {
+  try {
+    const url = new URL(uri)
+    return (url.hostname || url.protocol.replace(/:$/, '')).slice(0, 255)
+  } catch {
+    return ''
+  }
+}
+
+export function consentView(r: ConsentRequest): OAuthConsentRequest {
+  const firstParty = r.clientKind === 'first_party'
+  const grantScopes: readonly string[] = r.grant?.scopes ?? []
+  const grantResources: readonly string[] = r.grant?.resources ?? []
+  const covered = firstParty && r.grant !== null && r.scopes.every((s) => grantScopes.includes(s)) && r.resources.every((x) => grantResources.includes(x))
+  return {
+    id: r.id,
+    client: {
+      id: r.clientId,
+      name: r.clientName,
+      kind: r.clientKind,
+      host: r.clientKind === 'metadata_document' ? hostOf(r.clientId) : hostOf(r.clientUri),
+      verified: firstParty,
+    },
+    redirectHost: redirectHostOf(r.redirectUri),
+    loopbackOnly: !firstParty && allLoopback(r.clientRedirectUris),
+    scopes: r.scopes.map((scope) => ({ scope, granted: grantScopes.includes(scope) })),
+    resources: [...r.resources],
+    covered,
+    expiresAt: r.expiresAt.toISOString(),
+  }
+}

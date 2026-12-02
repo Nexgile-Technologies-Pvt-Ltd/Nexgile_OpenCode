@@ -27,6 +27,7 @@ import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/u
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
 import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
+import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -46,8 +47,8 @@ export interface RouteLimits {
   maxBodyBytes?: number
 }
 
-/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation or verified domain of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain'
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain or OAuth client id of the path or body. */
+export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -74,6 +75,7 @@ export type CountedAction =
   | 'sso_writes'
   | 'sso_domain_verifies'
   | 'oauth_registrations'
+  | 'oauth_token_requests'
 
 export interface CountedLimit {
   route: string
@@ -194,6 +196,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: REGISTRATIONS_PER_DAY,
     windowSeconds: 86_400,
     over: `${RATE_LIMITED}; logged \`oauth_registration_flood\` (OPS-04 ticket)`,
+  },
+  {
+    route: 'oauth.token',
+    action: 'oauth_token_requests',
+    what: 'token requests (code exchanges and refreshes) of one OAuth client id',
+    key: 'client',
+    limit: TOKEN_REQUESTS_PER_CLIENT_MINUTE,
+    windowSeconds: 60,
+    over: RATE_LIMITED,
   },
 ]
 

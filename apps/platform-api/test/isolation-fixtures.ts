@@ -55,6 +55,17 @@ export type IsolationFixture =
       signedOut?: { request: FixtureRequest; status: number; code: string }
     }
 
+/** An OAuth authorization request of the first-party client, claimed by A's owner (HND-06). */
+async function aOAuthRequest(ctx: TwoOrgContext, body: unknown): Promise<FixtureSetup> {
+  const id = Bun.randomUUIDv7()
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into oauth_requests (id, client_id, user_id, redirect_uri, scopes, resources, code_challenge, created_at, expires_at)
+    values (${id}, 'nexgile-desktop-cloud', ${ctx.members.A.owner.userId}, 'http://localhost:6477/callback', '{specs:read}', '{/mcp}',
+      ${'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'}, ${at}, ${new Date(at.getTime() + 600_000)})`
+  return { input: { params: { requestId: id }, ...(body === undefined ? {} : { body }) }, ids: [id] }
+}
+
 let n = 0
 const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
 
@@ -993,4 +1004,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'oauth.resourceMetadataMcp': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },
   'oauth.resourceMetadataApi': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },
   'oauth.register': { exempt: 'public dynamic client registration (RFC 7591); a client belongs to no organisation' },
+  'oauth.authorize': { exempt: 'public OAuth authorization request (RFC 6749 §4.1.1); it stores a request that belongs to no one yet' },
+  'oauth.token': { exempt: 'public OAuth token endpoint: the code or refresh token is the credential, and tokens carry no organisation access' },
+  'oauth.revoke': { exempt: 'public OAuth token revocation (RFC 7009): whoever holds a token may end it; no organisation data' },
+  // HND-06: an authorization request a member of A opened is theirs; a member of B neither sees nor decides it.
+  'oauth.requests.get': { setup: async (ctx) => aOAuthRequest(ctx, undefined) },
+  'oauth.requests.decide': { setup: async (ctx) => aOAuthRequest(ctx, { allow: true }) },
 }

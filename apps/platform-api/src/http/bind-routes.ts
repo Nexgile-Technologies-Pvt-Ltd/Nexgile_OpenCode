@@ -50,7 +50,7 @@ import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
-import { isScope, scopesCover } from '../authz/scopes.ts'
+import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -118,6 +118,12 @@ export interface RedirectOutput {
    * records (an organisation's identity provider, PLT-18). The other rules of `isAllowedRedirect` still hold.
    */
   allowOrigin?: string
+  /**
+   * Only for routes with `registeredRedirect`: the URI this answer goes back to, which the handler checked against the
+   * caller's registered ones (an OAuth client's redirect URI, HND-06). `location` is then this URI, or this URI with
+   * query parameters added (`isRegisteredRedirect`), whatever its origin or scheme (loopback http, private-use).
+   */
+  allowTarget?: string
 }
 
 export interface StreamOutput {
@@ -179,6 +185,12 @@ export interface HandlerDef<Route extends AnyRouteDef = AnyRouteDef> {
    * provider). The reason is logged at startup.
    */
   dynamicRedirect?: { reason: string }
+  /**
+   * Only for redirect routes: the handler may name, with each answer, a URI registered by the caller
+   * (`RedirectOutput.allowTarget`), which the answer may go to with query parameters added, even over loopback http or
+   * a private-use scheme (HND-06: OAuth errors back to a client). The reason is logged at startup.
+   */
+  registeredRedirect?: { reason: string }
 }
 
 /** One handler for every route of the table, except WebSocket routes (bound through `registerWebSocketRoute`). */
@@ -317,17 +329,28 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (!handler) throw new RouteBindingError(id, 'has no handler')
   if (typeof handler.handle !== 'function') throw new RouteBindingError(id, 'handler has no handle() function')
 
-  // PLT-14: a route that takes API tokens names the scopes that reach it, and they must cover its action.
-  if (route.auth === 'session_or_token') {
+  // PLT-14: a route that takes API tokens names the scopes that reach it, and they must cover its action. HND-06: so
+  // does an `oauth` route, with OAuth scopes only; a session_or_token route may also list OAuth scopes (an API token
+  // never holds one, an OAuth token never holds an API token scope).
+  if (route.auth === 'session_or_token' || route.auth === 'oauth') {
     const scopes = route.scopes ?? []
-    if (scopes.length === 0) throw new RouteBindingError(id, "is a session_or_token route without scopes; give scopes from src/authz/scopes.ts, or make it auth: 'session'")
-    for (const s of scopes) if (!isScope(s)) throw new RouteBindingError(id, `scope "${s}" is not in src/authz/scopes.ts`)
+    if (scopes.length === 0) {
+      throw new RouteBindingError(
+        id,
+        route.auth === 'oauth'
+          ? 'is an oauth route without scopes; give the OAuth scopes of src/authz/scopes.ts that reach it'
+          : "is a session_or_token route without scopes; give scopes from src/authz/scopes.ts, or make it auth: 'session'",
+      )
+    }
+    for (const s of scopes) {
+      if (route.auth === 'oauth' ? !isOAuthScope(s) : !isScope(s) && !isOAuthScope(s)) throw new RouteBindingError(id, `scope "${s}" is not ${route.auth === 'oauth' ? 'an OAuth scope of' : 'in'} src/authz/scopes.ts`)
+    }
     const rule = handler.authz
     if (route.scope === 'org' && isOrgAuthz(rule) && typeof rule.action === 'string' && isAction(rule.action) && !scopes.some((s) => scopesCover([s], rule.action as Action))) {
       throw new RouteBindingError(id, `no scope of ${JSON.stringify(scopes)} covers its action "${rule.action}"`)
     }
   } else if (route.scopes && route.scopes.length > 0) {
-    throw new RouteBindingError(id, `has scopes but auth "${route.auth}"; only session_or_token routes take API tokens`)
+    throw new RouteBindingError(id, `has scopes but auth "${route.auth}"; only session_or_token and oauth routes take tokens`)
   }
   if (route.deprecated) {
     const problem = deprecationProblem(route)
@@ -369,6 +392,10 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!isReason(handler.signedOut?.handler)) throw new RouteBindingError(id, 'signedOut { handler } needs a reason')
   }
 
+  if (handler.registeredRedirect !== undefined) {
+    if (responseKind(route) !== 'redirect') throw new RouteBindingError(id, 'registeredRedirect is only for redirect routes')
+    if (!isReason(handler.registeredRedirect?.reason)) throw new RouteBindingError(id, 'registeredRedirect { reason } needs a reason')
+  }
   if (handler.dynamicRedirect !== undefined) {
     if (responseKind(route) !== 'redirect') throw new RouteBindingError(id, 'dynamicRedirect is only for redirect routes')
     if (!isReason(handler.dynamicRedirect?.reason)) throw new RouteBindingError(id, 'dynamicRedirect { reason } needs a reason')
@@ -419,7 +446,7 @@ export function deprecationHeaders(d: { since: string; sunset: string; link: str
 
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
 function insufficientScope(requiredScopes: readonly string[]): ApiError {
-  return new ApiError('forbidden', 'This API token does not have the scope this route needs.', {
+  return new ApiError('forbidden', 'This token does not have the scope this route needs.', {
     headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
     details: { requiredScopes: [...requiredScopes] },
   })
@@ -525,6 +552,32 @@ export function isAllowedRedirect(location: unknown, allowedOrigins: ReadonlySet
   return allowedOrigins.has(url.origin)
 }
 
+/** Schemes a registered redirect URI never has (a script, inline data, a local file). */
+const UNSAFE_SCHEMES = new Set(['javascript:', 'data:', 'file:', 'vbscript:', 'blob:', 'about:', 'filesystem:'])
+
+/**
+ * Check a redirect to a URI the caller registered (`registeredRedirect`): `location` is `target` itself, or `target`
+ * followed by query parameters (`?` after a target without a query, `&` after one with it). Neither may hold control
+ * characters, spaces, backslashes, a fragment or user information, and the target must be an absolute URI whose scheme
+ * is not one of `UNSAFE_SCHEMES`.
+ */
+export function isRegisteredRedirect(location: unknown, target: unknown): boolean {
+  if (typeof location !== 'string' || typeof target !== 'string') return false
+  if (target.length === 0 || target.length > 2048 || location.length > 8192) return false
+  if (/[\u0000-\u0020\u007f\\#]/.test(target) || /[\u0000-\u0020\u007f\\#]/.test(location)) return false
+  let url: URL
+  try {
+    url = new URL(target)
+  } catch {
+    return false
+  }
+  if (UNSAFE_SCHEMES.has(url.protocol.toLowerCase()) || url.username || url.password) return false
+  if (location === target) return true
+  if (!location.startsWith(target)) return false
+  const next = location.charAt(target.length)
+  return target.includes('?') ? next === '&' || target.endsWith('?') || target.endsWith('&') : next === '?'
+}
+
 /** The origin of a URL, or null for anything that has none. */
 function originOf(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -592,7 +645,8 @@ function buildResponse(
     case 'redirect': {
       const location = (out as RedirectOutput | undefined)?.location
       const extra = handler.dynamicRedirect ? originOf((out as RedirectOutput | undefined)?.allowOrigin) : null
-      if (!isAllowedRedirect(location, extra ? new Set([...redirectOrigins, extra]) : redirectOrigins, config.env)) {
+      const registered = handler.registeredRedirect !== undefined && isRegisteredRedirect(location, (out as RedirectOutput | undefined)?.allowTarget)
+      if (!registered && !isAllowedRedirect(location, extra ? new Set([...redirectOrigins, extra]) : redirectOrigins, config.env)) {
         ctx.log.error('Redirect target refused', { event: 'redirect_blocked', route: route.id })
         throw new ApiError('internal')
       }
@@ -698,7 +752,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
     // PLT-14: a token needs one of the route's scopes before anything else runs (authorize() then checks the action).
-    if (ctx.principal.kind === 'api_token' && !(route.scopes ?? []).some((s) => ctx.principal.kind === 'api_token' && ctx.principal.scopes.includes(s))) {
+    // An OAuth token (HND-06) too: its scopes are OAuth names, which reach a route only once the route lists them.
+    const tokenScopes = ctx.principal.kind === 'api_token' || ctx.principal.kind === 'oauth' ? ctx.principal.scopes : null
+    if (tokenScopes && !(route.scopes ?? []).some((s) => tokenScopes.includes(s))) {
       throw insufficientScope(route.scopes ?? [])
     }
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
@@ -969,6 +1025,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     if (flagGates.has(id)) reasons.flags = flagGates.get(id)
     if (handler.signedOut) reasons.signed_out = `handler: ${handler.signedOut.handler}`
     if (handler.dynamicRedirect) reasons.dynamic_redirect = handler.dynamicRedirect.reason
+    if (handler.registeredRedirect) reasons.registered_redirect = handler.registeredRedirect.reason
     if (route.cors === 'any') reasons.cors = 'any origin, no credentials'
 
     if (route.auth === 'operator' && !config.operatorToken) {
@@ -1001,12 +1058,16 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
           // every answer of a deprecated route, an error too
           for (const [name, value] of deprecation) c.res.headers.set(name, value)
           deps.metrics.deprecatedCalls.inc({ route: id })
-          const p = c.get('principal') as { kind?: string; tokenId?: string; orgId?: string; userId?: string } | undefined
+          const p = c.get('principal') as { kind?: string; tokenId?: string; orgId?: string; userId?: string; clientId?: string } | undefined
           // who still calls it, so owners can be told (a token by its id, never its value)
           c.get('log').info('Deprecated route called', {
             event: 'api_deprecated_call',
             route: id,
-            ...(p?.kind === 'api_token' ? { actor_type: 'api_token', actor_id: p.tokenId, org_id: p.orgId } : p?.kind === 'user' ? { actor_type: 'user', actor_id: p.userId } : {}),
+            ...(p?.kind === 'api_token'
+              ? { actor_type: 'api_token', actor_id: p.tokenId, org_id: p.orgId }
+              : p?.kind === 'user' || p?.kind === 'oauth'
+                ? { actor_type: 'user', actor_id: p.userId, ...(p.kind === 'oauth' ? { client_id: p.clientId } : {}) }
+                : {}),
           })
         }
       },

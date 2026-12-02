@@ -10,9 +10,9 @@ The issuer is `PLATFORM_PUBLIC_URL` (`http://localhost:5180` on the local stack,
 passes `/api`, `/mcp` and `/.well-known/oauth-*` to platform-api).
 
 **Status.** HND-06 lands in three steps. In place now: the discovery documents, dynamic client registration, client
-ID metadata documents, the redirect URI rules, the first-party client and the tables. Authorize, the consent page,
-the token and revocation endpoints and `verifyAccessToken` come with M2; Connected apps, the kill switch and the
-deletion step with M3.
+ID metadata documents, the redirect URI rules, the first-party client and the tables (M1); authorize, the consent
+page, the token and revocation endpoints, `verifyAccessToken` and the `oauth` route auth (M2). Connected apps, the
+kill switch and the deletion step come with M3.
 
 ## Endpoints
 
@@ -22,14 +22,18 @@ deletion step with M3.
 | `GET /.well-known/oauth-protected-resource/mcp` | Protected resource metadata of the MCP endpoint (RFC 9728) |
 | `GET /.well-known/oauth-protected-resource/api` | Protected resource metadata of the REST API (first-party clients) |
 | `POST /api/v1/oauth/register` | Dynamic client registration (RFC 7591), public clients only |
-| `GET /api/v1/oauth/authorize` | Authorization (M2) |
-| `POST /api/v1/oauth/token` | Code exchange and refresh (M2) |
-| `POST /api/v1/oauth/revoke` | Revocation (RFC 7009, M2) |
+| `GET /api/v1/oauth/authorize` | Authorization (RFC 6749 §4.1, PKCE S256, RFC 8707 `resource`, RFC 9207 `iss`) |
+| `POST /api/v1/oauth/token` | Code exchange and refresh (form body) |
+| `POST /api/v1/oauth/revoke` | Revocation (RFC 7009, form body) |
+| `GET /api/v1/oauth/requests/:requestId` | The consent page's view of a request (session) |
+| `POST /api/v1/oauth/requests/:requestId/decision` | Allow, Allow read only or Cancel (session, CSRF) |
 
-These routes are public, read no cookie and answer every origin with `Access-Control-Allow-Origin: *` and no
-credentials (the route option `cors: 'any'`, which the route binder allows on public routes only), so browser-based
-clients such as the MCP Inspector work. Their preflight allows `Content-Type`, `Authorization` and
-`MCP-Protocol-Version`. The discovery documents carry `Cache-Control: public, max-age=3600`. On the local stack the
+The web app shows `/oauth/consent?request=<id>` (sign-in first) and `/oauth/error?code=<code>`.
+
+The discovery documents, registration, token and revocation are public, read no cookie and answer every origin with
+`Access-Control-Allow-Origin: *` and no credentials (the route option `cors: 'any'`, which the route binder allows on
+public routes only), so browser-based clients such as the MCP Inspector work. Their preflight allows `Content-Type`,
+`Authorization` and `MCP-Protocol-Version`. The discovery documents carry `Cache-Control: public, max-age=3600`. On the local stack the
 web app's Vite server answers preflights itself and allows only `localhost` origins, so run a browser-based client
 on `localhost` there (the MCP Inspector does); platform-api itself answers every origin.
 
@@ -92,6 +96,117 @@ The daily `oauth.cleanup` job deletes registered and metadata-document clients t
 have had no live grant for 90 days, authorization requests and codes expired for more than a day, tokens revoked or
 expired for more than 30 days, and grants revoked more than 30 days ago.
 
+## Authorize and consent
+
+`GET /api/v1/oauth/authorize` is a page the browser opens (public, no cookie, no CORS). It checks, in this order:
+
+1. `client_id` (a registered client, the first-party client, or a metadata document URL) and `redirect_uri` (by the
+   rules below). Any refusal here answers 302 to the web app's error page `/oauth/error?code=<code>` (`invalid_request`,
+   `unknown_client`, `client_disabled`, `client_document`, `registration_disabled`, `invalid_redirect_uri`), never to
+   the redirect URI, which is not trusted yet.
+2. `response_type=code`; PKCE with `code_challenge_method=S256` and a 43-character `code_challenge`; `state` of at
+   most 1,024 characters; the `resource` (one or more, each one this client may have); `scope`. A refusal here
+   (`unsupported_response_type`, `invalid_request`, `invalid_target`, `invalid_scope`) answers 302 to the redirect URI
+   with `error`, `error_description`, `state` and `iss`. Unknown parameters are ignored (RFC 6749 §3.1).
+
+A valid request is stored for 10 minutes, belonging to no one, and answers 302 to `/oauth/consent?request=<id>`. 60
+requests a minute per address. Every answer carries `Cache-Control: no-store`.
+
+The consent page signs the person in first, then reads the request (`GET /api/v1/oauth/requests/:id`), which claims
+it for that person: from then on another person, a decided request and an expired one answer 404 ("gone"). The page
+shows the app's name, "Verified by Nexgile" for the first-party client and otherwise "This app registered itself",
+the app's host (a metadata document's or `client_uri`'s), the host the answer goes to, a warning to allow only a
+sign-in you started when every redirect URI of the app is on this computer, the person's email and what each scope
+lets the app do. The buttons are Cancel, **Allow read only** (when the app asks for both scopes) and Allow, in that
+Tab order.
+
+The decision (`POST …/decision`, `{ allow, scopes? }`) answers `{ redirectTo }`, where the page sends the tab:
+
+- Cancel: `error=access_denied` with `state` and `iss`; audited `oauth.consent_denied`;
+- Allow: the person's grant to the app is made or extended (one live grant per person and app, the union of what
+  they allowed; at most 50, the one used least recently is revoked with `grant_limit`), audited
+  `oauth.grant_created` or `oauth.grant_extended`, and a code valid for 60 seconds is sent with `state` and `iss`;
+- `scopes` narrows what is allowed (Allow read only sends `["specs:read"]`); a scope the app did not ask for is 422
+  `scope_not_requested`.
+
+When the first-party client asks for nothing its live grant does not already cover, the request says `covered` and
+the page allows it without asking.
+
+## Tokens
+
+Codes, access tokens and refresh tokens are opaque: `ngac_`, `ngat_` and `ngrt_` followed by 43 base64url
+characters (32 random bytes). Only their SHA-256 is stored. Logs redact the three prefixes like other tokens.
+
+`POST /api/v1/oauth/token` takes `application/x-www-form-urlencoded`, each parameter at most once, and answers
+`{ access_token, token_type: "Bearer", expires_in, refresh_token, scope }` with `Cache-Control: no-store` and
+`Pragma: no-cache`, or 400 with `{ error, error_description }`:
+
+- `grant_type=authorization_code` with `code`, `client_id`, `redirect_uri` (the authorize request's), `code_verifier`
+  and an optional `resource` (one of the request's; the first one asked without it). A code works once, for 60
+  seconds: a second use is `invalid_grant` and ends the tokens the first use gave. Each exchange starts a token family.
+- `grant_type=refresh_token` with `refresh_token`, `client_id`, an optional `resource` (one of the grant's that the
+  client may have: the first-party client moves between `/mcp` and `/api` this way; the token's own without it) and an
+  optional narrower `scope` (a wider one is `invalid_scope`). The refresh token rotates: the answer has a new one. A
+  rotated token presented again within 10 seconds is only refused (two requests of the client racing); later it
+  revokes the whole grant, audited `oauth.refresh_reuse` and `oauth.grant_revoked` (actor `system`).
+
+An access token works for `OAUTH_ACCESS_TOKEN_TTL_SECONDS` (1 hour) for one resource. A refresh token stops after
+`OAUTH_REFRESH_IDLE_DAYS` (30) without use, and every token of a family stops `OAUTH_REFRESH_ABSOLUTE_DAYS` (90)
+after its code exchange. 60 token requests a minute per address and 120 per client id; a database failure answers
+503 `temporarily_unavailable` with `Retry-After: 5`.
+
+`POST /api/v1/oauth/revoke` takes `token` and `client_id` and answers 200 whatever the token was (unknown, another
+client's, already revoked; RFC 7009 §2.2), 400 `invalid_request` without `token`. An access token revokes itself, a
+refresh token its whole family.
+
+## Checking a token
+
+`verifyAccessToken(raw, expected)` (`modules/oauth/verify.ts`, from `deps.oauth.verifier`) gives the
+`OAuthPrincipal` `{ kind: 'oauth', userId, clientId, clientName, grantId, scopes, resource, expiresAt }` or null.
+`expected` is `/mcp`, `/api` or the full identifier. It is one indexed lookup with the grant, the client and the
+person, so a revoked grant, a client turned off and a disabled, suspended or deleted person stop a token at once.
+Each answer is counted in `oauth_verify_total{outcome}` (`ok`, `malformed`, `unknown`, `not_access`, `expired`,
+`revoked`, `grant_revoked`, `client_disabled`, `user_inactive`, `wrong_resource`, `error`); a database failure is
+thrown, never answered as a refusal. The grant's last use is written at most once per 5 minutes.
+`toMcpAuthInfo(principal, raw)` gives the MCP SDK's `AuthInfo` for HND-01.
+
+Routes take OAuth tokens through their `auth` (`packages/platform-client/src/define.ts`):
+
+- `auth: 'oauth'` takes only an access token for the route's resource (`/mcp` for `/mcp` and the paths under it,
+  else `/api`), holding one of the route's `scopes`, which must be OAuth scopes. Without a token it answers 401
+  `WWW-Authenticate: Bearer resource_metadata="<issuer>/.well-known/oauth-protected-resource/mcp"` (RFC 9728 §5.1),
+  which is how an MCP client finds where to sign in;
+- `auth: 'session_or_token'` also takes an access token for `/api` (first-party clients); the route's `scopes` may
+  list OAuth scopes besides API token scopes. No route on main lists one yet, so such a token answers 403
+  `insufficient_scope` everywhere until a later issue opens a route to it;
+- a refused token answers 401 `Bearer error="invalid_token", resource_metadata="…"`, with the reason only in the log
+  (`oauth_auth_failed`); a token sent with the session cookie answers 400 `ambiguous_credentials`; after 30 refused
+  tokens from one address in a minute, its OAuth bearer requests answer 429.
+
+As with API tokens, a token's rights are its person's own (PLT-04, on every call) within the actions of its scopes.
+
+## Audit and metrics
+
+Audit actions (orgId null): `oauth.client_registered` (anonymous), `oauth.grant_created`, `oauth.grant_extended`,
+`oauth.consent_denied` (the person), `oauth.grant_revoked` (the person over 50 grants, or the system after a refresh
+reuse) and `oauth.refresh_reuse` (system). Details hold the client id and kind, the scopes and resources, never a
+token, a code or a redirect URI.
+
+Metrics: `oauth_registrations_total{result}`, `oauth_resource_defaulted_total`,
+`oauth_tokens_issued_total{grant_type,client_kind}` and `oauth_verify_total{outcome}`, with no id as a label.
+
+## Tests and the benchmark
+
+- `apps/platform-api/test/oauth.integration.ts` runs every step above against PostgreSQL, and the MCP SDK's `auth()`
+  (by registration and by metadata document) and the desktop's `CraftOAuth.authenticate()` and
+  `prepareMcpOAuth`/`exchangeMcpOAuth` unchanged, signing in end to end.
+- Test helpers for later issues, in `apps/platform-api/test/helpers/oauth.ts`:
+  `issueTestGrant({ db, userId, clientId?, scopes, resources, resource?, now? })` writes a grant and a token pair
+  directly (`{ accessToken, refreshToken, grantId }`); `approveConsentForTest({ baseUrl, authorizeUrl, email,
+  person?, fetch?, decision? })` plays the browser of the consent step and returns `{ redirectTo }`.
+- `cd apps/platform-api && TEST_DATABASE_URL=… bun bench/oauth-verify.ts`: `verifyAccessToken` p95 under 5 ms over
+  10,000 calls and the token endpoint p95 under 50 ms (exit 1 when over).
+
 ## Redirect URI rules
 
 Registration, metadata documents and authorize use the same rules (`redirects.ts`):
@@ -139,3 +254,23 @@ each column ([data-inventory.md](../privacy/data-inventory.md)).
    ```
 
    The answer holds the new `client_id`.
+
+3. Make a PKCE pair and open the authorize URL in the browser:
+
+   ```bash
+   VERIFIER=$(openssl rand -base64 48 | tr -d '=+/' | cut -c1-64)
+   CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 | tr '+/' '-_' | tr -d '=')
+   echo "http://localhost:5180/api/v1/oauth/authorize?response_type=code&client_id=<client_id>&redirect_uri=http://localhost:9999/cb&code_challenge=$CHALLENGE&code_challenge_method=S256&state=xyz&resource=http://localhost:5180/mcp"
+   ```
+
+   Sign in, check what the consent page says and press Allow. The browser goes to `http://localhost:9999/cb?code=…`
+   (nothing listens there: copy the `code` from the address bar; `state` and `iss` are next to it).
+4. Exchange the code within 60 seconds:
+
+   ```bash
+   curl -s -X POST http://localhost:5180/api/v1/oauth/token \
+     -d grant_type=authorization_code -d client_id=<client_id> -d code=<code> \
+     -d redirect_uri=http://localhost:9999/cb -d code_verifier="$VERIFIER" -d resource=http://localhost:5180/mcp
+   ```
+
+   The answer holds an `ngat_` access token for `/mcp` and an `ngrt_` refresh token.
