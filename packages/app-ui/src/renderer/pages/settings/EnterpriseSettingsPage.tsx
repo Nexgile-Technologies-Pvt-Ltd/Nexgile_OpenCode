@@ -5,6 +5,9 @@
  * - Managed settings set by the organization with MDM / Group Policy / a policy file (#79)
  * - OpenTelemetry export of agent activity (#80)
  * - Audit export of sessions and tool calls (#81)
+ *
+ * In a cloud workspace (WEB-17) the page shows the organisation's policies the runner applied, and each other section
+ * only while the host offers the method it is built on (the cloud's audit log is platform-api's, PLT-10).
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -26,6 +29,8 @@ import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } fr
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
+import { useHostCapabilities, useProviderHost } from '@/host'
+import type { ProviderHostKind } from '@config/provider-availability'
 
 import {
   SettingsPage,
@@ -138,9 +143,23 @@ const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   artifacts: 'settings.enterprise.managed.key.artifacts',
 }
 
+/**
+ * The page's words about where managed settings come from. In a cloud workspace the only policy source is the
+ * runner's policy file, which holds the organisation's policies from Nexgile Cloud (WEB-17: the image has no
+ * /etc/nexgile/managed-settings.json and the runner sets `NEXGILE_MANAGED_SETTINGS_FILE` itself), so the page and each
+ * row name the organisation instead of MDM, Group Policy or a path on a server; on the desktop the words stay as they
+ * were ("from <location>").
+ */
+export function enterpriseTextKeys(host: ProviderHostKind) {
+  return host === 'cloud'
+    ? { page: 'cloud.enterprise.description', managed: 'cloud.enterprise.managedDescription', none: 'cloud.enterprise.noneDesc', origin: 'cloud.enterprise.source' } as const
+    : { page: 'settings.enterprise.description', managed: 'settings.enterprise.managed.description', none: 'settings.enterprise.managed.noneDesc', origin: 'settings.enterprise.managed.from' } as const
+}
+
 function ManagedSettingsSection() {
   const { t } = useTranslation()
   const state = useManagedSettings()
+  const words = enterpriseTextKeys(useProviderHost())
   const [isChecking, setIsChecking] = useState(false)
 
   const formatValue = (key: ManagedSettingKey, settings: ManagedSettings): string => {
@@ -185,11 +204,11 @@ function ManagedSettingsSection() {
   return (
     <SettingsSection
       title={t('settings.enterprise.managed.title')}
-      description={t('settings.enterprise.managed.description')}
+      description={t(words.managed)}
     >
       <SettingsCard>
         {!state.active && (
-          <SettingsRow label={t('settings.enterprise.managed.none')} description={t('settings.enterprise.managed.noneDesc')}>
+          <SettingsRow label={t('settings.enterprise.managed.none')} description={t(words.none)}>
             <span data-testid="managed-settings-none" />
           </SettingsRow>
         )}
@@ -197,7 +216,7 @@ function ManagedSettingsSection() {
           <SettingsRow
             key={key}
             label={t(MANAGED_KEY_LABELS[key])}
-            description={t('settings.enterprise.managed.from', { location: state.origins[key] ?? '' })}
+            description={t(words.origin, { location: state.origins[key] ?? '' })}
           >
             <span className="text-label-sm text-secondary break-all text-right max-w-[22rem]" data-testid={`managed-setting-${key}`}>
               {formatValue(key, state.settings)}
@@ -227,6 +246,10 @@ function ManagedSettingsSection() {
 
 export default function EnterpriseSettingsPage() {
   const { t } = useTranslation()
+  const capabilities = useHostCapabilities()
+  const words = enterpriseTextKeys(useProviderHost())
+  const offersOtel = capabilities.isMethodAvailable('getOpenTelemetrySettings')
+  const offersAudit = capabilities.isMethodAvailable('exportAuditRecord')
 
   const [otelState, setOtelState] = useState<OpenTelemetryState | null>(null)
   const [otelForm, setOtelForm] = useState<OtelForm>(EMPTY_OTEL_FORM)
@@ -300,6 +323,7 @@ export default function EnterpriseSettingsPage() {
   }, [])
 
   useEffect(() => {
+    if (!offersOtel) return
     let cancelled = false
     ;(async () => {
       try {
@@ -315,7 +339,7 @@ export default function EnterpriseSettingsPage() {
       cancelled = true
       clearInterval(timer)
     }
-  }, [applyState, refreshStatus])
+  }, [applyState, refreshStatus, offersOtel])
 
   const isOtelDirty = useMemo(() => JSON.stringify(otelForm) !== JSON.stringify(savedOtelForm), [otelForm, savedOtelForm])
   const managed = otelState?.managedByEnvironment ?? false
@@ -373,11 +397,12 @@ export default function EnterpriseSettingsPage() {
   return (
     <SettingsPage
       title={t('settings.enterprise.title')}
-      description={t('settings.enterprise.description')}
+      description={t(words.page)}
       actions={<HeaderMenu route={routes.view.settings('enterprise')} />}
     >
       <ManagedSettingsSection />
 
+      {offersOtel && (
       <SettingsSection
         title={t('settings.enterprise.otel.title')}
         description={managed ? t('settings.enterprise.otel.managedByEnvironment') : t('settings.enterprise.otel.description')}
@@ -473,7 +498,9 @@ export default function EnterpriseSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+      )}
 
+      {offersAudit && (
       <SettingsSection title={t('settings.enterprise.audit.title')} description={t('settings.enterprise.audit.description')}>
         <SettingsCard>
           <SettingsRow label={t('settings.enterprise.audit.workspaces')}>
@@ -566,6 +593,7 @@ export default function EnterpriseSettingsPage() {
           </SettingsCardFooter>
         </SettingsCard>
       </SettingsSection>
+      )}
     </SettingsPage>
   )
 }

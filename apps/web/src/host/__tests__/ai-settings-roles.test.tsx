@@ -32,6 +32,7 @@ import { availabilityFor, CLOUD_FORM_LIMITS, resetCloudProviderPolicyForTests } 
 import { ProviderSelectStep } from '@/components/onboarding/ProviderSelectStep'
 import { AI_SETTINGS_CHANNELS, aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from '@/pages/settings/ai-settings-roles'
 import { ConnectionRow } from '@/pages/settings/AiSettingsPage'
+import { enterpriseTextKeys } from '@/pages/settings/EnterpriseSettingsPage'
 import type { LlmConnectionWithStatus } from '../../../../../packages/app-ui/src/shared/types'
 import { channelMinRole } from '../shared-app-host'
 
@@ -161,6 +162,12 @@ describe('Settings > AI by role (RUN-10\'s table)', () => {
     expect(connectionRowActions('owner', allowsFor('owner'), true)).toMatchObject({ setDefault: false, edit: true, delete: true })
   })
 
+  test('WEB-17: a connection the organisation shares keeps only Set as default and Validate, for its owner too', () => {
+    expect(connectionRowActions('owner', allowsFor('owner'), false, true)).toEqual({ rename: false, addProfile: false, setDefault: true, edit: false, validate: true, settings: false, delete: false })
+    expect(connectionRowActions('editor', allowsFor('editor'), false, true)).toEqual({ rename: false, addProfile: false, setDefault: false, edit: false, validate: true, settings: false, delete: false })
+    expect(hasAnyAction(connectionRowActions('viewer', allowsFor('viewer'), false, true))).toBe(false)
+  })
+
   test('on the desktop (no role, no table) every control shows, as before', () => {
     const desktop = (channel: string) => hostRoleAllows(null, channel)
     expect(aiSettingsControls('owner', desktop, true)).toEqual({ manage: true, add: true, noticeKey: null, changeDefaults: true })
@@ -193,6 +200,56 @@ describe('Settings > AI by role (RUN-10\'s table)', () => {
     expect(row(connectionRowActions('viewer', allowsFor('viewer')))).not.toContain(more)
     expect(row(connectionRowActions('editor', allowsFor('editor')))).toContain(more)
     expect(row(connectionRowActions('owner', allowsFor('owner')), 'cloud.ai.url.localAddress')).toContain(text('cloud.ai.url.localAddress'))
+  })
+
+  test('WEB-17: a shared connection shows the "Organisation" label; a workspace\'s own does not', () => {
+    const shared = { slug: 'org-acme-openai', name: 'Acme OpenAI', providerType: 'pi', authType: 'api_key', piAuthProvider: 'openai', isAuthenticated: true, createdAt: 0 } as unknown as LlmConnectionWithStatus
+    const row = (managedByOrg: boolean) => render(
+      <ConnectionRow
+        connection={shared}
+        isLastConnection={false}
+        onRenameClick={() => {}}
+        onDelete={() => {}}
+        onSetDefault={() => {}}
+        onValidate={() => {}}
+        onReauthenticate={() => {}}
+        onEdit={() => {}}
+        onSetMidStreamBehavior={() => {}}
+        onAddProfile={() => {}}
+        onSetReasoningEffort={() => {}}
+        onOpenModelSettings={() => {}}
+        validationState="idle"
+        actions={connectionRowActions('owner', allowsFor('owner'), false, managedByOrg)}
+        managedByOrg={managedByOrg}
+      />,
+    )
+    install({ cloud: true, access: 'owner' })
+    const label = `data-testid="org-connection-label">${text('cloud.ai.orgConnection')}<`
+    expect(row(true)).toContain(label)
+    expect(row(false)).not.toContain('org-connection-label')
+    expect(text('cloud.ai.orgConnection')).toBe('Organisation')
+  })
+})
+
+describe('Settings > Enterprise in the cloud (WEB-17)', () => {
+  test('a managed value says it was set by the organisation in Nexgile Cloud, never a path on the runner; the desktop keeps "from <location>"', () => {
+    expect(enterpriseTextKeys('cloud').origin).toBe('cloud.enterprise.source')
+    expect(text('cloud.enterprise.source')).toBe('Set by your organisation in Nexgile Cloud')
+    expect(enterpriseTextKeys('desktop').origin).toBe('settings.enterprise.managed.from')
+  })
+
+  test('the page and its managed section name the organisation in the cloud, never MDM, Group Policy or a policy file', () => {
+    const cloud = enterpriseTextKeys('cloud')
+    for (const key of [cloud.page, cloud.managed, cloud.none]) {
+      expect(text(key), key).toMatch(/organisation/)
+      expect(text(key), key).not.toMatch(/MDM|Group Policy|policy file|managed-settings\.json|audit/)
+    }
+    expect(enterpriseTextKeys('desktop')).toEqual({
+      page: 'settings.enterprise.description',
+      managed: 'settings.enterprise.managed.description',
+      none: 'settings.enterprise.managed.noneDesc',
+      origin: 'settings.enterprise.managed.from',
+    })
   })
 })
 

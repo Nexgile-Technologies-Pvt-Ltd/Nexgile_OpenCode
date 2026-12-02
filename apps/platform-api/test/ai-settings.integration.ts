@@ -612,6 +612,32 @@ describe("the runner's ai-settings", () => {
     ])
   })
 
+  test(`an answer with ${AI_CONNECTIONS_PER_ORG} connections takes under 50 ms at the 95th percentile (40 fetches)`, async () => {
+    const o = await newOrg()
+    const service = new AiSettingsService({ keys: w.deps.keys, audit: w.deps.auditSink, now: () => w.clock.now, env: 'test' })
+    const actor = { userId: o.owner.userId, requestId: 'p95', ip: '127.0.0.1', userAgent: null }
+    for (let i = 0; i < AI_CONNECTIONS_PER_ORG; i++) {
+      const b = body({ slug: `p-${i}` })
+      handedOut.add(b.apiKey as string)
+      await w.t.db.withOrg(o.org.id, (tx) => service.create(tx, actor, b as never), { userId: o.owner.userId })
+    }
+    const ws = await runningWorkspace(o.org.id, o.owner)
+    // The first fetch writes the delivery audit row; the timed ones are the runner's refetches
+    const first = await rc('GET', 'ai-settings', ws.session)
+    expect([first.status, first.body.connections.length]).toEqual([200, AI_CONNECTIONS_PER_ORG])
+    const times: number[] = []
+    for (let i = 0; i < 40; i++) {
+      const started = performance.now()
+      const res = await rc('GET', 'ai-settings', ws.session)
+      times.push(performance.now() - started)
+      expect(res.status).toBe(200)
+    }
+    times.sort((a, b) => a - b)
+    const at = (q: number) => times[Math.ceil(q * times.length) - 1]!
+    console.log(`[web-17] runner ai-settings with ${AI_CONNECTIONS_PER_ORG} connections: p50 ${at(0.5).toFixed(1)} ms, p95 ${at(0.95).toFixed(1)} ms, max ${times.at(-1)!.toFixed(1)} ms over ${times.length} fetches`)
+    expect(at(0.95)).toBeLessThan(50)
+  })
+
   test("another organisation's runner gets its own settings, never these; no credential or a user's session is 401", async () => {
     const owner = ctx.members.A.owner
     const a = await runningWorkspace(A(), owner)

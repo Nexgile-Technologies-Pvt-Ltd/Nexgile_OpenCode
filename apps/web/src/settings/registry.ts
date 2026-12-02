@@ -105,9 +105,7 @@ export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
  * Settings pages other issues build that the plan already links to (a quota message links to `usage`): until their
  * issue registers them, their address shows WEB-01's placeholder naming that issue, not the not-found page.
  */
-export const PENDING_PAGES: Readonly<Record<string, string>> = {
-  ai: 'WEB-17',
-}
+export const PENDING_PAGES: Readonly<Record<string, string>> = {}
 
 /** The settings page's address. */
 export function settingsPath(orgSlug: string, page: string, hash = ''): string {

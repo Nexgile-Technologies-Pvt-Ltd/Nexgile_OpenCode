@@ -11,8 +11,9 @@ import { KEY_FILE_MESSAGE, TOO_LONG_MESSAGE, TOO_MANY_CONNECTIONS_MESSAGE, PROVI
 import { TOO_MANY_TESTS_MESSAGE } from '../../../../cloud-runner/src/providers/test-limiter'
 import { SIGNIN_NOT_OFFERED_MESSAGE } from '../../../../cloud-runner/src/providers/signin-policy'
 import { askAdminMessage } from '../../../../cloud-runner/src/providers/endpoint-check'
+import { MANAGED_CONNECTION_MESSAGE, WORKSPACE_CONNECTIONS_OFF_MESSAGE } from '../../../../cloud-runner/src/providers/org-ai-settings'
 import { CLOUD_FORM_LIMITS } from '@/components/apisetup/cloud-setup'
-import { AI_RESULT_METHODS, aiErrorCode, aiErrorKey, aiFailureCode, isAiConnectionChannel, RUNNER_AI_MESSAGES, wordAiError, wordAiResult } from '../ai-error-keys'
+import { AI_RESULT_METHODS, aiErrorCode, aiErrorKey, aiFailureCode, aiRoleRefusalKey, isAiConnectionChannel, ORG_POLICY_MESSAGES, RUNNER_AI_MESSAGES, wordAiError, wordAiResult } from '../ai-error-keys'
 import { createWebCrashReporter, type SentryInitOptions, type SentryLike } from '../crash'
 import { VIEW_ONLY_TOAST_ID } from '../create-web-host'
 import { FakePage, setupHost } from './fakes'
@@ -114,6 +115,28 @@ describe('the web host words every AI connection answer', () => {
     expect(page.toasts.at(-1)?.message).toBe('Only the workspace\'s owner can change AI connections.')
     await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
     expect(page.toasts.at(-1)?.message).toBe('You can only view this workspace, so that change was not made.')
+  })
+
+  test('WEB-17: the organisation\'s refusals say its rule, by the runner\'s exact text; any other role refusal the owner\'s words', async () => {
+    expect(Object.keys(ORG_POLICY_MESSAGES).sort()).toEqual([MANAGED_CONNECTION_MESSAGE, WORKSPACE_CONNECTIONS_OFF_MESSAGE].sort())
+    const refused = (message: string) => Object.assign(new Error(message), { code: 'FORBIDDEN_ROLE' })
+    expect(aiRoleRefusalKey(refused(MANAGED_CONNECTION_MESSAGE))).toBe('cloud.ai.orgPolicy.managed')
+    expect(aiRoleRefusalKey(refused(WORKSPACE_CONNECTIONS_OFF_MESSAGE))).toBe('cloud.ai.orgPolicy.workspaceConnectionsOff')
+    expect(aiRoleRefusalKey(refused(`${MANAGED_CONNECTION_MESSAGE} `))).toBe('cloud.ai.ownerManages')
+    expect(aiRoleRefusalKey(refused('Your workspace role cannot use this channel (it needs owner).'))).toBe('cloud.ai.ownerManages')
+    expect(aiRoleRefusalKey(undefined)).toBe('cloud.ai.ownerManages')
+
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    client.invoke = (() => Promise.reject(refused(MANAGED_CONNECTION_MESSAGE))) as typeof client.invoke
+    await expect(api.deleteLlmConnection('org-acme-openai')).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts.at(-1)).toMatchObject({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: t('cloud.ai.orgPolicy.managed') })
+    client.invoke = (() => Promise.reject(refused(WORKSPACE_CONNECTIONS_OFF_MESSAGE))) as typeof client.invoke
+    await expect(api.setupLlmConnection({ slug: 'mine' } as never)).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts.at(-1)?.message).toBe(t('cloud.ai.orgPolicy.workspaceConnectionsOff'))
+    // The same text on a channel that is not an AI connection's keeps the view-only words
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts.at(-1)?.message).toBe(t('cloud.workspace.viewOnlyRefused'))
   })
 
   test('isAiConnectionChannel names the connection, setup and sign-in channels only', () => {

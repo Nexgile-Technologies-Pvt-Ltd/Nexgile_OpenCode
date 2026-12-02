@@ -251,6 +251,13 @@ describe('host capabilities (FND-03)', () => {
     for (const page of ['app', 'shortcuts', 'appearance', 'permissions'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(true)
   })
 
+  test('WEB-17: Settings > Enterprise shows once the runner offers its managed settings (the organisation\'s policies)', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get', 'managedSettings:get'] })
+    expect(host.capabilities.isSettingsPageAvailable('enterprise')).toBe(true)
+    // Its audit export is platform-api's (PLT-10), so the page leaves that section out
+    expect(host.capabilities.isMethodAvailable('exportAuditRecord')).toBe(false)
+  })
+
   test('osNotifications and notificationState follow the browser', () => {
     const without = setupHost()
     expect(without.host.capabilities.osNotifications).toBe(false)

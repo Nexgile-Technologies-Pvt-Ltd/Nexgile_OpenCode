@@ -4,7 +4,10 @@
  * role for the channel it calls (`useRoleAllows`), so an editor keeps Validate (`LLM_Connection:test`, which tests the
  * stored connection at its stored address) and a viewer sees the list read only. On the desktop every control shows.
  *
- * WEB-17 extends the notice with the organisation's shared connections (`allowWorkspaceConnections: false`).
+ * WEB-17 extends the notice with the organisation's shared connections (`allowWorkspaceConnections: false`), and a
+ * connection the organisation shares (`org-*`, listed in the runner's `orgConnectionSlugs`) is read only in the
+ * workspace: the runner's guard refuses to save, set up, duplicate or delete it, so its menu keeps only Set as default
+ * and Validate.
  */
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { WorkspaceAccess } from '@/host'
@@ -62,19 +65,20 @@ export function aiSettingsControls(access: WorkspaceAccess, allows: (channel: st
 
 /**
  * A connection's menu for a role. `unavailable`: the connection cannot work from a hosted runner (its reason shows on
- * the row), so it cannot be made the default.
+ * the row), so it cannot be made the default. `managed`: the organisation shares it (WEB-17), so nothing that saves,
+ * copies or removes it is offered.
  */
-export function connectionRowActions(access: WorkspaceAccess, allows: (channel: string) => boolean, unavailable = false): ConnectionRowActions {
+export function connectionRowActions(access: WorkspaceAccess, allows: (channel: string) => boolean, unavailable = false, managed = false): ConnectionRowActions {
   const owner = access === 'owner'
-  const save = owner && allows(AI_SETTINGS_CHANNELS.save)
+  const save = owner && allows(AI_SETTINGS_CHANNELS.save) && !managed
   return {
     rename: save,
-    addProfile: owner && allows(AI_SETTINGS_CHANNELS.duplicate),
+    addProfile: owner && allows(AI_SETTINGS_CHANNELS.duplicate) && !managed,
     setDefault: owner && allows(AI_SETTINGS_CHANNELS.setDefault) && !unavailable,
     edit: save && allows(AI_SETTINGS_CHANNELS.setup) && allows(AI_SETTINGS_CHANNELS.getApiKey),
     validate: allows(AI_SETTINGS_CHANNELS.test),
     settings: save,
-    delete: owner && allows(AI_SETTINGS_CHANNELS.delete),
+    delete: owner && allows(AI_SETTINGS_CHANNELS.delete) && !managed,
   }
 }
 

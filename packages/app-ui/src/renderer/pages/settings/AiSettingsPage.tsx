@@ -74,7 +74,7 @@ import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useProviderHost, useWorkspaceAccess } from '@/host'
-import { connectionCloudProblem, connectionNameTooLong, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
+import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
@@ -260,10 +260,12 @@ export interface ConnectionRowProps {
   actions: ConnectionRowActions
   /** Why it does not work from a hosted runner (a `cloud.ai.*` key, WEB-06); never on the desktop */
   cloudProblem?: string | null
+  /** The organisation shares it with the workspace (WEB-17): labelled "Organisation", read only; never on the desktop */
+  managedByOrg?: boolean
 }
 
 /** One connection in Settings > AI's list; exported for the role test (apps/web ai-settings-roles.test.tsx, WEB-06). */
-export function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, onOpenModelSettings, sharesSignInWith, validationState, validationError, isDuplicateAccount, actions, cloudProblem }: ConnectionRowProps) {
+export function ConnectionRow({ connection, isLastConnection, onRenameClick, onDelete, onSetDefault, onValidate, onReauthenticate, onEdit, onSetMidStreamBehavior, onAddProfile, onSetReasoningEffort, onOpenModelSettings, sharesSignInWith, validationState, validationError, isDuplicateAccount, actions, cloudProblem, managedByOrg }: ConnectionRowProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [piBaseUrl, setPiBaseUrl] = useState<string | undefined>(undefined)
@@ -370,6 +372,11 @@ export function ConnectionRow({ connection, isLastConnection, onRenameClick, onD
             {connection.isDefault && (
               <span className="inline-flex h-5 items-center rounded-xs bg-fill-hover px-1.5 text-label-sm font-medium text-secondary">
                 {t("common.default")}
+              </span>
+            )}
+            {managedByOrg && (
+              <span className="inline-flex h-5 items-center rounded-xs bg-fill-hover px-1.5 text-label-sm font-medium text-secondary" data-testid="org-connection-label">
+                {t("cloud.ai.orgConnection")}
               </span>
             )}
             {isDuplicateAccount && (
@@ -1959,7 +1966,8 @@ export default function AiSettingsPage() {
                 validationError={validationStates[conn.slug]?.error}
                 isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
                 cloudProblem={cloudProblems.get(conn.slug)}
-                actions={connectionRowActions(access, allows, !!cloudProblems.get(conn.slug))}
+                managedByOrg={isOrgManagedConnection(conn.slug, providerHost, providerPolicy)}
+                actions={connectionRowActions(access, allows, !!cloudProblems.get(conn.slug), isOrgManagedConnection(conn.slug, providerHost, providerPolicy))}
               />
             ))
           )}

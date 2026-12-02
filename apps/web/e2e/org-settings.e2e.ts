@@ -1,7 +1,6 @@
 /**
  * WEB-07's settings frame and General page on the local stack, in Chromium, Firefox and WebKit: the pages each role
- * sees (navigation at 1280 px, the page picker at 390 px), the switcher's Settings, the placeholder of a page another
- * issue builds and the not-found page; General as owner (rename, new URL name, transfer, delete after typing the URL
+ * sees (navigation at 1280 px, the page picker at 390 px), the switcher's Settings and the not-found page; General as owner (rename, new URL name, transfer, delete after typing the URL
  * name, `confirm_mismatch` keeping the dialog open), as admin (edit, no owner sections), as editor and viewer (read
  * only), and Leave (the last owner is refused, an editor leaves). axe on each page and dialog at both widths.
  */
@@ -54,12 +53,13 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
 
 const t = (id: string) => en(`web.settings.${id}.title`)
 /** Editors and viewers: the read-only pages, Usage (its plan block) and Activity (WEB-18). */
-const PAGES = () => ['general', 'members', 'workspaces', 'git', 'usage', 'activity'].map(t)
+const PAGES = () => ['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity'].map(t)
 /**
  * Owners also see Data (OPS-07, `org.export`), Secrets (`secret.org.manage`), Network access (WEB-16), Single sign-on
- * (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on.
+ * (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on. Every
+ * member sees AI (WEB-17), read only below admin.
  */
-const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
+const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'ai', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
 const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
@@ -84,10 +84,7 @@ test('pages per role: the owner sees every page, an admin all but Billing, an ed
   }
 })
 
-test('a page another issue builds shows its placeholder, an unknown page the not-found page', async ({ page, org }) => {
-  await page.goto(settings(org.slug, 'ai'))
-  await expect(page.locator('[data-route-owner="WEB-17"]')).toBeVisible()
-  await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeVisible()
+test('an unknown page shows the not-found page (no page of another issue is pending since WEB-17 registered AI)', async ({ page, org }) => {
   await page.goto(settings(org.slug, 'no-such-page'))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
   // A slug the person is not in: the not-found page, not the frame
