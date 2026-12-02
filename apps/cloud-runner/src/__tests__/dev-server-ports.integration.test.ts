@@ -355,12 +355,16 @@ describe.skipIf(!!reason)('dev servers in real sandboxes, reached from the runne
     await until('port 5173 to stop answering', () => ports.answers(5173), answered => answered === false, 2_000)
     expect(Date.now() - killedAt).toBeLessThan(2_000)
     // The sandbox ends with its bridge. The socket's file stays; the first ask that finds no one listening on it
-    // drops it, and the router asks it no more (while the bridge was dying it could still take a connection)
+    // drops it, and the router asks it no more (while the bridge was dying it could still take a connection).
+    // That first ask can be the last one of the wait above, when the bridge was already gone by then: so the
+    // first ask from here asks every socket or one fewer, and the next one always asks one fewer.
     await dev.exited
     attempts.length = 0
     expect(await ports.answers(5173)).toBe(false)
     expect(await ports.answers(5173)).toBe(false)
-    expect(attempts.map(a => [a.result, a.asked])).toEqual([['no_listener', sockets.length], ['no_listener', sockets.length - 1]])
+    expect(attempts.map(a => a.result)).toEqual(['no_listener', 'no_listener'])
+    expect([sockets.length, sockets.length - 1]).toContain(attempts[0]!.asked)
+    expect(attempts[1]!.asked).toBe(sockets.length - 1)
     // The chat's dev server on port 3000 is still reached
     expect(await ports.answers(3000)).toBe(true)
 
