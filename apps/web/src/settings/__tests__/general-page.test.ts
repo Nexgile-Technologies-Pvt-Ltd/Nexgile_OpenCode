@@ -109,10 +109,16 @@ describe('after a delete', () => {
 
   test('the formatters kept between calls never mix languages, styles or time zones', () => {
     const iso = '2026-12-31T23:30:00.000Z'
+    // The words between date and time come from the ICU data: Bun on Linux writes "31 Dec 2026, 23:30", and on macOS,
+    // with the system's ICU, "31 Dec 2026 at 23:30" (DSK-12). A new formatter with the same options is the reference.
+    const shortDateTime = (locale: string, timeZone: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso))
     for (let i = 0; i < 2; i++) {
-      expect(formatShortDateTime(iso, 'en-GB', 'UTC')).toBe('31 Dec 2026, 23:30')
-      expect(formatShortDateTime(iso, 'en-GB', 'Asia/Kolkata')).toBe('1 Jan 2027, 05:00')
-      expect(formatShortDateTime(iso, 'de-DE', 'UTC')).toBe('31.12.2026, 23:30')
+      expect(formatShortDateTime(iso, 'en-GB', 'UTC')).toBe(shortDateTime('en-GB', 'UTC'))
+      expect(formatShortDateTime(iso, 'en-GB', 'UTC')).toMatch(/^31 Dec 2026\b.*\b23:30$/)
+      expect(formatShortDateTime(iso, 'en-GB', 'Asia/Kolkata')).toBe(shortDateTime('en-GB', 'Asia/Kolkata'))
+      expect(formatShortDateTime(iso, 'en-GB', 'Asia/Kolkata')).toMatch(/^1 Jan 2027\b.*\b05:00$/)
+      expect(formatShortDateTime(iso, 'de-DE', 'UTC')).toBe(shortDateTime('de-DE', 'UTC'))
+      expect(formatShortDateTime(iso, 'de-DE', 'UTC')).toMatch(/^31\.12\.2026\b.*\b23:30$/)
       expect(formatDate(iso, 'en-GB', 'UTC')).toBe('31 Dec 2026')
     }
   })
