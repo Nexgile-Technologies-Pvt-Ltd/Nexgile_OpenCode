@@ -146,6 +146,20 @@ export async function editorMarkdown(page: Page, kind: SpecDocumentKind): Promis
  */
 export async function caretAtEndOf(page: Page, text: string): Promise<void> {
   await editorContent(page).focus()
+  // ProseMirror's own focus handling can put its selection back on the browser after ours (seen once in nine runs:
+  // both at the document's start): try again until the caret is in the block
+  for (let attempt = 1; ; attempt++) {
+    await placeCaretAtEndOf(page, text)
+    const inBlock = await page.evaluate((text) => {
+      const element = document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: { state: { selection: { $head: { parent: { textContent: string } } } } } }) | null
+      return element?.editor?.state.selection.$head.parent.textContent.includes(text) ?? false
+    }, text)
+    if (inBlock) return
+    if (attempt === 3) throw new Error(`the caret did not stay in the block with "${text}"`)
+  }
+}
+
+async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
   const found = await page.evaluate((text) => {
     const root = document.querySelector('[data-spec-editor-content]')!
     const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code')]

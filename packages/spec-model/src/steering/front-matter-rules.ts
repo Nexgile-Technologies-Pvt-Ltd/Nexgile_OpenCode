@@ -10,7 +10,7 @@
  * desktop reads once the document is exported. Pure and browser-safe.
  */
 import { isMap, parseDocument } from 'yaml';
-import { isValidSteeringName, normalizeFileMatchPattern, parseSteeringContent } from './front-matter.ts';
+import { isInclusion, isValidSteeringName, normalizeFileMatchPattern, parseSteeringContent } from './front-matter.ts';
 import type { SteeringInclusion } from './types.ts';
 
 /** The largest front matter the panel edits, in UTF-8 bytes. */
@@ -18,6 +18,9 @@ export const FRONT_MATTER_EDIT_MAX_BYTES = 16 * 1024;
 
 /** The alias expansions `toJS` may make before the front matter counts as too complex (the `yaml` package's default). */
 export const FRONT_MATTER_MAX_ALIAS_COUNT = 100;
+
+/** The characters of an unknown `inclusion` value that {@link FrontMatterState.unknownInclusion} keeps. */
+export const UNKNOWN_INCLUSION_MAX_CHARS = 100;
 
 /** The fields of steering front matter (`./types.ts`). */
 export interface FrontMatterFields {
@@ -45,6 +48,12 @@ export interface FrontMatterState {
   problem: FrontMatterProblem | null;
   /** `parseSteeringContent`'s warning: the YAML did not parse and was read leniently. */
   warning?: string;
+  /**
+   * The `inclusion` written when it is none of the four modes (`Manual`, empty, or two people's values merged into
+   * one, such as `manualuto`): the desktop reads such a document as `always`, which `fields` says too. At most
+   * {@link UNKNOWN_INCLUSION_MAX_CHARS} characters; only for front matter the panel may edit.
+   */
+  unknownInclusion?: string;
 }
 
 /** Why a set of fields would not work as the person meant. */
@@ -96,12 +105,23 @@ function fieldsOf(raw: string | null): { fields: FrontMatterFields; warning?: st
   return parsed.warning ? { fields, warning: parsed.warning } : { fields };
 }
 
+/** The `inclusion` value of front matter that parses, when it is written and is none of the four modes. */
+function unknownInclusionOf(raw: string): string | undefined {
+  const value = parseDocument(raw, { uniqueKeys: true }).toJS({ maxAliasCount: FRONT_MATTER_MAX_ALIAS_COUNT }) as unknown;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.prototype.hasOwnProperty.call(value, 'inclusion')) return undefined;
+  const inclusion = (value as Record<string, unknown>).inclusion;
+  if (isInclusion(inclusion)) return undefined;
+  const text = typeof inclusion === 'string' ? inclusion : inclusion === null || inclusion === undefined ? '' : (JSON.stringify(inclusion) ?? String(inclusion));
+  return text.slice(0, UNKNOWN_INCLUSION_MAX_CHARS);
+}
+
 /** What the panel shows for a document whose front matter is `raw` (null: none). */
 export function readFrontMatter(raw: string | null): FrontMatterState {
   const problem = frontMatterProblem(raw);
   // Text past the edit limit is still what the desktop will read; the cap keeps the read bounded.
   const { fields, warning } = fieldsOf(raw);
-  return { raw, fields, problem, ...(warning ? { warning } : {}) };
+  const unknownInclusion = raw !== null && problem === null ? unknownInclusionOf(raw) : undefined;
+  return { raw, fields, problem, ...(warning ? { warning } : {}), ...(unknownInclusion !== undefined ? { unknownInclusion } : {}) };
 }
 
 /** Front matter as `parseSteeringContent` finds it: `---` lines around the text, at the very start. */

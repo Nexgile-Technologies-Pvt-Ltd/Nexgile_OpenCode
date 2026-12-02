@@ -47,7 +47,8 @@
  * and 37 KB.
  *
  * SPC-08: the checks routes and their finding schema, which the editor's Checks tab calls for the credential check,
- * fit in them (138,675 before them, 140,072 with them; gzip 36,483 and 36,856).
+ * fit in them (138,675 before them, 140,072 with them; gzip 36,483 and 36,856), and so does the traceability route
+ * (141,039; gzip 37,093).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

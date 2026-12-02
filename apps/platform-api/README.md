@@ -364,10 +364,16 @@ the checks themselves in [docs/specs/checks.md](../../docs/specs/checks.md)):
 |---|---|---|
 | `GET /specs/:specId/checks` | `specs.checks.get` | `specs.document.read` |
 | `GET /documents/:documentId/checks` | `specs.document.checks` (a spec's document: its whole spec) | `specs.document.read` |
+| `GET /specs/:specId/traceability` | `specs.traceability.get` | `specs.document.read` |
 
 - `runSpecChecks` of `@nexgile/spec-model/checks` on the stored Markdown, the function the web app's Checks tab runs
   in the browser, with ART-23's credential check added (`SPEC_SECRET`: the line and the rule's name, never the value).
   Findings in one shape (at most 1,000, `omitted` counts the rest) and each check's own result.
+- The traceability is the same run's (`traceSpec`): each criterion of `requirements.md` or `bugfix.md` with the tasks
+  of `tasks.md` whose `_Requirements:_` name it (id, title, state, line), `covered` and `total`; the criteria with no
+  task are the `SPEC104` findings (none while `tasks.md` has no tasks). At most 2,000 criteria and 50 tasks under
+  one, titles cut to 300 characters (`omitted`, `omittedTasks`). A spec without either document answers
+  `hasCriteria: false`.
 - Runs on two worker threads (`runner.ts`), never on the request's thread; a run longer than 2 s is stopped and
   answers 503 `unavailable` with `Retry-After: 5` (`details.reason: 'checks_stopped'`), as does a queue of 32 waiting
   runs. Results are kept per set of document revisions (256 sets), so a revision is checked once.

@@ -277,6 +277,7 @@ const MATRIX: Record<string, RouteCase> = {
   // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
+  'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */

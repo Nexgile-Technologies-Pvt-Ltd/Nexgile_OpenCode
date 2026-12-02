@@ -147,6 +147,28 @@ describe('runSpecChecks on product and steering documents', () => {
     expect(codes(steering('inclusion: manual\nname: rules.md'))).toEqual(['SPEC_FRONT_MATTER_NAME']);
   });
 
+  it('C19: an inclusion that is none of the four modes (two values merged, a capital, empty) is a warning on its line', () => {
+    // two people choosing Manual and Auto at once, one of them offline, can merge into this
+    const merged = runSpecChecks([{ kind: 'steering', markdown: steering('owner: platform-team\ninclusion: manualuto\ndescription: API rules') }]).findings;
+    expect(merged.map((f) => f.code)).toEqual(['SPEC_FRONT_MATTER_INCLUSION']);
+    expect(merged[0]).toMatchObject({
+      severity: 'warning',
+      line: 3,
+      source: 'frontMatter',
+      messageKey: 'specs.productDocs.checks.unknownInclusion',
+      values: { value: 'manualuto' },
+      message: 'Inclusion "manualuto" is not always, fileMatch, manual or auto; coding agents read this document as always.',
+    });
+    expect(codes(steering('inclusion: Manual'))).toEqual(['SPEC_FRONT_MATTER_INCLUSION']);
+    expect(runSpecChecks([{ kind: 'product', markdown: `﻿${steering('inclusion:')}` }]).findings.map((f) => [f.code, f.line, f.values])).toEqual([['SPEC_FRONT_MATTER_INCLUSION', 2, { value: '' }]]);
+    expect(runSpecChecks([{ kind: 'steering', markdown: steering('inclusion: [manual, auto]') }]).findings[0]!.values).toEqual({ value: '["manual","auto"]' });
+    // the value is cut to 100 characters
+    expect(runSpecChecks([{ kind: 'steering', markdown: steering(`inclusion: ${'m'.repeat(500)}`) }]).findings[0]!.values).toEqual({ value: 'm'.repeat(100) });
+    // the four modes, no inclusion at all, and front matter that is not YAML (its own warning) give none
+    for (const front of ['inclusion: always', 'inclusion: manual', 'inclusion: auto\ndescription: x', 'inclusion: fileMatch\nfileMatchPattern: "*.ts"', 'owner: me']) expect(codes(steering(front))).toEqual([]);
+    expect(codes(steering('inclusion: [manual'))).toEqual(['SPEC_FRONT_MATTER_INVALID']);
+  });
+
   it('AC14: an alias chain and 20 KB of front matter are SPEC_FRONT_MATTER_COMPLEX, checked in well under 2 s', () => {
     const anchors = ['a0: &a0 [x, x, x, x, x, x, x, x, x, x]'];
     for (let i = 1; i < 10; i++) anchors.push(`a${i}: &a${i} [${Array(10).fill(`*a${i - 1}`).join(', ')}]`);

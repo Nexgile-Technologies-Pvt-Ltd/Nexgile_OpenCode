@@ -116,6 +116,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.document.checks', 'SPC-08'],
+  ['specs.traceability.*', 'SPC-08'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -587,7 +588,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-08',
       },
       {
-        what: 'One run of the checks (`specs.checks.get`, `specs.document.checks`)',
+        what: 'One run of the checks (`specs.checks.get`, `specs.document.checks`, `specs.traceability.get`)',
         key: 'request',
         limit: `${num(CHECKS_RUN_TIMEOUT_MS / 1000)} s`,
         window: '—',

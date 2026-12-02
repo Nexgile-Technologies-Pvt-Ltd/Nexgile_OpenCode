@@ -83,7 +83,7 @@ function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: 
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current={null} title={title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={title}>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
       {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
       {ready && (

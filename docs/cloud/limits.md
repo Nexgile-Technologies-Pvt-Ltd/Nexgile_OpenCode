@@ -189,6 +189,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -428,7 +429,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Suggestions decided at once | request | 500 | — | 400 `validation_failed` | SPC-04 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | The Markdown of one product or steering document | document | 256 KiB | — | co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit | SPC-08 |
-| One run of the checks (`specs.checks.get`, `specs.document.checks`) | request | 2 s | — | the run is stopped: 503 `unavailable` with `Retry-After: 5`, nothing kept (alert `SpecsChecksStopped`) | SPC-08 |
+| One run of the checks (`specs.checks.get`, `specs.document.checks`, `specs.traceability.get`) | request | 2 s | — | the run is stopped: 503 `unavailable` with `Retry-After: 5`, nothing kept (alert `SpecsChecksStopped`) | SPC-08 |
 | Runs of the checks waiting for a thread | platform-api instance | 32 | at once | 503 `unavailable` with `Retry-After: 5` | SPC-08 |
 | Findings the checks list | request | 1,000 | — | the rest are counted in `omitted` | SPC-08 |
 | An agent job's model cost | job | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | — | the runner stops the turn; the job ends `failed` / `cost_limit` | SAG-01 |

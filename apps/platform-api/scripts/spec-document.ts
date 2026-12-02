@@ -67,8 +67,9 @@ async function seed(orgId: string, documentId: string, file: string): Promise<vo
       const [opened] = await tx.named('e2e.spec_document.opened')<{ one: number }>`
         select 1 as one from spec_document_snapshots where document_id = ${documentId} and org_id = ${orgId} limit 1`
       if (opened) throw new Error('the document was opened already: its text is its collaboration state now')
+      // a new revision, as any change of the stored text is: SPC-08 keeps a document's checks per revision
       const rows = await tx.named('e2e.spec_document.seed')`
-        update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sha}, size_bytes = ${Buffer.byteLength(markdown)}
+        update spec_documents set markdown = ${markdown}, markdown_sha256 = ${sha}, size_bytes = ${Buffer.byteLength(markdown)}, revision = revision + 1
         where id = ${documentId} and org_id = ${orgId} returning id`
       if (rows.length !== 1) throw new Error('no such document in that organisation')
     }),

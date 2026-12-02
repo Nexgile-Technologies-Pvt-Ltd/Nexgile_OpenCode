@@ -7,6 +7,11 @@
  *   with where to change it; a Commenter (Suggesting) reads the fields but cannot change them; front matter with an
  *   alias chain is "too large or complex to edit here", stays as it is and the tab keeps answering. axe finds no
  *   serious or critical issue on the panel.
+ * - Offline (C19): a File match set while offline and a paragraph another person typed meanwhile are both in the
+ *   document once the first is back; two people setting Inclusion at once, one offline, give two lines (never a value
+ *   of letters from both): not valid YAML, said in both panels and the Checks tab, and Replace with these fields
+ *   writes the four. An inclusion that is none of the four (`Manual`) is said with what agents read (Always);
+ *   choosing Manual writes it and Ctrl+Z takes it back.
  * - Size rules (step 4): a steering document that grows past 256 KB shows the size message and the stored Markdown
  *   stays at the last text within the limit; a 20,000-character `always` document shows the 16,000-character warning
  *   and a `manual` one does not.
@@ -17,10 +22,19 @@
  *   (`SPEC_FRONT_MATTER_DESCRIPTION`) until there is one, and an alias chain (`SPEC_FRONT_MATTER_COMPLEX`); a checks
  *   worker that throws shows "Checks unavailable" with Retry, takes the underlines away, typing still reaches another
  *   person, and Retry shows the findings again. axe finds no serious or critical issue on the tab and the dialog.
+ * - Traceability (step 7): with 14 criteria and tasks naming 12, the Checks tab reads "12 of 14 criteria covered" and
+ *   lists the two others with `SPEC104` (choosing one selects it); the traceability route answers the same; from
+ *   tasks.md, after a task for one of them, "13 of 14".
+ * - The Product page (step 9): a Commenter sees it empty without the buttons; the owner's "Set up product documents"
+ *   makes the seven documents (three steering, four product) and a second starter set makes none; New document says
+ *   a taken name under the name and opens a new one's page; axe at each step; with the `specs.enabled` kill switch
+ *   off for the organisation the page is off and a starter set answers 403 `feature_disabled` and makes nothing.
  */
 import type { Page } from '@playwright/test'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
+import { frontMatterOfMarkdown, frontMatterProblem } from '@nexgile/spec-model/steering/front-matter-rules'
+import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
@@ -136,6 +150,91 @@ test('an alias chain is too complex to edit here: the text stays and the tab kee
   const again = Date.now()
   expect(await page.evaluate(() => 1 + 1)).toBe(2)
   expect(Date.now() - again).toBeLessThan(1000)
+})
+
+const EDITOR = 'editor@acme.test'
+/** The browser's messages while it is offline. */
+const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED/
+
+test('offline: front matter set while offline merges with the other person\'s typing; an Inclusion both changed is said and fixed', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  consoleGuard.allow(OFFLINE_ERRORS)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Offline front matter', key: 'OF' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const other = team.people[EDITOR]!.page
+
+  // a File match set offline, and the other person's paragraph meanwhile: both are kept
+  const one = await projectDoc(team, project.id, 'one', OWNED)
+  await openProjectDoc(page, team, 'OF', 'one')
+  await openProjectDoc(other, team, 'OF', 'one')
+  await page.context().setOffline(true)
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'offline')
+  await expect(field(page, 'inclusion')).toBeEnabled()
+  await field(page, 'inclusion').selectOption('fileMatch')
+  await field(page, 'patterns').fill('src/**/*.ts')
+  await field(page, 'patterns').press('Tab')
+  await caretAtEndOf(other, 'Use Bun for everything.')
+  await other.keyboard.press('Enter')
+  await other.keyboard.type('Typed while the owner was away.')
+  await untilStored(team, one.id, md => md.includes('Typed while the owner was away.'), "the other person's paragraph")
+  await page.context().setOffline(false)
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: 45_000 })
+  await expect(field(other, 'inclusion')).toHaveValue('fileMatch')
+  await expect(editorContent(page)).toContainText('Typed while the owner was away.')
+  const merged = await untilStored(team, one.id, md => md.includes('inclusion: fileMatch') && md.includes('Typed while the owner was away.'), 'both changes')
+  expect(parseSteeringContent(merged)).toMatchObject({ inclusion: 'fileMatch', fileMatchPattern: ['src/**/*.ts'] })
+  expect(merged).toContain('# who looks after this file\n')
+  expect(merged).toContain('owner: platform-team\n')
+
+  // Manual offline while the other chooses Auto: the line both changed becomes two (never one of letters from each),
+  // which is not valid YAML; both panels and the Checks tab say so, and Replace with these fields writes the four
+  const two = await projectDoc(team, project.id, 'two', '---\ninclusion: always\n---\n\n# Two\n\nBody.\n')
+  await openProjectDoc(page, team, 'OF', 'two')
+  await openProjectDoc(other, team, 'OF', 'two')
+  await page.context().setOffline(true)
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'offline')
+  await field(page, 'inclusion').selectOption('manual')
+  await field(other, 'inclusion').selectOption('auto')
+  await field(other, 'description').fill('Rules for the API')
+  await field(other, 'description').press('Tab')
+  await untilStored(team, two.id, md => md.includes('description: Rules for the API'), "the other person's Auto")
+  await page.context().setOffline(false)
+  await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: 45_000 })
+  const both = await untilStored(team, two.id, md => md.includes('manual'), 'both changes')
+  const lines = frontMatterOfMarkdown(both)!.split('\n')
+  expect(frontMatterProblem(lines.join('\n'))).toBe('invalid')
+  // every line is one person's, or the two people's lines run together where the CRDT put them side by side
+  for (const line of lines) expect(['inclusion: manual', 'inclusion: auto', 'description: Rules for the API', 'inclusion: manualinclusion: auto', 'inclusion: autoinclusion: manual', 'description: Rules for the APIinclusion: manual']).toContain(line)
+  for (const person of [page, other]) await expect(person.locator('[data-front-matter-too-complex="invalid"]')).toContainText(en('specs.productDocs.frontMatter.invalid'))
+  await checksTab(page).click()
+  await expect(finding(page, 'SPEC_FRONT_MATTER_INVALID', 1)).toContainText(en('specs.productDocs.checks.frontMatterInvalid'))
+  await frontMatterTab(page).click()
+  await page.locator('[data-front-matter-replace]').click()
+  await expect(page.locator('[data-front-matter-too-complex]')).toHaveCount(0)
+  await field(page, 'inclusion').selectOption('manual')
+  await expect(field(other, 'inclusion')).toHaveValue('manual')
+  await expect(other.locator('[data-front-matter-too-complex]')).toHaveCount(0)
+  const fixed = await untilStored(team, two.id, md => frontMatterProblem(frontMatterOfMarkdown(md)) === null && /^inclusion: manual$/m.test(md), 'Manual')
+  expect(parseSteeringContent(fixed).inclusion).toBe('manual')
+
+  // an inclusion that is none of the four (a capital): said in the panel and the Checks tab, read as Always; choosing
+  // Manual writes it, and Ctrl+Z in the document takes it back
+  const three = await projectDoc(team, project.id, 'three', '---\ninclusion: Manual\nowner: platform-team\n---\n\n# Three\n\nBody.\n')
+  await openProjectDoc(page, team, 'OF', 'three')
+  await expect(page.locator('[data-front-matter-issue="unknown_inclusion"]')).toHaveText(en('specs.productDocs.frontMatter.errors.unknownInclusion').replace('{{value}}', 'Manual'))
+  await expect(field(page, 'inclusion')).toHaveValue('')
+  await expectNoSeriousViolations(page, { include: '[data-front-matter-panel]' })
+  await checksTab(page).click()
+  await expect(finding(page, 'SPEC_FRONT_MATTER_INCLUSION', 2)).toContainText(en('specs.productDocs.checks.unknownInclusion').replace('{{value}}', 'Manual'))
+  await frontMatterTab(page).click()
+  await field(page, 'inclusion').selectOption('manual')
+  await expect(page.locator('[data-front-matter-issue="unknown_inclusion"]')).toHaveCount(0)
+  await untilStored(team, three.id, md => md.includes('inclusion: manual\nowner: platform-team\n'), 'Manual')
+  await caretAtEndOf(page, 'Body.')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(page.locator('[data-front-matter-issue="unknown_inclusion"]')).toBeVisible()
+  await untilStored(team, three.id, md => md.includes('inclusion: Manual\nowner: platform-team\n'), 'Manual back to as written')
 })
 
 test('size rules: past 256 KB the size message and the last valid text; a 20,000-character always document shows the 16,000-character warning', async ({ page, browser, specsTeam }) => {
@@ -342,4 +441,151 @@ test('a checks worker that throws: "Checks unavailable" with Retry, no stale und
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 10_000 })
   await expect(finding(page, 'EARS005', 25)).toBeVisible()
   await expect(underline(page, 'EARS005')).toHaveCount(1)
+})
+
+/** Two requirements of seven criteria each (1.1 to 2.7). */
+const TRACE_REQUIREMENTS = [
+  '# Requirements Document',
+  '',
+  '## Introduction',
+  '',
+  'People sign in and see their work.',
+  '',
+  ...[1, 2].flatMap(r => [
+    `### Requirement ${r}: Part ${r}`,
+    '',
+    `**User Story:** As a user, I want part ${r}, so that I can work.`,
+    '',
+    '#### Acceptance Criteria',
+    '',
+    ...Array.from({ length: 7 }, (_, i) => `${i + 1}. WHEN the user opens page ${r}${i + 1} THEN THE system SHALL show page ${r}${i + 1}`),
+    '',
+  ]),
+].join('\n')
+
+/** One task per criterion but `skip`, the first three done. */
+function traceTasks(skip: readonly string[]): string {
+  const ids = [1, 2].flatMap(r => Array.from({ length: 7 }, (_, i) => `${r}.${i + 1}`)).filter(id => !skip.includes(id))
+  return ['# Implementation Plan', '', ...ids.flatMap((id, i) => [`- [${i < 3 ? 'x' : ' '}] ${i + 1}. Build ${id}`, `  - _Requirements: ${id}_`]), ''].join('\n')
+}
+
+test('traceability: 12 of 14 criteria covered, the two others with SPEC104 and selectable; the route answers the same; 13 of 14 after a new task', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {}, 'TR')
+  await seedDocument(team, target.documents.requirements!, TRACE_REQUIREMENTS)
+  await seedDocument(team, target.documents.tasks!, traceTasks(['1.5', '2.7']))
+  await openDocument(page, team, target, 'requirements')
+  await checksTab(page).click()
+  await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 15_000 })
+  const trace = page.locator('[data-traceability]')
+  await expect(trace.locator('[data-traceability-header]')).toHaveText('12 of 14 criteria covered')
+  await expect(trace.locator('[data-trace-uncovered]')).toHaveCount(2)
+  await expect(trace.locator('[data-trace-uncovered="1.5"]')).toContainText('SPEC104')
+  await expect(trace.locator('[data-trace-uncovered="2.7"]')).toContainText('SPEC104')
+  await expect(page.locator('[data-checks-panel] [data-check-code="SPEC104"]')).toHaveCount(2)
+  await expectNoSeriousViolations(page, { include: '[data-side-panel]' })
+  // choosing one selects its criterion
+  await trace.locator('[data-trace-uncovered="1.5"] button').click()
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('show page 15')
+
+  // the route answers the same, for agents
+  const answer = await clientOf(team).call('specs.traceability.get', { params: { orgId: team.orgId, specId: target.spec.id } })
+  expect({ covered: answer.covered, total: answer.total, uncovered: answer.criteria.filter(c => c.tasks.length === 0).map(c => c.id) }).toEqual({ covered: 12, total: 14, uncovered: ['1.5', '2.7'] })
+
+  // a task for 1.5, then tasks.md: the same section there
+  await seedDocument(team, target.documents.tasks!, traceTasks(['2.7']))
+  await openDocument(page, team, target, 'tasks')
+  await checksTab(page).click()
+  await expect(page.locator('[data-traceability-header]')).toHaveText('13 of 14 criteria covered', { timeout: 15_000 })
+  await expect(page.locator('[data-trace-uncovered]')).toHaveCount(1)
+  await expect(page.locator('[data-trace-uncovered="2.7"] button')).toHaveCount(0)
+})
+
+test('the Product page: the starter set once, New document, axe, and the kill switch', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(240_000)
+  // the taken name's 409 and the switched-off project's 403 are the answers this test asks for
+  consoleGuard.allow(/status of 409 \(Conflict\)|status of 403 \(Forbidden\)/)
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Product page', key: 'PP' })
+  await addProjectMember(team, project.id, COMMENTER, 'commenter')
+  const productPage = `${specsPaths.project(team.orgSlug, 'PP')}/product`
+
+  // a Commenter: the empty page without the buttons
+  const commenter = team.people[COMMENTER]!.page
+  await commenter.goto(productPage)
+  await expect(commenter.locator('[data-product-empty]')).toBeVisible()
+  await expect(commenter.locator('[data-set-up-product-docs]')).toHaveCount(0)
+  await expect(commenter.locator('[data-new-project-doc]')).toHaveCount(0)
+
+  // AC1: the owner sets up the starter set from the Product tab
+  await page.goto(specsPaths.project(team.orgSlug, 'PP'))
+  await page.locator('[data-project-tab="product"]').click()
+  await expect(page).toHaveURL(new RegExp(`/specs/PP/product$`))
+  await expect(page.locator('[data-project-tab="product"]')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-product-empty]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.locator('[data-set-up-product-docs]').click()
+  await expect(page.locator('[data-product-list="steering"] [data-product-doc]')).toHaveCount(3)
+  await expect(page.locator('[data-product-list="product"] [data-product-doc]')).toHaveCount(4)
+  await expect(page.locator('[data-set-up-product-docs]')).toHaveCount(0)
+  const list = () => clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
+  expect((await list()).items.map(d => d.name).sort()).toEqual(['constraints', 'measures', 'problem', 'product', 'structure', 'tech', 'users'])
+  await expect(page.locator('[data-product-doc="tech"] [data-inclusion]')).toHaveAttribute('data-inclusion', 'always')
+  await expect(page.locator('[data-product-doc="problem"] [data-inclusion]')).toHaveAttribute('data-inclusion', 'manual')
+  const always = (await list()).items.filter(d => d.frontMatter.inclusion === 'always').reduce((sum, d) => sum + d.promptChars, 0)
+  await expect(page.locator('[data-always-chars]')).toHaveAttribute('data-always-chars', String(always))
+  expect(always).toBeGreaterThan(0)
+  await expectNoSeriousViolations(page)
+  // a second starter set makes none
+  expect(await clientOf(team).call('specs.projectDocs.starterSet', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ created: [] })
+  expect((await list()).items).toHaveLength(7)
+  // the Commenter now sees the lists, still without New document
+  await commenter.reload()
+  await expect(commenter.locator('[data-product-list="steering"] [data-product-doc]')).toHaveCount(3)
+  await expect(commenter.locator('[data-new-project-doc]')).toHaveCount(0)
+
+  // New document: a taken name is said under the name; a new one opens its page, on the Product tab
+  await page.locator('[data-new-project-doc]').click()
+  const dialog = page.locator('[data-settings-dialog="new-project-doc"]')
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-new-project-doc-kind="steering"]').check()
+  await dialog.locator('[data-new-project-doc-title]').fill('API rules')
+  await dialog.locator('[data-new-project-doc-name]').fill('tech')
+  await expectNoSeriousViolations(page, { include: '[data-settings-dialog="new-project-doc"]' })
+  await dialog.locator('[data-create-project-doc]').click()
+  await expect(dialog.locator('[data-new-project-doc-name-error]')).toHaveText(en('specs.productDocs.errors.nameTaken'))
+  await dialog.locator('[data-new-project-doc-name]').fill('Bad Name')
+  await dialog.locator('[data-create-project-doc]').click()
+  await expect(dialog.locator('[data-new-project-doc-name-error]')).toHaveText(en('specs.productDocs.new.nameRule'))
+  await dialog.locator('[data-new-project-doc-name]').fill('api-rules')
+  await dialog.locator('[data-create-project-doc]').click()
+  await expect(page).toHaveURL(/\/product\/api-rules$/)
+  await expect(page.locator('[data-project-doc="api-rules"]')).toBeVisible()
+  await expect(page.locator('[data-project-doc="api-rules"]')).toHaveAttribute('data-project-doc-kind', 'steering')
+  await expect(page.locator('[data-project-tab="product"]')).toHaveAttribute('aria-current', 'page')
+  expect((await list()).items).toHaveLength(8)
+
+  // AC17: the specs.enabled kill switch off for this organisation only (`flags kill` would stop every parallel test)
+  const empty = await createProject(team, { name: 'Product page off', key: 'PQ' })
+  const set = (...extra: string[]) => platformScript(['src/admin/cli.ts', 'flags', 'set', 'specs.enabled', ...extra, '--reason', 'e2e', '--operator', 'e2e@example.test'])
+  await set('--deny-org', team.orgSlug)
+  try {
+    await expect(async () => {
+      const refused = await clientOf(team).call('specs.projectDocs.starterSet', { params: { orgId: team.orgId, projectId: empty.id } }).catch((e: unknown) => e)
+      expect(refused).toMatchObject({ status: 403, code: 'feature_disabled' })
+    }).toPass({ timeout: 60_000 })
+    await expect(async () => {
+      await page.goto(`${specsPaths.project(team.orgSlug, 'PQ')}/product`)
+      await expect(page.getByText(en('web.flags.disabled'))).toBeVisible({ timeout: 5_000 })
+    }).toPass({ timeout: 60_000 })
+    await expect(page.locator('[data-set-up-product-docs]')).toHaveCount(0)
+  } finally {
+    await set('--remove-deny-org', team.orgSlug)
+  }
+  // nothing was made while it was off
+  await expect(async () => {
+    const items = (await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId: empty.id }, query: {} })).items
+    expect(items).toEqual([])
+  }).toPass({ timeout: 60_000 })
 })

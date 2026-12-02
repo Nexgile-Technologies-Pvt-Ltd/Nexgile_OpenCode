@@ -51,11 +51,24 @@ fills that item. A part left empty stays `<placeholder>`, and the checks list it
 | Front matter: too large (over 16 KB) or complex (an alias expansion past 100) to edit | steering, product | `SPEC_FRONT_MATTER_COMPLEX` | warning |
 | Front matter that is not valid YAML (the desktop reads it leniently) | steering, product | `SPEC_FRONT_MATTER_INVALID` | warning |
 | A `fileMatch` document without a pattern, an `auto` one without a description, a name the desktop refuses | steering, product | `SPEC_FRONT_MATTER_PATTERNS`, `SPEC_FRONT_MATTER_DESCRIPTION`, `SPEC_FRONT_MATTER_NAME` | warning |
+| An `inclusion` that is none of the four modes (the desktop reads it as `always`), on its line | steering, product | `SPEC_FRONT_MATTER_INCLUSION` | warning |
 | An `always` or `fileMatch` document whose body is over 16,000 characters (a chat gets only the start) | steering, product | `SPEC_STEERING_CUT` | info |
 | ART-23's credential check (`findSecretsInContent`), one warning a line, naming the rule and never the value | every document; the API only | `SPEC_SECRET` | warning |
 
 Lines are 1-based in the document's Markdown. A result lists at most 1,000 findings (`omitted` counts the rest), in
 document order. The analysis's own `ears` findings are the EARS linter's again, so only the linter's are listed.
+
+## Traceability
+
+At the end of the Checks tab of a spec's document, **Traceability** says how many of the spec's acceptance criteria a
+task covers ("12 of 14 criteria covered"): a criterion is covered when a task of `tasks.md` names it in its
+`_Requirements:_` line (`2.3`, or `auth:2.3` with the spec's name). The criteria no task names are listed with
+`SPEC104`, the same finding the grammar gives them; in `requirements.md` choosing one selects it. The covered ones are
+listed under **Covered**, each with its tasks and their state (not started, in progress, done). A bugfix spec's
+current behaviour (`C1`, …) is not something to cover; its expected and unchanged behaviour (`E1`, `U1`, …) are. While
+`tasks.md` has no tasks, nothing is reported as uncovered. It comes from the same run as the findings
+(`traceSpec` in [`packages/spec-model/src/traceability.ts`](../../packages/spec-model/src/traceability.ts)), so it
+follows typing in either document. SPC-10's work items join each task once they exist.
 
 ### Two EARS linters
 
@@ -74,3 +87,8 @@ bugfix }`: the documents at the revisions checked, the findings above, and each 
 per set of document revisions, findings only. A run longer than 2 s is stopped and answers 503 `unavailable` with
 `Retry-After: 5`; the alert `SpecsChecksStopped` and [its runbook](../runbooks/specs-checks-stopped.md) cover it. See
 the "Checks" part of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#product-and-steering-documents).
+
+`GET /api/v1/orgs/:orgId/specs/:specId/traceability` (`specs.traceability.get`, the same rights and limit) answers
+the same run's traceability: `{ documents, hasCriteria, total, covered, tasks, criteria, omitted }`, each criterion
+with its file, line and the tasks that name it (id, title, state, line). It shares the checks' cache, so after the
+checks of a revision it costs no run.

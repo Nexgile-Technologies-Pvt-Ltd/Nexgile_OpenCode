@@ -6,6 +6,15 @@ repository export (SPC-13) writes each one to `<steering_root>/<name>.md`, where
 steering file. The web side is `apps/web/src/specs/product-docs/`; the API is the "Product and steering documents"
 section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#product-and-steering-documents) (SPC-08).
 
+## The Product page
+
+A project's **Product** tab (`/o/<org>/specs/<KEY>/product`) lists its documents in two parts, **Product documents**
+and **Steering**, each with its file name, inclusion and the characters it adds to a chat, and says how many
+characters the **Always** documents add to every chat. People who may create specs (Editors and above) see
+**Set up product documents** while the project has none, and **New document** (kind, title and name, the name being
+its file name). A taken name is said under the name; the new document opens on its page. When the documents cannot be
+read (the database down) the page says Specs are not available with **Retry**.
+
 ## The starter set
 
 **Set up product documents** creates the seven documents below that the project does not have yet; a second click
@@ -57,6 +66,15 @@ The **Front matter** tab beside the document sets the four fields the desktop re
   edit here": it stays as written, and the panel offers **Replace with these fields**, which writes new front matter
   with only the four fields (its other keys and comments are removed). The server reads such front matter no further
   than its `inclusion:` line.
+- An inclusion that is none of the four (`Manual` with a capital, an empty value) is read by the desktop as Always.
+  The tab then shows no inclusion chosen and says what is written; choosing one, Always too, writes it. The Checks tab
+  lists it as `SPEC_FRONT_MATTER_INCLUSION` on its line.
+- Front matter is text the people in the document share, and the tab changes it a whole line at a time. A change made
+  offline is sent when the connection is back and merges with what others did meanwhile: changes to different fields
+  both stay. When two people change the same field at once (one of them offline, say), both lines are kept, so the
+  key is there twice or the two lines run together: front matter that is not valid YAML, which the tab and the Checks
+  tab say. **Replace with these fields** then writes the four fields as shown. A line is never a mix of two people's
+  letters, such as `inclusion: manualuto` from Manual and Auto.
 
 ## Size
 

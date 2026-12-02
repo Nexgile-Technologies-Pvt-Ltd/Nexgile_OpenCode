@@ -109,6 +109,22 @@ describe('setFrontMatterFields', () => {
     expect(() => setFrontMatterFields(null, { inclusion: 'sometimes' as never })).toThrow(TypeError)
   })
 
+  it('C19: reads an inclusion two people merged as unknown (Always for the desktop), and choosing a mode replaces it', () => {
+    const raw = 'inclusion: manualuto # merged\ndescription: Rules for the API'
+    const state = readFrontMatter(raw)
+    expect(state).toEqual({ raw, fields: { inclusion: 'always', description: 'Rules for the API' }, problem: null, unknownInclusion: 'manualuto' })
+    expect(parseSteeringContent(`---\n${raw}\n---\n`).inclusion).toBe('always')
+    // choosing Always, what it already reads as, still writes it, and keeps the comment
+    expect(setFrontMatterFields(raw, { inclusion: 'always', description: 'Rules for the API' })).toBe('inclusion: always # merged\ndescription: Rules for the API')
+    expect(readFrontMatter(setFrontMatterFields(raw, { inclusion: 'manual', description: 'Rules for the API' })).unknownInclusion).toBeUndefined()
+    expect(readFrontMatter('inclusion: Manual').unknownInclusion).toBe('Manual')
+    expect(readFrontMatter('inclusion: 7').unknownInclusion).toBe('7')
+    expect(readFrontMatter('inclusion: ~').unknownInclusion).toBe('')
+    expect(readFrontMatter('owner: me').unknownInclusion).toBeUndefined()
+    // front matter it cannot edit says nothing more than its problem
+    expect(readFrontMatter('inclusion: [manualuto').unknownInclusion).toBeUndefined()
+  })
+
   for (const fields of FIELD_SETS) {
     it(`gives the desktop back ${JSON.stringify(fields)} on every steering and product sample of the corpus`, () => {
       const samples = corpusFiles().filter((f) => f.kind === 'steering' || f.kind === 'product')

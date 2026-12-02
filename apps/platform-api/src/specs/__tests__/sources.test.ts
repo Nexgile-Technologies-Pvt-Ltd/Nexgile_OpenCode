@@ -118,6 +118,7 @@ describe('the specs module sources', () => {
         'specs.suggestions.register specs.document.edit spec_document',
         'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
         'specs.suggestions.withdraw specs.document.suggest spec_suggestion',
+        'specs.traceability.get specs.document.read spec',
       ].sort(),
     )
   })

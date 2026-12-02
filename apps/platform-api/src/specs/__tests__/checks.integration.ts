@@ -4,12 +4,14 @@
  * browser serializes from it (AC10); the roles and another organisation (AC11, AC16); the 61st call of a minute (AC16);
  * hostile front matter answered in time (AC14, C20); the credential check naming the rule, never the value; the cache
  * by revision; a run stopped after 2 s answering 503 with `Retry-After: 5` and nothing kept; and the time of a 200 KB
- * document on a cache miss (p95 under 300 ms over 20 calls). Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * document on a cache miss (p95 under 300 ms over 20 calls). The traceability route (step 7): "12 of 14 criteria
+ * covered" with the two others the `SPEC104` findings (AC9), its readers, another organisation's 404 and its own 61st
+ * call (AC16), and one run answering both routes. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { SpecChecksResult } from '@nexgile/platform-client'
+import { SpecChecksResult, SpecTraceabilityResult } from '@nexgile/platform-client'
 import { roundTrip } from '@nexgile/spec-editor'
 import { runSpecChecks, type SpecCheckDocumentKind } from '@nexgile/spec-model/checks'
 import { newProjectDocMarkdown } from '@nexgile/spec-model/project-docs'
@@ -84,6 +86,7 @@ async function storedDocs(specId: string) {
 }
 
 const checksOf = (who: Person | null, specId: string, headers?: Record<string, string>) => w.call(who, 'GET', `${org()}/specs/${specId}/checks`, undefined, headers)
+const traceOf = (who: Person | null, specId: string) => w.call(who, 'GET', `${org()}/specs/${specId}/traceability`)
 const docChecksOf = (who: Person | null, documentId: string, headers?: Record<string, string>) => w.call(who, 'GET', `${org()}/documents/${documentId}/checks`, undefined, headers)
 const codesAndLines = (findings: Array<{ code: string; line: number; file: string; source: string }>) => findings.filter((f) => f.source !== 'secret').map((f) => `${f.file}:${f.line}:${f.code}`)
 
@@ -276,5 +279,94 @@ describe('the cache and the 2 s stop', () => {
     const p95 = times[Math.ceil(0.95 * times.length) - 1]!
     console.log(`[checks] 200 KB on a cache miss, 20 calls: p50 ${times[9]!.toFixed(0)} ms, p95 ${p95.toFixed(0)} ms`)
     expect(p95).toBeLessThan(300)
+  })
+})
+
+/** Two requirements of seven criteria each (1.1 to 2.7). */
+const TRACE_REQUIREMENTS = [
+  '# Requirements Document',
+  '',
+  '## Introduction',
+  '',
+  'People sign in and see their work.',
+  '',
+  ...[1, 2].flatMap((r) => [
+    `### Requirement ${r}: Part ${r}`,
+    '',
+    `**User Story:** As a user, I want part ${r}, so that I can work.`,
+    '',
+    '#### Acceptance Criteria',
+    '',
+    ...Array.from({ length: 7 }, (_, i) => `${i + 1}. WHEN the user opens page ${r}${i + 1} THEN THE system SHALL show page ${r}${i + 1}`),
+    '',
+  ]),
+].join('\n')
+
+/** One task per criterion but `skip`, the first three done. */
+function traceTasks(skip: readonly string[]): string {
+  const ids = [1, 2].flatMap((r) => Array.from({ length: 7 }, (_, i) => `${r}.${i + 1}`)).filter((id) => !skip.includes(id))
+  return ['# Implementation Plan', '', ...ids.flatMap((id, i) => [`- [${i < 3 ? 'x' : ' '}] ${i + 1}. Build ${id}`, `  - _Requirements: ${id}_`]), ''].join('\n')
+}
+
+describe('traceability (step 7)', () => {
+  test('AC9: 14 criteria and tasks naming 12: 12 of 14 covered, the two others are the SPEC104 findings, from one run', async () => {
+    const projectId = await aProject()
+    const { spec, documents } = await aSpec(projectId, 'feature')
+    const id = (kind: string) => documents.find((d) => d.kind === kind)!.id
+    await store(id('requirements'), TRACE_REQUIREMENTS)
+    await store(id('tasks'), traceTasks(['1.5', '2.7']))
+    const res = await traceOf(P.commenter, spec.id)
+    expect(res.status).toBe(200)
+    expect(SpecTraceabilityResult.safeParse(res.body).success).toBe(true)
+    expect({ hasCriteria: res.body.hasCriteria, total: res.body.total, covered: res.body.covered, tasks: res.body.tasks, omitted: res.body.omitted }).toEqual({ hasCriteria: true, total: 14, covered: 12, tasks: 12, omitted: 0 })
+    const uncovered = res.body.criteria.filter((c: { tasks: unknown[] }) => c.tasks.length === 0)
+    expect(uncovered.map((c: { id: string }) => c.id)).toEqual(['1.5', '2.7'])
+    expect(res.body.criteria.find((c: { id: string }) => c.id === '1.1').tasks).toEqual([{ id: '1', title: 'Build 1.1', state: 'done', line: 3 }])
+    // the checks of the same revisions: their SPEC104 findings are the uncovered criteria, and the run was shared
+    const checks = await checksOf(P.commenter, spec.id)
+    const spec104 = checks.body.findings.filter((f: { code: string }) => f.code === 'SPEC104')
+    expect(spec104.map((f: { file: string; line: number }) => `${f.file}:${f.line}`)).toEqual(uncovered.map((c: { file: string; line: number }) => `${c.file}:${c.line}`))
+    expect(checks.body.documents).toEqual(res.body.documents)
+    // a task for 1.5: a new revision, 13 of 14
+    await store(id('tasks'), traceTasks(['2.7']))
+    expect((await traceOf(P.viewer, spec.id)).body.covered).toBe(13)
+  })
+
+  test('a spec without tasks: nothing covered and nothing uncovered reported; a bugfix spec traces its E and U items', async () => {
+    const projectId = await aProject()
+    const feature = await aSpec(projectId, 'feature')
+    await store(feature.documents.find((d) => d.kind === 'requirements')!.id, TRACE_REQUIREMENTS)
+    const res = await traceOf(P.viewer, feature.spec.id)
+    expect({ total: res.body.total, covered: res.body.covered, tasks: res.body.tasks }).toEqual({ total: 14, covered: 0, tasks: 0 })
+    expect((await checksOf(P.viewer, feature.spec.id)).body.findings.filter((f: { code: string }) => f.code === 'SPEC104')).toEqual([])
+
+    const bug = await aSpec(projectId, 'bugfix')
+    const bugfix = ['# Bugfix Requirements Document', '', '## Introduction', '', 'The total is wrong.', '', '## Bug Analysis', '', '### Current Behavior (Defect)', '', '- C1: WHEN the cart has two items THEN the system shows the wrong total', '', '### Expected Behavior (Correct)', '', '- E1: WHEN the cart has two items THEN the system SHALL show the sum', '', '### Unchanged Behavior (Regression Prevention)', '', '- U1: WHEN the cart has one item THEN the system SHALL CONTINUE TO show its price', ''].join('\n')
+    await store(bug.documents.find((d) => d.kind === 'bugfix')!.id, bugfix)
+    const tasksDoc = bug.documents.find((d) => d.kind === 'tasks')
+    if (tasksDoc) await store(tasksDoc.id, '# Implementation Plan\n\n- [ ] 1. Fix the sum\n  - _Requirements: E1_\n')
+    const traced = await traceOf(P.viewer, bug.spec.id)
+    expect(traced.body.criteria.map((c: { id: string; file: string }) => `${c.file}:${c.id}`)).toEqual(['bugfix:E1', 'bugfix:U1'])
+    expect(traced.body.covered).toBe(tasksDoc ? 1 : 0)
+  })
+
+  test('AC11 and AC16: every role reads it; another organisation 404; no session 401; the 61st call of a minute 429', async () => {
+    const projectId = await aProject()
+    const { spec } = await aSpec(projectId, 'feature')
+    for (const who of ['owner', 'editor', 'commenter', 'viewer'] as const) expect({ who, status: (await traceOf(P[who], spec.id)).status }).toEqual({ who, status: 200 })
+    const outsider = await traceOf(P.outsider, spec.id)
+    expect({ status: outsider.status, code: outsider.body.error?.code }).toEqual({ status: 404, code: 'not_found' })
+    expect((await w.call(P.outsider, 'GET', `${org(c.orgB.id)}/specs/${spec.id}/traceability`)).status).toBe(404)
+    expect((await traceOf(null, spec.id)).status).toBe(401)
+    // two minutes on: the limiter weighs the previous minute's calls too
+    w.clock.now += 121_000
+    let last: Awaited<ReturnType<typeof traceOf>> | null = null
+    const statuses: number[] = []
+    for (let i = 0; i < 61; i++) {
+      last = await traceOf(P.editor, spec.id)
+      statuses.push(last.status)
+    }
+    expect(statuses.slice(0, 60).filter((s) => s !== 200)).toEqual([])
+    expect({ status: last!.status, code: last!.body.error?.code, retry: Number(last!.headers.get('retry-after')) > 0 }).toEqual({ status: 429, code: 'rate_limited', retry: true })
   })
 })
