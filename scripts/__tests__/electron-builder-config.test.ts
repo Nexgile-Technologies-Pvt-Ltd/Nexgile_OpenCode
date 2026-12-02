@@ -74,6 +74,26 @@ const realElectronFiles = (): ElectronVersionFiles => ({
   bunLock: readFileSync(join(ROOT, 'bun.lock'), 'utf-8'),
 })
 
+describe('the Electron fuses (DSK-17)', () => {
+  it('sets the four fuses docs/release.md lists, and no asar fuse while the app is not in an asar archive', () => {
+    expect(config.electronFuses).toEqual({
+      runAsNode: true,
+      enableCookieEncryption: true,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableNodeCliInspectArguments: true,
+    })
+    expect(config.asar).toBe(false)
+  })
+
+  it('docs/release.md names each fuse with the value electron-builder.yml gives it', () => {
+    const doc = readFileSync(resolve(import.meta.dir, '..', '..', 'docs', 'release.md'), 'utf-8')
+    const section = doc.slice(doc.indexOf('### Electron fuses'), doc.indexOf('## Supported systems'))
+    for (const [name, value] of Object.entries(config.electronFuses as Record<string, boolean>)) {
+      expect(section).toContain(`\`${name}: ${value}\``)
+    }
+  })
+})
+
 describe('the Electron version (DSK-17)', () => {
   it('package.json, bun.lock, node_modules/electron and electronVersion name the same exact version', () => {
     expect(electronVersionMismatches(realElectronFiles())).toEqual([])

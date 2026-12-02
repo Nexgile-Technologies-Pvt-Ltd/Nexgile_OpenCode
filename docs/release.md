@@ -904,6 +904,29 @@ only warns otherwise.
   supported or its end of life on endoflife.date is less than 60 days away.
   Run it by hand with `releases_file` set to the fixture above to test that path.
 
+### Electron fuses
+
+Fuses are switches in the Electron binary that electron-builder flips when it
+packages the app (`electronFuses` in `apps/electron/electron-builder.yml`), so
+they apply to installed apps only, never to the development build or the e2e
+suite's Electron. Decided on DSK-17 (#477, step 9):
+
+| Fuse | Value | Why |
+|---|---|---|
+| `runAsNode: true` | on | Language servers (`apps/electron/src/main/lsp/index.ts`), debug runtimes (`packages/server-core/src/debug/runtimes.ts`), journeys (`packages/shared/src/journeys/run.ts`) and the sandbox bridge run the app's own binary with `ELECTRON_RUN_AS_NODE=1`. Moving them to `utilityProcess` would let this be off. |
+| `enableCookieEncryption: true` | on | The built-in browser's cookies are encrypted with the OS key (Keychain, DPAPI, the Linux secret service), as Chrome's are. A one-way change: turning it off again leaves the cookie store unreadable. No public release had cookies to migrate. |
+| `enableNodeOptionsEnvironmentVariable: false` | off | The app never sets `NODE_OPTIONS` or `NODE_EXTRA_CA_CERTS` for itself, so another process cannot change how its Node starts (`--require` a script, for example). A company that needs its own CA for the app's Node requests needs a setting for it, not this variable. |
+| `enableNodeCliInspectArguments: true` | on | Playwright starts an app with `--inspect=0`, and `installed-package.e2e.ts` drives the installed app that way in `linux-packages.yml` and `update-e2e.yml`. The trade-off: anyone who can start the app can start it with a Node debugger. Turning it off needs those checks to drive the app without the inspector first. |
+
+`enableEmbeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar` stay unset
+while the app is not packed into an asar archive (`asar: false`), and
+`grantFileProtocolExtraPrivileges` keeps Electron's default while the app's own
+pages load from `file://`. To see a packaged app's fuses:
+
+```bash
+bunx @electron/fuses read --app "apps/electron/release/linux-unpacked/nexgile-code"
+```
+
 ## Supported systems
 
 What Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3) runs on, from Electron's README
