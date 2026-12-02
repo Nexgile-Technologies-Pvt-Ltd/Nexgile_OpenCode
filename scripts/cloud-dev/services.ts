@@ -258,8 +258,11 @@ export const DEV_SERVICES: DevService[] = [
     logPrefix: '[runner]',
     port: env => port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT'),
     otherPorts: env => [port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT')],
-    url: env => `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} (health ${localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health')})`,
-    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/health'), expectStatus: 200, timeoutMs: 120_000 }),
+    url: env => `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} (ready ${localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/ready')})`,
+    // `/ready`, not `/health`: the health listener answers /health from process start, seconds before the
+    // engine's WebSocket listens (about 3.5 s since FND-07), and the seeds that follow (runner-fake-llm)
+    // connect to that socket. /ready answers 200 only once bootstrap and the session manager are done.
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_RUNNER_HEALTH_PORT'), '/ready'), expectStatus: 200, timeoutMs: 120_000 }),
     dependsOn: ['fake-llm'],
     env: runnerEnv,
     secretFiles: ctx => [ctx.paths.runnerTokenFile],

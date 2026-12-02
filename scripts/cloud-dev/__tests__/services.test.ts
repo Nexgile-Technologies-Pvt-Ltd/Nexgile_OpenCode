@@ -94,6 +94,32 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('runner', ctx(root))).toEqual({ kind: 'package', cwd: join(root, 'apps/cloud-runner'), command: ['bun', 'run', 'dev'] })
   })
 
+  it('the runner is started once /ready answers 200: /health answers from process start, before its socket listens', async () => {
+    // The runner's health listener (apps/cloud-runner/src/health.ts) as it answers during start-up: /health 200
+    // at once, /ready 503 until bootstrap and the session manager are done. The seeds connect to the runner's
+    // WebSocket right after this check (runner-fake-llm), so a check of /health let them in too early (#396).
+    let ready = false
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(req) {
+        const path = new URL(req.url).pathname
+        if (path === '/health') return Response.json({ status: 'ok' })
+        if (path === '/ready') return ready ? Response.json({ status: 'ok' }) : Response.json({ status: 'not_ready', failing: ['bootstrap'] }, { status: 503 })
+        return new Response(null, { status: 404 })
+      },
+    })
+    try {
+      const health = serviceById('runner').health({ ...DEFAULT_ENV, NEXGILE_DEV_RUNNER_HEALTH_PORT: String(server.port) })!
+      expect(health).toEqual({ url: `http://127.0.0.1:${server.port}/ready`, expectStatus: 200, timeoutMs: 120_000 })
+      expect(await waitHealthy({ ...health, timeoutMs: 600 }, { exitCode: null }, 50)).toEqual({ ok: false, reason: `no healthy answer from ${health.url} within 1 s (answered 503)` })
+      setTimeout(() => { ready = true }, 300)
+      expect(await waitHealthy(health, { exitCode: null }, 50)).toEqual({ ok: true })
+    } finally {
+      server.stop(true)
+    }
+  })
+
   it('a helper is skipped until its file exists', () => {
     expect(plan('dev-oidc', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by PLT-03)' })
     expect(plan('fake-github', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01)' })
