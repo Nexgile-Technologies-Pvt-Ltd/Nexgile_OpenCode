@@ -8,6 +8,13 @@ locals {
   # policy matches it exactly (no wildcard), so only that environment's jobs
   # of this repository can assume the role.
   oidc_subject = "repo:${var.repository}:environment:${var.github_environment}"
+  # OPS-10: the launch-status role. The weekly Launch check workflow
+  # (.github/workflows/launch-check.yml) runs in the GitHub environment
+  # `<env>-launch-status` (no reviewers, main only), so it never gets the
+  # deploy role, and the deploy jobs never get this one. The role may only
+  # start the platform-api one-off task `bun scripts/launch-status.ts` of the
+  # current image and read that task's output.
+  launch_status_oidc_subject = "repo:${var.repository}:environment:${var.github_environment}-launch-status"
 
   tags = merge(var.tags, {
     "nexgile:env"     = var.env

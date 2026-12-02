@@ -41,7 +41,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
     outputs: ['public_url', 'internal_address'],
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
-  'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id'] },
+  // OPS-10 adds the launch-status role of the weekly Launch check workflow
+  'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id', 'launch_status_role_id'] },
   // OPS-11 step 3: the runner hosts (contract only until D2 names the provider).
   'runner-hosts': {
     inputs: ['subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],

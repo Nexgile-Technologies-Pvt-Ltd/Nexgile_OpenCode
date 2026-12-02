@@ -20,6 +20,8 @@ platform-api's internal listener and `infra/.env.local`), and the web app (`--we
 In staging and production the status file is the output of `bun scripts/launch-status.ts`, run from
 `apps/platform-api` as a one-off task of the current platform-api image with the service's environment; it prints
 the same JSON as `GET /internal/v1/ops/launch-status` (counts, never a name, an email address or an id).
+The weekly Launch check workflow (`.github/workflows/launch-check.yml`) starts that task with the `launch_status_role_id`
+role of OPS-02's ci-access module, which may do nothing else (its step comes with OPS-02 M4).
 The command only reads: every request is a GET (`scripts/launch/__tests__/read-only.test.ts`).
 
 Sign-offs are lines of `docs/launch/cloud.md` and `docs/launch/specs.md`, ticked, with who checked, the day and

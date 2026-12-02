@@ -20,6 +20,14 @@ run "staging_role_trusts_only_staging_jobs_of_this_repository" {
     condition     = output.oidc_issuer == "https://token.actions.githubusercontent.com" && output.deploy_role_id != ""
     error_message = "GitHub Actions is the issuer; every output present."
   }
+  assert {
+    condition     = output.launch_status_oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging-launch-status"
+    error_message = "The launch-status role trusts exactly the staging-launch-status environment of this repository (OPS-10)."
+  }
+  assert {
+    condition     = output.launch_status_role_id != "" && output.launch_status_role_id != output.deploy_role_id && output.launch_status_oidc_subject != output.oidc_subject
+    error_message = "The launch-status role is its own role, trusted by its own environment, never the deploy role (OPS-10)."
+  }
 }
 
 run "production_role_trusts_only_production_jobs" {
@@ -32,6 +40,10 @@ run "production_role_trusts_only_production_jobs" {
   assert {
     condition     = output.oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:production"
     error_message = "The production role trusts only production jobs."
+  }
+  assert {
+    condition     = output.launch_status_oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:production-launch-status"
+    error_message = "The production launch-status role trusts only the production-launch-status environment (OPS-10)."
   }
 }
 

@@ -3,14 +3,18 @@
  * when the build has one, and OPS-14's "Terms and privacy"; with none (a test's list) the button is not shown at all. Radix's menu gives the keyboard behaviour: Enter,
  * Space or ArrowDown open it, the arrow keys, Home and End move between items, Escape closes it and puts focus back on
  * the button. It is not modal (the page stays readable to screen readers while it is open). Each item opens its page in a
- * new tab with `rel="noopener noreferrer"`. The button's `data-help-links` lists the ids of its items.
+ * new tab with `rel="noopener noreferrer"`. The button's `data-help-links` lists the ids of its items. OPS-10's "Send
+ * feedback" is there while the beta allow-list is on (beta.ts) and the build has a feedback address.
  */
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { useTranslation } from 'react-i18next'
+import { useBetaAllowlist } from './beta'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
 
-export function HelpMenu({ links = helpLinks(import.meta.env as HelpEnv | undefined) }: { links?: HelpLink[] }) {
+export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
   const { t } = useTranslation()
+  const beta = useBetaAllowlist()
+  const links = given ?? helpLinks(import.meta.env as HelpEnv | undefined, { beta })
   if (links.length === 0) return null
   return (
     // Not modal: a modal menu marks the rest of the page aria-hidden while it is open, and the page's focusable

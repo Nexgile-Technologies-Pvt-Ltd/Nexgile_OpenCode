@@ -9195,6 +9195,8 @@
   "web.apiTokens.scopes.usageRead": "Read usage and the plan's limits.",
   "web.apiTokens.scopes.workspacesRead": "List workspaces.",
   "web.apiTokens.scopes.workspacesWrite": "Create, start and stop workspaces.",
+  "web.beta.badge": "Beta",
+  "web.beta.feedback": "Send feedback",
   "web.beta.notInBeta": "Nexgile Code is in a private beta, and this email is not on the list yet. Join the waitlist below and we will let you know when there is room.",
   "web.common.rateLimited": "Too many attempts. Try again in {{seconds}} seconds.",
   "web.common.unexpected": "Something went wrong. Try again in a moment.",
