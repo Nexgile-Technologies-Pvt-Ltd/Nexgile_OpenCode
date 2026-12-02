@@ -382,13 +382,13 @@ describe('an organisation export', () => {
     expect(events.every((e) => e.chainSeq <= header.sealedThrough!.seq)).toBe(true)
 
     // Each table file: the rows of the organisation, the declared columns only, as many as the manifest says.
+    // (workspace_events is checked row by row below.)
     const tableCounts: Record<string, number> = {
       org_domains: await count(w.t.admin`select count(*)::int as n from org_domains where org_id = ${org}`),
       api_tokens: await count(w.t.admin`select count(*)::int as n from api_tokens where org_id = ${org}`),
       secrets: await count(w.t.admin`select count(*)::int as n from secrets where org_id = ${org}`),
       git_installations: await count(w.t.admin`select count(*)::int as n from git_installations where org_id = ${org}`),
       repositories: await count(w.t.admin`select count(*)::int as n from repositories where org_id = ${org}`),
-      workspace_events: await count(w.t.admin`select count(*)::int as n from workspace_events where org_id = ${org}`),
       activity_events: await count(w.t.admin`select count(*)::int as n from activity_events where org_id = ${org}`),
       // The archive's own object was made after its table files.
       objects: await count(w.t.admin`select count(*)::int as n from objects where org_id = ${org} and id <> ${acmeExport.objectId}`),
@@ -404,6 +404,32 @@ describe('an organisation export', () => {
       if (lines.length > 0 && 'org_id' in lines[0]!) for (const line of lines) expect(line.org_id).toBe(org)
     }
     expect(jsonl(files, 'tables/secrets.jsonl')[0]).toMatchObject({ name: 'DEPLOY_KEY', kind: 'env' })
+
+    // workspace_events: the job asks the workspace it started to stop again just before the tables part, and the
+    // reconciler writes that stop's two transitions (running to stopping, then stopping to stopped) in the background.
+    // So the file holds both, the first or neither, as the timing falls (a run counted 13 rows in it and 14 in the
+    // database). Every row in the file is in the database, and the only rows missing from it are the last of that stop.
+    const STOP_AGAIN = [
+      ['running', 'stopping'],
+      ['stopping', 'stopped'],
+    ] as const
+    const archivedEvents = jsonl(files, 'tables/workspace_events.jsonl').map((l) => l.id as string)
+    const wsEvents = (await w.t.admin`select id, workspace_id, from_state, to_state, reason from workspace_events where org_id = ${org}`) as Array<{
+      id: string
+      workspace_id: string
+      from_state: string | null
+      to_state: string | null
+      reason: string | null
+    }>
+    expect(new Set(archivedEvents).size).toBe(archivedEvents.length)
+    expect(wsEvents.filter((e) => archivedEvents.includes(e.id))).toHaveLength(archivedEvents.length)
+    const late = wsEvents.filter((e) => !archivedEvents.includes(e.id)).map((e) => [e.workspace_id, e.from_state, e.to_state, e.reason])
+    expect(late.sort()).toEqual(
+      STOP_AGAIN.slice(STOP_AGAIN.length - late.length)
+        .map(([from, to]) => [acme.stopped, from, to, 'idle'])
+        .sort(),
+    )
+    expect(archivedEvents.length).toBeGreaterThan(STOP_AGAIN.length)
   })
 
   test('no seeded credential is in the archive: not the API token, the secret, a hash, nor what the sessions held', async () => {
