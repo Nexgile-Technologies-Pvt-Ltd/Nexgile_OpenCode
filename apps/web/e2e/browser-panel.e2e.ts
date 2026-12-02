@@ -22,14 +22,18 @@
  *   clipboard permission a paste says `cloud.browser.pasteDenied` and sends nothing. Frames per second and bandwidth
  *   over 10 s of a page that scrolls itself; `@nightly`, the page's JavaScript heap over 10 minutes of streaming.
  */
-import type { CDPSession, Page } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
+import type { Browser, BrowserContext, CDPSession, Page } from '@playwright/test'
+import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
+import { ConsoleGuard } from './support/guards.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { askedBy, gate, hasTools } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
-import { createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 390, height: 844 }
@@ -40,30 +44,33 @@ type Target = { orgId: string; workspaceId: string }
 
 /** What the page and the runner said to each other about the live view, as the routed socket saw it. */
 interface LiveLog {
-  /** `browser-pane:*` requests of the page: when, channel, arguments, and whether the runner answered it yet. */
-  requests: Array<{ at: number; id: string; channel: string; args: unknown[]; readonly answered: boolean }>
+  /**
+   * The page's requests on the recorded channels (`browser-pane:*` unless told otherwise): when, channel, arguments,
+   * whether the runner answered it yet, and the error code it answered with (null: none, or no answer yet).
+   */
+  requests: Array<{ at: number; id: string; channel: string; args: unknown[]; readonly answered: boolean; readonly error: string | null }>
   /** `browser-pane:frame` pushes to the page: when, and the message's size. */
   frames: Array<{ at: number; bytes: number }>
   readonly closes: readonly number[]
 }
 
-async function recordLiveView(page: Page): Promise<LiveLog> {
+async function recordLiveView(page: Page, prefixes: readonly string[] = ['browser-pane:']): Promise<LiveLog> {
   const requests: LiveLog['requests'] = []
   const frames: LiveLog['frames'] = []
-  const answered = new Set<string>()
+  const answers = new Map<string, string | null>()
   const sockets = await routeRunnerSockets(page, (text) => {
     if (text.includes('"browser-pane:frame"')) frames.push({ at: Date.now(), bytes: text.length })
     else {
-      const envelope = JSON.parse(text) as { type?: string; id?: string }
-      if (envelope.type === 'response' && envelope.id) answered.add(envelope.id)
+      const envelope = JSON.parse(text) as { type?: string; id?: string; error?: { code?: string } }
+      if ((envelope.type === 'response' || envelope.type === 'error') && envelope.id) answers.set(envelope.id, envelope.error?.code ?? null)
     }
     return text
   }, (text) => {
-    if (!text.includes('"browser-pane:')) return
+    if (!prefixes.some(prefix => text.includes(`"${prefix}`))) return
     const envelope = JSON.parse(text) as { type?: string; id?: string; channel?: string; args?: unknown[] }
-    if (envelope.type === 'request' && envelope.channel?.startsWith('browser-pane:')) {
+    if (envelope.type === 'request' && envelope.channel && prefixes.some(prefix => envelope.channel!.startsWith(prefix))) {
       const id = envelope.id ?? ''
-      requests.push({ at: Date.now(), id, channel: envelope.channel, args: envelope.args ?? [], get answered() { return answered.has(id) } })
+      requests.push({ at: Date.now(), id, channel: envelope.channel, args: envelope.args ?? [], get answered() { return answers.has(id) }, get error() { return answers.get(id) ?? null } })
     }
   })
   return { requests, frames, get closes() { return sockets.closes } }
@@ -174,7 +181,70 @@ async function readyPanel(page: Page, org: TestOrg, deps: Parameters<typeof crea
   const sessionId = await newChat(page)
   const firstOpenMs = await openPanel(page)
   const id = await sessionBrowserId(page, target, sessionId)
-  return { log, target, id, firstOpenMs }
+  return { log, target, id, firstOpenMs, sessionId, route: chatRoute(page) }
+}
+
+/** The chat's place in the shared app (`?route=`), for another member to open the same chat. */
+function chatRoute(page: Page): string {
+  const route = new URL(page.url()).searchParams.get('route')
+  if (!route) throw new Error(`the chat's page has no route in its address: ${page.url()}`)
+  return route
+}
+
+const workspaceAddress = (org: TestOrg, workspaceId: string, route: string) => `/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`
+
+/** Gives the session's browser back with the session bar's button. */
+async function giveBack(page: Page): Promise<void> {
+  await page.locator('[data-browser-session-actions]').getByRole('button', { name: en('browser.sessions.giveBack') }).click()
+  await expect(liveView(page)).not.toHaveAttribute('data-interactive', '')
+}
+
+/** Who has the browser, as the runner says. */
+async function holderOf(page: Page, target: Target, id: string): Promise<{ sub: string; name: string } | null> {
+  const listed = await runnerCall(page, target, 'browser-pane:list')
+  if (listed.kind !== 'result') return null
+  const info = (listed.result as Array<{ id: string; takeover?: { holder?: { sub: string; name: string } } | null }>).find(i => i.id === id)
+  return info?.takeover?.holder ?? null
+}
+
+const terminalToggle = (page: Page) => page.getByRole('button', { name: en('terminal.togglePane'), exact: true })
+
+/** The terminal's screen, one string per row, trailing spaces taken off. */
+async function terminalLines(page: Page): Promise<string[]> {
+  return page.locator('[data-terminal-view] .xterm-rows > div').evaluateAll(rows => rows.map(row => (row.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))
+}
+
+/** Another person of the organisation in a browser of their own: given `role` on the workspace, signed in at the chat. */
+interface Member { context: BrowserContext; page: Page; log: LiveLog; guard: ConsoleGuard; userId: string }
+
+async function joinAs(
+  browser: Browser,
+  org: TestOrg,
+  target: Target,
+  route: string,
+  email: string,
+  role: 'editor' | 'viewer',
+  fixtures: { addMember: AddMember; signInAs: (page: Page, email: string, returnTo?: string) => Promise<{ id: string }> },
+  prefixes?: readonly string[],
+): Promise<Member> {
+  // An editor of the organisation, given the role on the workspace (an organisation viewer could not edit it)
+  const userId = await fixtures.addMember(org, email, 'editor')
+  await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: target.workspaceId, userId }, body: { role } }))
+  const context = await browser.newContext({ viewport: WIDE })
+  const page = await context.newPage()
+  const guard = new ConsoleGuard().attach(page)
+  guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+  const log = await recordLiveView(page, prefixes)
+  await fixtures.signInAs(page, email, workspaceAddress(org, target.workspaceId, route))
+  // The chat, with the Browser panel's button in its title bar
+  await expect(togglePanel(page)).toBeVisible({ timeout: 120_000 })
+  return { context, page, log, guard, userId }
+}
+
+/** Closes the members' browsers; their pages logged no error. */
+async function leave(members: Member[]): Promise<void> {
+  for (const member of members) await member.context.close()
+  for (const member of members) member.guard.check()
 }
 
 test.describe('the Browser panel\'s live view in the web app (WEB-08)', () => {
@@ -401,5 +471,290 @@ test.describe('the Browser panel\'s live view in the web app (WEB-08)', () => {
       console.log(`[web-08] JavaScript heap over 10 minutes of streaming: ${(start / 1e6).toFixed(1)} MB to ${(end / 1e6).toFixed(1)} MB (${((end - start) / 1e6).toFixed(1)} MB), ${log.frames.length - framesFrom} frames drawn`)
       expect(end - start).toBeLessThan(20_000_000)
     })
+  })
+})
+
+/** The agent's page for the driving test: a heading and a text field, written into `about:blank` by its first step. */
+const AGENT_PAGE = `(() => {
+  document.body.innerHTML = '<style>body{margin:0;font:16px sans-serif;background:#fff}#f{position:absolute;left:24px;top:96px;width:260px;height:32px;font-size:18px}</style><h1 id="h">Driven by the agent</h1><input id="f" autocomplete="off">'
+  return 'step 1 done'
+})()`
+
+const GUIDE_REFUSAL = 'You must read the browser tools guide before using browser automation.'
+
+/** The text of each tool result in a chat request whose call named one of `tools`, in order. */
+function toolResults(body: { messages?: Array<{ role?: string; tool_call_id?: string; tool_calls?: Array<{ id: string; function?: { name?: string } }> }> }, tools: string[]): string[] {
+  const messages = body.messages ?? []
+  const names = new Map<string, string>()
+  for (const message of messages) for (const call of message.tool_calls ?? []) names.set(call.id, call.function?.name ?? '')
+  return messages.filter(m => m.role === 'tool' && tools.includes(names.get(m.tool_call_id ?? '') ?? '')).map(m => messageText(m))
+}
+
+test.describe('who may do what in the Browser panel and the terminal (WEB-08)', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.beforeEach(({ consoleGuard }) => {
+    consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+  })
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('a viewer watches the Browser panel and reads the terminal, with no Take over, input, New tab or Restart; a terminal:write and a browser-pane:input sent by hand answer FORBIDDEN_ROLE, the page says so once and stays usable', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+    test.setTimeout(480_000)
+    await page.setViewportSize(WIDE)
+    const { target, id, sessionId, route } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
+    // The owner writes the test page into the chat's browser and prints a line in the chat's terminal
+    await takeOver(page, target, id)
+    expect(await inPage<string>(page, target, id, TEST_PAGE)).toBe('ok')
+    await giveBack(page)
+    await terminalToggle(page).click()
+    await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
+    await expect.poll(() => terminalLines(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toContainEqual(expect.stringMatching(/\$$/))
+    await page.locator('[data-terminal-view]').first().click()
+    await page.keyboard.type('echo viewer-reads-$((6*7))')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => terminalLines(page)).toContain('viewer-reads-42')
+
+    const viewer = await joinAs(browser, org, target, route, 'viewer@acme.test', 'viewer', { addMember, signInAs }, ['browser-pane:', 'terminal:'])
+    try {
+      const v = viewer.page
+      await expect(v.locator('[data-view-only]')).toBeVisible()
+
+      // The Browser panel shows the chat's browser, watch-only: nothing opened for the viewer, nothing to take over,
+      // no New tab, the address as text, and no input sent
+      await togglePanel(v).click()
+      await expect(liveView(v)).toHaveAttribute('data-live-state', 'live', { timeout: 60_000 })
+      await expect(liveView(v)).not.toHaveAttribute('data-interactive', '')
+      await expect(v.locator('[data-browser-address]')).toBeVisible()
+      await expect(v.getByRole('button', { name: en('browser.sessions.takeOver') })).toHaveCount(0)
+      await expect(v.locator('[data-browser-owner-take-over]')).toHaveCount(0)
+      await expect(v.getByRole('button', { name: en('browser.newTab'), exact: true })).toHaveCount(0)
+      await expect(v.getByRole('button', { name: en('browser.toolbar.annotate'), exact: true })).toHaveCount(0)
+      await liveView(v).click()
+      await v.keyboard.type('zz')
+      await v.mouse.wheel(0, 200)
+      await holds(() => calls(viewer.log, 'browser-pane:input').length, 0, 1_000, 'the viewer\'s input calls')
+      await expect(v.locator('[data-sonner-toast]')).toHaveCount(0)
+      await expectNoSeriousViolations(v, { include: '[data-browser-panel]' })
+      await shot(v, 'browser-panel-viewer')
+
+      // The terminal: the owner's output, read only; no Clear, Restart or End, and the viewer's keys go nowhere
+      await terminalToggle(v).click()
+      await expect(v.locator('[data-terminal-view-only]')).toHaveText(en('cloud.terminal.viewOnly'), { timeout: 30_000 })
+      await expect.poll(() => terminalLines(v), { timeout: 15_000, message: 'the owner\'s output in the viewer\'s terminal' }).toContain('viewer-reads-42')
+      for (const key of ['terminal.clear', 'terminal.restart', 'terminal.kill']) await expect(v.getByRole('button', { name: en(key), exact: true })).toHaveCount(0)
+      await v.locator('[data-terminal-view]').first().click()
+      await v.keyboard.type('echo typed-by-viewer')
+      await v.keyboard.press('Enter')
+      const changing = () => viewer.log.requests.filter(r => /^terminal:(open|write|resize|restart|close|stop)$/.test(r.channel)).length
+      await holds(changing, 0, 2_000, 'the viewer\'s calls that would change a terminal')
+      expect(calls(viewer.log, 'browser-pane:create')).toEqual([])
+      expect(calls(viewer.log, 'terminal:getOutput').length).toBeGreaterThan(0)
+      await expectNoSeriousViolations(v, { include: '[data-terminal]' })
+      await shot(v, 'terminal-viewer')
+
+      // By hand over the viewer's own connection: both refused for the role, one toast, the page goes on
+      const outcomes = await v.evaluate(async ({ terminalId, instanceId }) => {
+        const api = (window as unknown as { electronAPI: { terminal: { write(id: string, data: string): Promise<void> }; browserPane: { input(id: string, events: unknown[]): Promise<unknown> } } }).electronAPI
+        const outcome = (call: Promise<unknown>) => call.then(() => 'sent', () => 'refused')
+        return [await outcome(api.terminal.write(terminalId, 'echo hand-sent\r')), await outcome(api.browserPane.input(instanceId, [{ kind: 'text', text: 'hand-sent' }]))]
+      }, { terminalId: sessionId, instanceId: id })
+      expect(outcomes).toEqual(['refused', 'refused'])
+      await expect.poll(() => viewer.log.requests.filter(r => r.channel === 'terminal:write' || r.channel === 'browser-pane:input').map(r => `${r.channel} ${r.error}`), { message: 'the runner\'s answers' })
+        .toEqual(['terminal:write FORBIDDEN_ROLE', 'browser-pane:input FORBIDDEN_ROLE'])
+      const toasts = v.locator('[data-sonner-toast]')
+      await expect(toasts.filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
+      await holds(() => toasts.count(), 1, 2_000, 'the toasts after the refused calls')
+      expect(await terminalLines(page)).not.toContain('hand-sent')
+      // Still usable: the panel keeps showing the page; closed and opened again, the terminal shows the output again
+      await expect(liveView(v)).toHaveAttribute('data-live-state', 'live')
+      await terminalToggle(v).click()
+      await expect(v.locator('[data-terminal]')).toHaveCount(0)
+      await terminalToggle(v).click()
+      await expect.poll(() => terminalLines(v), { timeout: 15_000, message: 'the output once the terminal shows again' }).toContain('viewer-reads-42')
+      expect(viewer.log.closes.filter(code => code >= 4000)).toEqual([])
+    } finally {
+      await leave([viewer])
+    }
+  })
+
+  test('member A has the browser: member B (an editor) sees A\'s name and View only, sends nothing and has no Take over; the workspace\'s owner takes it from A', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+    test.setTimeout(480_000)
+    await page.setViewportSize(WIDE)
+    const { target, id, route } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
+    const a = await joinAs(browser, org, target, route, 'editor@acme.test', 'editor', { addMember, signInAs })
+    const b = await joinAs(browser, org, target, route, 'member@acme.test', 'editor', { addMember, signInAs })
+    try {
+      await openPanel(a.page)
+      await openPanel(b.page)
+      // A takes it over and writes the test page
+      await takeOver(a.page, target, id)
+      expect(await inPage<string>(a.page, target, id, TEST_PAGE)).toBe('ok')
+      const holder = (await holderOf(page, target, id))!
+      expect(holder.name.trim()).not.toBe('')
+
+      // B: A's name, View only, no Take over; B's clicks and keys are not sent and reach nothing
+      await expect(b.page.locator('[data-browser-live-status]')).toHaveAttribute('data-holder', 'member', { timeout: 15_000 })
+      await expect(b.page.locator('[data-browser-session-bar]')).toContainText(en('cloud.browser.holder', { name: holder.name }))
+      await expect(b.page.locator('[data-live-line="viewOnly"]')).toHaveText(en('cloud.browser.viewOnly'))
+      await expect(b.page.getByRole('button', { name: en('browser.sessions.takeOver') })).toHaveCount(0)
+      await expect(b.page.locator('[data-browser-owner-take-over]')).toHaveCount(0)
+      await expect(liveView(b.page)).not.toHaveAttribute('data-interactive', '')
+      const field = await screenPointOf(a.page, target, id, '#field')
+      await b.page.mouse.click(field.x, field.y)
+      await b.page.keyboard.type('zz')
+      await holds(() => calls(b.log, 'browser-pane:input').length, 0, 1_500, 'B\'s input calls')
+      expect(await pageLog(a.page, target, id)).toEqual([])
+      await expectNoSeriousViolations(b.page, { include: '[data-browser-panel]' })
+      await shot(b.page, 'browser-panel-view-only-member')
+
+      // The owner is offered "Take it from A", which hands the browser to the owner
+      const take = page.locator('[data-browser-owner-take-over]')
+      await expect(take).toHaveText(en('cloud.browser.ownerTakeOver', { name: holder.name }), { timeout: 15_000 })
+      await take.click()
+      await expect(liveView(page)).toHaveAttribute('data-interactive', '', { timeout: 15_000 })
+      await expect.poll(async () => (await holderOf(page, target, id))?.sub, { message: 'the runner names the owner as the browser\'s holder' }).not.toBe(holder.sub)
+      const owner = (await holderOf(page, target, id))!
+      await expect(a.page.locator('[data-browser-live-status]')).toHaveAttribute('data-holder', 'member', { timeout: 15_000 })
+      await expect(a.page.locator('[data-browser-session-bar]')).toContainText(en('cloud.browser.holder', { name: owner.name }))
+      await expect(liveView(a.page)).not.toHaveAttribute('data-interactive', '')
+      // The owner's typing reaches the page
+      const ownerField = await screenPointOf(page, target, id, '#field')
+      await page.mouse.click(ownerField.x, ownerField.y)
+      await page.keyboard.type('ow')
+      await expect.poll(() => inPage<string>(page, target, id, 'document.getElementById("field").value')).toBe('ow')
+      await giveBack(page)
+    } finally {
+      await leave([a, b])
+    }
+  })
+
+  test('the agent drives its browser: the view follows and input is ignored; after Take over the person\'s typing reaches the page and the agent waits; after Give back it goes on. Its sign-in request taken by one member: the other sees who signs in and no picture, and pictures again within 2 s of Done', async ({ page, browser, org, fakeGithub, scriptedModel, addMember, signInAs }) => {
+    test.setTimeout(480_000)
+    await page.setViewportSize(WIDE)
+    const cue = `Drive the browser for check ${randomBytes(3).toString('hex')}`
+    const stepTwo = gate()
+    const results: string[] = []
+    const model = await scriptedModel((body) => {
+      const who = askedBy(body)
+      if (who === 'reviewer') return { content: autoModeVerdict('allow') }
+      if (who === 'coordinator') return { content: 'NO_REPLY' }
+      if (who !== 'chat' || !hasTools(body) || !lastUserText(body).includes(cue)) return undefined
+      const browserTool = offeredToolName(body, /(^|_)browser_tool$/)!
+      const requestTool = offeredToolName(body, /(^|_)browser_request_takeover$/)!
+      const all = toolResults(body, [browserTool, requestTool])
+      // The guide comes first (the prerequisite check names its path); then the steps, one a request
+      const refusal = all.at(-1)?.startsWith(GUIDE_REFUSAL) ? all.at(-1)! : null
+      const readTool = offeredToolName(body, /^read$/i)
+      const guide = refusal ? /Read (\S+) first/.exec(refusal)?.[1] : undefined
+      if (guide && readTool && toolResults(body, [readTool]).length === 0) return { toolCalls: [{ name: readTool, arguments: { path: guide } }] }
+      const done = all.filter(text => !text.startsWith(GUIDE_REFUSAL))
+      results.splice(0, results.length, ...done)
+      if (done.length === 0) return { toolCalls: [{ name: browserTool, arguments: { command: ['evaluate', AGENT_PAGE] } }] }
+      // Its next step reaches the browser only once the test opens the gate (the person takes over meanwhile)
+      if (done.length === 1) return { toolCalls: [{ name: browserTool, arguments: { command: ['evaluate', 'document.getElementById("f").value'] } }], holdUntil: stepTwo.promise }
+      if (done.length === 2) return { toolCalls: [{ name: requestTool, arguments: { reason: 'Sign in to the shop with your own account.', timeoutMinutes: 5 } }] }
+      return { content: 'Done driving.' }
+    }, { reply: 'OK.' })
+    const { log, target, id, route } = await readyPanel(page, org, { fakeGithub, model })
+    const b = await joinAs(browser, org, target, route, 'member@acme.test', 'editor', { addMember, signInAs })
+    try {
+      await openPanel(b.page)
+      await page.locator('[contenteditable="true"]').first().click()
+      await page.keyboard.type(cue)
+      const framesBefore = log.frames.length
+      await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+
+      // The agent's first step: the view follows it; the person's clicks and keys are not sent
+      await expect.poll(() => results.length, { timeout: 120_000, message: 'the agent\'s first step wrote its page' }).toBe(1)
+      expect(results[0]).toContain('step 1 done')
+      await expect.poll(() => log.frames.length, { timeout: 5_000, message: 'a frame of the agent\'s page' }).toBeGreaterThan(framesBefore)
+      await expect(liveView(page)).not.toHaveAttribute('data-interactive', '')
+      await liveView(page).click()
+      await page.keyboard.type('zz')
+      await holds(() => calls(log, 'browser-pane:input').length, 0, 1_000, 'input calls while the agent drives')
+
+      // Take over; the agent's next step comes and waits until Give back, while the person types into the field
+      await takeOver(page, target, id)
+      stepTwo.open()
+      const awaiting = en('browser.sessions.youDriveAwaiting').split('{{action}}')
+      await expect(page.locator('[data-browser-session-bar]').getByRole('status')).toContainText(awaiting[0]!.trim(), { timeout: 30_000 })
+      await expect(page.locator('[data-browser-session-bar]').getByRole('status')).toContainText(awaiting[1]!.trim())
+      const field = await screenPointOf(page, target, id, '#f')
+      await page.mouse.click(field.x, field.y)
+      await page.keyboard.type('typed-by-person')
+      await expect.poll(() => inPage<string>(page, target, id, 'document.getElementById("f").value')).toBe('typed-by-person')
+      await holds(() => results.length, 1, 2_000, 'the agent\'s results while the person has the browser')
+      await giveBack(page)
+      await expect.poll(() => results.length, { timeout: 30_000, message: 'the agent\'s second step answered after Give back' }).toBeGreaterThanOrEqual(2)
+      expect(results[1]).toContain('typed-by-person')
+
+      // The agent asks for a sign-in; the owner takes it: B sees who signs in on a cleared view and gets no picture
+      const banner = page.locator('[data-browser-takeover]')
+      await expect(banner.locator('[data-takeover-reason]')).toHaveText('Sign in to the shop with your own account.', { timeout: 60_000 })
+      await expect(b.page.locator('[data-browser-takeover] [data-takeover-take]')).toBeVisible()
+      await banner.locator('[data-takeover-take]').click()
+      const owner = await expect.poll(async () => (await holderOf(page, target, id))?.name ?? '', { message: 'the owner has the browser' }).not.toBe('').then(() => holderOf(page, target, id))
+      await expect(liveView(b.page)).toHaveAttribute('data-live-state', 'withheld', { timeout: 15_000 })
+      await expect(b.page.locator('[data-live-line="signingIn"]')).toHaveText(en('cloud.browser.signingIn', { name: owner!.name }))
+      await expect(b.page.locator('[data-browser-takeover]')).toHaveCount(0)
+      const withheldFrames = b.log.frames.length
+      const withheldWatches = b.log.requests.filter(r => r.channel === 'browser-pane:watch' || r.channel === 'browser-pane:unwatch').length
+      await holds(() => b.log.frames.length, withheldFrames, 5_500, 'frames to B while the owner signs in')
+      expect(b.log.requests.filter(r => r.channel === 'browser-pane:watch' || r.channel === 'browser-pane:unwatch').length, 'no stalled-stream restart').toBe(withheldWatches)
+      await expect(liveView(b.page)).toHaveAttribute('data-live-state', 'withheld')
+      await shot(b.page, 'browser-panel-signing-in')
+
+      // Done: the agent goes on, and B's pictures come back within 2 s
+      const doneAt = Date.now()
+      await banner.getByRole('button', { name: en('browser.takeover.done') }).click()
+      await expect.poll(() => b.log.frames.length, { timeout: 2_000, message: 'a frame to B after Done' }).toBeGreaterThan(withheldFrames)
+      console.log(`[web-08] B's first frame ${Date.now() - doneAt} ms after Done`)
+      await expect(liveView(b.page)).toHaveAttribute('data-live-state', 'live')
+      await expect(page.getByText('Done driving.').first()).toBeVisible({ timeout: 60_000 })
+      expect(results[2]).toContain('pressed Done')
+    } finally {
+      await leave([b])
+    }
+  })
+})
+
+test.describe('with a real model @nightly', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.beforeEach(({ consoleGuard }) => {
+    consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+  })
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('the person asks the agent in words to use its browser: the Browser panel shows the page it made', async ({ page, org, fakeGithub, realModel }) => {
+    test.setTimeout(900_000)
+    await page.setViewportSize(WIDE)
+    const { log, target, id } = await readyPanel(page, org, { fakeGithub, model: realModel })
+    const word = `deepseek-${randomBytes(3).toString('hex')}`
+    // No arrow functions: the composer turns a typed one into an arrow sign, which a real model then copies
+    const prompt = `Use your browser_tool on the browser that is already open (do not navigate anywhere). Run its evaluate command with exactly this script: document.title = '${word}'; document.body.innerHTML = '<h1>${word}</h1>'; document.title. Then tell me the title in one line.`
+    await page.locator('[contenteditable="true"]').first().click()
+    await page.keyboard.type(prompt)
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const framesBefore = log.frames.length
+    // The agent's one-line answer names the title (the person's own message is the one that names browser_tool), and its turn ends.
+    // A real model may first look for the browser guide with a command that asks for permission: the person allows it
+    const reply = page.getByRole('paragraph').filter({ hasText: word }).filter({ hasNotText: 'browser_tool' }).first()
+    const allow = page.getByRole('button', { name: en('chat.permissionYesDontAskAgainSession'), exact: true }).first()
+    const deadline = Date.now() + 600_000
+    while (!(await reply.isVisible())) {
+      await expect(reply.or(allow).first()).toBeVisible({ timeout: Math.max(1, deadline - Date.now()) })
+      if (await allow.isVisible()) await allow.click()
+    }
+    await expect(page.getByTestId('status-bar-agent')).toHaveAttribute('data-agent', 'idle', { timeout: 120_000 })
+    expect(log.frames.length, 'the panel followed the page').toBeGreaterThan(framesBefore)
+    await expect(liveView(page)).toHaveAttribute('data-live-state', 'live')
+    await shot(page, 'browser-panel-real-model')
+    // The page is the one the model made (read as its holder: Take over)
+    await takeOver(page, target, id)
+    expect(await inPage<string>(page, target, id, 'document.title + " " + document.body.innerText.trim()')).toBe(`${word} ${word}`)
+    expect(realModel.proxy.responses.length).toBeGreaterThan(0)
   })
 })

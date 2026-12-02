@@ -8,7 +8,7 @@
  * In the cloud (WEB-08) the page is the runner's, drawn in the live view: the member who asks first
  * takes it (`onTakeOver`, RUN-14 makes them its holder), and only then does their input reach the
  * page. Once a member has it, the banner is theirs; the others see who signs in (the live view's
- * line) instead.
+ * line) instead. A workspace viewer (`watchOnly`) reads what the agent asks, with no buttons.
  */
 
 import * as React from 'react'
@@ -31,9 +31,11 @@ interface BrowserTakeoverBannerProps {
   onTakeOver?: () => void
   /** The person as the workspace's runner knows them (WEB-08): a takeover another member holds is not theirs. */
   memberId?: string
+  /** A workspace viewer (WEB-08): may not take the browser, hand it back or skip. */
+  watchOnly?: boolean
 }
 
-export function BrowserTakeoverBanner({ takeover, onDone, onSkip, onTakeOver, memberId }: BrowserTakeoverBannerProps) {
+export function BrowserTakeoverBanner({ takeover, onDone, onSkip, onTakeOver, memberId, watchOnly = false }: BrowserTakeoverBannerProps) {
   const { t } = useTranslation()
   const [now, setNow] = React.useState(() => Date.now())
   React.useEffect(() => {
@@ -53,8 +55,8 @@ export function BrowserTakeoverBanner({ takeover, onDone, onSkip, onTakeOver, me
     <div role="region" aria-label={title} data-browser-takeover="" data-takeover-record={takeover.record ? '' : undefined} className="flex shrink-0 flex-col gap-1.5 border-b border-subtle bg-success-tint px-3 py-2.5 text-[13px]">
       <div className="font-medium text-foreground">{title}</div>
       {takeover.reason && <div className="text-foreground" data-takeover-reason="">{takeover.reason}</div>}
-      <div className="text-secondary">{takeFirst ? t('cloud.browser.takeOverFirst') : takeover.record ? t('browser.takeover.recordHint') : t('browser.takeover.hint')}</div>
-      <div className="flex items-center gap-2 pt-0.5">
+      <div className="text-secondary">{watchOnly ? t('cloud.browser.viewOnlyHint') : takeFirst ? t('cloud.browser.takeOverFirst') : takeover.record ? t('browser.takeover.recordHint') : t('browser.takeover.hint')}</div>
+      {!watchOnly && <div className="flex items-center gap-2 pt-0.5">
         {minutes !== null && (
           <span role="timer" className="min-w-0 flex-1 truncate text-secondary">
             {minutes > 0 ? t('browser.takeover.timeLeft', { count: minutes }) : t('browser.takeover.ending')}
@@ -73,7 +75,7 @@ export function BrowserTakeoverBanner({ takeover, onDone, onSkip, onTakeOver, me
             {t('browser.takeover.done')}
           </button>
         )}
-      </div>
+      </div>}
     </div>
   )
 }

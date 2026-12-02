@@ -17,10 +17,14 @@
  * the gateway's message limit (terminal-input.ts); links open only when they are `http:` or `https:` (a loopback one in the session's Browser panel,
  * through the host's `openUrl`); and while it has the keyboard with its process running, closing the tab asks
  * first, since the browser keeps Ctrl+W and Cmd+W for itself.
+ *
+ * A workspace viewer (D11) reads the terminal without opening it (terminal-watch.ts: RUN-07's `getOutput` every
+ * second): no input, and no Restart, Stop or End. The clipboard is read only from the paste key (terminal-keys.ts).
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { Eraser, RotateCcw, Square, SquareTerminal, Trash2, X } from 'lucide-react'
 import { Terminal, type ITerminalOptions } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -37,7 +41,10 @@ import { attachTerminal } from './terminal-attachment'
 import { WEB_TERMINAL_INPUT_INTERVAL_MS, createTerminalInput } from './terminal-input'
 import { isOpenableTerminalLink } from './terminal-links'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { createTerminalKeyHandler } from './terminal-keys'
+import { watchTerminalOutput } from './terminal-watch'
 import { terminalSettingsFor, type TerminalSettings } from '@nexgile/shared/editor-settings'
 
 /** xterm options from the terminal.integrated.* settings (#26), over the panel's defaults. */
@@ -72,6 +79,8 @@ export interface TerminalPanelProps {
 
 type Status =
   | { state: 'starting' }
+  /** A viewer's panel: nobody opened this terminal (terminal-watch.ts) */
+  | { state: 'none' }
   | { state: 'running'; cwd: string; shell: string }
   | { state: 'exited'; cwd: string; shell: string; exitCode: number | null }
   | { state: 'error'; message: string }
@@ -104,6 +113,10 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
   // In the web app: keys go out under the gateway's message limit, and since the browser keeps Ctrl+W and Cmd+W,
   // closing the tab asks while a running terminal has the keyboard
   const inWebApp = useHostCapabilities().kind === 'web'
+  // A workspace viewer reads the output and sends nothing (RUN-07: opening, typing and restarting need an editor)
+  const readOnly = !useRoleAllows(RPC_CHANNELS.terminal.OPEN)
+  const readOnlyRef = React.useRef(readOnly)
+  readOnlyRef.current = readOnly
 
   const api = typeof window !== 'undefined' ? window.electronAPI?.terminal : undefined
 
@@ -122,6 +135,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     }
     const term = new Terminal({
       ...terminalOptions(host, terminalSettingsFor(getEditorSettingsSnapshot().values)),
+      ...(readOnly ? { disableStdin: true, cursorBlink: false } : {}),
       allowProposedApi: false,
       theme: readTerminalTheme(host, isDark),
       // OSC 8 hyperlinks a program prints: the same rule as the links found in the text (xterm's own
@@ -146,6 +160,36 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
       }
     }
     safeFit()
+
+    // A viewer's panel: the output read every second, nothing sent (terminal-watch.ts)
+    if (readOnly) {
+      setStatus({ state: 'starting' })
+      const watch = watchTerminalOutput({
+        api,
+        terminalId,
+        screen: { reset: () => term.reset(), write: data => term.write(data) },
+        onState: (state) => {
+          if (!state.open) setStatus({ state: 'none' })
+          else if (state.running) setStatus({ state: 'running', cwd: state.cwd, shell: state.shell })
+          else setStatus({ state: 'exited', cwd: state.cwd, shell: state.shell, exitCode: state.exitCode })
+        },
+      })
+      let readFrame = 0
+      const readObserver = new ResizeObserver(() => {
+        cancelAnimationFrame(readFrame)
+        readFrame = requestAnimationFrame(safeFit)
+      })
+      readObserver.observe(host)
+      return () => {
+        disposed = true
+        watch.dispose()
+        cancelAnimationFrame(readFrame)
+        readObserver.disconnect()
+        term.dispose()
+        termRef.current = null
+        fitRef.current = null
+      }
+    }
 
     const exitedLine = (code: number | null) =>
       `\r\n${DIM}[${t('terminal.exited', { code: code ?? '?' })} · ${(isTask ? t('terminal.pressEnterToRerun') : t('terminal.pressEnterToRestart'))}]${RESET}\r\n`
@@ -204,29 +248,19 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     })
 
     // Copy / paste keys that would otherwise reach the shell (Ctrl+C stays SIGINT unless text is
-    // selected); the terminal toggle stays with the app.
-    term.attachCustomKeyEventHandler((e) => {
-      if (e.type !== 'keydown') return true
-      if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote') return false
-      if (isMac) return true
-      const key = e.key.toLowerCase()
-      if (e.ctrlKey && e.shiftKey && key === 'c') {
-        const selection = term.getSelection()
-        if (selection) void navigator.clipboard.writeText(selection)
-        return false
-      }
-      if (e.ctrlKey && !e.shiftKey && key === 'c' && term.hasSelection()) {
-        void navigator.clipboard.writeText(term.getSelection())
-        term.clearSelection()
-        return false
-      }
-      if (e.ctrlKey && (e.shiftKey || navigator.userAgent.includes('Windows')) && key === 'v') {
-        e.preventDefault()
-        void navigator.clipboard.readText().then(text => { if (text) term.paste(text) })
-        return false
-      }
-      return true
-    })
+    // selected); the terminal toggle stays with the app. The clipboard is read only from the paste key.
+    term.attachCustomKeyEventHandler(createTerminalKeyHandler({
+      isMac,
+      isWindows: navigator.userAgent.includes('Windows'),
+      mayType: () => !readOnlyRef.current,
+      hasSelection: () => term.hasSelection(),
+      selection: () => term.getSelection(),
+      clearSelection: () => term.clearSelection(),
+      writeClipboard: text => navigator.clipboard.writeText(text),
+      readClipboard: () => navigator.clipboard.readText(),
+      paste: text => term.paste(text),
+      onPasteDenied: () => { toast.error(t('cloud.browser.pasteDenied'), { id: 'terminal-paste' }) },
+    }))
 
     let frame = 0
     const observer = new ResizeObserver(() => {
@@ -271,7 +305,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     }
     // The theme is applied by the effect below without recreating the view
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminalId, api])
+  }, [terminalId, api, readOnly])
 
   // Follow the terminal.integrated.* settings (Settings > Editor, editor-settings.json)
   const editorSettings = useEditorSettings()
@@ -331,6 +365,12 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           <span className="min-w-0 truncate text-[12px] text-tertiary">· {t('terminal.exited', { code: status.exitCode ?? '?' })}</span>
         )}
         <span className="flex-1" />
+        {readOnly && (
+          <span data-terminal-view-only="" title={t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[12px] font-medium text-foreground">
+            {t('cloud.terminal.viewOnly')}
+          </span>
+        )}
+        {!readOnly && (<>
         <PanelButton label={t('terminal.clear')} onClick={() => termRef.current?.clear()} disabled={status.state === 'starting' || status.state === 'error'}>
           <Eraser className="size-4" strokeWidth={1.75} />
         </PanelButton>
@@ -356,6 +396,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         >
           <Trash2 className="size-4" strokeWidth={1.75} />
         </PanelButton>
+        </>)}
         {onClose && (
           <PanelButton label={t('terminal.closePane')} onClick={onClose}>
             <X className="size-4" strokeWidth={1.75} />
@@ -370,6 +411,11 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         {status.state === 'error' && (
           <div role="alert" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
             {status.message}
+          </div>
+        )}
+        {status.state === 'none' && (
+          <div role="status" data-terminal-none="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
+            {t('cloud.terminal.noneOpen')}
           </div>
         )}
       </div>

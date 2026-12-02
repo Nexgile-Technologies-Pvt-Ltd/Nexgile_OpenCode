@@ -357,8 +357,10 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   )
 
   // The session's terminal, under the transcript (desktop only; the shell runs in the main process)
-  // Only where the server offers terminals (the web app: the runner's RUN-07 channels, WEB-08)
-  const terminalAvailable = useChannelAvailable('terminal:open')
+  // Only where the server offers terminals (the web app: the runner's RUN-07 channels, WEB-08; a viewer reads them)
+  const terminalOpenable = useChannelAvailable('terminal:open')
+  const terminalReadable = useChannelAvailable('terminal:getOutput')
+  const terminalAvailable = terminalOpenable || terminalReadable
   const terminalDockOpen = useAtomValue(terminalDockSessionsAtom).has(sessionId) && !isCompactMode && terminalAvailable
   const toggleTerminalDock = useSetAtom(toggleTerminalDockAtom)
   const closeTerminalDock = React.useCallback(
