@@ -137,6 +137,10 @@ afterAll(() => {
   rmSync(checkout, { recursive: true, force: true })
 })
 
+// The job runs only on the cloud runner (Linux), and its request takes a POSIX folder: a Windows temporary folder is
+// refused as not absolute, so the tests that pass one run off Windows (DSK-06)
+const posixFolderIt = it.skipIf(process.platform === 'win32')
+
 describe('specs:runAgentJob', () => {
   it('registers exactly its two channels', () => {
     const h = harness(() => {})
@@ -144,7 +148,7 @@ describe('specs:runAgentJob', () => {
     expect(AGENT_JOB_COST_POLL_MS).toBe(2000)
   })
 
-  it('runs one hidden, unattended Explore turn with no source and no memory, and answers the reply to the caller only', async () => {
+  posixFolderIt('runs one hidden, unattended Explore turn with no source and no memory, and answers the reply to the caller only', async () => {
     const h = harness(t => {
       t.setUsage({ inputTokens: 1200, outputTokens: 300, costUsd: 0.0123 })
       setTimeout(() => t.finish(REPLY), 10)
@@ -281,7 +285,7 @@ describe('specs:runAgentJob', () => {
     expect(await h.finished()).toMatchObject({ ok: true, reply: '' })
   })
 
-  it('refuses a bad request, an unknown workspace and a missing folder before any session', async () => {
+  posixFolderIt('refuses a bad request, an unknown workspace and a missing folder before any session', async () => {
     const h = harness(() => {})
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ permissionMode: 'allow-all' }))).rejects.toThrow('unknown field: permissionMode')
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ maxCostUsd: 0 }))).rejects.toThrow('maxCostUsd')

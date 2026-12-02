@@ -122,7 +122,7 @@ describe('managedPolicyFile', () => {
 
   it("is on the runner's tmpfs where it can be written, else beside the config", () => {
     expect(policyFilePath('/data/config', () => true)).toBe(POLICY_FILE)
-    expect(policyFilePath('/data/config', () => false)).toBe('/data/config/managed-settings.json')
+    expect(policyFilePath('/data/config', () => false)).toBe(join('/data/config', 'managed-settings.json'))
   })
 })
 
@@ -244,7 +244,7 @@ describe('an apply', () => {
     expect(m.connections.map(c => [c.slug, c.providerType, c.defaultModel])).toEqual([['org-acme-deepseek', 'pi', 'pi/deepseek-chat'], ['org-acme-gateway', 'pi_compat', 'acme-large']])
     expect([m.keys.get('org-acme-deepseek'), m.keys.get('org-acme-gateway'), m.default]).toEqual([KEY_A, KEY_B, 'org-acme-gateway'])
     expect(t.policy()).toEqual({ allowedModels: ['deepseek-*', 'acme-*'], defaultPermissionMode: 'ask' })
-    expect(statSync(join(t.dir, 'run', 'managed-settings.json')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(join(t.dir, 'run', 'managed-settings.json')).mode & 0o777).toBe(0o600)
     expect(t.refreshes()).toBe(1)
     expect(JSON.parse(t.state())).toEqual({ version: 3, policy: answer().policy, slugs: ['org-acme-deepseek', 'org-acme-gateway'] })
     expect(t.state()).not.toContain(KEY_A)
