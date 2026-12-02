@@ -192,6 +192,7 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | account | `startNexgileSignIn` | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. | WEB-03 |
 | app | `onTransferProgress` | Moving a session between workspaces on the computer. |  |
 | app | `removeWorkspace` | Cloud workspaces are removed in the workspace list. | WEB-04 |
+| app | `showBrowserPanelMenu` | The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab. |  |
 | app | `transferSessionToWorkspace` | Moving a session between workspaces on the computer. |  |
 | audit | `exportAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | audit | `verifyAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
@@ -212,6 +213,5 @@ The web app adds these in the release named.
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
-| app | `showBrowserPanelMenu` | The browser panel's menu comes with the panel. | WEB-08 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |

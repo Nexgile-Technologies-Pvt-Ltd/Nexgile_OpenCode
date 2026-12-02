@@ -262,6 +262,9 @@ export function WindowsCaptionButtons() {
   )
 }
 
+/** A toggle OPS-16 switched off: still focusable, so its tooltip says why (`aria-disabled`, not `disabled`) */
+const SWITCHED_OFF_BUTTON = "text-disabled hover:bg-transparent hover:text-disabled cursor-default"
+
 interface TitleBarActionsProps {
   /** The focused session's browser pane is open */
   browserOpen: boolean
@@ -270,6 +273,10 @@ interface TitleBarActionsProps {
   browserAvailable?: boolean
   /** The server offers terminals (`terminal:open`); without them there is no terminal toggle (WEB-08) */
   terminalAvailable?: boolean
+  /** OPS-16 turned the terminal off for now (`cloud.terminal`): the toggle only closes an open panel (WEB-08) */
+  terminalSwitchedOff?: boolean
+  /** OPS-16 turned the workspace's browser off for now (`cloud.browser_tool`): the toggle only closes an open panel (WEB-08) */
+  browserSwitchedOff?: boolean
   /** The code editor (workbench) is open */
   editorOpen: boolean
   onToggleEditor: () => void
@@ -284,11 +291,14 @@ interface TitleBarActionsProps {
 }
 
 /** Top-right of the window: the session terminal, code editor, Source Control and session browser toggles, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
+export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, terminalSwitchedOff = false, browserSwitchedOff = false, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
   const { t } = useTranslation()
   const sourceControlHotkey = useActionLabel('view.toggleSourceControl').hotkey
   const terminalHotkey = useActionLabel('view.toggleTerminal').hotkey
   const ref = React.useRef<HTMLDivElement>(null)
+  // A switched-off panel cannot be opened, but an open one can still be closed (it says it is turned off)
+  const terminalBlocked = terminalSwitchedOff && !terminalOpen
+  const browserBlocked = browserSwitchedOff && !browserOpen
 
   React.useLayoutEffect(() => {
     const el = ref.current
@@ -311,12 +321,22 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
       {terminalAvailable && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <TopBarButton onClick={onToggleTerminal} isActive={terminalOpen} aria-pressed={terminalOpen} aria-label={t("terminal.togglePane")}>
+            <TopBarButton
+              onClick={terminalBlocked ? undefined : onToggleTerminal}
+              isActive={terminalOpen}
+              aria-pressed={terminalOpen}
+              aria-label={t("terminal.togglePane")}
+              aria-disabled={terminalBlocked || undefined}
+              aria-description={terminalBlocked ? t("web.flags.disabled") : undefined}
+              className={terminalBlocked ? SWITCHED_OFF_BUTTON : undefined}
+            >
               <SquareTerminal className="size-4" strokeWidth={1.75} />
             </TopBarButton>
           </TooltipTrigger>
           <TooltipContent side="bottom">
-            {t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}
+            {terminalBlocked
+              ? t("web.flags.disabled")
+              : <>{t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}</>}
           </TooltipContent>
         </Tooltip>
       )}
@@ -339,11 +359,19 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
       {browserAvailable && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <TopBarButton onClick={onToggleBrowser} isActive={browserOpen} aria-pressed={browserOpen} aria-label={t("browser.togglePane")}>
+            <TopBarButton
+              onClick={browserBlocked ? undefined : onToggleBrowser}
+              isActive={browserOpen}
+              aria-pressed={browserOpen}
+              aria-label={t("browser.togglePane")}
+              aria-disabled={browserBlocked || undefined}
+              aria-description={browserBlocked ? t("web.flags.disabled") : undefined}
+              className={browserBlocked ? SWITCHED_OFF_BUTTON : undefined}
+            >
               <Globe className="size-4" strokeWidth={1.75} />
             </TopBarButton>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{t("browser.panelName")}</TooltipContent>
+          <TooltipContent side="bottom">{browserBlocked ? t("web.flags.disabled") : t("browser.panelName")}</TooltipContent>
         </Tooltip>
       )}
     </div>

@@ -66,7 +66,7 @@ describe('a viewer\'s Browser panel', () => {
     expect(viewerBranch).toBeGreaterThan(-1)
     expect(boundCreate).toBeGreaterThan(viewerBranch)
     expect(dock.slice(viewerBranch, boundCreate)).toContain('return () => { cancelled = true; off() }')
-    expect(dock).toContain('if (watchOnly) return')
+    expect(dock).toContain('if (watchOnly || switchedOff) return')
     expect(dock).toContain('readOnly={watchOnly}')
     expect(dock).toContain("t('cloud.browser.noneOpen')")
   })

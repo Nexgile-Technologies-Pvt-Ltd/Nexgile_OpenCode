@@ -121,6 +121,8 @@ export interface HeadlessInstance {
   memoryState?: StorageState
   /** Calls on the page under way: a busy browser is never parked. */
   busy: number
+  /** An element picker asked for and not running yet: a cancel before it runs ends it before it starts. */
+  pickStarting?: { cancelled: boolean } | null
   /** A change the next call waits for (a new page size). */
   settling: Promise<void> | null
   canGoBack: boolean

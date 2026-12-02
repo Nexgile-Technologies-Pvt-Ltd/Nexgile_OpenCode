@@ -20,6 +20,10 @@
  *
  * A workspace viewer (D11) reads the terminal without opening it (terminal-watch.ts: RUN-07's `getOutput` every
  * second): no input, and no Restart, Stop or End. The clipboard is read only from the paste key (terminal-keys.ts).
+ *
+ * When OPS-16 turns the terminal off for now (the web app's `cloud.terminal` flag, or the gateway's `FEATURE_DISABLED`
+ * before the flags said so), the panel says "The terminal is turned off for now" instead of an error, and once it is
+ * back opens the terminal again, without a reload, starting it again when the switch stopped it (terminal-switch.ts).
  */
 
 import * as React from 'react'
@@ -41,10 +45,12 @@ import { attachTerminal } from './terminal-attachment'
 import { WEB_TERMINAL_INPUT_INTERVAL_MS, createTerminalInput } from './terminal-input'
 import { isOpenableTerminalLink } from './terminal-links'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
-import { useHostCapabilities, useRoleAllows } from '@/host'
+import { useFeatureOn, useHostCapabilities, useRoleAllows } from '@/host'
+import { isFeatureDisabled } from '@/lib/feature-disabled'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { createTerminalKeyHandler } from './terminal-keys'
 import { watchTerminalOutput } from './terminal-watch'
+import { noteTerminalSwitchedOff, resumeAfterSwitch, settleTerminalSwitch } from './terminal-switch'
 import { terminalSettingsFor, type TerminalSettings } from '@nexgile/shared/editor-settings'
 
 /** xterm options from the terminal.integrated.* settings (#26), over the panel's defaults. */
@@ -77,8 +83,13 @@ export interface TerminalPanelProps {
   className?: string
 }
 
+/** After a refusal for the switch, the panel tries again this often while the flags still say on (ms). */
+export const SWITCHED_OFF_RETRY_MS = 60_000
+
 type Status =
   | { state: 'starting' }
+  /** OPS-16 turned the terminal off for now */
+  | { state: 'off' }
   /** A viewer's panel: nobody opened this terminal (terminal-watch.ts) */
   | { state: 'none' }
   | { state: 'running'; cwd: string; shell: string }
@@ -117,6 +128,18 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
   const readOnly = !useRoleAllows(RPC_CHANNELS.terminal.OPEN)
   const readOnlyRef = React.useRef(readOnly)
   readOnlyRef.current = readOnly
+  // OPS-16's switch: off while the flags say so, or after the gateway refused for it under the flag value of then
+  // (a change of the flag, or the retry after a minute, decides again)
+  const terminalOn = useFeatureOn('cloud.terminal')
+  const terminalOnRef = React.useRef(terminalOn)
+  terminalOnRef.current = terminalOn
+  const [refusal, setRefusal] = React.useState<{ flagWas: boolean } | null>(null)
+  const switchedOff = !terminalOn || (refusal !== null && refusal.flagWas === terminalOn)
+  React.useEffect(() => {
+    if (!refusal) return
+    const timer = setTimeout(() => setRefusal(null), SWITCHED_OFF_RETRY_MS)
+    return () => clearTimeout(timer)
+  }, [refusal])
 
   const api = typeof window !== 'undefined' ? window.electronAPI?.terminal : undefined
 
@@ -127,6 +150,17 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     if (!api) {
       setStatus({ state: 'error', message: t('terminal.unavailable') })
       return
+    }
+    if (switchedOff) {
+      noteTerminalSwitchedOff()
+      setStatus({ state: 'off' })
+      return
+    }
+    const refused = (error: unknown) => {
+      if (!isFeatureDisabled(error)) return false
+      noteTerminalSwitchedOff()
+      setRefusal({ flagWas: terminalOnRef.current })
+      return true
     }
 
     const openLink = (event: MouseEvent, uri: string) => {
@@ -203,6 +237,12 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
       onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
       events: {
         attached: (info: TerminalInfo, { again }) => {
+          // Stopped by OPS-16's switch, which is on again: it starts again by itself
+          if (!info.running && resumeAfterSwitch(terminalId)) {
+            restartRef.current()
+            return
+          }
+          if (info.running) settleTerminalSwitch(terminalId)
           if (info.running) {
             setStatus({ state: 'running', cwd: info.cwd, shell: info.shell })
           } else {
@@ -212,6 +252,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           if (autoFocus && !again) term.focus()
         },
         failed: (error: unknown) => {
+          if (refused(error)) return
           const message = error instanceof Error ? error.message : String(error)
           setStatus({ state: 'error', message: t('terminal.startFailed', { error: message }) })
         },
@@ -231,7 +272,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
 
     // Keys go out under the web gateway's message limit (terminal-input.ts); on the desktop each as it comes
     const input = createTerminalInput({
-      send: data => { void api.write(terminalId, data) },
+      send: data => { void Promise.resolve(api.write(terminalId, data)).catch(refused) },
       intervalMs: inWebApp ? WEB_TERMINAL_INPUT_INTERVAL_MS : 0,
     })
     const inputSub = term.onData((data) => {
@@ -305,7 +346,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     }
     // The theme is applied by the effect below without recreating the view
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminalId, api, readOnly])
+  }, [terminalId, api, readOnly, switchedOff])
 
   // Follow the terminal.integrated.* settings (Settings > Editor, editor-settings.json)
   const editorSettings = useEditorSettings()
@@ -370,7 +411,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
             {t('cloud.terminal.viewOnly')}
           </span>
         )}
-        {!readOnly && (<>
+        {!readOnly && status.state !== 'off' && (<>
         <PanelButton label={t('terminal.clear')} onClick={() => termRef.current?.clear()} disabled={status.state === 'starting' || status.state === 'error'}>
           <Eraser className="size-4" strokeWidth={1.75} />
         </PanelButton>
@@ -411,6 +452,11 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         {status.state === 'error' && (
           <div role="alert" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
             {status.message}
+          </div>
+        )}
+        {status.state === 'off' && (
+          <div role="status" data-terminal-switched-off="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
+            {t('cloud.terminal.switchedOff')}
           </div>
         )}
         {status.state === 'none' && (

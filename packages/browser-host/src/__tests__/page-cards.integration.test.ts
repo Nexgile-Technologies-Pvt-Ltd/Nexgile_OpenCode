@@ -11,8 +11,8 @@
  * - a person's click on a `<select>` and a page's `showPicker()` on a date field are field cards;
  *   the answer sets the value with `input` and `change` (C28);
  * - the element picker takes the click of the member who started it, on a browser nobody holds,
- *   with a cropped picture; Escape cancels it; element-at and capture-for-annotate answer the
- *   desktop's shapes (C29).
+ *   with a cropped picture; Escape cancels it, also before it runs (WEB-08); element-at and
+ *   capture-for-annotate answer the desktop's shapes (C29).
  *
  * Without a Chromium for this Playwright the file is skipped with the reason; as root Chromium's
  * sandbox cannot start, so the test's launcher starts it without (as RUN-06's tests do).
@@ -292,6 +292,13 @@ describeChromium('page cards and the element picker on Chromium (RUN-14)', () =>
     await waitFor(() => manager.inspect(id)!.live?.picker)
     await manager.cancelPick(id)
     expect(await stopped).toBeNull()
+    // Cancelled before it runs in the page (Escape right after Select element, WEB-08): it never starts
+    const early = manager.pickElement(id, A)
+    await manager.cancelPick(id)
+    expect(await early).toBeNull()
+    expect(manager.inspect(id)!.live!.picker).toBeNull()
+    expect(manager.inspect(id)!.pickStarting).toBeNull()
+    expect(await manager.panelInput(id, click(480, 320), A)).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
 
     expect(await manager.elementAt(id, 480 / 1280, 320 / 800)).toMatchObject({ selector: '#pick-me', tagName: 'button' })
     expect(await manager.elementAt(id, Number.NaN, 2)).toBeNull()

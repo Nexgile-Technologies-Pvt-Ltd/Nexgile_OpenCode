@@ -123,6 +123,24 @@ export interface HostWorkspaceMenu {
  */
 export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
+/** OPS-16's kill switches the shared screens follow (WEB-08): the workspace's terminal and its browser. */
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool'
+
+/**
+ * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
+ * runner are the real control; the screens use this to show "turned off for now" instead of dead buttons and errors.
+ */
+export interface HostFeatureFlags {
+  /** A React hook: whether `key` is on now, kept current while the screen shows (the web reads its flags every 60 s). */
+  useOn(key: HostFeatureKey): boolean
+  /**
+   * Reads the flags again now and answers whether `key` is on; `useOn` follows the new answer. For a change the runner
+   * acted on before the next read (it ended the browser's pages), so the screen says the feature is off instead of
+   * closing.
+   */
+  refresh?(key: HostFeatureKey): Promise<boolean>
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -152,6 +170,8 @@ export interface AppHost {
    * client must list as its redirect URI. Not set on desktop, whose sign-in uses a callback server on the computer.
    */
   sourceCallbackUrl?: string
+  /** OPS-16's switches for the terminal and the browser (WEB-08); not set on desktop, where both are always on. */
+  featureFlags?: HostFeatureFlags
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

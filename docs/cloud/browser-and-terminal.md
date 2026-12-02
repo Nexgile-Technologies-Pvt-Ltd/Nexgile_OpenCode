@@ -25,6 +25,10 @@ in the chat's title bar. They show only when the workspace's runner offers them.
 - **If you can only view the workspace.** A viewer's terminal shows "View only" and the output of the chat's terminal
   as an editor left it, read again every second. You cannot type in it, restart it or end it. Until an editor opens the
   chat's terminal, it says that none is open yet.
+- **Turned off for now.** An operator can turn the workspace's terminals off for a while. The terminal then says "The
+  terminal is turned off for now" instead of an error, the runner stops its shells, and the terminal button opens
+  nothing until it is back (its tooltip says the feature is turned off for now). When it is back, within about a
+  minute, the button works again and the terminal starts again, without reloading the page.
 
 ## The Browser panel
 
@@ -51,6 +55,19 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   without Done or Skip.
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.
+- **The panel's menu** (the "…" button) reloads the page, copies its address, or opens the address in a new tab of your
+  own browser. A new tab works only for a public address: one inside the workspace, such as `localhost`, says that it
+  opens only in the panel.
+- **Kept sign-ins live in the workspace.** When you sign in to one of the project's test environments in the panel and
+  keep the sign-in (Save in "Remember this sign-in"), it is kept in the workspace's credential store on the runner for
+  30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
+  production.
+- **What the web app leaves out.** The runner has no window to open, so there is no Open window, and Settings > Browser
+  has no separate-window switches. Your own Chrome and importing cookies from the browsers on your computer are desktop
+  features, so Settings > Browser does not show them.
+- **Turned off for now.** An operator can turn the workspace's browser off for a while. The Browser panel then says "The
+  browser is turned off for now", the runner closes its pages, and the browser button opens nothing until it is back.
+  When it is back, within about a minute, the panel shows the chat's browser again, without reloading the page.
 - **Shortcuts your browser keeps.** As in the terminal, Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac)
   stay with your browser and never reach the page.
 
