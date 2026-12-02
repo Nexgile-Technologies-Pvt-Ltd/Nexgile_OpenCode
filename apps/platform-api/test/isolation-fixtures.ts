@@ -644,6 +644,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
+  'ops.launchStatus': { exempt: 'operator route on the internal listener: takes no id and answers counts and times only, never an id (launch-status.integration.ts)' },
   'billing.webhook': {
     exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
     // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a

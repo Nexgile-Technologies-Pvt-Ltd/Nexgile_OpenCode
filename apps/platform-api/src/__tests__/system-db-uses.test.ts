@@ -17,7 +17,7 @@ describe('SYSTEM_DB_USES.md', () => {
     expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
   })
 
-  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) git.installation.attach, git.sync, webhook.route (PLT-05) runner.reconcile and settings.write (PLT-07), runner.auth (PLT-15), storage.demo (PLT-17), storage.sweep, storage.usage and storage.purge (PLT-17), flags and beta (OPS-16), backups.snapshots (OPS-06), email.send (PLT-12), usage.meter and plans (PLT-11), runners.capacity, suspension, abuse.detect and abuse.list (OPS-13), auth.api_token_lookup, api_tokens.sweep and api_tokens.dev_script (PLT-14), billing.webhook and billing.sweep (PLT-16), file_transfers.sweep (WEB-14), source_sign_in.lookup and source_sign_ins.sweep (WEB-16), notifications.dev_script (WEB-15), sso.domains, sso.routing, sso.sessions, sso.cleanup, sso.saml_replay and sso.certificates (PLT-18), privacy.deletion and privacy.retention (OPS-07), oauth.clients and oauth.verify (HND-06)', () => {
+  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) git.installation.attach, git.sync, webhook.route (PLT-05) runner.reconcile and settings.write (PLT-07), runner.auth (PLT-15), storage.demo (PLT-17), storage.sweep, storage.usage and storage.purge (PLT-17), flags and beta (OPS-16), backups.snapshots (OPS-06), email.send (PLT-12), usage.meter and plans (PLT-11), runners.capacity, suspension, abuse.detect and abuse.list (OPS-13), auth.api_token_lookup, api_tokens.sweep and api_tokens.dev_script (PLT-14), billing.webhook and billing.sweep (PLT-16), file_transfers.sweep (WEB-14), source_sign_in.lookup and source_sign_ins.sweep (WEB-16), notifications.dev_script (WEB-15), sso.domains, sso.routing, sso.sessions, sso.cleanup, sso.saml_replay and sso.certificates (PLT-18), privacy.deletion and privacy.retention (OPS-07), oauth.clients and oauth.verify (HND-06), launch.status (OPS-10)', () => {
     expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual([
       'abuse.detect',
       'abuse.list',
@@ -43,6 +43,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'jobs.claim',
       'keys.master',
       'keys.signing',
+      'launch.status',
       'migrations',
       'notifications.dev_script',
       'oauth.clients',

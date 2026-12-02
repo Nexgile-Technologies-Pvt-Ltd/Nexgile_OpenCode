@@ -71,6 +71,12 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /**
+   * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
+   * organisation whose owners all have an email on one of them as internal, not external, and people with such an
+   * email as staff; empty counts every organisation and person as external.
+   */
+  staffEmailDomains: readonly string[]
 }
 
 export interface InternalTlsConfig {
@@ -673,6 +679,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SESSION_IDLE_DAYS',
   'PLATFORM_SESSION_MAX_DAYS',
   'PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS',
+  'PLATFORM_STAFF_EMAIL_DOMAINS',
   'PLATFORM_MAX_ORGS_PER_USER',
   'PLATFORM_DEFAULT_MAX_MEMBERS',
   'PLATFORM_AUDIT_RETENTION_DAYS',
@@ -785,6 +792,7 @@ const EnvSchema = z.object({
   PLATFORM_SESSION_IDLE_DAYS: int(1, 365).default(7),
   PLATFORM_SESSION_MAX_DAYS: int(1, 365).default(30),
   PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: z.string().max(8192).optional(),
+  PLATFORM_STAFF_EMAIL_DOMAINS: z.string().max(8192).optional(),
   PLATFORM_MAX_ORGS_PER_USER: int(1, 10_000).default(10),
   PLATFORM_DEFAULT_MAX_MEMBERS: int(1, 1_000_000).default(50),
   // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
@@ -1393,21 +1401,27 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
   if (e.PLATFORM_SESSION_IDLE_DAYS > e.PLATFORM_SESSION_MAX_DAYS) {
     problems.push('PLATFORM_SESSION_IDLE_DAYS: must not be more than PLATFORM_SESSION_MAX_DAYS')
   }
-  const allowedEmailDomains: string[] = []
-  for (const raw of (e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS ?? '').split(',')) {
-    const domain = raw.trim().toLowerCase().replace(/^@/, '')
-    if (domain === '') continue
-    if (!EMAIL_DOMAIN.test(domain)) problems.push(`PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "${domain.slice(0, 100)}" is not a domain like example.com`)
-    else if (!allowedEmailDomains.includes(domain)) allowedEmailDomains.push(domain)
-  }
   return {
     issuer,
     clientId,
     clientSecret: e.PLATFORM_OIDC_CLIENT_SECRET ?? null,
     sessionIdleDays: e.PLATFORM_SESSION_IDLE_DAYS,
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
-    allowedEmailDomains,
+    allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
+    staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
   }
+}
+
+/** A comma-separated list of email domains: trimmed, lower case, without a leading `@`, each once; a bad entry is named. */
+function emailDomains(name: string, value: string | undefined, problems: string[]): string[] {
+  const domains: string[] = []
+  for (const raw of (value ?? '').split(',')) {
+    const domain = raw.trim().toLowerCase().replace(/^@/, '')
+    if (domain === '') continue
+    if (!EMAIL_DOMAIN.test(domain)) problems.push(`${name}: "${domain.slice(0, 100)}" is not a domain like example.com`)
+    else if (!domains.includes(domain)) domains.push(domain)
+  }
+  return domains
 }
 
 /** A postgres:// or postgresql:// URL with a host. */
@@ -1804,6 +1818,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     session_idle_days: config.identity.sessionIdleDays,
     session_max_days: config.identity.sessionMaxDays,
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
+    staff_email_domains: config.identity.staffEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,

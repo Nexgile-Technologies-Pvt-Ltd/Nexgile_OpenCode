@@ -244,8 +244,9 @@ export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'coo
       ['revoked session', revoked],
     ] as const) {
       const { method, path, body } = requestFor(route, signedOut?.request ?? s?.input ?? {})
-      // Runner routes live on the internal listener (the public one answers 404): a cookie is no runner credential.
-      const answer = route.auth === 'runner' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
+      // Runner and operator routes live on the internal listener (the public one answers 404): a cookie is neither a
+      // runner credential nor the operator token.
+      const answer = route.auth === 'runner' || route.auth === 'operator' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
       calls++
       const redirect = s?.signedOutRedirect
       if (redirect) {

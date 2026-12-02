@@ -318,6 +318,7 @@ describe('identity settings (PLT-03)', () => {
       sessionIdleDays: 7,
       sessionMaxDays: 30,
       allowedEmailDomains: [],
+      staffEmailDomains: [],
     })
   })
 
@@ -360,6 +361,12 @@ describe('identity settings (PLT-03)', () => {
     expect(loadConfig({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: ' Acme.test, @globex.test,,acme.test ' }).identity.allowedEmailDomains).toEqual(['acme.test', 'globex.test'])
     expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'acme.test,not a domain' })).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "not a domain" is not a domain like example.com')
     expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'localhost' }).join('\n')).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS')
+  })
+
+  test("OPS-10: the staff email domains are read the same way, and none are set by default", () => {
+    expect(loadConfig({ PLATFORM_STAFF_EMAIL_DOMAINS: ' Nexgile.test,@nexgile.test, ops.nexgile.test' }).identity.staffEmailDomains).toEqual(['nexgile.test', 'ops.nexgile.test'])
+    expect(loadConfig({}).identity.staffEmailDomains).toEqual([])
+    expect(problems({ PLATFORM_STAFF_EMAIL_DOMAINS: 'nexgile.test,staff' })).toContain('PLATFORM_STAFF_EMAIL_DOMAINS: "staff" is not a domain like example.com')
   })
 
   test('the client secret can come from a file and never appears in redactedConfig', () => {

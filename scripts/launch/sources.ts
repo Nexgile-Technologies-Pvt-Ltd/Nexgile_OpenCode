@@ -14,6 +14,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { LAUNCH_STATUS_PATH, LaunchStatus as LaunchStatusSchema } from '../../packages/platform-client/src/internal/ops'
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -216,38 +217,22 @@ export class PublicReader {
 
 /**
  * The launch status (OPS-10 step 2, `GET /internal/v1/ops/launch-status`): facts only the running service knows. Counts,
- * never names or emails.
+ * never names or emails. Its schema is the route's (packages/platform-client/src/internal/ops.ts).
  */
-export interface LaunchStatus {
-  env: string
-  release: string | null
-  flags: Array<{ key: string; enabled: boolean; killSwitch: boolean }>
-  betaAllowlist: boolean
-  maxRunningRunners: number | null
-  externalOrgs: number
-  externalUsers: number
-  abuseDetectorLastRunAt: string | null
-  retentionJobLastRunAt: string | null
-  legalVersions: Record<string, string>
-  emailProvider: string
-}
+export type LaunchStatus = LaunchStatusSchema
 
 export type Loaded<T> = { ok: true; value: T; from: string } | { ok: false; reason: string }
 
-const STATUS_KEYS: Array<keyof LaunchStatus> = ['env', 'release', 'flags', 'betaAllowlist', 'maxRunningRunners', 'externalOrgs', 'externalUsers', 'abuseDetectorLastRunAt', 'retentionJobLastRunAt', 'legalVersions', 'emailProvider']
-
-/** Checks the shape, so a stale or hand-edited file cannot pass rows it does not answer. */
+/** Checks the shape against the route's schema, so a stale or hand-edited file cannot pass rows it does not answer. */
 export function parseLaunchStatus(value: unknown): LaunchStatus {
-  if (!value || typeof value !== 'object') throw new Error('not a JSON object')
-  const o = value as Record<string, unknown>
-  const missing = STATUS_KEYS.filter((k) => !(k in o))
-  if (missing.length) throw new Error(`missing ${missing.join(', ')}`)
-  if (!Array.isArray(o.flags) || !o.flags.every((f) => f && typeof f === 'object' && typeof (f as { key?: unknown }).key === 'string' && typeof (f as { enabled?: unknown }).enabled === 'boolean')) throw new Error('flags is not a list of { key, enabled, killSwitch }')
-  if (typeof o.betaAllowlist !== 'boolean') throw new Error('betaAllowlist is not a boolean')
-  if (o.maxRunningRunners !== null && typeof o.maxRunningRunners !== 'number') throw new Error('maxRunningRunners is not a number or null')
-  if (typeof o.emailProvider !== 'string') throw new Error('emailProvider is not a string')
-  if (!o.legalVersions || typeof o.legalVersions !== 'object') throw new Error('legalVersions is not an object')
-  return o as unknown as LaunchStatus
+  const parsed = LaunchStatusSchema.safeParse(value)
+  if (parsed.success) return parsed.data
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const missing = Object.keys(LaunchStatusSchema.shape).filter((k) => !(k in value))
+    if (missing.length) throw new Error(`not a launch status (missing ${missing.join(', ')})`)
+  }
+  const issues = parsed.error.issues.slice(0, 3).map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message))
+  throw new Error(`not a launch status (${issues.join('; ')})`)
 }
 
 /** `KEY=value` lines of an env file (no expansion beyond `${OTHER}` of the same file). */
@@ -272,7 +257,7 @@ export interface StatusOptions {
   fetch?: Fetch
 }
 
-export const STATUS_PATH = '/internal/v1/ops/launch-status'
+export const STATUS_PATH = LAUNCH_STATUS_PATH
 export const OPERATOR_NAME = 'launch-check'
 
 /** Reads the launch status from the file, the URL or (local) the internal listener; never throws. */

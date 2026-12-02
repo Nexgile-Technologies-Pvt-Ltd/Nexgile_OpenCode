@@ -31,8 +31,9 @@ let w: OrgsWorld
 let ctx: TwoOrgContext
 let handlers: Record<string, unknown>
 beforeAll(async () => {
-  // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B.
-  w = await orgsWorld({ config: { github: unreachableGitHubConfig() } })
+  // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B. Operator routes are
+  // bound only with an operator token, so the signed-out pass reaches them.
+  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token' } })
   ctx = await twoOrgs(w, 'iso')
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
 })
