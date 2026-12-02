@@ -263,6 +263,7 @@ audit rows until retention or OPS-07 removes them.
 | `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
 | `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |
+| `legal.accepted` | `user` | `document`, `version` |  | A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14). |
 | `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled or suspended). |
 | `api_token.created` | `api_token` | `kind`, `scopes`, `role`, `expires_at`, `source` |  | An API token was created (personal for its creator, or a service token with a role). |
 | `api_token.revoked` | `api_token` | `kind`, `reason` |  | An API token stopped working before its expiry: revoked by a person, or its member, organisation or person went away. |

@@ -44,6 +44,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `keys.jwks` (GET /internal/v1/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `legal.accept` (POST /api/v1/legal/accept) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `legal.required` (GET /api/v1/legal/required) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |

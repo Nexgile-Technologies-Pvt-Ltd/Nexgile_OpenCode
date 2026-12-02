@@ -14,7 +14,7 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import { createHash } from 'node:crypto'
-import type { RouteId } from '@nexgile/platform-client'
+import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
@@ -463,6 +463,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
 
   'me.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  // OPS-14: the caller's own acceptances; no organisation's data
+  'legal.required': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  'legal.accept': { setup: async () => ({ input: { body: [{ document: 'terms', version: currentLegalVersion('terms').version }] }, ids: [], expect: 200 }) },
   // PLT-14: B lists only its own tokens; A's tokens cannot be created, listed or revoked from B.
   'me.apiTokens.list': { setup: async (ctx) => ({ input: { query: { limit: '100' } }, ids: [(await aToken(ctx, 'personal')).id], expect: 200 }) },
   'me.apiTokens.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', scopes: ['org:read'] } }, ids: [] }) },

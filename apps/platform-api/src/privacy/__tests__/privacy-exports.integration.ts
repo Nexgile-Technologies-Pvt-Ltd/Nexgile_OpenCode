@@ -587,6 +587,8 @@ describe("a person's export", () => {
     await w.t.admin`insert into notification_preferences (user_id, org_id, type, channel, enabled) values (${p.userId}, null, 'workspace.ready', 'email', false)`
     await w.t.admin`insert into notification_preferences (user_id, org_id, type, channel, enabled) values (${p.userId}, ${orgB.id}, 'workspace.ready', 'in_app', true)`
     await w.t.admin`insert into notification_preferences (user_id, org_id, type, channel, enabled) values (${q.userId}, ${orgA.id}, 'workspace.ready', 'in_app', false)`
+    // OPS-14: the versions of the legal documents each accepted
+    await w.t.admin`insert into legal_acceptances (user_id, document, version) values (${p.userId}, 'terms', '2026-12-02'), (${p.userId}, 'privacy', '2026-12-02'), (${q.userId}, 'terms', '2026-12-02')`
   })
 
   test('holds the person and their items from both organisations, and no other person\'s', async () => {
@@ -604,10 +606,14 @@ describe("a person's export", () => {
     expect(got.body).toMatchObject({ kind: 'personal', status: 'ready', requestedByMe: true, fileName: expect.stringMatching(/^nexgile-export-personal-\d{4}-\d{2}-\d{2}\.zip$/) })
     const files = await download(got.body.url as string)
     const manifest = json(files, 'manifest.json')
-    expect(manifest).toMatchObject({ kind: 'personal', org: null, person: { id: p.userId }, counts: { memberships: 2, notifications: 2, notificationPreferences: 2 } })
+    expect(manifest).toMatchObject({ kind: 'personal', org: null, person: { id: p.userId }, counts: { memberships: 2, notifications: 2, notificationPreferences: 2, legalAcceptances: 2 } })
     expect(Object.keys(manifest.notes).sort()).toEqual(['agent_chats', 'attachments', 'comments', 'feedback', 'oauth_grants', 'saved_views'])
-    expect(Object.keys(files).sort()).toEqual(['identities.json', 'manifest.json', 'memberships.json', 'notification-preferences.json', 'notifications.json', 'profile.json', 'sign-in-sessions.json'])
+    expect(Object.keys(files).sort()).toEqual(['identities.json', 'legal-acceptances.json', 'manifest.json', 'memberships.json', 'notification-preferences.json', 'notifications.json', 'profile.json', 'sign-in-sessions.json'])
     expect(json(files, 'profile.json')).toMatchObject({ id: p.userId, email: p.email })
+    expect(json(files, 'legal-acceptances.json').map((a: { userId: string; document: string; version: string }) => [a.userId, a.document, a.version]).sort()).toEqual([
+      [p.userId, 'privacy', '2026-12-02'],
+      [p.userId, 'terms', '2026-12-02'],
+    ])
     expect(json(files, 'memberships.json').map((m: { org: { id: string }; role: string }) => [m.org.id, m.role]).sort()).toEqual([[orgA.id, 'editor'], [orgB.id, 'viewer']].sort())
     expect(json(files, 'notifications.json').map((x: { payload: { text: string } }) => x.payload.text).sort()).toEqual(['p in A', 'p in B'])
     expect(json(files, 'notification-preferences.json').map((x: { orgId: string | null; enabled: boolean }) => [x.orgId, x.enabled])).toEqual([[null, false], [orgB.id, true]])

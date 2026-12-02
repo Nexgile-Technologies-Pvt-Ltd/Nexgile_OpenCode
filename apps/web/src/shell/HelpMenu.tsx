@@ -1,6 +1,6 @@
 /**
- * The Help menu in the shell's header (OPS-04 step 9). Its items come from `helpLinks` (help-links.ts); with none (the
- * local stack sets no status page) the button is not shown at all. Radix's menu gives the keyboard behaviour: Enter,
+ * The Help menu in the shell's header (OPS-04 step 9). Its items come from `helpLinks` (help-links.ts): the status page
+ * when the build has one, and OPS-14's "Terms and privacy"; with none (a test's list) the button is not shown at all. Radix's menu gives the keyboard behaviour: Enter,
  * Space or ArrowDown open it, the arrow keys, Home and End move between items, Escape closes it and puts focus back on
  * the button. It is not modal (the page stays readable to screen readers while it is open). Each item opens its page in a
  * new tab with `rel="noopener noreferrer"`.

@@ -4,6 +4,11 @@
  * `GET /healthz`, then runs `bun run cloud:status` and fails with its table when a service is
  * unhealthy, and waits for the seeds, so tests start only on a whole stack.
  *
+ * Then each seeded person (`infra/dev/seed/users.json`) accepts the current legal documents (OPS-14)
+ * in a session it signs out again, so tests that sign them in through the provider's page land on
+ * the app rather than on the acceptance screen; `legal.e2e.ts` shows that screen to people of its
+ * own, and the sign-in helpers accept for anyone else the run signs in (people.ts).
+ *
  * Against staging (`E2E_STORAGE_STATE_DIR`, OPS-03) there is no local stack: it only waits for the
  * web app.
  */
@@ -11,6 +16,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -43,6 +49,21 @@ function seedsDone(): boolean {
   }
 }
 
+/** OPS-14: each seeded person accepts the current legal documents (see the file comment), then signs out. */
+async function seededPeopleAccept(): Promise<void> {
+  const people = JSON.parse(readFileSync(join(REPO_ROOT, 'infra', 'dev', 'seed', 'users.json'), 'utf8')) as Array<{ email: string }>
+  for (const { email } of people) {
+    // waitForSignedIn accepts when GET /api/v1/me answers 403 legal_not_accepted
+    const { request } = await signedInRequestContext(email)
+    try {
+      const me = (await (await request.get(`${stack.web}/api/v1/me`)).json()) as { csrfToken: string }
+      await request.post(`${stack.web}/api/v1/auth/sign-out`, { headers: { origin: new URL(stack.web).origin, 'x-csrf-token': me.csrfToken }, failOnStatusCode: false })
+    } finally {
+      await request.dispose()
+    }
+  }
+}
+
 export default async function globalSetup(): Promise<void> {
   if (process.env.E2E_STORAGE_STATE_DIR) {
     await waitFor(`${stack.web}/`, 120_000, 'the web app')
@@ -56,4 +77,5 @@ export default async function globalSetup(): Promise<void> {
   if (status.status !== 0) {
     throw new Error(`bun run cloud:status says a service of the local stack is not healthy:\n${status.stdout}${status.stderr}`)
   }
+  await seededPeopleAccept()
 }

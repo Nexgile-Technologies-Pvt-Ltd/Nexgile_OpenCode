@@ -1,6 +1,6 @@
-# Contributing to Craft Agents
+# Contributing to Nexgile Code
 
-Thank you for your interest in contributing to Craft Agents! This document provides guidelines and instructions for contributing.
+Thank you for your interest in contributing to Nexgile Code, which is based on Craft Agents (see [NOTICE](NOTICE) and [TRADEMARK.md](TRADEMARK.md))! This document provides guidelines and instructions for contributing.
 
 ## Getting Started
 
@@ -14,8 +14,8 @@ Thank you for your interest in contributing to Craft Agents! This document provi
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/craft-ai-agents/craft-agents-oss.git
-   cd craft-agents-oss
+   git clone https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git
+   cd Nexgile_OpenCode
    ```
 
 2. Install dependencies:
@@ -185,7 +185,7 @@ How you tested these changes
 ## Project Structure
 
 ```
-craft-agents-oss/
+Nexgile_OpenCode/
 ├── apps/
 │   ├── electron/                   # Desktop GUI (primary interface)
 │   └── cli/                        # Internal test client for the headless server (not shipped)

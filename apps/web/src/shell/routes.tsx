@@ -128,6 +128,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },
   placeholder('feedbackForm', '/f/:orgId/:token', 'SAG-05', false, 'shell'),
-  placeholder('legal', '/legal/:document', 'OPS-14', false, 'shell'),
+  // OPS-14: the terms, acceptable use policy, privacy notice, subprocessors, cookies, DPA and notices, without signing in
+  { name: 'legal', pattern: '/legal/:document', page: lazy(() => import('../legal/LegalPage')), signIn: false, area: 'shell' },
   ...DEV_ROUTES,
 ]

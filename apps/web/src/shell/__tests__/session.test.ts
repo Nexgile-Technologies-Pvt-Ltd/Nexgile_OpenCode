@@ -2,8 +2,8 @@
  * WEB-03 step 1: the tab's session. One `me.get` for every page that asks, a refresh on
  * `visibilitychange` only when the last answer is older than 5 minutes (a fake clock), the CSRF
  * token handed to the client, a 401 that signs the tab out and tells the other tabs, a
- * `reauth_required` that waits on its notice, and a sign-out that clears the tab even when the
- * call fails.
+ * `reauth_required` that waits on its notice, a sign-out that clears the tab even when the
+ * call fails, and OPS-14's state `legal` (a 403 `legal_not_accepted`: the acceptance screen).
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
@@ -328,6 +328,64 @@ describe('sso_required (PLT-18)', () => {
     h.store.ssoRequired('/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents')
     h.store.unauthorized('/api/v1/auth/sign-in?prompt=login')
     expect(h.timers).toHaveLength(1)
+  })
+})
+
+describe('legal_not_accepted (OPS-14)', () => {
+  const legal = () => new PlatformApiError({ status: 403, code: 'legal_not_accepted', message: 'me.get: accept the legal documents', routeId: 'me.get' })
+
+  test('at load: state legal, signed in but not signed-in; nothing posted; once accepted, me.get signs the tab in', async () => {
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    expect(h.store.snapshot()).toEqual({ state: 'legal' })
+    expect(h.posted).toEqual([])
+    h.answer(me())
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('signed-in')
+    expect(h.csrf).toEqual(['csrf-1'])
+  })
+
+  test('a 403 on another call while signed in (a new version): state legal; repeated, nothing changes', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.legalNotAccepted()
+    h.store.legalNotAccepted()
+    expect(h.store.snapshot()).toEqual({ state: 'legal' })
+    // A refresh that is still refused keeps it
+    h.fail(legal(), () => h.store.legalNotAccepted())
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('legal')
+  })
+
+  test('a signed-out tab stays signed out', async () => {
+    const h = harness()
+    h.fail(unauthenticated())
+    await h.store.ensureLoaded()
+    h.store.legalNotAccepted()
+    expect(h.store.snapshot().state).toBe('signed-out')
+  })
+
+  test('signing out from the acceptance screen tells the other tabs and clears the browser data, as from a signed-in tab', async () => {
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    expect(h.clearings()).toBe(1)
+    expect(h.assigned).toEqual(['/sign-in'])
+    expect(h.store.snapshot().state).toBe('signed-out')
+  })
+
+  test('a 401 on the acceptance screen (the session ended): signed out, and the other tabs told', async () => {
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    h.store.unauthorized(null)
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.posted).toEqual([SESSION_ENDED_MESSAGE])
   })
 })
 

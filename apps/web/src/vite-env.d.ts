@@ -20,3 +20,9 @@ interface ImportMetaEnv {
   readonly NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS?: string
 }
 
+
+/** The legal pages' texts, `src/legal/*.md`, and the notices, read and checked by build/legal-documents.ts (OPS-14). */
+declare module 'virtual:nexgile-legal-documents' {
+  const legal: import('./legal/documents').LegalModule
+  export default legal
+}

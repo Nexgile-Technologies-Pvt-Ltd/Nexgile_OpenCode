@@ -32,6 +32,7 @@ import { openApiHandlers } from './http/openapi.ts'
 import { privacyExportHandlers } from './privacy/export-handlers.ts'
 import { privacyHandlers } from './privacy/handlers.ts'
 import { oauthHandlers } from './modules/oauth/handlers.ts'
+import { legalHandlers } from './legal/handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -62,5 +63,6 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...privacyHandlers(deps),
     ...privacyExportHandlers(deps),
     ...oauthHandlers(deps),
+    ...legalHandlers(deps),
   }
 }

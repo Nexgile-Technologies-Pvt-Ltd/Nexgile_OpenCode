@@ -64,6 +64,7 @@ describe('bun run db:migrate', () => {
       'idempotency_keys',
       'invitations',
       'jobs',
+      'legal_acceptances',
       'memberships',
       'notification_preferences',
       'notifications',

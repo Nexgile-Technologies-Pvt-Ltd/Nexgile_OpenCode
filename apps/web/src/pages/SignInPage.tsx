@@ -148,8 +148,9 @@ export default function SignInPage() {
   }, [accountDeleted])
 
   useEffect(() => {
-    // A sign-in that came back refused keeps its message, even for someone still signed in
-    if (state === 'signed-in' && !errorKey) goTo(returnTo)
+    // A sign-in that came back refused keeps its message, even for someone still signed in. Someone who has the legal
+    // documents to accept (OPS-14) goes too: the page shows the acceptance screen first
+    if ((state === 'signed-in' || state === 'legal') && !errorKey) goTo(returnTo)
   }, [state, errorKey, returnTo])
 
   return (

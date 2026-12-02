@@ -1078,6 +1078,28 @@ the name of whoever approved it on the issue, development builds and dry runs pa
 print it as pending, and `bun run build --release` fails. An exception for another
 licence than the one installed does not apply, so a licence change is reviewed again.
 
+### The web app, the images and the site (OPS-14)
+
+| Deployable | Notices | The list's packages |
+|---|---|---|
+| Web app | `LICENSE.txt`, `NOTICE.txt` and `THIRD_PARTY_LICENSES.txt` at the root of `apps/web/dist`, shown on `/legal/notices` | `apps/web/vite-plugins/third-party-licenses.ts` during `vite build`: the packages of every chunk's module ids and asset files, workers included (`dist/meta/web-bundle.json`). The build fails on a licence the policy refuses. |
+| `platform-api` image | `/usr/share/doc/nexgile/` holds `LICENSE`, `NOTICE`, `TRADEMARK.md` and `THIRD_PARTY_LICENSES.txt` | The `notices` stage of `infra/Dockerfile.api` runs `collect.ts --entry apps/platform-api --check --out /licenses` on the image's own production install, then `infra/notices/debian-packages.sh` appends the image's Debian packages, each pointing to its `/usr/share/doc/<package>/copyright` |
+| `cloud-runner` image | the same, in `/usr/share/doc/nexgile/` | The same in `infra/Dockerfile.runner`, on `/prod` (the root package, `apps/cloud-runner` and `packages/pi-agent-server`), so the Claude Agent SDK's terms are in the list |
+| `code.nexgile.com` | `LICENSE.txt` and `NOTICE.txt` at the root, linked from every docs and policy page's footer | `scripts/build-nexgile-site.ts` |
+
+Each list follows the policy above. `bun run licenses:check` (Cloud CI's `licenses` job) checks the
+installed dependency trees of the three entries in under a second, without a build, so a refused
+licence fails before any image or bundle holds it. The images also carry the OCI labels `licenses`
+(`Apache-2.0`), `vendor` (`Nexgile Technologies Pvt Ltd`), `source` and `title`
+(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's, the
+Copilot CLI's) are in `docs/legal/third-party-terms.md`.
+
+```bash
+bun run licenses:check
+bun scripts/licenses/collect.ts --entry apps/cloud-runner --out /tmp/licenses   # one image's files, as its Dockerfile writes them
+NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/image-notices.test.ts               # after building the images
+```
+
 ## Crash reports and source maps
 
 Crash reports are opt-in (`apps/electron/src/main/crash-reporting.ts`, `PRIVACY.md`). For

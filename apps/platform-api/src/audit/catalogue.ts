@@ -19,10 +19,12 @@
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
 import {
+  ACCEPTED_DOCUMENTS,
   AuditExportFilters as AuditExportFiltersSchema,
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
+  LEGAL_VERSION_PATTERN,
   OAUTH_CLIENT_KINDS,
   OAUTH_DONE_RESULTS,
   OAUTH_RESOURCE_PATHS,
@@ -155,6 +157,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({}),
     description: 'A person signed out.',
     sample: {},
+  },
+  'legal.accepted': {
+    targetType: 'user',
+    details: z.strictObject({ document: z.enum(ACCEPTED_DOCUMENTS), version: z.string().max(10).regex(LEGAL_VERSION_PATTERN) }),
+    description: 'A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14).',
+    sample: { document: 'terms', version: '2026-12-02' },
   },
   'auth.session.revoked': {
     targetType: 'session',

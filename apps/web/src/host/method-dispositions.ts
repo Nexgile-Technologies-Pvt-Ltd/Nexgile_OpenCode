@@ -96,7 +96,8 @@ const RUNNER_CHANNEL = (until: string): Disposition => ({ kind: 'hidden', reason
  */
 export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, Disposition>>> = {
   // about (1)
-  openNotices: LATER('OPS-14'),
+  // OPS-14: the web app's notices page, /legal/notices, in a new tab (methods/open-url.ts)
+  openNotices: BROWSER,
   // account (5)
   getNexgileAccountStatus: REPLACED_UNTIL('WEB-03'),
   startNexgileSignIn: REPLACED_UNTIL('WEB-03'),

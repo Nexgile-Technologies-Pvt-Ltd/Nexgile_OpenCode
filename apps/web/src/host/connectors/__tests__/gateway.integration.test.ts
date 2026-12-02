@@ -78,7 +78,18 @@ async function signIn(email: string): Promise<void> {
     }
     break
   }
-  const me = await fetch(`${stack.web}/api/v1/me`, { headers: { cookie: jars.header(WEB_ORIGIN) } })
+  let me = await fetch(`${stack.web}/api/v1/me`, { headers: { cookie: jars.header(WEB_ORIGIN) } })
+  // OPS-14: someone who has not accepted the legal documents accepts them first, as the web app's screen does
+  if (me.status === 403 && ((await me.json()) as { error?: { code?: string } }).error?.code === 'legal_not_accepted') {
+    const required = (await (await webFetch(`${stack.web}/api/v1/legal/required`)).json()) as { required: Array<{ document: string; version: string }>; csrfToken: string }
+    const accepted = await webFetch(`${stack.web}/api/v1/legal/accept`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': required.csrfToken },
+      body: JSON.stringify(required.required.map(({ document, version }) => ({ document, version }))),
+    })
+    if (accepted.status !== 200) throw new Error(`accepting the legal documents for ${email} answered ${accepted.status}`)
+    me = await fetch(`${stack.web}/api/v1/me`, { headers: { cookie: jars.header(WEB_ORIGIN) } })
+  }
   if (me.status !== 200) throw new Error(`signing ${email} in did not work: /api/v1/me answered ${me.status}`)
 }
 

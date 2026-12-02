@@ -92,6 +92,8 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
         }
         // The signed-in person the organisation pages' guards ask for (WEB-03): a member of acme-dev
         if (pathname === '/api/v1/me') return Response.json(SIGNED_IN)
+        // OPS-14: nothing to accept and no changed legal document
+        if (pathname === '/api/v1/legal/required') return Response.json({ required: [], updated: [], csrfToken: SIGNED_IN.csrfToken })
         // Every other path is a page of the shell, as on the dev server
         return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } })
       },

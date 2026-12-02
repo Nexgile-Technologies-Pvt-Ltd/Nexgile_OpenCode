@@ -81,3 +81,5 @@ infra/
 # RUN-09's runner profile, which platform-api checks when the Docker runner provider is chosen (platform-api image)
 !infra/runner/security/profile.json
 !infra/runner/security/seccomp-runner.json
+# OPS-14: the Debian package listing both images append to their THIRD_PARTY_LICENSES.txt
+!infra/notices/debian-packages.sh

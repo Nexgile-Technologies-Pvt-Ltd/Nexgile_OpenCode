@@ -82,6 +82,30 @@
       "licence": "public domain",
       "reason": "A helper of bash-parser, released to the public domain (package.json and readme).",
       "approvedBy": ""
+    },
+    {
+      "package": "@img/sharp-libvips-*",
+      "licence": "LGPL-3.0-or-later",
+      "reason": "libvips, the image library sharp loads as its own shared library (a separate file under node_modules/@img, unmodified, replaceable), in the cloud images through server-core's image handling (OPS-14); its licence and notices ship in the list and its source is public (github.com/libvips/libvips). Needs the owner's (or counsel's) decision.",
+      "approvedBy": ""
+    },
+    {
+      "package": "@github/copilot",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "The GitHub Copilot CLI, which the Copilot SDK (a root dependency) runs, in the cloud-runner image (OPS-14). Its LICENSE.md (shipped in the list) allows redistributing it unmodified as part of a service that does more than it; counsel confirms the hosted use (docs/legal/third-party-terms.md).",
+      "approvedBy": ""
+    },
+    {
+      "package": "@github/copilot-*",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "The Copilot CLI's program for each platform, under the same GitHub Copilot CLI License as @github/copilot (its LICENSE.md ships in the list), in the cloud-runner image (OPS-14).",
+      "approvedBy": ""
+    },
+    {
+      "package": "duck",
+      "licence": "BSD",
+      "reason": "A helper of lop (mammoth, markitdown-js) in the cloud-runner image (OPS-14): package.json says \"BSD\" and its LICENSE is the BSD 2-Clause text (Copyright (c) 2013 Michael Williamson), which the list includes.",
+      "approvedBy": ""
     }
   ]
 }

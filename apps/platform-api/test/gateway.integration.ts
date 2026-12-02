@@ -1145,7 +1145,9 @@ describe('lifecycle', () => {
       },
       createCapturingLogger({ env: 'test', version: 'test' }).logger,
       {
-        deps: { db: w.t.db, now: () => w.clock.now, runners, keys: w.deps.keys, lifecycle: new Lifecycle(), authorizer: dbAuthorizer(w.t.db) },
+        // legal: the world's allow-all gate, since its people signed in on its app and accepted nothing (OPS-14's gate on
+        // the upgrade is acceptance.integration.ts's case)
+        deps: { db: w.t.db, now: () => w.clock.now, runners, keys: w.deps.keys, lifecycle: new Lifecycle(), authorizer: dbAuthorizer(w.t.db), legal: w.deps.legal },
         keyStartup: false,
         gateway: { instanceId: 'gw-main', timers: false },
       },

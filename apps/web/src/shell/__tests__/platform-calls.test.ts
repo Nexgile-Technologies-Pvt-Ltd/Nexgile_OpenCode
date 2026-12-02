@@ -151,6 +151,27 @@ describe('a 401', () => {
     expect(isHandledBySession({ code: 'forbidden' })).toBe(false)
   })
 
+  test('OPS-14: a 403 legal_not_accepted tells the session (the acceptance screen), on me.get and on any other call; the page leaves it to the session', async () => {
+    let told = 0
+    const details = { required: [{ document: 'terms', version: '2026-12-02', url: '/legal/terms' }] }
+    const answers = [errorAnswer(403, 'legal_not_accepted', details), errorAnswer(403, 'legal_not_accepted', details), errorAnswer(403, 'forbidden')]
+    const { fetch } = fakeFetch((_request, index) => answers[index]!)
+    const client = createWebPlatformClient({ onUnauthorized: () => {}, onLegalNotAccepted: () => void told++, fetch })
+    const codes: Array<string | undefined> = []
+    await client.call('me.get', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    await client.call('me.sessions.list', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    await client.call('me.sessions.list', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    expect([told, codes]).toEqual([2, ['legal_not_accepted', 'legal_not_accepted', 'forbidden']])
+    expect(isHandledBySession({ code: 'legal_not_accepted' })).toBe(true)
+
+    // The session store over the same client: state `legal`, then signed in once me.get answers
+    const store = new SessionStore({ client: createWebPlatformClient({ onUnauthorized: () => {}, onLegalNotAccepted: () => store.legalNotAccepted(), fetch: fakeFetch((_request, index) => (index === 0 ? errorAnswer(403, 'legal_not_accepted', details) : { status: 200, body: meBody() })).fetch }), channel: null })
+    await store.ensureLoaded()
+    expect(store.snapshot().state).toBe('legal')
+    await store.refresh()
+    expect(store.snapshot().state).toBe('signed-in')
+  })
+
   test('PLT-18: a 403 sso_required tells the session its sign-in address through the provider; an address elsewhere is dropped; the page leaves it to the session', async () => {
     const sso: string[] = []
     const answers = [

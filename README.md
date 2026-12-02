@@ -86,6 +86,8 @@ Press **Shift+Tab** in the chat to cycle modes.
 
 Your workspaces, chats and credentials stay on your computer. Messages go only to the AI provider you configure. Crash reports are **opt-in**: the app asks once, and you can change it in **Settings > App > Privacy**. Nothing is sent to Nexgile until you agree. Read the full [privacy policy](PRIVACY.md).
 
+The hosted products, Cloud and Specs, have their own privacy notice, terms of service, acceptable use policy, subprocessor list, cookie notice and data processing agreement: the web app publishes them at `/legal/privacy`, `/legal/terms` and the other `/legal/*` pages, from the texts in [apps/web/src/legal/](apps/web/src/legal/) ([how they are published](docs/legal/publishing.md)).
+
 ## Development
 
 ```bash
@@ -405,6 +407,8 @@ Logs are written to:
 ## License
 
 Nexgile Code is licensed under the Apache License 2.0, see [LICENSE](LICENSE). It includes software from Craft Agents, Copyright 2026 Craft Docs Ltd., also under the Apache License 2.0; see [NOTICE](NOTICE).
+
+The cloud web app shows the licence, NOTICE, [TRADEMARK.md](TRADEMARK.md) and the list of the third-party packages it includes at `/legal/notices`; each container image holds the same files in `/usr/share/doc/nexgile/`, and `bun run licenses:check` checks every dependency's licence against [scripts/licenses/policy.json](scripts/licenses/policy.json). Dependencies that come with terms beyond their licence are in [docs/legal/third-party-terms.md](docs/legal/third-party-terms.md).
 
 This project uses the [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk), which is subject to [Anthropic's Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms).
 

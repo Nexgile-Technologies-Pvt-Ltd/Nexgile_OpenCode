@@ -32,7 +32,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
 | Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
-| `LICENSE`, `NOTICE`, `TRADEMARK.md` | `/app` and `/usr/share/doc/nexgile-runner` | the licence notices (OPS-14 adds the third-party notices from the SBOM) |
+| `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_LICENSES.txt` | `/app` (the first three) and `/usr/share/doc/nexgile` | the licence notices and the third-party list: every npm package of the production install with its licence texts (scripts/licenses/collect.ts) and the image's Debian packages (infra/notices/debian-packages.sh), OPS-14 |
 
 Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
 (emptied to their `package.json`, which `bun install --frozen-lockfile` needs), any `.env*` file, `.git`, tests,

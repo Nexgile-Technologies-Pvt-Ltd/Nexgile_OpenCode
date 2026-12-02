@@ -134,6 +134,7 @@ describe('readGlobalTables', () => {
       'feature_flag_changes',
       'feature_flags',
       'idempotency_keys',
+      'legal_acceptances',
       'oauth_clients',
       'oauth_codes',
       'oauth_grants',

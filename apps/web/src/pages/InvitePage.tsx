@@ -22,7 +22,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
-import { SessionErrorScreen } from '../shell/SignedInRoute'
+import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
 import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
 import { signInStartUrl } from './SignInPage'
@@ -141,6 +141,8 @@ export default function InvitePage() {
   }
   if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
   if (state === 'loading') return <LoadingScreen />
+  // OPS-14: someone new accepts the legal documents first; the invitation is looked up once they have
+  if (state === 'legal') return <AcceptScreen />
   if (state === 'signed-out') {
     return (
       <PageColumn>

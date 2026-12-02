@@ -36,6 +36,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
+import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
 import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
@@ -151,6 +152,12 @@ export interface AppDeps {
    * because `authenticator` is wrapped with it.
    */
   oauth: { metrics: OAuthMetrics; verifier: OAuthVerifier }
+  /**
+   * The legal documents (OPS-14): `requireLegalAcceptance` asks it on every route a person calls (the binder) and on
+   * the gateway upgrade; legal.required and legal.accept answer with its versions. test/helpers/test-app.ts passes
+   * `ALLOW_ALL_LEGAL_GATE` unless a test asks for the real one.
+   */
+  legal: LegalGate
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -288,5 +295,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     gitTokens,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     oauth,
+    legal: overrides.legal ?? createLegalGate({ db, now }),
   }
 }

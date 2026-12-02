@@ -20,9 +20,9 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 704 | 0 |
-| Served by web host | 46 | 0 |
+| Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 127 | |
+| Not offered | 126 | |
 
 ### Planned, by issue
 
@@ -312,13 +312,13 @@ Not offered:
 
 ### about
 
-1 channels: 0 work, 1 not offered.
+1 channels: 1 work.
 
-Not offered:
+Works in the cloud:
 
-| Channel | Why |
-| --- | --- |
-| `about:openNotices` | Opens the desktop app's licence notices; the web app's notices are OPS-14's. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `about:openNotices` | Served by web host | any signed-in member | Opens the web app's notices page, /legal/notices, in a new tab (OPS-14). |
 
 ### shell
 

@@ -109,11 +109,33 @@ its crash reports.
 | `/o/:orgSlug/settings/:page` | Organisation settings (`settings/OrgSettingsPage.tsx`): the pages registered in `settings/pages/index.ts` (see "Organisation settings" below); a page another issue builds shows the placeholder naming that issue | WEB-07 | settings |
 | `/o/:orgSlug/specs/*` | The Specs area (`specs/routes.tsx`, flag `specs.enabled`): the projects, a project's home and settings, a spec, a work item's placeholder (SPC-10); see "Specs area" below | SPC-16 | specs |
 | `/f/:orgId/:token` | Placeholder | SAG-05 | shell |
-| `/legal/:document` | Placeholder | OPS-14 | shell |
+| `/legal/:document` | The legal pages, without signing in (`legal/LegalPage.tsx`): `terms`, `acceptable-use`, `privacy`, `subprocessors`, `cookies`, `dpa`, `notices`; their texts are `src/legal/*.md` (see "Legal pages" below); another document is the not-found page | OPS-14 | shell |
 | `/__dev/runner` | The shared app on the headless server (development build only) | WEB-01 | workspace |
 
 `/api`, `/mcp` and `/.well-known/oauth-protected-resource…`, `/.well-known/oauth-authorization-server…` never reach the shell: the
 development and preview servers send them to platform-api (`build/dev-proxy.ts`, one table that WEB-10's server uses too).
+
+## Legal pages
+
+OPS-14 (#475). The texts are Markdown files in `src/legal/` (`terms.md`, `acceptable-use.md`, `privacy.md`,
+`subprocessors.md`, `cookies.md`, `dpa.md`, `notices.md`), each with front matter `title`, `version` (the date it takes
+effect), `requiresReacceptance` and `draft` ("Draft, not yet reviewed" until counsel signs it off). `build/legal-documents.ts`
+reads and checks them when the build starts (`src/legal/documents.ts`) and hands them to `LegalPage.tsx` as the virtual
+module `virtual:nexgile-legal-documents`, with the texts of LICENSE, NOTICE and TRADEMARK.md for `/legal/notices`. The
+build fails on a missing text, a version or `requiresReacceptance` that differs from `LEGAL_VERSIONS`
+(`packages/platform-client/src/legal.ts`), Markdown the pages cannot show (`src/legal/markdown.ts`: headings `##` to
+`####`, paragraphs, lists, tables, bold, code, links to `/…`, `#…`, `https:` and `mailto:`), a `[TBD: …]` in a text that
+is not a draft, or a subprocessor table that differs from `docs/privacy/subprocessors.md` (`bun apps/web/scripts/publish-subprocessors.ts`
+rewrites it). The pages are drawn as React elements: no HTML is set (Trusted Types, WEB-10).
+
+- Links: `legal/LegalLinks.tsx` at the bottom of `/sign-in`, `/sign-up`, the acceptance screen and each legal page; the
+  Help menu's "Terms and privacy" (`shell/help-links.ts`); the shared app's "Open source notices" opens `/legal/notices`
+  (`host/methods/open-url.ts`).
+- Acceptance: until the person has accepted the current terms, acceptable use policy and privacy notice, the platform
+  answers 403 `legal_not_accepted` and the session is `legal`; `legal/AcceptScreen.tsx` calls `legal.required` (the list
+  and the CSRF token) and `legal.accept`, then reads the session again. A change that needs no new acceptance shows
+  `legal/UpdatedBanner.tsx` under the header for 30 days, until it is closed (`nexgile.web.legalUpdated.v1`).
+- How to publish a new version: `docs/legal/publishing.md`.
 
 ## Session, sign-in guard and organisations
 
@@ -125,8 +147,9 @@ WEB-03 gives every later page these (keep the names; the person-facing guide is 
   and goes out as `X-CSRF-Token` on unsafe methods. A 401 goes to the session; a 401 `reauth_required` is read from its
   body: `ReauthNotice` shows `web.signIn.reauthRequired`, then the tab goes to its `details.signInUrl` (only
   `/api/v1/auth/sign-in?…` of this origin is followed).
-- **`src/shell/session.ts`**: `sessionStore` and `useSession()` (`loading`, `signed-out`, `signed-in`, `error`; the
-  first page that asks loads `me.get` once), `useKnownSession()` (reads without asking: the header), `requireSignedIn(path)`,
+- **`src/shell/session.ts`**: `sessionStore` and `useSession()` (`loading`, `signed-out`, `signed-in`, `legal`, `error`; the
+  first page that asks loads `me.get` once; `legal` is OPS-14's 403 `legal_not_accepted`, on `me.get` or any other call:
+  `SignedInRoute`, `/` and `/invite` then show the acceptance screen, `legal/AcceptScreen.tsx`), `useKnownSession()` (reads without asking: the header), `requireSignedIn(path)`,
   `orgBySlug(slug)`, `homePathFor(session)`. The session is read again on `visibilitychange` when the last answer is
   older than 5 minutes and after every organisation change. A 401 signs the tab out and posts `{ type: 'signed-out' }`
   on `BroadcastChannel('nexgile-session')`; the other tabs sign out too. A failed `me.get` while signed in keeps the

@@ -9,8 +9,8 @@
  * Upgrade checks, in this order, each answered as plain HTTP before any upgrade:
  * 1. `Origin` exactly one of PLATFORM_ALLOWED_ORIGINS (403; a missing Origin too), `Sec-Fetch-Site`, when sent,
  *    `same-origin` or `same-site` (403); a GET with `Upgrade: websocket` (405, 400).
- * 2. The session cookie (PLT-03's authenticator: 401, with the cookie cleared when it is bad). OPS-14's
- *    `requireLegalAcceptance` is not on main yet; whichever of PLT-08 and OPS-14 lands second adds the call here.
+ * 2. The session cookie (PLT-03's authenticator: 401, with the cookie cleared when it is bad), then OPS-14's
+ *    `requireLegalAcceptance` (403 `legal_not_accepted` until the person accepted the current legal documents).
  * 3. The upgrade rate (30 a minute per person, 60 per address; 429 with Retry-After). It runs before the database
  *    work of the next steps on purpose, so a client stuck in a reconnect loop costs a counter, not a transaction.
  * 4. `workspace.connect` (PLT-04, PLT-07's grant): 404 for a non-member or another organisation's workspace, 403
@@ -26,6 +26,7 @@ import { gatewayCloseInfo, ROUTES } from '@nexgile/platform-client'
 import { recordActivity } from '../../audit/activity.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError, toErrorResponse } from '../../http/errors.ts'
+import { requireLegalAcceptance } from '../../legal/acceptance.ts'
 import { deniedError } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { WebSocketRoute } from '../../server.ts'
@@ -344,7 +345,13 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       }
       if (principal.kind !== 'user') return refuse(requestLog, requestId, { error: new ApiError('unauthenticated'), outcome: 'unauthenticated' })
       const user = principal
-      // OPS-14: `requireLegalAcceptance` goes here once apps/platform-api/src/legal is on main.
+      // OPS-14: a person who has not accepted the current legal documents gets no connection (403 legal_not_accepted)
+      try {
+        await requireLegalAcceptance(deps.legal, user, GATEWAY_ROUTE.id)
+      } catch (err) {
+        if (err instanceof ApiError) return refuse(requestLog, requestId, { error: err, outcome: 'legal_not_accepted' }, user.userId)
+        throw err
+      }
 
       for (const [key, limit, subject] of [
         ['user', UPGRADES_PER_MINUTE_PER_USER, `user:${user.userId}`],

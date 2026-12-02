@@ -1,9 +1,10 @@
 /**
  * OPS-04 step 9: the Help menu in the shell's header (OPS-09 extends this file with "Report a problem").
  *
- * The menu exists only when the web build has `NEXGILE_WEB_PUBLIC_STATUS_URL`: the stack this suite starts gets
- * `E2E_STATUS_URL` (playwright.config.ts `webServer.env`; CI's "Start the local stack" step in web-e2e.yml sets the
- * same). Against a stack started without it the tests skip and say why.
+ * The menu always has OPS-14's "Terms and privacy" (legal.e2e.ts checks that item). "Service status" is there only
+ * when the web build has `NEXGILE_WEB_PUBLIC_STATUS_URL`: the stack this suite starts gets `E2E_STATUS_URL`
+ * (playwright.config.ts `webServer.env`; CI's "Start the local stack" step in web-e2e.yml sets the same), and it is then
+ * the first item. Against a stack started without it the status cases skip and say why.
  *
  * Checked: Enter and Space open it with focus on the first item, the arrow keys, Home and End keep focus on its items,
  * Escape closes it and puts focus back on its button, the item opens the status page in a new tab with
@@ -16,16 +17,24 @@ import { expect, test } from './support/fixtures.ts'
 export const E2E_STATUS_URL = 'http://127.0.0.1:5180/status-page-e2e'
 const STATUS_URL = process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || E2E_STATUS_URL
 
+/** Skips the case when the build has no status page (the menu then has OPS-14's item only). */
+async function skipWithoutStatus(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByRole('button', { name: 'Help' }).click()
+  const shown = await page.getByRole('menuitem', { name: 'Service status' }).count()
+  await page.keyboard.press('Escape')
+  test.skip(shown === 0, 'the web app was started without NEXGILE_WEB_PUBLIC_STATUS_URL (a reused stack): no status item to test')
+}
+
 test.describe('the Help menu @smoke', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/sign-in')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    const shown = await page.locator('[data-help-menu]').count()
-    test.skip(shown === 0, 'the web app was started without NEXGILE_WEB_PUBLIC_STATUS_URL (a reused stack): no Help menu to test')
+    await expect(page.locator('[data-help-menu]')).toBeVisible()
   })
 
   for (const key of ['Enter', 'Space'] as const) {
     test(`${key} opens it with focus on its first item; Escape closes it and focus returns to its button`, async ({ page }) => {
+      await skipWithoutStatus(page)
       const button = page.getByRole('button', { name: 'Help' })
       await button.focus()
       await page.keyboard.press(key)
@@ -33,6 +42,7 @@ test.describe('the Help menu @smoke', () => {
       await expect(menu).toBeVisible()
       const item = menu.getByRole('menuitem', { name: 'Service status' })
       await expect(item).toBeFocused()
+      await expect(menu.getByRole('menuitem').nth(1)).toHaveText('Terms and privacy')
       await page.keyboard.press('Escape')
       await expect(menu).toBeHidden()
       await expect(button).toBeFocused()
@@ -63,6 +73,7 @@ test.describe('the Help menu @smoke', () => {
   })
 
   test('"Service status" opens the status page in a new tab, with noopener noreferrer', async ({ page }) => {
+    await skipWithoutStatus(page)
     await page.getByRole('button', { name: 'Help' }).click()
     const item = page.getByRole('menuitem', { name: 'Service status' })
     await expect(item).toHaveAttribute('href', new URL(STATUS_URL).href)

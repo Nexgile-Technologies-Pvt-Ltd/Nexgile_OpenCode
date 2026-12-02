@@ -83,6 +83,7 @@
     "lint:i18n:sorted": "bun scripts/sort-locales.ts --check",
     "lint": "bun run lint:electron && bun run lint:app-ui && bun run lint:shared && bun run lint:ui && bun run lint:platform",
     "licenses:desktop": "bun scripts/licenses/collect.ts --entry apps/electron --check",
+    "licenses:check": "bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --check",
     "link": "bun link",
     "electron:clean": "bun run scripts/electron-clean.ts",
     "electron:build:main": "bun run scripts/electron-build-main.ts",

@@ -15,6 +15,7 @@ import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
+import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
@@ -65,6 +66,7 @@ export const ROUTES = {
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,
+  ...LEGAL_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

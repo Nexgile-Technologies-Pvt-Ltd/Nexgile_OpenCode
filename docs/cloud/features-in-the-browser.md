@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (664 of the app's 862 client methods go to it). Another 65 are answered by the browser tab itself:
+run on the cloud runner (664 of the app's 862 client methods go to it). Another 66 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -51,7 +51,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (133 methods)
+## What is not in the browser (132 methods)
 
 The controls for these are not shown in the web app.
 
@@ -204,7 +204,6 @@ The web app adds these in the release named.
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
-| about | `openNotices` | Opens the desktop app's licence notices; the web app's notices are OPS-14's. | OPS-14 |
 | app | `showBrowserPanelMenu` | The browser panel's menu comes with the panel. | WEB-08 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |

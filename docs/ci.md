@@ -633,6 +633,9 @@ The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
 OPS-05 adds the five scan jobs of Security: `Security / sast`,
 `Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
 `Security / workflows` (OPS-05 leaves `iac` advisory).
+OPS-14 adds `Cloud CI / licenses` (`bun run licenses:check`: every package of
+the web app, the API image and the runner image against
+`scripts/licenses/policy.json`).
 
 ## Owner actions
 

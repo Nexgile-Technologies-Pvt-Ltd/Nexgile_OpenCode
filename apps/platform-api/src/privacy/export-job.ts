@@ -513,6 +513,22 @@ async function membershipsPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('memberships', orgs.length)
 }
 
+/** legal-acceptances.json (OPS-14): each version of the terms, acceptable use policy and privacy notice the person accepted. */
+async function legalAcceptancesPart(ctx: ExportPartContext): Promise<void> {
+  type Acceptance = { user_id: string; document: string; version: string; accepted_at: Date }
+  const rows: Acceptance[] = await ctx.db.withUser(
+    ctx.userId,
+    (tx) => tx.named('privacy.export_legal_acceptances')<Acceptance>`
+      select user_id, document, version, accepted_at from legal_acceptances where user_id = ${ctx.userId} order by accepted_at, document, version`,
+    { name: 'privacy.export_legal_acceptances' },
+  )
+  ctx.archive.addJson(
+    'legal-acceptances.json',
+    rows.map((r) => ({ userId: r.user_id, document: r.document, version: r.version, acceptedAt: iso(r.accepted_at) })),
+  )
+  ctx.count('legalAcceptances', rows.length)
+}
+
 async function notificationsPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await myOrgs(ctx)
   type Pref = { org_id: string | null; type: string; channel: string; enabled: boolean; updated_at: Date }
@@ -590,6 +606,7 @@ const BUILT_IN: Record<ExportKind, Array<[string, ExportPartFn]>> = {
     ['profile', profilePart],
     ['memberships', membershipsPart],
     ['notifications', notificationsPart],
+    ['legal-acceptances', legalAcceptancesPart],
   ],
 }
 

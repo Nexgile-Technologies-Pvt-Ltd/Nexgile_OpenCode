@@ -22,8 +22,9 @@ Commercial Terms of Service: https://www.anthropic.com/legal/commercial-terms
 ---
 
 The open-source packages and programs included in Nexgile Code, with their
-licences, are listed in THIRD_PARTY_LICENSES.txt, which ships with the app
-(Settings > App > About > Open-source notices).
+licences, are listed in THIRD_PARTY_LICENSES.txt, which ships with the desktop
+app (Settings > App > About > Open-source notices), with each container image
+(/usr/share/doc/nexgile/) and with the web app (/legal/notices).
 
 ---
 

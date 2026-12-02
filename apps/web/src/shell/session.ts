@@ -15,6 +15,10 @@
  * - A 401 `reauth_required` keeps the session: the tab shows `web.signIn.reauthRequired`, then goes
  *   to the answer's sign-in address. A 403 `sso_required` (PLT-18) does the same with
  *   `web.signIn.ssoRequired`, through the organisation's own identity provider, back to the page.
+ * - A 403 `legal_not_accepted` (OPS-14: the person has not accepted the current terms, acceptable use policy and
+ *   privacy notice, at their first sign-in or after a version that asks for it) on `me.get` or on any other call is
+ *   state `legal`: signed in, and every page that needs the session shows the acceptance screen
+ *   (`legal/AcceptScreen.tsx`) until the person accepts, which reads the session again.
  * - Any other failure of the first `me.get` is state `error` (the error screen with Retry, never the
  *   sign-in page); a failed refresh of a signed-in tab keeps what it had.
  * - Every way a signed-in tab's session ends (its own sign-out, another tab's, a 401) removes the
@@ -24,7 +28,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { navigateShell } from './router'
-import { platform, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
@@ -36,7 +40,8 @@ export interface ShellSession {
   currentOrgId: string | null
 }
 
-export type SessionState = 'loading' | 'signed-out' | 'signed-in' | 'error'
+/** `legal`: signed in, but the legal documents must be accepted first (OPS-14). */
+export type SessionState = 'loading' | 'signed-out' | 'signed-in' | 'legal' | 'error'
 
 export interface SessionSnapshot {
   /** `idle` until a page first asks for the session. */
@@ -137,6 +142,10 @@ export class SessionStore {
         if (this.snap.state === 'loading') this.set({ state: 'signed-out' })
         return
       }
+      if (code === 'legal_not_accepted') {
+        this.legalNotAccepted()
+        return
+      }
       if (this.snap.state === 'signed-in') {
         this.deps.warn?.('[session] GET /api/v1/me failed; keeping the signed-in state', error)
         return
@@ -164,6 +173,15 @@ export class SessionStore {
     this.clear(true)
   }
 
+  /**
+   * A 403 `legal_not_accepted` (OPS-14, installed as the platform client's handler, and from `me.get`): state `legal`,
+   * which shows the acceptance screen instead of the pages that need the session. A signed-out tab stays signed out.
+   */
+  readonly legalNotAccepted = (): void => {
+    if (this.snap.state === 'legal' || this.snap.state === 'signed-out') return
+    this.set({ state: 'legal', ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
+  }
+
   /** A 403 `sso_required` (PLT-18): the notice, then a sign-in through the organisation's provider, back to this page. */
   readonly ssoRequired = (signInUrl: string): void => {
     if (this.snap.reauth) return
@@ -178,7 +196,8 @@ export class SessionStore {
    * (`browserData`); a tab that never had a session (the development runner's) keeps its own.
    */
   private clear(broadcast: boolean, browserData = false): void {
-    const wasSignedIn = this.snap.state === 'signed-in'
+    // A person on the acceptance screen is signed in
+    const wasSignedIn = this.snap.state === 'signed-in' || this.snap.state === 'legal'
     if (wasSignedIn || browserData) this.clearing = this.clearBrowserData()
     this.sequence += 1
     this.deps.client.setCsrfToken(null)
@@ -208,7 +227,7 @@ export class SessionStore {
     } catch {
       endSessionUrl = null
     }
-    if (this.snap.state === 'signed-in') this.clear(true, true)
+    if (this.snap.state === 'signed-in' || this.snap.state === 'legal') this.clear(true, true)
     else this.clear(false, true)
     // Leaving the page could stop the clearing half-way
     await this.clearing
@@ -266,6 +285,8 @@ setUnauthorizedHandler(sessionStore.unauthorized)
 setSsoRequiredHandler(sessionStore.ssoRequired)
 // OPS-13: a 403 org_suspended reads the session again, so `OrgRoute` shows the suspension page
 setOrgSuspendedHandler(() => void sessionStore.refresh())
+// OPS-14: a 403 legal_not_accepted shows the acceptance screen
+setLegalNotAcceptedHandler(sessionStore.legalNotAccepted)
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sessionStore.onVisible()

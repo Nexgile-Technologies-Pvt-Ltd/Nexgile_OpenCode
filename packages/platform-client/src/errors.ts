@@ -42,6 +42,11 @@ export const ERROR_CODES = {
    * (PLT-18 enforcement): `details.signInUrl` starts a sign-in through the organisation's provider.
    */
   sso_required: { status: 403, i18nKey: 'cloud.errors.ssoRequired' },
+  /**
+   * The person has not accepted the current terms, acceptable use policy or privacy notice (OPS-14): every route but
+   * `legal.required`, `legal.accept` and sign-out answers this, with `details.required` (`LegalNotAcceptedDetails`).
+   */
+  legal_not_accepted: { status: 403, i18nKey: 'cloud.errors.legalNotAccepted' },
   /** The workspace is suspended by an operator (OPS-13): it does not start or wake. */
   workspace_suspended: { status: 403, i18nKey: 'cloud.errors.workspaceSuspended' },
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },
@@ -54,6 +59,8 @@ export const ERROR_CODES = {
    * them (`{ id, name }`); the person transfers ownership or deletes the organisation first.
    */
   sole_owner: { status: 409, i18nKey: 'web.privacy.delete.soleOwner' },
+  /** `legal.accept` with a version that is not the document's current one (OPS-14): `details.current` names it. */
+  legal_version_outdated: { status: 409, i18nKey: 'cloud.errors.legalVersionOutdated' },
   gone: { status: 410, i18nKey: 'cloud.errors.gone' },
   /** A conditional request's precondition failed: `PUT` with `If-None-Match: *` on a name that exists (PLT-09). */
   precondition_failed: { status: 412, i18nKey: 'cloud.errors.preconditionFailed' },

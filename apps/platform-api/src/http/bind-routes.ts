@@ -8,8 +8,8 @@
  * paths, or path parameters without a schema). Each route is logged once at startup with its reasons (`route_bound`).
  *
  * Per-request order (after the app-wide request id, client IP and security headers): body limit → content type →
- * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, Idempotency-Key header
- * check, input validation, authorization, feature flags, stored answer lookup (middleware/idempotency.ts), the
+ * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, token scope, the legal
+ * documents' acceptance (OPS-14, legal/acceptance.ts), Idempotency-Key header check, input validation, authorization, feature flags, stored answer lookup (middleware/idempotency.ts), the
  * handler, response check, audit, storing the answer). A `session` GET redirect route with `signedOut` takes a caller
  * without a usable session to its handler as `anonymous` (WEB-16's source callback) instead of answering 401.
  *
@@ -57,6 +57,7 @@ import type { AppEnv, RequestContext } from './context.ts'
 import type { AppDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
 import { authenticateMiddleware, principalSatisfies } from './middleware/authenticate.ts'
+import { requireLegalAcceptance } from '../legal/acceptance.ts'
 import { bodyLimitMiddleware, cappedBodyStream, readBodyCapped, routeBodyLimit } from './middleware/body-limit.ts'
 import { contentTypeMiddleware, mediaType } from './middleware/content-type.ts'
 import { csrfMiddleware } from './middleware/csrf.ts'
@@ -757,6 +758,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     if (tokenScopes && !(route.scopes ?? []).some((s) => tokenScopes.includes(s))) {
       throw insufficientScope(route.scopes ?? [])
     }
+    // OPS-14: a person who has not accepted the current legal documents reaches only the routes of the acceptance
+    // screen and sign-out (403 legal_not_accepted). Public routes answer everyone alike and are not checked.
+    if (route.auth !== 'public') await requireLegalAcceptance(deps.legal, ctx.principal, route.id)
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)

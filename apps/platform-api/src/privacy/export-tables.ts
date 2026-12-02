@@ -341,6 +341,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // notification-preferences.json, notifications.json
     notification_preferences: ['user_id', 'org_id', 'type', 'channel', 'enabled', 'updated_at'],
     notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
+    // legal-acceptances.json (OPS-14)
+    legal_acceptances: ['user_id', 'document', 'version', 'accepted_at'],
     // oauth-grants.json (HND-06's part, modules/oauth/export.ts): the person's grants, each with its app's name and kind
     oauth_grants: ['id', 'user_id', 'client_id', 'scopes', 'resources', 'created_at', 'last_used_at', 'revoked_at', 'revoked_reason', 'last_client_info'],
     oauth_clients: ['kind', 'client_name'],

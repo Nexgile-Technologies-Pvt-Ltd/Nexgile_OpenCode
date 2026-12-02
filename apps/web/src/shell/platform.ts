@@ -14,6 +14,8 @@
  * - A 403 `org_suspended` (OPS-13: an operator suspended the organisation while the page was open) goes to the
  *   session too, which reads `GET /api/v1/me` again; the membership then says `suspended` and `OrgRoute` shows the
  *   suspension page.
+ * - A 403 `legal_not_accepted` (OPS-14: the terms, acceptable use policy and privacy notice must be accepted first, at
+ *   the first sign-in or after a version that asks for it) goes to the session, which shows the acceptance screen.
  * - A 403 `sso_required` (PLT-18: the organisation asks its members to sign in through its own identity provider)
  *   goes to the session with its `details.signInUrl` (`/api/v1/auth/sso/<slug>?returnTo=…`): the tab shows
  *   `web.signIn.ssoRequired`, then signs in there and comes back to the same page.
@@ -77,6 +79,8 @@ export interface WebPlatformClientOptions {
   onOrgSuspended?(): void
   /** Called on every 403 `sso_required` (PLT-18) with its checked sign-in address. */
   onSsoRequired?(signInUrl: string): void
+  /** Called on every 403 `legal_not_accepted` (OPS-14). */
+  onLegalNotAccepted?(): void
   /** Tests pass their own. */
   fetch?: FetchLike
 }
@@ -95,9 +99,10 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     fetch: (async (url: string, init: RequestInit) => {
       const res = await baseFetch(url, init)
       if (res.status === 401) reauth = await reauthOf(res)
-      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired)) {
+      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted)) {
         const error = await errorOf(res)
         if (error?.code === 'org_suspended') options.onOrgSuspended?.()
+        else if (error?.code === 'legal_not_accepted') options.onLegalNotAccepted?.()
         else if (error?.code === 'sso_required') {
           const url = ssoSignInUrl(error.details)
           if (url) options.onSsoRequired?.(url)
@@ -116,6 +121,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
 let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
 let orgSuspendedHandler: () => void = () => {}
 let ssoRequiredHandler: (signInUrl: string) => void = () => {}
+let legalNotAcceptedHandler: () => void = () => {}
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
 export function setUnauthorizedHandler(handler: (reauthUrl: string | null) => void): void {
@@ -132,9 +138,15 @@ export function setSsoRequiredHandler(handler: (signInUrl: string) => void): voi
   ssoRequiredHandler = handler
 }
 
+/** `session.ts` installs what a 403 `legal_not_accepted` does (OPS-14). */
+export function setLegalNotAcceptedHandler(handler: () => void): void {
+  legalNotAcceptedHandler = handler
+}
+
 /** The tab's client. */
 export const platform: PlatformClient = createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
+  onLegalNotAccepted: () => legalNotAcceptedHandler(),
 })
