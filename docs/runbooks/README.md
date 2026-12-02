@@ -35,3 +35,4 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
 | [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |
+| [data-breach.md](data-breach.md) | started from security-incident.md when personal data may have been exposed: who decides, who is told and by when, the decision log (OPS-07) | at least SEV2 |

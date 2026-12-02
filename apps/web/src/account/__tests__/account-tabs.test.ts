@@ -8,11 +8,12 @@ import { ROUTES } from '@nexgile/platform-client'
 import { ACCOUNT_TABS, accountTabOf, accountTabPath, hasRoute, visibleAccountTabs, type AccountTab } from '../AccountLayout'
 
 describe('ACCOUNT_TABS', () => {
-  test('profile, notifications, api-tokens, each with its label key and page', () => {
+  test('profile, notifications, api-tokens and OPS-07\'s privacy, each with its label key and page', () => {
     expect(ACCOUNT_TABS.map(tab => [tab.id, tab.labelKey])).toEqual([
       ['profile', 'web.account.tabs.profile'],
       ['notifications', 'web.account.tabs.notifications'],
       ['api-tokens', 'web.account.tabs.apiTokens'],
+      ['privacy', 'web.account.tabs.privacy'],
     ])
     for (const tab of ACCOUNT_TABS) expect(typeof tab.load).toBe('function')
   })
@@ -33,12 +34,12 @@ describe('ACCOUNT_TABS', () => {
     const withoutPlt14 = Object.fromEntries(Object.entries(ROUTES).filter(([id]) => !id.startsWith('me.apiTokens.')))
     expect(hasRoute('me.apiTokens.list', withoutPlt14)).toBe(false)
     const tabs: AccountTab[] = ACCOUNT_TABS.map(tab => (tab.id === 'api-tokens' ? { ...tab, available: () => hasRoute('me.apiTokens.list', withoutPlt14) } : tab))
-    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications'])
+    expect(visibleAccountTabs(tabs).map(tab => tab.id)).toEqual(['profile', 'notifications', 'privacy'])
     expect(accountTabOf('api-tokens', tabs)).toBeNull()
   })
 
-  test('a tab another issue adds (HND-06, OPS-07) is one entry', () => {
-    const tabs: AccountTab[] = [...ACCOUNT_TABS, { id: 'privacy', labelKey: 'web.account.tabs.privacy', load: async () => ({ default: () => null }) }]
-    expect(accountTabOf('privacy', tabs)?.id).toBe('privacy')
+  test('a tab another issue adds (HND-06) is one entry', () => {
+    const tabs: AccountTab[] = [...ACCOUNT_TABS, { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', load: async () => ({ default: () => null }) }]
+    expect(accountTabOf('connected-apps', tabs)?.id).toBe('connected-apps')
   })
 })

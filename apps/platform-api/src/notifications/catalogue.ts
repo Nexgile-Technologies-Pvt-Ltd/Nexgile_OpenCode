@@ -203,6 +203,21 @@ export const NOTIFICATION_TYPES = {
     mandatory: true,
     sentForDeletedOrg: true,
   },
+  // OPS-07 step 8: an operator tells every owner of an organisation that a security incident affected its data
+  // (`bun run admin breach-notice`, docs/runbooks/data-breach.md): the incident's reference, when it was found and the
+  // kinds of data; the details follow from support. Sent to an organisation in its deletion grace period too.
+  'privacy.breach_notice': {
+    category: 'security',
+    owner: 'OPS-07',
+    payload: z.strictObject({
+      incident: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+      detectedAt: z.iso.datetime({ offset: true }),
+      data: z.array(z.enum(['personal', 'customer-content', 'credential'])).min(1).max(3),
+    }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+    sentForDeletedOrg: true,
+  },
   // PLT-18 M4: an owner reached the organisation without its enforced identity provider (break-glass), once per session,
   // personal API token or OAuth grant (HND-06); to the other owners.
   'sso.break_glass_used': {

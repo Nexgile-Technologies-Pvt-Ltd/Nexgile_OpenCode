@@ -216,6 +216,17 @@ export class SessionStore {
     else this.assign(endSessionUrl && /^https?:\/\//i.test(endSessionUrl) ? endSessionUrl : '/sign-in')
   }
 
+  /**
+   * The server already ended this session (OPS-07: the person deleted their account, and the answer cleared the
+   * cookie): every tab is told, the browser's workspace data goes, then the tab goes to `next`, a path of this origin.
+   * No sign-out call: there is no session left to end.
+   */
+  async ended(next: string): Promise<void> {
+    this.clear(true, true)
+    await this.clearing
+    this.assign(next.startsWith('/') && !next.startsWith('//') ? next : '/sign-in')
+  }
+
   private clearBrowserData(): Promise<unknown> {
     try {
       return (this.deps.clearBrowserData ?? clearWorkspaceDataFromBrowser)().catch(() => undefined)

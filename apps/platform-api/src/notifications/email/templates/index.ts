@@ -234,6 +234,20 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'privacy.breach_notice': (data, ctx) => {
+    const subject: Msg = { key: `${P}.privacy.breach_notice.subject`, params: { orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.privacy.breach_notice.body`, params: { orgName: ctx.orgName, date: longDate(data.detectedAt), incident: data.incident } },
+        ...data.data.map((kind): Msg => ({ key: `${P}.privacy.breach_notice.data.${kind}` })),
+        { key: `${P}.privacy.breach_notice.next`, params: { incident: data.incident } },
+      ],
+      action: { label: { key: `${P}.privacy.breach_notice.action` }, href: orgPath(ctx) },
+      reason: reason(ctx),
+    }
+  },
 }
 
 /** Every type of the catalogue has an email (a person can turn email on for any type). */

@@ -16,6 +16,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Page | Owner | Admin | Editor | Viewer |
 |---|---|---|---|---|
 | General | change, transfer, delete | change | read only | read only |
+| Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove | invite, change roles, remove (not owners) | read only | read only |
 | Workspaces | the workspaces you own or were added to; Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Git | install, remove, refresh | as owner | read only | read only |
@@ -37,7 +38,18 @@ this" for what you can no longer do. An address of a page your role cannot see s
 - **Transfer ownership** (owners): pick a member. They become an owner and you become an admin.
 - **Leave organisation** (everyone). The last owner cannot leave: transfer ownership first.
 - **Delete organisation** (owners): type its URL name to confirm. Deleting needs a recent sign-in. If you signed in a
-  while ago, the page asks you to sign in again and brings you back.
+  while ago, the page asks you to sign in again and brings you back. For 7 days its owners can restore it with all its
+  data: the email every owner gets links to `/o/<organisation>/settings/data#restore=<id>`, which shows only
+  **Restore organisation** (OPS-07). API tokens, Git connections and the subscription that the deletion ended are set
+  up again by an owner. After 7 days the data is deleted for good.
+
+## Data
+
+Owners and admins (OPS-07, `apps/web/src/privacy/OrgDataPage.tsx`). **Export data** makes a zip file of the
+organisation's data: settings, members, workspaces and their sessions, Specs, usage and the audit log, with a
+`manifest.json` that counts each part. Secret values, keys and tokens are never in it. An organisation can start 5
+exports a day. The list shows the recent exports, their state and who asked; only the person who asked for an export
+can download it, through a link that works for 24 hours. Each archive is deleted 7 days after it was made.
 
 ## Members and invitations
 

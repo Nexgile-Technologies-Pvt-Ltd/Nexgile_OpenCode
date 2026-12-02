@@ -105,9 +105,26 @@ describe('parseAdminArgs', () => {
     expect(usage(['delete', '--org', 'acme', ...WHY, ...OP])).toBe('unknown option "--org"')
   })
 
+  test('breach-notice (OPS-07): organisations by id, the incident, when it was found and the data; --send to send', () => {
+    const A = '0195d8a4-6c1e-7a00-8000-0000000000a1'
+    const B = '0195d8a4-6c1e-7a00-8000-0000000000b2'
+    const base = ['breach-notice', '--org', A, '--incident', 'INC-2026-12-02', '--detected', '2026-12-02T08:15:00Z', '--data', 'personal, credential,personal', ...OP]
+    expect(parseAdminArgs(base)).toEqual({ kind: 'breach-notice', orgIds: [A], incident: 'INC-2026-12-02', detectedAt: new Date('2026-12-02T08:15:00Z'), data: ['personal', 'credential'], operator: 'ops@nexgile.test', send: false })
+    expect(parseAdminArgs([...base, '--org', B, '--send'])).toMatchObject({ orgIds: [A, B], send: true })
+    const without = (name: string) => base.filter((_, i) => base[i] !== name && base[i - 1] !== name)
+    expect(usage(without('--org'))).toBe('breach-notice needs --org <organisation id> (repeat it for each organisation)')
+    expect(usage(['breach-notice', '--org', 'acme', ...base.slice(3)])).toBe('--org needs an organisation id (the incident timeline names organisations by id)')
+    expect(usage(without('--incident'))).toBe('--incident needs the incident\'s reference: letters, digits, ".", "_" and "-", at most 64')
+    expect(usage([...without('--incident'), '--incident', 'INC 1; rm'])).toBe('--incident needs the incident\'s reference: letters, digits, ".", "_" and "-", at most 64')
+    for (const bad of ['yesterday', '2026-12-02', '2026-13-40T00:00:00Z']) expect(usage([...without('--detected'), '--detected', bad])).toBe('--detected needs the time the incident was found, as an ISO time such as 2026-12-01T08:15:00Z')
+    for (const bad of ['', 'emails', 'personal,names']) expect(usage([...without('--data'), '--data', bad])).toBe('--data needs one or more of personal, customer-content, credential, separated by commas')
+    expect(usage(without('--operator'))).toBe('a change needs --operator <email>')
+    expect(usage([...base, 'extra'])).toBe('breach-notice takes options only')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse or delete')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse or delete)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete or breach-notice')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete or breach-notice)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

@@ -106,7 +106,6 @@ export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
  * issue registers them, their address shows WEB-01's placeholder naming that issue, not the not-found page.
  */
 export const PENDING_PAGES: Readonly<Record<string, string>> = {
-  data: 'OPS-07',
   ai: 'WEB-17',
 }
 

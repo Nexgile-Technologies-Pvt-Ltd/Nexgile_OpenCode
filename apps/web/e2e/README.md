@@ -72,6 +72,10 @@ development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify(
 `freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
 person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMail`, `unsubscribeLinks`) at
 `stack.mail`; neither the script nor Mailpit is on staging (`NEEDS_LOCAL_STACK`).
+`support/error-tracker-web.ts` (OPS-07) is `startErrorTrackerWeb()`: a fake error tracker that logs every request,
+and a Vite dev server of the web app on `localhost:<free port>` whose build names it in
+`NEXGILE_WEB_PUBLIC_SENTRY_DSN` (the stack's build has none, so its reporter never loads), with a cache folder of its
+own; `privacy.e2e.ts`'s consent case uses it, and `envelopeItemTypes` reads what the tracker got.
 
 ## Conventions for a new journey
 

@@ -3,7 +3,7 @@
  * `ACCOUNT_TABS`, one array, so later issues each add one entry (HND-06 `connected-apps`, OPS-07 `privacy`).
  *
  * - "Profile and sessions" (`/account`, also `/account/profile`) is WEB-03's page, unchanged; "Notifications" and
- *   "API tokens" are WEB-15's. The API tokens tab shows only while platform-client's `ROUTES` has PLT-14's
+ *   "API tokens" are WEB-15's; "Data and privacy" (`/account/privacy`) is OPS-07's. The API tokens tab shows only while platform-client's `ROUTES` has PLT-14's
  *   `me.apiTokens.list`; without it `/account/api-tokens` is the not-found page, as any unknown tab.
  * - From 768 px the tabs are an ARIA `tablist` (arrow keys, Home and End move between them); below, a select.
  * - Each tab is its own path, so a tab is a link someone can keep. The tab the keyboard moved to keeps the focus,
@@ -36,6 +36,8 @@ export const ACCOUNT_TABS: AccountTab[] = [
   { id: 'profile', labelKey: 'web.account.tabs.profile', load: () => import('./ProfileTab') },
   { id: 'notifications', labelKey: 'web.account.tabs.notifications', load: () => import('./NotificationPreferencesTab') },
   { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
+  // OPS-07: Download my data, the error-report switch and Delete account
+  { id: 'privacy', labelKey: 'web.account.tabs.privacy', load: () => import('./PrivacyTab') },
 ]
 
 export const DEFAULT_ACCOUNT_TAB = 'profile'

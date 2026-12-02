@@ -62,6 +62,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', deleteAfter: at(30 * day), days: 60 }
     case 'org.deletion_scheduled':
       return { orgId: crypto.randomUUID(), hardDeleteAfter: at(7 * day) }
+    case 'privacy.breach_notice':
+      return { incident: 'INC-DEV-1', detectedAt: at(-2 * 60 * 60 * 1000), data: ['personal'] }
     case 'sso.break_glass_used':
       return { providerId: crypto.randomUUID(), providerName: 'Acme Okta', ownerId: crypto.randomUUID(), ownerName: 'A development owner', via: 'session', usedAt: ctx.now.toISOString() }
     default:

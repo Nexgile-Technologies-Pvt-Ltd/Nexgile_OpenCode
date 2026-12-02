@@ -60,6 +60,7 @@ import { createLogger, type Logger } from '../observability/logger.ts'
 import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, formatAbuseSignals, listAbuseSignals, parseSince, type AbuseSince } from './abuse.ts'
 import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
+import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
 
 export const ADMIN_USAGE = `Usage: bun run admin <command>
   flags list
@@ -75,7 +76,9 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
   unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
   abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
-  delete --user <email> --reason "<ticket>" --operator <email>`
+  delete --user <email> --reason "<ticket>" --operator <email>
+  breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
+      --operator <email> [--send]`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -106,6 +109,7 @@ export type AdminCommand =
   | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
   | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
   | { kind: 'delete'; email: string; reason: string; operator: string }
+  | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -176,6 +180,23 @@ function parseSuspension(kind: 'suspend' | 'unsuspend', args: readonly string[])
   return { kind, target, reason: requireReason(o.one, kind === 'suspend' ? 'a suspension' : 'lifting a suspension', SUSPENSION_REASON_MAX), operator: requireOperator(o.one) }
 }
 
+/** `breach-notice` (OPS-07, docs/runbooks/data-breach.md step 4): organisations by id, the incident, its time and data. */
+function parseBreachNotice(args: readonly string[]): AdminCommand {
+  const o = readOptions(args, { org: 'many', incident: 'one', detected: 'one', data: 'one', operator: 'one', send: 'flag' })
+  if (o.positional.length > 0) throw new AdminUsageError('breach-notice takes options only')
+  const orgIds = (o.many.get('org') ?? []).map((v) => v.trim())
+  if (orgIds.length === 0) throw new AdminUsageError('breach-notice needs --org <organisation id> (repeat it for each organisation)')
+  for (const id of orgIds) if (!UUID.test(id)) throw new AdminUsageError('--org needs an organisation id (the incident timeline names organisations by id)')
+  const incident = o.one.get('incident')?.trim() ?? ''
+  if (!INCIDENT_REFERENCE.test(incident)) throw new AdminUsageError('--incident needs the incident\'s reference: letters, digits, ".", "_" and "-", at most 64')
+  const detectedText = o.one.get('detected')?.trim() ?? ''
+  const detectedAt = new Date(detectedText)
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(detectedText) || Number.isNaN(detectedAt.getTime())) throw new AdminUsageError('--detected needs the time the incident was found, as an ISO time such as 2026-12-01T08:15:00Z')
+  const data = [...new Set((o.one.get('data') ?? '').split(',').map((v) => v.trim()).filter(Boolean))]
+  if (data.length === 0 || data.some((d) => !(BREACH_DATA_KINDS as readonly string[]).includes(d))) throw new AdminUsageError(`--data needs one or more of ${BREACH_DATA_KINDS.join(', ')}, separated by commas`)
+  return { kind: 'breach-notice', orgIds, incident, detectedAt, data: data as BreachDataKind[], operator: requireOperator(o.one), send: o.flags.has('send') }
+}
+
 function requireKey(value: string | undefined): FlagKey {
   if (!value) throw new AdminUsageError('name a flag key')
   if (!isFlagKey(value) || !flagDefinition(value)) throw new AdminUsageError(`unknown flag "${value.slice(0, 100)}" (bun run admin flags list shows them)`)
@@ -186,6 +207,7 @@ function requireKey(value: string | undefined): FlagKey {
 export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   const [area, command, ...rest] = argv
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
+  if (area === 'breach-notice') return parseBreachNotice(argv.slice(1))
   if (area === 'delete') {
     const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
     if (o.positional.length > 0) throw new AdminUsageError('delete takes options only')
@@ -313,7 +335,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse or delete)` : 'name an area: flags, beta, suspend, unsuspend, abuse or delete')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete or breach-notice)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete or breach-notice')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -464,7 +486,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -577,6 +599,23 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       // PLT-12 sends the invitation email once it exists; until then the operator sends this link.
       io.out(`${r.alreadyInvited ? 'invited again' : 'invited'}: ${r.email} may sign up now`)
       io.out(`Send them the sign-up link: ${config.publicUrl.replace(/\/+$/, '')}/sign-up`)
+      return 0
+    }
+    case 'breach-notice': {
+      // privacy.breach_notice carries no secret, so its email is never encrypted (notify.ts encrypts only sensitive types).
+      const notifier = createNotifier({
+        authorizer: dbAuthorizer(db),
+        encryptForOrg: () => Promise.reject(new Error('admin: no breach notice is encrypted')),
+        ...(now ? { now: () => now().getTime() } : {}),
+      })
+      const results = await sendBreachNotice({ db, audit, notifier }, cmd)
+      for (const r of results) {
+        if (!cmd.send) io.out(`${r.orgId}: ${r.owners} ${r.owners === 1 ? 'owner' : 'owners'}${r.owners === 0 ? ' (nobody to tell)' : ''}`)
+        else if (r.told > 0) io.out(`${r.orgId}: told ${r.told} of ${r.owners} ${r.owners === 1 ? 'owner' : 'owners'}`)
+        else io.out(`${r.orgId}: incident ${cmd.incident}'s notice had already reached its ${r.owners} ${r.owners === 1 ? 'owner' : 'owners'}; nobody was told again`)
+        if (cmd.send && r.told > 0) logger.info('A breach notice was sent', { event: 'privacy.breach_notice_sent', org_id: r.orgId, incident: cmd.incident, owners: r.told })
+      }
+      if (!cmd.send) io.out('nothing was sent; run it again with --send to tell these owners')
       return 0
     }
     case 'suspend':

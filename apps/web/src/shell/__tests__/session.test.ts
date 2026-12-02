@@ -377,6 +377,31 @@ describe('signOut (step 11)', () => {
   })
 })
 
+describe('ended (OPS-07: the account was deleted)', () => {
+  test('no call; the other tabs are told, the browser data is cleared before the tab leaves for `next`', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    const before = h.calls.length
+    await h.store.ended('/sign-in?accountDeleted=2026-12-09T10%3A00%3A00.000Z')
+    expect(h.calls.length).toBe(before)
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.csrf.at(-1)).toBeNull()
+    expect(h.events.slice(-3)).toEqual(['clear started', 'clear done', 'assign /sign-in?accountDeleted=2026-12-09T10%3A00%3A00.000Z'])
+  })
+
+  test('an address of another origin is never followed', async () => {
+    for (const next of ['//evil.example/sign-in', 'https://evil.example/', 'javascript:alert(1)']) {
+      const h = harness()
+      h.answer(me())
+      await h.store.ensureLoaded()
+      await h.store.ended(next)
+      expect(h.assigned).toEqual(['/sign-in'])
+    }
+  })
+})
+
 describe('signOut clears the browser\'s workspace data (WEB-10 step 11)', () => {
   test('before it leaves the page, also when the call failed or the tab was not signed in', async () => {
     const h = harness()

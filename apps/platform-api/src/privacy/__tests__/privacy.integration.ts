@@ -540,3 +540,64 @@ describe('workspace requests, crashes and retention', () => {
     expect((await auditRows(w.t.admin, o.org.id, 'workspace.deleted')).at(-1)).toMatchObject({ actor_type: 'system', actor_id: 'privacy.retention', details: { volume_retention_days: 0 } })
   })
 })
+
+// ---- the breach notice (OPS-07 step 8, docs/runbooks/data-breach.md step 4) ----
+
+describe('the breach notice', () => {
+  test('`admin breach-notice` counts the owners first, then tells each owner of each organisation once (in-app and email), with an audit row; a wrong id sends nothing', async () => {
+    const first = await person('breach-a')
+    const second = await person('breach-b')
+    const bob = await person('breach-c')
+    const editor = await person('breach-d')
+    const a = await createOrg(app, first, 'Breach A', `breach-a-${Date.now().toString(36)}`)
+    const b = await createOrg(app, bob, 'Breach B', `breach-b-${Date.now().toString(36)}`)
+    await addMember(w, a.id, second, 'owner')
+    await addMember(w, a.id, editor, 'editor')
+    const out: string[] = []
+    const err: string[] = []
+    const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) }
+    const run = (...extra: string[]) =>
+      runAdmin(['breach-notice', '--org', a.id, '--org', b.id, '--incident', 'INC-2026-12-02', '--detected', '2026-12-02T08:15:00Z', '--data', 'personal,credential', '--operator', 'oncall@nexgile.test', ...extra], {}, { io, db: w.t.db, config: deletion.config, now: () => new Date(w.clock.now) })
+    const notices = async () => [...(await w.t.admin`select org_id, user_id, payload from notifications where type = 'privacy.breach_notice' and org_id in (${a.id}, ${b.id}) order by org_id, user_id`)]
+    const emails = async () => [...(await w.t.admin`select org_id, user_id, template from email_outbox where template = 'privacy.breach_notice' and org_id in (${a.id}, ${b.id})`)]
+
+    // Without --send: the counts, nothing written
+    expect(await run()).toBe(0)
+    expect(out).toEqual([`${a.id}: 2 owners`, `${b.id}: 1 owner`, 'nothing was sent; run it again with --send to tell these owners'])
+    expect([await notices(), await emails(), await auditRows(w.t.admin, a.id, 'admin.breach_notice_sent')]).toEqual([[], [], []])
+
+    // A wrong id among them: nothing is sent to anyone
+    out.length = 0
+    const missing = Bun.randomUUIDv7()
+    expect(await runAdmin(['breach-notice', '--org', a.id, '--org', missing, '--incident', 'INC-1', '--detected', '2026-12-02T08:15:00Z', '--data', 'personal', '--operator', 'oncall@nexgile.test', '--send'], {}, { io, db: w.t.db, config: deletion.config })).toBe(1)
+    expect(err.join('\n')).toContain(`no organisation has the id ${missing}; nothing was changed`)
+    expect(await notices()).toEqual([])
+
+    // --send: each owner, never the editor, in-app and by email; one audit row per organisation with no name or email
+    out.length = 0
+    expect(await run('--send')).toBe(0)
+    expect(out).toEqual([`${a.id}: told 2 of 2 owners`, `${b.id}: told 1 of 1 owner`])
+    const payload = { incident: 'INC-2026-12-02', detectedAt: '2026-12-02T08:15:00.000Z', data: ['personal', 'credential'] }
+    const byOrg = (rows: Array<Record<string, unknown>>, org: string) => rows.filter((r) => r.org_id === org).map((r) => r.user_id).sort()
+    const got = await notices()
+    expect(byOrg(got, a.id)).toEqual([first.userId, second.userId].sort())
+    expect(byOrg(got, b.id)).toEqual([bob.userId])
+    for (const n of got) expect(n.payload).toEqual(payload)
+    const mails = await emails()
+    expect([byOrg(mails, a.id), byOrg(mails, b.id)]).toEqual([[first.userId, second.userId].sort(), [bob.userId]])
+    const auditA = await auditRows(w.t.admin, a.id, 'admin.breach_notice_sent')
+    expect(auditA.map((r) => [r.actor_type, r.actor_id, r.target_type, r.target_id, r.details])).toEqual([['operator', 'oncall@nexgile.test', 'organization', a.id, { incident: 'INC-2026-12-02', owners: 2, data: ['personal', 'credential'] }]])
+    expect((await auditRows(w.t.admin, b.id, 'admin.breach_notice_sent')).map((r) => r.details.owners)).toEqual([1])
+    for (const v of [first.email, second.email, bob.email, 'Breach A']) expect(JSON.stringify(auditA).includes(v)).toBe(false)
+    // One JSON log line per organisation told: ids and counts, no address
+    const sentLines = err.filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)).filter((l) => l.event === 'privacy.breach_notice_sent')
+    expect(sentLines.map((l) => [l.org_id, l.incident, l.owners])).toEqual([[a.id, 'INC-2026-12-02', 2], [b.id, 'INC-2026-12-02', 1]])
+    expect(err.join('\n')).not.toContain('@privacy.test')
+
+    // The same incident again: nobody is told twice, no second audit row
+    out.length = 0
+    expect(await run('--send')).toBe(0)
+    expect(out[0]).toBe(`${a.id}: incident INC-2026-12-02's notice had already reached its 2 owners; nobody was told again`)
+    expect([(await notices()).length, (await emails()).length, (await auditRows(w.t.admin, a.id, 'admin.breach_notice_sent')).length]).toEqual([3, 3, 1])
+  })
+})

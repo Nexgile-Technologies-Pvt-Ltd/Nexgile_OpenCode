@@ -97,7 +97,7 @@ its crash reports.
 | `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
 | `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
 | `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |
-| `/account`, `/account/:tab` | The account area (`account/AccountLayout.tsx`): Profile and sessions (WEB-03's `AccountPage.tsx`, also `/account/profile`), Notifications, API tokens; an unknown tab is the not-found page | WEB-03, WEB-15 | account |
+| `/account`, `/account/:tab` | The account area (`account/AccountLayout.tsx`): Profile and sessions (WEB-03's `AccountPage.tsx`, also `/account/profile`), Notifications, API tokens, Data and privacy (`account/PrivacyTab.tsx`); an unknown tab is the not-found page | WEB-03, WEB-15, OPS-07 | account |
 | `/inbox` | The person's notifications (`notifications/InboxPage.tsx`) | WEB-15 | account |
 | `/unsubscribe` | An email's unsubscribe link, `#t=…`, public (`notifications/UnsubscribePage.tsx`) | WEB-15 | account |
 | `/oauth/done` | Placeholder | WEB-16 | auth |
@@ -262,8 +262,18 @@ names). The person-facing guide is `docs/cloud/notifications-and-tokens.md`.
 - **Account area** (`src/account/AccountLayout.tsx`): `ACCOUNT_TABS` is the one list of tabs, each
   `{ id, labelKey, load, available? }` (`id` is the `/account/<id>` segment, `load` a dynamic import, `available` hides
   it): `profile`, `notifications`, `api-tokens` (shown only while platform-client's `ROUTES` has PLT-14's
-  `me.apiTokens.list`). HND-06 adds `connected-apps`, OPS-07 `privacy`. From 768 px the tabs are an ARIA `tablist`
+  `me.apiTokens.list`), `privacy` (OPS-07). HND-06 adds `connected-apps`. From 768 px the tabs are an ARIA `tablist`
   (arrow keys, Home, End; the tab the keyboard chose keeps the focus); below, a select.
+- **Data and privacy** (OPS-07, `src/account/PrivacyTab.tsx`, `src/privacy/`): "Download my data" and the organisation's
+  Data page share `ExportsStore` (`exports.ts`: one create per press with an `Idempotency-Key`, the list read again while
+  an export is being made, 2 s growing to 10 s, never the one export, whose read issues an audited link; Download reads
+  it for a fresh link) and `ExportsSection.tsx`. The error-report switch writes WEB-02's per-browser answer and tells
+  the reporter (`consentChanged`). "Delete account" is `ConfirmByTyping` with the account's email; 202 ends the session
+  in every tab without a sign-out call (`sessionStore.ended`) and `/sign-in?accountDeleted=<hardDeleteAfter>` says so
+  once (`account-deleted.ts`); `privacy-errors.ts` words `sole_owner`, `reauth_required`, `gone` and the daily limits.
+  A deleted organisation's email links to `/o/<slug>/settings/data#restore=<orgId>`: `OrgRoute` shows
+  `RestoreOrgPage.tsx` there instead of the not-found page, and the id moves into the query so a sign-in keeps it
+  (`restore-target.ts`). `web.privacy.deletedUser` names the author of what a deleted account wrote (SPC-05, SPC-11).
 - **Notification preferences** (`src/account/preferences.ts`, `NotificationPreferencesTab.tsx`): `switchValue` reads a
   switch as PLT-12 does (the organisation's own row, else the person's row for every organisation, else the catalogue's
   default; a mandatory email is on and locked). `PreferencesStore` saves each change at once and alone (PLT-12's `PUT`
@@ -295,8 +305,8 @@ names). The person-facing guide is `docs/cloud/notifications-and-tokens.md`.
 - **Shell parts** (`src/notifications/shell-parts.tsx`): the bell, the runtime (stream and alerts) and the toaster load
   only once someone is signed in, so the shell's first load carries none of them. The workspace page gets the same bell
   in the shared app's top bar through the host's `topBarEnd`.
-- **Tests**: `src/notifications/__tests__/`, `src/account/__tests__/`, and `e2e/inbox.e2e.ts`,
-  `notification-preferences.e2e.ts`, `unsubscribe.e2e.ts`, `api-tokens.e2e.ts` (notifications come from
+- **Tests**: `src/notifications/__tests__/`, `src/account/__tests__/`, `src/privacy/__tests__/`, and `e2e/inbox.e2e.ts`,
+  `notification-preferences.e2e.ts`, `unsubscribe.e2e.ts`, `api-tokens.e2e.ts`, `privacy.e2e.ts` (notifications come from
   `apps/platform-api/scripts/dev-notify.ts`, through `e2e/support/notifications.ts`).
 
 ## Organisation settings
@@ -313,7 +323,8 @@ WEB-07 builds the settings frame and its first pages; other issues add theirs (k
   with `minRole`. The web app keeps no copy of PLT-04's matrix, and the server still answers 403 to anything the role
   may not do. Registering one id twice throws.
 - **One line per page** in `src/settings/pages/index.ts`: WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`,
-  `billing`, `audit` and `activity`, OPS-07 `data` (moving its route row into the registry), PLT-18 `sso`, SPC pages.
+  `billing`, `audit` and `activity`, OPS-07 `data` (`src/privacy/OrgDataPage.tsx`, owners and admins), PLT-18 `sso`,
+  SPC pages.
   Until its issue registers it, a page of `PENDING_PAGES` shows WEB-01's placeholder naming that issue, so a link to it
   (a quota message links to `usage`) never shows the not-found page.
 - **Parts for pages** (`src/settings/components/`): `SettingsTable` (caption and headers, cursor paging with Load more,
@@ -430,7 +441,8 @@ In development and test builds `src/host/call-counter.ts` counts the calls that 
 ## Crash reports
 
 `src/host/crash.ts`. Nothing leaves the browser without `NEXGILE_WEB_PUBLIC_SENTRY_DSN`, and nothing is loaded or sent until the
-person agrees (the first-run question or Settings > App > Privacy; the answer is kept per browser in `nexgile.web.crashReporting.v1`).
+person agrees (the first-run question, Settings > App > Privacy or Account settings > Data and privacy, OPS-07; the answer is kept
+per browser in `nexgile.web.crashReporting.v1`).
 With both, each event goes through the app's
 filter (`crashBeforeSend`) and then `scrubWebEvent`: no user, no cookies, no credential header, every address cut to origin and
 route pattern (`/o/:orgSlug/agents/w/:workspaceId`) with query values replaced and the fragment dropped, the current path's

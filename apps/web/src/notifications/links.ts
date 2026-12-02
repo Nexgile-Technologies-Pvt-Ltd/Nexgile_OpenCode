@@ -92,6 +92,8 @@ registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/setting
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))
 registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
+// OPS-07: the breach notice opens the organisation; the details follow from support by email
+registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))
 // PLT-18: a lapsed domain and an expiring certificate open the single sign-on page; a break-glass use the audit log
 registerNotificationLink('sso.', (_item, org) => orgPath(org, '/settings/sso'))
 registerNotificationLink('sso.break_glass_used', (_item, org) => orgPath(org, '/settings/audit'))

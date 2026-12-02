@@ -5,8 +5,9 @@ the app and by email, unsubscribing from an email, and the personal API tokens s
 (`apps/web/src/account/` and `apps/web/src/notifications/`); the server side is PLT-12
 ([notifications.md](notifications.md)) and PLT-14 ([api-tokens.md](api-tokens.md)).
 
-Your settings are under **Account** (`/account`): **Profile and sessions**, **Notifications** and **API tokens**, each
-with its own address (`/account/notifications`, `/account/api-tokens`), so you can keep a link to one. On a wide screen
+Your settings are under **Account** (`/account`): **Profile and sessions**, **Notifications**, **API tokens** and
+**Data and privacy** (OPS-07, [below](#data-and-privacy)), each with its own address (`/account/notifications`,
+`/account/api-tokens`, `/account/privacy`), so you can keep a link to one. On a wide screen
 the tabs are a row (arrow keys, Home and End move between them); on a phone, pick one from the list at the top.
 
 ## The bell and the inbox
@@ -85,3 +86,21 @@ the page. An organisation allows each person 20 active tokens, and a person can 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" https://<host>/api/v1/orgs/<organisation id>
 ```
+
+## Data and privacy
+
+`/account/privacy` (OPS-07, `apps/web/src/account/PrivacyTab.tsx`):
+
+- **Download my data**: **Request a copy** makes a zip file of your profile, your memberships and what you wrote in
+  every organisation you belong to (comments, suggestions, saved views, uploaded attachments), never another person's.
+  It is ready in a few minutes; the page shows its state and then **Download**. You can ask for 5 copies a day, a
+  download link works for 24 hours, and each copy is deleted after 7 days.
+- **Error reports**: when something breaks, the web app can send a report to Nexgile's error tracker, without names,
+  email addresses, organisation names or what you typed. Reports are off until you turn on **Send error reports from
+  this browser**; the choice is kept in this browser only, and an organisation's admin cannot turn it on for you.
+- **Delete account**: type your email address to confirm (a recent sign-in is needed; otherwise you sign in again and
+  come back). You are signed out everywhere at once and cannot sign in with the account again; its data is deleted
+  for good after 7 days. What you wrote in an organisation stays with that organisation, shown as written by "Deleted
+  user"; ask its owners if you want a comment removed. Organisations where you are the only member are deleted with
+  your account. If you are the only owner of an organisation that has other members, the page lists those
+  organisations: make someone else an owner, or delete the organisation, first.

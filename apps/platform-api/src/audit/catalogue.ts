@@ -674,6 +674,19 @@ export const AUDIT_ACTIONS = {
     description: 'An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason.',
     sample: { target_kind: 'organization', org_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'reviewed with the customer, false positive' },
   },
+  // OPS-07 step 8: an operator sent the breach notice (`bun run admin breach-notice --send`) to the organisation's
+  // owners, in the organisation's own transaction, so its owners and admins see it in their audit log. The incident's
+  // reference, how many owners were told and the kinds of data; never a name or an email.
+  'admin.breach_notice_sent': {
+    targetType: 'organization',
+    details: z.strictObject({
+      incident: z.string().max(64),
+      owners: Count,
+      data: z.array(z.enum(['personal', 'customer-content', 'credential'])).max(3),
+    }),
+    description: "An operator told the organisation's owners that a security incident affected its data (OPS-07, data-breach.md): the incident's reference, how many owners and which kinds of data.",
+    sample: { incident: 'INC-2026-12-01', owners: 2, data: ['personal', 'credential'] },
+  },
   'waitlist.joined': {
     targetType: null,
     details: z.strictObject({}),

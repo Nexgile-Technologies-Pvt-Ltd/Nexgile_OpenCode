@@ -13,11 +13,16 @@
  * OPS-16: `?error=not_in_beta` (a first sign-in by someone not on the beta allow-list) shows
  * `web.beta.notInBeta` and the waitlist form under it; `?error=signup_closed` says new accounts
  * cannot be made right now.
+ *
+ * OPS-07: `?accountDeleted=<time>` (the person just deleted their account) says so once, with the date after which
+ * its data is deleted for good, and leaves the address.
  */
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SignInError } from '@nexgile/platform-client/schemas/auth'
 import { isPlatformPath } from '../../build/dev-proxy'
+import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
+import { formatDateTime } from '../settings/format'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
@@ -129,13 +134,18 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
 }
 
 export default function SignInPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
   const { state } = useSession()
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
   const errorKey = signInErrorKey(params.get('error'))
   const notInBeta = params.get('error') === 'not_in_beta'
+  const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
+  // Shown once: the date leaves the address, so a reload or Back does not repeat it
+  useEffect(() => {
+    if (accountDeleted) navigateShell(withoutAccountDeleted(window.location.search), { replace: true })
+  }, [accountDeleted])
 
   useEffect(() => {
     // A sign-in that came back refused keeps its message, even for someone still signed in
@@ -148,6 +158,13 @@ export default function SignInPage() {
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.signIn.title')}</h1>
         <p className="text-label-sm text-foreground/70">{t('web.signIn.description')}</p>
       </div>
+      {accountDeleted && (
+        <Notice tone="info">
+          {accountDeleted.until
+            ? t('web.privacy.delete.done', { date: formatDateTime(accountDeleted.until, i18n.language || 'en') })
+            : t('web.privacy.delete.doneNoDate')}
+        </Notice>
+      )}
       {errorKey && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && <WaitlistForm />}
       <div className="flex flex-col gap-2">

@@ -152,6 +152,13 @@ jobs:
         if: ${{ always() }}
         run: bun run cloud:down
 
+      # OPS-07 step 6: no email address (the seeded `@….test` ones only in the tools' output), secret, seeded chat
+      # content or canary in the whole run's logs and spans: the stack's own (infra/.data/logs/, with the compose.log
+      # cloud:down writes) and platform-api's lines and spans that test:platform kept (infra/.data/logs/test-platform/).
+      - name: Scan the run's logs and traces
+        if: ${{ !cancelled() }}
+        run: bun run infra/observability/scan-logs.ts --source local
+
       - name: Upload the stack's logs
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

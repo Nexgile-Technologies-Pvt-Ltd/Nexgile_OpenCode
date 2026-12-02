@@ -20,8 +20,13 @@
  * apps/platform-api/src/observability/__tests__/logging.test.ts with NEXGILE_LOG_CAPTURE_CHECK pointing at it: every
  * line must be JSON with the required fields and hold no email address or secret shape, and no request may have two
  * access lines. A failure there fails the run.
+ *
+ * OPS-07's local log scan: every span platform-api's test tracer ends is appended to NEXGILE_TRACE_CAPTURE_FILE too.
+ * Both captures are kept after the run in `infra/.data/logs/test-platform/` (`platform-api.log`, the log lines;
+ * `platform-api.traces.jsonl`, the spans), which `bun run infra/observability/scan-logs.ts --source local` reads with
+ * the stack's own logs. Each run replaces them.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
@@ -69,6 +74,23 @@ export const LOG_CAPTURE_FILE_VAR = 'NEXGILE_LOG_CAPTURE_FILE'
 /** The file OPS-04's logging test checks every line of. */
 export const LOG_CAPTURE_CHECK_VAR = 'NEXGILE_LOG_CAPTURE_CHECK'
 export const LOGGING_TEST = 'apps/platform-api/src/observability/__tests__/logging.test.ts'
+/** The variable naming the file platform-api's test tracer appends its spans to (observability/tracing.ts). */
+export const TRACE_CAPTURE_FILE_VAR = 'NEXGILE_TRACE_CAPTURE_FILE'
+/** Where the run's log lines and spans are kept for `scan-logs.ts --source local` (OPS-07 step 6). */
+export const KEPT_CAPTURE_DIR = join('infra', '.data', 'logs', 'test-platform')
+
+/** Copies the run's captures to `dir` (replacing an earlier run's); the paths written. */
+export function keepCaptures(captures: Array<[from: string, name: string]>, dir: string): string[] {
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const kept: string[] = []
+  for (const [from, name] of captures) {
+    if (!existsSync(from)) continue
+    copyFileSync(from, join(dir, name))
+    kept.push(join(dir, name))
+  }
+  return kept
+}
 
 /** The guarded values written to `file` (one per line); none when it does not exist. */
 export function readGuardedValues(file: string): string[] {
@@ -128,19 +150,22 @@ export async function main(args: string[], env: Record<string, string | undefine
   const guardDir = mkdtempSync(join(tmpdir(), 'nexgile-secret-guard-'))
   const guardFile = join(guardDir, 'values.txt')
   const logFile = join(guardDir, 'log-lines.jsonl')
+  const traceFile = join(guardDir, 'spans.jsonl')
   let guarded: string[] = []
   let logCheck: FileResult | null = null
   try {
     for (const file of files) {
       console.log(`\n== ${file}`)
-      results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile }))
+      results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }))
     }
     guarded = readGuardedValues(guardFile)
     if (existsSync(logFile)) {
       console.log(`\n== ${LOGGING_TEST} (every log line the suite wrote, OPS-04)`)
-      const { [LOG_CAPTURE_FILE_VAR]: _off, ...rest } = process.env
+      const { [LOG_CAPTURE_FILE_VAR]: _off, [TRACE_CAPTURE_FILE_VAR]: _spansOff, ...rest } = process.env
       logCheck = await runFile(LOGGING_TEST, outputs, { ...rest, [LOG_CAPTURE_CHECK_VAR]: logFile })
     }
+    const kept = keepCaptures([[logFile, 'platform-api.log'], [traceFile, 'platform-api.traces.jsonl']], join(ROOT, KEPT_CAPTURE_DIR))
+    if (kept.length > 0) console.log(`\nkept for scan-logs --source local: ${kept.map((p) => relative(ROOT, p).split(sep).join('/')).join(', ')}`)
   } finally {
     rmSync(guardDir, { recursive: true, force: true })
   }

@@ -217,6 +217,7 @@ file contents, repository paths or tokens; metric labels never carry a user or o
 | Traces | operational | legitimate interests | 14 days | by the trace store's retention | no |
 | Metrics | operational | legitimate interests | 13 months | by the metric store's retention | no |
 | Server error events (error tracker, scrubbed: no request bodies, query strings or local variables; user as id only) | operational | legitimate interests | 90 days | by the error tracker's project setting | no |
+| Web app error reports (error tracker; only after the person turns them on in Account settings → Data and privacy, OPS-07 step 7; scrubbed as on desktop, the account as an id only) | operational | consent | 90 days | by the error tracker's project setting | no |
 
 ## Backups (OPS-06)
 
@@ -226,4 +227,4 @@ file contents, repository paths or tokens; metric labels never carry a user or o
 
 ## Third parties
 
-Who else processes this data, for what and where: [subprocessors.md](subprocessors.md) (OPS-07 M3).
+Who else processes this data, for what and where: [subprocessors.md](subprocessors.md).

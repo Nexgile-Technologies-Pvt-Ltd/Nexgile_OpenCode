@@ -6,7 +6,8 @@
  * Checked: usage events add up to what the session counted and are never doubled across SIGKILLs at the three points;
  * operator metrics at the interval with clean labels; an RPC span child of the upgrade's `traceparent`; the two
  * exports kept apart; the redaction and volume limits; crash and rejection; and, over every runner started here,
- * every output line is JSON with the required fields and holds no token, key or prompt text.
+ * every output line is JSON with the required fields and holds no token, key or prompt text. Every runner here has
+ * NEXGILE_OTEL_LOG_CONTENT=1, which the operator's export ignores (OPS-07 step 6).
  *
  * About 2 minutes. `RUN12_LONG=1` makes the closed-collector run 10 minutes instead of 1.
  */
@@ -162,6 +163,8 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
         NEXGILE_RUNNER_OTLP_PROTOCOL: 'http/json',
         NEXGILE_RUNNER_OTLP_INTERVAL_MS: '1000',
         NEXGILE_RUNNER_OTLP_HEADERS: 'x-collector-key=run12-collector-header-value',
+        // OPS-07 step 6: the customer's content switch is set on every runner here; the operator's export ignores it
+        NEXGILE_OTEL_LOG_CONTENT: '1',
         TMPDIR: RUNNER_TMP,
         ...devEndpointEnv(llm?.baseUrl),
         ...env,
@@ -315,6 +318,19 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(JSON.stringify(customer.received)).not.toContain('nexgile-runner')
     await conn.invoke('telemetry:setOtelSettings', { enabled: false, protocol: 'http/json', includeContent: false })
   }, 60_000)
+
+  step('OPS-07: with NEXGILE_OTEL_LOG_CONTENT=1 and the customer\'s export including content, the customer gets the prompt and the operator collector never does', async () => {
+    await conn.invoke('telemetry:setOtelSettings', { enabled: true, endpoint: customer.url, protocol: 'http/json', includeContent: true })
+    await runTurn(conn, sessionId, 'T4')
+    await until('the prompt at the customer collector', () => JSON.stringify(customer.received).includes(`T4 ${PROMPT_MARK}`), 30_000)
+    // The operator's collector has exported since the turn (the interval is 1 s), and holds no prompt or reply
+    const sent = operator.received.length
+    await until('an operator export after the turn', () => operator.received.length > sent, 15_000)
+    expect(JSON.stringify(operator.received)).not.toContain(PROMPT_MARK)
+    expect(JSON.stringify(operator.received)).not.toContain(REPLY_MARK)
+    expect(operator.logEvents()).toEqual([])
+    await conn.invoke('telemetry:setOtelSettings', { enabled: false, protocol: 'http/json', includeContent: false })
+  }, 120_000)
 
   step('a test hook\'s error line holds no JWT, Bearer token, nrs_, glpat- or registered key, only their markers', async () => {
     const jwt = ['eyJhbGciOiJFZERTQSJ9', 'eyJzdWIiOiJydW4xMiJ9', 'c2lnbmF0dXJlLXJ1bjEy'].join('.')
