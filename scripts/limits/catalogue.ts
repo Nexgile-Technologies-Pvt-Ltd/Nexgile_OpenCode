@@ -110,6 +110,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.events.*', 'SPC-02'],
   ['specs.suggestions.*', 'SPC-04'],
   ['specs.projectDocs.*', 'SPC-08'],
+  ['specs.agentJobs.*', 'SAG-01'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -147,7 +148,6 @@ export function routeOwner(id: string): string | null {
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
-  { what: 'The project agent: runs, turns and tool calls', variables: ['SPECS_AGENT_*'], owner: 'SAG-01' },
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
   { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
   { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
@@ -302,8 +302,8 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
 const PLAN_LIMITS: Readonly<Record<Exclude<LimitKey, 'members.max' | 'workspaces.max' | 'runners.running.max' | 'storage.bytes.max'>, { what: string; over: string }>> = {
   'runner.resource_classes': { what: 'Resource classes a workspace may use', over: 'create, start and wake refused' },
   'runner.seconds.monthly': { what: 'Runner seconds', over: 'starts and wakes refused from 100 %; running workspaces stopped past the grace' },
-  'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: 'running workspaces stopped past the grace; agent jobs refused once SAG-01 wires it' },
-  'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'refused once SAG-01 wires it' },
+  'ai.cost_estimate_microusd.monthly': { what: 'Estimated cost of the platform\'s AI connections, in millionths of a dollar', over: "running workspaces stopped past the grace; agent jobs do not check it (their cost has its own daily limit, `SPECS_AGENT_ORG_DAILY_COST_USD`)" },
+  'specs.agent_jobs.daily': { what: 'Specs agent jobs', over: 'new agent jobs refused' },
   'api_tokens.service.max': { what: 'Active service tokens', over: 'refused once PLT-14 wires it' },
   'quota.grace_percent': { what: 'How far past 100 % a monthly limit goes before running workspaces stop', over: 'running workspaces stop 10 min after the final notice' },
 }
@@ -553,7 +553,7 @@ function specsArea(c: PlatformConfig): LimitArea {
     title: 'Specs',
     intro:
       'SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of ' +
-      '`specs.collab.ticket`); later SPC issues add theirs (see the last table).',
+      '`specs.collab.ticket`), suggestions (SPC-04) and agent jobs (SAG-01); later SPC and SAG issues add theirs (see the last table).',
     limits: [
       row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
       row('Members', 'project', num(s.maxMembersPerProject), 'SPECS_MAX_MEMBERS_PER_PROJECT', 'members_per_project'),
@@ -581,6 +581,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         over: 'co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit',
         owner: 'SPC-08',
       },
+      ...agentRows(c),
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),
@@ -591,6 +592,21 @@ function specsArea(c: PlatformConfig): LimitArea {
       collab('Offline edits sent without asking', 'person', `${num(k.offlineMaxDays)} days`, 'SPECS_COLLAB_OFFLINE_MAX_DAYS', '—', 'older offline edits wait for the person to send or discard them'),
     ],
   }
+}
+
+/** SAG-01's agent jobs: each refusal is counted in `specs_agent_limit_refusals_total{limit}`. */
+function agentRows(c: PlatformConfig): Limit[] {
+  const a = c.specsAgent
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-01', variables: [variable] })
+  return [
+    row("An agent job's model cost", 'job', usd(a.jobMaxCostUsd), 'SPECS_AGENT_JOB_MAX_COST_USD', '—', 'the runner stops the turn; the job ends `failed` / `cost_limit`'),
+    row('An agent job without an answer', 'job', duration(a.jobTimeoutMs / 1000), 'SPECS_AGENT_JOB_TIMEOUT_MS', '—', 'the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted)'),
+    row('Cost of agent jobs (finished, plus the cap of each job not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
+    row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
+    row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
+    { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
+  ]
 }
 
 /** Every area of the page, in its order. */

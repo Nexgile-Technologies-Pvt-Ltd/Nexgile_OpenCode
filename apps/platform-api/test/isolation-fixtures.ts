@@ -384,6 +384,33 @@ function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { p
   }
 }
 
+/** SAG-01: an agent job A's owner asked for on A's requirements document (inserted as the dispatcher would find it). */
+async function anAgentJob(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const id = crypto.randomUUID()
+  const instruction = 'A secret instruction for the agent'
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.agent_job')`
+      insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, status, instruction, base_versions, max_cost_usd)
+      values (${id}, ${tx.orgId}, ${p.projectId}, ${p.specId}, ${p.documentIds[0] as string}, 'draft', 'requirements', 'person', ${ctx.members.A.owner.userId}, 'queued', ${instruction},
+              ${[{ documentId: p.documentIds[0], revision: 1 }]}::jsonb, 1)`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, ids: [...p.ids, id, instruction] }
+}
+
+/** A fixture of a route that names A's agent job in its path. */
+function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const j = await anAgentJob(ctx)
+      const input = make(j.id, ctx)
+      return { input, ids: j.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
@@ -1086,6 +1113,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projectDocs.starterSet': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
   'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // SAG-01: agent jobs on A's spec documents.
+  'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
+  'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.agentJobs.get': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',

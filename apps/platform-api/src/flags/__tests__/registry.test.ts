@@ -35,7 +35,8 @@ describe('the registry', () => {
     const channels = channelGates()
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(['specs.enabled'])
+    // SAG-01: creating an agent job is also behind its own kill switch
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(id === 'specs.agentJobs.create' ? ['specs.enabled', 'specs.agent_drafting'] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.create'])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({

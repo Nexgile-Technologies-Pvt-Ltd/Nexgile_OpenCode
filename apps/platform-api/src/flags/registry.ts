@@ -175,12 +175,14 @@ export const FLAGS = [
   },
   {
     key: 'specs.agent_drafting',
-    description: 'Agent drafting and checks of specs (SAG-01).',
+    description:
+      "Agent drafting and checks of specs (SAG-01): while off, new agent jobs answer 403 feature_disabled, a queued job ends refused without reaching a runner, a running one is cancelled within 10 seconds, and agents' suggestions are refused.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SAG-01 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.agentJobs.create'] },
+    enforcedIn: "specs/agent-jobs (the dispatcher before each runner call and while it waits) and specs/suggestions.ts (agents' suggestions)",
   },
   {
     key: 'specs.run_in_cloud',

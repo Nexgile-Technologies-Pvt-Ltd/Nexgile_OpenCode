@@ -1,6 +1,7 @@
 /**
  * OPS-04 step 1: platform-api's metrics follow the conventions of docs/cloud/observability.md (ADR 0010):
- * - names in snake_case, counters end in `_total`, histograms are durations in seconds (`_seconds`, buckets in seconds);
+ * - names in snake_case, counters end in `_total`, histograms are durations in seconds (`_seconds`, buckets in seconds) or
+ *   amounts in US dollars (`_usd`: SAG-01's `specs_agent_job_cost_usd`);
  * - no label names a person, session, thread, repository, organisation, workspace, address or path;
  * - after a burst of requests to paths full of ids, email addresses and random words, no label value is an id, an
  *   email or a raw path: `route` holds route ids or `unmatched`, and the series stay few.
@@ -42,7 +43,7 @@ describe('the catalogue', () => {
     for (const m of catalogue) {
       expect([m.name, /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(m.name)]).toEqual([m.name, true])
       expect([m.name, m.kind === 'counter', m.name.endsWith('_total')]).toEqual([m.name, m.kind === 'counter', m.kind === 'counter'])
-      if (m.kind === 'histogram') expect([m.name, m.name.endsWith('_seconds')]).toEqual([m.name, true])
+      if (m.kind === 'histogram') expect([m.name, m.name.endsWith('_seconds') || m.name.endsWith('_usd')]).toEqual([m.name, true])
       expect([m.name, /^[A-Z].*\.$/s.test(m.help)]).toEqual([m.name, true])
     }
   })

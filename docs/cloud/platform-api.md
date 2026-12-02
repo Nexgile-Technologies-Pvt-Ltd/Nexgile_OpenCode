@@ -211,6 +211,11 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
 | `SPECS_VERSIONS_AUTO_IDLE_SECONDS` | `120` | 1–86400 seconds without a change after which an open document gets an `auto` version (SPC-02) |
 | `SPECS_VERSIONS_AUTO_MAX_SECONDS` | `1800` | 1–86400; a document that keeps changing gets an `auto` version at least this often |
+| `SPECS_AGENT_JOB_MAX_COST_USD` | `1` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one agent job (SAG-01) may reach; the runner stops the turn past it and the job ends `failed` / `cost_limit` |
+| `SPECS_AGENT_JOB_TIMEOUT_MS` | `600000` | 10000–3600000 ms an agent job may run; the job ends `failed` / `timeout`, and the watchdog ends one still running 60 s later `lost` |
+| `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
+| `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
+| `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,

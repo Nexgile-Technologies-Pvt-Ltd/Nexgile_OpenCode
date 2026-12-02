@@ -152,6 +152,19 @@
 }
 .spec-editor [data-suggest-view] ins[data-suggestion-id],
 .spec-editor [data-suggest-view] del[data-suggestion-id] { text-decoration: none; }
+/*
+ * A whole-block suggestion (SAG-01's agent jobs): its text is marked as above, and the block itself carries
+ * `data-suggestion-block`, so a block whose text takes no marks (a code block, a table, a horizontal rule) still shows
+ * a bar in the margin, and a proposed deletion is struck through as a whole.
+ */
+.spec-editor [data-suggestion-block] {
+  box-shadow: inset 3px 0 0 var(--spec-suggest-colour, var(--accent-solid));
+  padding-inline-start: 0.5rem;
+}
+.spec-editor [data-suggestion-block="delete"] {
+  text-decoration: line-through 2px var(--accent-solid);
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}
 .spec-editor .spec-suggest-part {
   --spec-suggest-line: var(--spec-suggest-colour, var(--accent-solid));
   text-decoration-thickness: 2px;

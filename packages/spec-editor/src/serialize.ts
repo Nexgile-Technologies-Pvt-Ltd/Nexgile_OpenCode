@@ -98,6 +98,12 @@ function readsAs(text: string, block: JSONContent, w: Writer): boolean {
   return true
 }
 
+/** Whether `block` is a pending whole-block insertion (its `suggestion` attribute, SPC-04 and SAG-01): not written. */
+function isPendingBlock(block: JSONContent): boolean {
+  const value = block.attrs?.suggestion
+  return typeof value === 'string' && value.startsWith('insert:')
+}
+
 function isEmptyParagraph(node: JSONContent): boolean {
   return node.type === N.paragraph && !(node.content ?? []).some((child) => child.type !== N.text || child.text)
 }
@@ -121,7 +127,10 @@ function writeDocument(doc: JSONContent, options: WriteOptions, lines?: Map<JSON
   if (lines) w.childLines = new Map()
   // Empty paragraphs the editor holds (a new document, an emptied block) are not text; one that
   // still holds its source (the blank lines or byte-order mark at the start) is.
-  const blocks = (doc.content ?? []).filter((block) => !isEmptyParagraph(block) || (keepsSource(block, w) && isLeadingSource(attrsOf(block).src)))
+  // A pending whole-block insertion (SPC-04 and SAG-01) is not written either.
+  const blocks = (doc.content ?? []).filter(
+    (block) => !isPendingBlock(block) && (!isEmptyParagraph(block) || (keepsSource(block, w) && isLeadingSource(attrsOf(block).src))),
+  )
   const texts = blocks.map((block, k) => topBlockText(block, w, k === blocks.length - 1))
   let out = ''
   let line = 0

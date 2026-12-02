@@ -102,6 +102,17 @@ export const ERROR_CODES = {
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
   /** The document has been exported to a repository, where its name is its file name: it can no longer change. */
   name_locked: { status: 409, i18nKey: 'specs.productDocs.errors.nameLocked' },
+  // SAG-01: agent jobs (the job's own error codes are AGENT_JOB_ERRORS of schemas/specs-agent-jobs.ts).
+  /** The agent job's target is not a document it can draft: no such spec or steering document, or the wrong kind. */
+  invalid_target: { status: 422, i18nKey: 'specs.agent.errors.invalidTarget' },
+  /** A refine without a selection on a document longer than the agent can return (`details.max` characters). */
+  document_too_large: { status: 422, i18nKey: 'specs.agent.errors.documentTooLarge' },
+  /** The spec's flow does not let this document be written yet (`message` is `gateBlockReason`'s text, `details.waitingFor` the phase). */
+  phase_gate: { status: 409, i18nKey: 'specs.agent.errors.phaseGate' },
+  /** The document's phase is approved: reopen it first (SPC-07). */
+  phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
+  /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
+  job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

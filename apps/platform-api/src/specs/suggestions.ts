@@ -57,7 +57,10 @@ import {
 } from '@nexgile/platform-client'
 import {
   decideSuggestion as decideMarks,
+  parseSpecMarkdown,
+  proposeBlockSuggestion,
   proposeSuggestion,
+  SPEC_QUOTE_LIMITS,
   SpecSerializeError,
   suggestionsIn,
   SuggestionTargetError,
@@ -66,6 +69,7 @@ import {
   type SpecDocumentKind,
   type SpecQuote,
   type SuggestionInDoc,
+  type SuggestionTargetReason,
 } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -520,14 +524,15 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
   }
 }
 
-/** A new suggestion from the API: anchor, marks (one server change), then the record. */
-export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
-  checkCreateInput(input)
+/**
+ * The checks before a new suggestion's marks are written: the kill switch for agents, a program's rate, the document,
+ * its pending limit and a program source's hourly pause (whose deciders hear of it once).
+ */
+async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string): Promise<DocumentInfo> {
   if (actor.source === 'agent' && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
     throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_drafting' } })
   }
   await checkProgramRate(env, actor)
-  const id = Bun.randomUUIDv7()
   const checked = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -556,7 +561,51 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
     const seconds = retryAfter(env, checked.paused.until)
     throw new ApiError('suggestions_paused', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
   }
-  const doc = checked.doc
+  return checked.doc
+}
+
+/** Stores the record of a suggestion whose marks were written, with its activity and the deciders' notification. */
+async function storeCreated(
+  env: SuggestionsEnv,
+  actor: SuggestionActor,
+  orgId: string,
+  doc: DocumentInfo,
+  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined },
+): Promise<SuggestionRow> {
+  const { id, anchor, s } = made
+  const documentId = doc.id
+  const before = cutUtf8(s.deleted, SUGGESTION_LIMITS.displayBytes)
+  const after = cutUtf8(s.inserted, SUGGESTION_LIMITS.displayBytes)
+  const row = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const now = new Date(env.now())
+      await tx.named('specs.suggestions.insert')`
+        insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor,
+                                      before_text, after_text, after_sha256, truncated, note, marks_seen_at, created_at, updated_at)
+        values (${id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${sourceKeyOf(actor)}, ${made.kind},
+                ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${made.note ?? null},
+                ${now}, ${now}, ${now})`
+      const created = await readRow(tx, id)
+      if (!created) throw new Error('spec_suggestions: the insert returned no row')
+      await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
+      if ((actor.source === 'agent' || actor.source === 'automation') && !(await proposedInWindow(env, tx, documentId, id))) {
+        const link = await documentLink(tx, documentId)
+        if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
+      }
+      return created
+    },
+    { userId: actor.userId, name: 'specs.suggestions.create' },
+  )
+  env.metrics.created.inc({ source: actor.source })
+  return row
+}
+
+/** A new suggestion from the API: anchor, marks (one server change), then the record. */
+export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
+  checkCreateInput(input)
+  const doc = await checkCreate(env, actor, orgId, documentId)
+  const id = Bun.randomUUIDv7()
   let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
   try {
     await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
@@ -586,31 +635,73 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
     throw err
   }
   const { anchor, s } = made as unknown as { anchor: SpecAnchor; s: SuggestionInDoc }
-  const before = cutUtf8(s.deleted, SUGGESTION_LIMITS.displayBytes)
-  const after = cutUtf8(s.inserted, SUGGESTION_LIMITS.displayBytes)
-  const row = await env.db.withOrg(
-    orgId,
-    async (tx) => {
-      const now = new Date(env.now())
-      await tx.named('specs.suggestions.insert')`
-        insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor,
-                                      before_text, after_text, after_sha256, truncated, note, marks_seen_at, created_at, updated_at)
-        values (${id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${sourceKeyOf(actor)}, ${input.kind},
-                ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${input.note ?? null},
-                ${now}, ${now}, ${now})`
-      const created = await readRow(tx, id)
-      if (!created) throw new Error('spec_suggestions: the insert returned no row')
-      await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
-      if ((actor.source === 'agent' || actor.source === 'automation') && !(await proposedInWindow(env, tx, documentId, id))) {
-        const link = await documentLink(tx, documentId)
-        if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
-      }
-      return created
-    },
-    { userId: actor.userId, name: 'specs.suggestions.create' },
-  )
-  env.metrics.created.inc({ source: actor.source })
-  return row
+  return storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: input.kind, ...(input.note !== undefined ? { note: input.note } : {}) })
+}
+
+/**
+ * Where a whole-block suggestion goes, read from the live document when its marks are written (SAG-01's
+ * `placeHunk`): `from`..`to` between top-level blocks (the blocks to delete; equal for none) and the Markdown of the
+ * blocks to insert at `to`. Null when it no longer fits there.
+ */
+export type BlockSuggestionPlace = (doc: ReturnType<CollabDocAdapter['read']>, kind: SpecDocumentKind) => { from: number; to: number; markdown: string } | null
+
+/** Why a whole-block suggestion was not written: it no longer fits the live document, or SPC-15 cannot put it there. */
+export type BlockSuggestionSkip = 'changed' | SuggestionTargetReason | 'misfit'
+
+/**
+ * A whole-block suggestion (SAG-01's agent jobs; SPC-15's `proposeBlockSuggestion`): the same checks, limits, record,
+ * activity and notifications as `createSuggestion`, for top-level blocks the agent deletes, replaces or adds. Answers
+ * the record, or why it was skipped (nothing is written then).
+ */
+export async function createBlockSuggestion(
+  env: SuggestionsEnv,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  input: { place: BlockSuggestionPlace; note?: string; id?: string },
+): Promise<{ row: SuggestionRow } | { skipped: BlockSuggestionSkip }> {
+  const doc = await checkCreate(env, actor, orgId, documentId)
+  const id = input.id ?? Bun.randomUUIDv7()
+  let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
+  let skipped: BlockSuggestionSkip | null = null
+  await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
+    let s: SuggestionInDoc | undefined
+    try {
+      adapter.edit(
+        live,
+        kind,
+        (tr) => {
+          const place = input.place(tr.doc, kind)
+          if (!place) {
+            skipped = 'changed'
+            return
+          }
+          const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
+          proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
+          s = suggestionsIn(tr.doc, id).get(id)
+        },
+        'suggestions',
+      )
+    } catch (err) {
+      if (err instanceof SuggestionTargetError) skipped = err.reason
+      else if (err instanceof SpecSerializeError) skipped = 'misfit'
+      else throw err
+    }
+    if (skipped || !s) {
+      skipped ??= 'empty'
+      return
+    }
+    // The anchor: the start of the suggestion's first part (a quote holds at most SPEC_QUOTE_LIMITS.exact characters).
+    const first = s.parts[0]!
+    const anchorTo = Math.min(first.to, first.from + Math.floor(SPEC_QUOTE_LIMITS.exact / 2))
+    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s }
+  })
+  if (skipped || !made) {
+    env.metrics.anchorFailures.inc({ reason: skipped === 'changed' ? 'not_found' : 'not_placed' })
+    return { skipped: skipped ?? 'empty' }
+  }
+  const { anchor, s } = made as unknown as { anchor: SpecAnchor; s: SuggestionInDoc }
+  return { row: await storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: s.kind, ...(input.note !== undefined ? { note: input.note } : {}) }) }
 }
 
 /** A writer's suggestion: the marks are the editor's; this stores the record (idempotent per person). */

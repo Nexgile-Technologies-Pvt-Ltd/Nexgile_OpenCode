@@ -386,3 +386,63 @@ outdated, withdraw, approved documents, register, bulk decisions, notifications,
 500 pending with a fault injected into the persistence step, two instances), the route matrix of
 `src/specs/__tests__/api.integration.ts`, `packages/spec-editor/src/__tests__/suggestion-marks.test.ts` and the web
 app's `apps/web/src/specs/suggestions/__tests__/` and `e2e/specs/specs-suggestions.e2e.ts`.
+
+## Agent jobs
+
+`src/specs/agent-jobs/` is SAG-01's agent drafting: "Draft with agent" and "Ask agent" on a spec document (requirements,
+bugfix, design, tasks) or one of the project's three steering documents (`product`, `tech`, `structure`). A job runs one
+read-only turn in the spec project's agent workspace (PLT-07's `createAgentWorkspace`, owned by the project's owner, kept
+in `spec_projects.agent_workspace_id`), and the answer becomes whole-block SPC-04 suggestions with `source: 'agent'`,
+by the person who asked. Nothing is applied until a person accepts it.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-agent-jobs.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Route | Id | Action |
+|---|---|---|
+| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/agent-jobs?specId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
+| `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
+| `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
+
+- **Create** (`createAgentJob`, service.ts; SAG-04, SAG-05, SAG-06 and SAG-08 call it with their own kinds, registered
+  with `registerAgentJobKind`): the kill switch, the kind's target and permission (document-kinds.ts: 422
+  `invalid_target`, 409 `phase_gate` with `gateBlockReason`'s text, 409 `phase_approved`, 422 `document_too_large`
+  over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
+  it), the per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; then the row (`queued`), the
+  `specs.agent_job.dispatch` job (dedupe key `agent-job:<jobId>`, 4 attempts), the `specs.agent_jobs` usage record and
+  `specs.agent_job.requested`, in one transaction under the organisation's agent-jobs lock.
+- **Dispatch** (dispatcher.ts, worker role): skips a job that is not `queued`; with the kill switch off it ends
+  `refused`; at `SPECS_AGENT_ORG_CONCURRENT_JOBS` it waits 10 s; otherwise it builds the prompt from the stored Markdown,
+  marks the job `dispatched`, enqueues its watchdog, opens `specs:agentJobFinished` and calls `specs:runAgentJob`
+  (PLT-15, service `specs-agent`, `wake: true`). A runner that cannot be reached is retried with PLT-02's backoff and
+  ends `runner_unavailable` after the 4th attempt. The wait reads the job every 2 s (a cancel stops the runner's turn)
+  and the kill switch every 10 s.
+- **The answer** (block-diff.ts): the reply's last fenced `markdown` block is diffed block by block against the
+  Markdown the prompt used; each run of changed blocks is a suggestion (a run of new blocks split before each heading of
+  its level), placed in the live document with SPC-02's `applyServerChange`. A block a person changed meanwhile is
+  skipped (`skipped_count`); with a selection only the blocks it touches are proposed.
+- **Final statuses**: `succeeded`, `failed` (`runner_unavailable`, `turn_failed`, `cost_limit`, `timeout`,
+  `no_document`, `lost`, `too_many_pending`, `target_gone`), `canceled` (`canceled`, `feature_disabled`) and `refused`
+  (`feature_disabled`). The job keeps the model, tokens and cost; its instruction and selection are set to null.
+  `specs.agent_job.watchdog` ends a job still running `SPECS_AGENT_JOB_TIMEOUT_MS + 60 s` after dispatch `lost`;
+  `specs.agent_job.retention` deletes rows after a year.
+
+**Limits** (env, [platform-api.md](../../docs/cloud/platform-api.md)): `SPECS_AGENT_JOB_MAX_COST_USD` (1),
+`SPECS_AGENT_JOB_TIMEOUT_MS` (600000), `SPECS_AGENT_ORG_DAILY_COST_USD` (25; 402 `quota_exceeded`,
+`details.limitKey: 'specs.agent.daily_cost'`), `SPECS_AGENT_ORG_CONCURRENT_JOBS` (3) and
+`SPECS_AGENT_PERSON_JOBS_PER_HOUR` (30; 429 `rate_limited` with `Retry-After`, automations not counted). Route rules:
+create 30 an hour, reads 120 a minute, cancel 30 a minute per person.
+
+Audit and activity: `specs.agent_job.requested`, `.canceled` and `.finished` (ids, kind, target, status, error code,
+token counts and cost; never an instruction, a document or an answer). Metrics: `specs_agent_jobs_total{kind,status}`,
+`specs_agent_job_failures_total{kind,error_code}`, `specs_agent_job_duration_seconds{kind}`,
+`specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
+alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
+with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`.
+
+Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and `alerts.test.ts`, and
+`jobs.integration.ts` (PostgreSQL, SPC-02's rooms, PLT-02's queue and a fake runner: every target, the gates and
+refusals, idempotency, two requests at once, Ask agent, the runner's failures and retries, the day's cost with 10
+requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
+usage, and no instruction or answer text in a log, an audit row or a job payload).

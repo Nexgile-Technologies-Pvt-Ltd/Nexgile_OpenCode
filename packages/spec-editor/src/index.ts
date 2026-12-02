@@ -17,7 +17,7 @@ export {
   utf8Length,
   type SpecDocumentKind,
 } from './kinds.ts'
-export { END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, SOURCE_ATTRS, SOURCED_NODES, TASK_STATES, type MarkJSON, type NodeName, type SourceAttr, type TaskStateChar } from './nodes.ts'
+export { BLOCK_SUGGESTION_NODES, END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, SOURCE_ATTRS, SOURCED_NODES, TASK_STATES, type MarkJSON, type NodeName, type SourceAttr, type TaskStateChar } from './nodes.ts'
 export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
 export { SpecSerializeError } from './serialize.ts'
@@ -46,14 +46,17 @@ export { isSafeHref, isSafeImageSrc } from './links.ts'
 export {
   SUGGESTION_KINDS,
   SuggestionTargetError,
+  blockSuggestionOf,
   decideSuggestion,
   isSuggestionMark,
+  proposeBlockSuggestion,
   proposeSuggestion,
   suggestionIdOf,
   suggestionIdsAt,
   suggestionMark,
   suggestionPartKind,
   suggestionsIn,
+  type ProposedBlockSuggestion,
   type ProposedSuggestion,
   type SuggestionDecision,
   type SuggestionInDoc,

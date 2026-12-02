@@ -24,6 +24,7 @@ import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
 import { registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
+import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
@@ -105,6 +106,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerSpecsResolvers(workspaces.grants)
   // SPC-04: the spec_suggestion resolver
   registerSuggestionResolver(workspaces.grants)
+  // SAG-01: the spec_agent_job resolver
+  registerAgentJobResolver(workspaces.grants)
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
   const answers: string[] = []

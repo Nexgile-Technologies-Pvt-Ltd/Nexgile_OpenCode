@@ -41,6 +41,10 @@
  * WEB-17: the organisation AI settings routes and schemas, which the web app's AI settings page calls, took the own
  * code past 124 KB minified (125,376 before them, 130,945 with them; gzip 33,156 and 34,576, past 33 KB). The budgets
  * are now 132 KB and 35 KB.
+ *
+ * SAG-01: the agent job routes and schemas, which the web app's agent panel calls, took the own code past 132 KB
+ * minified (134,694 before them, 138,675 with them; gzip 35,581 and 36,483, past 35 KB). The budgets are now 140 KB
+ * and 37 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -56,7 +60,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 132 * 1024, gzipBytes: 35 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 140 * 1024, gzipBytes: 37 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

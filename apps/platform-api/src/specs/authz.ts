@@ -22,7 +22,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, type OrgRole, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { decide, defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { decide, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 
@@ -305,16 +305,24 @@ export interface SpecsTarget {
 /**
  * The check for code that is not a route (SPC-02's socket, HND-01): the same decision as a route's
  * `authz: { action: 'specs.<action>', resource }`, on the caller's transaction of `tx.orgId`. The most specific
- * object of `target` is checked. Throws `SpecsNotFound` (404) or `SpecsForbidden` (403).
+ * object of `target` is checked. Throws `SpecsNotFound` (404) or `SpecsForbidden` (403). `via` is a registry of
+ * resource grants, or the app's authorizer (`deps.authorizer`: its registry, and its decisions counted as a route's).
  */
-export async function authorizeSpecs(tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget, registry: ResourceGrantRegistry = defaultResourceGrants): Promise<void> {
+export async function authorizeSpecs(
+  tx: OrgTx,
+  actor: SpecsActor,
+  action: SpecsAction,
+  target: SpecsTarget,
+  via: ResourceGrantRegistry | Pick<Authorizer, 'check'> = defaultResourceGrants,
+): Promise<void> {
   const resource: ResourceRef = target.documentId
     ? { type: 'spec_document', id: target.documentId, orgId: tx.orgId }
     : target.specId
       ? { type: 'spec', id: target.specId, orgId: tx.orgId }
       : { type: 'spec_project', id: target.projectId, orgId: tx.orgId }
   const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
-  const decision = await decide(tx, principal, specsAction(action), { orgId: tx.orgId, resource }, registry)
+  const on = { orgId: tx.orgId, resource }
+  const decision = via instanceof ResourceGrantRegistry ? await decide(tx, principal, specsAction(action), on, via) : await via.check(tx, principal, specsAction(action), on)
   if (!decision.allow) {
     if (decision.status === 404) throw new SpecsNotFound()
     throw new SpecsForbidden(action)
