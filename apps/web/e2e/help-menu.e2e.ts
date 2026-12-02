@@ -17,12 +17,14 @@ import { expect, test } from './support/fixtures.ts'
 export const E2E_STATUS_URL = 'http://127.0.0.1:5180/status-page-e2e'
 const STATUS_URL = process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || E2E_STATUS_URL
 
-/** Skips the case when the build has no status page (the menu then has OPS-14's item only). */
+/**
+ * Skips the case when the build has no status page (the menu then has OPS-14's item only). It reads the button's
+ * `data-help-links` instead of opening the menu, so each case starts with the menu closed and focus untouched.
+ */
 async function skipWithoutStatus(page: import('@playwright/test').Page): Promise<void> {
-  await page.getByRole('button', { name: 'Help' }).click()
-  const shown = await page.getByRole('menuitem', { name: 'Service status' }).count()
-  await page.keyboard.press('Escape')
-  test.skip(shown === 0, 'the web app was started without NEXGILE_WEB_PUBLIC_STATUS_URL (a reused stack): no status item to test')
+  const ids = ((await page.locator('[data-help-menu]').getAttribute('data-help-links')) ?? '').split(' ')
+  expect(ids).toContain('legal')
+  test.skip(!ids.includes('status'), 'the web app was started without NEXGILE_WEB_PUBLIC_STATUS_URL (a reused stack): no status item to test')
 }
 
 test.describe('the Help menu @smoke', () => {

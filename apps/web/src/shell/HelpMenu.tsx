@@ -3,7 +3,7 @@
  * when the build has one, and OPS-14's "Terms and privacy"; with none (a test's list) the button is not shown at all. Radix's menu gives the keyboard behaviour: Enter,
  * Space or ArrowDown open it, the arrow keys, Home and End move between items, Escape closes it and puts focus back on
  * the button. It is not modal (the page stays readable to screen readers while it is open). Each item opens its page in a
- * new tab with `rel="noopener noreferrer"`.
+ * new tab with `rel="noopener noreferrer"`. The button's `data-help-links` lists the ids of its items.
  */
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +18,8 @@ export function HelpMenu({ links = helpLinks(import.meta.env as HelpEnv | undefi
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         data-help-menu=""
+        // The ids of its items, so a test can tell which build it runs against without opening the menu
+        data-help-links={links.map((link) => link.id).join(' ')}
         className="rounded-md px-2 py-1 text-label text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t('web.help.menu')}
