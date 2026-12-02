@@ -391,6 +391,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items.map((e) => e.toState)).toContain('pending')
     return out
   },
+  // SAG-07: a workspace that is not running answers what platform-api kept (`cached: true`)
+  'workspaces.codeIndex.get': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.codeIndex.get', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.cached).toBe(true)
+    expect(out.repositories.map((r) => r.state)).toEqual(['unknown'])
+    return out
+  },
   'workspaces.access.list': async () => {
     const w = await workspace()
     const m = await addMember(w, 'viewer')

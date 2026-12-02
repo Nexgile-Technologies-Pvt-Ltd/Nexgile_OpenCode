@@ -229,6 +229,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
+| `workspaces.codeIndex.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-07 |
+| `workspaces.codeIndex.rebuild` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index/rebuild) | person | 6 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-07 |
 | `workspaces.create` (POST /api/v1/orgs/:orgId/workspaces) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.events.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/events) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -326,6 +328,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
+| A request body of `workspaces.codeIndex.rebuild` | request | 1 KiB | — | 413 `payload_too_large` | SAG-07 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 
 ## Accounts, organisations and workspaces

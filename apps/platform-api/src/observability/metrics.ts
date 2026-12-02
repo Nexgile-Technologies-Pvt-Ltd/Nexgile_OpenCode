@@ -314,6 +314,10 @@ export interface HttpMetrics {
   specsCommentsCreated: Counter
   specsCommentThreadsOrphaned: Counter
   specsCommentsRefused: Counter
+  /** SAG-07: code index refresh jobs by result, searches by result, and how long a search took. */
+  codeIndexRefreshJobs: Counter
+  codeIndexSearches: Counter
+  codeIndexSearchSeconds: Histogram
   /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
   specsCollabConnections: Gauge
   specsCollabRooms: Gauge
@@ -338,6 +342,8 @@ export interface HttpMetrics {
   residentMemory: Gauge
 }
 
+/** SAG-07: a code search is one or two runner calls; the runner answers within 30 s at most. */
+export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 35] as const
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 /** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
 export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
@@ -413,6 +419,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentJobCost: registry.histogram('specs_agent_job_cost_usd', 'US dollars an agent job cost, by kind, when the runner reported it (SAG-01).', ['kind'], AGENT_JOB_COST_BUCKETS),
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
+    codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
+    codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
+    codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),
     specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),

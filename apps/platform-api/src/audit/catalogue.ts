@@ -1051,6 +1051,13 @@ export const AUDIT_ACTIONS = {
     description: 'The text a comment thread was on was removed from the document; the thread stays listed with its quote.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
   },
+  // SAG-07: Rebuild index (ids only).
+  'code_index.rebuild_requested': {
+    targetType: 'workspace',
+    details: z.strictObject({ workspace_id: Uuid, repository_id: Uuid }),
+    description: "Someone asked a workspace's runner to read every file of a repository's code index again (Rebuild index).",
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c95', repository_id: '01a2273d-97a2-7000-9e62-918f72541c96' },
+  },
   // SAG-01: agent jobs (ids, kind, target, status, codes, counts and cost; never the instruction, the document or the answer).
   'specs.agent_job.requested': {
     targetType: 'spec_agent_job',

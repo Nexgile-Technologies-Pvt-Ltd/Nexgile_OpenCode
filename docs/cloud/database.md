@@ -196,6 +196,11 @@ The base tables:
   document: a thread points at a range (Yjs relative positions and the quoted text) or the whole document. Rows go with
   their document and project; an author or resolver who deletes their account is set to null, and their read markers
   go with it ([the API](../../apps/platform-api/README.md#comments)).
+- `0047_code_index.sql` (SAG-07) adds the code index columns to `workspace_repositories` (`index_commit`,
+  `index_pending_commit`, `index_pending_pushes`, `index_status`, `index_updated_at`): nullable, or a constant default,
+  so the migration takes no long lock. Commits are checked to be 40 or 64 lower-case hex, the status to be a JSON object
+  of at most 4 KB. The row's `org_id` and policy cover them; they go with the workspace
+  ([code-index.md](code-index.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

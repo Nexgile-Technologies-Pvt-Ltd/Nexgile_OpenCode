@@ -221,6 +221,17 @@ export const FLAGS = [
     enforcedIn: 'SPC-13 and SPC-09 (gate their routes here when they land)',
   },
   {
+    key: 'specs.code_index',
+    description:
+      "The code index of workspaces' repositories (SAG-07): while off, a push enqueues no refresh, Rebuild index answers 403 feature_disabled, and agent jobs get no code snippets (searchCode answers null). Runners keep their index.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-02',
+    gates: { routes: ['workspaces.codeIndex.rebuild'] },
+    enforcedIn: 'code-index/push-events.ts (the push subscriber), code-index/refresh-job.ts (a queued refresh) and code-index/search.ts (searchCode)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

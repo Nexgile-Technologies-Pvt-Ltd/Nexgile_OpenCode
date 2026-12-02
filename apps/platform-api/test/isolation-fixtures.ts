@@ -943,6 +943,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, query: { limit: '100' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
     },
   },
+  // SAG-07: the code index of a workspace's repositories
+  'workspaces.codeIndex.get': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.codeIndex.rebuild': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const body = { repositoryId: ws.repoId }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
   'workspaces.access.list': {
     setup: async (ctx) => {
       const ws = await aWorkspace(ctx)

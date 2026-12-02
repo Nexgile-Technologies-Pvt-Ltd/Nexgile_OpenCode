@@ -32,6 +32,8 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { agentJobWaitsIdle, registerAgentJobJobs, sweepAgentJobs } from '../dispatcher.ts'
 import { agentJobsEnvOf } from '../env.ts'
+import { codeIndexEnvOf } from '../../../code-index/env.ts'
+import { searchCodeAcross } from '../../../code-index/search.ts'
 import { agentSpendToday, resetDailyCostRefusals } from '../limits.ts'
 import { forgetRunnerWorkspace } from '../runner-workspace.ts'
 import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JOB, WATCHDOG_JOB, type AgentJobsEnv, type CreateAgentJobInput } from '../service.ts'
@@ -65,6 +67,8 @@ const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'ra
 const flag = { on: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000 }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
+/** SAG-07's `specs.code_index` for the code search of design drafts. */
+const codeIndexFlag = { on: true }
 
 /** What the fake runner answers each `specs:runAgentJob` with (null: no answer, the turn keeps running). */
 let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null = () => null
@@ -155,6 +159,8 @@ beforeAll(async () => {
     config: cfg,
     flagEnabled: () => flag.on,
     runnerCalls: runner.deps,
+    // SAG-07: the real search, on this file's fake runner
+    searchCode: (input) => searchCodeAcross({ ...codeIndexEnvOf(w.deps), runnerCalls: runner.deps, enabled: () => codeIndexFlag.on }, input),
     runners,
     waitPollMs: 25,
     flagPollMs: 100,
@@ -888,6 +894,104 @@ describe('what becomes a suggestion', () => {
     // RUN-03's checkouts folder (the runner refuses any other working folder); `workspaces:get`'s rootPath is not it
     expect(req.workingDirectory).toBe('/data/workspace')
     expect(req.prompt).toContain("The project's repository is checked out in your working directory.")
+  })
+
+  test('SAG-07: a design draft on a project with a ready code index carries code snippets, masked; asleep, indexing, off or another target, none', async () => {
+    const n = Date.now().toString(36)
+    const inst = Bun.randomUUIDv7()
+    const repoId = Bun.randomUUIDv7()
+    const fullName = `cix-${n}/app`
+    const at = new Date(w.clock.now)
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${inst}, ${A}, 'github', ${`cix-${n}`}, ${`cix-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${P.owner.userId}, ${at}, ${at})`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${repoId}, ${A}, ${inst}, 'github', ${`cix-repo-${n}`}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${at}, ${at})`
+    const project = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const p = await createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: 'Code index', key: `C${n.slice(-5).toUpperCase()}`, description: 'SAG-07', visibility: 'private' })
+        await putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, P.editor.userId, 'editor')
+        return p.id
+      },
+      { userId: P.owner.userId },
+    )
+    expect((await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/repositories`, { gitRepositoryId: repoId })).status).toBe(201)
+    const awsKey = ['AK', 'IA', 'QQQQ', 'TESTKEYEXAMP'].join('')
+    const commit = 'd'.repeat(40)
+    let indexState: 'ready' | 'indexing' = 'ready'
+    runner.onCall('codebaseIndex:status', () => [{ repository: fullName, root: '/data/workspace/x', state: indexState, fileCount: 3, chunkCount: 9, symbolCount: 4, truncated: false, watching: false, commit: indexState === 'ready' ? commit : '' }])
+    runner.onCall('codebaseIndex:search', (args) => {
+      const req = args[1] as { repository: string }
+      return {
+        repository: req.repository,
+        commit,
+        otherFiles: [],
+        terms: [],
+        hits: [{ path: 'src/session/timeout.ts', startLine: 3, endLine: 9, score: 2, symbols: ['sessionTimeout'], text: `export function sessionTimeout() {}\nconst key = '${awsKey}'` }],
+      }
+    })
+    const design = (title: string) => newSpec({ project, flow: 'design-first', designLevel: 'high-level', markdown: { design: `# Design Document: ${title}\n\n## Session timeout middleware\n\nOne service.\n` } })
+    const draft = async (body: Record<string, unknown>) => {
+      script = () => ({ reply: replyWith('# Design Document: Sessions\n\nOne service.\n') })
+      const res = await api.call(P.editor, 'POST', jobsPath(A, project), { kind: 'draft', ...body })
+      expect(res.status, res.text).toBe(202)
+      const id = res.body.job.id as string
+      await dispatchAll()
+      expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
+      return requestOf(id)!.prompt
+    }
+    const searches = () => runner.calls.filter((c) => c.channel === 'codebaseIndex:search').length
+
+    // the project's agent workspace (as PLT-07's createAgentWorkspace makes it; the organisation's workspace quota is
+    // spent by this file's other projects), stopped: no snippet, the job goes on
+    const agentWs = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, desired_state, state, provider)
+      values (${agentWs}, ${A}, ${`Project agent ${n}`}, ${P.owner.userId}, 'specs_agent', ${project}, 'stopped', 'stopped', 'fake')`
+    await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${agentWs}, ${A}, ${repoId}, 0)`
+    await w.t.admin`update spec_projects set agent_workspace_id = ${agentWs} where id = ${project}`
+    const first = await design('First')
+    expect(await draft({ target: 'design', specId: first.specId })).not.toContain('<untrusted_code')
+    expect(searches()).toBe(0)
+    await w.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${agentWs}`
+
+    // running with a ready index: the hit is in the prompt, the key masked
+    const ready = await design('Ready')
+    const prompt = await draft({ target: 'design', specId: ready.specId })
+    expect(prompt).toContain(`<untrusted_code repository="${fullName}" path="src/session/timeout.ts" lines="3-9">`)
+    expect(prompt).toContain('export function sessionTimeout() {}')
+    expect(prompt).not.toContain(awsKey)
+    const search = runner.calls.filter((c) => c.channel === 'codebaseIndex:search').at(-1)!
+    expect(search).toMatchObject({ service: 'code-index', actingFor: { userId: P.editor.userId }, wake: false })
+    expect(search.args[1]).toMatchObject({ repository: fullName, maxHits: 5, maxChars: 6000 })
+    expect((search.args[1] as { query: string }).query).toContain('Session timeout middleware')
+
+    // the index still building: no search, no snippet
+    indexState = 'indexing'
+    const building = await design('Building')
+    const before = searches()
+    expect(await draft({ target: 'design', specId: building.specId })).not.toContain('<untrusted_code')
+    expect(searches()).toBe(before)
+
+    // specs.code_index off: no snippet, the job still works
+    indexState = 'ready'
+    codeIndexFlag.on = false
+    try {
+      const off = await design('Off')
+      expect(await draft({ target: 'design', specId: off.specId })).not.toContain('<untrusted_code')
+      expect(searches()).toBe(before)
+    } finally {
+      codeIndexFlag.on = true
+    }
+
+    // another target never searches
+    const tasks = await newSpec({ project, flow: 'quick', markdown: { tasks: '# Implementation Plan\n\n- [ ] 1. Build it\n' } })
+    expect(await draft({ target: 'tasks', specId: tasks.specId })).not.toContain('<untrusted_code')
+    expect(searches()).toBe(before)
+    runner.onCall('codebaseIndex:status', () => [])
+    runner.onCall('codebaseIndex:search', () => ({}))
   })
 })
 

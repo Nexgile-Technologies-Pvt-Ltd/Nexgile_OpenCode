@@ -292,6 +292,28 @@ describe('refreshes', () => {
     expect((await index.indexes.search({ repository: 'acme/app', query: 'forcePushedInstead', maxHits: 5, maxChars: 6000 })).hits[0]?.path).toBe('src/kept.ts')
   })
 
+  it('an older push delivered late leaves the index at the newer commit; a force push back to it moves the index back', async () => {
+    const r = repo()
+    const index = make(r)
+    await index.catchUp()
+    write(r.work, 'src/one.ts', 'export function firstPushedFeature() {}\n')
+    const one = r.push('one')
+    write(r.work, 'src/two.ts', 'export function secondPushedFeature() {}\n')
+    const two = r.push('two')
+    expect((await index.indexes.refresh({ repository: 'acme/app', commit: two })).commit).toBe(two)
+    const read = index.indexes.filesRead('acme/app')
+    // the first push's webhook arrives after the second's: nothing moves, nothing is read
+    expect((await index.indexes.refresh({ repository: 'acme/app', commit: one })).commit).toBe(two)
+    expect(refreshes('acme/app').at(-1)).toMatchObject({ mode: 'none', result: 'ok', reason: 'older_commit' })
+    expect(index.indexes.filesRead('acme/app')).toBe(read)
+    expect(holds(await index.indexes.search({ repository: 'acme/app', query: 'secondPushedFeature', maxHits: 5, maxChars: 6000 }), 'secondPushedFeature')).toBe(true)
+    // the branch is reset to the first push: the same refresh now moves the index back
+    git(r.work, 'push', '-q', '--force', 'origin', `${one}:main`)
+    expect((await index.indexes.refresh({ repository: 'acme/app', commit: one })).commit).toBe(one)
+    expect(holds(await index.indexes.search({ repository: 'acme/app', query: 'secondPushedFeature', maxHits: 5, maxChars: 6000 }), 'secondPushedFeature')).toBe(false)
+    expect(holds(await index.indexes.search({ repository: 'acme/app', query: 'firstPushedFeature', maxHits: 5, maxChars: 6000 }), 'firstPushedFeature')).toBe(true)
+  })
+
   it('full: true (Rebuild index) reads every file again', async () => {
     const r = repo()
     const index = make(r)

@@ -532,3 +532,31 @@ comments a thread and 2,000 threads a document (422 `limit_reached`, `details.li
 `threads_per_document`), and the routes' own rules ([limits.md](../../docs/cloud/limits.md)). A person's comments and
 read markers are in their personal export (`comments.json`, `comment-reads.json`); when they delete their account
 their comments stay with the organisation with the author set to null ("Deleted user").
+
+## Code index
+
+`src/code-index/` is SAG-07's platform side of the hosted code index ([docs/cloud/code-index.md](../../docs/cloud/code-index.md)).
+Each workspace's runner indexes the default branch of its repositories; platform-api keeps it current and uses it.
+
+- `push-events.ts`: a Git event bus subscriber (worker role) that enqueues one `code_index.refresh` job per workspace
+  checking out a repository whose default branch was pushed (dedupe `code-index:<workspace>:<repository>:<commit>`).
+- `refresh-job.ts`: the job. A running workspace's runner gets `codebaseIndex:refresh` (PLT-15, service `code-index`,
+  acting for the automation `code-index`, `wake: false`); a stopped one is never woken, the push is kept pending
+  (`index_pending_commit`, `index_pending_pushes`) and the runner catches up at its next start.
+- `handlers.ts`: `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index` (anyone who can see the workspace; live
+  from the runner, else `cached: true`; 60 a minute) and `POST …/code-index/rebuild` `{ repositoryId }` (owner or
+  organisation admin; 202, 409 `workspace_not_running`; audited `code_index.rebuild_requested`; 6 an hour).
+- `search.ts`: `searchCode` and `searchCodeAcross`, null when there is no index to use (asleep, indexing, switched off,
+  the runner failing), every hit masked with `redactSecretsInText`. SAG-01's design drafts add up to 5 hits (6,000
+  characters) to their prompt (`specs/agent-jobs/code-query.ts` builds the query).
+- `store.ts`: the columns of migration `0047_code_index.sql` on `workspace_repositories`; `keptStatus` keeps no runner
+  folder and no path.
+
+Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
+`code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).
+
+Tests: `src/code-index/__tests__/push-events.test.ts`, `search.test.ts`, `alerts.test.ts` and
+`code-index.integration.ts` (PostgreSQL, signed webhooks through the route, PLT-02's jobs and a fake runner: running
+and stopped workspaces, pending pushes, the runner's failures, stored errors without paths, the status and rebuild
+routes with their access, limits and audit row, `searchCode`, the kill switch and the metric labels);
+`src/specs/agent-jobs/__tests__/code-query.test.ts` and the SAG-07 case of `jobs.integration.ts`.

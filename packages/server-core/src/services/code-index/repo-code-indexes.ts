@@ -447,6 +447,26 @@ export class RepoCodeIndexes {
       const remoteRef = `refs/remotes/origin/${root.defaultBranch}`
       target = job.commit ?? await this.defaultHead(root, remoteRef)
       if (job.commit) await this.ensureOnDefault(root, job.commit, remoteRef)
+      // An older commit than the index's (a push delivered late, a retried job): the index stays where it is while its
+      // commit is still on the default branch, fetched first, so a force push that moved the branch back still wins
+      if (
+        job.commit && !job.full && repo.commit && repo.commit !== job.commit && repo.index && repo.indexPath === root.path
+        && repo.index.status().state === 'ready'
+        && await this.isAncestor(root, job.commit, repo.commit)
+        && await this.stillOnDefault(root, repo.commit, remoteRef)
+      ) {
+        target = repo.commit
+        this.opts.log?.('code_index.refresh', {
+          repository: repo.name,
+          commit: shortCommit(job.commit),
+          mode,
+          result: 'ok',
+          reason: 'older_commit',
+          indexed: shortCommit(repo.commit),
+          seconds: Math.round((this.now() - started) / 100) / 10,
+        })
+        return
+      }
 
       const created = await this.ensureWorktree(root, target)
       const head = await this.headOf(root)
@@ -540,6 +560,13 @@ export class RepoCodeIndexes {
     if (!(await this.hasCommit(root, commit)) || !(await this.isAncestor(root, commit, remoteRef))) {
       throw new JobFailure('commit_not_found', 'not_on_default')
     }
+  }
+
+  /** Whether `commit` is still on the default branch after fetching it (false after a force push that dropped it). */
+  private async stillOnDefault(root: CodeIndexRoot, commit: string, remoteRef: string): Promise<boolean> {
+    const fetch = await this.runGit(['-C', root.mountPath, 'fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${root.defaultBranch}:${remoteRef}`])
+    if (fetch.code !== 0) throw new JobFailure('fetch_failed', gitDetail(fetch))
+    return this.isAncestor(root, commit, remoteRef)
   }
 
   private async headOf(root: CodeIndexRoot): Promise<string | null> {

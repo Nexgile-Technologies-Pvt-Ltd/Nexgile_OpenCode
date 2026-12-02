@@ -66,6 +66,9 @@ import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
+import { codeIndexEnvOf } from './code-index/env.ts'
+import { registerCodeIndexPushes } from './code-index/push-events.ts'
+import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
@@ -388,6 +391,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSpecsJobs(registry)
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
+    // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
+    registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
+    const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })
+    deps.lifecycle.onShutdown('code_index.pushes', async () => removeCodeIndexPushes())
     registerStorageJobs(registry, deps.objects, {
       store: deps.objectStore,
       replica: deps.objectReplica,

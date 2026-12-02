@@ -38,7 +38,9 @@ describe('the registry', () => {
     // SAG-01: creating an agent job is also behind its own kill switch
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(id === 'specs.agentJobs.create' ? ['specs.enabled', 'specs.agent_drafting'] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
-    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.create'])
+    // SAG-07: Rebuild index is behind the code index's kill switch
+    expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.codeIndex.rebuild', 'workspaces.create'])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',

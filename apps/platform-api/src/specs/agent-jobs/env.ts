@@ -1,4 +1,6 @@
 /** The agent jobs' environment from platform-api's dependencies (main.ts, and an app built without main.ts). */
+import { codeIndexEnvOf } from '../../code-index/env.ts'
+import { searchCodeAcross } from '../../code-index/search.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { specsCheckOf } from '../authz.ts'
 import { suggestionsEnv } from '../suggestions.ts'
@@ -19,6 +21,8 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     quotas: deps.usage.quotas,
     usage: deps.usage.recorder,
     runnerCalls: deps.runnerCalls,
+    // SAG-07: design drafts carry code snippets from the agent workspace's index
+    searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input),
     runners: deps.runners,
     suggestions: suggestionsEnv(deps),
     checkSpecs: specsCheckOf(deps),

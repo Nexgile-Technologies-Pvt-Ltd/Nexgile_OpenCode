@@ -213,6 +213,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   **Keeps working**: downloads, and everything else in Specs.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
+### specs.code_index
+
+- **When**: the hosted code index (SAG-07) misbehaves: refreshes overload runners, searches return wrong or unwanted
+  code in agent prompts, or a leak is suspected.
+- **What people see**: a push to a default branch no longer refreshes any workspace's index (logged
+  `code_index.refresh_skipped`), a queued refresh does nothing, **Rebuild index** answers 403 `feature_disabled`, and
+  agent design drafts go on without code snippets. **Keeps working**: the code index status (as last kept or as the
+  runner has it), `#codebase` in cloud sessions (the session's own folder), and everything else in Specs. Runners
+  keep their index and move it to the default branch at their next start.
+- **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
+  brings each index up to date. Runbook: [code-index.md](code-index.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

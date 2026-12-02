@@ -33,6 +33,7 @@ import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
+import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
@@ -59,6 +60,7 @@ export const ROUTES = {
   ...GIT_CONNECTION_ROUTES,
   ...REPOSITORY_ROUTES,
   ...WORKSPACE_ROUTES,
+  ...CODE_INDEX_ROUTES,
   ...SPECS_ROUTES,
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
