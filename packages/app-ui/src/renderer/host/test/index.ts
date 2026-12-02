@@ -45,6 +45,7 @@ export const TEST_CAPABILITIES: HostCapabilities = Object.freeze({
   localOAuthCallback: false,
   localSpeechModel: false,
   providerHost: 'desktop',
+  browserPageView: 'native',
   isMethodAvailable: () => true,
   isSettingsPageAvailable: () => true,
 })

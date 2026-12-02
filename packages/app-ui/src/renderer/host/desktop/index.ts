@@ -11,7 +11,7 @@ import { DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
 import { createDesktopCrashReporter } from './crash'
 import { createDesktopLogger } from './logger'
 
-export { DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
+export { CLOUD_LIVE_VIEW_METHODS, DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
 export { createDesktopCrashReporter } from './crash'
 export { createDesktopLogger } from './logger'
 

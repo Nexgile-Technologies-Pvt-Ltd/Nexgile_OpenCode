@@ -21,10 +21,11 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page, WebSocketRoute } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -35,8 +36,6 @@ const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 const PLATFORM_API_LOG = join(REPO_ROOT, 'infra', '.data', 'logs', 'platform-api.log')
 const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 390, height: 844 }
-/** The page's WebSocket to the workspace's runner (through the gateway). */
-const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc$/
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
@@ -116,52 +115,6 @@ function gatewayClosesSince(from: number, workspaceId: string): number[] {
   return text.split('\n').filter(line => line.includes('"gateway_connection_closed"') && line.includes(workspaceId)).map(line => Number(/"close_code":(\d+)/.exec(line)?.[1] ?? 0))
 }
 const logSize = () => statSync(PLATFORM_API_LOG).size
-
-/**
- * Routes the page's runner sockets through the test: each is forwarded to the gateway both ways (closes too) unless
- * `refuse` names a code, which closes it before it opens. `filterFromRunner` may change a message on its way to the
- * page; `fromPage` hears each message the page sends.
- */
-async function routeRunnerSockets(page: Page, filterFromRunner?: (message: string) => string, fromPage?: (message: string) => void) {
-  type Routed = { page: WebSocketRoute; server: WebSocketRoute }
-  const state = { refuse: null as number | null, open: [] as Routed[], attempts: 0 }
-  await page.routeWebSocket(RPC, (ws) => {
-    state.attempts++
-    if (state.refuse !== null) {
-      void ws.close({ code: state.refuse })
-      return
-    }
-    const server = ws.connectToServer()
-    const routed = { page: ws, server }
-    state.open.push(routed)
-    if (filterFromRunner) server.onMessage((message) => { ws.send(typeof message === 'string' ? filterFromRunner(message) : message) })
-    if (fromPage) {
-      ws.onMessage((message) => {
-        if (typeof message === 'string') fromPage(message)
-        server.send(message)
-      })
-    }
-    server.onClose((code, reason) => { void ws.close({ code, reason }) })
-    ws.onClose((code, reason) => {
-      state.open = state.open.filter(s => s !== routed)
-      void server.close({ code, reason })
-    })
-  })
-  return {
-    get attempts() {
-      return state.attempts
-    },
-    refuse(code: number | null) {
-      state.refuse = code
-    },
-    async closeOpen(code: number, reason = '') {
-      for (const { page: ws, server } of state.open.splice(0)) {
-        await ws.close({ code, reason })
-        await server.close({ code: 1000, reason: 'test: dropped' })
-      }
-    },
-  }
-}
 
 /** The shared app's "reconnecting" banner (WEB-05). */
 const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.reconnecting')}|${en('transport.disconnected')})$`))

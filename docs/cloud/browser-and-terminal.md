@@ -21,6 +21,30 @@ in the chat's title bar. They show only when the workspace's runner offers them.
 - **Copy and paste.** With text selected, Ctrl+C copies it (Cmd+C on a Mac); Ctrl+Shift+V pastes (Cmd+V on a Mac). Your
   browser may ask once whether the page may read the clipboard.
 
+## The Browser panel
+
+The Browser panel shows a live picture of the runner's browser. It draws the page as the runner sends it, and sends your
+mouse, keys and pastes back to the page when the browser is yours to use.
+
+- **Watching.** A chat's own browser is the agent's. You see what it does, but your clicks and keys do not reach the
+  page. The session bar above the page says who drives it.
+- **Taking over.** Press Take over in the session bar to use the page yourself, for example to sign in or solve a
+  check. The page is laid out for your panel's size, and your mouse, wheel, keys and input method (Japanese, Chinese,
+  accents) go to it. The agent's next step waits until you press Give back. A tab you open yourself in the panel takes
+  your input at once.
+- **Leaving the page with the keyboard.** While the page has the keyboard, it gets every key, Tab included. Press
+  Escape twice, quickly, to move the focus back to the panel's tabs.
+- **Pasting.** Ctrl+V (Cmd+V on a Mac) pastes your clipboard into the page. Your browser may ask once whether the site
+  may read the clipboard; if it refuses, the panel says so and sends nothing. A paste can be at most 10,000 characters.
+- **Another member has it.** While another member of the workspace has the browser, the panel says "View only" with
+  their name, and your input does not go to the page. The workspace's owner gets "Take it from" to take it over. While
+  another member signs in after the agent asked for it, or after a security check, you see no picture until they give it
+  back. A viewer of the workspace always watches only.
+- **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
+  Shown again, the page is back within about two seconds.
+- **Shortcuts your browser keeps.** As in the terminal, Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac)
+  stay with your browser and never reach the page.
+
 ## Addresses inside the workspace
 
 A dev server in the workspace listens on the runner, for example on `http://localhost:3000`. Clicking that address, in

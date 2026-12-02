@@ -272,6 +272,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   }, [phase, access, knownWorkspace])
 
+  // WEB-08: the runner names a cloud browser's holder by the platform user id
+  const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -338,6 +340,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             view={view}
             workspaceMenu={workspaceMenu}
             workspaceAccess={access}
+            memberId={memberId}
           />
         </div>
         {overlay}

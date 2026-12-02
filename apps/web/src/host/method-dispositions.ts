@@ -131,7 +131,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserCookies.import': DESKTOP_ONLY,
   // browser-empty-state (1)
   'browserPane.emptyStateLaunch': RUNNER,
-  // browser-pane (27)
+  // browser-pane (33)
   'browserPane.create': RUNNER,
   'browserPane.destroy': RUNNER,
   'browserPane.closeSession': RUNNER,
@@ -159,6 +159,13 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserPane.onStateChanged': RUNNER,
   'browserPane.onRemoved': RUNNER,
   'browserPane.onInteracted': RUNNER,
+  // RUN-14's live view: the Browser panel draws the runner's browser and sends the person's input (WEB-08)
+  'browserPane.watch': RUNNER,
+  'browserPane.unwatch': RUNNER,
+  'browserPane.frameAck': RUNNER,
+  'browserPane.input': RUNNER,
+  'browserPane.setViewSize': RUNNER,
+  'browserPane.onFrame': RUNNER,
   // browser-settings (15)
   'browserSettings.get': RUNNER,
   'browserSettings.set': RUNNER,

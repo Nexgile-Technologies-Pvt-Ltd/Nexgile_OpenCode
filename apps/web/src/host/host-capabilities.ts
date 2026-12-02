@@ -7,8 +7,8 @@
  * - `isSettingsPageAvailable(id)`: a page is offered while the method it is built on is; the
  *   pages of `HIDDEN_PAGE_METHODS` therefore come back by themselves with their channels;
  * - the flags take their web values: `osNotifications` when the browser has `Notification`, every
- *   other one off, and `providerHost` is `'cloud'` (WEB-06: the provider screens hide what a hosted runner cannot use).
- *   WEB-08 adds the fields it adds to `HostCapabilities`.
+ *   other one off, and `providerHost` is `'cloud'` (WEB-06: the provider screens hide what a hosted runner cannot use);
+ * - `browserPageView` is `'stream'` (WEB-08): the Browser panel shows the runner's browser as RUN-14's live view.
  */
 import type { SettingsSubpage } from '@nexgile/app-ui/shared/settings-registry'
 import type { HostCapabilities } from '@/host/types'
@@ -61,6 +61,8 @@ export function createWebHostCapabilities(availability: WebHostAvailability, opt
     localSpeechModel: false,
     // The agent runs on the workspace's runner, which cannot reach the person's computer (WEB-06)
     providerHost: 'cloud',
+    // The Browser panel draws the runner's browser from RUN-14's pictures (WEB-08)
+    browserPageView: 'stream',
     isMethodAvailable: name => availability.isMethodAvailable(name),
     isSettingsPageAvailable: id => {
       const method = (HIDDEN_PAGE_METHODS as Partial<Record<SettingsSubpage, string>>)[id]

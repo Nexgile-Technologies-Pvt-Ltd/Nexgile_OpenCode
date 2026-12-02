@@ -218,6 +218,18 @@ WEB-09 changed a few lines in each of these shared files; keep the change when u
 | `packages/app-ui/src/renderer/artifact-web-app.tsx`, `artifact-web-view.tsx`, `artifact-web-mount.tsx` | the desktop's Open in browser page is split: `artifact-web-view.tsx` holds the view (`ArtifactWebRoot`), `artifact-web-app.tsx` only sets up i18n and renders it, and `artifact-web-mount.tsx` mounts the same view on the web host's creation tab. An upstream change to `artifact-web-app.tsx`'s view goes into `artifact-web-view.tsx` |
 | `packages/app-ui/src/renderer/components/artifacts/ArtifactBrowserToolbar.tsx` | the toolbar wraps (`flex-wrap`, the name and version keep at least 15rem), so at phone width the actions go under the name instead of covering the version picker |
 
+## The Browser panel in the browser
+
+WEB-08 draws the runner's browser in the web app's Browser panel as RUN-14's live view. Keep these changes when upstream
+rewrites the code around them; the desktop keeps its native view (`browserPageView: 'native'`).
+
+| File (under `packages/app-ui/src/renderer/`) | Change |
+|---|---|
+| `components/browser/BrowserDock.tsx` | one branch around the page area: with `useBrowserPageView() === 'stream'` it renders `BrowserToolbar` and `LiveBrowserView` (`live-input.ts`, `live-stream.ts`, `live-status.ts`) and does not call `dock`/`undock`; `livePanelState` says who has the browser and whether input goes. The tab strip's close button sits beside each tab, not inside it, hidden from assistive tech and the Tab order (Delete closes the focused tab), as in `components/workbench/Workbench.tsx` |
+| `components/browser/BrowserSessionBar.tsx`, `BrowserTakeoverBanner.tsx` | `memberId` names this person, so the bar tells "You have the browser" from another member's name, and Take over is offered only where RUN-14 allows it |
+| `components/browser/browser-tabs.css` | the selected tab's wrapper carries `data-selected` (the `role="tab"` element is inside it) |
+| `host/types.ts`, `host/index.ts`, `host/desktop/capabilities.ts` | `browserPageView` on the capabilities, `memberId` on the host (`useBrowserPageView`, `useMemberId`); the desktop answers none of the live view's methods (`CLOUD_LIVE_VIEW_METHODS`) |
+
 ## The check script
 
 ```bash

@@ -223,6 +223,17 @@ describe('hidden methods', () => {
 })
 
 describe('host capabilities (FND-03)', () => {
+  test('the Browser panel streams the runner\'s browser; its live view methods follow the runner\'s channels (WEB-08)', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['browser-pane:create', 'browser-pane:watch', 'browser-pane:input'] })
+    const caps = host.capabilities
+    expect(caps.browserPageView).toBe('stream')
+    expect(caps.isMethodAvailable('browserPane.watch')).toBe(true)
+    expect(caps.isMethodAvailable('browserPane.input')).toBe(true)
+    // A runner without RUN-14 registers no live view
+    expect(caps.isMethodAvailable('browserPane.setViewSize')).toBe(false)
+    expect(setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] }).host.capabilities.isMethodAvailable('browserPane.watch')).toBe(false)
+  })
+
   test('the web values, and methods and settings pages from the dispositions', () => {
     const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] })
     const caps = host.capabilities

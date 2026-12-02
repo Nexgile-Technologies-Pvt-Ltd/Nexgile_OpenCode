@@ -13,13 +13,17 @@
  * 7"), with Dark mode / Media and Offline badges for what it emulates (BRW-10). Pause holds the
  * agent's next browser call in front of the browser and
  * names it; Step runs that one call and holds the next; Resume lets them all go (BRW-04).
+ * In the cloud (WEB-08) several members share the session: with `memberId` given, a session another
+ * member has says so by name and offers neither Give back nor Take over (the owner's "Take it from"
+ * is the live view's line), and a role that may not take a browser over (a viewer) gets no actions.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hand, Pause, Play, StepForward, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { DEFAULT_BROWSER_SESSION, describeBrowserMediaState } from '@nexgile/shared/protocol'
+import { DEFAULT_BROWSER_SESSION, describeBrowserMediaState, RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useRoleAllows } from '@/host'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 
 /** The panel's entry for the user's own tabs. */
@@ -86,6 +90,8 @@ interface BrowserSessionBarProps {
   onPause: (session: BrowserPanelSession) => void
   onStep: (session: BrowserPanelSession) => void
   onResume: (session: BrowserPanelSession) => void
+  /** The person as the workspace's runner knows them (the web app, WEB-08): another member's takeover is theirs. */
+  memberId?: string
 }
 
 /** The call Pause holds, as the status line names it: "click in the browser (@e5)". */
@@ -131,9 +137,11 @@ export function useInWindowStatusText() {
   }
 }
 
-export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose, onTakeOver, onGiveBack, onPause, onStep, onResume }: BrowserSessionBarProps) {
+export function BrowserSessionBar({ sessions, current, infos, waitingForUser, onSelect, onClose, onTakeOver, onGiveBack, onPause, onStep, onResume, memberId }: BrowserSessionBarProps) {
   const { t } = useTranslation()
   const heldLabel = useHeldActionLabel()
+  // A viewer watches the agent's sessions; Take over, Pause and Close are an editor's (RUN-10)
+  const mayAct = useRoleAllows(RPC_CHANNELS.browserPane.TAKEOVER)
   if (!current) return null
 
   const label = (session: BrowserPanelSession) => {
@@ -145,11 +153,15 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
   const info = current.instanceId ? infos[current.instanceId] : undefined
   const isTask = current.name !== null
   const takeover = isTask ? info?.takeover : undefined
-  const driver = !isTask ? null : takeover ? 'user' : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
+  // In the cloud, another member has it (RUN-14): theirs to give back
+  const otherHolder = memberId !== undefined && takeover?.holder && takeover.holder.sub !== memberId ? takeover.holder : null
+  const driver = !isTask ? null : otherHolder ? 'member' : takeover ? 'user' : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
   const pause = isTask ? info?.pause : undefined
   const paused = !!pause?.paused
   const status = paused && !takeover
     ? (pause?.held ? t('browser.sessions.pausedHolding', { action: heldLabel(pause.held) }) : t('browser.sessions.paused'))
+    : otherHolder
+    ? t('cloud.browser.holder', { name: otherHolder.name.trim() || t('cloud.browser.anotherMember') })
     : driver === 'user'
     ? (takeover?.kind === 'user'
       // The agent's next call waits for Give back: named, as Pause names its held one
@@ -175,6 +187,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         driver === 'agent' && 'bg-accent-tint',
         driver === 'waiting' && 'bg-warning-tint',
         driver === 'user' && 'bg-success-tint',
+        driver === 'member' && 'bg-fill-hover',
         paused && !takeover && 'bg-warning-tint',
       )}
     >
@@ -251,7 +264,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
 
       {/* The session's actions are one group: always on one line together, at the right of the
           status, and moving under it as one when the panel is narrow */}
-      {isTask && current.instanceId && (
+      {isTask && current.instanceId && mayAct && (
         <div data-browser-session-actions="" className="ml-auto flex shrink-0 items-center gap-0.5">
           {paused ? (
             <>
@@ -286,7 +299,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
             </button>
           )}
 
-          {takeover ? (
+          {otherHolder ? null : takeover ? (
             <button
               type="button"
               onClick={() => onGiveBack(current)}
