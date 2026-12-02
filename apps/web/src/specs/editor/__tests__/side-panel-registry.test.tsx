@@ -141,6 +141,17 @@ describe('drawn', () => {
     expect(shownPanels(sidePanels.list(), ctx()).map(p => p.id)).toEqual(['test.panel'])
   })
 
+  test('tabs go by order, then by registration; the first shown opens (SPC-08 puts Front matter first)', () => {
+    keep(registerSpecSidePanel(panel({ id: 'later', titleKey: 'specs.editor.outline.title' })))
+    keep(registerSpecSidePanel(panel({ id: 'first', order: 10, titleKey: 'specs.editor.sidePanel.label', visible: c => c.kind === 'steering' })))
+    keep(registerSpecSidePanel(panel({ id: 'last', order: 200 })))
+    keep(registerSpecSidePanel(panel({ id: 'also-later' })))
+    expect(shownPanels(sidePanels.list(), ctx()).map(p => p.id)).toEqual(['later', 'also-later', 'last'])
+    expect(shownPanels(sidePanels.list(), ctx({ kind: 'steering', specId: null })).map(p => p.id)).toEqual(['first', 'later', 'also-later', 'last'])
+    const html = render(createElement(SidePanel, { ctx: ctx({ kind: 'steering', specId: null }) }))
+    expect(html).toMatch(/data-side-panel-body="first"/)
+  })
+
   test('the toolbar and the selection menu draw their actions with their names', () => {
     keep(registerSpecDocumentAction(action({ id: 'tool', placement: 'toolbar', labelKey: 'specs.editor.mode.viewing' })))
     keep(registerSpecDocumentAction(action({ id: 'sel', placement: 'selection', labelKey: 'specs.editor.mode.suggesting' })))

@@ -1,0 +1,113 @@
+/**
+ * A product or steering document of a project, `/o/:orgSlug/specs/:projectKey/product/:name` (SPC-08 step 9): its
+ * title, kind and file name, and the document in SPC-03's collaborative editor with the Front matter tab first in the
+ * side panel. The document is found by name in the project's list (SPC-08's `specs.projectDocs.list`), read again
+ * when SPC-02's project event stream says something changed; its text comes from the live connection.
+ *
+ * A name that cannot exist is WEB-01's not-found page at once (`paths.ts`); a name the project does not have (or no
+ * longer has, after a rename or delete) is the same page after the request.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { nameProps } from '../../shell/display'
+import NotFoundPage from '../../shell/NotFoundPage'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
+import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { specsProblem } from '../specs-errors'
+// SPC-04: Suggesting works in these documents as in a spec's (front matter aside)
+import '../suggestions'
+// the Front matter tab
+import './index'
+
+export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
+  product: 'specs.productDocs.kind.product',
+  steering: 'specs.productDocs.kind.steering',
+}
+
+type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
+
+export default function ProjectDocPage({ projectKey, name, client = platform }: { projectKey: string; name: string; client?: SpecsClient }) {
+  return (
+    <WithProject
+      projectKey={projectKey}
+      client={client}
+      render={(org, project, controls) => <ProjectDocView key={`${org.orgId}:${project.id}:${name}`} org={org} project={project} name={name} client={client} onRightsChanged={() => void controls.reload()} />}
+    />
+  )
+}
+
+function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; onRightsChanged?: () => void }) {
+  const { t } = useTranslation()
+  const { session } = useSession()
+  const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
+  const round = useRef(0)
+
+  const load = useCallback(
+    async (quiet: boolean) => {
+      const mine = ++round.current
+      if (!quiet) setDoc({ status: 'loading' })
+      try {
+        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} })
+        if (mine !== round.current) return
+        const found = list.items.find(item => item.name === name)
+        setDoc(found ? { status: 'ready', value: found } : { status: 'notFound' })
+      } catch (error) {
+        if (mine !== round.current) return
+        // a quiet read that fails keeps what is shown
+        if (quiet && specsProblem(error).retryable) return
+        setDoc(specsProblem(error).gone ? { status: 'notFound' } : { status: 'error', error })
+      }
+    },
+    [client, name, org.orgId, project.id],
+  )
+
+  useEffect(() => {
+    void load(false)
+  }, [load])
+
+  useProjectEvents(org.orgId, project.id, () => void load(true))
+
+  if (doc.status === 'notFound') return <NotFoundPage />
+  const ready = doc.status === 'ready' ? doc.value : null
+  const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current={null} title={title}>
+      {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
+      {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
+      {ready && (
+        <div className="flex flex-col gap-4" data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
+          <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
+            <div className="flex gap-1.5">
+              <dt className="text-foreground/70">{t('specs.productDocs.document.kind')}</dt>
+              <dd>{t(PROJECT_DOC_KIND_KEYS[ready.kind])}</dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt className="text-foreground/70">{t('specs.productDocs.document.file')}</dt>
+              <dd className="font-mono">{`${ready.name}.md`}</dd>
+            </div>
+          </dl>
+          {session && (
+            <SpecDocumentEditor
+              key={ready.id}
+              orgId={org.orgId}
+              projectId={project.id}
+              allowed={project.allowed}
+              specId={null}
+              document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: `${ready.name}.md` }}
+              approvedAt={null}
+              user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+              onRightsChanged={onRightsChanged}
+            />
+          )}
+        </div>
+      )}
+    </ProjectFrame>
+  )
+}

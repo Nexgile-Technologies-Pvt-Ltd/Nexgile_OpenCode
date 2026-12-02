@@ -22,7 +22,8 @@ export type SpecEditorMode = 'editing' | 'suggesting' | 'viewing'
 export interface SpecDocumentContext {
   orgId: string
   projectId: string
-  specId: string
+  /** Null for a project's product and steering documents (SPC-08). */
+  specId: string | null
   documentId: string
   kind: SpecDocumentKind
   editor: Editor | null
@@ -36,6 +37,8 @@ export interface SpecSidePanel {
   id: string
   /** The i18n key of the tab's name. */
   titleKey: string
+  /** Where the tab goes: lower first, then in registration order (100 when absent). The first shown tab opens. */
+  order?: number
   component: (props: { ctx: SpecDocumentContext }) => unknown
   visible(ctx: SpecDocumentContext): boolean
 }

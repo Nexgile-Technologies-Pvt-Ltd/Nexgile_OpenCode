@@ -16,6 +16,7 @@ import { MetricsRegistry } from '../../observability/metrics.ts'
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
 import { onSpecsActivity, specsActivityJobKind, type SpecsActivityEntry } from '../activity.ts'
 import { purgeSpecs, registerSpecsJobs, SPECS_PURGE_EVERY_SECONDS, SPECS_PURGE_JOB } from '../jobs.ts'
+import { createProjectDoc, deleteProjectDoc } from '../project-docs.ts'
 import { archiveProject, createProject, createSpec, deleteSpec, restoreSpec, updateSpec, type SpecsContext } from '../store.ts'
 import { createSpecsFixture, type SpecsFixture } from './fixtures.ts'
 
@@ -216,6 +217,11 @@ describe('specs.purge', () => {
     const live = await make('Live')
     await f.inA((tx) => deleteSpec(tx, ctxWith(at(31)), owner, old.spec.id), owner.userId)
     await f.inA((tx) => deleteSpec(tx, ctxWith(at(29)), owner, recent.spec.id), owner.userId)
+    // SPC-08: steering documents of P deleted 31 and 29 days ago, and one not deleted
+    const doc = (name: string) => f.inA((tx) => createProjectDoc(tx, ctxWith(), owner, p.id, { kind: 'steering', name, title: name }), owner.userId)
+    const [oldDoc, recentDoc, liveDoc] = [await doc('old-doc'), await doc('recent-doc'), await doc('live-doc')]
+    await f.inA((tx) => deleteProjectDoc(tx, ctxWith(at(31)), owner, oldDoc.id), owner.userId)
+    await f.inA((tx) => deleteProjectDoc(tx, ctxWith(at(29)), owner, recentDoc.id), owner.userId)
     // project Q archived 31 days ago, project R 29 days ago
     const q = await f.inA((tx) => createProject(tx, ctxWith(), owner, { name: 'Archived long ago', key: `QA${Date.now().toString(36).slice(-3).toUpperCase()}`.slice(0, 6), visibility: 'private' }), owner.userId)
     const qSpec = await f.inA((tx) => createSpec(tx, ctxWith(), owner, q.id, { name: 'In Q', type: 'feature' }), owner.userId)
@@ -229,6 +235,12 @@ describe('specs.purge', () => {
     const purged = await purgeSpecs(t.db, now, { batch: 1 })
     expect(purged.specs).toBeGreaterThanOrEqual(1)
     expect(purged.projects).toBeGreaterThanOrEqual(1)
+    expect(purged.documents).toBeGreaterThanOrEqual(1)
+    // the steering document deleted 31 days ago is gone with its versions; the others stay
+    expect(await count('spec_documents', 'id', oldDoc.id)).toBe(0)
+    expect(await count('spec_document_versions', 'document_id', oldDoc.id)).toBe(0)
+    expect(await count('spec_documents', 'id', recentDoc.id)).toBe(1)
+    expect(await count('spec_documents', 'id', liveDoc.id)).toBe(1)
     // the old spec, its documents, versions and activity are gone
     expect(await count('specs', 'id', old.spec.id)).toBe(0)
     for (const d of oldDocs) {
@@ -241,7 +253,7 @@ describe('specs.purge', () => {
     expect(await count('specs', 'id', live.spec.id)).toBe(1)
     expect(await count('spec_documents', 'spec_id', live.spec.id)).toBe(3)
     expect(await count('spec_activity', 'spec_id', live.spec.id)).toBe(1)
-    expect((await t.admin`select verb from spec_activity where project_id = ${p.id} and spec_id is null`).map((x: { verb: string }) => x.verb)).toEqual(['specs.project.created'])
+    expect((await t.admin`select verb from spec_activity where project_id = ${p.id} and spec_id is null and verb not like 'specs.project_document.%'`).map((x: { verb: string }) => x.verb)).toEqual(['specs.project.created'])
     // project Q is gone with its members, spec, documents and activity; R stays
     expect(await count('spec_projects', 'id', q.id)).toBe(0)
     expect(await count('spec_project_members', 'project_id', q.id)).toBe(0)
@@ -256,7 +268,7 @@ describe('specs.purge', () => {
     expect(refused instanceof ApiError && refused.code).toBe('not_found')
     expect((await f.inA((tx) => restoreSpec(tx, ctxWith(), owner, recent.spec.id), owner.userId)).deletedAt).toBeNull()
     // a second purge finds nothing more
-    expect(await purgeSpecs(t.db, now)).toEqual({ specs: 0, projects: 0 })
+    expect(await purgeSpecs(t.db, now)).toEqual({ specs: 0, projects: 0, documents: 0 })
   })
 
   test('the job runs the purge and logs the counts', async () => {

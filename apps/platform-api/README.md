@@ -318,6 +318,45 @@ its ref and the document id), and one `specs.suggestion.proposed` notification (
 may decide. Agents' suggestions stop with OPS-16's `specs.agent_drafting` (403 `feature_disabled`); every route stops
 with `specs.enabled`.
 
+## Product and steering documents
+
+`src/specs/project-docs.ts` is the documents a project keeps next to its specs (SPC-08): product documents (the
+problem, users, measures of success, constraints) and steering documents (product, technology, structure: the rules a
+coding agent follows). They are `spec_documents` rows with `spec_id` null and a `name`, their text is written only by
+live editing (SPC-02), and SPC-13 exports each one to `<steering_root>/<name>.md`, where the desktop agent reads it as
+a steering file ([docs/specs/product-documents.md](../../docs/specs/product-documents.md)).
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-project-docs.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/documents?kind=product\|steering` | `specs.projectDocs.list` | `specs.document.read` |
+| `POST /spec-projects/:projectId/documents` `{ kind, name, title, template? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `POST /spec-projects/:projectId/documents/starter-set` | `specs.projectDocs.starterSet` (`{ created }`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `DELETE /documents/:documentId` | `specs.projectDocs.delete` (204; restorable 30 days) | `specs.spec.delete` |
+
+- **Summaries** carry the front matter as the desktop reads it (`inclusion`, `fileMatchPattern`, `description`,
+  `name`, and `complex` for front matter over 16 KB or with an alias chain, which is not parsed past its `inclusion:`
+  line), `promptChars` (the body's characters that reach a chat), never the text.
+- **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique in the project across product and steering documents
+  (migration `0045_specs_project_doc_names.sql`, a partial unique index that keeps a deleted document's name for its 30
+  days) and the export files of system design documents (`design-<name>.md`, SPC-09): 409 `name_taken`. Creating
+  locks the project row (as `createSpec` does) and inserts with `on conflict do nothing`, so two starter-set calls at
+  once create each document once. Once SPC-13 has exported a document (`registerExportedDocumentCheck`), its name is
+  its file name in a repository: a rename is 409 `name_locked`. Another kind of document is 409 `conflict`
+  (`details.reason: 'not_project_document'`).
+- **The starter set** creates the seven documents of `STARTER_PROJECT_DOCS` (`@nexgile/spec-model/project-docs`) the
+  project does not have by name (deleted ones count), each with its template's text and a first `auto` version.
+- **Limits.** 200 product and steering documents a project (422 `limit_reached`, `project_documents_per_project`),
+  within SPC-01's documents a project; 256 KB of Markdown each (`documentByteLimit`: co-editing refuses growth past
+  it, so the desktop never cuts an exported file).
+- **Audit and activity.** `specs.project_document.created|renamed|deleted` (kinds, template use, sizes and field
+  names), and `specs.steering.front_matter_changed` when a Markdown copy changes the front matter (the fields that
+  changed, never their values). Logs: `specs.project_document.created`. Deleted documents are removed by
+  `specs.purge` after 30 days.
+
 **Notifications** (PLT-12, in the transaction of the change; payloads carry ids only: `projectKey`, `specSlug`,
 `documentKind`, `documentId`, `suggestionId`, never a text):
 

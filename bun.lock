@@ -536,6 +536,7 @@
         "lib0": "0.2.120",
         "y-indexeddb": "9.0.12",
         "y-protocols": "1.0.7",
+        "yaml": "^2.8.2",
         "yjs": "13.6.33",
       },
       "devDependencies": {

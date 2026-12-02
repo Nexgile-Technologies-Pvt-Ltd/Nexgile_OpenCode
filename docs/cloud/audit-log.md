@@ -362,6 +362,10 @@ audit rows until retention or OPS-07 removes them.
 | `specs.suggestion.rejected` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was rejected: the document keeps its text. |
 | `specs.suggestion.withdrawn` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The author took their suggestion back. |
 | `specs.suggestion.outdated` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The text a suggestion changed is gone from the document, so it can no longer be decided. |
+| `specs.project_document.created` | `spec_document` | `project_id`, `kind`, `from_template`, `size_bytes` |  | A product or steering document was created (its kind, whether from a starter template, and its size). |
+| `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's name (its file name in a repository) or title changed. |
+| `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document was deleted; it is purged after 30 days and its name stays taken until then. |
+| `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
 | `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
 | `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |

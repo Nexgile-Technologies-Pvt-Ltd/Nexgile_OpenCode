@@ -97,6 +97,11 @@ export const ERROR_CODES = {
   document_locked: { status: 409, i18nKey: 'specs.suggestions.errors.documentLocked' },
   /** This source made too many suggestions in this document in the last hour; `Retry-After` says when it may again. */
   suggestions_paused: { status: 429, i18nKey: 'specs.suggestions.errors.paused' },
+  // SPC-08: product and steering documents.
+  /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
+  name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
+  /** The document has been exported to a repository, where its name is its file name: it can no longer change. */
+  name_locked: { status: 409, i18nKey: 'specs.productDocs.errors.nameLocked' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

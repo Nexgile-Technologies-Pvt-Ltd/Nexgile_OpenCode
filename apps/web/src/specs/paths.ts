@@ -8,12 +8,13 @@
  *   '<KEY>'                              the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
+ *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10, a placeholder until it lands)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
  */
-import { SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import { PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -33,6 +34,7 @@ export type SpecsRoute =
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
+  | { page: 'projectDoc'; key: string; name: string }
   | { page: 'item'; key: string; itemKey: string }
   | { page: 'notFound' }
 
@@ -46,6 +48,11 @@ export function isSpecSlug(value: string): boolean {
 
 export function isDocumentKind(value: string): value is SpecDocKind {
   return (SPEC_DOCUMENT_KINDS as readonly string[]).includes(value)
+}
+
+/** A product or steering document's name (SPC-08): its file name in the repository without `.md`. */
+export function isProjectDocName(value: string): boolean {
+  return PROJECT_DOC_NAME_PATTERN.test(value)
 }
 
 /** An item key of the project `key` (`NEX-12` for `NEX`). */
@@ -79,6 +86,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === undefined) return { page: 'spec', key, specSlug: third, documentKind: null }
     return isDocumentKind(fourth) ? { page: 'spec', key, specSlug: third, documentKind: fourth } : NOT_FOUND
   }
+  if (second === 'product') {
+    if (third === undefined || fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'projectDoc', key, name: third }
+  }
   if (second === 'items') {
     if (third === undefined || fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
@@ -108,6 +119,11 @@ export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsT
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}${documentKind ? `/${documentKind}` : ''}`
   return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
+}
+
+/** A product or steering document of the project (SPC-08). */
+export function projectDocPath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/product/${enc(name)}`
 }
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {

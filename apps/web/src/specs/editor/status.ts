@@ -3,7 +3,7 @@
  * key under `specs.editor.status.*`, plus the reason a document is read-only. Also the label colours of other
  * people's carets and the paste limits. Pure, so it is tested without a browser.
  */
-import { SPECS_MAX_DOCUMENT_BYTES, utf8Length, type CollabReadOnlyReason, type CollabStatus } from '@nexgile/spec-editor'
+import { documentByteLimit, SPECS_MAX_DOCUMENT_BYTES, utf8Length, type CollabReadOnlyReason, type CollabStatus, type SpecDocumentKind } from '@nexgile/spec-editor'
 
 export type StatusTone = 'neutral' | 'busy' | 'warning' | 'danger'
 
@@ -15,8 +15,16 @@ export interface StatusLine {
   status: CollabStatus | 'saving'
 }
 
-/** The line for a provider status; `pending` is the number of local edits the server has not been sent yet. */
-export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number): StatusLine {
+/** True for the documents of a project's Product area (SPC-08): 256 KB, front matter, steering export. */
+export function isProjectDocKind(kind: SpecDocumentKind | null | undefined): kind is 'product' | 'steering' {
+  return kind === 'product' || kind === 'steering'
+}
+
+/**
+ * The line for a provider status; `pending` is the number of local edits the server has not been sent yet. `kind`
+ * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08).
+ */
+export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind): StatusLine {
   switch (status) {
     case 'connecting':
     case 'connected':
@@ -32,7 +40,7 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
     case 'denied':
       return { key: 'specs.editor.status.noAccess', tone: 'danger', status }
     case 'too-large':
-      return { key: 'specs.editor.status.tooLarge', tone: 'danger', status }
+      return { key: isProjectDocKind(kind) ? 'specs.productDocs.status.tooLarge' : 'specs.editor.status.tooLarge', tone: 'danger', status }
     case 'signed-out':
       return { key: 'specs.editor.status.signedOut', tone: 'warning', status }
     case 'offline-stale':
@@ -98,10 +106,18 @@ export function caretLabelColours(color: string): { background: string; text: st
 /** The most one paste may add (256 KB). */
 export const PASTE_MAX_BYTES = 256 * 1024
 
-/** Why a paste is refused (`specs.editor.pasteTooLarge`), or null: over 256 KB, or the document would pass 512 KB. */
-export function pasteRefusal(pastedText: string, documentBytes: number): 'pasteTooLarge' | null {
+/**
+ * Why a paste is refused (`pasteTooLarge`), or null: over 256 KB, or the document would pass its limit (`maxBytes`:
+ * 512 KB, or `documentByteLimit(kind)`, 256 KB for product and steering documents).
+ */
+export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes: number = SPECS_MAX_DOCUMENT_BYTES): 'pasteTooLarge' | null {
   const bytes = utf8Length(pastedText)
   if (bytes > PASTE_MAX_BYTES) return 'pasteTooLarge'
-  if (documentBytes + bytes > SPECS_MAX_DOCUMENT_BYTES) return 'pasteTooLarge'
+  if (documentBytes + bytes > maxBytes) return 'pasteTooLarge'
   return null
+}
+
+/** The sentence of a refused paste in a document of `kind` (it names that document's limit). */
+export function pasteRefusalKey(kind: SpecDocumentKind): string {
+  return documentByteLimit(kind) < SPECS_MAX_DOCUMENT_BYTES ? 'specs.productDocs.pasteTooLarge' : 'specs.editor.pasteTooLarge'
 }

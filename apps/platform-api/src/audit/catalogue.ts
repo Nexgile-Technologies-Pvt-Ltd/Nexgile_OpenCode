@@ -66,6 +66,9 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const ProjectDocKind = z.enum(['product', 'steering'])
+/** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
+export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-04: what every suggestion event says about it. */
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
@@ -941,6 +944,32 @@ export const AUDIT_ACTIONS = {
     details: SuggestionDetails,
     description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+
+  // SPC-08: product and steering documents (ids, kinds and field names; never a name, title, text or front matter value).
+  'specs.project_document.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, from_template: z.boolean(), size_bytes: Count }),
+    description: 'A product or steering document was created (its kind, whether from a starter template, and its size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', from_template: true, size_bytes: 312 },
+  },
+  'specs.project_document.renamed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, fields: z.array(z.enum(['name', 'title'])).min(1).max(2) }),
+    description: "A product or steering document's name (its file name in a repository) or title changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
+  },
+  'specs.project_document.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),
+    description: 'A product or steering document was deleted; it is purged after 30 days and its name stays taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
+  },
+  'specs.steering.front_matter_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, revision: z.number().int().min(1), fields: z.array(z.enum(FRONT_MATTER_FIELDS)).min(1).max(FRONT_MATTER_FIELDS.length) }),
+    description: "A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', revision: 4, fields: ['inclusion', 'fileMatchPattern'] },
   },
 
   // PLT-10: the audit log itself.

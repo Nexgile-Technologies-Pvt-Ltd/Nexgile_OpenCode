@@ -1,6 +1,7 @@
 /**
- * Spec document kinds, the size limit and the error the codec throws for an oversized document.
+ * Spec document kinds, the size limits and the error the codec throws for an oversized document.
  */
+import { MAX_PROJECT_DOC_BYTES } from '@nexgile/spec-model/project-docs'
 
 /** Every document the Specs product edits: the three spec documents (requirements or bugfix, design, tasks), steering and product documents, and system design. */
 export type SpecDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design'
@@ -18,6 +19,15 @@ export function kindHasFrontMatter(kind: SpecDocumentKind): boolean {
 
 /** The largest spec document the Specs product stores, in UTF-8 bytes (512 KB, SPC-01). */
 export const SPECS_MAX_DOCUMENT_BYTES = 512 * 1024
+
+/**
+ * The largest document of a kind, in UTF-8 bytes (SPC-08 step 4): product and steering documents are exported as
+ * steering files, which the desktop cuts at 256 KB (`MAX_STEERING_FILE_BYTES`), so they hold at most that; every
+ * other kind {@link SPECS_MAX_DOCUMENT_BYTES}.
+ */
+export function documentByteLimit(kind: SpecDocumentKind): number {
+  return kind === 'steering' || kind === 'product' ? MAX_PROJECT_DOC_BYTES : SPECS_MAX_DOCUMENT_BYTES
+}
 
 /** A document larger than {@link SPECS_MAX_DOCUMENT_BYTES}. The message carries sizes only, never document text. */
 export class SpecDocTooLarge extends Error {

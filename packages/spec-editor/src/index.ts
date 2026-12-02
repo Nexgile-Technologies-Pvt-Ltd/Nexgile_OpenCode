@@ -11,6 +11,7 @@ export {
   SPECS_MAX_DOCUMENT_BYTES,
   SpecDocTooLarge,
   assertSpecDocSize,
+  documentByteLimit,
   isSpecDocumentKind,
   kindHasFrontMatter,
   utf8Length,
@@ -22,6 +23,25 @@ export { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpe
 export { SpecSerializeError } from './serialize.ts'
 export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
+export {
+  FRONT_MATTER_EDIT_MAX_BYTES,
+  FRONT_MATTER_MAX_ALIAS_COUNT,
+  FrontMatterNotEditable,
+  bodyOfMarkdown,
+  frontMatterChanges,
+  frontMatterFieldIssues,
+  frontMatterOfDoc,
+  frontMatterOfMarkdown,
+  frontMatterProblem,
+  readFrontMatter,
+  replaceFrontMatter,
+  setFrontMatterFields,
+  type FrontMatterChangedField,
+  type FrontMatterFieldIssue,
+  type FrontMatterFields,
+  type FrontMatterProblem,
+  type FrontMatterState,
+} from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
 export {
   SUGGESTION_KINDS,

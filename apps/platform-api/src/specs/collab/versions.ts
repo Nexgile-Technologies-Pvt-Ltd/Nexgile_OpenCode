@@ -52,7 +52,7 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     const markdown = yjsAdapter.toMarkdown(doc, loaded.kind)
     const out = await materializeInTx(tx, ctx, { documentId, markdown, actorUserId: v.createdBy ?? null, maxBytes: ctx.maxDocumentBytes })
     if (out.status === 'gone') throw new ApiError('not_found', 'The document does not exist.')
-    if (out.status === 'too_large') throw new ApiError('limit_reached', 'The document is larger than the limit.', { details: { limit: 'document_bytes', max: ctx.maxDocumentBytes } })
+    if (out.status === 'too_large') throw new ApiError('limit_reached', 'The document is larger than the limit.', { details: { limit: 'document_bytes', max: out.maxBytes } })
     const materialized = out.status === 'changed' ? out.event : null
     const sha = sha256Hex(markdown)
     if (v.kind === 'auto') {

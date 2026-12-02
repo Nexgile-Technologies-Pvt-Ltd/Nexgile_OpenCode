@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_COLLAB_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
+import { SPECS_COLLAB_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,8 +53,13 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02 and SPC-04 (the collaboration socket is a WebSocket route, with no handler here)
-    const jsonRoutes = [...Object.keys(SPECS_ROUTES), ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'), ...Object.keys(SPECS_SUGGESTIONS_ROUTES)]
+    // every JSON route of SPC-01, SPC-02, SPC-04 and SPC-08 (the collaboration socket is a WebSocket route, with no handler here)
+    const jsonRoutes = [
+      ...Object.keys(SPECS_ROUTES),
+      ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
+      ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
+      ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
+    ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
@@ -82,6 +87,11 @@ describe('the specs module sources', () => {
         'specs.projects.getByKey specs.project.view spec_project_key',
         'specs.projects.list org.read -',
         'specs.projects.update specs.project.manage spec_project',
+        'specs.projectDocs.create specs.spec.create spec_project',
+        'specs.projectDocs.delete specs.spec.delete spec_document',
+        'specs.projectDocs.list specs.document.read spec_project',
+        'specs.projectDocs.starterSet specs.spec.create spec_project',
+        'specs.projectDocs.update specs.document.edit spec_document',
         'specs.repositories.connect specs.repositories.manage spec_project',
         'specs.repositories.disconnect specs.repositories.manage spec_project',
         'specs.repositories.list specs.project.view spec_project',

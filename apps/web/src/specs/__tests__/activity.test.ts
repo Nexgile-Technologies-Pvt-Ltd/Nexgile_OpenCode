@@ -41,6 +41,18 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
   })
 
+  test('product and steering documents (SPC-08), named by kind', () => {
+    const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
+    expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')
+    expect(doc('specs.project_document.created', 'product')).toBe('Alice added a product document')
+    expect(doc('specs.project_document.renamed', 'product')).toBe('Alice renamed a product document')
+    expect(doc('specs.project_document.deleted', 'steering')).toBe('Alice deleted a steering document')
+    expect(doc('specs.steering.front_matter_changed', 'steering')).toBe('Alice changed when agents read a steering document')
+    // a kind that is not one is a plain change
+    expect(doc('specs.project_document.created', 'system_design')).toBe('Alice made a change')
+    expect(doc('specs.project_document.created', 'toString')).toBe('Alice made a change')
+  })
+
   test('unknown people and specs, agents and GitHub', () => {
     expect(say(entry({ actorUserId: null }))).toBe('Someone created the project')
     expect(say(entry({ actorUserId: '00000000-0000-4000-8000-0000000000ff' }))).toBe('Someone created the project')

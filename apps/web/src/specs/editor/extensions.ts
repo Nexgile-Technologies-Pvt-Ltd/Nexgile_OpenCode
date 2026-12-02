@@ -9,7 +9,10 @@
  *   state; Enter on a selected meta chip edits it.
  * - Duplicate task ids after two people pressed Enter at once: a chip "Duplicate id 2.3" with **Use next free id**.
  * - Paste and drop: images and files are dropped (a spec holds text), a paste over 256 KB or one that would take the
- *   document past 512 KB is refused (`onRefused`); unsafe links are already refused by SPC-15's link mark.
+ *   document past its limit (`documentByteLimit`: 512 KB, 256 KB for product and steering documents) is refused
+ *   (`onRefused`); unsafe links are already refused by SPC-15's link mark.
+ * - Front matter of product and steering documents changes only through the Front matter panel (SPC-08 step 3,
+ *   `product-docs/front-matter-guard.ts`): a local edit that would change it is refused (`onRefused('frontMatter')`).
  * - Collaboration on SPC-15's `SPEC_COLLAB_FIELD` with the CRDT's undo (each person undoes only their own changes) and
  *   remote carets whose labels keep a 4.5:1 contrast and never take CSS from someone else's awareness state, drawn
  *   again at most every 50 ms however often they move (`coalescedAwareness` in `presence.ts`).
@@ -28,10 +31,11 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/s
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
-import { N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, kindHasFrontMatter, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
 import { createTextBlockView } from './nodes/RawBlockView'
+import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteRefusal } from './status'
 import { cycleTaskState, duplicateTasks, enterInTask, indentTask, taskLineAtSelection, useNextFreeId } from './task-ids'
@@ -45,11 +49,13 @@ export interface SpecEditorSetup {
   provider: Pick<CollabProvider, 'awareness'>
   /** The person's own name on their caret (the server sets everyone's name and colour for the others). */
   user: { name: string; color: string }
-  /** A paste was refused (`specs.editor.pasteTooLarge`). */
-  onRefused?: (reason: 'pasteTooLarge') => void
+  /** A paste was refused (`pasteTooLarge`), or an edit that would change the front matter (`frontMatter`). */
+  onRefused?: (reason: SpecEditRefusal) => void
   /** The shared content stopped fitting the schema (it is kept; editing and writes pause). */
   onInvalidContent?: (error: Error) => void
 }
+
+export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
 
 /** SPC-15's extensions with the page's node views on its own nodes. */
 function withNodeViews(kind: SpecDocumentKind, t: Translate): AnyExtension[] {
@@ -186,7 +192,7 @@ function documentBytes(doc: ProseMirrorNode): number {
 
 const pasteGuardKey = new PluginKey('specPasteGuard')
 
-function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused']): Plugin {
+function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: number): Plugin {
   return new Plugin({
     key: pasteGuardKey,
     props: {
@@ -195,7 +201,7 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused']): Plugin {
         const plain = event.clipboardData?.getData('text/plain') ?? ''
         const text = slice.content.textBetween(0, slice.content.size, '\n', ' ')
         const pasted = plain.length > text.length ? plain : text
-        if (pasteRefusal(pasted, documentBytes(view.state.doc)) === null) return false
+        if (pasteRefusal(pasted, documentBytes(view.state.doc), maxBytes) === null) return false
         onRefused?.('pasteTooLarge')
         return true
       },
@@ -300,7 +306,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
     addProseMirrorPlugins() {
       return [
         ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t)] : []),
-        pasteGuardPlugin(setup.onRefused),
+        ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
+        pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind)),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),

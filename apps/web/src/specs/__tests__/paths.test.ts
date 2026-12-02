@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, projectPath, projectSettingsPath, specPath, specsHomePath, workItemPath } from '../paths'
+import { matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, projectDocPath, projectPath, projectSettingsPath, specPath, specsHomePath, workItemPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -21,6 +21,10 @@ describe('matchSpecsRoute', () => {
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
     ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
     ['NEX/items/NEX-12', { page: 'item', key: 'NEX', itemKey: 'NEX-12' }],
+    // SPC-08: product and steering documents by name
+    ['NEX/product/tech', { page: 'projectDoc', key: 'NEX', name: 'tech' }],
+    ['NEX/product/api-rules', { page: 'projectDoc', key: 'NEX', name: 'api-rules' }],
+    [`NEX/product/0${'a'.repeat(63)}`, { page: 'projectDoc', key: 'NEX', name: `0${'a'.repeat(63)}` }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -29,6 +33,7 @@ describe('matchSpecsRoute', () => {
     'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items', 'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
+    'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
   ])('%p is not found', (rest) => {
     expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
   })
@@ -49,6 +54,7 @@ describe('paths', () => {
     expect(specPath('acme-dev', 'NEX', 'demo', 'design')).toBe('/o/acme-dev/specs/NEX/s/demo/design')
     expect(specPath('acme-dev', 'NEX', 'demo', 'design', 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo/design?thread=th_1')
     expect(workItemPath('acme-dev', 'NEX', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
   })

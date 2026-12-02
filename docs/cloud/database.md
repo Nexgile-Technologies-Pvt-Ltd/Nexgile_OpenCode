@@ -188,6 +188,9 @@ The base tables:
   document is a partial unique index. Rows go with their organisation and project (`on delete cascade`); a deleted spec
   or document sets its id to null, and a deleted person sets `requested_by` to null (OPS-07). The same migration adds
   `spec_projects.agent_workspace_id`, a pointer to the project's PLT-07 agent workspace.
+- `0045_specs_project_doc_names.sql` (SPC-08) adds the partial unique index `spec_documents_project_doc_name` on
+  `spec_documents (project_id, name)` for product and steering documents: their names share one folder of a
+  repository whatever their kind, and a deleted document keeps its name for its 30 days so a restore never clashes.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -4,6 +4,8 @@
  * - `specs.purge`, daily: a spec deleted more than 30 days ago and a project archived more than 30 days ago are
  *   deleted for good. The foreign keys' cascades take their documents, versions, members, repositories and activity
  *   rows with them (an activity row about a spec carries its `spec_id`), and nothing of another spec or project.
+ *   A project-level document (SPC-08's product and steering documents) deleted more than 30 days ago goes too, with
+ *   its versions, co-editing rows and suggestions; its name is free again from then on.
  *   OPS-07 owns the retention policy and may change the period (`SPECS_RETENTION_DAYS`).
  *
  * The purge finds due rows across organisations with the system role (`retention.sweep`, read only) and deletes
@@ -23,6 +25,8 @@ export interface SpecsPurged {
   /** Specs deleted for good (those of a purged project not counted). */
   specs: number
   projects: number
+  /** Project-level documents deleted for good (those of a purged project not counted). */
+  documents: number
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -31,22 +35,25 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number } = {}): Promise<SpecsPurged> {
   const cutoff = new Date(nowMs - SPECS_RETENTION_DAYS * 86_400_000)
   const batch = opts.batch ?? PURGE_BATCH
-  const out: SpecsPurged = { specs: 0, projects: 0 }
+  const out: SpecsPurged = { specs: 0, projects: 0, documents: 0 }
   for (;;) {
     const due = await db.system(
       'retention.sweep',
-      (tx) => tx.named('specs.purge.due')<{ org_id: string; kind: 'project' | 'spec'; id: string }>`
+      (tx) => tx.named('specs.purge.due')<{ org_id: string; kind: 'project' | 'spec' | 'document'; id: string }>`
         (select org_id, 'project' as kind, id from spec_projects where archived_at <= ${cutoff} order by archived_at limit ${batch})
         union all
         (select s.org_id, 'spec' as kind, s.id from specs s join spec_projects p on p.id = s.project_id
-         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by s.deleted_at limit ${batch})`,
+         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by s.deleted_at limit ${batch})
+        union all
+        (select d.org_id, 'document' as kind, d.id from spec_documents d join spec_projects p on p.id = d.project_id
+         where d.spec_id is null and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by d.deleted_at limit ${batch})`,
       { name: 'specs.purge.due' },
     )
     if (due.length === 0) return out
-    const byOrg = new Map<string, { projects: string[]; specs: string[] }>()
+    const byOrg = new Map<string, { projects: string[]; specs: string[]; documents: string[] }>()
     for (const row of due) {
-      const entry = byOrg.get(row.org_id) ?? { projects: [], specs: [] }
-      ;(row.kind === 'project' ? entry.projects : entry.specs).push(row.id)
+      const entry = byOrg.get(row.org_id) ?? { projects: [], specs: [], documents: [] }
+      ;(row.kind === 'project' ? entry.projects : row.kind === 'spec' ? entry.specs : entry.documents).push(row.id)
       byOrg.set(row.org_id, entry)
     }
     let deleted = 0
@@ -60,13 +67,17 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
           const specs = ids.specs.length
             ? await tx.named('specs.purge.specs')`delete from specs where org_id = ${orgId} and id = any(${uuidArray(ids.specs)}::uuid[]) and deleted_at <= ${cutoff} returning id`
             : []
-          return { projects: projects.length, specs: specs.length }
+          const documents = ids.documents.length
+            ? await tx.named('specs.purge.documents')`delete from spec_documents where org_id = ${orgId} and id = any(${uuidArray(ids.documents)}::uuid[]) and spec_id is null and deleted_at <= ${cutoff} returning id`
+            : []
+          return { projects: projects.length, specs: specs.length, documents: documents.length }
         },
         { name: 'specs.purge' },
       )
       out.projects += n.projects
       out.specs += n.specs
-      deleted += n.projects + n.specs
+      out.documents += n.documents
+      deleted += n.projects + n.specs + n.documents
     }
     // Nothing deleted although rows were due (restored in between): stop rather than find the same rows again.
     if (deleted === 0) return out
@@ -83,7 +94,7 @@ export function registerSpecsJobs(registry: JobRegistry): void {
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const purged = await purgeSpecs(ctx.db, ctx.now().getTime())
-        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects })
+        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents })
       },
     })
   }

@@ -18,6 +18,7 @@ import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
+import { createProjectDoc } from '../project-docs.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -84,6 +85,8 @@ interface Scene {
   /** The design document (SPC-04's routes) and its pending suggestion, when asked for one. */
   designId: string
   suggestionId: string | null
+  /** A steering document of the project (SPC-08's routes), when asked for one. */
+  projectDocId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -94,7 +97,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * and, when asked, a connected repository, the spec deleted, or a pending suggestion on its design document (by
  * `author`, the owner when none): what the matrix calls each write route on.
  */
-async function scene(opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean } = {}, author?: Person | null): Promise<Scene> {
+async function scene(opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean } = {}, author?: Person | null): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const repo = opts.repository ? await aRepository() : null
   const made = await w.t.db.withOrg(
@@ -114,7 +117,18 @@ async function scene(opts: { repository?: boolean; deletedSpec?: boolean; sugges
       if (opts.deletedSpec) await deleteSpec(tx, sctx, owner, spec.id)
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
-      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, documentIds: documents.map((d) => d.id), connectionId: connection?.id ?? null, designId, suggestionId: null }
+      const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
+      return {
+        projectId: project.id,
+        key,
+        specId: spec.id,
+        slug: spec.slug,
+        documentIds: documents.map((d) => d.id),
+        connectionId: connection?.id ?? null,
+        designId,
+        suggestionId: null,
+        projectDocId: projectDoc?.id ?? null,
+      }
     },
     { userId: P.owner.userId },
   )
@@ -142,7 +156,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -227,6 +241,17 @@ const MATRIX: Record<string, RouteCase> = {
   },
   // the author withdraws (the scene's suggestion is the caller's own)
   'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
+  // SPC-08 product and steering documents (the rest of their cases: src/specs/__tests__/project-docs.integration.ts)
+  'specs.projectDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/documents`) },
+  'specs.projectDocs.create': {
+    action: 'spec.create',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'steering', name: 'tech', title: 'Technology' }),
+  },
+  'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
+  'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
+  'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */

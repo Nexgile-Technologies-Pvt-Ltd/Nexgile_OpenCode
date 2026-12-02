@@ -1,9 +1,9 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-08's product documents): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
-import type { SPECS_COLLAB_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
+import type { SPECS_COLLAB_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
@@ -11,12 +11,13 @@ import { collabHandlers } from './collab/handlers.ts'
 import { documentHandlers } from './documents.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
+import { projectDocHandlers } from './project-docs.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 
-export function specsHandlers(deps: AppDeps): Handlers<typeof SPECS_ROUTES & typeof SPECS_COLLAB_ROUTES & typeof SPECS_SUGGESTIONS_ROUTES> {
+export function specsHandlers(deps: AppDeps): Handlers<typeof SPECS_ROUTES & typeof SPECS_COLLAB_ROUTES & typeof SPECS_SUGGESTIONS_ROUTES & typeof SPECS_PROJECT_DOCS_ROUTES> {
   return withProjectSpans({
     ...projectHandlers(deps),
     ...memberHandlers(deps),
@@ -26,6 +27,7 @@ export function specsHandlers(deps: AppDeps): Handlers<typeof SPECS_ROUTES & typ
     ...activityHandlers(),
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
+    ...projectDocHandlers(deps),
   })
 }
 

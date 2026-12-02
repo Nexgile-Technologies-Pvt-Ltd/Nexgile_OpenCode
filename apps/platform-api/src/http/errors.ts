@@ -54,6 +54,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   suggestion_id_taken: 'Another person registered a suggestion with this id.',
   document_locked: 'The document is approved; suggestions on it cannot be decided now.',
   suggestions_paused: 'Too many suggestions from this source in this document in the last hour. Try again later.',
+  name_taken: 'Another product or steering document of the project, or a system design document\'s export file, has this name.',
+  name_locked: 'The document has been exported to a repository, where its name is its file name: it cannot change.',
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
   mcp_disabled: 'The MCP endpoint is turned off for now. Try again later.',

@@ -36,6 +36,16 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
   'specs.spec.restored': 'specs.project.activity.specRestored',
   'specs.document.changed': 'specs.project.activity.documentChanged',
+  // SPC-08: product and steering documents (named by kind; the entry holds no name)
+  'specs.project_document.created': 'specs.project.activity.projectDocCreated',
+  'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
+  'specs.project_document.deleted': 'specs.project.activity.projectDocDeleted',
+  'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
+}
+
+const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
+  product: 'specs.project.activity.aProductDoc',
+  steering: 'specs.project.activity.aSteeringDoc',
 }
 
 const SOURCE_KEYS: Readonly<Record<string, string>> = {
@@ -60,10 +70,14 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
+  // a product or steering document (SPC-08), named by its kind
+  const aboutDocument = entry.verb.startsWith('specs.project_document.') || entry.verb === 'specs.steering.front_matter_changed'
+  const docKey = typeof entry.data.kind === 'string' && Object.hasOwn(PROJECT_DOC_KEYS, entry.data.kind) ? PROJECT_DOC_KEYS[entry.data.kind] : undefined
+  if (aboutDocument && docKey) values.document = t(docKey)
   const role = entry.verb === 'specs.member.role_changed' ? entry.data.to : entry.data.role
   if (isRole(role)) values.role = t(ROLE_KEYS[role])
   const key = VERB_KEYS[entry.verb]
-  if (!key || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role)) {
+  if (!key || (aboutDocument && !values.document) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   return { key, values }
