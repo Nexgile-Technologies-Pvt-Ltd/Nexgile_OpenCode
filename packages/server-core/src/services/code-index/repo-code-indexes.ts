@@ -23,7 +23,7 @@
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CodebaseIndex, indexCacheFileName, type WalkLimits } from '@nexgile/shared/codebase-index'
 import {
@@ -402,13 +402,14 @@ export class RepoCodeIndexes {
         resolve(true)
       }
       repo.idleWaiters.push(wake)
+      // Not unref'd: while a job waits on something that is no event loop handle (a test's gate), this timer may be the
+      // only thing alive, and the Windows unit run stalled for 49 minutes in that test. It lasts at most the wait.
       if (Number.isFinite(maxMs)) {
         timer = setTimeout(() => {
           const i = repo.idleWaiters.indexOf(wake)
           if (i >= 0) repo.idleWaiters.splice(i, 1)
           resolve(false)
         }, maxMs)
-        timer.unref?.()
       }
     })
   }
@@ -600,10 +601,15 @@ export class RepoCodeIndexes {
     return true
   }
 
-  /** `<path>/.git` is a file naming a worktree folder of `<clone>/.git`. */
+  /**
+   * `<path>/.git` is a file naming a worktree folder of `<clone>/.git`. Git writes that folder's real path, so both are
+   * compared as real paths: a workspace root reached through a link (macOS's `/var`, a mounted volume) would otherwise
+   * never match, and every job would make the worktree again and read every file.
+   */
   private isWorktreeOf(path: string, clone: string): boolean {
     const gitdir = this.worktreeGitDir(path)
-    return gitdir !== null && isInside(gitdir, join(clone, '.git', 'worktrees')) && existsSync(gitdir)
+    if (gitdir === null || !existsSync(gitdir)) return false
+    return isInside(realPathOf(gitdir), realPathOf(join(clone, '.git', 'worktrees')))
   }
 
   private worktreeGitDir(path: string): string | null {
@@ -640,6 +646,14 @@ export class RepoCodeIndexes {
     // Put the files back where the index has them, so it keeps answering from the previous commit
     await this.runGit(['-C', root.path, 'checkout', '--detach', '--force', '--quiet', previous])
     throw new JobFailure('checkout_failed', gitDetail(run))
+  }
+}
+
+function realPathOf(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return resolve(path)
   }
 }
 
