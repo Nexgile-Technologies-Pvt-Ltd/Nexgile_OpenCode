@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { ORG_EXPORTS_PER_DAY, ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -49,7 +49,7 @@ export interface RouteLimits {
 }
 
 /** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain or OAuth client id of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client'
+export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client' | 'repository'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -78,6 +78,7 @@ export type CountedAction =
   | 'oauth_registrations'
   | 'oauth_token_requests'
   | 'mcp_requests'
+  | 'pr_rescans'
 
 export interface CountedLimit {
   route: string
@@ -134,6 +135,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  {
+    route: 'specs.repositories.rescan',
+    action: 'pr_rescans',
+    what: "re-scans of a repository's pull requests (SPC-12), across every project connected to it",
+    key: 'repository',
+    limit: 1,
+    windowSeconds: PR_RESCAN_MINUTES * 60,
+    over: '429 `rescan_too_soon` with `Retry-After`',
+  },
   { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.create', action: 'git_connection_creates', what: 'GitLab and generic connections created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.rotate', action: 'git_token_rotations', what: 'connection token rotations, refused ones included', key: 'org', limit: TOKEN_ROTATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },

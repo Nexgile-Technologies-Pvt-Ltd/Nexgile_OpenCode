@@ -1175,6 +1175,19 @@ export const AUDIT_ACTIONS = {
     description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
     sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
   },
+  // SPC-12: pull requests that follow work items (links and status moves are SPC-10's verbs, with source github).
+  'specs.pr_sync.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, changed: z.array(z.enum(['moveItems', 'doneOnMerge', 'commentOnPr'])).min(1).max(3), moveItems: z.boolean(), doneOnMerge: z.boolean(), commentOnPr: z.boolean() }),
+    description: "A project's pull request settings changed: which switches, and all three as they are now.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['commentOnPr'], moveItems: true, doneOnMerge: true, commentOnPr: true },
+  },
+  'specs.pr_sync.rescanned': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: "Someone asked for a connected repository's open and recently merged pull requests to be read again (Re-scan).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {
     targetType: 'workspace',

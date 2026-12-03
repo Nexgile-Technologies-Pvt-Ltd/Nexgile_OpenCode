@@ -1320,6 +1320,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.comments': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
   'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  // SPC-12: pull requests that follow work items
+  'specs.workItems.pullRequests': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
+  'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   // SPC-06: the versions of A's document and of A's project; B's owner gets 404, no name or text of A, and nothing is named
   'specs.versions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { limit: '20' } })),
   'specs.versions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { name: 'Named by B' } })),

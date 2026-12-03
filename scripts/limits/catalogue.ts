@@ -133,6 +133,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.approvals.*', 'SPC-07'],
   ['specs.phases.*', 'SPC-07'],
   ['specs.workItems.*', 'SPC-10'],
+  ['specs.workItems.pullRequests', 'SPC-12'],
+  ['specs.projects.settings', 'SPC-12'],
+  ['specs.projects.updateSettings', 'SPC-12'],
+  ['specs.repositories.rescan', 'SPC-12'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -212,6 +216,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   installation: 'GitHub installation',
   domain: 'domain',
   client: 'OAuth client',
+  repository: 'repository',
 }
 
 const code = (s: string) => `\`${s}\``

@@ -724,6 +724,24 @@ to the item, and the item's status follows it.
   `.reconcile` (every 6 hours, `db.system('specs.pr_sync.reconcile')`) and `.deliveries_cleanup` (daily, 7 days); and
   the activity subscribers `pr-sync.link`, `pr-sync.unlink` and `pr-sync.backfill` (both roles enqueue them). OPS-16's
   `specs.pr_sync` switches all of it off; links keep their last state.
+- `routes.ts`: the routes below. A re-scan locks the connections of the repository (every project that uses it), so
+  one per 10 minutes holds across projects and instances; it queues `specs.pr_sync.backfill`.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-prs.ts`, all under
+`/api/v1/orgs/:orgId`; how it works for people: [docs/specs/pull-requests.md](../../docs/specs/pull-requests.md)):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /work-items/:key/pull-requests` | `specs.workItems.pullRequests` → `{ items: [{ id, ref, origin, createdBy, createdAt }] }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
+| `PATCH /spec-projects/:projectId/settings` `{ prSync: { moveItems?, doneOnMerge?, commentOnPr? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
+| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes) | `specs.repositories.manage` |
+
+A link's `ref` holds GitHub's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
+the pull request was read, and `staleSince` while GitHub does not return it ("Not reachable"). Each repository of the
+settings says whether its installation grants pull requests write (`canComment`), and when it was last re-scanned. An
+item's history (`GET …/events`) names the pull request of a change of source `github` in `sourceRef`. Audit:
+`specs.pr_sync.settings_changed` (which switches, and all three as they are now) and `specs.pr_sync.rescanned`.
 
 Metrics: `specs_pr_sync_deliveries_total{result}`, `specs_pr_sync_latency_seconds`,
 `specs_pr_sync_graphql_calls_total{status}`, `specs_pr_sync_reconcile_corrections_total`. Logs: `specs.pr_sync.applied`,
@@ -733,7 +751,8 @@ Metrics: `specs_pr_sync_deliveries_total{result}`, `specs_pr_sync_latency_second
 
 Tests: `src/specs/github/__tests__/{mentions,status-rules,queries,comment,webhooks,alerts}.test.ts` and
 `pr-sync.integration.ts` (every criterion against OPS-01's fake GitHub, whose `_dev/pulls` routes change its pull
-requests and send their webhooks).
+requests and send their webhooks, and the routes); the web views in `apps/web/src/specs/prs/__tests__/`; the journey in
+`apps/web/e2e/specs/specs-prs.e2e.ts`; Globex against Acme's routes in `infra/tests/isolation/specs.isolation.ts`.
 
 ## Code index
 

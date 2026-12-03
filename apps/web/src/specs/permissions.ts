@@ -35,6 +35,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'>)
   if (projectAllows(project, 'project.manage')) tabs.push('general')
   if (projectAllows(project, 'project.view')) tabs.push('members')
   if (projectAllows(project, 'repositories.manage')) tabs.push('repositories')
+  // SPC-12: the switches need project.manage, Re-scan repositories.manage
+  if (projectAllows(project, 'project.manage') || projectAllows(project, 'repositories.manage')) tabs.push('pull-requests')
   return tabs
 }
 

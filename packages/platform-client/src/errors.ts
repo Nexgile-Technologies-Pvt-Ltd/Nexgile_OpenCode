@@ -154,6 +154,9 @@ export const ERROR_CODES = {
   repository_not_connected: { status: 422, i18nKey: 'specs.workItems.errors.repositoryNotConnected' },
   /** An item with pull requests or threads linked cannot be deleted (`details.links`): unlink them or cancel it. */
   work_item_linked: { status: 409, i18nKey: 'specs.workItems.errors.workItemLinked' },
+  // SPC-12: pull requests that follow work items.
+  /** The repository was re-scanned less than 10 minutes ago (`Retry-After`, `details.retryAfterSeconds`). */
+  rescan_too_soon: { status: 429, i18nKey: 'specs.prs.errors.rescanTooSoon' },
   // SPC-06: versions.
   /** The two versions of a compare belong to different documents. */
   different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },

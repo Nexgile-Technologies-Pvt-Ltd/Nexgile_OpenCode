@@ -80,6 +80,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   assigned_to_other: 'This item is assigned to someone else.',
   repository_not_connected: "This pull request's repository is not connected to the project.",
   work_item_linked: 'This item has pull requests or threads linked: unlink them, or cancel the item instead.',
+  rescan_too_soon: 'This repository was re-scanned less than 10 minutes ago. Try again later.',
   different_documents: 'These two versions belong to different documents.',
   restore_mismatch: 'The restore did not give the text of the version, so it was undone.',
   export_running: 'An export of this project to this repository is running. Wait for it to finish.',

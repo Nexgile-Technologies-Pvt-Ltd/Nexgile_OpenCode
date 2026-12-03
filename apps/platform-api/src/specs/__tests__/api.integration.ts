@@ -447,6 +447,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
   // SPC-10 M2: the scene's tasks.md has no task lines, so a generation makes nothing (the cases with lines: work-items.integration.ts)
   'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
+  // SPC-12 pull requests (the rest of their cases: src/specs/github/__tests__/pr-sync.integration.ts)
+  'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
+  'specs.projects.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/settings`) },
+  'specs.projects.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/settings`, { prSync: { commentOnPr: true } }) },
+  // each scene has its own repository, so no re-scan waits for another's 10 minutes
+  'specs.repositories.rescan': { action: 'repositories.manage', ok: 202, fresh: { repository: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}/rescan`) },
   // SPC-06 versions (the rest of their cases: src/specs/versions/__tests__/versions.integration.ts)
   'specs.versions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/versions`) },
   'specs.versions.create': { action: 'version.name', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/versions`, { name: 'Before review' }) },

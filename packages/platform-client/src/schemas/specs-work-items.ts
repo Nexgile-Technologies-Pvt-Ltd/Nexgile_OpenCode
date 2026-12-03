@@ -2,7 +2,8 @@
  * Work items (SPC-10): records with a key people can say aloud (`NEX-12`), made from the task lines of `tasks.md` or
  * on their own (a project's backlog), with assignee, status, priority, type, parent, phase, dates, labels, a
  * description, the requirement ids they cover, dependencies, links to pull requests and cloud threads, a history and a
- * discussion. SPC-11 adds the views, saved views and phases; SPC-12 the pull request status; HND-01/02/03 work on them.
+ * discussion. SPC-11 adds the views, saved views and phases; SPC-12 the pull request status (`specs-prs.ts`); HND-01/02/03
+ * work on them.
  *
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/work-items            specs.workItems.list              specs.project.view
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/work-items            specs.workItems.create            specs.workItem.write
@@ -423,6 +424,8 @@ export const WorkItemEvent = z.strictObject({
   source: z.enum(WORK_ITEM_EVENT_SOURCES),
   actorUserId: Id.nullable(),
   actorName: z.string().max(200).nullable(),
+  /** What made a change of source `github`: the pull request, `<owner>/<repo>#<number>` (SPC-12); null otherwise. */
+  sourceRef: z.string().max(300).nullable(),
   at: Timestamp,
 })
 export type WorkItemEvent = z.infer<typeof WorkItemEvent>

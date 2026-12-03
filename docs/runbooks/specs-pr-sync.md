@@ -8,7 +8,7 @@ Status: Proposed with SPC-12 (#421). Alerts: `SpecsPrSyncDeliveriesLost`, `Specs
 A pull request whose title, description or head branch names a work item key (`NEX-12`) is linked to that item, and
 the item's status follows the pull request: a draft moves it to In progress, an open pull request to In review, the
 merge to Done. The code is `apps/platform-api/src/specs/github/`; how it works for people is in
-[docs/specs/work-items.md](../specs/work-items.md).
+[docs/specs/pull-requests.md](../specs/pull-requests.md).
 
 - **Deliveries.** PLT-05 takes GitHub's webhook deliveries (`webhook_deliveries`, the `github.webhook` job) and
   publishes them on the Git event bus. The subscriber `specs.pr-sync` records each one in `spec_github_deliveries`

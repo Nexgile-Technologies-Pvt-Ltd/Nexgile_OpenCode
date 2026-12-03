@@ -1,5 +1,5 @@
 /**
- * SPC-12 M2 on PostgreSQL: pull requests that follow work items, end to end. OPS-01's fake GitHub changes its pull
+ * SPC-12 on PostgreSQL: pull requests that follow work items, end to end. OPS-01's fake GitHub changes its pull
  * requests through the `_dev/pulls` routes and sends their signed webhooks to the real webhook route (through a small
  * forwarder into this process's app); PLT-05's `github.webhook` job publishes them on the Git event bus, where the
  * subscriber records each delivery and queues one read per pull request; the read job asks the fake's GraphQL with a
@@ -12,11 +12,11 @@
  * items never moved (AC4); a link a person removed is not made again (AC5); keys of other projects, in fenced code or
  * lower case in the title (AC6); the same delivery twice, deliveries out of order and late (AC7); checks and reviews
  * (AC8); a merge whose webhook never came, fixed by the reconciliation (AC9); a program's Done before and after a merge
- * (AC10); concurrent reads (AC11); the backfill when a repository is connected (AC12's backfill; the re-scan route is
- * M3); the PR comment, kept to one, edited on unlink, titles escaped, skipped without pull requests write (AC13); two
+ * (AC10); concurrent reads (AC11); the backfill when a repository is connected (AC12); the PR comment, kept to one, edited on unlink, titles escaped, skipped without pull requests write (AC13); two
  * organisations with the same project key (AC14); reads that time out, retried, then the reconciliation (AC16); the
  * kill switch (AC17); the installation deleted, with no GraphQL call after (AC15); `status` deliveries; the debounce;
- * delivery retention. Run by `bun run test:platform`.
+ * delivery retention; the load of 1,000 deliveries in a minute for one installation. M3's routes: the re-scan (AC12, 429 within 10 minutes), an item's pull requests and the history's
+ * pull request, the settings and their audit, and who may call them (AC18). Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
@@ -25,7 +25,7 @@ import { parseSpecMarkdown, readSpecTasks } from '@nexgile/spec-editor'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
-import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { startWorker } from '../../../jobs/worker.ts'
@@ -100,8 +100,8 @@ const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issue
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
 const scalar = async (q: Promise<unknown>) => Object.values(((await q) as Array<Record<string, unknown>>)[0] ?? {})[0]
 
-/** Claim the jobs of `kind` (made due now) and run them as the worker does; each run's error, or null. */
-async function run(kind: string): Promise<Array<Error | null>> {
+/** Claim the jobs of `kind` (made due now) and run them as the worker does; each run's error, or null. `took` gets each run's milliseconds. */
+async function run(kind: string, took?: number[]): Promise<Array<Error | null>> {
   await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
   const def = registry.get(kind)
   if (!def) throw new Error(`${kind} is not registered`)
@@ -109,7 +109,9 @@ async function run(kind: string): Promise<Array<Error | null>> {
   for (const job of await queue.claim('prs-test', [kind], 100, 60)) {
     const ctx: JobContext = { jobId: job.id, kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date() }
     try {
+      const started = performance.now()
       await def.handler(job.payload, ctx)
+      took?.push(performance.now() - started)
       await queue.complete(job.id, 'prs-test')
       out.push(null)
     } catch (err) {
@@ -742,6 +744,200 @@ describe('failures and the kill switch', () => {
     expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
     expect((await item(key)).status).toBe('done')
     expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').map((e) => e.new)).toEqual(['in_review', 'done'])
+  })
+})
+
+// ---- the non-functional requirements of #421 ----
+
+const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] ?? 0
+
+describe('load', () => {
+  test('1,000 deliveries in a minute for one installation: none lost, one read per pull request and window, every pull request applied; a read and apply p95 under 2 s', async () => {
+    const PRS = 20
+    const prs: Array<{ key: string; number: number }> = []
+    // the pull requests exist on the fake before the burst; their own webhooks are not part of it
+    hooks.blocked = true
+    try {
+      for (let i = 0; i < PRS; i++) {
+        const key = await newItem(project.nex, `Under load ${i}`, 'ready')
+        prs.push({ key, number: await open(REPO.alpha, `${key} under load`) })
+      }
+    } finally {
+      hooks.blocked = false
+    }
+    const loaded = envOf({ debounceMs: 5_000 })
+    const handled: number[] = []
+    const ids: string[] = []
+    const started = Date.now()
+    for (let batch = 0; batch < 100; batch++) {
+      // ten at a time, as the worker runs PLT-05's webhook jobs side by side
+      const results = await Promise.all(
+        Array.from({ length: 10 }, async (_, i) => {
+          const n = batch * 10 + i
+          const number = prs[n % PRS]!.number
+          const deliveryId = Bun.randomUUIDv7()
+          ids.push(deliveryId)
+          const shape = [
+            { event: 'check_run', action: 'completed', payload: { check_run: { pull_requests: [{ number }] } } },
+            { event: 'check_suite', action: 'completed', payload: { check_suite: { pull_requests: [{ number }] } } },
+            { event: 'pull_request_review', action: 'submitted', payload: { pull_request: { number } } },
+          ][n % 3]!
+          const t0 = performance.now()
+          const result = await handleDelivery(loaded, { provider: 'github', orgId: A, repositoryId: repoId.alpha, deliveryId, ...shape })
+          handled.push(performance.now() - t0)
+          return result
+        }),
+      )
+      expect(results.filter((r) => r !== 'applied')).toEqual([])
+    }
+    const ended = Date.now()
+    expect(ended - started).toBeLessThan(60_000)
+    // every delivery recorded once
+    expect(await scalar(w.t.admin`select count(*)::int from spec_github_deliveries where delivery_id = any(${`{${ids.join(',')}}`}::text[])`)).toBe(1_000)
+    // debounced: one queued read per pull request and 5-second window the burst touched
+    const windows = Math.floor(ended / 5_000) - Math.floor(started / 5_000) + 1
+    const reads = (await w.t.admin`select (payload->>'number')::int as number, count(*)::int as n from jobs where kind = ${READ_JOB} and status = 'queued' and org_id = ${A} group by 1`) as Array<{ number: number; n: number }>
+    expect(reads.map((r) => r.number).sort((a, b) => a - b)).toEqual(prs.map((p) => p.number).sort((a, b) => a - b))
+    for (const r of reads) expect(r.n).toBeLessThanOrEqual(windows)
+    // every read applied: each item In review with its pull request
+    const took: number[] = []
+    for (;;) {
+      const out = await run(READ_JOB, took)
+      expect(out.filter(Boolean)).toEqual([])
+      if (out.length === 0) break
+    }
+    for (const p of prs) {
+      const it = await item(p.key)
+      expect({ key: p.key, status: it.status, prs: it.links.filter((l) => l.kind === 'pull_request').length }).toEqual({ key: p.key, status: 'in_review', prs: 1 })
+    }
+    // a read with its links, status and events (the fake's GraphQL answer included) well under 2 s at p95
+    expect(p95(took)).toBeLessThan(2_000)
+    console.info(`[spc12-load] 1000 deliveries in ${ended - started} ms (${windows} window(s)); subscriber p95 ${p95(handled).toFixed(1)} ms; ${took.length} reads, read and apply p95 ${p95(took).toFixed(1)} ms, max ${Math.max(...took).toFixed(1)} ms`)
+  })
+})
+
+// ---- M3: the routes (AC12's re-scan, the settings, AC18) ----
+
+describe('the routes', () => {
+  let commenter: Person
+  const settingsPath = (projectId = project.nex, orgId = A) => `${org(orgId)}/spec-projects/${projectId}/settings`
+  const connectionOf = async (projectId: string, repositoryId: string) => (await scalar(w.t.admin`select id from spec_project_repositories where project_id = ${projectId} and git_repository_id = ${repositoryId}`)) as string
+  const rescanPath = (projectId: string, connection: string) => `${org()}/spec-projects/${projectId}/repositories/${connection}/rescan`
+
+  beforeAll(async () => {
+    commenter = await w.signIn(`prs-commenter-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, commenter, 'editor')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, project.nex, commenter.userId, 'commenter'), { userId: P.owner.userId })
+  })
+
+  test('AC12: a re-scan links three open pull requests whose deliveries never came; a second within 10 minutes is 429', async () => {
+    const keys = [await newItem(project.nex, 'Rescan by title', 'ready'), await newItem(project.nex, 'Rescan by description', 'ready'), await newItem(project.nex, 'Rescan by branch', 'ready')]
+    const numbers: number[] = []
+    hooks.blocked = true
+    try {
+      numbers.push(await open(REPO.alpha, `${keys[0]} by its title`))
+      numbers.push(await open(REPO.alpha, 'By its description', { body: `Implements ${keys[1]}.` }))
+      numbers.push(await open(REPO.alpha, 'By its branch', { head: `feature/${keys[2]!.toLowerCase()}-branch` }))
+    } finally {
+      hooks.blocked = false
+    }
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    for (const k of keys) expect(await prLinks(k)).toEqual([])
+    const connection = await connectionOf(project.nex, repoId.alpha)
+    const first = await w.call(P.owner, 'POST', rescanPath(project.nex, connection))
+    expect(first.status).toBe(202)
+    expect(first.body.repositoryId).toBe(connection)
+    expect(Date.parse(first.body.rescanAvailableAt) - Date.parse(first.body.rescannedAt)).toBe(600_000)
+    expect((await run(BACKFILL_JOB)).filter(Boolean)).toEqual([])
+    for (const [i, k] of keys.entries()) {
+      expect((await prLinks(k)).map((l) => (l.kind === 'pull_request' ? l.ref.number : 0))).toEqual([numbers[i]!])
+      expect((await item(k)).status).toBe('in_review')
+    }
+    // the same repository again, as the owner or another project's admin: 429 with Retry-After
+    const again = await w.call(P.owner, 'POST', rescanPath(project.nex, connection))
+    expect(again.status).toBe(429)
+    expect(again.body.error.code).toBe('rescan_too_soon')
+    expect(Number(again.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(Number(again.headers.get('retry-after'))).toBeLessThanOrEqual(600)
+    expect(await scalar(w.t.admin`select count(*)::int from spec_activity where project_id = ${project.nex} and verb = 'specs.pr_sync.rescanned'`)).toBe(1)
+    const settings = await w.call(P.viewer, 'GET', settingsPath())
+    expect(settings.body.pullRequests.repositories[0]).toMatchObject({ id: connection, rescannedAt: first.body.rescannedAt, rescanAvailableAt: first.body.rescanAvailableAt })
+    // ten minutes later it is allowed again
+    w.clock.now += 600_001
+    expect((await w.call(P.owner, 'POST', rescanPath(project.nex, connection))).status).toBe(202)
+    expect((await run(BACKFILL_JOB)).filter(Boolean)).toEqual([])
+    for (const k of keys) expect(await prLinks(k)).toHaveLength(1)
+  })
+
+  test("an item's pull requests: the links with GitHub's fields; the history names the pull request", async () => {
+    const key = await newItem(project.nex, 'Listed', 'ready')
+    const number = await open(REPO.alpha, `${key} listed`, { head: 'listed-branch' })
+    await deliver()
+    const res = await w.call(P.viewer, 'GET', `${org()}/work-items/${key}/pull-requests`)
+    expect(res.status).toBe(200)
+    expect(res.body.items).toHaveLength(1)
+    expect(res.body.items[0]).toMatchObject({ origin: 'mention', createdBy: null, ref: { repo: REPO.alpha, number, state: 'open', headRef: 'listed-branch', staleSince: null } })
+    expect(typeof res.body.items[0].ref.author).toBe('string')
+    const events = await w.call(P.viewer, 'GET', `${org()}/work-items/${key}/events?limit=100`)
+    const github = (events.body.items as Array<{ source: string; field: string; sourceRef: string | null }>).filter((e) => e.source === 'github')
+    expect(github.map((e) => [e.field, e.sourceRef])).toEqual([['links', `${REPO.alpha}#${number}`], ['status', `${REPO.alpha}#${number}`]])
+    // another organisation's caller: 404, as for the item
+    expect((await w.call(P.ownerB, 'GET', `${org()}/work-items/${key}/pull-requests`)).status).toBe(404)
+  })
+
+  test('the settings: viewers read; a manager switches one setting, recorded once; the comment permission per repository', async () => {
+    const read = await w.call(P.viewer, 'GET', settingsPath())
+    expect(read.status).toBe(200)
+    expect(read.body.prSync).toEqual({ moveItems: true, doneOnMerge: true, commentOnPr: false })
+    expect(typeof read.body.pullRequests.lastDeliveryAt).toBe('string')
+    expect(read.body.pullRequests.repositories.map((r: { fullName: string; canComment: boolean; removed: boolean }) => [r.fullName, r.canComment, r.removed])).toEqual([[REPO.alpha, true, false]])
+    const changed = await w.call(P.owner, 'PATCH', settingsPath(), { prSync: { commentOnPr: true } })
+    expect(changed.status).toBe(200)
+    expect(changed.body.prSync).toEqual({ moveItems: true, doneOnMerge: true, commentOnPr: true })
+    // the same value again changes nothing and records nothing
+    expect((await w.call(P.owner, 'PATCH', settingsPath(), { prSync: { commentOnPr: true } })).status).toBe(200)
+    const rows = (await w.t.admin`select data from spec_activity where project_id = ${project.nex} and verb = 'specs.pr_sync.settings_changed' order by id`) as Array<{ data: Record<string, unknown> }>
+    expect(rows.map((r) => r.data)).toEqual([{ project_id: project.nex, changed: ['commentOnPr'], moveItems: true, doneOnMerge: true, commentOnPr: true }])
+    expect(await scalar(w.t.admin`select count(*)::int from audit_events where action = 'specs.pr_sync.settings_changed' and org_id = ${A}`)).toBe(1)
+    expect((await w.call(P.owner, 'PATCH', settingsPath(), { prSync: { commentOnPr: false } })).body.prSync.commentOnPr).toBe(false)
+    expect((await w.call(P.owner, 'PATCH', settingsPath(), { prSync: {} })).status).toBe(400)
+    expect((await w.call(P.owner, 'PATCH', settingsPath(), { prSync: { moveItems: 'yes' } })).status).toBe(400)
+    expect((await w.call(P.owner, 'PATCH', settingsPath(), { prSync: { other: true } })).status).toBe(400)
+    // B's installation without pull requests write: its repository cannot get the comment
+    await w.t.admin`update git_installations set permissions = ${{ ...PERMISSIONS, pull_requests: 'read' }}::jsonb where id = ${installationRow.b}`
+    try {
+      const b = await w.call(P.ownerB, 'GET', settingsPath(project.nexB, B))
+      expect(b.body.pullRequests.repositories.map((r: { fullName: string; canComment: boolean }) => [r.fullName, r.canComment])).toEqual([[REPO.secret, false]])
+    } finally {
+      await w.t.admin`update git_installations set permissions = ${PERMISSIONS}::jsonb where id = ${installationRow.b}`
+    }
+  })
+
+  test('AC18: signed out every route answers 401; a Commenter (and a Viewer) gets 403 on the settings and the re-scan; another organisation 404', async () => {
+    const connection = await connectionOf(project.nex, repoId.alpha)
+    const key = 'NEX-1'
+    for (const [method, path, body] of [
+      ['GET', `${org()}/work-items/${key}/pull-requests`, undefined],
+      ['GET', settingsPath(), undefined],
+      ['PATCH', settingsPath(), { prSync: { moveItems: false } }],
+      ['POST', rescanPath(project.nex, connection), undefined],
+    ] as const) {
+      expect({ method, path, status: (await w.call(null, method, path, body)).status }).toEqual({ method, path, status: 401 })
+    }
+    for (const who of [commenter, P.viewer]) {
+      expect((await w.call(who, 'GET', settingsPath())).status).toBe(200)
+      expect((await w.call(who, 'PATCH', settingsPath(), { prSync: { moveItems: false } })).status).toBe(403)
+      expect((await w.call(who, 'POST', rescanPath(project.nex, connection))).status).toBe(403)
+    }
+    expect((await w.call(P.ownerB, 'GET', settingsPath())).status).toBe(404)
+    expect((await w.call(P.ownerB, 'PATCH', settingsPath(), { prSync: { moveItems: false } })).status).toBe(404)
+    // an editor manages neither the project nor its repositories
+    expect((await w.call(P.editor, 'PATCH', settingsPath(), { prSync: { moveItems: false } })).status).toBe(403)
+    expect((await w.call(P.editor, 'POST', rescanPath(project.nex, connection))).status).toBe(403)
+    expect((await w.call(P.viewer, 'GET', settingsPath())).body.prSync.moveItems).toBe(true)
+    // a connection of another project is not this project's
+    const other = await connectionOf(project.ops, repoId.beta)
+    expect((await w.call(P.owner, 'POST', rescanPath(project.nex, other))).status).toBe(404)
   })
 })
 
