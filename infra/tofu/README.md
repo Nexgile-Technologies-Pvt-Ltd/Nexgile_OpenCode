@@ -9,7 +9,7 @@ Runner hosts, workspace volumes and the runner egress path are OPS-11; deploy pi
 | Milestone | What | State |
 |---|---|---|
 | M1 | Module contracts with `tofu test` on stubs, no cloud account | Done |
-| M2 | Provider folders, `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | Waits on the D2 decision ([ADR 0002](../../docs/adr/0002-runner-hosting.md): cloud provider and region) and Aryan's accounts |
+| M2 | Provider folders for AWS, GCP, Azure and OCI (D2, [ADR 0002](../../docs/adr/0002-runner-hosting.md)), `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | In progress. Part 1 is done: `aws` folders for `network`, `kms`, `secrets`, `registry`, `object-storage`, `postgres` and `dns-tls`, and `envs/ops`, all tested on a mocked provider. Next: part 2, `aws` for the other modules and `envs/staging`; parts 3 to 5, the `gcp`, `azure` and `oci` folders. Applying waits on Aryan's AWS accounts (#378) |
 | M3 | `api-service` and `cdn-static-site` applied on staging | Waits on M2, PLT-01's image and WEB-01's build |
 | M4 | `envs/production`, `ci-access`, budgets, `docs/cloud/infrastructure.md` | Waits on M3 |
 | OPS-11 M1 | The `runner-hosts` contract and the runner subnets of `network` ([runner-hosting.md](../../docs/cloud/runner-hosting.md)) | Done; its provider folder waits on D2 like the others |
@@ -26,10 +26,19 @@ infra/tofu/
     versions.tf               # required_version (and, in a provider folder, required_providers)
     stub.tf                   # placeholder local.outputs, used only by the contract tests
     tests/contract.tftest.hcl # tofu test on the stub: validation, defaults, outputs
-    <provider>/               # M2: one implementation per cloud provider
+    <cloud>/                  # M2: one implementation per cloud of D2 (aws, gcp, azure, oci), with its own tests/<cloud>.tftest.hcl
   tests/compose/              # every contract wired as envs/<env> will wire it, with staging and production tfvars
-  envs/staging/  envs/production/  envs/ops/   # M2 and M4
+  envs/ops/                   # M2: state bucket, the organisation's CloudTrail trail and its audit bucket
+  envs/staging/  envs/production/   # M2 and M4
 ```
+
+**The cloud is a setting (D2).** Each environment's `terraform.tfvars` sets `cloud = "aws" | "gcp" | "azure" | "oci"`, and every module call reads `source = "../../modules/<name>/${var.cloud}"` (OpenTofu evaluates variables in `source` early, since 1.8). A module with no folder for the chosen cloud fails `tofu init` with `Unreadable module directory` and its path. Nexgile's own environments run on AWS in `us-east-2`, with backups in `us-west-2`. An environment's `providers.tf` and `backend.tf` belong to its cloud: `envs/ops`, `envs/staging` and `envs/production` use the `aws` provider and an S3 backend.
+
+**Providers, pinned exactly in each folder's `versions.tf`:** `hashicorp/aws` 6.73.0, `hashicorp/google` 8.12.0, `hashicorp/azurerm` 5.14.0, `oracle/oci` 9.14.0.
+
+**State.** `envs/ops` creates `nexgile-ops-tofu-state` (versioned, encrypted with the ops data key, old versions kept a year). Every environment keeps its state there under `<env>/terraform.tfstate`, locked with S3's own lock file (`use_lockfile = true`, OpenTofu 1.10+), so no lock table is needed. The first apply of `envs/ops` runs with local state (`tofu init -backend=false`); `tofu init -migrate-state` then moves that state into the bucket it created.
+
+**Audit log.** `envs/ops` also creates one CloudTrail trail for the whole AWS Organization: every region, global services and log file validation. The trail writes to `nexgile-ops-audit-logs` with its own rotated key, and the files are kept 400 days. Only CloudTrail may write there, and only the break-glass role may delete. An organisation trail needs the ops account to be CloudTrail's delegated administrator, which is set once from the management account (Aryan).
 
 **The composition.** `tests/compose/` wires all eleven contracts the way `envs/<env>/main.tf` will (network into postgres and api-service, kms keys into every encrypted resource, secrets into api-service as `<NAME>_FILE`, the API load balancer into the CDN, certificates into the CDN), with `staging.tfvars` and `production.tfvars` that set the same variables. `tofu test -var-file=<env>.tfvars` there proves the outputs fit the inputs without a cloud account, and M2's environments copy this wiring with provider `source` lines.
 
@@ -60,6 +69,9 @@ Every module also takes `env` and `tags`: `tags` must set `nexgile:owner` and `n
 bun test ./scripts/__tests__/tofu-modules.test.ts        # static checks; plus tofu fmt, validate and test when OpenTofu 1.13.10 is installed
 NEXGILE_TOFU_TESTS=1 bun test ./scripts/__tests__/tofu-modules.test.ts   # same, but a missing tofu fails instead of skipping
 tofu -chdir=infra/tofu/modules/postgres init -backend=false && tofu -chdir=infra/tofu/modules/postgres test
+tofu -chdir=infra/tofu/modules/postgres/aws init -backend=false && tofu -chdir=infra/tofu/modules/postgres/aws test   # a provider folder, on a mocked provider
+tofu -chdir=infra/tofu/envs/ops init -backend=false && tofu -chdir=infra/tofu/envs/ops test                           # an environment with its terraform.tfvars, mocked
+trivy config --severity HIGH,CRITICAL infra/tofu                                                                     # the IaC scan CI runs (security.yml)
 tofu fmt -check -recursive infra/tofu
 ```
 

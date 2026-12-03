@@ -1,0 +1,140 @@
+# Tests of the AWS object-storage folder (OPS-02 M2) on a mocked provider: no
+# account. The buckets are staging's, as in the contract test.
+
+mock_provider "aws" {
+  mock_resource "aws_s3_bucket" {
+    defaults = {
+      arn = "arn:aws:s3:::nexgile-staging-bucket"
+    }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::111111111111:role/nexgile-staging-platform-api-storage"
+    }
+  }
+  mock_data "aws_region" {
+    defaults = {
+      region = "us-east-2"
+    }
+  }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+    }
+  }
+}
+
+variables {
+  env = "staging"
+  tags = {
+    "nexgile:owner"       = "platform"
+    "nexgile:cost-center" = "cloud"
+  }
+  buckets = {
+    objects = {
+      versioning = true
+      kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/data"
+      lifecycle  = { noncurrent_expire_days = 35 }
+      cors       = [{ allowed_methods = ["PUT"], allowed_origins = ["https://app.staging.example.invalid"], allowed_headers = ["content-type"] }]
+    }
+    exports = {
+      versioning = false
+      kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/data"
+      lifecycle  = { expire_days = 8 }
+      cors       = [{ allowed_methods = ["PUT", "GET"], allowed_origins = ["https://app.staging.example.invalid"], allowed_headers = ["content-type"] }]
+    }
+    web-static = { versioning = true, kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/data" }
+    web-frames = { versioning = true, kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/data" }
+    backups    = { versioning = true, kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/backups" }
+  }
+}
+
+run "every_bucket_is_private_encrypted_and_tls_only" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.this["objects"].bucket == "nexgile-staging-objects" && length(aws_s3_bucket.this) == 5
+    error_message = "One bucket per key, named <prefix>-<env>-<key>."
+  }
+  assert {
+    condition     = alltrue([for b in aws_s3_bucket_public_access_block.this : b.block_public_acls && b.block_public_policy && b.ignore_public_acls && b.restrict_public_buckets])
+    error_message = "Public access is blocked on every bucket."
+  }
+  assert {
+    condition     = alltrue([for c in aws_s3_bucket_ownership_controls.this : c.rule[0].object_ownership == "BucketOwnerEnforced"])
+    error_message = "ACLs are off on every bucket."
+  }
+  assert {
+    condition     = alltrue([for k, e in aws_s3_bucket_server_side_encryption_configuration.this : one([for r in e.rule : r.apply_server_side_encryption_by_default[0].kms_master_key_id]) == var.buckets[k].kms_key_id])
+    error_message = "Every bucket is encrypted with its own key."
+  }
+  assert {
+    condition     = alltrue([for b in aws_s3_bucket.this : !b.force_destroy])
+    error_message = "A bucket that holds objects is never force-deleted."
+  }
+  assert {
+    condition     = length(aws_s3_bucket_policy.this) == 5
+    error_message = "Every bucket refuses requests without TLS."
+  }
+}
+
+run "plt17_versioning_lifecycle_and_cors" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(aws_s3_bucket_versioning.this), "objects") && !contains(keys(aws_s3_bucket_versioning.this), "exports") && contains(keys(aws_s3_bucket_versioning.this), "backups")
+    error_message = "objects and backups are versioned, exports is not."
+  }
+  assert {
+    condition     = one([for r in aws_s3_bucket_lifecycle_configuration.this["exports"].rule : r.expiration[0].days if r.id == "expire-objects"]) == 8
+    error_message = "exports expires after 8 days."
+  }
+  assert {
+    condition     = one([for r in aws_s3_bucket_lifecycle_configuration.this["objects"].rule : r.noncurrent_version_expiration[0].noncurrent_days if r.id == "expire-old-versions"]) == 35
+    error_message = "Old versions in objects expire after 35 days."
+  }
+  assert {
+    condition     = toset(keys(aws_s3_bucket_cors_configuration.this)) == toset(["objects", "exports"])
+    error_message = "Only objects and exports accept browser requests."
+  }
+  assert {
+    condition     = one([for r in aws_s3_bucket_cors_configuration.this["exports"].cors_rule : r.allowed_methods]) == toset(["PUT", "GET"])
+    error_message = "exports accepts PUT and GET from the browser."
+  }
+}
+
+run "platform_api_reaches_objects_and_exports_only" {
+  command = apply
+
+  assert {
+    condition     = output.platform_api_identity == "arn:aws:iam::111111111111:role/nexgile-staging-platform-api-storage"
+    error_message = "platform_api_identity is the role's ARN."
+  }
+  assert {
+    condition     = output.public_endpoint == "https://s3.us-east-2.amazonaws.com" && output.endpoint == ""
+    error_message = "Signed URLs use the regional host; the server uses the SDK's default."
+  }
+  assert {
+    condition     = length(aws_iam_role_policy.platform_api) == 1
+    error_message = "platform-api gets one policy for objects and exports."
+  }
+}
+
+run "no_platform_api_role_without_its_buckets" {
+  command = apply
+  variables {
+    env = "ops"
+    buckets = {
+      tofu-state = { versioning = true, kms_key_id = "arn:aws:kms:us-east-2:111111111111:key/data", lifecycle = { noncurrent_expire_days = 365 } }
+    }
+  }
+  assert {
+    condition     = length(aws_iam_role.platform_api) == 0 && output.platform_api_identity == ""
+    error_message = "A bucket set without objects or exports makes no platform-api role."
+  }
+}

@@ -1,0 +1,63 @@
+# Contract of the registry module (OPS-02 step 2). Every provider
+# implementation keeps this file byte for byte.
+
+variable "env" {
+  description = "Environment: staging, production or ops."
+  type        = string
+  validation {
+    condition     = contains(["staging", "production", "ops"], var.env)
+    error_message = "env must be staging, production or ops."
+  }
+}
+
+variable "tags" {
+  description = "Tags for every resource. Must set nexgile:owner and nexgile:cost-center; the module sets nexgile:env and nexgile:service."
+  type        = map(string)
+  validation {
+    condition     = contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")
+    error_message = "tags must set nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  }
+}
+
+variable "repositories" {
+  description = "Private container repositories, one per image."
+  type        = list(string)
+  default     = ["platform-api", "cloud-runner"]
+  validation {
+    condition = (
+      length(var.repositories) >= 1 &&
+      length(distinct(var.repositories)) == length(var.repositories) &&
+      alltrue([for r in var.repositories : can(regex("^[a-z][a-z0-9-]{1,62}$", r))])
+    )
+    error_message = "repositories must be distinct lower-case names (letters, digits, hyphens)."
+  }
+}
+
+variable "immutable_tags" {
+  description = "A pushed tag can never be overwritten. Always on."
+  type        = bool
+  default     = true
+  validation {
+    condition     = var.immutable_tags
+    error_message = "Tags must be immutable: pushing an existing tag again is refused."
+  }
+}
+
+variable "scan_on_push" {
+  description = "Scan every pushed image for known vulnerabilities. Always on."
+  type        = bool
+  default     = true
+  validation {
+    condition     = var.scan_on_push
+    error_message = "Scan on push cannot be turned off."
+  }
+}
+
+variable "kms_key_id" {
+  description = "Key (the kms module's data key) that encrypts the images at rest."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.kms_key_id)) > 0
+    error_message = "kms_key_id is required: images are encrypted with the environment's key."
+  }
+}
