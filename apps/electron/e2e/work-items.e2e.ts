@@ -14,6 +14,9 @@
  * - Signed out of the workspace, the open view shows the sign-in state; its Sign in button opens Settings, and once the
  *   source's own sign-in has finished the view lists the items again by itself (no Refresh).
  * - No axe violation at FAILING_IMPACTS in the Settings section, the list and the item's page.
+ * - The issue's non-functional checks, counted on the fake cloud: 100 assigned items are on screen within 300 ms of the
+ *   cloud's answer, and with the window's clock faked the open view lists by itself once per 2 minutes (5 times in 10
+ *   minutes) and not at all while the window is hidden.
  *
  * Linux only, like oauth.e2e.ts: the issue's manual check covers Windows and macOS until DSK-06 runs this suite there.
  */
@@ -25,7 +28,7 @@ import { expect, test } from './support/fixtures'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 import { fakeBrowser } from './support/fake-browser'
 import { allMessagesText, lastMessageRole, offeredToolName, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
-import { ME_EMAIL, MY_KEYS, startFakeSpecsCloud, type ServedFakeSpecsCloud } from './support/fake-specs-cloud'
+import { ME, ME_EMAIL, MY_KEYS, startFakeSpecsCloud, type FakeSpecsCloud, type ServedFakeSpecsCloud } from './support/fake-specs-cloud'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 
@@ -208,5 +211,106 @@ test('sign in, list the assigned items, start NEX-2 as a thread, and keep a stat
   await expect(window.getByTestId('project-panel')).toContainText('Finished')
   await screenshot(window, 'hnd03-4-thread')
 
+  expect(pageErrors).toEqual([])
+})
+
+/** Times the cloud answered `list_work_items` (this process's clock, epoch ms). */
+function listAnswers(cloud: FakeSpecsCloud): number[] {
+  const answeredAt: number[] = []
+  const handle = cloud.handle.bind(cloud)
+  cloud.handle = async request => {
+    const before = cloud.callsOf('list_work_items').length
+    const response = await handle(request)
+    if (cloud.callsOf('list_work_items').length > before) answeredAt.push(Date.now())
+    return response
+  }
+  return answeredAt
+}
+
+test('100 items are on screen within 300 ms of the answer; the open view lists by itself once per 2 minutes, never while hidden (HND-03)', async ({ launch, profile }) => {
+  test.setTimeout(180_000)
+  const { cloud, address } = served
+  const answeredAt = listAnswers(cloud)
+  const browser = fakeBrowser(profile.home)
+  const { window, pageErrors } = await launch({ env: { ...browser.env, NEXGILE_CLOUD_URL: address } })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'Account')
+  const section = window.getByTestId('cloud-section')
+  await section.getByTestId('cloud-sign-in').click()
+  await expect(section.getByTestId('cloud-status')).toHaveText(`Signed in as ${ME_EMAIL}`)
+  await closeSettings(window)
+
+  const workItems = window.getByRole('button', { name: 'Work items', exact: true }).first()
+  await workItems.click()
+  const page = window.getByTestId('work-items-page')
+  await expect(page.getByTestId('work-items-count')).toHaveText(String(MY_KEYS.length))
+
+  // 88 more open items assigned to the person: 100 (the desktop asks for 100 a page)
+  const template = cloud.item('NEX-1')
+  for (let i = 1; i <= 100 - MY_KEYS.length; i += 1) {
+    cloud.items.push({
+      ...template,
+      id: `9c0d1e2f-3a4b-4c5d-8e6f-${(5000 + i).toString(16).padStart(12, '0')}`,
+      key: `NEX-${100 + i}`,
+      title: `Load item ${i}`,
+      status: 'ready',
+      assignee: ME,
+      updatedAt: new Date(Date.UTC(2026, 10, 2, 8, 0, 0) + i * 60_000).toISOString(),
+    })
+  }
+
+  // Rendering: from the cloud's answer to the 100th row painted (MCP parse and IPC included, so an upper bound)
+  const painted = window.evaluate(() => new Promise<number>(resolve => {
+    const rows = () => document.querySelectorAll('[data-testid="work-items-page"] [data-testid^="work-item-row-"]').length
+    const observer = new MutationObserver(() => {
+      if (rows() < 100) return
+      observer.disconnect()
+      requestAnimationFrame(() => setTimeout(() => resolve(performance.timeOrigin + performance.now()), 0))
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  }))
+  const answersBefore = answeredAt.length
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  const paintedAt = await painted
+  expect(answeredAt.length).toBeGreaterThan(answersBefore)
+  const renderMs = Math.round(paintedAt - answeredAt[answeredAt.length - 1]!)
+  console.log(`[HND-03] 100 work items on screen ${renderMs} ms after the cloud's answer`)
+  expect(renderMs).toBeLessThan(300)
+  await expect(page.getByTestId('work-items-count')).toHaveText('100')
+
+  // The view's own timer on a faked clock: leave the view, fake the window's clock, open it again
+  await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
+  await expect(page).toHaveCount(0)
+  await window.clock.install()
+  await workItems.click()
+  await expect(page.getByTestId('work-items-count')).toHaveText('100')
+  await expect.poll(() => cloud.callsOf('list_work_items').length).toBeGreaterThan(0)
+  const lists = () => cloud.callsOf('list_work_items').length
+
+  // Shown: 10 minutes make 5 lists, one per 2 minutes
+  let before = lists()
+  await window.clock.runFor('10:00')
+  await expect.poll(() => lists() - before).toBe(5)
+  await window.waitForTimeout(1_000)
+  expect(lists() - before).toBe(5)
+
+  // Hidden: 10 minutes make none. Under Xvfb a hidden Electron window still reports itself visible (no compositor
+  // tells Chromium it is covered), so the page is told it is hidden the way Chromium tells it
+  const setVisibility = (state: 'hidden' | 'visible') => window.evaluate(value => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value === 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+  await setVisibility('hidden')
+  before = lists()
+  await window.clock.runFor('10:00')
+  await window.waitForTimeout(1_000)
+  expect(lists() - before).toBe(0)
+
+  // Shown again: the next tick lists
+  await setVisibility('visible')
+  before = lists()
+  await window.clock.runFor('02:00')
+  await expect.poll(() => lists() - before).toBe(1)
   expect(pageErrors).toEqual([])
 })
