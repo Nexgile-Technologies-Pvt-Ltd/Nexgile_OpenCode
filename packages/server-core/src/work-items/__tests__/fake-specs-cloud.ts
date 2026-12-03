@@ -447,10 +447,9 @@ export class FakeSpecsCloud {
         return refuse('not_found', 'No such document.')
       case 'suggest_spec_change':
         return refuse('not_found', 'No such document.')
-      // SAG-02's knowledge tools: the desktop's Work items never call them, and this cloud has no knowledge files
-      case 'search_knowledge':
-      case 'read_knowledge_file':
-        return refuse('not_found', 'No knowledge files.')
+      // Tools the desktop's Work items never call: SAG-02's knowledge, SAG-05's feedback, and any added to HND-01 later
+      default:
+        return refuse('not_found', `This fake cloud does not answer ${name}.`)
     }
   }
 }
