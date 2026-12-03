@@ -566,7 +566,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   failure or timeout answers 503 with the check's state (`failed` or `timeout`). `database` runs `select 1` on a
   connection of its own, so a busy pool does not make the instance look down.
 - SIGTERM or SIGINT: `/readyz` answers 503 at once (`checks.shutdown: failed`), the listeners stop accepting new
-  connections, answers on open connections carry `Connection: close`, running requests get
+  connections and close idle keep-alive ones (Bun 1.4, as Node), answers on busy connections carry `Connection: close`,
+  running requests get
   `PLATFORM_SHUTDOWN_GRACE_MS`, then the `onShutdown(name, fn)` hooks run (the worker claims nothing new and waits
   for its running jobs; PLT-08's gateway), remaining sockets close with 1001, the database pools close, and the
   process exits 0. A second signal exits 1 at once.

@@ -203,7 +203,7 @@ describe('the egress proxy\'s route (RUN-17)', () => {
   it('relays a GET with its path, query and Host, without proxy or hop-by-hop headers, and a length-framed answer', async () => {
     const server = await rawServer((_request, socket) => {
       // keep-alive and a length: the relay must finish on the length, not wait for the close
-      socket.write('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\nConnection: keep-alive, X-Secret-Hop\r\nKeep-Alive: timeout=5\r\nX-Secret-Hop: drop me\r\n\r\nhello')
+      socket.write('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\nConnection: keep-alive, X-Secret-Hop\r\nKeep-Alive: timeout=7, max=3\r\nX-Secret-Hop: drop me\r\n\r\nhello')
     })
     cleanups.push(() => server.close())
     const { proxy, opened } = await routedProxy({ server })
@@ -211,7 +211,8 @@ describe('the egress proxy\'s route (RUN-17)', () => {
     expect(answer).toMatchObject({ status: 200, body: 'hello', cut: false })
     expect(answer.headers['set-cookie']).toEqual(['a=1', 'b=2'])
     expect(answer.headers['x-secret-hop']).toBeUndefined()
-    expect(answer.headers['keep-alive']).toBeUndefined()
+    // The upstream's Keep-Alive never passes; the proxy's own server may send its own (Node's http, and Bun's since 1.4)
+    expect(answer.headers['keep-alive'] ?? '').not.toContain('max=3')
     expect(answer.headers['content-length']).toBe('5')
 
     const lines = requestLines(server.requests[0]!)

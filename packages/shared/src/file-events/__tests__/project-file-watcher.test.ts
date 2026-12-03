@@ -4,17 +4,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { ProjectFileWatcher, isInSkippedDir, type ProjectFileEvent } from '../project-file-watcher.ts';
 
-/**
- * fs.watch in Bun before 1.3.14 drops events that arrive close together, so the file written last
- * in "skips node_modules and ignored paths" is never reported there, and in about one run in five
- * it misses the first file written in a subfolder just after the watch starts ("reports create,
- * save and delete" then sees no event at all) (docs/ci.md). The app watches in Electron's Node.
- */
-const BUN_DROPS_WATCH_EVENTS = Bun.semver.order(Bun.version, '1.3.14') < 0;
-if (BUN_DROPS_WATCH_EVENTS) {
-  console.warn(`project-file-watcher.test.ts: skipping "reports create, save and delete" and "skips node_modules and ignored paths": fs.watch in Bun ${Bun.version} drops events that arrive close together or just after a watch starts (fixed in 1.3.14)`);
-}
-
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   for (const fn of cleanups.splice(0)) fn();
@@ -46,7 +35,7 @@ async function waitFor(check: () => boolean, ms = 3000): Promise<void> {
 const summary = (events: ProjectFileEvent[]) => events.map(e => `${e.type}:${e.relativePath}`);
 
 describe('ProjectFileWatcher (KR-86)', () => {
-  it.skipIf(BUN_DROPS_WATCH_EVENTS)('reports create, save and delete', async () => {
+  it('reports create, save and delete', async () => {
     const { root, events } = setup();
     writeFileSync(join(root, 'src', 'new.ts'), 'x');
     await waitFor(() => events.length >= 1);
@@ -78,7 +67,7 @@ describe('ProjectFileWatcher (KR-86)', () => {
     expect(events.filter(e => e.relativePath === 'src/existing.ts').map(e => e.type)).toEqual(['save']);
   });
 
-  it.skipIf(BUN_DROPS_WATCH_EVENTS)('skips node_modules and ignored paths', async () => {
+  it('skips node_modules and ignored paths', async () => {
     const { root, events } = setup({ isIgnored: rel => rel.endsWith('.log') });
     writeFileSync(join(root, 'node_modules', 'x.js'), 'x');
     writeFileSync(join(root, 'debug.log'), 'x');

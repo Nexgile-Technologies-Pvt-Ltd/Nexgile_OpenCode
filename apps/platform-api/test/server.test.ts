@@ -344,7 +344,7 @@ describe('WebSocket routes', () => {
     expect((await json(plain)).error.code).toBe('bad_request')
   })
 
-  test('while draining, an upgrade answers 503 unavailable and HTTP answers carry Connection: close', async () => {
+  test('while draining, an upgrade answers 503 unavailable, /readyz answers 503 not_ready and HTTP answers carry Connection: close', async () => {
     const s = serve({ webSockets: registry() })
     s.deps.lifecycle.draining = true
     const res = await fetch(`${s.publicUrl}/ws/echo`, {
@@ -357,6 +357,12 @@ describe('WebSocket routes', () => {
     conn.close()
     expect(health.status).toBe(200)
     expect(health.headers.connection).toBe('close')
+    const probe = await RawHttpConnection.open(Number(new URL(s.publicUrl).port))
+    const ready = await probe.request('GET', '/readyz')
+    probe.close()
+    expect(ready.status).toBe(503)
+    expect(JSON.parse(ready.body)).toEqual({ status: 'not_ready', checks: { shutdown: 'failed' } })
+    expect(ready.headers.connection).toBe('close')
   })
 
   test('a path no route matches reaches Hono and answers 404 not_found', async () => {
@@ -437,7 +443,7 @@ describe('the real process', () => {
   const signalTest = test.skipIf(process.platform === 'win32')
 
   signalTest(
-    'after SIGTERM /readyz answers 503 within 100 ms, a request running for 2 s completes with 200, and the process exits 0 before the grace time',
+    'after SIGTERM an idle keep-alive connection closes within 100 ms, new connections are refused, a request running for 2 s completes with 200, and the process exits 0 before the grace time',
     async () => {
       const p = spawnPlatform(fixture, { env: baseEnv({ PLATFORM_SHUTDOWN_GRACE_MS: '10000' }) })
       processes.push(p)
@@ -455,13 +461,10 @@ describe('the real process', () => {
       const signalled = Date.now()
       p.kill('SIGTERM')
       await p.waitFor((e) => e.event === 'shutdown_started', 2000)
-      const ready = await keepAlive.request('GET', '/readyz')
-      const readyMs = Date.now() - signalled
-      expect(ready.status).toBe(503)
-      expect(JSON.parse(ready.body)).toEqual({ status: 'not_ready', checks: { shutdown: 'failed' } })
-      expect(ready.headers.connection).toBe('close')
-      expect(readyMs).toBeLessThan(100)
-      keepAlive.close()
+      // the idle keep-alive connection is closed at once (Bun 1.4 closes idle connections when the listener stops, as
+      // Node's server.close() does), so a load balancer's next probe opens a new connection, which is refused
+      expect(await keepAlive.waitClosed(100)).toBe(true)
+      expect(Date.now() - signalled).toBeLessThan(150)
 
       // new connections are refused while draining
       const fresh = await fetch(`http://127.0.0.1:${publicPort}/healthz`).then(

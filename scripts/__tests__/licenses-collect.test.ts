@@ -430,7 +430,7 @@ describe('the repository', () => {
       expect(program.origin).toMatch(/^https:\/\/github\.com\//)
     }
     // The build pins these versions: the checked-in texts are those versions' (scripts/build/common.ts)
-    expect(programs.find(program => program.name === 'bun')!.version).toBe('1.3.10')
+    expect(programs.find(program => program.name === 'bun')!.version).toBe('1.4.4')
   })
 
   it('resolves the release scripts from the repository root', () => {

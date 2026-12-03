@@ -38,7 +38,7 @@ const uploads = join(workspace, UPLOADS_FOLDER)
 const repo = join(base, 'workspace', 'repo')
 beforeAll(() => {
   if (!posix) return
-  for (const dir of [config, home, uploads, repo]) mkdirSync(dir, { recursive: true })
+  for (const dir of [config, home, join(uploads, 'sub'), repo]) mkdirSync(dir, { recursive: true })
   writeFileSync(join(config, 'credentials.enc'), 'secret-bytes')
   writeFileSync(join(home, '.gitconfig'), '[user]')
   writeFileSync(join(uploads, 'notes.txt'), 'uploaded')
@@ -74,7 +74,8 @@ describe.skipIf(!posix)('file:readUserAttachment override', () => {
   it('reads a file in the uploads folder by its real path', async () => {
     const { core, calls } = recorder()
     expect(await override(core)(ctx(), join(uploads, 'notes.txt'))).toEqual({ read: join(uploads, 'notes.txt') })
-    // Through a path that is not its real one (a "..", a doubled slash), core still gets the real path
+    // Through a path that is not its real one (a "..", a doubled slash), core still gets the real path. As in Node,
+    // `sub` must exist for `sub/..` to resolve (Bun before 1.4 also resolved it through a missing folder)
     expect(await override(core)(ctx(), `${uploads}//sub/../notes.txt`)).toEqual({ read: join(uploads, 'notes.txt') })
     expect(calls).toHaveLength(2)
     expect(refusals()).toHaveLength(0)

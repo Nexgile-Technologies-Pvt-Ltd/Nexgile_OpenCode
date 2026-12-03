@@ -37,10 +37,10 @@ export interface BuildConfig {
 /**
  * Bun version to bundle with the app.
  * Update this when upgrading Bun. Check latest at: https://github.com/oven-sh/bun/releases
- * This should match or be close to the version used in CI (setup-bun action).
- * 1.3.10 is the first release with a Windows ARM64 build (issue #88).
+ * Keep it equal to the version CI pins (`bun-version` in .github/workflows, the base images in infra/).
+ * 1.3.10 was the first release with a Windows ARM64 build (issue #88).
  */
-export const BUN_VERSION = 'bun-v1.3.10';
+export const BUN_VERSION = 'bun-v1.4.4';
 
 /**
  * uv version to bundle with the app.

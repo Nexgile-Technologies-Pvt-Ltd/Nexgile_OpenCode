@@ -2,10 +2,12 @@
  * How big one RPC message may be, and what that means for attachments.
  *
  * The WebSocket server closes the connection on a message over its limit, and
- * the client then fails every pending request with "Connection lost". Node's
- * `ws` (Electron) is configured with NODE_WS_MAX_MESSAGE_BYTES; Bun's `ws`
- * replacement (headless server, WebUI) ignores `maxPayload` and stops at
- * 16 MiB (verified on Bun 1.3.10). The server advertises its limit in
+ * the client then fails every pending request with "Connection lost". The
+ * server sets `maxPayload` to runtimeMaxMessageBytes(): NODE_WS_MAX_MESSAGE_BYTES
+ * under Node's `ws` (Electron), BUN_WS_MAX_MESSAGE_BYTES under Bun's `ws`
+ * replacement (headless server, WebUI, cloud runner), which stopped at 16 MiB
+ * whatever `maxPayload` said (Bun 1.3.10) and honours it since 1.4 (1.4.4), so
+ * the limit stays 16 MiB there. The server advertises its limit in
  * `handshake_ack.maxMessageBytes`, and the composer checks attachments
  * against it before sending.
  *

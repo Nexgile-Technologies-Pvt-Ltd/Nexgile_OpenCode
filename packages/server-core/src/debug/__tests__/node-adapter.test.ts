@@ -13,17 +13,12 @@ import type { CdpLike } from '../cdp-connection'
 import type { DapEvent, DapMessage, DapResponse } from '../dap-protocol'
 import { NodeDebugAdapter, scriptUrlToPath, urlRegexForPath } from '../node-adapter'
 
-const BUN_IGNORES_WINDOWS_URL_OPTION = Bun.semver.order(Bun.version, '1.4.0') < 0
-// A script as Node names it on this OS, read by this OS's rules: on Windows, Bun before 1.4.0 cannot
-// read a file URL by Linux rules (it ignores fileURLToPath's windows option)
+// A script as Node names it on this OS, read by this OS's rules
 const HOST: NodeJS.Platform = process.platform === 'win32' ? 'win32' : 'linux'
 const APP = HOST === 'win32'
   ? { url: 'file:///C:/work/app.js', path: 'C:\\work\\app.js' }
   : { url: 'file:///work/app.js', path: '/work/app.js' }
 
-if (BUN_IGNORES_WINDOWS_URL_OPTION) {
-  console.warn(`node-adapter.test.ts: skipping the script URL check of the other OS: Bun ${Bun.version} ignores fileURLToPath's windows option (fixed in 1.4.0)`)
-}
 
 class FakeCdp implements CdpLike {
   calls: Array<{ method: string; params: Record<string, unknown> }> = []
@@ -375,16 +370,13 @@ describe('Node adapter paths', () => {
   })
 
   it('turns script URLs into paths, and internals into null', () => {
-    // On Windows this needs fileURLToPath's `windows: false`, which Bun before 1.4.0 ignores (as below)
-    if (process.platform !== 'win32' || !BUN_IGNORES_WINDOWS_URL_OPTION) expect(scriptUrlToPath('file:///work/a%20b.js', 'linux')).toBe('/work/a b.js')
+    expect(scriptUrlToPath('file:///work/a%20b.js', 'linux')).toBe('/work/a b.js')
     expect(scriptUrlToPath('/work/x.js')).toBe('/work/x.js')
     expect(scriptUrlToPath('node:internal/main')).toBeNull()
     expect(scriptUrlToPath('')).toBeNull()
   })
 
-  // Off Windows this needs fileURLToPath's `windows` option, which Bun before 1.4.0 ignores
-  // (docs/ci.md). The app runs it in Electron, on the platform it reads.
-  it.skipIf(BUN_IGNORES_WINDOWS_URL_OPTION && process.platform !== 'win32')('turns a Windows script URL into a Windows path', () => {
+  it('turns a Windows script URL into a Windows path', () => {
     expect(scriptUrlToPath('file:///C:/work/a%20b.js', 'win32')).toBe('C:\\work\\a b.js')
   })
 })

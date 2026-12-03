@@ -117,7 +117,13 @@ describe('createSuggestModeController', () => {
   test('a writer’s unregistered ids wait in storage per person and document', async () => {
     const items = new Map<string, string>()
     const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }
-    const failing = { call: (async (id: string) => (id === 'specs.suggestions.register' ? Promise.reject(Object.assign(new Error('x'), { status: 0, code: 'network' })) : { items: [], nextCursor: null })) as never }
+    let offline = true
+    const failing = {
+      call: (async (id: string) => {
+        if (id === 'specs.suggestions.register' && offline) throw Object.assign(new Error('x'), { status: 0, code: 'network' })
+        return { items: [], nextCursor: null }
+      }) as never,
+    }
     const controller = createSuggestModeController({ client: failing, storage, target: null })
     const { editor, view } = fakeEditor(bound())
     controller.enable(editor as never, ctx('write', []))
@@ -125,6 +131,9 @@ describe('createSuggestModeController', () => {
     await settle()
     const stored = items.get(`${UNREGISTERED_STORAGE_PREFIX}${USER}.${DOC}`)
     expect(JSON.parse(stored!)).toHaveLength(1)
+    // The registrar retries for the page's life: back online, its next retry empties the queue and it stops, so it
+    // does not go on failing through the test files that run after this one
+    offline = false
     controller.disable(editor as never)
   })
 })
