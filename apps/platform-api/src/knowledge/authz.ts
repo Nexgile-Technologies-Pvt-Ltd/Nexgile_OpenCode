@@ -74,6 +74,24 @@ export async function knowledgeFileScope(tx: OrgTx, userId: string, fileId: stri
   return file.projectId ? projectScope(tx, userId, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, userId) }
 }
 
+/** The knowledge actions of `userId` on a project's files (or, for null, the organisation's own); null (404) without access. */
+export async function knowledgeActionsAt(tx: OrgTx, userId: string, projectId: string | null): Promise<Set<KnowledgeAction> | null> {
+  if (projectId === null) return knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, userId) })
+  if (!UUID.test(projectId)) return null
+  const scope = await projectScope(tx, userId, projectId)
+  return scope ? knowledgeActionsIn(scope) : null
+}
+
+/**
+ * Whose files a search by `userId` may touch (step 6, checked before the query): the organisation's own files for a
+ * member, and `projectId`'s files for anyone with a role on that project (null otherwise).
+ */
+export async function knowledgeReadScopes(tx: OrgTx, userId: string, projectId?: string | null): Promise<{ org: boolean; projectId: string | null }> {
+  const org = Boolean(knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, userId) })?.has('knowledge.read'))
+  const project = projectId ? await knowledgeActionsAt(tx, userId, projectId) : null
+  return { org, projectId: project?.has('knowledge.read') ? projectId! : null }
+}
+
 /** The actions a token's scopes (API token or OAuth scope names) leave of `actions`; all of them for a session. */
 function narrowed(principal: Principal, actions: Set<KnowledgeAction> | null): ReadonlySet<Action> | null {
   if (!actions) return null

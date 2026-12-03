@@ -1,0 +1,217 @@
+/**
+ * The knowledge routes (SAG-02 steps 3 and 14): permissions through PLT-04 (`knowledge.read`, `knowledge.manage` on
+ * the project's files, the organisation's own files or one file; anyone without read access gets 404), the rate
+ * limits and audit actions of step 14, and the kill switch `specs.knowledge` on upload, notes and retry (403
+ * `feature_disabled`; list, search, download and delete keep working, so people can still remove a file).
+ *
+ * Uploads, notes and moves write their own audit rows (one per file, never a name); the others let the binder write
+ * the route's action with the file's id as the target.
+ */
+import type { SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { actorOf, traceProject } from '../specs/http.ts'
+import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
+import { createNote, createUploads, deleteFile, fileDetail, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { createPgKnowledgeRetriever } from './retrieve.ts'
+
+type R = typeof SPECS_KNOWLEDGE_ROUTES
+
+/** Step 14: per person. */
+const UPLOADS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+const RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
+const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
+const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+/** A download link lives 5 minutes (PLT-17's `downloadUrl` default). */
+const DOWNLOAD_SECONDS = 300
+
+const OWN_ROWS = 'writes one specs.knowledge.* audit row per file in the transaction of the change (never a file name)'
+
+type OrgParams = { params: { orgId: string } }
+type ProjectParams = { params: { orgId: string; projectId: string } }
+type FileParams = { params: { orgId: string; fileId: string } }
+
+const orgFiles = (i: OrgParams) => ({ type: KNOWLEDGE_ORG_RESOURCE, id: i.params.orgId, orgId: i.params.orgId })
+const projectFiles = (i: ProjectParams) => ({ type: KNOWLEDGE_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
+const oneFile = (i: FileParams) => ({ type: KNOWLEDGE_FILE_RESOURCE, id: i.params.fileId, orgId: i.params.orgId })
+
+function knowledgeActor(ctx: RequestContext): KnowledgeActor {
+  const a = actorOf(ctx)
+  return { userId: a.userId, meta: a.meta }
+}
+
+export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
+  const context = (ctx: RequestContext): KnowledgeContext => ({
+    audit: deps.auditSink,
+    config: deps.config.knowledge,
+    onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    onLimit: (limit) => {
+      deps.metrics.specsLimitReached.inc({ limit })
+      ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
+    },
+  })
+  const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds })
+
+  const logAdded = (ctx: RequestContext, projectId: string | null, files: Array<{ id: string; currentVersion: number }>) => {
+    for (const f of files) ctx.log.info('Knowledge file added', { event: 'knowledge.file_added', file_id: f.id, project_id: projectId, version: f.currentVersion })
+  }
+
+  return {
+    'specs.knowledge.org.list': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        return listFiles(orgScope(ctx).tx, null, query)
+      },
+    },
+
+    'specs.knowledge.project.list': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        return listFiles(orgScope(ctx).tx, params.projectId, query)
+      },
+    },
+
+    'specs.knowledge.org.upload': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: UPLOADS,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { body }) {
+        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), null, body.files)
+        logAdded(ctx, null, out.files)
+        return out
+      },
+    },
+
+    'specs.knowledge.project.upload': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: UPLOADS,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), params.projectId, body.files)
+        logAdded(ctx, params.projectId, out.files)
+        return out
+      },
+    },
+
+    'specs.knowledge.org.createNote': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles, transaction: 'authz-only' },
+      rateLimit: UPLOADS,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        const file = await createNote(deps.db, context(ctx), deps.objects, knowledgeActor(ctx), { orgId: params.orgId, projectId: null, name: body.name, markdown: body.markdown })
+        logAdded(ctx, null, [file])
+        return { file }
+      },
+    },
+
+    'specs.knowledge.project.createNote': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles, transaction: 'authz-only' },
+      rateLimit: UPLOADS,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        const file = await createNote(deps.db, context(ctx), deps.objects, knowledgeActor(ctx), { orgId: params.orgId, projectId: params.projectId, name: body.name, markdown: body.markdown })
+        logAdded(ctx, params.projectId, [file])
+        return { file }
+      },
+    },
+
+    'specs.knowledge.search': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        const hits = await retriever.search(orgScope(ctx).tx, { projectId: params.projectId, viewerId: knowledgeActor(ctx).userId, query: query.q, limit: query.limit })
+        return { hits }
+      },
+    },
+
+    'specs.knowledge.get': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return fileDetail(orgScope(ctx).tx, params.fileId)
+      },
+    },
+
+    'specs.knowledge.update': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        const tx = orgScope(ctx).tx
+        const actor = knowledgeActor(ctx)
+        if (body.projectId !== undefined) {
+          // Moving needs knowledge.manage where the file goes too: 404 for a project the person cannot see.
+          const there = await knowledgeActionsAt(tx, actor.userId, body.projectId)
+          if (!there) throw new ApiError('not_found')
+          if (!there.has('knowledge.manage')) throw new ApiError('forbidden')
+        }
+        return { file: await updateFile(tx, context(ctx), actor, params.fileId, body) }
+      },
+    },
+
+    'specs.knowledge.delete': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: CHANGES,
+      audit: 'specs.knowledge.file_deleted',
+      async handle(ctx, { params }) {
+        const { projectId, versions } = await deleteFile(orgScope(ctx).tx, params.fileId)
+        ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
+        ctx.audit.details = { project_id: projectId, versions }
+        ctx.log.info('Knowledge file deleted', { event: 'knowledge.file_deleted', file_id: params.fileId, project_id: projectId, versions })
+        return undefined
+      },
+    },
+
+    'specs.knowledge.retry': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: RETRIES,
+      audit: 'specs.knowledge.ingest_retried',
+      async handle(ctx, { params }) {
+        const file = await retryFile(orgScope(ctx).tx, params.fileId, deps.now())
+        ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
+        ctx.audit.details = { version: file.currentVersion }
+        return { file }
+      },
+    },
+
+    'specs.knowledge.download': {
+      // A redirect: the decision has its own transaction and the handler reads in one of its own.
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: DOWNLOADS,
+      audit: 'specs.knowledge.file_downloaded',
+      // The link is the storage service's own signed URL, whose origin depends on the driver, region and bucket.
+      dynamicRedirect: { reason: "PLT-17's signed download URL of the version's object, made by the objects service (never from input)" },
+      async handle(ctx, { params }) {
+        const { object, sizeBytes } = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const v = await versionObject(tx, params.fileId, params.version)
+            return { object: await deps.objects.find(tx, v.objectId), sizeBytes: v.sizeBytes }
+          },
+          { name: 'knowledge.download' },
+        )
+        if (!object) throw new ApiError('not_found')
+        const link = await deps.objects.signDownload(object, { expiresInSeconds: DOWNLOAD_SECONDS })
+        ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
+        ctx.audit.details = { version: params.version, size_bytes: sizeBytes }
+        return { location: link.url, allowOrigin: new URL(link.url).origin }
+      },
+    },
+  }
+}

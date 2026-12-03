@@ -384,6 +384,12 @@ export interface HttpMetrics {
   knowledgeIngest: Counter
   /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
   knowledgeIngestSeconds: Histogram
+  /** SAG-02: seconds of one knowledge search, by where it was asked (`rest`, `mcp`, `agent`). */
+  knowledgeSearchSeconds: Histogram
+  /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
+  knowledgeChunks: Gauge
+  /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
+  knowledgeExtractRequests: Counter
   residentMemory: Gauge
 }
 
@@ -539,6 +545,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
+    knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
+    knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
+    knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

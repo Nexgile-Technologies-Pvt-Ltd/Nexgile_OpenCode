@@ -1,0 +1,138 @@
+# Knowledge files failing, the extract service down, or knowledge jobs dead
+
+Status: Proposed with SAG-02 (#418). Alerts: `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable` and
+`SpecsKnowledgeJobsDead` (all ticket), in `infra/observability/alerts/specs-knowledge.yaml`. Kill switch:
+`specs.knowledge` ([kill-switches.md](kill-switches.md#specsknowledge)).
+
+## What it means
+
+People add knowledge files to a spec project, or to the organisation, so that agents and search can read them:
+uploads (PDF, Word, Markdown, text and the like, up to `KNOWLEDGE_FILE_MAX_BYTES`) and notes written in the web app.
+Each version is an object of PLT-17's `knowledge` class. Once the store checked the bytes, the `knowledge.ingest`
+job (PLT-02, 3 attempts) converts the file to Markdown, checks the text for secrets, splits it into chunks by heading
+and marks it `ready`, when search finds it. The conversion runs where `KNOWLEDGE_EXTRACT_MODE` says: `process` (a
+child process of platform-api with no credentials in its environment) or `service` (the extract service,
+`extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
+
+A file ends in one of these states; only the first two are outages:
+
+- `failed` / `timeout`, `too_large` or `convert_error`: the conversion took longer than
+  `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, gave more than `KNOWLEDGE_EXTRACT_MAX_CHARS` characters or used more than
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, or the converter could not read the file. An extract service that does not answer
+  fails the job's attempt instead, and after the third attempt the file ends `convert_error`. People see the file as
+  Failed with Retry; it stays downloadable.
+- `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
+- `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value).
+  Nothing of it is searchable. That is the check working, not an outage.
+
+- **`SpecsKnowledgeIngestFailing`**: more than 20% of the ingests that finished in the last hour (at least 10) ended
+  `failed`. Usually one kind of file the converter cannot read, a converter that got slower, or caps set too low.
+- **`SpecsKnowledgeExtractUnavailable`**: in `service` mode, the extract service answered an error (5xx, 401) or did
+  not answer for more than 5% of the files sent in the last 30 minutes. New files stay Processing while their jobs
+  are retried; search keeps working on the files already ready.
+- **`SpecsKnowledgeJobsDead`**: a `knowledge.ingest` or `knowledge.purge` job failed its last attempt in the last
+  hour. A dead purge matters most: a deleted file's bytes must leave the store within 24 hours of the delete.
+
+## Dashboard
+
+Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http://127.0.0.1:3300`):
+
+- Finished ingests: `sum by (status) (increase(knowledge_ingest_total{job="nexgile-platform-api"}[1h]))` (`ready`,
+  `refused`, `failed`).
+- Conversion time: `histogram_quantile(0.95, sum by (le, content_type) (rate(knowledge_ingest_seconds_bucket[1h])))`.
+- The extract service: `sum by (result) (increase(knowledge_extract_requests_total{job="nexgile-platform-api"}[30m]))`
+  (`ok`, `refused` for a 422 with a reason, `error`).
+- Waiting and dead jobs: `sum by (kind) (jobs_queue_depth{kind=~"knowledge\\..+"})` and
+  `sum by (kind) (increase(jobs_dead_total{kind=~"knowledge\\..+"}[1h]))`.
+- Search: `histogram_quantile(0.95, sum by (le, route) (rate(knowledge_search_seconds_bucket[10m])))`, and the size
+  of the index, `max(knowledge_chunks)`.
+- Logs: Loki `{service_name="nexgile-platform-api"} | event =~ "knowledge\\..*"`. Lines hold ids, counts and reason
+  codes, never a file name (names can hold personal data) or its text:
+  - `knowledge.ingest_started` (`file_id`, `version`, `content_type`, `attempt`),
+    `knowledge.ingest_finished` (`status`, `reason`, `duration_ms`, `chars`, `chunks`),
+    `knowledge.ingest_refused` (`rule`, `line`), `knowledge.ingest_gave_up` (`error`, after the last attempt),
+    `knowledge.ingest_waiting` (the kill switch is off), `knowledge.ingest_skipped`;
+  - `knowledge.file_added`, `knowledge.file_deleted`, `knowledge.purge_finished` (`objects`), `knowledge.purge_skipped`;
+  - `knowledge.extract_unisolated` (once at start-up: `process` mode outside development and test),
+    `knowledge.chunks_count_failed`; the worker's `job_failed` and `job_dead` lines for `knowledge.*` kinds.
+- The extract service's own logs: `knowledge.extract_service_started` at start-up, or the reason it refused to start
+  (`extract service: refusing to start …`). It logs nothing per file.
+
+## First 5 minutes
+
+1. Find the files: from a person's report (the file id, as `GET /api/v1/orgs/<org>/knowledge` lists it) or from the
+   logs: `| event = "knowledge.ingest_finished" | status =
+   "failed"`. In the database, as the organisation: `begin; set local app.org_id = '<org>'; select f.id,
+   f.project_id, f.status, f.failed_reason, f.refused_reason, f.current_version, v.content_type, v.size_bytes,
+   f.updated_at from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.version =
+   f.current_version where f.id = '<id>'; rollback;`. Do not copy the file's name into a ticket.
+2. Which reason dominates? Group the `knowledge.ingest_finished` lines by `reason` and the started lines by
+   `content_type`:
+   - one content type with `convert_error`: a converter bug for that format (a library update, an unusual file);
+   - `timeout` or `too_large` across types: the converter got slower or bigger, or the caps are too low for the files
+     people have (compare `knowledge_ingest_seconds` with `KNOWLEDGE_EXTRACT_TIMEOUT_MS`);
+   - `convert_error` with `knowledge.ingest_gave_up` lines: the converter did not answer three times, so read the
+     extract service section below.
+3. One organisation or many? Group the lines by `org_id`. One organisation usually means its files; many point at
+   the converter, the extract service or a deploy.
+4. Did a deploy of platform-api or of the extract service happen in the last hour?
+5. For `SpecsKnowledgeJobsDead`: `begin; set local app.org_id = '<org>'; select id, kind, payload, attempts,
+   last_error, finished_at from jobs where kind like 'knowledge.%' and status = 'dead' order by finished_at desc limit
+   20; rollback;` (the `org_id` of the `job_dead` line names the organisation).
+
+## Mitigations
+
+- **One file fails**: a person with the right to manage it (an Editor of the project, an owner or admin for the
+  organisation's files) presses Retry, or `POST /api/v1/orgs/<org>/knowledge/<fileId>/retry`; it converts the current
+  version again. Retry answers 409 `conflict` for a file that is not failed (`not_failed`) or whose upload never
+  arrived (`not_stored`: upload the file again instead). A refused file cannot be retried: its text holds a secret,
+  so the person removes it and uploads a new version.
+- **A converter bug for one format**: roll back the deploy that brought it, then Retry the files (they keep their
+  bytes). Until then the people affected can upload the text as a note.
+- **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS` or
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (environment variables of platform-api, and of the extract service in `service`
+  mode; [limits.md](../cloud/limits.md)) and restart; then Retry the files.
+- **Knowledge misbehaves everywhere** (wrong files in search, a converter that endangers the service): turn the kill
+  switch off, `bun run admin flags kill specs.knowledge …`. Uploads, notes and Retry answer 403 `feature_disabled`, and
+  files waiting for conversion stay Processing (the job looks again every 10 minutes). Reading, search, download and
+  delete keep working, so people can still remove a file.
+
+### The extract service
+
+- Is it up? `GET <KNOWLEDGE_EXTRACT_URL>/healthz` from a platform-api task answers 200. If it does not answer, follow
+  OPS-02's service runbook for the `api-service` instance that runs it (restart, scale, its own logs).
+- `result="error"` with 401: platform-api's `KNOWLEDGE_EXTRACT_TOKEN` and the service's differ (a token rotated on one
+  side only). Set the same token on both and restart the service, then platform-api.
+- The service refuses to start (`refusing to start with platform credentials` in its log, exit code 78): its
+  environment holds a database URL, an
+  `OBJECT_STORAGE_*` variable or a platform key, copied from platform-api's. Remove them; the service must never hold
+  them.
+- While the service is down, files wait in Processing and their jobs are retried; the ones that used up their three
+  attempts end `convert_error`. Once it answers again, Retry those files: find them with `select id from
+  knowledge_files where status = 'failed' and failed_reason = 'convert_error' and updated_at > '<start of the
+  outage>'` as each organisation, and send Retry for each.
+- Falling back to `process` mode (`KNOWLEDGE_EXTRACT_MODE=process`) works, but converts files inside platform-api's
+  network: only for a short outage, with the security owner's agreement, and switched back once the service runs.
+
+### Dead jobs
+
+- **`knowledge.purge`** (a deleted file whose bytes are still stored): read `last_error`. A store outage resolves
+  itself; once the store answers, queue the job again as the organisation: `begin; set local app.org_id = '<org>';
+  update jobs set status = 'queued', attempts = 0, run_at = now(), last_error = null, finished_at = null where kind =
+  'knowledge.purge' and status = 'dead' and payload->>'fileId' = '<fileId>'; commit;`. The job checks the file is
+  still deleted, deletes its versions' objects and rows, and purges the stored bytes; `knowledge.purge_finished`
+  shows the count. A second run finds nothing and does nothing.
+- **`knowledge.ingest`**: the file stays Processing. Read `last_error`; once the cause is fixed, queue it the same way
+  (`kind = 'knowledge.ingest'`), or let a person press Retry after the file is marked failed.
+
+It is over when the failed share stays under 20% for an hour, the extract service's errors under 5% for 30 minutes,
+no knowledge job is dead, and the files people reported are Ready (or Refused for a secret).
+
+## When to escalate
+
+- The extract service down for more than an hour, or failing together with other OPS-02 services: raise it with the
+  owner of OPS-02's deployment.
+- File text or names in a log line, an audit row or a metric label, a refused file's secret shown anywhere, a file
+  found by people of another project or organisation, or a deleted file still stored after 24 hours: that is a bug in
+  SAG-02 and possibly a personal data breach. Turn `specs.knowledge` off, call the owner of SAG-02 and follow
+  [security-incident.md](security-incident.md) (and [data-breach.md](data-breach.md) for personal data).

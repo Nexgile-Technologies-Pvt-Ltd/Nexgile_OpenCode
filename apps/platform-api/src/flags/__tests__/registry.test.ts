@@ -37,7 +37,7 @@ describe('the registry', () => {
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
     // SAG-01: creating an agent job is also behind its own kill switch; SPC-13: so is starting an export (downloads are
     // not); HND-02: so is Run in cloud (reading and stopping runs are not); SPC-17: an attachment upload is behind
-    // OPS-16's cloud.uploads (reading attachments is not)
+    // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge
     const own: Record<string, string> = {
       'specs.agentJobs.create': 'specs.agent_drafting',
       'specs.exports.create': 'specs.repo_sync',
@@ -45,6 +45,12 @@ describe('the registry', () => {
       'specs.imports.apply': 'specs.repo_sync',
       'specs.cloudRuns.create': 'specs.run_in_cloud',
       'specs.attachments.create': 'cloud.uploads',
+      // SAG-02: uploads, notes and retries of knowledge files (list, search, download and delete are not)
+      'specs.knowledge.org.upload': 'specs.knowledge',
+      'specs.knowledge.project.upload': 'specs.knowledge',
+      'specs.knowledge.org.createNote': 'specs.knowledge',
+      'specs.knowledge.project.createNote': 'specs.knowledge',
+      'specs.knowledge.retry': 'specs.knowledge',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
