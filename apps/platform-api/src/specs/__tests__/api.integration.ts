@@ -579,6 +579,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.attachments.info': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.imageId}/info`) },
   'specs.attachments.delete': { action: 'workItem.write', ok: 204, fresh: { workItems: true, attachments: true }, call: (s, who) => api(who, 'DELETE', `${org()}/attachments/${s.itemFileId}`) },
   'specs.attachments.listForItem': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/attachments`) },
+  // SAG-06 (the checks themselves, their skips, limits and GitHub writes: drift.integration.ts). Everyone who can see the
+  // project reads its drift settings and checks; changing them and Retry are the project's Admins' and Owners'.
+  'specs.drift.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/drift/settings`) },
+  'specs.drift.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/drift/settings`, { comment: true }) },
+  'specs.drift.checks': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/drift/checks`) },
+  'specs.drift.retry': { action: 'project.manage', ok: 202, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/drift-checks/${await aStaleDriftCheck(s)}/retry`, {}) },
 }
 
 const runs = new Map<string, Promise<string>>()
@@ -637,6 +643,17 @@ async function anImport(s: Scene): Promise<string> {
   const id = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_imports (id, org_id, project_id, repository_id, ref, commit_sha, created_by)
     values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', ${'a'.repeat(40)}, ${P.owner.userId})`
+  return id
+}
+
+/** A completed drift check of the scene's repository whose GitHub write failed (SAG-06), as the write job leaves it; a new head each call. */
+async function aStaleDriftCheck(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const [link] = (await w.t.admin`select git_repository_id from spec_project_repositories where id = ${s.connectionId}`) as Array<{ git_repository_id: string }>
+  await w.t.admin`insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, stale_from, github_error, conclusion,
+      repository_private, requested_by, delivery_id, completed_at)
+    values (${id}, ${A}, ${s.projectId}, ${link!.git_repository_id}, 7, ${`${id.replaceAll('-', '')}${'b'.repeat(8)}`}, 'main', 'stale', 'completed', 'github_unavailable', 'success',
+      true, ${P.owner.userId}, ${`matrix-${id}`}, now())`
   return id
 }
 
