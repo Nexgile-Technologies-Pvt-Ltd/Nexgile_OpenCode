@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
 import { z } from 'zod'
+import { ACTIONS } from '../../authz/actions.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import { AUDIT_ACTION_NAME, AUDIT_ACTIONS, catalogueMarkdown, isAuditAction, type AuditActionSpec } from '../catalogue.ts'
 import type { AuditSink } from '../sink.ts'
@@ -90,6 +91,12 @@ describe('the catalogue', () => {
       expect([action, parsed.success]).toEqual([action, true])
       expect([action, redactSensitiveValues(spec.sample)]).toEqual([action, spec.sample])
     }
+  })
+
+  test('authz.denied takes every action authorize() knows, camelCase ones too (specs.workItem.write)', () => {
+    const refused = ACTIONS.filter((action) => !AUDIT_ACTIONS['authz.denied'].details.safeParse({ action, reason: 'role' }).success)
+    expect(refused).toEqual([])
+    expect(AUDIT_ACTIONS['authz.denied'].details.safeParse({ action: 'Specs.read', reason: 'role' }).success).toBe(false)
   })
 
   test('a sample with an extra key is refused (strict schemas)', () => {

@@ -60,6 +60,8 @@ export interface AuditActionSpec {
 
 const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+/** An `authorize()` action (authz/actions.ts): lower-case words, and camelCase ones such as SPC-01's `specs.workItem.write`. */
+const ActionName = z.string().max(64).regex(/^[a-z][a-zA-Z0-9_.:-]{0,63}$/)
 const Role = z.enum(ORG_ROLES)
 const InvitableRole = z.enum(INVITABLE_ROLES)
 /** SPC-01: spec project roles and visibility. */
@@ -258,7 +260,7 @@ export const AUDIT_ACTIONS = {
   // PLT-04: organisations, members, invitations and refusals.
   'authz.denied': {
     targetType: null,
-    details: z.strictObject({ action: Code, reason: Code }),
+    details: z.strictObject({ action: ActionName, reason: Code }),
     description: 'A request was refused by authorize(): the action asked for and why (not a member, role, resource).',
     sample: { action: 'audit.read', reason: 'role' },
   },
