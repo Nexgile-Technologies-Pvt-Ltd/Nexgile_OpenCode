@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-07's approvals, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-07's approvals, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`, SPC-10's `work-items/`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -12,6 +12,7 @@ import type {
   SPECS_PROJECT_DOCS_ROUTES,
   SPECS_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
+  SPECS_WORK_ITEM_ROUTES,
 } from '@nexgile/platform-client'
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -29,6 +30,7 @@ import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
+import { workItemHandlers } from './work-items/routes.ts'
 
 export function specsHandlers(
   deps: AppDeps,
@@ -40,7 +42,8 @@ export function specsHandlers(
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_CHECKS_ROUTES &
-    typeof SPECS_APPROVAL_ROUTES
+    typeof SPECS_APPROVAL_ROUTES &
+    typeof SPECS_WORK_ITEM_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -56,6 +59,7 @@ export function specsHandlers(
     ...agentJobHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
+    ...workItemHandlers(deps),
   })
 }
 

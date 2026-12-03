@@ -24,6 +24,7 @@ import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
+import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -100,6 +101,14 @@ interface Scene {
   commentId: string | null
   /** The requirements document (SPC-07's routes: requirements is the current phase of the spec). */
   requirementsId: string
+  /**
+   * SPC-10: three work items of the spec (the second waits for the first; the third, alone, is canceled when asked) and
+   * a thread linked to the first, when asked for them.
+   */
+  itemKey: string | null
+  otherKey: string | null
+  thirdKey: string | null
+  linkId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -112,7 +121,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled' } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -153,6 +162,10 @@ async function scene(
         threadId: null,
         commentId: null,
         requirementsId: documents.find((d) => d.kind === 'requirements')!.id,
+        itemKey: null as string | null,
+        otherKey: null as string | null,
+        thirdKey: null as string | null,
+        linkId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -172,7 +185,30 @@ async function scene(
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
+  if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
   return result
+}
+
+/**
+ * SPC-10: three items of the scene's spec made by the owner (the second waits for the first, the third is alone and,
+ * when asked, canceled) and a thread linked to the first.
+ */
+async function workItemScene(s: { projectId: string; key: string; specId: string }, cancelThird: boolean): Promise<{ itemKey: string; otherKey: string; thirdKey: string; linkId: string }> {
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const first = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Sign in with email', specId: s.specId, description: { purpose: 'People sign in.' } })
+      const second = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Remember the device', specId: s.specId })
+      const third = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Sign out everywhere', status: 'ready' })
+      await addDependency(tx, wctx, owner, second.id, first.id)
+      const { link } = await addLink(tx, wctx, owner, first.id, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() })
+      if (cancelThird) await cancelWorkItem(tx, wctx, owner, third.id)
+      return { itemKey: `${s.key}-${first.number}`, otherKey: `${s.key}-${second.number}`, thirdKey: `${s.key}-${third.number}`, linkId: link.id }
+    },
+    { userId: P.owner.userId },
+  )
 }
 
 /**
@@ -219,7 +255,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled' }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -376,6 +412,32 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/review-requests`, { userIds: [P.owner.userId] }),
   },
+  // SPC-10 work items: viewers read, editors write, admins delete, commenters comment (the rest of their cases:
+  // src/specs/work-items/__tests__/work-items.integration.ts)
+  'specs.workItems.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items`) },
+  'specs.workItems.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/work-items`, { title: 'Reset a password', specId: s.specId }) },
+  'specs.workItems.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}?include=brief`) },
+  'specs.workItems.update': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'PATCH', `${org()}/work-items/${s.itemKey}`, { version: 1, priority: 'high' }) },
+  'specs.workItems.cancel': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/cancel`, {}) },
+  'specs.workItems.restore': { action: 'workItem.write', ok: 200, fresh: { workItems: 'canceled' }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.thirdKey}/restore`, {}) },
+  'specs.workItems.delete': { action: 'workItem.delete', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.otherKey}`) },
+  'specs.workItems.addDependency': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/dependencies`, { waitsFor: s.thirdKey }),
+  },
+  'specs.workItems.removeDependency': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.otherKey}/dependencies/${s.itemKey}`) },
+  'specs.workItems.addLink': {
+    action: 'workItem.write',
+    ok: 201,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() }),
+  },
+  'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
+  'specs.workItems.events': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/events`) },
+  'specs.workItems.comments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/comments`) },
+  'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
 }
 
 /** The status the matrix says `caller` gets on a route. */
@@ -397,7 +459,7 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene({ suggestion: true, agentJob: true })
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
@@ -969,7 +1031,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene({ suggestion: true, agentJob: true })
+      const shared = await scene({ suggestion: true, agentJob: true, workItems: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)

@@ -205,6 +205,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.workItems.addDependency` (POST /api/v1/orgs/:orgId/work-items/:key/dependencies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.addLink` (POST /api/v1/orgs/:orgId/work-items/:key/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.cancel` (POST /api/v1/orgs/:orgId/work-items/:key/cancel) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.comment` (POST /api/v1/orgs/:orgId/work-items/:key/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.comments` (GET /api/v1/orgs/:orgId/work-items/:key/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.delete` (DELETE /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.events` (GET /api/v1/orgs/:orgId/work-items/:key/events) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.get` (GET /api/v1/orgs/:orgId/work-items/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.removeDependency` (DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.update` (PATCH /api/v1/orgs/:orgId/work-items/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -467,6 +481,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | People named in an approval policy (`approvers`) | spec | 50 | — | 400 `validation_failed` | SPC-07 |
 | Approval note | approval | 2,000 characters | — | 400 `validation_failed` | SPC-07 |
 | Reopen reason | reopen | 500 characters | — | 400 `validation_failed` | SPC-07 |
+| Work items | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | SPC-10 |
+| Items a work item waits for | work item | 50 | — | 422 `limit_reached` (`details.limit`: `dependencies_per_item`) | SPC-10 |
+| Pull requests and threads linked to a work item | work item | 50 | — | 422 `limit_reached` (`details.limit`: `links_per_item`) | SPC-10 |
+| Work item labels | spec project | 500 | — | 422 `limit_reached` (`details.limit`: `labels_per_project`) | SPC-10 |
+| One work item | work item | title 300 characters, each description section 16 KiB, 100 acceptance lines, 20 labels, Blocked reason 2,000 characters | — | 400 `validation_failed` | SPC-10 |
+| Work item comments | work item | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_item`) | SPC-10 |
+| Work item comments written | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| Work item brief (`?include=brief`) | work item | 64 KiB; 2 s per added section | — | the text is cut with a note; a slower or failing section is left out and logged | SPC-10 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing connections | person | 20 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing messages | connection | 60 (`SPECS_COLLAB_MESSAGES_PER_SECOND`) | 1 s | the socket closes with 4429 once its burst (200, `SPECS_COLLAB_MESSAGES_BURST`) is spent | SPC-02 |

@@ -62,6 +62,7 @@ import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapsh
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
@@ -234,6 +235,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerAgentJobResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
   registerCommentResolvers()
+  // SPC-10: a work item (by key or id) resolves to its project (idempotent)
+  registerWorkItemResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)

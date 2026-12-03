@@ -230,6 +230,9 @@
   "spec_project_members": {
     "optional": true
   },
+  "spec_project_phases": {
+    "optional": true
+  },
   "spec_project_repositories": {
     "optional": true
   },
@@ -273,6 +276,27 @@
     "optional": true
   },
   "webhook_deliveries": {
+    "optional": true
+  },
+  "work_item_comments": {
+    "optional": true
+  },
+  "work_item_dependencies": {
+    "optional": true
+  },
+  "work_item_events": {
+    "optional": true
+  },
+  "work_item_label_links": {
+    "optional": true
+  },
+  "work_item_labels": {
+    "optional": true
+  },
+  "work_item_links": {
+    "optional": true
+  },
+  "work_items": {
     "optional": true
   },
   "workspace_access": {

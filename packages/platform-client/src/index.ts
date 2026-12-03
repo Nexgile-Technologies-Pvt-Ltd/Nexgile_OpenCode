@@ -18,6 +18,7 @@
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
  * - threaded comments on spec documents (`SPECS_COMMENTS_ROUTES`, `COMMENT_LIMITS`, `commentMentions`, SPC-05);
  * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07);
+ * - work items (`SPECS_WORK_ITEM_ROUTES`, `WorkItem`, `WORK_ITEM_LIMITS`, `WORK_ITEM_KEY_PATTERN`, SPC-10);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
@@ -68,5 +69,6 @@ export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-checks.ts'
 export * from './schemas/specs-comments.ts'
 export * from './schemas/specs-approvals.ts'
+export * from './schemas/specs-work-items.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

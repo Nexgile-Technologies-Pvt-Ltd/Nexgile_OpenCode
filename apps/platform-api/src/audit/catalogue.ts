@@ -39,6 +39,10 @@ import {
   SECRET_KINDS,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  WORK_ITEM_FIELDS,
+  WORK_ITEM_LINK_KINDS,
+  WORK_ITEM_LINK_ORIGINS,
+  WORK_ITEM_STATUSES,
   WORKSPACE_STATES,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -90,6 +94,19 @@ const CommentDetails = CommentThreadDetails.extend({
 /** SPC-07: a spec's phases and the approvals a phase needs. */
 const SpecPhase = z.enum(['requirements', 'bugfix', 'design', 'tasks'])
 const ApprovalsRequired = z.number().int().min(1).max(5)
+/**
+ * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
+ * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
+ * SAG-04's status trigger matches them).
+ */
+const WorkItemStatus = z.enum(WORK_ITEM_STATUSES)
+const WorkItemDetails = z.strictObject({
+  item: z.string().max(20).regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/),
+  fields: z.array(z.enum(WORK_ITEM_FIELDS)).max(WORK_ITEM_FIELDS.length),
+  statusFrom: WorkItemStatus.optional(),
+  statusTo: WorkItemStatus.optional(),
+})
+const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
   document_id: z.uuid(),
@@ -1099,6 +1116,55 @@ export const AUDIT_ACTIONS = {
     }),
     description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals of people it no longer lets approve.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
+  },
+  // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
+  'specs.work_item.created': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'Someone made a work item (on its own, for a spec, or from a task line of `tasks.md`); `fields` names those set besides the title.',
+    sample: { item: 'NEX-12', fields: ['title', 'status', 'assignee'], statusTo: 'ready' },
+  },
+  'specs.work_item.updated': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: "A work item's fields changed (`fields`); a status change also names the status before and after.",
+    sample: { item: 'NEX-12', fields: ['status', 'blockedReason'], statusFrom: 'in_progress', statusTo: 'blocked' },
+  },
+  'specs.work_item.canceled': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'A work item was canceled (its task line leaves `tasks.md`, so the Conductor does not run it).',
+    sample: { item: 'NEX-5', fields: ['status'], statusFrom: 'ready', statusTo: 'canceled' },
+  },
+  'specs.work_item.restored': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'A canceled work item was restored to the status it had.',
+    sample: { item: 'NEX-5', fields: ['status'], statusFrom: 'canceled', statusTo: 'ready' },
+  },
+  'specs.work_item.deleted': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'An admin deleted a work item (one with no linked pull request or thread); its key is never used again.',
+    sample: { item: 'NEX-7', fields: [] },
+  },
+  'specs.work_item.linked': {
+    targetType: 'work_item',
+    details: WorkItemLinkDetails,
+    description: 'A pull request or a cloud thread was linked to a work item.',
+    sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'pull_request', origin: 'manual' },
+  },
+  'specs.work_item.unlinked': {
+    targetType: 'work_item',
+    details: WorkItemLinkDetails,
+    description: 'A pull request or a cloud thread was unlinked from a work item.',
+    sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'thread', origin: 'thread' },
+  },
+  'specs.work_item.commented': {
+    targetType: 'work_item',
+    details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
+    description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
+    sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {

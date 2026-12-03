@@ -219,6 +219,16 @@ The base tables:
   approval per person and phase is a partial unique index), `spec_review_requests` and `spec_phase_reopens` (with the
   reason a person gave). `specs.workflow` stays a `SpecWorkflowState`. Rows go with their spec and project; a person
   who deletes their account is set to null ([approvals.md](../specs/approvals.md)).
+- `0050_specs_work_items.sql` (SPC-10) adds work items and seven tables around them, all on the tenant convention
+  with composite foreign keys: `work_items` (the record: key number, title, status, priority, type, assignee, parent,
+  phase, dates, the three description sections, requirement ids, blocked reason, `task_ref` to its task line,
+  `pending_link`, `detached_at` and `version` for optimistic concurrency), `work_item_dependencies` (waits for; no
+  self link, cycles refused by the service), `work_item_labels` and `work_item_label_links`, `spec_project_phases`,
+  `work_item_links` (pull requests and cloud threads; a pull request is linked to an item at most once at a time, a
+  partial unique index), `work_item_events` (the history, one row per field changed) and `work_item_comments`. The
+  key's number comes from `spec_projects.next_item_number` in the item's transaction, so parallel creates never share
+  one and a committed number is never used again. Rows go with their project and spec; a person who deletes their
+  account is set to null ([work-items.md](../specs/work-items.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

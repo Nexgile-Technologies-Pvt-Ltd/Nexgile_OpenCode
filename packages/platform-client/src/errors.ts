@@ -139,6 +139,21 @@ export const ERROR_CODES = {
   approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
+  // SPC-10: work items.
+  /** The item changed since it was read: `details.current` is the item as it is now (reload and apply the change again). */
+  version_conflict: { status: 409, i18nKey: 'specs.workItems.errors.versionConflict' },
+  /** The new dependency would close a loop of items waiting for each other (`details.path`: the keys of the loop). */
+  dependency_cycle: { status: 409, i18nKey: 'specs.workItems.errors.dependencyCycle' },
+  /** Blocked needs a reason (1 to 2,000 characters), shown on the item. */
+  blocked_reason_required: { status: 422, i18nKey: 'specs.workItems.errors.blockedReasonRequired' },
+  /** An agent, automation, MCP client or API token asked for what only a person may do (`details.status`). */
+  needs_person: { status: 403, i18nKey: 'specs.workItems.errors.needsPerson' },
+  /** An agent set In progress on an item assigned to someone else (`details.assigneeId`, `details.assigneeName`); `takeOver: true` takes it. */
+  assigned_to_other: { status: 409, i18nKey: 'specs.workItems.errors.assignedToOther' },
+  /** The pull request's repository is not connected to the item's project (`details.repo`). */
+  repository_not_connected: { status: 422, i18nKey: 'specs.workItems.errors.repositoryNotConnected' },
+  /** An item with pull requests or threads linked cannot be deleted (`details.links`): unlink them or cancel it. */
+  work_item_linked: { status: 409, i18nKey: 'specs.workItems.errors.workItemLinked' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

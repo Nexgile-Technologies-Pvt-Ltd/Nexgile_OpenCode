@@ -596,6 +596,74 @@ minute per person. Tests: `src/specs/__tests__/approvals.test.ts` and `approvals
 co-editing sockets: locks seen within 2 s, two approvers at once 100 times, approving while two people type 50 times,
 the 512 KB timing).
 
+## Work items
+
+`src/specs/work-items/` is the project's work items (SPC-10; migration `0050_specs_work_items.sql`): a backlog item
+of the project, or an item of one of its specs. An item's key is the project's key and its number (`NEX-12`), taken
+from `spec_projects.next_item_number` in the transaction that creates it, so parallel creates never share a number and
+a number is never used again (a deleted item leaves a gap). The first item locks the project's key (409 `key_locked`).
+The routes take a key or an id wherever they say `:key`; the `spec_work_item` resolver (`records.ts`) finds its project.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-work-items.ts`, all under
+`/api/v1/orgs/:orgId`; viewers read, editors write, admins delete, commenters comment):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/work-items?status=&assignee=me\|none\|<id>&specId=&label=&phase=&q=&limit=&cursor=` | `specs.workItems.list` | `specs.project.view` |
+| `POST /spec-projects/:projectId/work-items` `{ title, specId?, status?, priority?, type?, assigneeId?, parent?, phaseId?, startDate?, dueDate?, labels?, description?, requirementIds?, blockedReason? }` | `specs.workItems.create` (201, `Idempotency-Key`) | `specs.workItem.write` |
+| `GET /work-items/:key?include=brief` | `specs.workItems.get` | `specs.project.view` |
+| `PATCH /work-items/:key` `{ version, …fields }` | `specs.workItems.update` | `specs.workItem.write` |
+| `POST /work-items/:key/cancel`, `/restore` `{ version? }` | `specs.workItems.cancel`, `.restore` | `specs.workItem.write` |
+| `DELETE /work-items/:key` | `specs.workItems.delete` (204) | `specs.workItem.delete` |
+| `POST /work-items/:key/dependencies` `{ waitsFor }`, `DELETE …/dependencies/:otherKey` | `specs.workItems.addDependency`, `.removeDependency` | `specs.workItem.write` |
+| `POST /work-items/:key/links` `{ kind: 'pull_request', url }` or `{ kind: 'thread', workspaceId, threadId, url? }`, `DELETE …/links/:linkId` | `specs.workItems.addLink` (201, or 200 with the link already there), `.removeLink` (204) | `specs.workItem.write` |
+| `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
+| `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
+
+- **The item** (`WorkItemDetail`): its fields, `labels`, the description (`purpose`, the item's own `acceptance`
+  lines, `outOfScope`), `requirementIds` and `criteria` (each linked criterion with its text in the spec's requirements
+  or bugfix document now, null when it is not there any more), `waitsFor` and `blocks`, `links`, `children`, and
+  `version`. An assignee who left the organisation stays assigned with `assigneeFormer: true` ("Former member").
+- **The brief** (`?include=brief`, `brief.ts`) is the Markdown text HND-01 and HND-02 hand to coding agents: the key
+  and title, status and people, purpose, acceptance criteria with their text, out of scope, the spec's files
+  (`.nexgile/specs/<slug>/requirements.md`, `design.md`, `tasks.md`) and what the item waits for. Later issues add
+  sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"): they follow the built-in ones in
+  registration order; one that answers null is left out; one that throws or takes over 2 s is left out and logged
+  (`specs.work_items.brief_section_failed`); a second registration of an id throws. At most 64 KB, cut with a note.
+- **Changes.** `PATCH` names the `version` it read: an older one is 409 `version_conflict` with the item as it is now
+  in `details.current`. A change that changes nothing writes nothing. Blocked needs `blockedReason` (422
+  `blocked_reason_required`); another status clears it. Cancel remembers the status the item had and restore brings it
+  back (Blocked comes back as Ready; 409 `conflict`, `details.reason: 'not_canceled'`, when it is not canceled). An
+  assignee must be able to edit the project's items, a parent must be an item of the project and not one under the
+  item, and a due date not before the start date (400 `validation_failed`).
+- **Programs** (sources `agent`, `automation`, `mcp`, `api`; `rules.ts`'s `statusRefusal`) may set In progress, In
+  review and Blocked, and move Blocked back to In progress; Done needs a merged pull request linked to the item, and
+  Canceled, Backlog and Ready are for people (403 `needs_person`).
+- **Dependencies.** An item waits for items of the same project (400 otherwise), at most 50 (422 `limit_reached`). A
+  dependency that would close a loop is 409 `dependency_cycle` with the loop's keys in `details.path`; adds of one
+  project take its dependency lock, so two parallel adds cannot close one between them.
+- **Links.** A pull request's `owner/name` must be a GitHub repository connected to the project (422
+  `repository_not_connected`); nothing calls GitHub here (`title`, `state`, `checks` and `review` stay null until SPC-12
+  reads the pull request). A pull request or thread is linked to an item once at a time: linking it again answers 200
+  with that link. At most 50 links (422). Unlinking keeps the row with `unlinked_at`. Deleting an item with links is 409
+  `work_item_linked`.
+- **Comments.** Markdown of at most 4,000 characters, 200 an item, 30 a minute per person (SPC-05's limits); a body
+  that looks like a credential is 422 `secret_in_comment` naming the rule, and nothing is stored.
+- **History** (`work_item_events`): one row per field changed, with the source (`person`, a program, `tasks_md`,
+  `github` or `system`) and the person; description sections are recorded without their text.
+- **Activity and audit.** `specs.work_item.created|updated|canceled|restored|deleted|linked|unlinked|commented` with the
+  item's key (`item`; the audit log redacts detail keys that contain "key", so the issue's `itemKey` is named `item`),
+  the field names and, when the status changed, `statusFrom` and `statusTo`; never description text. The project event
+  stream carries them as `work_item.changed`.
+- **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
+  history event of source `system` and no notification.
+- **Limits.** 20,000 items a project, 50 dependencies and 50 links an item, 500 labels a project and 20 an item (422
+  `limit_reached`, `details.limit`); titles 1 to 300 characters, each description section 16 KB (400); the routes'
+  own rules ([limits.md](../../docs/cloud/limits.md)).
+
+Tests: `src/specs/work-items/__tests__/{routes,dependencies,brief}.test.ts` and `work-items.integration.ts`; the role
+matrix of every route is in `src/specs/__tests__/api.integration.ts`.
+
 ## Code index
 
 `src/code-index/` is SAG-07's platform side of the hosted code index ([docs/cloud/code-index.md](../../docs/cloud/code-index.md)).
