@@ -1012,6 +1012,22 @@ export abstract class BaseAgent implements AgentBackend {
     return this.hooksJson.hasHooks(event);
   }
 
+  /**
+   * True when a hook may refuse the person's message before it reaches the model: hooks.json
+   * TaskStart (until it ran), UserPromptSubmit or UserPromptExpansion, or an enabled Prompt Submit
+   * agent-event hook. Cheap: no command runs. True when the agent-event hook files cannot be read.
+   */
+  hasPromptHooks(): boolean {
+    if (!this.taskStartDone && this.hooksJson.hasHooks('TaskStart')) return true;
+    if (this.hooksJson.hasHooks('UserPromptSubmit') || this.hooksJson.hasHooks('UserPromptExpansion')) return true;
+    try {
+      const agent = this.getCustomAgentId() ? this.resolveCustomAgent() : null;
+      return loadSessionAgentHooks(this.getNexgileProjectRoot(), agent).some(hook => hook.trigger === 'promptSubmit' && hook.enabled !== false);
+    } catch {
+      return true;
+    }
+  }
+
   /** Notices for the chat from hooks.json hooks (shown with the turn's next event). */
   protected queueHookNotices(notices: readonly string[]): void {
     for (const notice of notices) if (notice.trim()) this.pendingHookNotices.push(notice.trim());
@@ -2207,6 +2223,16 @@ ${formattedMessages}
       hookContextParts.unshift(...this.pendingHookContext.splice(0));
     }
     const hookContext = hookContextParts.join('\n');
+    // No hook refused the message: the host may now send the person's words to a model too (#561)
+    const { onPromptAccepted, ...turnOptions } = options ?? {};
+    if (onPromptAccepted) {
+      try {
+        onPromptAccepted();
+      } catch (error) {
+        this.debug(`[chat] onPromptAccepted failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const chatImplOptions = options ? turnOptions : undefined;
 
     // Agent ignore files (E6-4): remind the model of the excluded patterns each turn (the
     // tools block them too; the reminder keeps the model from trying).
@@ -2240,7 +2266,7 @@ ${formattedMessages}
         let messageDisplayIndex = 0;
         let turnError: string | null = null;
         let preCompactTokens: number | null = isCompactCommand && isFirstPass ? (this.lastContextUsage?.usedTokens ?? null) : null;
-        for await (const event of this.chatImpl(turnMessage, isFirstPass ? attachments : undefined, isFirstPass ? options : undefined)) {
+        for await (const event of this.chatImpl(turnMessage, isFirstPass ? attachments : undefined, isFirstPass ? chatImplOptions : undefined)) {
           if (event.type === 'complete') {
             // Held back until the Agent Stop hooks have run
             completeEvent = event;
