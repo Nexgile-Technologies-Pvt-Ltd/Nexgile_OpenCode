@@ -13,7 +13,7 @@ clouds. The desktop app uses none of this.
 | The cluster on all four clouds, the CDN on AWS and GCP | On `main`, tested on mocked providers |
 | `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
 | `api-service` on GCP, Azure and OCI; `cdn-static-site` on Azure and OCI | Being written (OPS-02 M2) |
-| OPS-17's conformance environments for GCP, Azure and OCI, and their workflow | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
+| OPS-17's conformance environments for GCP, Azure and OCI, their workflow and the clean-up job | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
 | The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
 
@@ -182,8 +182,40 @@ this with [`scripts/ci/cloud-conformance.ts`](../../scripts/ci/cloud-conformance
    a week on), and OCI's vaults, keys and secrets pending deletion.
 7. **Attaches the reports** (`conformance-<cloud>`, kept 90 days) and writes them to the job's summary.
 
-If a job dies before its destroy, the clean-up job (OPS-17 step 4) deletes what the run left once its
-`nexgile:expires` has passed.
+### The clean-up job
+
+If a job dies before its destroy, what its run made stays until
+[`.github/workflows/cloud-conformance-clean-up.yml`](../../.github/workflows/cloud-conformance-clean-up.yml) (OPS-17
+step 4) deletes it. It runs daily at 06:17 UTC and by hand (inputs `cloud` and `dry_run`), one job per cloud in the
+`conformance` environment, with [`scripts/ci/conformance-clean-up.ts`](../../scripts/ci/conformance-clean-up.ts):
+
+1. **Logs in** as the conformance job does.
+2. **Keeps the account's budget**, `nexgile-conformance-account`: a monthly budget of
+   `NEXGILE_CONFORMANCE_BUDGET_USD` on the whole project, subscription or compartment, with alerts at 50, 80 and 100%
+   of actual spend and 100% of forecast spend to `NEXGILE_CONFORMANCE_ALERT_EMAILS` (on GCP also to the billing
+   account's administrators). It makes the budget when it is missing and changes it when the variables change. Each run
+   also has a budget of its own (the `budgets` module, which the run tests), but that one goes with the run; this one
+   covers the account between runs and whatever a run leaves.
+3. **Lists what the runs left**: by the tag (`nexgile:env = conformance`), and by the name `nexgile-conf<run>` for what
+   carries no tag (on GCP networks, subnets, routers, firewall rules, service accounts, budgets and their channels; on
+   Azure the budgets; on OCI the dynamic groups, which Search does not index). GCP: Cloud Asset search and the
+   billing account's budgets. Azure: the resource groups and the Consumption API's budgets. OCI: Search, and the
+   tenancy's dynamic groups.
+4. **Decides** for each: it goes once its `nexgile:expires`, or its run's, has passed, to the second; something named
+   for a run of which nothing tagged is left goes too (the run is over: the job shares each cloud's concurrency group
+   with the conformance job, so no run is live while it looks); something tagged without a readable expiry is left for a
+   person and fails the job. What the cloud keeps by design is reported, not deleted: GCP's keys (their versions are
+   destroyed, and looked at for two weeks after their run expired), OCI's keys and secrets (they go with their vault),
+   and anything already being deleted.
+5. **Deletes in passes**, a minute apart, up to five: whatever fails because something still uses it is tried again
+   once that has gone. Before the delete itself, a GCP zone loses its own records, a GCP network its peerings, an
+   Azure group its locks and an OCI route table its rules; an OCI vault is scheduled for deletion seven days and an
+   hour on, the shortest OCI allows, and a VCN takes its default route table and security list with it.
+6. **Reports** each resource with what was done and why (`conformance-clean-up-<cloud>`, kept 30 days, and the job's
+   summary). Anything that still fails after the last pass fails the job.
+
+`dry_run` lists what the job would delete and changes nothing, the budget included. OCI's session token lasts an hour:
+a clean-up that takes longer fails what is left, and the next day's run deletes it.
 
 ### Setting up the accounts (Aryan, #378)
 
@@ -213,9 +245,9 @@ Each cloud, once:
 
 | Cloud | Setup |
 |---|---|
-| GCP | A project of its own with billing, and the [one-time steps](#one-time-steps-by-cloud) (its APIs and Cloud SQL's service agent), plus `cloudasset.googleapis.com` for the leftover listing. A workload identity pool with an OIDC provider: issuer `https://token.actions.githubusercontent.com`, attribute mapping `google.subject=assertion.sub`, attribute condition `assertion.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && assertion.environment == 'conformance'`, and the default audience (the job asks for a token with the provider's own name). A service account with `roles/owner` on the project (a run grants roles on its keys, secrets and buckets) and `roles/cloudasset.viewer`; `roles/iam.workloadIdentityUser` on that service account for `principal://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/subject/repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`. |
+| GCP | A project of its own with billing, and the [one-time steps](#one-time-steps-by-cloud) (its APIs and Cloud SQL's service agent), plus `cloudasset.googleapis.com` for the leftover listing. A workload identity pool with an OIDC provider: issuer `https://token.actions.githubusercontent.com`, attribute mapping `google.subject=assertion.sub`, attribute condition `assertion.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && assertion.environment == 'conformance'`, and the default audience (the job asks for a token with the provider's own name). A service account with `roles/owner` on the project (a run grants roles on its keys, secrets and buckets) and `roles/cloudasset.viewer`, and Billing Account Costs Manager (`roles/billing.costsManager`) on the project's billing account for the budgets; `roles/iam.workloadIdentityUser` on that service account for `principal://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/subject/repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`. |
 | Azure | A subscription of its own. An app registration with a federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`, audience `api://AzureADTokenExchange`. Its service principal has Owner on the subscription (a run assigns roles on its vault and cluster). The subscription's resource providers for AKS, PostgreSQL flexible servers, Key Vault, Container Registry, networking and budgets are registered (`az provider register`). |
-| OCI | A compartment of its own (the runs share it; each run's names are its own). In the tenancy's identity domain: a confidential application allowed the client-credentials grant, whose client id and secret are the variable and the secret above; an identity propagation trust (type JWT) with issuer `https://token.actions.githubusercontent.com`, public key endpoint `https://token.actions.githubusercontent.com/.well-known/jwks`, that application among its OAuth clients, and impersonation of a service user for the subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`; that service user in a group whose policies allow it to manage all resources in the compartment, to manage dynamic groups in the tenancy (each run makes one) and to inspect compartments in the tenancy. |
+| OCI | A compartment of its own (the runs share it; each run's names are its own). In the tenancy's identity domain: a confidential application allowed the client-credentials grant, whose client id and secret are the variable and the secret above; an identity propagation trust (type JWT) with issuer `https://token.actions.githubusercontent.com`, public key endpoint `https://token.actions.githubusercontent.com/.well-known/jwks`, that application among its OAuth clients, and impersonation of a service user for the subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`; that service user in a group whose policies allow it to manage all resources in the compartment, to manage dynamic groups in the tenancy (each run makes one), to manage budgets in the tenancy (budgets live in its root compartment) and to inspect compartments in the tenancy. |
 
 **OCI's token exchange is not confirmed.** Oracle documents the exchange (`grant_type` token exchange,
 `requested_token_type=urn:oci:token-type:oci-upst`, a `public_key` the session token is bound to), but not three

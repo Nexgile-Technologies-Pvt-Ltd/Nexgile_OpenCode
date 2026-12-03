@@ -105,9 +105,13 @@ export const VARIABLES: Record<Cloud, Variable[]> = {
 
 export const variablesOf = (cloud: Cloud): Variable[] => [...COMMON, ...VARIABLES[cloud]]
 
-/** Each variable the cloud needs that is unset or malformed; the message never repeats a value. */
-export function checkVariables(cloud: Cloud, env: Env): string[] {
+/**
+ * Each variable the cloud needs that is unset or malformed; the message never repeats a value. Only the login steps
+ * get the secret, so the other steps check without it (`secrets: false`).
+ */
+export function checkVariables(cloud: Cloud, env: Env, { secrets = true }: { secrets?: boolean } = {}): string[] {
   return variablesOf(cloud).flatMap((v) => {
+    if (v.secret && !secrets) return []
     const value = (env[v.name] ?? '').trim()
     if (!value) return [`${v.name} is not set: ${v.what}`]
     if (!v.pattern.test(value)) return [`${v.name} is not in the expected form: ${v.what}`]
@@ -115,7 +119,7 @@ export function checkVariables(cloud: Cloud, env: Env): string[] {
   })
 }
 
-const value = (env: Env, name: string) => (env[name] ?? '').trim()
+export const value = (env: Env, name: string) => (env[name] ?? '').trim()
 
 /** The run's variables for `tofu apply -var-file` (envs/conformance-<cloud>/variables.tf); the rest is in terraform.tfvars. */
 export function tfvars(cloud: Cloud, env: Env, run: string, expires: string): Record<string, unknown> {
@@ -327,14 +331,14 @@ export function leftoverCommand(cloud: Cloud, env: Env, expires: string, envName
       // Labelled resources by the run's expiry, and the rest (subnets, service accounts) by the run's name.
       return [
         'gcloud', 'asset', 'search-all-resources', `--scope=projects/${value(env, 'NEXGILE_CONFORMANCE_GCP_PROJECT')}`,
-        `--query=labels.nexgile_expires=${gcpLabelValue(expires)} OR name:${envName}`, '--format=json',
+        `--query=labels.nexgile_expires:${gcpLabelValue(expires)} OR name:${envName}`, '--format=json',
       ]
     case 'azure':
       return ['az', 'resource', 'list', '--tag', `nexgile:expires=${expires}`, '--output', 'json']
     case 'oci':
       return [
         'oci', 'search', 'resource', 'structured-search',
-        '--query-text', `query all resources where (freeformTags.key = 'nexgile_expires' && freeformTags.value = '${expires}')`,
+        '--query-text', `query all resources where (freeformTags.key = 'nexgile_expires' && freeformTags.value = '${expires}')`, '--limit', '1000',
         '--auth', 'security_token', '--profile', OCI_PROFILE, '--region', value(env, 'NEXGILE_CONFORMANCE_OCI_REGION'), '--output', 'json',
       ]
   }
@@ -349,6 +353,20 @@ const OCI_SCHEDULED = new Set(['PENDING_DELETION', 'SCHEDULING_DELETION', 'DELET
 export interface Leftovers {
   left: string[]
   scheduled: string[]
+}
+
+export const ociDynamicGroupsCommand = (env: Env) => [
+  'oci', 'iam', 'dynamic-group', 'list', '--compartment-id', value(env, 'NEXGILE_CONFORMANCE_OCI_TENANCY_ID'), '--all',
+  '--auth', 'security_token', '--profile', OCI_PROFILE, '--region', value(env, 'NEXGILE_CONFORMANCE_OCI_REGION'), '--output', 'json',
+]
+
+/** The run's dynamic groups still there (`oci iam dynamic-group list --output json`), by the run's expiry tag. */
+export function ociDynamicGroupsLeft(stdout: string, expires: string): string[] {
+  const text = stdout.trim()
+  const groups = (text ? (JSON.parse(text) as { data?: Array<Record<string, unknown>> }).data : undefined) ?? []
+  return groups
+    .filter((g) => ((g['freeform-tags'] ?? {}) as Record<string, string>).nexgile_expires === expires && !OCI_GONE.has(String(g['lifecycle-state'] ?? '').toUpperCase()))
+    .map((g) => `DynamicGroup ${String(g.name)} (${String(g['lifecycle-state'] ?? 'no state')})`)
 }
 
 export function parseLeftovers(cloud: Cloud, stdout: string): Leftovers {
@@ -383,7 +401,7 @@ export interface Deps {
   print: (line: string) => void
 }
 
-const defaultDeps: Deps = {
+export const defaultDeps: Deps = {
   env: process.env,
   now: () => new Date(),
   fetch,
@@ -396,9 +414,9 @@ const defaultDeps: Deps = {
   print: (line) => console.log(line),
 }
 
-const workDir = (env: Env) => join(env.RUNNER_TEMP || join(ROOT, '.conformance'), 'conformance')
+export const workDir = (env: Env) => join(env.RUNNER_TEMP || join(ROOT, '.conformance'), 'conformance')
 
-function write(path: string, text: string, mode = 0o600) {
+export function write(path: string, text: string, mode = 0o600) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   writeFileSync(path, text, { mode })
 }
@@ -409,10 +427,10 @@ function exportEnv(env: Env, values: Record<string, string>) {
   appendFileSync(file, Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''))
 }
 
-const mask = (deps: Deps, secret: string) => secret && deps.print(`::add-mask::${secret}`)
+export const mask = (deps: Deps, secret: string) => secret && deps.print(`::add-mask::${secret}`)
 
 async function prepare(cloud: Cloud, deps: Deps): Promise<number> {
-  const problems = checkVariables(cloud, deps.env)
+  const problems = checkVariables(cloud, deps.env, { secrets: false })
   if (problems.length) {
     for (const p of problems) deps.print(`::error title=Conformance variables::${p} (docs/cloud/infrastructure.md, "Conformance runs")`)
     return 1
@@ -448,6 +466,8 @@ async function login(cloud: Cloud, deps: Deps): Promise<number> {
     deps.print('Azure: OpenTofu uses the OIDC token; az is logged in with it.')
     return 0
   }
+  const secret = checkVariables('oci', env).filter((p) => p.startsWith('NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET '))
+  if (secret.length) return fail(deps, `${secret[0]} (an Actions secret of the conformance environment)`, '')
   mask(deps, value(env, 'NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET'))
   const jwt = await githubToken(value(env, 'NEXGILE_CONFORMANCE_OCI_DOMAIN_URL').replace(/:443$/, ''), env, deps.fetch)
   mask(deps, jwt)
@@ -502,6 +522,13 @@ async function leftovers(cloud: Cloud, deps: Deps, attempts = 10): Promise<numbe
     if (cloud === 'azure') {
       const group = deps.run(['az', 'group', 'exists', '--name', `nexgile-${deps.env.NEXGILE_CONFORMANCE_ENV ?? ''}`])
       if (group.stdout.trim() === 'true') found.left.push(`resource group nexgile-${deps.env.NEXGILE_CONFORMANCE_ENV}`)
+    }
+    if (cloud === 'oci') {
+      // OCI Search does not index dynamic groups: the run's one is looked up by its tag.
+      const argv = ociDynamicGroupsCommand(deps.env)
+      const groups = deps.run(argv)
+      if (groups.status !== 0) return fail(deps, `${argv.slice(0, 4).join(' ')} failed`, groups.stderr)
+      found.left.push(...ociDynamicGroupsLeft(groups.stdout, expires))
     }
     if (found.left.length === 0 || i === attempts) break
     await deps.sleep(60_000)

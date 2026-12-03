@@ -28,6 +28,8 @@ import {
   main,
   ociExchangeRequest,
   ociKeyPair,
+  ociDynamicGroupsCommand,
+  ociDynamicGroupsLeft,
   ociProfile,
   parseLeftovers,
   runName,
@@ -286,6 +288,19 @@ describe('the variables', () => {
     expect(ok.printed.join('\n')).not.toContain('client-secret-for-tests')
     expect(await main(['prepare', 'aws'], ok.deps)).toBe(2)
   })
+
+  test("prepare runs without the OCI client's secret, which only the login steps get, and the login names it", async () => {
+    const ws = workspace()
+    const { NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: _secret, ...withoutSecret } = GOOD
+    expect(checkVariables('oci', withoutSecret, { secrets: false })).toEqual([])
+    expect(checkVariables('oci', withoutSecret)).toEqual([expect.stringContaining('NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET is not set')])
+    const f = fake({ ...withoutSecret, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv })
+    expect(await main(['prepare', 'oci'], f.deps)).toBe(0)
+    const login = fake({ ...withoutSecret, RUNNER_TEMP: ws.dir, HOME_FOR_TESTS: join(ws.dir, 'no-secret-home') })
+    expect(await main(['login', 'oci'], login.deps)).toBe(1)
+    expect(login.printed.at(-1)).toStartWith('::error title=Conformance login::NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET is not set')
+    expect(login.fetched).toEqual([])
+  })
 })
 
 describe('logins', () => {
@@ -450,7 +465,7 @@ describe('leftovers', () => {
   test("each cloud's own listing is asked for the run's expiry (and on GCP its name too)", () => {
     expect(leftoverCommand('gcp', GOOD, '2026-12-04T09:00:00Z', 'confab12cd')).toEqual([
       'gcloud', 'asset', 'search-all-resources', '--scope=projects/nexgile-conformance',
-      '--query=labels.nexgile_expires=2026-12-04t09_00_00z OR name:confab12cd', '--format=json',
+      '--query=labels.nexgile_expires:2026-12-04t09_00_00z OR name:confab12cd', '--format=json',
     ])
     expect(leftoverCommand('azure', GOOD, '2026-12-04T09:00:00Z', 'confab12cd')).toEqual(['az', 'resource', 'list', '--tag', 'nexgile:expires=2026-12-04T09:00:00Z', '--output', 'json'])
     const oci = leftoverCommand('oci', GOOD, '2026-12-04T09:00:00Z', 'confab12cd')
@@ -505,5 +520,24 @@ describe('leftovers', () => {
     expect(broken.printed.at(-1)).toBe('::error title=Conformance login::gcloud asset search-all-resources failed: ERROR: (gcloud.asset) PERMISSION_DENIED')
 
     expect(await main(['leftovers', 'oci'], fake({ ...GOOD, RUNNER_TEMP: ws.dir }).deps)).toBe(1)
+  })
+
+  test("on OCI the run's dynamic group, which Search does not index, is looked up by its expiry tag", async () => {
+    const ws = workspace()
+    const env = { ...GOOD, RUNNER_TEMP: ws.dir, NEXGILE_CONFORMANCE_ENV: 'confab12cd', NEXGILE_CONFORMANCE_EXPIRES: '2026-12-04T09:00:00Z' }
+    const group = (state: string, expires = '2026-12-04T09:00:00Z') => ({
+      id: 'ocid1.dynamicgroup.oc1..aaaaaaaagroup',
+      name: 'nexgile-confab12cd-platform-api',
+      'lifecycle-state': state,
+      'freeform-tags': { nexgile_env: 'conformance', nexgile_expires: expires },
+    })
+    const listing = JSON.stringify({ data: [group('ACTIVE'), group('ACTIVE', '2026-12-05T09:00:00Z'), group('DELETED')] })
+    expect(ociDynamicGroupsLeft(listing, '2026-12-04T09:00:00Z')).toEqual(['DynamicGroup nexgile-confab12cd-platform-api (ACTIVE)'])
+    expect(ociDynamicGroupsLeft('', '2026-12-04T09:00:00Z')).toEqual([])
+    const f = fake(env, { run: (argv) => ({ status: 0, stdout: argv[1] === 'iam' ? JSON.stringify({ data: [group('ACTIVE')] }) : JSON.stringify({ data: { items: [] } }), stderr: '' }) })
+    expect(await main(['leftovers', 'oci'], f.deps)).toBe(1)
+    expect(f.ran).toContainEqual(ociDynamicGroupsCommand(env))
+    expect(ociDynamicGroupsCommand(env)).toContain('--all')
+    expect(f.slept).toBe(9 * 60_000)
   })
 })

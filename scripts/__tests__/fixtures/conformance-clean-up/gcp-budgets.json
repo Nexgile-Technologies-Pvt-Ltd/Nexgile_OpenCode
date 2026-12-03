@@ -1,0 +1,14 @@
+[
+  {
+    "name": "billingAccounts/000000-AAAAAA-BBBBBB/budgets/1a2b3c",
+    "displayName": "nexgile-confab12cd-monthly"
+  },
+  {
+    "name": "billingAccounts/000000-AAAAAA-BBBBBB/budgets/4d5e6f",
+    "displayName": "nexgile-conformance-account"
+  },
+  {
+    "name": "billingAccounts/000000-AAAAAA-BBBBBB/budgets/7a8b9c",
+    "displayName": "nexgile-confzz99yy-monthly"
+  }
+]
