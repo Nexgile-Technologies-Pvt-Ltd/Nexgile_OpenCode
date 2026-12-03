@@ -83,7 +83,12 @@ async function located(ctx: RequestContext, tx: OrgTx, key: string): Promise<Ite
 /** The item as its page shows it: dependencies both ways, links, children, linked criteria, and the brief when asked. */
 export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
   const item = itemJson(row)
-  const [deps, links, children, spec] = await Promise.all([dependenciesOf(tx, row.id), linksOf(tx, row.id), childrenOf(tx, row.id), row.specId ? specInfo(tx, row.specId) : Promise.resolve(null)])
+  // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
+  // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
+  const deps = await dependenciesOf(tx, row.id)
+  const links = await linksOf(tx, row.id)
+  const children = await childrenOf(tx, row.id)
+  const spec = row.specId ? await specInfo(tx, row.specId) : null
   const criteria = criteriaText(spec, row.requirementIds)
   const out: z.input<typeof WorkItemDetail> = {
     ...item,
