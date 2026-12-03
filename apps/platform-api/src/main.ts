@@ -124,7 +124,7 @@ import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
-import { registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
+import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
@@ -285,6 +285,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
   registerAttachmentResolver()
   registerSpecAttachmentHooks(specAttachmentHooks(specsCheckOf(deps)))
+  // SPC-13: an exported document keeps its file name (SPC-08's name_locked)
+  const removeExportedCheck = registerDocumentExportedCheck()
+  deps.lifecycle.onShutdown('specs.exported_check', async () => removeExportedCheck())
   // HND-02: a cloud run resolves to its item's project; SPC-10's claim check `handoff.run_active`; the runner's
   // `work_item_thread.changed` events move runs and their items (the sink needs `configureHandoff`, below)
   registerCloudRunResolver()

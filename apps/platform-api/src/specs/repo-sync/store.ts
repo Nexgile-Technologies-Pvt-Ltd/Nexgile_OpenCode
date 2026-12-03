@@ -25,6 +25,7 @@ import { ApiError } from '../../http/errors.ts'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
+import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { gitBlobSha } from './git-host.ts'
 import type { LayoutDocument, LayoutSpec } from './layout.ts'
 
@@ -515,6 +516,29 @@ export async function importTargets(tx: OrgTx, projectId: string, slugs: readonl
   return {
     specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
     projectDocs: docs.filter((d) => d.specId === null),
+  }
+}
+
+// ── SPC-08's name lock: an exported document keeps its file name ────────────
+
+/** True when the document has been exported to (or imported from) a repository: it has a sync state. */
+export async function documentExported(tx: OrgTx, documentId: string): Promise<boolean> {
+  const rows = await tx.named('specs.repo_sync.exported')`select 1 from spec_sync_states where org_id = ${tx.orgId} and document_id = ${documentId} limit 1`
+  return rows.length > 0
+}
+
+let exportedCheckOff: (() => void) | null = null
+
+/**
+ * Registers `documentExported` as SPC-08's exported-document check (main.ts), so an exported product or steering
+ * document keeps its name (409 `name_locked`). A second call while it is registered does nothing. Returns a function
+ * that removes it.
+ */
+export function registerDocumentExportedCheck(): () => void {
+  if (!exportedCheckOff) exportedCheckOff = registerExportedDocumentCheck(documentExported)
+  return () => {
+    exportedCheckOff?.()
+    exportedCheckOff = null
   }
 }
 

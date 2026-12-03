@@ -10,7 +10,8 @@
  * - An export refused with `repository_changed` goes through after an import ("Keep ours").
  * - A folder `Bad_Name`, a 600 KB file and a symlink are refused (the 600 KB blob is never read) and the rest is
  *   imported: a new spec with the approvals of its `workflow.json` (source `import`); more than 2,000 files is 422.
- * - A steering file with extra front matter keys round-trips through import and export byte for byte.
+ * - A steering file with extra front matter keys round-trips through import and export byte for byte; once imported
+ *   its name is locked (`name_locked`, the exported-document check main.ts registers).
  * - A merged pull request of a branch this service did not create changes no sync state.
  * - An apply that stops at a file keeps the files before it, and applying again continues; an applied or discarded
  *   import is 409; an export running is 409 `export_running`; 10 previews an hour.
@@ -21,16 +22,18 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import type { ApiError } from '../../../http/errors.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { updateProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
 import { startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from '../import.ts'
-import { trySyncLock } from '../store.ts'
+import { registerDocumentExportedCheck, trySyncLock } from '../store.ts'
 import { followPullRequest } from '../webhook.ts'
 import { InMemoryGitHostClient } from './memory-host.ts'
 
@@ -406,6 +409,17 @@ describe('steering documents', () => {
     await apply(imp.id)
     const [doc] = await w.t.admin`select id, kind, name, markdown from spec_documents where project_id = ${m.projectId} and name = 'web' and deleted_at is null`
     expect(doc).toMatchObject({ kind: 'steering', name: 'web', markdown: text })
+    // its name is now its file name in the repository: a rename is 409 name_locked (SPC-08), its title can change
+    const unregister = registerDocumentExportedCheck()
+    try {
+      const actor = { userId: P.owner.userId, source: 'person' as const }
+      const id = (doc as { id: string }).id
+      const renamed = await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, id, { name: 'web-rules' }), { userId: P.owner.userId }).catch((e: unknown) => e)
+      expect((renamed as ApiError).code).toBe('name_locked')
+      expect((await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, id, { title: 'Web rules' }), { userId: P.owner.userId })).title).toBe('Web rules')
+    } finally {
+      unregister()
+    }
 
     const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true } as never })
     await runExport(exportEnv(), A, exportId)
