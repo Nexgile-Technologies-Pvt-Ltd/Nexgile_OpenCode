@@ -68,6 +68,9 @@ describe('every type', () => {
     }
     // SPC-07: a phase notice without the actor's name (an account that was deleted)
     for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+    // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
+    for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+    renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {
@@ -173,6 +176,17 @@ describe('organisation detail', () => {
     expect(e.subject).toBe('A thread in Acme Robotics needs you')
     expect(e.html).not.toContain('Fix the flaky sign-in test')
     expect(e.text).not.toContain('Fix the flaky sign-in test')
+  })
+
+  test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {
+    const full = renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], ctxRecording().ctx)
+    expect(full.subject).toBe('NEX-3 is blocked')
+    expect(full.text).toContain('Waiting for the payments sandbox account.')
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items/NEX-3`)
+    const minimal = renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html).not.toContain('payments sandbox')
+    expect(minimal.text).not.toContain('payments sandbox')
+    expect(renderEmail('specs.work_item.assigned', SAMPLE_PAYLOADS['specs.work_item.assigned'], ctxRecording().ctx).subject).toBe('Dana Owner assigned NEX-3 to you')
   })
 })
 

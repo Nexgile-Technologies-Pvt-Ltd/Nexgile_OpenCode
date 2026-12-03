@@ -63,6 +63,7 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
+import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -405,8 +406,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
-    // SPC-10: the write-back of a work item change to its spec's tasks.md
+    // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
     registerWorkItemJobs(registry)
+    startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out

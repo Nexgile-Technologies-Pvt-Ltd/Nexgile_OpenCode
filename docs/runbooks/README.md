@@ -39,6 +39,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-restore-mismatch.md](specs-restore-mismatch.md) | `SpecsVersionRestoreMismatch` (SPC-06) | page |
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket |
 | [specs-versions-prune.md](specs-versions-prune.md) | `SpecsVersionsPruneDead` (SPC-06) | ticket |
+| [specs-work-items-generate.md](specs-work-items-generate.md) | `SpecsWorkItemsGenerateDead`, `SpecsWorkItemsSyncFailing` (SPC-10); also generating the items of one spec by hand | ticket |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
 | [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |

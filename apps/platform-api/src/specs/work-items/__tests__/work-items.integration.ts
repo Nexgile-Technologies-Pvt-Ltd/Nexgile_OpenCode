@@ -22,6 +22,9 @@ import { recordSpecsEvent, specsActivityJobKind } from '../../activity.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { registerSpecsJobs } from '../../jobs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { createSpecsNotifier } from '../../../notifications/producers.ts'
+import { MetricsRegistry } from '../../../observability/metrics.ts'
+import { countWorkItems, startWorkItemsGauge } from '../metrics.ts'
 import { RECONCILE_JOB } from '../queue.ts'
 import { addDependency, addLink, createWorkItem, updateWorkItem, type WorkItemsContext } from '../service.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv, type WorkItemsEnv } from '../sync.ts'
@@ -479,14 +482,95 @@ describe('members', () => {
     const p = await aProject()
     const open = await create(P.owner, p.id, { title: 'Open', assigneeId: P.editor.userId, status: 'in_progress' })
     const done = await create(P.owner, p.id, { title: 'Done', assigneeId: P.editor.userId, status: 'done' })
+    const countNotes = () => scalar(w.t.admin`select count(*)::int from notifications where org_id = ${A} and type like 'specs.work_item.%'`)
+    const before = await countNotes()
     expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${p.id}/members/${P.editor.userId}`)).status).toBe(204)
     const after = await api(P.owner, 'GET', item(open.body.key))
     expect(after.body).toMatchObject({ assigneeId: null, version: 2 })
     expect((await api(P.owner, 'GET', item(done.body.key))).body.assigneeId).toBe(P.editor.userId)
     const events = await api(P.owner, 'GET', `${item(open.body.key)}/events`)
     expect(events.body.items.find((e: { field: string }) => e.field === 'assignee')).toMatchObject({ source: 'system', actorUserId: null, old: P.editor.userId, new: null })
-    const notified = await scalar(w.t.admin`select count(*)::int from notifications where org_id = ${A} and type like 'specs.work_item.%'`)
-    expect(notified).toBe(0)
+    // the removal itself notifies nobody (the two creates told the editor they were assigned)
+    expect(await countNotes()).toBe(before)
+  })
+})
+
+describe('notifications', () => {
+  /** The notifications of `type` a person got about items of the project `projectKey`. */
+  const notes = async (projectKey: string, userId: string, type: string) =>
+    (await w.t.admin`
+      select payload, dedupe_key as "dedupeKey" from notifications
+      where org_id = ${A} and user_id = ${userId} and type = ${type} and payload->>'projectKey' = ${projectKey} order by created_at`) as Array<{ payload: Record<string, unknown>; dedupeKey: string }>
+
+  test('assigning an item to another Editor notifies that Editor once, a burst of edits too; assigning yourself notifies nobody', async () => {
+    const p = await aProject()
+    const a = await create(P.owner, p.id, { title: 'Assign me' })
+    let res = await api(P.owner, 'PATCH', item(a.body.key), { version: a.body.version, assigneeId: P.editor.userId })
+    expect(res.status).toBe(200)
+    res = await api(P.owner, 'PATCH', item(a.body.key), { version: res.body.version, assigneeId: null })
+    res = await api(P.owner, 'PATCH', item(a.body.key), { version: res.body.version, assigneeId: P.editor.userId })
+    expect(res.status).toBe(200)
+    const got = await notes(p.key, P.editor.userId, 'specs.work_item.assigned')
+    expect(got).toHaveLength(1)
+    expect(Object.keys(got[0]!.payload).sort()).toEqual(['actorName', 'itemKey', 'projectId', 'projectKey'])
+    expect(got[0]!.payload).toMatchObject({ projectId: p.id, projectKey: p.key, itemKey: a.body.key })
+    expect(got[0]!.dedupeKey).toBe(`work-item:${a.body.key}:assigned:${Math.floor(w.clock.now / 300_000)}`)
+    // made already assigned to someone else: one more; the editor taking another item themselves: none
+    const b = await create(P.owner, p.id, { title: 'Made for the editor', assigneeId: P.editor.userId })
+    expect(b.status).toBe(201)
+    const c = await create(P.owner, p.id, { title: 'Self' })
+    expect((await api(P.editor, 'PATCH', item(c.body.key), { version: c.body.version, assigneeId: P.editor.userId })).status).toBe(200)
+    expect((await notes(p.key, P.editor.userId, 'specs.work_item.assigned')).map((n) => n.payload.itemKey)).toEqual([a.body.key, b.body.key])
+    expect(await notes(p.key, P.owner.userId, 'specs.work_item.assigned')).toHaveLength(0)
+  })
+
+  test("an agent setting Blocked notifies the assignee once with the reason; a person blocking their own item notifies nobody; a takeOver tells the previous assignee once", async () => {
+    const nctx: WorkItemsContext = { ...wctx, notifier: createSpecsNotifier(w.deps.notifier) }
+    const p = await aProject()
+    const a = await create(P.owner, p.id, { title: 'Block me', assigneeId: P.owner.userId, status: 'in_progress' })
+    const mcp = { userId: P.editor.userId, source: 'mcp' as const }
+    const asEditor = <T>(fn: (tx: Parameters<Parameters<typeof w.t.db.withOrg>[1]>[0]) => Promise<T>) => w.t.db.withOrg(A, fn, { userId: P.editor.userId })
+    await asEditor((tx) => updateWorkItem(tx, nctx, mcp, a.body.id, { status: 'blocked', blockedReason: 'Waiting for the sandbox account' }))
+    const blocked = await notes(p.key, P.owner.userId, 'specs.work_item.blocked')
+    expect(blocked).toHaveLength(1)
+    expect(blocked[0]!.payload).toMatchObject({ projectKey: p.key, itemKey: a.body.key, reason: 'Waiting for the sandbox account' })
+    expect(await notes(p.key, P.editor.userId, 'specs.work_item.blocked')).toHaveLength(0)
+
+    // the agent takes the owner's item over: the owner is told once; the editor (whose agent it is) is not "assigned"
+    const taken = await asEditor((tx) => updateWorkItem(tx, nctx, mcp, a.body.id, { status: 'in_progress', takeOver: true }))
+    expect(taken.assigneeId).toBe(P.editor.userId)
+    expect(await notes(p.key, P.owner.userId, 'specs.work_item.unassigned')).toHaveLength(1)
+    expect(await notes(p.key, P.editor.userId, 'specs.work_item.assigned')).toHaveLength(0)
+
+    // the editor (a person) blocking the item they now hold tells the owner, who created it, and nobody else
+    const now = (await api(P.editor, 'GET', item(a.body.key))).body
+    w.clock.now += 600_000
+    expect((await api(P.editor, 'PATCH', item(a.body.key), { version: now.version, status: 'blocked', blockedReason: 'Waiting again' })).status).toBe(200)
+    expect((await notes(p.key, P.owner.userId, 'specs.work_item.blocked')).map((n) => n.payload.reason)).toEqual(['Waiting for the sandbox account', 'Waiting again'])
+    expect(await notes(p.key, P.editor.userId, 'specs.work_item.blocked')).toHaveLength(0)
+  })
+})
+
+describe('specs_work_items', () => {
+  test("counts every organisation's items by status (no project label) and survives a failed count", async () => {
+    const before = await countWorkItems(w.t.db)
+    const p = await aProject()
+    await create(P.owner, p.id, { title: 'Counted in review', status: 'in_review' })
+    await create(P.owner, p.id, { title: 'Counted done', status: 'done' })
+    const gauge = new MetricsRegistry().gauge('specs_work_items', 'test', ['status'])
+    const warnings: unknown[] = []
+    const sampler = startWorkItemsGauge({ db: w.t.db, gauge, lifecycle: { onShutdown: () => {} }, logger: { warn: (...a: unknown[]) => void warnings.push(a) }, intervalMs: 3_600_000 })
+    await sampler.sample()
+    expect(gauge.get({ status: 'in_review' })).toBe(before.in_review + 1)
+    expect(gauge.get({ status: 'done' })).toBe(before.done + 1)
+    expect(gauge.get({ status: 'canceled' })).toBe(before.canceled)
+    // a count that fails keeps the values and logs
+    const broken = startWorkItemsGauge({ db: { system: () => Promise.reject(new Error('down')) } as never, gauge, lifecycle: { onShutdown: () => {} }, logger: { warn: (...a: unknown[]) => void warnings.push(a) }, intervalMs: 3_600_000 })
+    await broken.sample()
+    sampler.stop()
+    broken.stop()
+    expect(gauge.get({ status: 'in_review' })).toBe(before.in_review + 1)
+    expect(JSON.stringify(warnings)).toContain('specs.work_items.count_failed')
   })
 })
 
@@ -728,6 +812,22 @@ describe('tasks.md', () => {
     expect(md).not.toContain('Implement the data models')
     expect(md).not.toContain('Write unit tests')
     expect((await getItem(k3)).status).toBe('done')
+
+    // "Put back in tasks.md": the detached item is attached again and gets a line with its key and box
+    const back = await api(P.editor, 'POST', `${item(k3)}/restore`, {})
+    expect(back.status).toBe(200)
+    expect(back.body).toMatchObject({ status: 'done', detachedAt: null })
+    expect((await runJobs(RECONCILE_JOB)).filter(Boolean)).toEqual([])
+    // its parent's line is gone, so it goes at the end of the plan with the next free id there
+    expect(await markdown(s.documentId)).toContain(`- [x] 4. Create the User model\n  - _Requirements: 1.2_\n  - _Item: ${k3}_`)
+    await settle()
+    expect((await getItem(k3)).detachedAt).toBeNull()
+    const events = (await api(P.viewer, 'GET', `${item(k3)}/events`)).body.items as Array<{ field: string; old: unknown; new: unknown }>
+    expect(events.find((e) => e.field === 'detached' && e.new === false)).toBeDefined()
+    // an item that is neither canceled nor detached has nothing to restore
+    const again = await api(P.editor, 'POST', `${item(k3)}/restore`, {})
+    expect(again.status).toBe(409)
+    expect(again.body.error.details).toMatchObject({ reason: 'not_canceled' })
   })
 
   test('a line pasted with `_Item: NEX-2_` gets a new item, its meta line is rewritten, and its history says "copied from NEX-2"', async () => {

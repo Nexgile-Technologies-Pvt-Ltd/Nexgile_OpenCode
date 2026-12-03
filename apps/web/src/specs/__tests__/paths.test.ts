@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, specPath, specsHomePath, workItemPath } from '../paths'
+import { matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, specPath, specsHomePath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -20,6 +20,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
     ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
+    ['NEX/items', { page: 'items', key: 'NEX' }],
     ['NEX/items/NEX-12', { page: 'item', key: 'NEX', itemKey: 'NEX-12' }],
     // SPC-08: product and steering documents by name
     ['NEX/product', { page: 'product', key: 'NEX' }],
@@ -35,7 +36,7 @@ describe('matchSpecsRoute', () => {
   test.each([
     'nex', 'N', 'NEXGILE', '1AB', 'NE-X', 'new/x', 'NEX/', 'NEX/unknown', 'NEX/settings/billing', 'NEX/settings/general/x',
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
-    'NEX/items', 'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
+    'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
   ])('%p is not found', (rest) => {
@@ -58,6 +59,7 @@ describe('paths', () => {
     expect(specPath('acme-dev', 'NEX', 'demo', 'design')).toBe('/o/acme-dev/specs/NEX/s/demo/design')
     expect(specPath('acme-dev', 'NEX', 'demo', 'design', 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo/design?thread=th_1')
     expect(workItemPath('acme-dev', 'NEX', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(workItemsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/items')
     expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
     expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')

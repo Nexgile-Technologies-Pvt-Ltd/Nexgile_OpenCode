@@ -1,7 +1,7 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (Specs, Product, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (Specs, Work items, Product, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,11 +9,11 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { productPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath } from '../paths'
+import { productPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 
-export type ProjectTab = 'specs' | 'product' | 'history' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'product' | 'history' | 'settings'
 
 export function ProjectFrame({ orgSlug, project, current, title, children, wide = true }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean }) {
   const { t } = useTranslation()
@@ -21,6 +21,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
   const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
     { id: 'specs', label: t('specs.project.tabs.specs'), href: projectPath(orgSlug, project.key) },
+    { id: 'items', label: t('specs.project.tabs.items'), href: workItemsPath(orgSlug, project.key) },
     { id: 'product', label: t('specs.project.tabs.product'), href: productPath(orgSlug, project.key) },
     { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },

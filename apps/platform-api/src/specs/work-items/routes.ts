@@ -18,6 +18,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { buildBrief } from './brief.ts'
 import { generateWorkItems } from './generate.ts'
@@ -68,6 +69,7 @@ export function workItemsContext(deps: AppDeps, ctx: RequestContext): WorkItemsC
     onActivityJob: base.onActivityJob,
     rateLimits: deps.rateLimitStore,
     logger: ctx.log,
+    notifier: createSpecsNotifier(deps.notifier),
   }
 }
 

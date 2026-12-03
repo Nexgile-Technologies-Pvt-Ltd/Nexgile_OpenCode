@@ -342,6 +342,7 @@ export interface HttpMetrics {
   specsWorkItemsSyncConflicts: Counter
   specsWorkItemsSyncFailures: Counter
   specsWorkItemsGenerated: Counter
+  specsWorkItemsTotal: Gauge
   specsPhaseReopens: Counter
   specsApprovalDuration: Histogram
   specsCollabUpdateBytes: Counter
@@ -462,6 +463,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsWorkItemsSyncConflicts: registry.counter('specs_work_items_sync_conflicts_total', 'Changes of a tasks.md a sync could not apply to the work items, by reason (dependency_cycle, limit_reached; SPC-10).', ['reason']),
     specsWorkItemsSyncFailures: registry.counter('specs_work_items_sync_failures_total', 'Syncs of a tasks.md with its work items that failed (the next revision or the job retry catches up; SPC-10).'),
     specsWorkItemsGenerated: registry.counter('specs_work_items_generated_total', 'Work items made from task lines of tasks.md (SPC-10).'),
+    specsWorkItemsTotal: registry.gauge('specs_work_items', 'Work items by status, summed over every organisation and project, sampled every minute by the worker (SPC-10).', ['status']),
     specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
     specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07).', ['cause']),
     specsApprovalDuration: registry.histogram('specs_approval_duration_seconds', 'Seconds an approve call took, the approval version write included (SPC-07).', [], APPROVAL_DURATION_BUCKETS),

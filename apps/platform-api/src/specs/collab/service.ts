@@ -553,6 +553,11 @@ export class CollabService {
     this.deps.metrics?.rooms?.(this.rooms.size)
   }
 
+  /** Whether this service is open and stores its documents in `db`. */
+  serves(db: Db): boolean {
+    return !this.closed && this.deps.db === db
+  }
+
   /** Stores what every room holds and closes every connection with 4503. */
   /**
    * Shutdown (step 14; main.ts calls it as soon as SIGTERM drains the instance): no new connection, every room
@@ -598,6 +603,14 @@ let active: CollabService | null = null
 /** The co-editing service of this process (main.ts sets it on the api role; null elsewhere). */
 export function setActiveCollabService(service: CollabService | null): void {
   active = service
+}
+
+/**
+ * This process's co-editing service when it is open and on `db`, otherwise null (SPC-10's standalone generation starts
+ * one of its own then; in tests each file has its own database and a closed service may still be the active one).
+ */
+export function activeCollabService(db: Db): CollabService | null {
+  return active?.serves(db) ? active : null
 }
 
 /**

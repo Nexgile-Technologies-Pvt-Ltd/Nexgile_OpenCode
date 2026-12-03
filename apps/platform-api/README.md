@@ -613,12 +613,13 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 | `POST /spec-projects/:projectId/work-items` `{ title, specId?, status?, priority?, type?, assigneeId?, parent?, phaseId?, startDate?, dueDate?, labels?, description?, requirementIds?, blockedReason? }` | `specs.workItems.create` (201, `Idempotency-Key`) | `specs.workItem.write` |
 | `GET /work-items/:key?include=brief` | `specs.workItems.get` | `specs.project.view` |
 | `PATCH /work-items/:key` `{ version, …fields }` | `specs.workItems.update` | `specs.workItem.write` |
-| `POST /work-items/:key/cancel`, `/restore` `{ version? }` | `specs.workItems.cancel`, `.restore` | `specs.workItem.write` |
+| `POST /work-items/:key/cancel` `{ version?, children? }`, `/restore` `{ version? }` | `specs.workItems.cancel`, `.restore` | `specs.workItem.write` |
 | `DELETE /work-items/:key` | `specs.workItems.delete` (204) | `specs.workItem.delete` |
 | `POST /work-items/:key/dependencies` `{ waitsFor }`, `DELETE …/dependencies/:otherKey` | `specs.workItems.addDependency`, `.removeDependency` | `specs.workItem.write` |
 | `POST /work-items/:key/links` `{ kind: 'pull_request', url }` or `{ kind: 'thread', workspaceId, threadId, url? }`, `DELETE …/links/:linkId` | `specs.workItems.addLink` (201, or 200 with the link already there), `.removeLink` (204) | `specs.workItem.write` |
 | `GET /work-items/:key/events` | `specs.workItems.events` | `specs.project.view` |
 | `GET`, `POST /work-items/:key/comments` `{ body }` | `specs.workItems.comments`, `.comment` (201) | `specs.project.view`, `specs.document.comment` |
+| `POST /specs/:specId/work-items/generate` | `specs.workItems.generate` → `{ created, linked }` | `specs.workItem.write` |
 
 - **The item** (`WorkItemDetail`): its fields, `labels`, the description (`purpose`, the item's own `acceptance`
   lines, `outOfScope`), `requirementIds` and `criteria` (each linked criterion with its text in the spec's requirements
@@ -633,9 +634,11 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 - **Changes.** `PATCH` names the `version` it read: an older one is 409 `version_conflict` with the item as it is now
   in `details.current`. A change that changes nothing writes nothing. Blocked needs `blockedReason` (422
   `blocked_reason_required`); another status clears it. Cancel remembers the status the item had and restore brings it
-  back (Blocked comes back as Ready; 409 `conflict`, `details.reason: 'not_canceled'`, when it is not canceled). An
-  assignee must be able to edit the project's items, a parent must be an item of the project and not one under the
-  item, and a due date not before the start date (400 `validation_failed`).
+  back (Blocked comes back as Ready). Restore also puts back an item whose task line was deleted from `tasks.md`
+  ("Put back in tasks.md"); for any other item it is 409 `conflict`, `details.reason: 'not_canceled'`. An assignee
+  must be able to edit the project's items, a parent must be an item of the project and not one under the item, and a
+  due date not before the start date (400 `validation_failed`). The title, parent and requirement ids of an item with
+  a task line belong to the line (400 on the record).
 - **Programs** (sources `agent`, `automation`, `mcp`, `api`; `rules.ts`'s `statusRefusal`) may set In progress, In
   review and Blocked, and move Blocked back to In progress; Done needs a merged pull request linked to the item, and
   Canceled, Backlog and Ready are for people (403 `needs_person`).
@@ -655,13 +658,50 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   item's key (`item`; the audit log redacts detail keys that contain "key", so the issue's `itemKey` is named `item`),
   the field names and, when the status changed, `statusFrom` and `statusTo`; never description text. The project event
   stream carries them as `work_item.changed`.
+- **Claims** (`claims.ts`). A program that moves an unassigned item to In progress assigns it to the person it acts
+  for; on another person's item it is 409 `assigned_to_other` (`details.assignee`, or "Former member") unless the
+  body says `takeOver: true` and the caller may edit the item. People are never refused. Later issues add refusals for
+  everyone with `registerClaimCheck(check)` (HND-02's `run_active`).
+- **tasks.md** (`generate.ts`, `sync.ts`, `tasks-doc.ts`, `status-mapping.ts`; the words are in
+  [docs/specs/work-items.md](../../docs/specs/work-items.md)). A task line names its item with an `_Item: NEX-12_` meta
+  line, matched by key, never by task number. `generateWorkItems(env, orgId, specId, actor)` makes an item for each
+  line without a valid key, under the spec's advisory lock: the items are committed first with `pending_link`, then
+  every `_Item:` line goes in one `applyServerChange` (source `work_items`), then `_Depends:_` ids become dependencies
+  of origin `tasks`. A run stopped between the two links its pending items on the retry instead of making new ones;
+  a second run makes nothing. It runs when the tasks phase is approved (`onSpecsActivity('work-items.generate',
+  ['specs.phase.approved'])`, as the approver; dead jobs are counted in `jobs_dead_total{kind="specs.activity.work_items.generate"}`),
+  and from the route for the "Create work items" button. `reconcileSpec` keeps both sides in step after each new
+  revision of a `tasks.md` (`onDocumentMaterialized('work-items.sync')`) and in the worker's
+  `specs.work_items.reconcile` job that each record change of a linked item enqueues: what the document changed goes
+  to the records (history source `tasks_md`), what the records changed goes to the document (boxes, removed lines of
+  canceled items, new lines of restored items and of items made on the record for the spec). A canceled item's line
+  is removed; cancelling one whose line has open sub-task items is 409 `conflict` (`details.reason: 'has_children'`,
+  their keys) until the body says `children: true`.
+- **Notifications** (`notify.ts`, PLT-12, in the change's transaction): `specs.work_item.assigned` to the new assignee
+  (not when people assign themselves), `specs.work_item.unassigned` to the previous assignee when someone else takes
+  the item over, `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
+  Blocked, with the reason. Payloads carry the project id and key, the item key, who acted and (Blocked) the reason;
+  `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`. Changes from `tasks.md` and the platform notify nobody.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
   history event of source `system` and no notification.
 - **Limits.** 20,000 items a project, 50 dependencies and 50 links an item, 500 labels a project and 20 an item (422
   `limit_reached`, `details.limit`); titles 1 to 300 characters, each description section 16 KB (400); the routes'
   own rules ([limits.md](../../docs/cloud/limits.md)).
 
-Tests: `src/specs/work-items/__tests__/{routes,dependencies,brief}.test.ts` and `work-items.integration.ts`; the role
+Metrics: `specs_work_items{status}` (a gauge the worker samples every minute through
+`db.system('specs.work_items.count')`, summed over every project), `specs_work_items_sync_seconds`,
+`specs_work_items_sync_conflicts_total{reason}`, `specs_work_items_sync_failures_total`,
+`specs_work_items_generated_total`. Logs: `specs.work_items.generate_failed`, `specs.work_items.sync_failed`,
+`specs.work_items.sync_conflict`, `specs.work_items.count_failed`. Alerts and the runbook:
+`infra/observability/alerts/specs.yaml`, [specs-work-items-generate.md](../../docs/runbooks/specs-work-items-generate.md).
+
+**For later issues.** The development seed `spec-work-items` (`infra/dev/seed/spec-work-items.ts`) makes `NEX-1` to
+`NEX-5` from the demo spec's tasks; `createWorkItemsFixture(db, specsFixture)` in
+`src/specs/work-items/__tests__/fixtures.ts` does the same for tests and returns the items by key and by task line.
+Both use `withLiveDocuments` (`standalone.ts`): this process's co-editing service, or one started for the call.
+
+Tests: `src/specs/work-items/__tests__/{routes,dependencies,brief,status-mapping,generate,sync,claims}.test.ts`,
+`work-items.integration.ts` and `fixtures.integration.ts`, `test/seed-spec-work-items.integration.ts`; the role
 matrix of every route is in `src/specs/__tests__/api.integration.ts`.
 
 ## Code index

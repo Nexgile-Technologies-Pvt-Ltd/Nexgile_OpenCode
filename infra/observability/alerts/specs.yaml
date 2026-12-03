@@ -1,10 +1,10 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
-# apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks) and
-# versions (SPC-06, apps/platform-api/src/specs/versions).
-# Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts,
+# apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks),
+# versions (SPC-06, apps/platform-api/src/specs/versions) and work items (SPC-10, apps/platform-api/src/specs/work-items;
+# Proposed). Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts,
 # apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
-# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts and apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
-# (every metric a rule reads is registered).
+# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
+# and apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -102,3 +102,23 @@ groups:
           summary: The hourly specs.versions.prune job failed its last attempt in the last 2 hours.
           description: 'No version was lost: old automatic versions are kept longer than the retention rules say until a run succeeds, so documents keep growing toward SPECS_MAX_VERSIONS_PER_DOCUMENT. The job_dead and job_failed lines of the worker name the error.'
           runbook_url: docs/runbooks/specs-versions-prune.md
+  - name: specs-work-items
+    rules:
+      - alert: SpecsWorkItemsGenerateDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind="specs.activity.work_items.generate"}[15m])) > 0
+        labels: { severity: ticket, owner: SPC-10, service: nexgile-platform-api }
+        annotations:
+          title: Work items not generated
+          summary: The work items of an approved tasks phase were not made; its generation job failed its last attempt in the last 15 minutes.
+          description: '{{ $value | humanize }} generation jobs dead. The spec''s tasks phase is approved but it has no items, or not all of them, so its people see no Work items and agents get no keys. The specs.work_items.generate_failed lines name the spec, the activity row and the error name.'
+          runbook_url: docs/runbooks/specs-work-items-generate.md
+      - alert: SpecsWorkItemsSyncFailing
+        expr: |
+          sum(increase(specs_work_items_sync_failures_total{job="nexgile-platform-api"}[15m])) > 5
+        labels: { severity: ticket, owner: SPC-10, service: nexgile-platform-api }
+        annotations:
+          title: tasks.md and work items out of step
+          summary: More than 5 syncs of a tasks.md with its work items failed in 15 minutes.
+          description: '{{ $value | humanize }} syncs failed. Ticks in tasks.md do not reach the items, or status changes on the items do not reach the checkboxes, until a later revision or a retried job catches up. The specs.work_items.sync_failed lines name the document or spec and the error.'
+          runbook_url: docs/runbooks/specs-work-items-generate.md#syncs-failing

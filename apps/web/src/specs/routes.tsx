@@ -7,23 +7,21 @@
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
 import NotFoundPage from '../shell/NotFoundPage'
-import PlaceholderPage from '../shell/PlaceholderPage'
 import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
 import { matchSpecsRoute } from './paths'
 import NewProjectPage from './pages/NewProjectPage'
-import ProjectHomePage, { WithProject } from './pages/ProjectHomePage'
+import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
 import SpecPage from './editor/SpecPage'
 import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
+import WorkItemList from './items/WorkItemList'
+import WorkItemPage from './items/WorkItemPage'
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
-
-/** The work item page's route while SPC-10 has not built it (the project must still resolve). */
-export const WORK_ITEM_PATTERN = '/o/:orgSlug/specs/:projectKey/items/:itemKey'
 
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
@@ -44,8 +42,10 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <ProjectDocPage key={`${route.key}/product/${route.name}`} projectKey={route.key} name={route.name} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
+    case 'items':
+      return <WorkItemList key={route.key} projectKey={route.key} />
     case 'item':
-      return <WithProject key={route.key} projectKey={route.key} render={() => <PlaceholderPage params={params} pattern={WORK_ITEM_PATTERN} owner="SPC-10" />} />
+      return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'notFound':
       return <NotFoundPage />
   }

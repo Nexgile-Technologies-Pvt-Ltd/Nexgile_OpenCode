@@ -10,7 +10,8 @@
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
- *   '<KEY>/items/<itemKey>'              a work item (SPC-10, a placeholder until it lands)
+ *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
+ *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -37,6 +38,7 @@ export type SpecsRoute =
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
+  | { page: 'items'; key: string }
   | { page: 'item'; key: string; itemKey: string }
   /** The project's timeline of versions (SPC-06). */
   | { page: 'history'; key: string }
@@ -97,7 +99,8 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return { page: 'projectDoc', key, name: third }
   }
   if (second === 'items') {
-    if (third === undefined || fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
+    if (third === undefined) return { page: 'items', key }
+    if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
   }
   return NOT_FOUND
@@ -149,6 +152,11 @@ export function projectOfPath(pathname: string): { orgSlug: string; key: string 
   const orgSlug = decodeURIComponent(m[1]!)
   const key = decodeURIComponent(m[2]!)
   return isProjectKey(key) ? { orgSlug, key } : null
+}
+
+/** The project's work items (SPC-10's list; SPC-11's table on the same route). */
+export function workItemsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/items`
 }
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {

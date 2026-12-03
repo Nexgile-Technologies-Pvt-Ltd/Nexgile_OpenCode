@@ -1610,6 +1610,43 @@ function parseInternalTransport(e: z.infer<typeof EnvSchema>, problems: string[]
 }
 
 /** Load and validate the configuration. Throws `ConfigError` listing every problem. */
+/** The co-editing settings of SPECS_COLLAB_* and the fixed values (SPC-02); `origins` are those that may open a socket. */
+function specsCollabOf(e: z.infer<typeof EnvSchema>, origins: readonly string[]): SpecsCollabConfig {
+  return {
+    allowedOrigins: Object.freeze([...origins]),
+    maxMessageBytes: e.SPECS_COLLAB_MAX_MESSAGE_BYTES,
+    maxStateBytes: e.SPECS_COLLAB_MAX_STATE_BYTES,
+    maxConnectionsPerDocument: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT,
+    maxConnectionsPerPerson: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON,
+    messagesPerSecond: e.SPECS_COLLAB_MESSAGES_PER_SECOND,
+    messagesBurst: e.SPECS_COLLAB_MESSAGES_BURST,
+    idleCloseSeconds: e.SPECS_COLLAB_IDLE_CLOSE_SECONDS,
+    maxBufferedBytes: e.SPECS_COLLAB_MAX_BUFFERED_BYTES,
+    offlineMaxDays: e.SPECS_COLLAB_OFFLINE_MAX_DAYS,
+    groupCommitMs: 50,
+    roomUnloadMs: 60_000,
+    bufferMaxMs: 60_000,
+    ticketTtlSeconds: 60,
+    coeditingCheckMs: 10_000,
+    compactAfterUpdates: 500,
+    compactAfterBytes: 1_048_576,
+    materializeDebounceMs: 2000,
+    materializeMaxMs: 10_000,
+    maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
+    versionsAutoIdleSeconds: e.SPECS_VERSIONS_AUTO_IDLE_SECONDS,
+    versionsAutoMaxSeconds: e.SPECS_VERSIONS_AUTO_MAX_SECONDS,
+  }
+}
+
+/**
+ * The co-editing settings with every SPECS_* variable at its default and no socket origin: for a process that only
+ * changes live documents from the server, not one that serves sockets (SPC-10's `spec-work-items` seed and
+ * `createWorkItemsFixture`). `overrides` replaces fields (a test's shorter Markdown debounce).
+ */
+export function defaultSpecsCollabConfig(overrides: Partial<SpecsCollabConfig> = {}): SpecsCollabConfig {
+  return { ...specsCollabOf(EnvSchema.parse({}), []), ...overrides }
+}
+
 export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const problems: string[] = []
 
@@ -1682,30 +1719,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       else if (!collabOrigins.includes(origin)) collabOrigins.push(origin)
     }
   }
-  const specsCollab: SpecsCollabConfig = {
-    allowedOrigins: Object.freeze(collabOrigins.length > 0 ? collabOrigins : [...allowedOrigins]),
-    maxMessageBytes: e.SPECS_COLLAB_MAX_MESSAGE_BYTES,
-    maxStateBytes: e.SPECS_COLLAB_MAX_STATE_BYTES,
-    maxConnectionsPerDocument: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT,
-    maxConnectionsPerPerson: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON,
-    messagesPerSecond: e.SPECS_COLLAB_MESSAGES_PER_SECOND,
-    messagesBurst: e.SPECS_COLLAB_MESSAGES_BURST,
-    idleCloseSeconds: e.SPECS_COLLAB_IDLE_CLOSE_SECONDS,
-    maxBufferedBytes: e.SPECS_COLLAB_MAX_BUFFERED_BYTES,
-    offlineMaxDays: e.SPECS_COLLAB_OFFLINE_MAX_DAYS,
-    groupCommitMs: 50,
-    roomUnloadMs: 60_000,
-    bufferMaxMs: 60_000,
-    ticketTtlSeconds: 60,
-    coeditingCheckMs: 10_000,
-    compactAfterUpdates: 500,
-    compactAfterBytes: 1_048_576,
-    materializeDebounceMs: 2000,
-    materializeMaxMs: 10_000,
-    maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
-    versionsAutoIdleSeconds: e.SPECS_VERSIONS_AUTO_IDLE_SECONDS,
-    versionsAutoMaxSeconds: e.SPECS_VERSIONS_AUTO_MAX_SECONDS,
-  }
+  const specsCollab = specsCollabOf(e, collabOrigins.length > 0 ? collabOrigins : [...allowedOrigins])
 
   const metricsToken = e.PLATFORM_METRICS_TOKEN ?? null
   const operatorToken = e.PLATFORM_OPERATOR_TOKEN ?? null

@@ -22,14 +22,33 @@
  * - Approvals (SPC-07): Globex's people, under Acme's organisation and their own, read Acme's spec's approvals, change
  *   its policy, approve, withdraw, finish and reopen a phase and request a review exactly as for an unknown spec (bodies
  *   the routes accept, so only the refusal answers); Acme's approvals, policy and workflow read the same afterwards.
+ * - Work items (SPC-10): Globex's people, under Acme's organisation and their own, list and make items in Acme's
+ *   project, read, change, cancel, restore and delete Acme's item (by key and by id), read its brief, history and
+ *   comments, comment, add and remove a dependency and a link, and generate items from Acme's spec, exactly as for ones
+ *   that do not exist, and no answer holds Acme's text; Acme's two items (kept between runs) read the same afterwards.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
+ * it gets written): versions SPC-06, search SPC-14, attachments SPC-17, knowledge
  * SAG-02, agent chats SAG-09, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
  * are used).
  */
 import { expect } from 'bun:test'
-import { ApprovePhaseBody, DecideSuggestionsBody, RegisterSuggestionBody, ReopenPhaseBody, RequestReviewBody, SPECS_COLLAB_CLOSE_CODES, UpdateApprovalPolicyBody } from '@nexgile/platform-client'
+import {
+  AddWorkItemDependencyBody,
+  AddWorkItemLinkBody,
+  ApprovePhaseBody,
+  CancelWorkItemBody,
+  CreateWorkItemBody,
+  CreateWorkItemCommentBody,
+  DecideSuggestionsBody,
+  RegisterSuggestionBody,
+  ReopenPhaseBody,
+  RequestReviewBody,
+  SPECS_COLLAB_CLOSE_CODES,
+  UpdateApprovalPolicyBody,
+  UpdateWorkItemBody,
+  WorkItemStateBody,
+} from '@nexgile/platform-client'
 import { recordRoutes, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
@@ -135,7 +154,6 @@ it("Globex's request for Acme's project event stream answers as for a project th
 
 const PENDING: Array<[string, RegExp, string, string]> = [
   ["Globex cannot read, compare or restore Acme's versions", /\/documents\/:documentId\/versions\b|\/document-versions\//, 'SPC-06', 'version history'],
-  ["Globex cannot read or change Acme's work items", /\/work-items\b/, 'SPC-10', 'work items'],
   ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
   ["Globex cannot read Acme's attachments", /\/attachments\b/, 'SPC-17', 'attachments'],
   ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
@@ -381,6 +399,122 @@ it("Globex cannot read or decide Acme's approvals", async () => {
   expect([after.approvals, after.workflow]).toEqual([before.approvals, before.workflow])
   recordRoutes('specs', [`GET ${SPEC_APPROVALS}`, `PATCH ${SPEC_POLICY}`, ...['approve', 'approvals/withdraw', 'finish', 'reopen', 'review-requests'].map((a) => `POST ${SPEC_PHASE}/${a}`)])
 })
+
+const PROJECT_ITEMS = '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items'
+const ITEM = '/api/v1/orgs/:orgId/work-items/:key'
+const GENERATE = '/api/v1/orgs/:orgId/specs/:specId/work-items/generate'
+/** The titles of the two items and the body of the comment the case keeps in Acme's project; no answer to Globex may hold them. */
+const ITEM_TITLE = 'isolation (OPS-12): a work item kept on purpose'
+const WAITED_TITLE = 'isolation (OPS-12): the item it waits for'
+const ITEM_COMMENT = 'isolation (OPS-12): a comment on the kept work item'
+
+interface KeptItem {
+  id: string
+  key: string
+  version: number
+  title: string
+  status: string
+  waitsFor: Array<{ key: string }>
+}
+
+/** An item of Acme's owner in Acme's project with `title` (SPC-10): the one an earlier run left, else a new one. */
+async function acmeItem(w: World, title: string): Promise<KeptItem> {
+  const list = fill(PROJECT_ITEMS, { orgId: w.acme.id, projectId: w.acme.project.id })
+  const found = await callOk<{ items: Array<{ key: string; title: string }> }>(w.target, w.acme.owner, 'GET', `${list}?q=${encodeURIComponent('isolation')}&limit=100`)
+  const key = found.items.find((i) => i.title === title)?.key ?? (await callOk<{ key: string }>(w.target, w.acme.owner, 'POST', list, CreateWorkItemBody.parse({ title }))).key
+  return callOk<KeptItem>(w.target, w.acme.owner, 'GET', fill(ITEM, { orgId: w.acme.id, key }))
+}
+
+/** Acme's kept item, waiting for the other kept item and with Acme's comment: what Globex must neither see nor change. */
+async function acmeItems(w: World): Promise<{ item: KeptItem; waited: KeptItem }> {
+  const waited = await acmeItem(w, WAITED_TITLE)
+  let item = await acmeItem(w, ITEM_TITLE)
+  const path = fill(ITEM, { orgId: w.acme.id, key: item.key })
+  if (!item.waitsFor.some((d) => d.key === waited.key)) {
+    await callOk(w.target, w.acme.owner, 'POST', `${path}/dependencies`, AddWorkItemDependencyBody.parse({ waitsFor: waited.key }))
+    item = await callOk<KeptItem>(w.target, w.acme.owner, 'GET', path)
+  }
+  const comments = await callOk<{ items: Array<{ body: string }> }>(w.target, w.acme.owner, 'GET', `${path}/comments`)
+  if (!comments.items.some((c) => c.body === ITEM_COMMENT)) await callOk(w.target, w.acme.owner, 'POST', `${path}/comments`, CreateWorkItemCommentBody.parse({ body: ITEM_COMMENT }))
+  return { item, waited }
+}
+
+it("Globex cannot read or change Acme's work items", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${ITEM}`)) waitsFor('SPC-10', 'work items')
+  const { item, waited } = await acmeItems(w)
+  const own = async () => {
+    const path = fill(ITEM, { orgId: w.acme.id, key: item.key })
+    const read = await callOk<KeptItem>(w.target, w.acme.owner, 'GET', path)
+    const comments = await callOk<{ items: Array<{ id: string; body: string }> }>(w.target, w.acme.owner, 'GET', `${path}/comments`)
+    const events = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `${path}/events?limit=100`)
+    const listed = await callOk<{ items: Array<{ key: string }> }>(w.target, w.acme.owner, 'GET', `${fill(PROJECT_ITEMS, { orgId: w.acme.id, projectId: w.acme.project.id })}?limit=100`)
+    return JSON.stringify({ item: [read.id, read.version, read.title, read.status, read.waitsFor.map((d) => d.key)], comments: comments.items.map((c) => [c.id, c.body]), events: events.items.map((e) => e.id), keys: listed.items.map((i) => i.key) })
+  }
+  const before = await own()
+  const secrets = [...secretsOf(w.acme), ITEM_TITLE, WAITED_TITLE, ITEM_COMMENT]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-10's own schemas), so only the refusal can answer
+  const create = CreateWorkItemBody.parse({ title: 'Globex was here' })
+  const update = UpdateWorkItemBody.parse({ version: item.version, title: 'Globex was here' })
+  const cancel = CancelWorkItemBody.parse({ version: item.version, children: true })
+  const restore = WorkItemStateBody.parse({})
+  const depend = AddWorkItemDependencyBody.parse({ waitsFor: waited.key })
+  const link = AddWorkItemLinkBody.parse({ kind: 'thread', workspaceId: unknownId(), threadId: 'isolation-thread' })
+  const comment = CreateWorkItemCommentBody.parse({ body: 'Globex was here' })
+  // An unknown item has a key of the same shape (a number nobody has) and an unknown id
+  const unknownKey = `${w.acme.project.key}-99999999`
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's project, spec and item
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const items = (projectId: string) => fill(PROJECT_ITEMS, { orgId, projectId })
+      await compare(`list (${org})`, who, 'GET', items(w.acme.project.id), items(unknownId()))
+      await compare(`create (${org})`, who, 'POST', items(w.acme.project.id), items(unknownId()), create)
+      await compare(`generate (${org})`, who, 'POST', fill(GENERATE, { orgId, specId: w.acme.spec.id }), fill(GENERATE, { orgId, specId: unknownId() }))
+      for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+        const by = ref === item.key ? 'by key' : 'by id'
+        const at = (key: string) => fill(ITEM, { orgId, key })
+        await compare(`read ${by} (${org})`, who, 'GET', at(ref), at(unknownRef))
+        await compare(`read the brief ${by} (${org})`, who, 'GET', `${at(ref)}?include=brief`, `${at(unknownRef)}?include=brief`)
+        await compare(`change ${by} (${org})`, who, 'PATCH', at(ref), at(unknownRef), update)
+        await compare(`cancel ${by} (${org})`, who, 'POST', `${at(ref)}/cancel`, `${at(unknownRef)}/cancel`, cancel)
+        await compare(`restore ${by} (${org})`, who, 'POST', `${at(ref)}/restore`, `${at(unknownRef)}/restore`, restore)
+        await compare(`history ${by} (${org})`, who, 'GET', `${at(ref)}/events`, `${at(unknownRef)}/events`)
+        await compare(`comments ${by} (${org})`, who, 'GET', `${at(ref)}/comments`, `${at(unknownRef)}/comments`)
+        await compare(`comment ${by} (${org})`, who, 'POST', `${at(ref)}/comments`, `${at(unknownRef)}/comments`, comment)
+        await compare(`add a dependency ${by} (${org})`, who, 'POST', `${at(ref)}/dependencies`, `${at(unknownRef)}/dependencies`, depend)
+        await compare(`remove a dependency ${by} (${org})`, who, 'DELETE', `${at(ref)}/dependencies/${waited.key}`, `${at(unknownRef)}/dependencies/${waited.key}`)
+        await compare(`link ${by} (${org})`, who, 'POST', `${at(ref)}/links`, `${at(unknownRef)}/links`, link)
+        await compare(`unlink ${by} (${org})`, who, 'DELETE', `${at(ref)}/links/${unknownId()}`, `${at(unknownRef)}/links/${unknownId()}`)
+        await compare(`delete ${by} (${org})`, who, 'DELETE', at(ref), at(unknownRef))
+      }
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same item, dependency, comments, history and list as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [
+    `GET ${PROJECT_ITEMS}`,
+    `POST ${PROJECT_ITEMS}`,
+    `POST ${GENERATE}`,
+    `GET ${ITEM}`,
+    `PATCH ${ITEM}`,
+    `DELETE ${ITEM}`,
+    ...['cancel', 'restore', 'comments', 'dependencies', 'links'].map((a) => `POST ${ITEM}/${a}`),
+    ...['events', 'comments'].map((a) => `GET ${ITEM}/${a}`),
+    `DELETE ${ITEM}/dependencies/:otherKey`,
+    `DELETE ${ITEM}/links/:linkId`,
+  ])
+}, 180_000)
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
 // is there too, and the case must be written once both are

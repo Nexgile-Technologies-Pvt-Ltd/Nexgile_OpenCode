@@ -43,6 +43,8 @@ import { allowedSpecsActions, findLiveProject, type SpecsActor } from '../authz.
 import { getProject, touchProject } from '../store.ts'
 import { claimInProgress } from './claims.ts'
 import { findCycle, graphOf } from './dependencies.ts'
+import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
 import { findItem, itemJson, keyOf, keysOf, readItem, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
 import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
@@ -57,6 +59,8 @@ export interface WorkItemsContext extends SpecsEventContext {
   /** The routes' rate-limit store, for the comments' 30 a minute (SPC-05's limit); without one nobody is limited by it. */
   rateLimits?: Pick<RateLimitStore, 'hit'>
   logger?: Pick<Logger, 'info' | 'warn'>
+  /** PLT-12's notifier for the `specs.work_item.*` types (notify.ts); without one nobody is notified. */
+  notifier?: SpecsNotifier
 }
 
 /** Who makes a change: a person, or a program acting for one (`source`), with the request for the audit row. */
@@ -274,6 +278,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, { to: status })
   // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)
   if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
+  await notifyItemChange(tx, c.notifier, actor, null, row, source, at.getTime())
   await touchProject(tx, projectId, at)
   return row
 }
@@ -408,6 +413,7 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const fields = changes.map((ch) => ch.field as WorkItemField)
   await recordItem(tx, c, verb, after, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, statusChanged ? { from: row.status, to } : undefined)
+  await notifyItemChange(tx, c.notifier, actor, row, after, source, at.getTime())
   await touchProject(tx, row.projectId, at)
   return after
 }
@@ -518,11 +524,21 @@ export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   return updateWorkItem(tx, c, actor, itemId, { status: 'canceled' })
 }
 
-/** Restore a canceled item to the status it had (Blocked without its reason comes back as Ready). 409 `conflict` when it is not canceled. */
+/**
+ * Restore an item. A canceled item gets the status it had (Blocked without its reason comes back as Ready) and its task
+ * line back. An item whose task line was deleted from tasks.md ("Put back in tasks.md") is attached again and the sync
+ * writes a new line for it under its parent's, with its key. 409 `conflict` when it is neither.
+ */
 export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version?: number): Promise<WorkItemRow> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (version !== undefined && version !== row.version) throw await versionConflict(tx, row)
+  if (row.status !== 'canceled' && row.detachedAt && row.taskRef) {
+    await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
+    const after = await updateWorkItem(tx, c, actor, itemId, { detached: false })
+    await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: after.version })
+    return after
+  }
   if (row.status !== 'canceled') throw new ApiError('conflict', 'This item is not canceled.', { details: { reason: 'not_canceled', status: row.status } })
   const back: WorkItemStatus = row.canceledFrom && row.canceledFrom !== 'blocked' ? row.canceledFrom : row.canceledFrom === 'blocked' ? 'ready' : 'backlog'
   return updateWorkItem(tx, c, actor, itemId, { status: back })

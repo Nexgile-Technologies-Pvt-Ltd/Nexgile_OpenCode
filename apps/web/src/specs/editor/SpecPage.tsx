@@ -204,6 +204,7 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                         key={doc.value.id}
                         orgId={org.orgId}
                         projectId={project.id}
+                        orgSlug={org.slug}
                         allowed={project.allowed}
                         specId={ready.id}
                         document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
