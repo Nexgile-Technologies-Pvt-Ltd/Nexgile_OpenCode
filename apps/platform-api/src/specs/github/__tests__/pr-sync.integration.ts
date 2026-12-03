@@ -1,0 +1,783 @@
+/**
+ * SPC-12 M2 on PostgreSQL: pull requests that follow work items, end to end. OPS-01's fake GitHub changes its pull
+ * requests through the `_dev/pulls` routes and sends their signed webhooks to the real webhook route (through a small
+ * forwarder into this process's app); PLT-05's `github.webhook` job publishes them on the Git event bus, where the
+ * subscriber records each delivery and queues one read per pull request; the read job asks the fake's GraphQL with a
+ * real installation token and applies what it answers. SPC-02's co-editing service runs, so a status GitHub sets is
+ * written to the task line's checkbox in tasks.md.
+ *
+ * Covered (#421): a key in the title links the pull request and moves the item, with one `github` event naming the
+ * pull request, and the checkbox follows (AC1, within 10 s with a real worker); a draft on a branch naming the key, then
+ * ready (AC2); two pull requests and merges, and `doneOnMerge` off (AC3); closing unmerged, and Canceled and Blocked
+ * items never moved (AC4); a link a person removed is not made again (AC5); keys of other projects, in fenced code or
+ * lower case in the title (AC6); the same delivery twice, deliveries out of order and late (AC7); checks and reviews
+ * (AC8); a merge whose webhook never came, fixed by the reconciliation (AC9); a program's Done before and after a merge
+ * (AC10); concurrent reads (AC11); the backfill when a repository is connected (AC12's backfill; the re-scan route is
+ * M3); the PR comment, kept to one, edited on unlink, titles escaped, skipped without pull requests write (AC13); two
+ * organisations with the same project key (AC14); reads that time out, retried, then the reconciliation (AC16); the
+ * kill switch (AC17); the installation deleted, with no GraphQL call after (AC15); `status` deliveries; the debounce;
+ * delivery retention. Run by `bun run test:platform`.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { WorkItemDetail } from '@nexgile/platform-client'
+import { parseSpecMarkdown, readSpecTasks } from '@nexgile/spec-editor'
+import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
+import { githubConfigOf } from '../../../../test/helpers/github.ts'
+import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { ApiError } from '../../../http/errors.ts'
+import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { startWorker } from '../../../jobs/worker.ts'
+import { Lifecycle } from '../../../lifecycle.ts'
+import { GitHubClient } from '../../../modules/git/github/client.ts'
+import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
+import { specsActivityJobKind } from '../../activity.ts'
+import { startCollab, type CollabService } from '../../collab/index.ts'
+import { registerSpecsJobs } from '../../jobs.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { RECONCILE_JOB as TASKS_JOB } from '../../work-items/queue.ts'
+import { updateWorkItem, type WorkItemsContext } from '../../work-items/service.ts'
+import { registerWorkItemJobs, startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
+import { MARKER } from '../comment.ts'
+import {
+  BACKFILL_JOB,
+  COMMENT_JOB,
+  deleteOldDeliveries,
+  handleDelivery,
+  READ_JOB,
+  readAndApply,
+  reconcile,
+  registerPrSyncJobs,
+  startPrSync,
+  type PrSyncEnv,
+} from '../pr-sync.ts'
+
+setDefaultTimeout(60_000)
+
+let gh: FakeGitHub
+let w: OrgsWorld
+let c: TwoOrgContext
+let forwarder: ReturnType<typeof Bun.serve>
+let collab: CollabService
+let queue: JobQueue
+let env: PrSyncEnv
+let stopSync: () => void = () => {}
+let stopWorkItems: () => void = () => {}
+let sctx: SpecsContext
+let wctx: WorkItemsContext
+let A = ''
+let B = ''
+const P = {} as Record<'owner' | 'editor' | 'viewer' | 'ownerB' | 'viewerB', Person>
+const registry = new JobRegistry()
+const log = createCapturingLogger({ env: 'test', version: 'test' })
+/** The webhooks the fake sends: answered 503 while `blocked` (a GitHub outage of deliveries). */
+const hooks = { blocked: false }
+const flag = { on: true }
+const seen = { deliveries: [] as string[], graphql: [] as string[], corrections: 0, latency: [] as number[] }
+
+const REPO = { alpha: 'octo-org/alpha', beta: 'octo-org/beta', gamma: 'octo-org/gamma', secret: 'octo-hidden/secret' }
+const repoId = { alpha: '', beta: '', gamma: '', secret: '' }
+const installationRow = { a: '', b: '' }
+const project = { nex: '', ops: '', unc: '', bkf: '', nexB: '' }
+let plan = { specId: '', documentId: '' }
+
+const PLAN = `# Implementation Plan
+
+- [ ] 1. Set up the project structure
+  - Create the folders
+- [ ] 2. Implement the data models
+  - [x] 2.1 Create the User model
+  - [ ] 2.2 Write unit tests for the User model
+- [-] 3. Wire the API
+`
+
+const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issues: 'write', metadata: 'read', pull_requests: 'write', statuses: 'read' }
+
+// ---- helpers ----
+
+const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+const scalar = async (q: Promise<unknown>) => Object.values(((await q) as Array<Record<string, unknown>>)[0] ?? {})[0]
+
+/** Claim the jobs of `kind` (made due now) and run them as the worker does; each run's error, or null. */
+async function run(kind: string): Promise<Array<Error | null>> {
+  await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
+  const def = registry.get(kind)
+  if (!def) throw new Error(`${kind} is not registered`)
+  const out: Array<Error | null> = []
+  for (const job of await queue.claim('prs-test', [kind], 100, 60)) {
+    const ctx: JobContext = { jobId: job.id, kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date() }
+    try {
+      await def.handler(job.payload, ctx)
+      await queue.complete(job.id, 'prs-test')
+      out.push(null)
+    } catch (err) {
+      await queue.fail(job.id, 'prs-test', err)
+      out.push(err as Error)
+    }
+  }
+  return out
+}
+
+/** A change through the fake's `_dev/pulls` routes (its webhook goes to the platform); the fake's answer. */
+async function dev(repo: string, path: string, body: Record<string, unknown> = {}): Promise<{ number: number; delivery: string; status: number }> {
+  const res = await fetch(`${gh.apiUrl}/_dev/pulls/${repo}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const out = (await res.json()) as { number: number; delivery: string; status: number }
+  if (!hooks.blocked) expect(res.status).toBeLessThan(300)
+  return out
+}
+
+/** The webhook jobs, then the reads they queued, then the PR comments; every job must work. */
+async function deliver(): Promise<void> {
+  expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+  expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+}
+
+const open = (repo: string, title: string, opts: { head?: string; body?: string; draft?: boolean } = {}) =>
+  dev(repo, '', { title, head: opts.head ?? `b-${Bun.randomUUIDv7().slice(-12)}`, ...(opts.body !== undefined ? { body: opts.body } : {}), ...(opts.draft ? { draft: true } : {}) }).then((r) => r.number)
+
+async function item(key: string, orgId = A, who: Person = orgId === A ? P.viewer : P.viewerB): Promise<WorkItemDetail> {
+  const res = await w.call(who, 'GET', `${org(orgId)}/work-items/${key}`)
+  expect(res.status).toBe(200)
+  return WorkItemDetail.parse(res.body)
+}
+
+const prLinks = async (key: string, orgId = A) => (await item(key, orgId)).links.filter((l) => l.kind === 'pull_request')
+
+async function eventsOf(key: string, orgId = A): Promise<Array<{ source: string; sourceRef: string | null; field: string; old: unknown; new: unknown }>> {
+  const id = (await item(key, orgId)).id
+  return (await w.t.admin`select source, source_ref as "sourceRef", field, old, new from work_item_events where item_id = ${id} and field <> 'created' order by at, id`) as never
+}
+
+/** A work item of the project (made by the editor), set to `status` by a person when given; its key. */
+async function newItem(projectId: string, title: string, status?: 'ready' | 'in_progress' | 'blocked' | 'canceled', orgId = A): Promise<string> {
+  const who = orgId === A ? P.editor : P.ownerB
+  const made = await w.call(who, 'POST', `${org(orgId)}/spec-projects/${projectId}/work-items`, { title })
+  expect(made.status).toBe(201)
+  const key = made.body.key as string
+  if (status === 'canceled') expect((await w.call(who, 'POST', `${org(orgId)}/work-items/${key}/cancel`, {})).status).toBe(200)
+  else if (status) {
+    const res = await w.call(who, 'PATCH', `${org(orgId)}/work-items/${key}`, { version: 1, status, ...(status === 'blocked' ? { blockedReason: 'Waiting for the design review' } : {}) })
+    expect(res.status).toBe(200)
+  }
+  return key
+}
+
+async function setPrSync(projectId: string, settings: Partial<{ moveItems: boolean; doneOnMerge: boolean; commentOnPr: boolean }>): Promise<void> {
+  await w.t.admin`update spec_projects set settings = jsonb_set(settings, '{prSync}', (settings->'prSync') || ${JSON.stringify(settings)}::text::jsonb) where id = ${projectId}`
+}
+
+const graphqlCalls = () => gh.requests.filter((r) => r.path === '/graphql').length
+const markdown = async () => (await scalar(w.t.admin`select markdown from spec_documents where id = ${plan.documentId}`)) as string
+const boxOf = async (key: string) => readSpecTasks(parseSpecMarkdown(await markdown(), 'tasks').doc).find((t) => t.itemKey === key)?.state ?? null
+
+async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 10_000): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await read()
+    if (ok(v)) return v
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await Bun.sleep(25)
+  }
+}
+
+function envOf(over: Partial<PrSyncEnv> = {}): PrSyncEnv {
+  return {
+    db: w.t.db,
+    work: wctx,
+    logger: log.logger,
+    enabled: () => flag.on,
+    github: { client: w.deps.git.client, tokens: w.deps.git.tokens, botLogin: async () => gh.state.botLogin },
+    publicUrl: BASE,
+    metrics: {
+      deliveries: { inc: (labels) => void seen.deliveries.push(String(labels?.result)) },
+      latency: { observe: (_labels, value) => void seen.latency.push(value) },
+      graphqlCalls: { inc: (labels) => void seen.graphql.push(String(labels?.status)) },
+      corrections: { inc: (_labels, value = 1) => void (seen.corrections += value) },
+    },
+    queue,
+    // one window per millisecond: each test's deliveries are read when it asks (the debounce has its own test)
+    debounceMs: 1,
+    ...over,
+  }
+}
+
+/** Start the sync with `next` in place of the running env (the jobs use the started one). */
+function restart(next: PrSyncEnv): void {
+  stopSync()
+  env = next
+  stopSync = startPrSync(env, w.deps.git.bus)
+}
+
+// ---- the world ----
+
+beforeAll(async () => {
+  forwarder = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      if (hooks.blocked) return new Response('{"message":"blocked"}', { status: 503 })
+      const headers: Record<string, string> = {}
+      for (const h of ['content-type', 'x-github-event', 'x-github-delivery', 'x-hub-signature-256', 'user-agent']) headers[h] = req.headers.get(h) ?? ''
+      const res = await w.fetch(`${BASE}/api/v1/webhooks/github`, { method: 'POST', headers, body: await req.text() })
+      return new Response(await res.text(), { status: res.status })
+    },
+  })
+  gh = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true, webhookTarget: `http://127.0.0.1:${forwarder.port}/` })
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  c = await twoOrgs(w, 'prs')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.ownerB = c.members.B.owner
+  P.viewerB = c.members.B.viewer
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
+  wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+  queue = createJobQueue(w.t.db)
+
+  // PLT-05's rows for the fake's installations: 42 (octo-org) is A's, 43 (octo-hidden) is B's
+  const now = new Date()
+  const install = async (orgId: string, owner: Person, external: number, login: string, repos: Array<[keyof typeof repoId, number]>) => {
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${id}, ${orgId}, 'github', ${String(external)}, ${login}, 'organization', 'selected', ${PERMISSIONS}::jsonb, ${owner.userId}, ${now}, ${now})`
+    for (const [key, ext] of repos) {
+      repoId[key] = Bun.randomUUIDv7()
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${repoId[key]}, ${orgId}, ${id}, 'github', ${String(ext)}, ${REPO[key]}, 'main', true, ${`${gh.webUrl}/${REPO[key]}`}, ${`${gh.webUrl}/${REPO[key]}.git`}, ${now})`
+    }
+    return id
+  }
+  installationRow.a = await install(A, P.owner, 42, 'octo-org', [['alpha', 50_001], ['beta', 50_002], ['gamma', 50_003]])
+  installationRow.b = await install(B, P.ownerB, 43, 'octo-hidden', [['secret', 50_101]])
+
+  // main.ts: the webhook job, the co-editing service, the work items' sync and write-back, the activity jobs, SPC-12
+  registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
+  const config = { ...w.config.specsCollab, groupCommitMs: 20, materializeDebounceMs: 50, materializeMaxMs: 300, compactAfterUpdates: 100_000, compactAfterBytes: 64 * 1024 * 1024 }
+  collab = await startCollab({ db: w.t.db, config, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+  stopWorkItems = startWorkItems(workItemsEnv(w.deps))
+  registerSpecsJobs(registry)
+  registerWorkItemJobs(registry)
+  registerPrSyncJobs(registry)
+  env = envOf()
+  stopSync = startPrSync(env, w.deps.git.bus)
+
+  // projects: NEX (alpha, with a tasks.md), OPS (beta; Done on merge off, the PR comment on), UNC (no repository),
+  // BKF (gamma, connected later), and B's own NEX (secret)
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      for (const [k, key] of [['nex', 'NEX'], ['ops', 'OPS'], ['unc', 'UNC'], ['bkf', 'BKF']] as const) {
+        const p = await createProject(tx, sctx, owner, { name: `Pull requests ${key}`, key, description: 'SPC-12', visibility: 'organisation' })
+        await putMember(tx, sctx, owner, p.id, P.editor.userId, 'editor')
+        project[k] = p.id
+      }
+      await connectRepository(tx, sctx, owner, project.nex, { gitRepositoryId: repoId.alpha })
+      await connectRepository(tx, sctx, owner, project.ops, { gitRepositoryId: repoId.beta })
+      const made = await createSpec(tx, sctx, owner, project.nex, { name: 'Login flow', type: 'feature', description: 'SPC-12', markdown: { tasks: PLAN } })
+      plan = { specId: made.spec.id, documentId: made.documents.find((d) => d.kind === 'tasks')!.id }
+    },
+    { userId: P.owner.userId },
+  )
+  await w.t.db.withOrg(
+    B,
+    async (tx) => {
+      const p = await createProject(tx, sctx, { userId: P.ownerB.userId, source: 'person' }, { name: 'B pull requests', key: 'NEX', description: 'SPC-12', visibility: 'organisation' })
+      project.nexB = p.id
+      await connectRepository(tx, sctx, { userId: P.ownerB.userId, source: 'person' }, p.id, { gitRepositoryId: repoId.secret })
+    },
+    { userId: P.ownerB.userId },
+  )
+  await setPrSync(project.ops, { doneOnMerge: false, commentOnPr: true })
+  // the connections' backfills find no pull request yet
+  expect((await run(specsActivityJobKind('pr-sync.backfill'))).filter(Boolean)).toEqual([])
+  expect((await run(BACKFILL_JOB)).filter(Boolean)).toEqual([])
+  // NEX-1 to NEX-5 from the plan: ready, ready, done, ready, in progress
+  const generated = await w.call(P.editor, 'POST', `${org()}/specs/${plan.specId}/work-items/generate`)
+  expect([generated.status, generated.body.created]).toEqual([200, ['NEX-1', 'NEX-2', 'NEX-3', 'NEX-4', 'NEX-5']])
+}, 120_000)
+
+afterAll(async () => {
+  stopSync()
+  stopWorkItems()
+  await collab?.close()
+  forwarder?.stop(true)
+  await gh?.stop()
+  if (!w) return
+  // no installation token in a log line
+  const tokens = [...(gh?.state.installationTokens.keys() ?? [])]
+  const lines = [...log.lines, ...w.lines]
+  expect(tokens.length).toBeGreaterThan(0)
+  expect(lines.filter((l) => tokens.some((t) => l.includes(t)))).toEqual([])
+  expect(lines.filter((l) => /\bghs_[A-Za-z0-9]{8}/.test(l))).toEqual([])
+  await w.close()
+})
+
+// ---- AC1, AC2 ----
+
+describe('a pull request naming a key', () => {
+  test('AC1: "NEX-1 …" links NEX-1, moves it Ready → In review with one github event naming the pull request, and its task line shows [-]', async () => {
+    expect((await item('NEX-1')).status).toBe('ready')
+    const number = await open(REPO.alpha, 'NEX-1 Set up the project structure', { head: 'project-structure' })
+    await deliver()
+    const nex1 = await item('NEX-1')
+    expect(nex1.status).toBe('in_review')
+    const [link] = nex1.links
+    expect(link).toMatchObject({ kind: 'pull_request', origin: 'mention', createdBy: null })
+    expect(link!.ref).toMatchObject({ repo: REPO.alpha, number, url: `${gh.webUrl}/${REPO.alpha}/pull/${number}`, title: 'NEX-1 Set up the project structure', state: 'open', checks: 'none', headRef: 'project-structure', author: 'octo-owner', mergedAt: null, staleSince: null })
+    const ref = `${REPO.alpha}#${number}`
+    expect(await eventsOf('NEX-1')).toEqual([
+      { source: 'github', sourceRef: ref, field: 'links', old: null, new: { kind: 'pull_request', repo: REPO.alpha, number } },
+      { source: 'github', sourceRef: ref, field: 'status', old: 'ready', new: 'in_review' },
+    ])
+    const activity = (await w.t.admin`select verb, source, source_ref as "sourceRef", actor_user_id as "actor" from spec_activity where object_id = ${nex1.id} and verb <> 'specs.work_item.created' order by id`) as Array<Record<string, unknown>>
+    expect(activity).toEqual([
+      { verb: 'specs.work_item.linked', source: 'github', sourceRef: ref, actor: null },
+      { verb: 'specs.work_item.updated', source: 'github', sourceRef: ref, actor: null },
+    ])
+    // the write-back of the status to tasks.md
+    expect((await run(TASKS_JOB)).filter(Boolean)).toEqual([])
+    expect(await until(() => boxOf('NEX-1'), (b) => b === '-', 'task 1 to show [-]')).toBe('-')
+    expect(seen.deliveries).toContain('applied')
+    expect(seen.graphql).toContain('ok')
+    // the same read again changes nothing
+    await readAndApply(env, A, { repositoryId: repoId.alpha, number, trigger: 'reconcile' })
+    expect(await eventsOf('NEX-1')).toHaveLength(2)
+  })
+
+  test('AC1 with a real worker and the 5-second window: the item is In review within 10 s of the pull request', async () => {
+    const key = await newItem(project.nex, 'Measured by the clock', 'ready')
+    env.debounceMs = 5_000
+    const lifecycle = new Lifecycle()
+    const worker = startWorker({ logger: log.logger, lifecycle, db: w.t.db, jobs: { pollMs: 1000, concurrency: 8, lockSeconds: 30 }, registry })
+    try {
+      const started = Date.now()
+      await open(REPO.alpha, `${key} Measured`)
+      await until(() => item(key), (i) => i.status === 'in_review', `${key} In review`, 12_000)
+      const took = Date.now() - started
+      expect(took).toBeLessThan(10_000)
+      expect(seen.latency.at(-1)!).toBeLessThan(10)
+    } finally {
+      await worker.stop()
+      env.debounceMs = 1
+    }
+  })
+
+  test('AC2: a draft on branch nex-2-data-models moves NEX-2 to In progress; ready for review moves it to In review', async () => {
+    const number = await open(REPO.alpha, 'Data models', { head: 'nex-2-data-models', draft: true })
+    await deliver()
+    expect((await item('NEX-2')).status).toBe('in_progress')
+    expect((await prLinks('NEX-2'))[0]!.ref).toMatchObject({ state: 'draft', headRef: 'nex-2-data-models' })
+    await dev(REPO.alpha, `/${number}/ready`)
+    await deliver()
+    expect((await item('NEX-2')).status).toBe('in_review')
+    expect((await eventsOf('NEX-2')).filter((e) => e.field === 'status' && e.source === 'github').map((e) => [e.old, e.new])).toEqual([
+      ['ready', 'in_progress'],
+      ['in_progress', 'in_review'],
+    ])
+  })
+})
+
+// ---- AC3, AC4 ----
+
+describe('merges and closes', () => {
+  test('AC3: with two pull requests, the first merge keeps NEX-4 In review; the second sets Done and [x]', async () => {
+    const first = await open(REPO.alpha, 'NEX-4 tests, part 1')
+    const second = await open(REPO.alpha, 'NEX-4 tests, part 2')
+    await deliver()
+    expect((await item('NEX-4')).status).toBe('in_review')
+    await dev(REPO.alpha, `/${first}/merge`)
+    await deliver()
+    expect((await item('NEX-4')).status).toBe('in_review')
+    await dev(REPO.alpha, `/${second}/merge`)
+    await deliver()
+    const nex4 = await item('NEX-4')
+    expect(nex4.status).toBe('done')
+    expect(nex4.links.map((l) => (l.kind === 'pull_request' ? l.ref.state : null))).toEqual(['merged', 'merged'])
+    expect((await eventsOf('NEX-4')).filter((e) => e.field === 'status' && e.source === 'github').map((e) => [e.old, e.new, e.sourceRef])).toEqual([
+      ['ready', 'in_review', `${REPO.alpha}#${first}`],
+      ['in_review', 'done', `${REPO.alpha}#${second}`],
+    ])
+    expect((await run(TASKS_JOB)).filter(Boolean)).toEqual([])
+    expect(await until(() => boxOf('NEX-4'), (b) => b === 'x', 'task 2.2 to show [x]')).toBe('x')
+  })
+
+  test('AC3: with Done on merge off (OPS), a merge leaves the item In review', async () => {
+    const key = await newItem(project.ops, 'Rotate the keys')
+    const number = await open(REPO.beta, `${key} Rotate the keys`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    await dev(REPO.beta, `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    expect((await prLinks(key))[0]!.ref).toMatchObject({ state: 'merged' })
+    expect(typeof (await prLinks(key))[0]!.ref.mergedAt).toBe('string')
+  })
+
+  test('AC4: closing the only open pull request unmerged moves In review back to In progress; Canceled and Blocked never move', async () => {
+    const key = await newItem(project.nex, 'Closed without merging', 'ready')
+    const canceled = await newItem(project.nex, 'Canceled one', 'canceled')
+    const blocked = await newItem(project.nex, 'Blocked one', 'blocked')
+    const number = await open(REPO.alpha, `${key} ${canceled} ${blocked} together`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    await dev(REPO.alpha, `/${number}/close`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_progress')
+    for (const k of [canceled, blocked]) {
+      const it = await item(k)
+      expect(it.status).toBe(k === canceled ? 'canceled' : 'blocked')
+      expect(it.links).toHaveLength(1)
+      expect((await eventsOf(k)).filter((e) => e.source === 'github').map((e) => e.field)).toEqual(['links'])
+    }
+  })
+})
+
+// ---- AC5, AC6 ----
+
+describe('links people removed and keys that do not count', () => {
+  test('AC5: a person unlinks a pull request a mention linked; an edit naming the key again does not link it again', async () => {
+    const key = await newItem(project.nex, 'Unlinked by a person')
+    const number = await open(REPO.alpha, `${key} first try`)
+    await deliver()
+    const [link] = await prLinks(key)
+    expect((await w.call(P.editor, 'DELETE', `${org()}/work-items/${key}/links/${link!.id}`)).status).toBe(204)
+    await dev(REPO.alpha, `/${number}/edit`, { body: `Still about ${key}` })
+    await deliver()
+    expect(await prLinks(key)).toEqual([])
+    expect(await scalar(w.t.admin`select count(*)::int from work_item_links where item_id = ${(await item(key)).id}`)).toBe(1)
+  })
+
+  test("AC6: a key of a project not connected to the repository, a key in fenced code and a lower-case key in the title link nothing", async () => {
+    const unc = await newItem(project.unc, 'Not connected')
+    const fenced = await newItem(project.nex, 'Only in code')
+    const lower = await newItem(project.nex, 'Lower case')
+    await open(REPO.alpha, `${unc} and ${lower.toLowerCase()}`, { body: `\`\`\`\n${fenced}\n\`\`\`` })
+    await deliver()
+    for (const k of [unc, fenced, lower]) expect(await prLinks(k)).toEqual([])
+  })
+})
+
+// ---- AC7, AC8, status, the debounce ----
+
+describe('deliveries', () => {
+  test('AC7: the same delivery twice queues one read and changes nothing the second time', async () => {
+    const key = await newItem(project.nex, 'Delivered twice', 'ready')
+    hooks.blocked = true
+    const { number } = await dev(REPO.alpha, '', { title: `${key} twice`, head: `twice-${Date.now()}` })
+    hooks.blocked = false
+    const e = { provider: 'github' as const, orgId: A, repositoryId: repoId.alpha, event: 'pull_request', action: 'opened', deliveryId: Bun.randomUUIDv7(), payload: { number, pull_request: { number } } }
+    expect(await handleDelivery(env, e)).toBe('applied')
+    expect(await handleDelivery(env, e)).toBe('duplicate')
+    expect(await scalar(w.t.admin`select count(*)::int from jobs where kind = ${READ_JOB} and payload->>'deliveryId' = ${e.deliveryId}`)).toBe(1)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(key)).status).toBe('in_review')
+    expect(await handleDelivery(env, e)).toBe('duplicate')
+    expect(await run(READ_JOB)).toEqual([])
+    expect((await eventsOf(key)).filter((x) => x.source === 'github')).toHaveLength(2)
+    expect(seen.deliveries).toContain('duplicate')
+  })
+
+  test('AC7: an opened delivery after the merge, and a late check_run, leave what GitHub shows now', async () => {
+    const key = await newItem(project.nex, 'Out of order', 'ready')
+    const number = await open(REPO.alpha, `${key} out of order`)
+    await dev(REPO.alpha, `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('done')
+    const before = await eventsOf(key)
+    for (const [event, action, payload] of [
+      ['pull_request', 'opened', { number, pull_request: { number } }],
+      ['check_run', 'completed', { check_run: { pull_requests: [{ number }] } }],
+    ] as const) {
+      expect(await handleDelivery(env, { provider: 'github', orgId: A, repositoryId: repoId.alpha, event, action, deliveryId: Bun.randomUUIDv7(), payload })).toBe('applied')
+    }
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(key)).status).toBe('done')
+    expect(await eventsOf(key)).toEqual(before)
+  })
+
+  test('AC8: checks failing then passing, and an approving review, show on the link without moving the item', async () => {
+    const key = await newItem(project.nex, 'Checked and reviewed')
+    const number = await open(REPO.alpha, `${key} checks`)
+    await deliver()
+    const statusEvents = async () => (await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').length
+    const moves = await statusEvents()
+    await dev(REPO.alpha, `/${number}/checks`, { conclusion: 'failure' })
+    await deliver()
+    expect((await prLinks(key))[0]!.ref.checks).toBe('failing')
+    await dev(REPO.alpha, `/${number}/checks`, { conclusion: 'success' })
+    await deliver()
+    expect((await prLinks(key))[0]!.ref.checks).toBe('passing')
+    await dev(REPO.alpha, `/${number}/reviews`, { state: 'APPROVED' })
+    await deliver()
+    expect((await prLinks(key))[0]!.ref.review).toBe('approved')
+    expect(await statusEvents()).toBe(moves)
+  })
+
+  test("a status delivery reads the open pull requests linked on its branches", async () => {
+    const key = await newItem(project.nex, 'Status on a branch')
+    const number = await open(REPO.alpha, `${key} status`, { head: 'status-branch' })
+    await deliver()
+    await dev(REPO.alpha, `/${number}/checks`, { conclusion: 'failure' })
+    // the check_suite delivery is lost; a status delivery names the branch
+    await w.t.admin`update jobs set status = 'done' where kind = ${WEBHOOK_JOB} and status = 'queued'`
+    expect(await handleDelivery(env, { provider: 'github', orgId: A, repositoryId: repoId.alpha, event: 'status', action: null, deliveryId: Bun.randomUUIDv7(), payload: { branches: [{ name: 'status-branch' }, { name: 'main' }] } })).toBe('applied')
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await prLinks(key))[0]!.ref.checks).toBe('failing')
+  })
+
+  test('the 5-second window: ten check deliveries in a burst queue one read', async () => {
+    const key = await newItem(project.nex, 'Bursty checks')
+    const number = await open(REPO.alpha, `${key} burst`)
+    await deliver()
+    const burst = envOf({ debounceMs: 5_000 })
+    // start just after a window opens, so the burst stays in one
+    await Bun.sleep(5_000 - (Date.now() % 5_000) + 20)
+    for (let i = 0; i < 10; i++) {
+      expect(await handleDelivery(burst, { provider: 'github', orgId: A, repositoryId: repoId.alpha, event: 'check_run', action: 'completed', deliveryId: Bun.randomUUIDv7(), payload: { check_run: { pull_requests: [{ number }] } } })).toBe('applied')
+    }
+    const jobs = (await w.t.admin`select run_at from jobs where kind = ${READ_JOB} and status = 'queued' and payload->>'number' = ${String(number)}`) as Array<{ run_at: Date }>
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]!.run_at.getTime() % 5_000).toBe(0)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+  })
+})
+
+// ---- AC9, AC10, AC11 ----
+
+describe('reconciliation, programs and concurrency', () => {
+  test("AC9: a merge whose webhook never came is set Done by the reconciliation, once", async () => {
+    const key = await newItem(project.nex, 'Missed merge', 'ready')
+    const number = await open(REPO.alpha, `${key} missed`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    hooks.blocked = true
+    try {
+      await dev(REPO.alpha, `/${number}/merge`)
+    } finally {
+      hooks.blocked = false
+    }
+    expect(await run(WEBHOOK_JOB)).toEqual([])
+    expect((await item(key)).status).toBe('in_review')
+    const corrections = seen.corrections
+    expect(await reconcile(env)).toBeGreaterThan(0)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(key)).status).toBe('done')
+    expect(seen.corrections).toBe(corrections + 1)
+    expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').map((e) => e.new)).toEqual(['in_review', 'done'])
+    // a reconciliation again changes nothing
+    await reconcile(env)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github')).toHaveLength(2)
+  })
+
+  test('AC10: an MCP client cannot set Done before the merge (403 needs_person) and can after it', async () => {
+    const key = await newItem(project.ops, 'Done by a program')
+    const number = await open(REPO.beta, `${key} program`)
+    await deliver()
+    const mcp = { userId: P.editor.userId, source: 'mcp' as const }
+    const setDone = async () => w.t.db.withOrg(A, async (tx) => updateWorkItem(tx, wctx, mcp, (await item(key)).id, { status: 'done' }, { ignoreVersion: true }), { userId: P.editor.userId })
+    const refused = await setDone().catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(ApiError)
+    expect((refused as ApiError).code).toBe('needs_person')
+    await dev(REPO.beta, `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    expect((await setDone()).status).toBe('done')
+  })
+
+  test('AC11: two deliveries and three reads of one pull request at once give one link and one status change', async () => {
+    const key = await newItem(project.nex, 'Raced', 'ready')
+    hooks.blocked = true
+    const { number } = await dev(REPO.alpha, '', { title: `${key} raced`, head: `raced-${Date.now()}` })
+    hooks.blocked = false
+    const delivery = (action: string) => ({ provider: 'github' as const, orgId: A, repositoryId: repoId.alpha, event: 'pull_request', action, deliveryId: Bun.randomUUIDv7(), payload: { number, pull_request: { number } } })
+    expect(await Promise.all([handleDelivery(env, delivery('opened')), handleDelivery(env, delivery('edited'))])).toEqual(['applied', 'applied'])
+    await Promise.all([1, 2, 3].map(() => readAndApply(env, A, { repositoryId: repoId.alpha, number, trigger: 'webhook' })))
+    await run(READ_JOB)
+    expect(await prLinks(key)).toHaveLength(1)
+    expect((await eventsOf(key)).filter((e) => e.source === 'github').map((e) => e.field)).toEqual(['links', 'status'])
+  })
+})
+
+// ---- AC12 (backfill), AC13, AC14 ----
+
+describe('backfill, the PR comment and two organisations', () => {
+  test('AC12: connecting a repository links its open pull requests (moving their items) and recent merges (not moving theirs)', async () => {
+    const keys = [await newItem(project.bkf, 'One'), await newItem(project.bkf, 'Two'), await newItem(project.bkf, 'Three'), await newItem(project.bkf, 'Merged')]
+    for (const k of keys.slice(0, 3)) await open(REPO.gamma, `${k} open`)
+    const merged = await open(REPO.gamma, `${keys[3]} merged`)
+    await dev(REPO.gamma, `/${merged}/merge`)
+    // gamma is no project's yet: the deliveries are recorded and read nothing
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    expect(await run(READ_JOB)).toEqual([])
+    expect(seen.deliveries).toContain('not_connected')
+    await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, project.bkf, { gitRepositoryId: repoId.gamma }), { userId: P.owner.userId })
+    expect((await run(specsActivityJobKind('pr-sync.backfill'))).filter(Boolean)).toEqual([])
+    expect((await run(BACKFILL_JOB)).filter(Boolean)).toEqual([])
+    for (const k of keys.slice(0, 3)) {
+      expect((await item(k)).status).toBe('in_review')
+      expect(await prLinks(k)).toHaveLength(1)
+    }
+    expect((await item(keys[3]!)).status).toBe('backlog')
+    expect((await prLinks(keys[3]!))[0]!.ref.state).toBe('merged')
+    expect(await scalar(w.t.admin`select pr_backfilled_at is not null from spec_project_repositories where project_id = ${project.bkf}`)).toBe(true)
+  })
+
+  test('AC13: one comment lists the linked items; unlinking one edits it; the titles are escaped; no second comment', async () => {
+    const k1 = await newItem(project.ops, 'Commented [x](https://evil.test) <b>@team</b>')
+    const k2 = await newItem(project.ops, 'Second item')
+    const number = await open(REPO.beta, `${k1} and ${k2}`)
+    await deliver()
+    expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+    const comments = () => gh.state.pull(REPO.beta, number)!.comments
+    expect(comments()).toHaveLength(1)
+    const body = comments()[0]!.body
+    expect(body.startsWith(MARKER)).toBe(true)
+    expect(comments()[0]!.author).toBe(gh.state.botLogin)
+    expect(body).toContain(`- [${k1}](${BASE}/o/${c.orgA.slug}/specs/OPS/items/${k1}) Commented \\[x\\]\\(https://evil\\.test\\) &lt;b\\>@​team&lt;/b\\>`)
+    expect(body).toContain(`- [${k2}](${BASE}/o/${c.orgA.slug}/specs/OPS/items/${k2}) Second item`)
+    // a person unlinks the second: the comment is written again
+    const link = (await prLinks(k2))[0]!
+    expect((await w.call(P.editor, 'DELETE', `${org()}/work-items/${k2}/links/${link.id}`)).status).toBe(204)
+    expect((await run(specsActivityJobKind('pr-sync.unlink'))).filter(Boolean)).toEqual([])
+    expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+    expect(comments()).toHaveLength(1)
+    expect(comments()[0]!.body).toContain(k1)
+    expect(comments()[0]!.body).not.toContain(`[${k2}]`)
+    // another read with nothing new leaves it
+    await dev(REPO.beta, `/${number}/checks`, { conclusion: 'success' })
+    await deliver()
+    await run(COMMENT_JOB)
+    expect(comments()).toHaveLength(1)
+  })
+
+  test('AC13: without pull requests write the comment is skipped and logged, and the sync goes on', async () => {
+    await w.t.admin`update git_installations set permissions = ${{ ...PERMISSIONS, pull_requests: 'read' }}::jsonb where id = ${installationRow.a}`
+    try {
+      const key = await newItem(project.ops, 'No comment')
+      const number = await open(REPO.beta, `${key} quiet`)
+      await deliver()
+      expect((await item(key)).status).toBe('in_review')
+      expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+      expect(gh.state.pull(REPO.beta, number)!.comments).toHaveLength(0)
+      expect(log.lines.some((l) => l.includes('specs.pr_sync.comment_skipped'))).toBe(true)
+    } finally {
+      await w.t.admin`update git_installations set permissions = ${PERMISSIONS}::jsonb where id = ${installationRow.a}`
+    }
+  })
+
+  test("AC14: B's pull request naming NEX-1 moves B's NEX-1 and never A's", async () => {
+    const bKey = await newItem(project.nexB, "B's first", 'ready', B)
+    expect(bKey).toBe('NEX-1')
+    const aBefore = await eventsOf('NEX-1')
+    const aStatus = (await item('NEX-1')).status
+    const number = await open(REPO.secret, 'NEX-1 in B')
+    await deliver()
+    expect((await item('NEX-1', B)).status).toBe('in_review')
+    expect((await prLinks('NEX-1', B))[0]!.ref).toMatchObject({ repo: REPO.secret, number })
+    expect((await item('NEX-1')).status).toBe(aStatus)
+    expect(await eventsOf('NEX-1')).toEqual(aBefore)
+    expect((await prLinks('NEX-1')).map((l) => (l.kind === 'pull_request' ? l.ref.repo : ''))).not.toContain(REPO.secret)
+    expect(await scalar(w.t.admin`select count(*)::int from spec_github_deliveries where repository_id = ${repoId.secret} and org_id <> ${B}`)).toBe(0)
+  })
+})
+
+// ---- AC16, AC17 ----
+
+describe('failures and the kill switch', () => {
+  test('AC16: a read that times out is retried three times, then dead; the reconciliation applies it once', async () => {
+    const key = await newItem(project.nex, 'Slow GitHub', 'ready')
+    const number = await open(REPO.alpha, `${key} slow`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    const main = env
+    restart(envOf({ github: { client: new GitHubClient({ apiUrl: gh.apiUrl, webUrl: gh.webUrl, timeoutMs: 200 }), tokens: w.deps.git.tokens, botLogin: async () => gh.state.botLogin } }))
+    const removeFault = gh.fault({ path: '/graphql', status: 0, delayMs: 1_000, times: 4 })
+    try {
+      await dev(REPO.alpha, `/${number}/merge`)
+      expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        const [err] = await run(READ_JOB)
+        expect(err).toBeInstanceOf(Error)
+      }
+      const jobs = (await w.t.admin`select status, attempts from jobs where kind = ${READ_JOB} and payload->>'number' = ${String(number)} and payload->>'trigger' = 'webhook' and payload->>'repositoryId' = ${repoId.alpha} order by created_at desc limit 1`) as Array<{ status: string; attempts: number }>
+      expect(jobs[0]).toMatchObject({ status: 'dead', attempts: 4 })
+      expect((await item(key)).status).toBe('in_review')
+      expect(log.lines.filter((l) => l.includes('specs.pr_sync.read_failed') && l.includes('"retryable":true')).length).toBeGreaterThanOrEqual(4)
+      expect(seen.graphql).toContain('error')
+    } finally {
+      removeFault()
+      restart(main)
+    }
+    await reconcile(env)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(key)).status).toBe('done')
+    expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').map((e) => e.new)).toEqual(['in_review', 'done'])
+  })
+
+  test('AC17: with specs.pr_sync off a merge changes nothing; back on, the reconciliation sets Done once', async () => {
+    const key = await newItem(project.nex, 'Switched off', 'ready')
+    const number = await open(REPO.alpha, `${key} switch`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    flag.on = false
+    try {
+      await dev(REPO.alpha, `/${number}/merge`)
+      await deliver()
+      expect(seen.deliveries.at(-1)).toBe('disabled')
+      expect(log.lines.some((l) => l.includes('specs.pr_sync.disabled'))).toBe(true)
+      expect(await reconcile(env)).toBe(0)
+      expect((await item(key)).status).toBe('in_review')
+      expect((await prLinks(key))[0]!.ref.state).toBe('open')
+    } finally {
+      flag.on = true
+    }
+    await reconcile(env)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(key)).status).toBe('done')
+    expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').map((e) => e.new)).toEqual(['in_review', 'done'])
+  })
+})
+
+// ---- retention, then AC15 (it removes A's installation, so it runs last) ----
+
+describe('retention and the installation going', () => {
+  test('delivery rows older than 7 days are deleted', async () => {
+    const old = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_github_deliveries (delivery_id, org_id, repository_id, event, action, received_at) values (${old}, ${A}, ${repoId.alpha}, 'pull_request', 'opened', now() - interval '8 days')`
+    const recent = (await scalar(w.t.admin`select count(*)::int from spec_github_deliveries where received_at > now() - interval '7 days'`)) as number
+    expect(await deleteOldDeliveries({ db: w.t.db, work: { ...wctx, now: () => Date.now() } })).toBeGreaterThanOrEqual(1)
+    expect(await scalar(w.t.admin`select count(*)::int from spec_github_deliveries where delivery_id = ${old}`)).toBe(0)
+    expect(await scalar(w.t.admin`select count(*)::int from spec_github_deliveries where received_at > now() - interval '7 days'`)).toBe(recent)
+  })
+
+  test('AC15: the installation deleted marks the links Not reachable, keeps the statuses, and nothing calls GitHub after', async () => {
+    const key = await newItem(project.nex, 'Installation goes', 'ready')
+    const number = await open(REPO.alpha, `${key} going`)
+    await deliver()
+    expect((await item(key)).status).toBe('in_review')
+    const statuses = (await w.t.admin`select key, status from (select p.key || '-' || w.number as key, w.status from work_items w join spec_projects p on p.id = w.project_id where w.org_id = ${A}) x order by key`) as unknown[]
+    await gh.sendWebhook('installation', gh.webhookPayload('installation.deleted', { installation: 42 }))
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    const ref = (await prLinks(key))[0]!.ref
+    expect(typeof ref.staleSince).toBe('string')
+    expect(ref.state).toBe('open')
+    const calls = graphqlCalls()
+    // a delivery for the pull request, a read and the reconciliation: none reaches GitHub
+    await dev(REPO.alpha, `/${number}/merge`)
+    await run(WEBHOOK_JOB)
+    await readAndApply(env, A, { repositoryId: repoId.alpha, number, trigger: 'webhook' })
+    // the reconciliation reads B's pull request still, and nothing of A's removed repositories
+    await reconcile(env)
+    expect(await scalar(w.t.admin`select count(*)::int from jobs where kind = ${READ_JOB} and status = 'queued' and payload->>'repositoryId' in (${repoId.alpha}, ${repoId.beta}, ${repoId.gamma})`)).toBe(0)
+    expect(graphqlCalls()).toBe(calls)
+    expect((await w.t.admin`select key, status from (select p.key || '-' || w.number as key, w.status from work_items w join spec_projects p on p.id = w.project_id where w.org_id = ${A}) x order by key`) as unknown[]).toEqual(statuses)
+    expect(log.lines.some((l) => l.includes('specs.pr_sync.stale'))).toBe(true)
+  })
+})

@@ -253,6 +253,13 @@ export const PullRequestRef = z.strictObject({
   state: z.enum(WORK_ITEM_PR_STATES).nullable(),
   checks: z.enum(WORK_ITEM_PR_CHECKS).nullable(),
   review: z.enum(WORK_ITEM_PR_REVIEWS).nullable(),
+  /** SPC-12, absent until the pull request is first read: its head branch, author, GitHub's last change and merge time. */
+  headRef: z.string().max(255).nullable().optional(),
+  author: z.string().max(100).nullable().optional(),
+  updatedAt: Timestamp.nullable().optional(),
+  mergedAt: Timestamp.nullable().optional(),
+  /** GitHub stopped returning the pull request, or its installation went, at this time ("Not reachable"); the fields above are the last read. */
+  staleSince: Timestamp.nullable().optional(),
 })
 export const ThreadRef = z.strictObject({
   workspaceId: Id,

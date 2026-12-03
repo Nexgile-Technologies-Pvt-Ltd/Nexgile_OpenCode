@@ -205,14 +205,25 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   **Keeps working**: editing specs by hand, and suggestions from people.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
-### specs.pr_sync, specs.repo_sync
+### specs.pr_sync
 
-- **When**: GitHub pull request sync (SPC-12) or the repository export, import and apply (SPC-13) hammer GitHub or write
-  wrong data.
-- **What people see**: PR links keep their last state; export, import and apply answer 403 `feature_disabled`, and an
-  export already queued fails with `feature_disabled` before it calls GitHub. **Keeps working**: downloads (a
-  document's Markdown and the spec and project zips), and everything else in Specs.
-- **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+- **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.
+- **What people see**: GitHub deliveries are still recorded (`specs_pr_sync_deliveries_total{result="disabled"}`,
+  logged `specs.pr_sync.disabled`) but read nothing; queued reads, backfills and PR comments do nothing; the
+  reconciliation skips the organisation. Pull request links keep their last state and no work item moves.
+  **Keeps working**: linking a pull request by hand (it stays unread until the switch is back on), and everything else
+  in Specs.
+- **Command and back on**: `kill specs.pr_sync`, then `set specs.pr_sync --enabled true`; the next delivery of each
+  pull request, or the next reconciliation (every 6 hours), applies what GitHub shows then, once. Runbook:
+  [specs-pr-sync.md](specs-pr-sync.md).
+
+### specs.repo_sync
+
+- **When**: the repository export, import and apply (SPC-13) hammer GitHub or write wrong data.
+- **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
+  `feature_disabled` before it calls GitHub. **Keeps working**: downloads (a document's Markdown and the spec and
+  project zips), and everything else in Specs.
+- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`.
 
 ### specs.code_index
 

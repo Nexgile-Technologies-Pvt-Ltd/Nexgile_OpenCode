@@ -343,6 +343,11 @@ export interface HttpMetrics {
   specsWorkItemsSyncFailures: Counter
   specsWorkItemsGenerated: Counter
   specsWorkItemsTotal: Gauge
+  /** SPC-12: GitHub deliveries the pull request sync took, its GraphQL reads, delivery-to-item latency and reconciliation fixes. */
+  specsPrSyncDeliveries: Counter
+  specsPrSyncLatency: Histogram
+  specsPrSyncGraphqlCalls: Counter
+  specsPrSyncCorrections: Counter
   specsPhaseReopens: Counter
   specsApprovalDuration: Histogram
   specsCollabUpdateBytes: Counter
@@ -365,6 +370,8 @@ export interface HttpMetrics {
 export const APPROVAL_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 2, 5] as const
 /** SPC-10's sync of a tasks.md, in milliseconds (a sync with a write-back is a few database round trips and one server change). */
 export const WORK_ITEMS_SYNC_SECONDS_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
+/** `specs_pr_sync_latency_seconds` (SPC-12): the 5-second debounce window plus a GraphQL read, 0.5 s to 2 minutes. */
+export const PR_SYNC_LATENCY_BUCKETS = [0.5, 1, 2, 5, 7.5, 10, 15, 30, 60, 120] as const
 export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 35] as const
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 /** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
@@ -467,6 +474,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsWorkItemsSyncFailures: registry.counter('specs_work_items_sync_failures_total', 'Syncs of a tasks.md with its work items that failed (the next revision or the job retry catches up; SPC-10).'),
     specsWorkItemsGenerated: registry.counter('specs_work_items_generated_total', 'Work items made from task lines of tasks.md (SPC-10).'),
     specsWorkItemsTotal: registry.gauge('specs_work_items', 'Work items by status, summed over every organisation and project, sampled every minute by the worker (SPC-10).', ['status']),
+    specsPrSyncDeliveries: registry.counter('specs_pr_sync_deliveries_total', 'GitHub deliveries the pull request sync took, by result (applied, duplicate, not_connected, disabled; SPC-12).', ['result']),
+    specsPrSyncLatency: registry.histogram('specs_pr_sync_latency_seconds', 'Seconds from a GitHub delivery being received to its pull request applied to the work items, debounce window included (SPC-12).', [], PR_SYNC_LATENCY_BUCKETS),
+    specsPrSyncGraphqlCalls: registry.counter('specs_pr_sync_graphql_calls_total', 'GraphQL reads of pull requests by the sync, by status (ok, not_found, rate_limited, error; SPC-12).', ['status']),
+    specsPrSyncCorrections: registry.counter('specs_pr_sync_reconcile_corrections_total', 'Links and status changes the pull request reconciliation made that the deliveries had missed (SPC-12).'),
     specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
     specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07).', ['cause']),
     specsApprovalDuration: registry.histogram('specs_approval_duration_seconds', 'Seconds an approve call took, the approval version write included (SPC-07).', [], APPROVAL_DURATION_BUCKETS),

@@ -209,7 +209,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SPC-12 (checks isEnabled when it lands)',
+    enforcedIn: 'specs/github/pr-sync.ts (the delivery subscriber, the read, backfill and PR comment jobs, the reconciliation and the activity subscribers)',
   },
   {
     key: 'specs.repo_sync',

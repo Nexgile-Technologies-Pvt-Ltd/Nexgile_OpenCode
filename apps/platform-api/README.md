@@ -704,6 +704,37 @@ Tests: `src/specs/work-items/__tests__/{routes,dependencies,brief,status-mapping
 `work-items.integration.ts` and `fixtures.integration.ts`, `test/seed-spec-work-items.integration.ts`; the role
 matrix of every route is in `src/specs/__tests__/api.integration.ts`.
 
+## Pull requests that follow work items
+
+`src/specs/github/` is SPC-12: a pull request whose title, description or head branch names a work item key is linked
+to the item, and the item's status follows it.
+
+- `mentions.ts` finds the keys (a whole word, upper case in the title and description, fenced code skipped; any case in
+  the branch), at most 20 a pull request; `status-rules.ts` gives the status a set of linked pull requests asks for,
+  with the project's `settings.prSync` switches (`moveItems`, `doneOnMerge`, `commentOnPr`).
+- `queries.ts` reads a pull request (and a page of a repository's) through GitHub's GraphQL API with an installation
+  token of PLT-05's `spec_pr_sync` set, and summarises it with `@nexgile/shared`'s `summarizePr`, as the desktop does.
+- `apply.ts` applies one read in one organisation transaction under a lock per pull request: links from mentions
+  (origin `mention`; never one a person removed), each link's `ref`, and the status rules for new links and changed
+  states, written by `linkPullRequestFromGitHub` and `applyStatusFromGitHub` (`work-items/service.ts`) with history
+  source `github` and the pull request as `source_ref`. A status set this way writes the task line's checkbox back.
+- `pr-sync.ts`: the Git event subscriber `specs.pr-sync` (worker role) records each delivery in
+  `spec_github_deliveries` and queues one `specs.pr_sync.read` per pull request per 5-second window; the jobs
+  `specs.pr_sync.read`, `.backfill` (after a repository is connected), `.comment` (the PR comment, `comment.ts`),
+  `.reconcile` (every 6 hours, `db.system('specs.pr_sync.reconcile')`) and `.deliveries_cleanup` (daily, 7 days); and
+  the activity subscribers `pr-sync.link`, `pr-sync.unlink` and `pr-sync.backfill` (both roles enqueue them). OPS-16's
+  `specs.pr_sync` switches all of it off; links keep their last state.
+
+Metrics: `specs_pr_sync_deliveries_total{result}`, `specs_pr_sync_latency_seconds`,
+`specs_pr_sync_graphql_calls_total{status}`, `specs_pr_sync_reconcile_corrections_total`. Logs: `specs.pr_sync.applied`,
+`specs.pr_sync.read_failed`, `specs.pr_sync.stale`, `specs.pr_sync.disabled`, `specs.pr_sync.comment_skipped`,
+`specs.pr_sync.reconcile`, `specs.pr_sync.backfilled`. Alerts and the runbook: `infra/observability/alerts/specs.yaml`,
+[specs-pr-sync.md](../../docs/runbooks/specs-pr-sync.md).
+
+Tests: `src/specs/github/__tests__/{mentions,status-rules,queries,comment,webhooks,alerts}.test.ts` and
+`pr-sync.integration.ts` (every criterion against OPS-01's fake GitHub, whose `_dev/pulls` routes change its pull
+requests and send their webhooks).
+
 ## Code index
 
 `src/code-index/` is SAG-07's platform side of the hosted code index ([docs/cloud/code-index.md](../../docs/cloud/code-index.md)).

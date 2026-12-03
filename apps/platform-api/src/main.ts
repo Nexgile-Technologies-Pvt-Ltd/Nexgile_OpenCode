@@ -65,6 +65,7 @@ import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
+import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
@@ -374,6 +375,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
+    // SPC-12: links made on an item and repositories connected start reads (both roles enqueue them); GitHub deliveries
+    // are taken where the github.webhook job runs (worker)
+    const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('specs.pr_sync', async () => stopPrSync())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -414,6 +419,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
     registerWorkItemJobs(registry)
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
+    // SPC-12: reads of pull requests, the reconciliation, the backfill and the PR comment
+    registerPrSyncJobs(registry)
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
