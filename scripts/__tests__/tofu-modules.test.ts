@@ -283,6 +283,67 @@ describe('infra/tofu provider implementations and environments (static)', () => 
   })
 })
 
+/**
+ * The exceptions table of docs/security/vulnerability-management.md: row number to its cells. A waiver of
+ * trivy's `iac` scan is an exception, so each inline waiver under infra/ names its row.
+ */
+function exceptionRows(): Map<number, { finding: string; severity: string; owner: string; approvedBy: string; expires: string }> {
+  const doc = read(join(ROOT, 'docs', 'security', 'vulnerability-management.md'))
+  const section = doc.slice(doc.indexOf('## Exceptions'), doc.indexOf('## Monthly review'))
+  const rows = new Map<number, { finding: string; severity: string; owner: string; approvedBy: string; expires: string }>()
+  for (const line of section.split('\n')) {
+    const cells = line.split('|').slice(1, -1).map(c => c.trim())
+    if (cells.length !== 7 || !/^\d+$/.test(cells[0]!)) continue
+    rows.set(Number(cells[0]), { finding: cells[1]!, severity: cells[2]!, owner: cells[3]!, approvedBy: cells[5]!, expires: cells[6]! })
+  }
+  return rows
+}
+
+/** Every `trivy:ignore` comment under infra/ (the waiver file itself aside), with the comment lines above it. */
+function inlineWaivers(): { file: string; line: number; text: string; reason: string }[] {
+  const infra = join(ROOT, 'infra')
+  return walk(infra)
+    .filter(path => !path.endsWith('.trivyignore'))
+    .flatMap(path => {
+      const lines = read(path).split('\n')
+      return lines.flatMap((text, i) => {
+        if (!/trivy:ignore|tfsec:ignore/.test(text)) return []
+        const above: string[] = []
+        for (let j = i - 1; j >= 0 && /^\s*#/.test(lines[j]!) && !/trivy:ignore/.test(lines[j]!); j--) above.unshift(lines[j]!.replace(/^\s*#\s?/, ''))
+        return [{ file: path.slice(ROOT.length + 1), line: i + 1, text: text.trim(), reason: above.join(' ') }]
+      })
+    })
+}
+
+describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/security/vulnerability-management.md)', () => {
+  const rows = exceptionRows()
+  const waivers = inlineWaivers()
+
+  it('writes each inline waiver as #trivy:ignore:<check>:exp:<date>, under a reason line naming its owner and exceptions row', () => {
+    for (const w of waivers) {
+      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}:exp:\d{4}-\d{2}-\d{2}$/) })
+      expect({ at: `${w.file}:${w.line}`, reason: w.reason }).toEqual({ at: `${w.file}:${w.line}`, reason: expect.stringMatching(/Reason: .+\. Owner: \S+\. Exception row: \d+\./) })
+    }
+  })
+
+  it('names, in that row, the check and the expiry of each inline waiver, with an owner and an approval', () => {
+    for (const w of waivers) {
+      const [, check, expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4}):exp:(\d{4}-\d{2}-\d{2})$/) ?? []
+      const number = Number(w.reason.match(/Exception row: (\d+)\./)?.[1])
+      const row = rows.get(number)
+      expect({ at: `${w.file}:${w.line}`, row: number, exists: row !== undefined }).toEqual({ at: `${w.file}:${w.line}`, row: number, exists: true })
+      if (!row) continue
+      expect({ at: `${w.file}:${w.line}`, check: row.finding.includes(check!), expires: row.expires }).toEqual({ at: `${w.file}:${w.line}`, check: true, expires: expires! })
+      expect({ row: number, owner: row.owner.length > 0, approved: /Aryan/.test(row.approvedBy) || !/^(Critical|High)$/i.test(row.severity) }).toEqual({ row: number, owner: true, approved: true })
+    }
+  })
+
+  it('reads the exceptions table, so a waiver with no row cannot pass by an empty table', () => {
+    if (waivers.length > 0) expect(rows.size).toBeGreaterThan(0)
+    for (const [number, row] of rows) expect({ row: number, expires: row.expires }).toEqual({ row: number, expires: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+  })
+})
+
 const REQUIRED = process.env.NEXGILE_TOFU_TESTS === '1'
 const RUN_TOFU = tofuVersion === PINNED
 const skipReason = tofuVersion === null ? 'tofu is not installed' : `tofu ${tofuVersion} is installed, infra/tofu pins ${PINNED}`
