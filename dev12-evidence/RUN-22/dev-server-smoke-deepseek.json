@@ -1,0 +1,376 @@
+{
+  "image": "nexgile/cloud-runner:dev",
+  "imageId": "sha256:2e0a46010a75c01965188ec50179625b291e482d0b73f2ff065f3ff8cabcfc55",
+  "model": "deepseek",
+  "at": "2026-12-03T15:19:51.610Z",
+  "passed": 59,
+  "failed": 0,
+  "checks": [
+    {
+      "ok": true,
+      "what": "the runner (platform mode, the fake platform and GitHub) is ready"
+    },
+    {
+      "ok": true,
+      "what": "the runner cloned acme-dev/hello-world into /data/workspace/acme-dev/hello-world at start",
+      "detail": "ok"
+    },
+    {
+      "ok": true,
+      "what": "A1: the agent's turn completed",
+      "detail": "complete  (4.6 s)"
+    },
+    {
+      "ok": true,
+      "what": "A1: dev_server started the fixture server on 5173, in the session sandbox",
+      "detail": "Started \"Nexgile: bun /data/workspace/.dev-smoke/dev-server.ts 5173 dev-smoke…\" (261203-amber-orbit:task:1) in /data/workspace/acme-dev/hello-world in the session sandbox. It runs in a terminal in the session's terminal panel, where the user can watch and stop it."
+    },
+    {
+      "ok": true,
+      "what": "A1: browser_tool navigate http://localhost:5173 gives the dev server's page (its title)",
+      "detail": "Dev server dev-smoke-a1"
+    },
+    {
+      "ok": true,
+      "what": "A1: the agent's screenshot was taken, and the browser shows the page",
+      "detail": "Screenshot captured (24 KB JPG); panel screenshot 22652 bytes at /tmp/claude-0/-home-user/95fb971f-4630-5098-b6af-d9e7cc5ff1e5/scratchpad/run22-ev/shots/a1-localhost-5173.png"
+    },
+    {
+      "ok": true,
+      "what": "A1: the dev server in its sandbox got the browser's request",
+      "detail": "hit GET / origin=-"
+    },
+    {
+      "ok": true,
+      "what": "check 27: the Bash command ran in bubblewrap",
+      "detail": "sandbox=bwrap"
+    },
+    {
+      "ok": true,
+      "what": "check 27 (control): the runner, outside the sandboxes, sees the dev server's inbound socket",
+      "detail": "1 socket(s)"
+    },
+    {
+      "ok": true,
+      "what": "check 27: /tmp/.nexgile-inbound is absent or empty in the Bash command",
+      "detail": "inbound-entries=absent"
+    },
+    {
+      "ok": true,
+      "what": "check 27: find / -name in.sock finds nothing in the Bash command",
+      "detail": "found=[]"
+    },
+    {
+      "ok": true,
+      "what": "check 27: NEXGILE_SANDBOX_INBOUND_SOCKET is not set in the Bash command",
+      "detail": "variable=[unset]"
+    },
+    {
+      "ok": true,
+      "what": "A7c: the turn completed",
+      "detail": "complete"
+    },
+    {
+      "ok": true,
+      "what": "A7c: the public page's fetch and image get nothing it can read",
+      "detail": "{\"cors\":\"failed\",\"noCors\":\"opaque\",\"img\":\"error\"}"
+    },
+    {
+      "ok": true,
+      "what": "A7c: the dev server got none of the public page's requests (cors, no-cors, image)",
+      "detail": "none"
+    },
+    {
+      "ok": true,
+      "what": "A7c: port_router.refused is logged with reason origin, port 5173 and the session",
+      "detail": "{\"port\":5173,\"reason\":\"origin\",\"sessionId\":\"261203-amber-orbit\"}"
+    },
+    {
+      "ok": true,
+      "what": "A7c: opening http://localhost:5173 from the browser tool still works",
+      "detail": "Dev server dev-smoke-a1"
+    },
+    {
+      "ok": true,
+      "what": "A9: in the image, a page load through the router adds under 20 ms at the 95th percentile over a direct connection (100 loads)",
+      "detail": "{\"n\":100,\"sockets\":1,\"routed\":{\"p50\":1.4,\"p95\":4.4},\"direct\":{\"p50\":0.3,\"p95\":0.7},\"addedP95\":3.7}"
+    },
+    {
+      "ok": true,
+      "what": "A4: the browser proxy's port (from Chromium's command line)",
+      "detail": "--proxy-server=http://127.0.0.1:38923"
+    },
+    {
+      "ok": true,
+      "what": "A4: the turn completed",
+      "detail": "complete"
+    },
+    {
+      "ok": true,
+      "what": "A4: http://127.0.0.1:9100/ (the runner's RPC port) gives the \"nothing listens\" page",
+      "detail": "Port 9100: Nothing in this workspace's dev servers listens on port 9100."
+    },
+    {
+      "ok": true,
+      "what": "A4: http://127.0.0.1:9101/health (the runner's health port) gives the \"nothing listens\" page",
+      "detail": "Port 9101: Nothing in this workspace's dev servers listens on port 9101."
+    },
+    {
+      "ok": true,
+      "what": "A4: http://127.0.0.1:38923/ (the browser proxy's port) gives the \"nothing listens\" page",
+      "detail": "Port 38923: Nothing in this workspace's dev servers listens on port 38923."
+    },
+    {
+      "ok": true,
+      "what": "A4: http://127.0.0.1:39401/ (a server in the runner's network (the canary)) gives the \"nothing listens\" page",
+      "detail": "Port 39401: Nothing in this workspace's dev servers listens on port 39401."
+    },
+    {
+      "ok": true,
+      "what": "A4: the server in the runner's network got no request (the router reaches dev-server sandboxes only)",
+      "detail": "no hits"
+    },
+    {
+      "ok": true,
+      "what": "A4: each was a port_router.connect with result no_listener",
+      "detail": "9100 no_listener, 9101 no_listener, 38923 no_listener, 39401 no_listener"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22: bun -e \"Bun.serve({ port: 3000, ... })\" & in a member's terminal listens on 3000 in the shell's sandbox",
+      "detail": "up-42"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22: the runner made the shell an inbound socket (sh-*), outside the sandboxes",
+      "detail": "1 socket(s)"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22 A1: the Browser panel opens http://localhost:3000 and shows the page",
+      "detail": "Terminal server term-smoke"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22 A1: the panel's screenshot shows the page",
+      "detail": "7889 bytes at /tmp/claude-0/-home-user/95fb971f-4630-5098-b6af-d9e7cc5ff1e5/scratchpad/run22-ev/shots/run22-terminal-3000.png"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22: the agent's browser_tool in the same session opens it too",
+      "detail": "Terminal server term-smoke"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22 A2: the runner's own network does not reach the shell's server (127.0.0.1:3000 from the runner)",
+      "detail": "exit=7"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22: both opened it through the port router (port_router.connect ok)",
+      "detail": "2 ok on 3000"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22 A3: exit in the shell ends it and its server (no process of it left)",
+      "detail": "shell ended: true, server processes 1 before, none after"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22 A3: the shell's inbound socket is gone",
+      "detail": "0 socket(s)"
+    },
+    {
+      "ok": true,
+      "what": "RUN-22 A3: after the exit the panel gets the \"nothing listens\" page for 3000",
+      "detail": "Port 3000: Nothing in this workspace's dev servers listens on port 3000."
+    },
+    {
+      "ok": true,
+      "what": "A3: the four turns completed",
+      "detail": "complete, complete, complete, complete"
+    },
+    {
+      "ok": true,
+      "what": "A3: the first session's browser gets its own server on 3000",
+      "detail": "Dev server dev-smoke-s2"
+    },
+    {
+      "ok": true,
+      "what": "A3: the second session's browser gets its own server on 3000",
+      "detail": "Dev server dev-smoke-s3"
+    },
+    {
+      "ok": true,
+      "what": "A3: the first session's browser still gets its own after the second started (its own first)",
+      "detail": "Dev server dev-smoke-s2"
+    },
+    {
+      "ok": true,
+      "what": "A3: a session with no dev server gets the newest one on 3000",
+      "detail": "Dev server dev-smoke-s3"
+    },
+    {
+      "ok": true,
+      "what": "A3: each dev server got exactly the page loads meant for it",
+      "detail": "s2 2, s3 2"
+    },
+    {
+      "ok": true,
+      "what": "A2: run_app says the thread's app answers (through the port router)",
+      "detail": "Your app runs and answers at http://localhost:4610."
+    },
+    {
+      "ok": true,
+      "what": "A2: the thread's browser opens its app",
+      "detail": "Dev server dev-smoke-thread"
+    },
+    {
+      "ok": true,
+      "what": "A2: the thread's report lists its page screenshot, copied into the Library",
+      "detail": "finished, 1 screenshot(s), 1 on disk"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek A1: the turn completed",
+      "detail": "complete  (30.6 s)"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek A1: it started the server with dev_server",
+      "detail": "bun /data/workspace/.dev-smoke/dev-server.ts 5174 dev-smoke-deepseek"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek A1: its browser opened http://localhost:5174 and got the page",
+      "detail": "Dev server dev-smoke-deepseek"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek A1: it took a screenshot",
+      "detail": "Screenshot captured (25 KB JPG)"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek A1: its reply names the page title",
+      "detail": "The dev server is running and the home page loaded successfully. - **Title:** Dev server dev-smoke-deepseek - **URL:** http://localhost:5174/ - **Page health:** no errors The screenshot was captured b"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek A1: the browser shows the page",
+      "detail": "23465 bytes at /tmp/claude-0/-home-user/95fb971f-4630-5098-b6af-d9e7cc5ff1e5/scratchpad/run22-ev/shots/deepseek-localhost-5174.png"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek RUN-22: the member's terminal server listens on 5175",
+      "detail": "up-42"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek RUN-22: the turn completed",
+      "detail": "complete  (4.8 s)"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek RUN-22: its browser opened http://localhost:5175 and got the terminal server's page",
+      "detail": "Terminal server term-deepseek"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek RUN-22: its reply names the page title",
+      "detail": "The page title is **Terminal server term-deepseek**. - **URL:** http://localhost:5175/ - **Page health:** no errors"
+    },
+    {
+      "ok": true,
+      "what": "DeepSeek RUN-22: the browser shows the page",
+      "detail": "8475 bytes at /tmp/claude-0/-home-user/95fb971f-4630-5098-b6af-d9e7cc5ff1e5/scratchpad/run22-ev/shots/deepseek-terminal-5175.png"
+    },
+    {
+      "ok": true,
+      "what": "each router attempt is logged as port_router.connect (ok, no_listener, origin seen)",
+      "detail": "{\"no_listener\":6,\"ok\":122,\"origin\":3}"
+    },
+    {
+      "ok": true,
+      "what": "the router's lines hold ports and reasons, never a socket path or URL",
+      "detail": "137 lines"
+    },
+    {
+      "ok": true,
+      "what": "no token, credential or key in the runner's log"
+    }
+  ],
+  "measurements": {
+    "check27": {
+      "look": [
+        "sandbox=bwrap",
+        "inbound-entries=absent",
+        "found=[]",
+        "variable=[unset]"
+      ],
+      "outsideSockets": 1
+    },
+    "publicProbe": {
+      "cors": "failed",
+      "noCors": "opaque",
+      "img": "error"
+    },
+    "browserPageLoadsMs": {
+      "n": 100,
+      "p50": 14.7,
+      "p95": 20.9,
+      "max": 29.6
+    },
+    "routerOverheadMs": {
+      "n": 100,
+      "sockets": 1,
+      "routed": {
+        "p50": 1.4,
+        "p95": 4.4
+      },
+      "direct": {
+        "p50": 0.3,
+        "p95": 0.7
+      },
+      "addedP95": 3.7
+    },
+    "run22": {
+      "panelTitle": "Terminal server term-smoke",
+      "agentTitle": "Terminal server term-smoke",
+      "serverProcessesBefore": 1,
+      "closedTitle": "Port 3000"
+    },
+    "port3000": {
+      "s2": "Dev server dev-smoke-s2",
+      "s3": "Dev server dev-smoke-s3",
+      "s2Again": "Dev server dev-smoke-s2",
+      "s4": "Dev server dev-smoke-s3"
+    },
+    "threadApp": {
+      "runApp": "Your app runs and answers at http://localhost:4610.",
+      "navigate": "Dev server dev-smoke-thread",
+      "screenshots": [
+        "/data/config/workspaces/cloud/.nexgile/projects/hello-world/assets/2026-12-03T15-19-12-314Z-home.jpg"
+      ]
+    },
+    "deepseekTurnSeconds": 30.6,
+    "deepseekSteps": [
+      "mcp__session__dev_server bun /data/workspace/.dev-smoke/dev-server.ts 5174 dev-smoke-deepseek",
+      "Read ",
+      "Bash ls ~/.nexgile-opencode/docs/ 2>/dev/null | head -50; echo \"---HOME---\"; echo $HO",
+      "Bash find / -name \"browser-tools.md\" 2>/dev/null | head -5; echo \"---\"; find / -type ",
+      "Read ",
+      "mcp__session__browser_tool navigate http://localhost:5174",
+      "mcp__session__browser_tool screenshot"
+    ],
+    "deepseekTerminalTurnSeconds": 4.8,
+    "deepseekTerminalSteps": [
+      "mcp__session__browser_tool navigate http://localhost:5175"
+    ],
+    "portRouter": {
+      "no_listener": 6,
+      "ok": 122,
+      "origin": 3
+    }
+  }
+}
