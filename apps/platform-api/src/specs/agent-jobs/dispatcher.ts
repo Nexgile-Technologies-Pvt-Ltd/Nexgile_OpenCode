@@ -361,8 +361,9 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     timeoutMs: env.config.jobTimeoutMs,
     // SAG-08: a check reads a detached checkout at a known commit, which the runner makes for the turn; other kinds
     // work in the runner's checkouts folder (RUN-03 checks each repository out below it), the one working folder a
-    // runner accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config
-    ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
+    // runner accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config.
+    // SAG-05's Suggest themes reads no file (`noFiles`): no working folder at all
+    ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 && !p.plan.noFiles ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
   }
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()

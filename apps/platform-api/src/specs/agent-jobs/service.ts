@@ -174,6 +174,11 @@ export interface AgentJobRequestPlan {
    * (its dispatch is tried again) until the last attempt, which ends it `turn_failed`.
    */
   prepare?: () => Promise<string>
+  /**
+   * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
+   * has repositories: the runner runs it in its temporary folder.
+   */
+  noFiles?: boolean
 }
 
 export interface AgentJobBuildContext {

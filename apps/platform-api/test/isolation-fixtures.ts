@@ -487,6 +487,39 @@ function feedbackAttachmentFixture(): IsolationFixture {
   }
 }
 
+/** SAG-05 M3: a Suggest themes job of A's project with one open proposal (a new theme named with a secret of A's). */
+async function aThemeProposal(ctx: TwoOrgContext): Promise<{ projectId: string; jobId: string; proposalId: string; ids: string[] }> {
+  const f = await aFeedback(ctx)
+  const owner = ctx.members.A.owner.userId
+  const jobId = Bun.randomUUIDv7()
+  const proposalId = Bun.randomUUIDv7()
+  const title = 'A secret proposed theme'
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      await tx.named('test.group_feedback_job')`
+        insert into agent_jobs (id, org_id, project_id, kind, source, requested_by, status, base_versions, max_cost_usd, finished_at)
+        values (${jobId}, ${tx.orgId}, ${f.projectId}, 'group_feedback', 'person', ${owner}, 'succeeded', '[]'::jsonb, 1, now())`
+      await tx.named('test.theme_proposal')`
+        insert into theme_proposals (id, org_id, job_id, item_id, new_theme, state)
+        values (${proposalId}, ${tx.orgId}, ${jobId}, ${f.itemId}, ${{ ref: 'new:1', title, description: 'A secret proposed description' }}::jsonb, 'open')`
+    },
+    { userId: owner },
+  )
+  return { projectId: f.projectId, jobId, proposalId, ids: [...f.ids, jobId, proposalId, title] }
+}
+
+/** A fixture of a route that names A's Suggest themes job or its proposal in its path. */
+function themeProposalFixture(make: (r: { jobId: string; proposalId: string }, ctx: TwoOrgContext) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aThemeProposal(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 const PUBLIC_FEEDBACK_FORM = 'public form, found by an unguessable token; the token must belong to :orgId or the route answers 404 (feedback.integration.ts)'
 
 /** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
@@ -1704,6 +1737,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   })),
   'specs.feedback.completeAttachment': feedbackAttachmentFixture(),
   'specs.feedback.readAttachment': feedbackAttachmentFixture(),
+  // SAG-05 M3: Suggest themes on A's project, and A's job's proposals, by B's members: 404, no job made, no proposal of A decided
+  'specs.feedback.suggestThemes': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.themeProposals.list': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
+  'specs.themeProposals.accept': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
+  'specs.themeProposals.reject': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
+  'specs.themeProposals.acceptAll': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
   // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
   'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
   'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),

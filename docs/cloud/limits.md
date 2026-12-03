@@ -204,6 +204,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.feedback.readAttachment` (GET /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.rotateForm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form/rotate) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.submit` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.feedback.suggestThemes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback/suggest-themes) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.update` (PATCH /api/v1/orgs/:orgId/feedback/:itemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.updateForm` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedbackLinks.create` (POST /api/v1/orgs/:orgId/feedback-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
@@ -281,6 +282,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.themeProposals.accept` (POST /api/v1/orgs/:orgId/theme-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.themeProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.themeProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.themeProposals.reject` (POST /api/v1/orgs/:orgId/theme-proposals/:proposalId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createSpec` (POST /api/v1/orgs/:orgId/themes/:themeId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.createWorkItem` (POST /api/v1/orgs/:orgId/themes/:themeId/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |

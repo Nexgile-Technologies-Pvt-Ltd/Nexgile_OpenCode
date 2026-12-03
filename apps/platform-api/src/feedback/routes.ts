@@ -1,7 +1,8 @@
 /**
  * The feedback routes (SAG-05 step 3, `packages/platform-client/src/schemas/specs-feedback.ts`): intake by members and
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
- * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts.
+ * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts, Suggest
+ * themes and its proposals in theme-proposal-routes.ts.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
  * authz.ts from the caller's role on the project (404 without one). Create work item and Create spec also need the
@@ -28,6 +29,7 @@ import { feedbackActionsOn, feedbackItemResource, feedbackLinkResource, feedback
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
+import { themeProposalHandlers } from './theme-proposal-routes.ts'
 import {
   auditLink,
   checkItemFields,
@@ -130,6 +132,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
   return {
     ...publicFormHandlers(deps),
     ...feedbackAttachmentHandlers(deps),
+    ...themeProposalHandlers(deps),
 
     'specs.feedback.submit': {
       authz: { action: 'feedback.submit', orgFrom: 'params.orgId', resource: feedbackProjectResource },

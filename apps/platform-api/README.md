@@ -542,6 +542,30 @@ with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); th
   `specs.status_proposals.accepted_all` (once per call), with ids, the state and the commit, never the evidence; metric
   `specs_status_proposals_total{state}`. Route rules: decisions 120 and accept-all 30 a minute per person.
 
+**Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
+kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
+(`specs.feedback.suggestThemes`, `feedback.triage`, 202 `{ job }`, 10 an hour per person; 422 `invalid_target` with
+`details.reason: 'no_new_items'`). Its prompt (`buildGroupFeedbackPrompt`, `@nexgile/shared/specs/feedback-grouping`)
+holds the oldest 200 New items without a theme (key, title, 500 characters of the body) and the open themes, as
+untrusted data, never a sender, metadata or file; the turn gets no working folder (`AgentJobRequestPlan.noFiles`).
+`result.counts` has `items` and `more` at once, then `proposals`, `newThemes` and `skipped`. Each kept assignment is a
+`theme_proposals` row (an existing theme, or `new_theme` `{ ref, title, description }`), written once per job under the
+job's row lock; no JSON answer ends the job `no_verdict`.
+
+| Route | Id | Action |
+|---|---|---|
+| `GET /agent-jobs/:jobId/theme-proposals` | `specs.themeProposals.list` | `feedback.read` |
+| `POST /theme-proposals/:proposalId/accept` | `specs.themeProposals.accept` | `feedback.triage` |
+| `POST /theme-proposals/:proposalId/reject` | `specs.themeProposals.reject` | `feedback.triage` |
+| `POST /agent-jobs/:jobId/theme-proposals/accept-all` | `specs.themeProposals.acceptAll` (`{ accepted, proposals }`) | `feedback.triage` |
+
+The job routes resolve `feedback_job` (another kind of job is 404 there) and decisions `feedback_theme_proposal`.
+Decisions run in their own transactions and take the job's row lock, so a new theme is made once (every proposal of
+the job naming its ref then points at it); the item gets the theme and Triaged through `triageItem` with its version.
+An item triaged meanwhile, or a theme gone, makes the proposal `stale` (409 `stale`, stored before the answer).
+Audit: `feedback.proposals_accepted` (`{ project_id, jobId, count }`, once per call) and `feedback.proposal_rejected`,
+besides the theme's and the item's own rows. Route rules: decisions 120 and accept-all 30 a minute per person.
+
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"

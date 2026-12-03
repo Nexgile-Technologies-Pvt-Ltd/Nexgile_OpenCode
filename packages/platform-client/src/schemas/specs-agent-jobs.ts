@@ -279,7 +279,19 @@ export type DriftReport = z.infer<typeof DriftReport>
 /** A cleared report keeps only its kind and counts. */
 export const ClearedReport = z.object({ kind: z.string().max(40), counts: z.record(z.string(), z.number().int().min(0)), cleared: z.literal(true) })
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, ClearedReport])
+/**
+ * SAG-05's `group_feedback` report (Suggest themes): counts only. `items` is how many New items the prompt holds (at
+ * most 200) and `more` how many wait for another run, both at once; `proposals`, `newThemes` and `skipped` come with
+ * the agent's answer. The proposals themselves are rows (`specs.themeProposals.list`).
+ */
+export const GroupFeedbackReport = z.object({
+  kind: z.literal('group_feedback'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type GroupFeedbackReport = z.infer<typeof GroupFeedbackReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

@@ -1522,6 +1522,19 @@ export const AUDIT_ACTIONS = {
     description: "A feedback theme changed: the names of the fields that changed and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
   },
+  'feedback.proposals_accepted': {
+    targetType: 'spec_agent_job',
+    details: z.strictObject({ project_id: Uuid, jobId: Uuid, count: Count }),
+    description:
+      'Someone accepted theme proposals of a Suggest themes agent job (`group_feedback`): once for one Accept and once per Accept all, count is how many items got their theme. The themes it made and the items it triaged have their own rows.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', jobId: '01a2273d-97a2-7000-9e62-918f72541c93', count: 12 },
+  },
+  'feedback.proposal_rejected': {
+    targetType: 'feedback_theme_proposal',
+    details: z.strictObject({ project_id: Uuid, jobId: Uuid, item_id: Uuid }),
+    description: 'Someone rejected a theme proposal of a Suggest themes agent job; its item did not change.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', jobId: '01a2273d-97a2-7000-9e62-918f72541c93', item_id: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
   'feedback.attachment_added': {
     targetType: 'feedback_attachment',
     details: z.strictObject({ project_id: Uuid, item_id: Uuid, content_type: AttachmentDetails.shape.content_type, size_bytes: Bytes }),
