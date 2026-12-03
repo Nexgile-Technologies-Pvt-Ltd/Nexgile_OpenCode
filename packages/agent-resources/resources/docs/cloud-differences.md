@@ -30,6 +30,7 @@ Most of these need your own computer: its files, its apps, its browser or its sc
 | The Nexgile account screen of the desktop app | In Cloud you sign in on the web page, and your account is under **Account settings**. |
 | The desktop app's audit record screen | Owners and admins read and export the organisation's audit log on **Settings > Audit log** ([Organisations](./cloud-admin.md)). |
 | The desktop app's feedback form | Write to us as [Get help with Cloud](./cloud-help.md) says. |
+| Signing the desktop app in to Nexgile Cloud, and its **Work items** view, which runs an item in a project on your computer | In Cloud you are already signed in: your work items are in **Specs**, under **My work**. |
 | Opening these help pages in an app window | Read them on the docs site, at code.nexgile.com/docs. |
 
 ## Also different in Cloud
