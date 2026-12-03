@@ -38,6 +38,7 @@ may read it.
 | `dev_demo` | PLT-17 | `objects` | 1 MiB | `text/plain` | a browser | 1 day | no | the person who uploaded it | 5 minutes |
 | `workspace_upload` | WEB-14 | `exports` | 480 MiB | any | a browser | 1 day | no | the person who uploaded it (the runner reads it over the internal API) | 5 minutes |
 | `workspace_download` | WEB-14 | `exports` | 2 GiB | any | the service, in parts | 1 day | no | the person who asked for it | 5 minutes |
+| `feedback_attachment` | SAG-05 | `objects` | 10 MiB | PNG, JPEG, GIF, WebP, PDF, `text/plain`, `application/json` | a browser or an API client | until its item is deleted | yes | whoever may read the feedback item, once the file passed its checks (before that, its uploader) | 5 minutes |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under
@@ -45,7 +46,7 @@ one class that belongs to a person instead of an organisation: its rows have no 
 and the workspace's runner ([files-in-the-browser.md](files-in-the-browser.md)); the workspace volume stays the place
 where files live.
 
-**Adding a class** (SAG-02 `knowledge`, SPC-17 and SAG-05 `spec_attachment`, SAG-03 `skill_bundle`, WEB-14
+**Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 

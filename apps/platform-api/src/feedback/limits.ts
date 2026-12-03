@@ -8,7 +8,7 @@
  * items per form a UTC day, counted from the project's `web_form` items of the day. The route's own rule is a wider
  * flood guard per address.
  */
-import { FEEDBACK_LIMITS } from '@nexgile/platform-client'
+import { FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_LIMITS } from '@nexgile/platform-client'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 
 export { FEEDBACK_LIMITS }
@@ -30,6 +30,8 @@ export const MEMBER_POSTS: RateLimitRule = { key: 'user', limit: 60, windowSecon
 /** Triage, theme and link routes; the inbox reads; the form settings. */
 export const TRIAGE_WRITES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 export const FEEDBACK_READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+/** Attachment uploads per person (a token counts as its owner) an hour (M2), besides the write rule above. */
+export const ATTACHMENT_UPLOADS: RateLimitRule = { key: 'user', limit: FEEDBACK_ATTACHMENT_LIMITS.uploadsPerHour, windowSeconds: 3600 }
 /** Suggest themes (M3). */
 export const SUGGEST_THEMES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
 

@@ -1,7 +1,7 @@
 /**
  * The feedback routes (SAG-05 step 3, `packages/platform-client/src/schemas/specs-feedback.ts`): intake by members and
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
- * form's settings. The public form's two routes are in public-form.ts.
+ * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
  * authz.ts from the caller's role on the project (404 without one). Create work item and Create spec also need the
@@ -26,6 +26,7 @@ import { workItemsContext } from '../specs/work-items/routes.ts'
 import { createWorkItem } from '../specs/work-items/service.ts'
 import { feedbackActionsOn, feedbackItemResource, feedbackLinkResource, feedbackProjectResource, feedbackThemeResource, FEEDBACK_ITEM_RESOURCE, FEEDBACK_THEME_RESOURCE } from './authz.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
+import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
 import {
   auditLink,
@@ -82,6 +83,9 @@ function personOf(ctx: RequestContext): FeedbackActor {
   return { userId: ctx.principal.userId, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
+/** The signed-in person reading (null for a token). */
+const viewerOf = (ctx: RequestContext): string | null => (ctx.principal.kind === 'user' ? ctx.principal.userId : null)
+
 /** Whether the caller may triage in the project (the submitter's name and email are shown only then). */
 async function canTriage(ctx: RequestContext, tx: OrgTx, projectId: string): Promise<boolean> {
   if (ctx.principal.kind !== 'user') return false
@@ -125,6 +129,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
   const check = specsCheckOf(deps)
   return {
     ...publicFormHandlers(deps),
+    ...feedbackAttachmentHandlers(deps),
 
     'specs.feedback.submit': {
       authz: { action: 'feedback.submit', orgFrom: 'params.orgId', resource: feedbackProjectResource },
@@ -165,7 +170,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const row = await readItem(tx, params.itemId)
         if (!row) throw new ApiError('not_found')
         traceProject(ctx, row.projectId)
-        return { item: await itemJson(tx, row, await canTriage(ctx, tx, row.projectId)) }
+        return { item: await itemJson(tx, row, await canTriage(ctx, tx, row.projectId), viewerOf(ctx)) }
       },
     },
 
@@ -175,9 +180,10 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       audit: { none: FEEDBACK_OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        const row = await triageItem(tx, feedbackEnv(deps, ctx), personOf(ctx), params.itemId, body)
+        const person = personOf(ctx)
+        const row = await triageItem(tx, feedbackEnv(deps, ctx), person, params.itemId, body)
         traceProject(ctx, row.projectId)
-        return { item: await itemJson(tx, row, true) }
+        return { item: await itemJson(tx, row, true, person.userId) }
       },
     },
 

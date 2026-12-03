@@ -283,9 +283,10 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    // WEB-14's create route is the first route that starts a browser upload; SAG-02 and SPC-17 add theirs here.
-    gates: { routes: ['fileTransfers.create', 'specs.attachments.create'] },
-    enforcedIn: "WEB-14's file transfer create route (the web app shows web.flags.disabled) and SPC-17's attachment upload (the editor shows specs.editor.attachments.uploadsPaused); downloads keep working",
+    // WEB-14's create route is the first route that starts a browser upload; SAG-02, SPC-17 and SAG-05 add theirs here.
+    gates: { routes: ['fileTransfers.create', 'specs.attachments.create', 'specs.feedback.addAttachment'] },
+    enforcedIn:
+      "WEB-14's file transfer create route (the web app shows web.flags.disabled), SPC-17's attachment upload (the editor shows specs.editor.attachments.uploadsPaused) and SAG-05's feedback attachment upload; downloads keep working",
   },
   {
     key: 'cloud.email',

@@ -316,6 +316,12 @@ The base tables:
   `feedback_attachments` (PLT-17 objects of class `feedback_attachment` of an item) and `theme_proposals` (what a
   `group_feedback` agent job proposed for each item, open until a person decides). Everything goes with its project and
   organisation; a person's ids become null when the person is deleted. Expand only.
+- `0068_feedback_attachments_state.sql` (SAG-05 M2) adds to `feedback_attachments` what the inspection decides:
+  `status` (`uploading` until `feedback.attachments.inspect` has read the bytes, `ready`, or `refused` with
+  `refuse_reason` and, for a credential, the rule's id in `refuse_rule`), an image's `width` and `height`, `ready_at`,
+  and `token_id` (the PLT-14 token of an upload through the API, without a foreign key). Expand only.
+- `0069_feedback_attachments_indexes.sql` (SAG-05 M2, no transaction) builds concurrently the indexes from an object
+  to its attachment, by uploader, and of rows that are not ready (the daily `feedback.attachments.sweep`).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

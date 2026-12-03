@@ -52,7 +52,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "feedback.*"`. Lines carry `org_id`,
   `project_id`, `item_id` and the reason or source, never a title, a body, a name, an email or an address:
   `feedback.form_rejected` (`reason`, `status`), `feedback.item_created` (`source`), `feedback.form_changed`,
-  `feedback.form_rotated`. The access lines of the two routes carry the address, as every access line does.
+  `feedback.form_rotated`, `feedback.attachment_refused`, `feedback.attachments_swept`. The access lines of the two routes carry the address, as every access line does.
 
 ## First 5 minutes
 
@@ -113,6 +113,27 @@ One organisation can be turned off with `--deny-org <slug>` instead.
 2. If they come from the form's own code (a deploy), turn the form off with the kill switch above while the deploy is
    rolled back. Senders then see the closed text instead of an error.
 3. After the fix, check that `feedback_items_total{source="web_form"}` grows again and the ratio is back under 2%.
+
+## Files on feedback items
+
+Feedback senders may add up to 5 files to an item within an hour of sending it (screenshots, logs, PDF or JSON, 10 MiB
+each), through `POST .../feedback/:itemId/attachments` (`specs.feedback.addAttachment`, behind the `cloud.uploads`
+kill switch with SPC-17's attachments). The browser or the API client puts the bytes straight into object storage
+(PLT-17's `feedback_attachment` class) and a job, `feedback.attachments.inspect`, checks them before anyone else can
+see the file: the type must match the bytes, an image must be at most 20,000 pixels a side and 100 million pixels, and
+no secret (a key or a token) may be in it. A refused file is deleted at once and shows its reason to the sender only.
+
+- Counts: `sum by (type) (increase(feedback_attachments_total[1d]))` and
+  `sum by (reason) (increase(feedback_attachments_refused_total[1d]))` (`type_not_allowed`, `secret_in_attachment`,
+  `image_too_large`, `upload_rejected`).
+- Logs: `feedback.attachment_refused` (ids, reason and rule, never a file name) and, once a day,
+  `feedback.attachments_swept` with how many abandoned uploads (over 24 hours), refused rows (over a day) and
+  orphaned objects the sweep removed.
+- Files stuck in `uploading`: the inspection job retries 8 times; dead jobs show in
+  `increase(jobs_dead_total{kind=~"feedback\\.attachments\\..+"}[6h])` and in Loki as
+  `| event = "job_failed" | kind = "feedback.attachments.inspect"`. Uploads nobody finished are swept after 24 hours.
+- To stop new files everywhere (for example a wave of uploads), turn `cloud.uploads` off
+  ([kill-switches.md](kill-switches.md)); existing files stay readable, and feedback without files keeps working.
 
 ## When to escalate
 

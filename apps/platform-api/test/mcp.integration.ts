@@ -32,6 +32,8 @@ import { createNote } from '../src/knowledge/files.ts'
 import { processExtractor } from '../src/knowledge/extractor.ts'
 import { createIngestHandler } from '../src/knowledge/ingest.ts'
 import { INGEST_JOB } from '../src/knowledge/queue.ts'
+import { createTheme, triageItem, updateTheme } from '../src/feedback/service.ts'
+import { readItem as readFeedbackItem } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -236,7 +238,7 @@ async function withClient<T>(client: Client, fn: (c: Client) => Promise<T>): Pro
 }
 
 describe('reading work items', () => {
-  test("the client lists the twelve tools; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
+  test("the client lists every tool; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
     await withClient(await clientOf(P.dana), async (c) => {
       expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
       const mine = await call(c, 'list_work_items')
@@ -710,6 +712,167 @@ const toolEvents = (grantId: string): Promise<AuditRow[]> =>
     select org_id, actor_type, actor_id, target_type, target_id, outcome, request_id, details
     from audit_events where action = 'mcp.tool_called' and details->>'grantId' = ${grantId}
     order by occurred_at, id` as Promise<AuditRow[]>
+
+describe('feedback (SAG-05)', () => {
+  interface FeedbackRow {
+    id: string
+    number: number
+    title: string
+    body: string
+    source: string
+    submitter: Record<string, unknown>
+    metadata: Record<string, unknown>
+  }
+  const feedbackOf = async (id: string) =>
+    ((await w.t.admin`select id, number, title, body, source, submitter, metadata from feedback_items where id = ${id}`) as FeedbackRow[])[0] ?? null
+  const countOf = async () => ((await w.t.admin`select count(*)::int as n from feedback_items where project_id = ${f.project.id}`) as Array<{ n: number }>)[0]!.n
+
+  test('submit_feedback puts an item with source MCP in the project inbox, the next FB number, as the person through the client; viewers may send; others get not_found', async () => {
+    await withClient(await clientOf(P.dana, 'Feedback agent'), async (c) => {
+      const sent = await call(c, 'submit_feedback', {
+        project: f.project.key,
+        title: 'Export button does nothing on Safari',
+        body: 'Clicking **Export** on Safari 18 shows no file.\n\nSteps: open a spec, press Export.',
+        metadata: { app: '2.4.1', beta: true, retries: 2 },
+      })
+      expect(sent.isError).toBeUndefined()
+      const out = sent.structuredContent.item as { id: string; key: string; url: string }
+      const row = await feedbackOf(out.id)
+      expect(row).toMatchObject({
+        source: 'mcp',
+        title: 'Export button does nothing on Safari',
+        submitter: { kind: 'mcp_client', clientName: 'Feedback agent', userId: P.dana.userId },
+        metadata: { app: '2.4.1', beta: true, retries: 2 },
+      })
+      expect(out.key).toBe(`FB-${row!.number}`)
+      expect(out.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/${row!.number}`)
+      expect(sent.content[0]?.text).toContain(out.key)
+      // the activity event SAG-04 reads, and the audit row (the person, ids only)
+      const activity = (await w.t.admin`select source, actor_user_id, data from spec_activity where verb = 'specs.feedback.created' and object_id = ${out.id}`) as Array<{ source: string; actor_user_id: string; data: unknown }>
+      expect(activity).toEqual([{ source: 'mcp', actor_user_id: P.dana.userId, data: { itemId: out.id, projectId: f.project.id, source: 'mcp' } }])
+      const audit = (await w.t.admin`select actor_type, actor_id, details from audit_events where action = 'feedback.item_created' and target_id = ${out.id}`) as Array<{ actor_type: string; actor_id: string; details: unknown }>
+      expect(audit).toEqual([{ actor_type: 'user', actor_id: P.dana.userId, details: { project_id: f.project.id, number: row!.number, source: 'mcp' } }])
+      // the tool's own audit event names the project, never the text
+      const called = (await w.t.admin`select details from audit_events where action = 'mcp.tool_called' and details->>'tool' = 'submit_feedback' order by occurred_at desc limit 1`) as Array<{ details: Record<string, unknown> }>
+      expect(JSON.stringify(called)).not.toContain('Safari')
+      // by project id too, and with the organisation named
+      const byId = await call(c, 'submit_feedback', { organisation: f.orgA.slug, project: f.project.id, title: 'Second', body: 'Again.' })
+      expect((await feedbackOf(byId.structuredContent.item.id))!.number).toBe(row!.number + 1)
+    })
+    await withClient(await clientOf(P.viktor, 'Viewer agent'), async (c) => {
+      const sent = await call(c, 'submit_feedback', { project: f.project.key, title: 'From a viewer', body: 'Viewers send feedback too.' })
+      expect(sent.isError).toBeUndefined()
+      expect((await feedbackOf(sent.structuredContent.item.id))?.submitter).toMatchObject({ kind: 'mcp_client', clientName: 'Viewer agent', userId: P.viktor.userId })
+    })
+    const before = await countOf()
+    await withClient(await clientOf(P.erin), async (c) => {
+      expect(codeOf(await call(c, 'submit_feedback', { project: f.project.key, title: 'Not mine', body: 'Should not land.' }))).toBe('not_found')
+      expect(codeOf(await call(c, 'submit_feedback', { project: f.project.id, title: 'Not mine', body: 'Should not land.' }))).toBe('not_found')
+    })
+    expect(await countOf()).toBe(before)
+  })
+
+  test('submit_feedback: field limits answer invalid_input naming the field; a requestId replay writes once; 120 items an hour per sign-in', async () => {
+    // a client of its own, so that using up its sign-in's limit leaves Dana's other sign-ins alone
+    await w.t.admin`
+      insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+      values ('mcp-feedback-probe', 'registered', 'Feedback probe', array['http://127.0.0.1:7000/callback'], array['/mcp'])
+      on conflict (id) do nothing`
+    const grant = await tokenOf(P.dana, ['specs:read', 'specs:write'], 'mcp-feedback-probe')
+    const c = await connect(grant.accessToken, 'Limits agent', '1.0.0', app)
+    try {
+      const before = await countOf()
+      const long = await call(c, 'submit_feedback', { project: f.project.key, title: 'x'.repeat(201), body: 'b' })
+      expect(codeOf(long)).toBe('invalid_input')
+      expect(long.structuredContent.details).toMatchObject({ field: 'body.title', rule: 'max_chars', max: 200 })
+      const blank = await call(c, 'submit_feedback', { project: f.project.key, title: '   ', body: 'b' })
+      expect([codeOf(blank), blank.structuredContent.details?.field]).toEqual(['invalid_input', 'body.title'])
+      const meta = await call(c, 'submit_feedback', { project: f.project.key, title: 't', body: 'b', metadata: { a: 'x'.repeat(2100), b: 'y'.repeat(2100) } })
+      expect([codeOf(meta), meta.structuredContent.details?.rule]).toEqual(['invalid_input', 'metadata_size'])
+      // 200 emoji are 200 characters: within the limit
+      const emoji = await call(c, 'submit_feedback', { project: f.project.key, title: '🚀'.repeat(200), body: 'b' })
+      expect(emoji.isError).toBeUndefined()
+      expect(await countOf()).toBe(before + 1)
+
+      const args = { project: f.project.key, title: 'Retried', body: 'Sent twice by a flaky client.', requestId: `fb-${Date.now().toString(36)}` }
+      const first = await call(c, 'submit_feedback', args)
+      const again = await call(c, 'submit_feedback', args)
+      expect(again.structuredContent).toEqual(first.structuredContent)
+      expect(await countOf()).toBe(before + 2)
+      expect(codeOf(await call(c, 'submit_feedback', { ...args, title: 'Other' }))).toBe('request_id_reused')
+
+      // the 120 an hour of this sign-in are used up: rate_limited, and nothing is stored
+      const store = app.deps.rateLimitStore
+      for (let i = 0; i < 120 * (store.factor ?? 1); i++) await store.hit(`feedback|token|3600|oauth:${grant.grantId}`, 120, 3600)
+      const over = await call(c, 'submit_feedback', { project: f.project.key, title: 'One too many', body: 'b' })
+      expect(codeOf(over)).toBe('rate_limited')
+      expect(await countOf()).toBe(before + 2)
+      // another sign-in of the same person has its own count
+      await withClient(await clientOf(P.dana, 'Second agent'), async (c2) => {
+        expect((await call(c2, 'submit_feedback', { project: f.project.key, title: 'From another sign-in', body: 'b' })).isError).toBeUndefined()
+      })
+    } finally {
+      await c.close()
+    }
+  })
+
+  test('list_feedback_themes lists the themes with their counts to anyone with a role; a status filter; not_found for others; the Ask the agent client may call it but not submit_feedback', async () => {
+    const env = { audit: w.deps.auditSink, now: () => w.clock.now }
+    const ids = await f.inA(async (tx) => {
+      const a = await createTheme(tx, env, { userId: P.owner.userId }, f.project.id, { title: 'Export problems', description: 'Exports that fail' })
+      const b = await createTheme(tx, env, { userId: P.owner.userId }, f.project.id, { title: 'Dark mode' })
+      await updateTheme(tx, env, { userId: P.owner.userId }, b.id, { status: 'planned' })
+      return { a: a.id, b: b.id, aNumber: a.number, bNumber: b.number }
+    }, P.owner.userId)
+    await withClient(await clientOf(P.dana), async (c) => {
+      const sent = await call(c, 'submit_feedback', { project: f.project.key, title: 'Export fails again', body: 'b' })
+      w.clock.now += 1000
+      const item = await f.inA((tx) => readFeedbackItem(tx, sent.structuredContent.item.id), P.owner.userId)
+      await f.inA((tx) => triageItem(tx, env, { userId: P.owner.userId }, item!.id, { themeId: ids.a, status: 'triaged', updatedAt: item!.updatedAt.toISOString() }), P.owner.userId)
+    })
+    await withClient(await clientOf(P.viktor), async (c) => {
+      const all = await call(c, 'list_feedback_themes', { project: f.project.key })
+      expect(all.isError).toBeUndefined()
+      expect(all.structuredContent.project).toEqual({ id: f.project.id, key: f.project.key, name: f.project.name })
+      const themes = all.structuredContent.themes as Array<{ key: string; title: string; status: string; counts: Record<string, number>; url: string }>
+      const exportTheme = themes.find((t) => t.key === `THM-${ids.aNumber}`)
+      expect(exportTheme).toMatchObject({ title: 'Export problems', description: 'Exports that fail', status: 'open', counts: { total: 1, triaged: 1, new: 0 } })
+      expect(exportTheme?.url).toBe(`${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/feedback/themes/${ids.aNumber}`)
+      expect(all.content[0]?.text).toContain(`THM-${ids.aNumber}`)
+      const planned = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'planned' })
+      expect(planned.structuredContent.themes.map((t: { key: string }) => t.key)).toEqual([`THM-${ids.bNumber}`])
+      const shipped = await call(c, 'list_feedback_themes', { project: f.project.key, status: 'shipped' })
+      expect(shipped.structuredContent.themes).toEqual([])
+      expect(shipped.content[0]?.text).toContain('no feedback themes with status shipped')
+      // no item text and no submitter in the answer
+      expect(JSON.stringify(all.structuredContent)).not.toContain('Export fails again')
+    })
+    await withClient(await clientOf(P.erin), async (c) => {
+      expect(codeOf(await call(c, 'list_feedback_themes', { project: f.project.key }))).toBe('not_found')
+    })
+    // a token with specs:read only reads themes; the Ask the agent client lists the tool and cannot send feedback
+    await withClient(await clientOf(P.viktor, 'Read only', { scopes: ['specs:read'] }), async (c) => {
+      expect((await call(c, 'list_feedback_themes', { project: f.project.key })).isError).toBeUndefined()
+    })
+    // submit_feedback is a write: a specs:read token gets HTTP 403 insufficient_scope and nothing is stored
+    const before = await countOf()
+    const readOnly = await tokenOf(P.viktor, ['specs:read'])
+    const res = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readOnly.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'submit_feedback', arguments: { project: f.project.key, title: 'No scope', body: 'b' } } }),
+    })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"')
+    expect(await countOf()).toBe(before)
+    await withClient(await clientOf(P.dana, 'Ask the agent', { clientId: SPECS_AGENT_CLIENT_ID, scopes: ['specs:read'] }), async (c) => {
+      const names = (await c.listTools()).tools.map((t) => t.name)
+      expect(names).toContain('list_feedback_themes')
+      expect(names).not.toContain('submit_feedback')
+      expect((await call(c, 'list_feedback_themes', { project: f.project.key })).isError).toBeUndefined()
+    })
+  })
+})
 
 describe('audit, logs and metrics', () => {
   beforeAll(async () => {

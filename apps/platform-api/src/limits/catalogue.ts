@@ -245,6 +245,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items a member sends in the app', key: 'user', limit: MEMBER_POSTS.limit, windowSeconds: MEMBER_POSTS.windowSeconds, over: RATE_LIMITED },
   {
     route: 'mcp.post',
+    action: 'feedback_posts',
+    what: "feedback items one MCP sign-in sends with submit_feedback (a personal API token shares the API route's count)",
+    key: 'token',
+    limit: TOKEN_POSTS.limit,
+    windowSeconds: TOKEN_POSTS.windowSeconds,
+    over: 'the tool error `rate_limited`',
+  },
+  {
+    route: 'mcp.post',
     action: 'mcp_requests',
     what: 'MCP requests from one address, counted before the token is looked at',
     key: 'ip',

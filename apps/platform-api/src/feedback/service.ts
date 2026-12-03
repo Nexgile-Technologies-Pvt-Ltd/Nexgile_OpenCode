@@ -197,7 +197,7 @@ export async function triageItem(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAct
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (new Date(body.updatedAt).getTime() !== new Date(row.updatedAt).getTime()) {
-    throw new ApiError('version_conflict', 'Someone else changed this item since you opened it; nothing was changed.', { details: { current: await itemJson(tx, row, true) } })
+    throw new ApiError('version_conflict', 'Someone else changed this item since you opened it; nothing was changed.', { details: { current: await itemJson(tx, row, true, actor.userId) } })
   }
 
   let themeId = row.themeId

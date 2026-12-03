@@ -21,6 +21,10 @@
  * POST   /api/v1/orgs/:orgId/themes/:themeId/specs                            specs.themes.createSpec      feedback.triage (and specs.spec.create)
  * POST   /api/v1/orgs/:orgId/feedback-links                                   specs.feedbackLinks.create   feedback.triage
  * DELETE /api/v1/orgs/:orgId/feedback-links/:linkId                           specs.feedbackLinks.delete   feedback.triage
+ * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments                     specs.feedback.addAttachment       the submitter within 1 hour, or feedback.triage
+ * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete
+ *                                                                             specs.feedback.completeAttachment  the attachment's uploader (after the PUT)
+ * GET    /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId       specs.feedback.readAttachment      feedback.read (302 to the file)
  *
  * Items are numbered `FB-<n>` and themes `THM-<n>` per project, in the order they arrive. The public form is the one
  * write without a sign-in: it is found by an unguessable token that must belong to `:orgId` (404 otherwise), checks
@@ -32,7 +36,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
+import { Sha256Hex } from './file-transfers.ts'
 import { SpecTypeSchema } from './specs.ts'
+import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 
 export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
@@ -71,6 +77,31 @@ export const themeKey = (number: number): string => `THM-${number}`
 
 /** The form's link token: 32 random bytes, base64url without padding. */
 export const FEEDBACK_FORM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+/**
+ * Files of a feedback item (screenshots, logs, PDFs): PLT-17 objects of the class `feedback_attachment`. Not on the
+ * public form (the one write without a sign-in stays small).
+ */
+export const FEEDBACK_ATTACHMENT_LIMITS = {
+  /** Attachments (not refused) per item; a sixth answers 422 `limit_reached`. */
+  perItem: 5,
+  /** 10 MB a file (413 `payload_too_large` beyond). */
+  maxBytes: 10 * 1024 * 1024,
+  /** The person or token that sent the item may attach files this long after sending it; triagers at any time. */
+  submitterWindowHours: 1,
+  /** Uploads one person (or one token's owner) may start in an hour (429 `rate_limited` beyond). */
+  uploadsPerHour: 60,
+} as const
+
+export const FEEDBACK_ATTACHMENT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
+/** Images, PDF, plain text (a `.log` file is sent as `text/plain`) and JSON; anything else is 415 `unsupported_media_type`. */
+export const FEEDBACK_ATTACHMENT_TYPES = [...FEEDBACK_ATTACHMENT_IMAGE_TYPES, 'application/pdf', 'text/plain', 'application/json'] as const
+export type FeedbackAttachmentType = (typeof FEEDBACK_ATTACHMENT_TYPES)[number]
+
+/** The URL of a feedback attachment: 302 to its file once it is ready. */
+export function feedbackAttachmentUrl(orgId: string, itemId: string, attachmentId: string): string {
+  return `/api/v1/orgs/${orgId}/feedback/${itemId}/attachments/${attachmentId}`
+}
 
 /** An email address's shape: something, `@`, a domain with a dot; no spaces (international domains allowed). */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/
@@ -284,12 +315,36 @@ export const FeedbackSummary = z.strictObject({
 })
 export type FeedbackSummary = z.infer<typeof FeedbackSummary>
 
+/**
+ * A file of an item. `uploading` until its bytes were checked (PLT-17's size, type and SHA-256, then this issue's look
+ * at the bytes: the declared type, an image's size, no credential in a text file), `ready`, or `refused` with the reason
+ * (its file deleted). An item's answer lists the ready ones, and the caller's own that are not ready yet.
+ */
+export const FeedbackAttachment = z.strictObject({
+  id: Id,
+  itemId: Id,
+  name: AttachmentName,
+  contentType: z.string().max(100),
+  sizeBytes: z.number().int().min(1),
+  status: z.enum(ATTACHMENT_STATUSES),
+  refuseReason: z.enum(ATTACHMENT_REFUSALS).nullable(),
+  /** From an image's header; null for other files and until the attachment is ready. */
+  width: z.number().int().min(1).nullable(),
+  height: z.number().int().min(1).nullable(),
+  /** `feedbackAttachmentUrl(orgId, itemId, id)`. */
+  url: z.string().max(200),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+export type FeedbackAttachment = z.infer<typeof FeedbackAttachment>
+
 export const FeedbackItem = FeedbackSummary.extend({
   body: z.string().max(FEEDBACK_LIMITS.bodyChars * 4),
   submitter: FeedbackSubmitter,
   metadata: FeedbackMetadata,
   duplicateOf: FeedbackRef.nullable(),
   links: z.array(FeedbackLink).max(200),
+  attachments: z.array(FeedbackAttachment).max(FEEDBACK_ATTACHMENT_LIMITS.perItem * 4),
 })
 export type FeedbackItem = z.infer<typeof FeedbackItem>
 
@@ -387,7 +442,37 @@ export type PublicFeedbackForm = z.infer<typeof PublicFeedbackForm>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ItemParams = z.strictObject({ orgId: Id, itemId: Id })
+/** One file to attach: what the upload will carry (PLT-17 checks the bytes against it). */
+export const CreateFeedbackAttachmentBody = z.strictObject({
+  name: AttachmentName,
+  contentType: AttachmentMediaType,
+  /** At most `FEEDBACK_ATTACHMENT_LIMITS.maxBytes`; a larger size is 413 `payload_too_large`. */
+  sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  sha256: Sha256Hex,
+})
+export type CreateFeedbackAttachmentBody = z.infer<typeof CreateFeedbackAttachmentBody>
+
+/**
+ * The attachment (`uploading`) and PLT-17's signed `PUT` (15 minutes, bound to the size and type). After the PUT, the
+ * uploader calls `specs.feedback.completeAttachment` (or PLT-17's `objects.complete` from the web app).
+ */
+export const FeedbackAttachmentUpload = z.strictObject({
+  attachment: FeedbackAttachment,
+  upload: z.strictObject({
+    url: z.string().max(8192),
+    method: z.literal('PUT'),
+    headers: z.record(z.string().max(64), z.string().max(1024)),
+    expiresAt: Timestamp,
+  }),
+  objectId: Id,
+})
+export type FeedbackAttachmentUpload = z.infer<typeof FeedbackAttachmentUpload>
+
+export const FeedbackAttachmentAnswer = z.strictObject({ attachment: FeedbackAttachment })
+export type FeedbackAttachmentAnswer = z.infer<typeof FeedbackAttachmentAnswer>
+
 const ThemeParams = z.strictObject({ orgId: Id, themeId: Id })
+const AttachmentParams = z.strictObject({ orgId: Id, itemId: Id, attachmentId: Id })
 /** The token is checked against its pattern in the handler (404 for anything else), so a wrong one says nothing. */
 const FormParams = z.strictObject({ orgId: Id, token: z.string().min(1).max(128) })
 
@@ -567,6 +652,40 @@ export const SPECS_FEEDBACK_ROUTES = {
     path: '/api/v1/orgs/:orgId/feedback-links/:linkId',
     params: z.strictObject({ orgId: Id, linkId: Id }),
     response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.addAttachment': defineRoute({
+    id: 'specs.feedback.addAttachment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/attachments',
+    params: ItemParams,
+    body: CreateFeedbackAttachmentBody,
+    response: FeedbackAttachmentUpload,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['feedback:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.feedback.completeAttachment': defineRoute({
+    id: 'specs.feedback.completeAttachment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete',
+    params: AttachmentParams,
+    response: FeedbackAttachmentAnswer,
+    auth: 'session_or_token',
+    scopes: ['feedback:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.feedback.readAttachment': defineRoute({
+    id: 'specs.feedback.readAttachment',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId',
+    params: AttachmentParams,
+    response: { kind: 'redirect' },
+    status: 302,
     auth: 'session',
     scope: 'org',
   }),

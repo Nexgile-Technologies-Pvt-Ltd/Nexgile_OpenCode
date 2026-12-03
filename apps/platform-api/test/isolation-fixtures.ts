@@ -458,6 +458,35 @@ function feedbackFixture(
   }
 }
 
+/** SAG-05 M2: a ready file of A's feedback item (its object and row, with a name of A's), with the feedback's ids. */
+async function aFeedbackAttachment(ctx: TwoOrgContext): Promise<{ itemId: string; attachmentId: string; ids: string[] }> {
+  const f = await aFeedback(ctx)
+  const owner = ctx.members.A.owner.userId
+  const objectId = Bun.randomUUIDv7()
+  const attachmentId = Bun.randomUUIDv7()
+  const name = `a-secret-screenshot-${++n}.png`
+  const sha = createHash('sha256').update(name).digest('hex')
+  await ctx.world.t.admin`
+    insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+    values (${objectId}, ${ctx.orgA.id}, 'feedback_attachment', 'objects', ${`orgs/${ctx.orgA.id}/feedback_attachment/${objectId}`}, ${`feedback_item:${f.itemId}`},
+            ${name}, 'image/png', 1024, decode(${sha}, 'hex'), 'ready', ${owner}, now())`
+  await ctx.world.t.admin`
+    insert into feedback_attachments (id, org_id, item_id, name, content_type, size_bytes, sha256, object_id, status, width, height, created_by, ready_at)
+    values (${attachmentId}, ${ctx.orgA.id}, ${f.itemId}, ${name}, 'image/png', 1024, ${sha}, ${objectId}, 'ready', 10, 10, ${owner}, now())`
+  return { itemId: f.itemId, attachmentId, ids: [...f.ids, objectId, attachmentId, name] }
+}
+
+/** A fixture of a route that names A's feedback file in its path. */
+function feedbackAttachmentFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await aFeedbackAttachment(ctx)
+      const input = { params: { orgId: A(ctx), itemId: a.itemId, attachmentId: a.attachmentId } }
+      return { input, ids: a.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 const PUBLIC_FEEDBACK_FORM = 'public form, found by an unguessable token; the token must belong to :orgId or the route answers 404 (feedback.integration.ts)'
 
 /** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
@@ -1664,6 +1693,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themes.createSpec': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { type: 'feature' } })),
   'specs.feedbackLinks.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx) }, body: { fromKind: 'item', fromId: f.itemId, toKind: 'work_item', toId: f.workItemId } })),
   'specs.feedbackLinks.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), linkId: f.linkId } })),
+  // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
+  'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
+    params: { orgId: A(ctx), itemId: f.itemId },
+    body: { name: 'b.png', contentType: 'image/png', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') },
+  })),
+  'specs.feedback.completeAttachment': feedbackAttachmentFixture(),
+  'specs.feedback.readAttachment': feedbackAttachmentFixture(),
   // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
   'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
   'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),

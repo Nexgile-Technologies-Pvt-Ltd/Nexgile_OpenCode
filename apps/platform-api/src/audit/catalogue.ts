@@ -1495,6 +1495,13 @@ export const AUDIT_ACTIONS = {
     description: "A feedback theme changed: the names of the fields that changed and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
   },
+  'feedback.attachment_added': {
+    targetType: 'feedback_attachment',
+    details: z.strictObject({ project_id: Uuid, item_id: Uuid, content_type: AttachmentDetails.shape.content_type, size_bytes: Bytes }),
+    description:
+      'A file attached to a feedback item passed its checks and shows on the item: the item, its type and size (never its name or bytes). Actor `user` for a person, `api_token` for an upload through the API.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', item_id: '01a2273d-97a2-7000-9e62-918f72541c97', content_type: 'image/png', size_bytes: 48_213 },
+  },
   'feedback.link_added': {
     targetType: 'feedback_link',
     details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),

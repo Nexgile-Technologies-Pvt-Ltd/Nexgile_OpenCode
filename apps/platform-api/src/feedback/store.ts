@@ -29,6 +29,7 @@ import {
   type ThemeStatus,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { attachmentsOfItem } from './attachment-store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -497,8 +498,11 @@ export async function duplicateLoop(tx: OrgTx, itemId: string, targetId: string)
 
 // ---- the item's answer ----
 
-/** The item as the caller sees it: the theme, the item it duplicates and the links; the submitter as `canTriage` allows. */
-export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean): Promise<FeedbackItem> {
+/**
+ * The item as the caller sees it: the theme, the item it duplicates, the links and the files (the ready ones, and
+ * `viewerUserId`'s own that are not ready); the submitter as `canTriage` allows.
+ */
+export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null = null): Promise<FeedbackItem> {
   const theme = row.themeId ? await readTheme(tx, row.themeId) : null
   const dup = row.duplicateOf ? await readItem(tx, row.duplicateOf) : null
   return {
@@ -515,6 +519,7 @@ export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean): Pro
     metadata: row.metadata,
     duplicateOf: dup ? { id: dup.id, key: feedbackKey(dup.number), title: dup.title } : null,
     links: await linksOf(tx, 'item', row.id),
+    attachments: await attachmentsOfItem(tx, row.id, viewerUserId),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }
