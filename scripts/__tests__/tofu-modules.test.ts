@@ -57,7 +57,12 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
 /** Files a provider implementation (modules/<name>/<provider>/) copies byte for byte. */
 const CONTRACT_FILES = ['variables.tf', 'outputs.tf', 'contract.tf']
 
-const SECRET_PATTERNS = [/-----BEGIN/, /ghs_[A-Za-z0-9]/, /ghp_[A-Za-z0-9]/, /github_pat_/, /sk-ant-/, /AKIA[A-Z0-9]{16}/, /xox[abps]-[A-Za-z0-9]/]
+/**
+ * Text that looks like a secret. A PEM block is one, except a certificate: a CA
+ * bundle (postgres/azure's server roots) is public, and a private key in the same
+ * file is still caught.
+ */
+const SECRET_PATTERNS = [/-----BEGIN (?!CERTIFICATE-----)/, /ghs_[A-Za-z0-9]/, /ghp_[A-Za-z0-9]/, /github_pat_/, /sk-ant-/, /AKIA[A-Z0-9]{16}/, /xox[abps]-[A-Za-z0-9]/]
 
 const read = (path: string) => readFileSync(path, 'utf-8')
 const names = (text: string, kind: 'variable' | 'output') => [...text.matchAll(new RegExp(`^${kind} "([^"]+)"`, 'gm'))].map(m => m[1])
