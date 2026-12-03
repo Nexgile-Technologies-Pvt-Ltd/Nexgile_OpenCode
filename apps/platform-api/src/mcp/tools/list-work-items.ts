@@ -9,7 +9,7 @@ import { OPEN_STATUSES } from '../../specs/work-items/rules.ts'
 import { listItemsForPerson, mergePages, type McpItemRow } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool } from './define.ts'
-import { findOne, findVisibleProject, inOrg, itemUrl, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
+import { findOne, findVisibleProject, inOrg, itemUrl, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
 
 /** The statuses listed when the call names none: every one but Done and Canceled. */
 export const DEFAULT_STATUSES: readonly WorkItemStatus[] = OPEN_STATUSES
@@ -36,6 +36,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     orgs = [found.org]
     projectId = found.hit.id
   }
+  if (orgs.length === 1) noteScope(ctx, orgs[0]!, projectId ?? null)
   const assignee = input.assignee ?? 'me'
   const limit = input.limit ?? SPECS_MCP_LIMITS.itemsPageDefault
   const filter = {

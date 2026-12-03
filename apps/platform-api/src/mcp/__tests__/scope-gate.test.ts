@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { createCapturingLogger } from '../../observability/logger.ts'
+import { newCallScope } from '../audit.ts'
 import { allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { insufficientScope, writeToolsCalled } from '../route.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
@@ -101,6 +102,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
         meta: { requestId: 'r' },
         log: createCapturingLogger().logger,
         signal: new AbortController().signal,
+        scope: newCallScope(),
       }
       registerSpecsMcpTools(server, {} as McpToolDeps, ctx, modules)
       const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers

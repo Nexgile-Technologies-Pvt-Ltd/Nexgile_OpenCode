@@ -38,5 +38,6 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   installToolCalls(
     server,
     modules.map((m) => m.name),
+    ctx,
   )
 }

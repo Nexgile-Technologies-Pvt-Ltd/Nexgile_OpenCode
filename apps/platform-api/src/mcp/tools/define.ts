@@ -8,7 +8,9 @@
  *   SDK answers a text-only error);
  * - a tool the client's allow-list leaves out (client-tools.ts) answers `forbidden`, an unknown tool a JSON-RPC error;
  * - a call that takes longer than 15 seconds answers `timeout`;
- * - SPC refusals become tool errors (errors.ts), and anything else a JSON-RPC internal error with the request id, logged.
+ * - SPC refusals become tool errors (errors.ts), and anything else a JSON-RPC internal error with the request id, logged;
+ * - each call runs with its own `scope` (where it acted) and ends in one `recordCall` (audit.ts: the `mcp.tool_called`
+ *   event, the metrics and the `mcp.tool_failed` log line).
  * The schemas, names and descriptions come from `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -22,6 +24,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import type { McpClientInfo } from '../actor.ts'
+import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
 import type { McpStore } from '../store.ts'
@@ -46,6 +49,10 @@ export interface McpToolContext {
   meta: SpecsRequestMeta
   log: Logger
   signal: AbortSignal
+  /** Where the call acted (the organisation and project its lookups found): each call gets its own. */
+  scope: McpCallScope
+  /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
+  recordCall?: ToolCallRecorder
 }
 
 export interface SpecsMcpToolModule {
@@ -62,6 +69,8 @@ export interface ToolAnswer<N extends SpecsMcpToolName> {
 export type ToolHandler<N extends SpecsMcpToolName> = (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<ToolAnswer<N>>
 
 type ToolCall = (args: unknown) => Promise<CallToolResult>
+/** A tool's work for one call: its parsed input and the call's own context. */
+type ToolRun = (input: unknown, ctx: McpToolContext) => Promise<{ result: unknown; text: string }>
 
 /** The calls of each server's tools, by name (filled by `registerSpecsTool`, read by `installToolCalls`). */
 const CALLS = new WeakMap<McpServer, Map<string, ToolCall>>()
@@ -87,9 +96,9 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: To
       registerSpecsTool(
         server,
         name,
-        (input) => {
-          const run = () => handler(deps, input as SpecsMcpToolInput<N>, ctx)
-          return write ? withRequestId(deps.app.idempotency, ctx.principal.grantId, name, input as Record<string, unknown>, run) : run()
+        (input, call) => {
+          const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
+          return write ? withRequestId(deps.app.idempotency, call.principal.grantId, name, input as Record<string, unknown>, run) : run()
         },
         ctx,
       )
@@ -110,7 +119,7 @@ interface ToolDefinitionLike {
 export function registerSpecsTool(
   server: McpServer,
   name: string,
-  run: (input: unknown) => Promise<{ result: unknown; text: string }>,
+  run: ToolRun,
   ctx: McpToolContext,
   def: ToolDefinitionLike = SPECS_MCP_TOOLS[name as SpecsMcpToolName],
 ): void {
@@ -158,36 +167,44 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 export async function runTool(
   name: string,
   def: ToolDefinitionLike,
-  run: (input: unknown) => Promise<{ result: unknown; text: string }>,
+  run: ToolRun,
   args: unknown,
   ctx: McpToolContext,
   timeoutMs: number = TOOL_TIMEOUT_MS,
 ): Promise<CallToolResult> {
+  const call: McpToolContext = { ...ctx, scope: newCallScope() }
+  const started = performance.now()
+  const finish = async <T>(code: string, out: T): Promise<T> => {
+    await ctx.recordCall?.({ tool: name, code, durationMs: performance.now() - started, input: args, scope: call.scope })
+    return out
+  }
   const parsed = def.input.safeParse(args ?? {})
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
-    return toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues })
+    return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))
   }
   let answer: { result: unknown; text: string }
   try {
-    answer = await withTimeout(run(parsed.data), timeoutMs)
+    answer = await withTimeout(run(parsed.data, call), timeoutMs)
   } catch (err) {
     if (err instanceof ToolTimeout) {
       ctx.log.warn('MCP tool timed out', { event: 'mcp.tool_failed', tool: name, code: 'timeout' })
-      return toolError('timeout')
+      return finish('timeout', toolError('timeout'))
     }
     const known = toolErrorOf(err)
-    if (known) return known
+    if (known) return finish((known.structuredContent as { code: string }).code, known)
     const unavailable = isDbUnavailable(err)
     ctx.log[unavailable ? 'warn' : 'error']('MCP tool failed', { event: 'mcp.tool_failed', tool: name, code: unavailable ? 'unavailable' : 'internal', err })
+    await finish(unavailable ? 'unavailable' : 'internal', null)
     throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
   }
   const checked = def.output.safeParse(answer.result)
   if (!checked.success) {
     ctx.log.error('MCP tool result does not match its output schema', { event: 'mcp.tool_failed', tool: name, code: 'internal', reason: issuesOf(checked.error).join('; ') })
+    await finish('internal', null)
     throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
   }
-  return { content: [{ type: 'text', text: answer.text }], structuredContent: checked.data as Record<string, unknown> }
+  return finish('ok', { content: [{ type: 'text', text: answer.text }], structuredContent: checked.data as Record<string, unknown> })
 }
 
 /**
@@ -195,14 +212,17 @@ export async function runTool(
  * module, so a tool the client's allow-list left out answers `forbidden` rather than "unknown tool". Call it after the
  * tools are registered; a server with no tool registered has no `tools/call`.
  */
-export function installToolCalls(server: McpServer, known: readonly string[]): void {
+export function installToolCalls(server: McpServer, known: readonly string[], ctx?: McpToolContext): void {
   const calls = callsOf(server)
   if (calls.size === 0) return
   server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name
     const call = calls.get(name)
     if (call) return call(request.params.arguments)
-    if (known.includes(name)) return toolError('forbidden', `This client may not call ${name}.`)
+    if (known.includes(name)) {
+      await ctx?.recordCall?.({ tool: name, code: 'forbidden', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
+      return toolError('forbidden', `This client may not call ${name}.`)
+    }
     throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`)
   })
 }

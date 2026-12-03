@@ -1662,6 +1662,35 @@ export const AUDIT_ACTIONS = {
       'An operator revoked every grant of an OAuth client, and may have turned it off or back on (`bun run admin oauth revoke-client` or `enable-client`, docs/runbooks/oauth.md) (HND-06).',
     sample: { client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA', client_kind: 'registered', disabled: true, grants_revoked: 12, reason: 'INC-42: client leaks tokens' },
   },
+  'mcp.tool_called': {
+    targetType: null,
+    details: z.strictObject({
+      /** The tool (`SPECS_MCP_TOOLS`). */
+      tool: z.string().max(64).regex(/^[a-z_]{1,64}$/),
+      /** `ok`, or the tool error's code (`not_found`, `forbidden`, `insufficient_scope`, `needs_person`, …, `internal`). */
+      code: Code,
+      durationMs: Count,
+      clientId: z.string().min(1).max(200),
+      /** The client's name and version as its `initialize` gave them (the OAuth client's name before one did). */
+      clientName: z.string().max(200),
+      clientVersion: z.string().max(200).nullable(),
+      grantId: Uuid,
+      /** The project the call acted in, when it found one. */
+      projectId: Uuid.optional(),
+    }),
+    description:
+      'An MCP client called a tool of the Specs MCP endpoint for the person (HND-01): the tool, its outcome and code, the client and the grant; the target is the item key, document or project named, never the arguments.',
+    sample: {
+      tool: 'update_work_item_status',
+      code: 'ok',
+      durationMs: 42,
+      clientId: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA',
+      clientName: 'Claude Code',
+      clientVersion: '2.1.0',
+      grantId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+      projectId: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c',
+    },
+  },
   'oauth.consent_denied': {
     targetType: 'oauth_client',
     details: OAuthDetails,

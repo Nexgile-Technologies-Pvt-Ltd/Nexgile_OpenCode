@@ -126,7 +126,7 @@ export async function pickOne<T>(orgs: readonly McpOrganisation[], what: string,
 }
 
 /** `pickOne` with `find` run in a transaction of each organisation (`inOrg`). */
-export function findOne<T>(
+export async function findOne<T>(
   deps: McpToolDeps,
   ctx: McpToolContext,
   orgs: readonly McpOrganisation[],
@@ -134,7 +134,17 @@ export function findOne<T>(
   what: string,
   find: (tx: OrgTx, org: McpOrganisation) => Promise<T | null>,
 ): Promise<Found<T>> {
-  return pickOne(orgs, what, (org) => inOrg(deps, ctx, org, name, (tx) => find(tx, org)))
+  const found = await pickOne(orgs, what, (org) => inOrg(deps, ctx, org, name, (tx) => find(tx, org)))
+  // where the call acts, for its audit event: an item's or document's project, or the project itself
+  const hit = found.hit as { projectId?: unknown; id?: unknown; key?: unknown }
+  noteScope(ctx, found.org, typeof hit.projectId === 'string' ? hit.projectId : typeof hit.key === 'string' && typeof hit.id === 'string' ? hit.id : null)
+  return found
+}
+
+/** Notes where the call acts (audit.ts): the organisation, and the project when known. */
+export function noteScope(ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>, projectId: string | null = null): void {
+  ctx.scope.orgId = org.id
+  if (projectId) ctx.scope.projectId = projectId
 }
 
 // ---- what the arguments name ----
