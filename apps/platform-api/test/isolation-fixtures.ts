@@ -21,6 +21,7 @@ import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestion
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
+import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -471,6 +472,29 @@ function commentFixture(make: (c: { threadId: string; commentId: string }, ctx: 
       const c = await aCommentThread(ctx)
       const input = make(c, ctx)
       return { input, ids: c.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-06: a named version of A's document (its id, its name and the hash of its Markdown), with the project's ids. */
+async function aVersion(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const name = `A secret version ${p.key}`
+  const v = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => writeDocumentVersion(tx, p.documentIds[0] as string, { kind: 'named', name, createdBy: owner }, { audit: ctx.world.deps.auditSink, maxDocumentBytes: 524_288 }),
+    { userId: owner },
+  )
+  return { id: v.versionId, ids: [...p.ids, v.versionId, name] }
+}
+
+function versionFixture(make: (versionId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const v = await aVersion(ctx)
+      const input = make(v.id, ctx)
+      return { input, ids: v.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1233,6 +1257,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.events': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   'specs.workItems.comments': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
+  'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  // SPC-06: the versions of A's document and of A's project; B's owner gets 404, no name or text of A, and nothing is named
+  'specs.versions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { limit: '20' } })),
+  'specs.versions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { name: 'Named by B' } })),
+  'specs.versions.get': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v } })),
+  'specs.versions.download': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v } })),
+  'specs.versions.rename': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v }, body: { name: 'Renamed by B' } })),
+  'specs.versions.timeline': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.versions.compare': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { from: 'current', to: 'current' } })),
+  'specs.versions.restore': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v }, body: { revision: 0 } })),
+  'specs.versions.restoreToPreview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { at: new Date(ctx.world.clock.now).toISOString() } })),
+  'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',

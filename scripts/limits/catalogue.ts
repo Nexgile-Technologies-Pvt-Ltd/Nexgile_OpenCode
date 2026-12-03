@@ -27,6 +27,7 @@ import {
   SECRET_VALUE_MAX_BYTES,
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
+  VERSION_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -119,6 +120,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.checks.*', 'SPC-08'],
+  ['specs.versions.*', 'SPC-06'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
   ['specs.comments.*', 'SPC-05'],
@@ -160,7 +162,6 @@ export function routeOwner(id: string): string | null {
 
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
   { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
@@ -639,6 +640,19 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Work item comments', key: 'work item', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_item'), owner: 'SPC-10' },
       { what: 'Work item comments written', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-10' },
       { what: 'Work item brief (`?include=brief`)', key: 'work item', limit: `${bytes(WORK_ITEM_LIMITS.briefBytes)}; ${num(WORK_ITEM_LIMITS.briefSectionMs / 1000)} s per added section`, window: '—', over: 'the text is cut with a note; a slower or failing section is left out and logged', owner: 'SPC-10' },
+      { what: 'Version names (naming the current state, naming or renaming a version)', key: 'person', limit: num(VERSION_LIMITS.namesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version compares', key: 'person', limit: num(VERSION_LIMITS.comparesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version restores (a document, or a spec to a point in time)', key: 'person', limit: num(VERSION_LIMITS.restoresPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'A version name', key: 'version', limit: `${num(VERSION_LIMITS.nameChars)} characters, unique in its document`, window: '—', over: '400 `validation_failed`; 409 `name_taken`', owner: 'SPC-06' },
+      {
+        what: 'Versions of a document',
+        key: 'document',
+        limit: withVariable(num(c.specsVersions.maxPerDocument), 'SPECS_MAX_VERSIONS_PER_DOCUMENT'),
+        window: 'hourly retention job',
+        over: `the oldest unnamed automatic versions are deleted first; past ${num(c.specsVersions.keepAllDays)} days one is kept per hour, past ${num(c.specsVersions.keepHourlyDays)} days one per day`,
+        owner: 'SPC-06',
+        variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'],
+      },
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),

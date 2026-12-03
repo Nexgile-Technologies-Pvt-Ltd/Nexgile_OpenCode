@@ -43,6 +43,8 @@ import '../agent'
 import '../comments'
 // SPC-07: the Approvals tab
 import '../approvals'
+// SPC-06: the History tab
+import '../versions'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
@@ -202,6 +204,7 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                         key={doc.value.id}
                         orgId={org.orgId}
                         projectId={project.id}
+                        orgSlug={org.slug}
                         allowed={project.allowed}
                         specId={ready.id}
                         document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}

@@ -41,4 +41,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.review.requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.review.requested.title' },
   { type: 'specs.phase.approved', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.approved.title' },
   { type: 'specs.phase.reopened', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.reopened.title' },
+  { type: 'specs.work_item.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.assigned.title' },
+  { type: 'specs.work_item.unassigned', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.unassigned.title' },
+  { type: 'specs.work_item.blocked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.blocked.title' },
 ]

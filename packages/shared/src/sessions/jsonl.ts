@@ -5,11 +5,10 @@
  * Format: Line 1 = SessionHeader, Lines 2+ = StoredMessage (one per line)
  */
 
-import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, writeFileSync, renameSync, unlinkSync, createWriteStream } from 'fs';
+import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
 import type { Stats } from 'fs';
-import { open, stat, readFile, writeFile, rename, unlink } from 'fs/promises';
+import { open, stat, readFile, rename, unlink } from 'fs/promises';
 import type { FileHandle } from 'fs/promises';
-import { pipeline } from 'stream/promises';
 import { dirname } from 'path';
 import type { SessionHeader, StoredSession, StoredMessage, SessionTokenUsage } from './types.ts';
 import type { PermissionMode } from '../agent/mode-types.ts';
@@ -233,9 +232,7 @@ const REPLACE_REFUSED_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST']);
 
 /**
  * The waits before Windows is asked again to rename over a file it refused, about 0.6 s in all. A
- * refusal is mostly brief: a reader or a virus scanner that has just opened the file, or the temp
- * file's own handle not yet closed. On the CI's Windows runner the first rename of a header patch
- * was refused, and deleting the file at once left it missing while a chat was opened (DSK-06).
+ * refusal is mostly brief: a reader or a virus scanner that has just opened the file.
  */
 const REPLACE_RETRY_MS = [10, 20, 40, 80, 160, 320];
 
@@ -297,15 +294,9 @@ export async function rewriteSessionHeader(
       else stored.header[key] = value;
     }
     headerLine = JSON.stringify(stored.header);
-    await writeFile(tmpFile, headerLine + '\n', 'utf-8');
-    if (stored.messagesStart !== -1) {
-      // From the handle the header was read from, so the lines belong to that header even if the
-      // file is replaced meanwhile
-      await pipeline(
-        handle.createReadStream({ start: stored.messagesStart, autoClose: false }),
-        createWriteStream(tmpFile, { flags: 'a' }),
-      );
-    }
+    // The lines come from the handle the header was read from, so they belong to that header even
+    // if the file is replaced meanwhile
+    await writeHeaderPatchedCopy(tmpFile, headerLine, handle, stored.messagesStart);
   } catch (error) {
     await unlink(tmpFile).catch(() => { /* never written */ });
     throw error;
@@ -322,6 +313,45 @@ export async function rewriteSessionHeader(
     throw error;
   }
   return true;
+}
+
+/** How much of the message lines `writeHeaderPatchedCopy` reads at a time. */
+const COPY_CHUNK_BYTES = 256 * 1024;
+
+/**
+ * Write `headerLine` and then the bytes of `source` from `messagesStart` on (-1: none) into `tmpFile`,
+ * a chunk at a time. Plain reads of the handle, not `handle.createReadStream`: under Bun 1.3.10 on
+ * Windows that stream kept the session file open after `handle.close()`, so Windows refused every
+ * rename over it and each header patch fell back to deleting the file first (DSK-06).
+ */
+async function writeHeaderPatchedCopy(
+  tmpFile: string,
+  headerLine: string,
+  source: FileHandle,
+  messagesStart: number,
+): Promise<void> {
+  const out = await open(tmpFile, 'w');
+  try {
+    await writeAll(out, Buffer.from(headerLine + '\n', 'utf-8'));
+    if (messagesStart === -1) return;
+    const chunk = Buffer.allocUnsafe(COPY_CHUNK_BYTES);
+    for (let position = messagesStart; ;) {
+      const { bytesRead } = await source.read(chunk, 0, chunk.length, position);
+      if (bytesRead === 0) return;
+      await writeAll(out, chunk.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+  } finally {
+    await out.close();
+  }
+}
+
+/** Write all of `data` at the handle's current position (a write may take only part of it). */
+async function writeAll(handle: FileHandle, data: Buffer): Promise<void> {
+  for (let offset = 0; offset < data.length;) {
+    const { bytesWritten } = await handle.write(data, offset, data.length - offset);
+    offset += bytesWritten;
+  }
 }
 
 /** The header of an open session file, as stored, and the offset of its first message line (-1: none). */

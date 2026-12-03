@@ -16,7 +16,6 @@ import {
   type WorkItemLinkOrigin,
   type WorkItemPriority,
   type WorkItemStatus,
-  type WorkItemTaskRef,
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { parseRequirements, parseBugfix } from '@nexgile/spec-model/grammar'
@@ -25,6 +24,7 @@ import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { specsResolver } from '../authz.ts'
 import { isUuid, uuidArray } from './rules.ts'
+import type { StoredTaskRef } from './tasks-doc.ts'
 
 // ---- the resolver ----
 
@@ -110,7 +110,8 @@ export interface WorkItemRow {
   blockedBy: string | null
   blockedSource: 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'system' | null
   canceledFrom: WorkItemStatus | null
-  taskRef: WorkItemTaskRef | null
+  /** The task line (`taskId`), with what the sync keeps about it (tasks-doc.ts); the API shows the line only. */
+  taskRef: StoredTaskRef | null
   orderKey: string | null
   detachedAt: Date | null
   pendingLink: boolean
@@ -181,7 +182,7 @@ export function itemJson(r: WorkItemRow): WorkItem {
     requirementIds: r.requirementIds,
     blockedReason: r.blockedReason,
     blockedBy: r.status === 'blocked' && r.blockedSource ? { userId: r.blockedBy, source: r.blockedSource } : null,
-    taskRef: r.taskRef,
+    taskRef: r.taskRef ? { specId: r.taskRef.specId, documentId: r.taskRef.documentId, taskId: r.taskRef.taskId } : null,
     orderKey: r.orderKey,
     detachedAt: iso(r.detachedAt),
     pendingLink: r.pendingLink,

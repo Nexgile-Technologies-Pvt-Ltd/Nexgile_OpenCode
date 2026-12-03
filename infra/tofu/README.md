@@ -9,7 +9,7 @@ Runner hosts, workspace volumes and the runner egress path are OPS-11; deploy pi
 | Milestone | What | State |
 |---|---|---|
 | M1 | Module contracts with `tofu test` on stubs, no cloud account | Done |
-| M2 | Provider folders, `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | Waits on the D2 decision ([ADR 0002](../../docs/adr/0002-runner-hosting.md): cloud provider and region) and Aryan's accounts |
+| M2 | Provider folders for AWS, GCP, Azure and OCI (D2, [ADR 0002](../../docs/adr/0002-runner-hosting.md)), `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | In progress. Part 1 is done: `aws` folders for `network`, `kms`, `secrets`, `registry`, `object-storage`, `postgres` and `dns-tls`, and `envs/ops`, all tested on a mocked provider. Part 2a is done: `aws` for `budgets` and `ci-access`. Part 3 is done: `gcp` for the same nine modules. Part 4 is done for Azure, except `object-storage`, which waits on a decision on #416: `azure` for `network`, `kms`, `secrets`, `registry`, `postgres`, `dns-tls`, `budgets` and `ci-access`. Next: part 2b, `aws` for `cdn-static-site`, `api-service` and `runner-hosts`, and `envs/staging`; part 5, the `oci` folders. Applying waits on Aryan's AWS accounts (#378) |
 | M3 | `api-service` and `cdn-static-site` applied on staging | Waits on M2, PLT-01's image and WEB-01's build |
 | M4 | `envs/production`, `ci-access`, budgets, `docs/cloud/infrastructure.md` | Waits on M3 |
 | OPS-11 M1 | The `runner-hosts` contract and the runner subnets of `network` ([runner-hosting.md](../../docs/cloud/runner-hosting.md)) | Done; its provider folder waits on D2 like the others |
@@ -26,10 +26,33 @@ infra/tofu/
     versions.tf               # required_version (and, in a provider folder, required_providers)
     stub.tf                   # placeholder local.outputs, used only by the contract tests
     tests/contract.tftest.hcl # tofu test on the stub: validation, defaults, outputs
-    <provider>/               # M2: one implementation per cloud provider
+    <cloud>/                  # M2: one implementation per cloud of D2 (aws, gcp, azure, oci), with its own tests/<cloud>.tftest.hcl
   tests/compose/              # every contract wired as envs/<env> will wire it, with staging and production tfvars
-  envs/staging/  envs/production/  envs/ops/   # M2 and M4
+  envs/ops/                   # M2: state bucket, the organisation's CloudTrail trail and its audit bucket
+  envs/staging/  envs/production/   # M2 and M4
 ```
+
+**The cloud is a setting (D2).** Each environment's `terraform.tfvars` sets `cloud = "aws" | "gcp" | "azure" | "oci"`, and every module call reads `source = "../../modules/<name>/${var.cloud}"` (OpenTofu evaluates variables in `source` early, since 1.8). A module with no folder for the chosen cloud fails `tofu init` with `Unreadable module directory` and its path. Nexgile's own environments run on AWS in `us-east-2`, with backups in `us-west-2`. An environment's `providers.tf` and `backend.tf` belong to its cloud: `envs/ops`, `envs/staging` and `envs/production` use the `aws` provider and an S3 backend.
+
+**Providers, pinned exactly in each folder's `versions.tf`:** `hashicorp/aws` 6.73.0, `hashicorp/google` 8.12.0, `hashicorp/azurerm` 5.14.0, `oracle/oci` 9.14.0.
+
+**Where the clouds differ inside a module**, beyond the contract:
+- **Key rotation:** Cloud KMS keys rotate every 90 days on GCP (the contract's floor is yearly; trivy GCP-0065 asks for 90). AWS keys rotate yearly.
+- **Database access on GCP:** Cloud SQL's private address sits in a peered network that VPC firewall rules do not filter. So `allowed_from` lists IAM members that get `cloudsql.client` and connect through the Cloud SQL connector.
+- **Database admin password:** on AWS, RDS manages it in Secrets Manager. On GCP, `admin_secret_ref` is an empty Secret Manager secret that the engineer fills after setting the password.
+- **Cloud SQL service agent:** it must exist before an instance with a customer-managed key is created, so the engineer runs `gcloud beta services identity create --service=sqladmin.googleapis.com` once per project.
+- **Secrets:** on AWS an entry's policy denies everyone but its readers and the break-glass role. On GCP, IAM grants only to named members, so each reader gets `secretAccessor` on its own secret alone.
+- **The deploy identity:** on AWS it is an IAM role with an explicit deny list. On GCP it is a service account, federated from GitHub through Workload Identity, and the same list is an IAM deny policy on the project. On Azure it is a managed identity with a federated credential. Azure RBAC has no deny statement, so that identity gets only narrow grants, each on one resource: AcrPush on the registry, Blob Data Contributor on the web-static container, and a custom role that may only purge Front Door and fetch the cluster's user credentials.
+- **Azure's resource group and names:** every Azure folder works in the environment's resource group `nexgile-<env>`, which the environment's root creates in its region. Key Vault, Container Registry and storage account names are global, so they end with five characters derived from the subscription. Each environment has its own subscription (ADR 0002).
+- **Keys and secrets on Azure:** one Key Vault per environment holds the keys (RSA-HSM, yearly rotation, expiry 30 days after a missed one, purge protection) behind a firewall that admits trusted Azure services only. Key Vault encrypts secrets itself, so the `secrets` entries live in the vault that holds `kms_key_id`'s key. Key Vault has no empty secret, so each entry starts with the write-only placeholder `unset`, which never reaches state. `key_ids` and `secret_refs` are versionless ids.
+- **Database on Azure:** a flexible server reached only through a private endpoint in the first private subnet. `allowed_from` lists application security groups, which get one rule each way on 5432 in the private tier. The admin password is an ephemeral value (the `random` provider) written to the server and to `admin_secret_ref` as write-only attributes, so it never reaches state. `citext` is allowed in `azure.extensions`. Azure has fixed storage sizes, so `storage_gb` rounds up to the next one. `ca_bundle` holds DigiCert Global Root G2 and Microsoft RSA Root Certificate Authority 2017.
+- **Image tags on Azure:** Container Registry cannot refuse a re-pushed tag for the whole registry. Every deploy pins images by digest, and the push identity (AcrPush) cannot lock or unlock tags.
+- **Certificates on Azure:** Azure's managed public certificates belong to Front Door custom domains. So `dns-tls` creates the environment's Front Door profile, one custom domain per certificate name and its `_dnsauth` record, and `certificate_ids` are those domains. The azurerm provider cannot turn on DNSSEC, so the engineer signs the zone with `az network dns dnssec-config create`.
+- **Budgets on Azure:** one budget sends at most five alerts. The on-call recipient is an Azure Monitor action group id.
+
+**State.** `envs/ops` creates `nexgile-ops-tofu-state` (versioned, encrypted with the ops data key, old versions kept a year). Every environment keeps its state there under `<env>/terraform.tfstate`, locked with S3's own lock file (`use_lockfile = true`, OpenTofu 1.10+), so no lock table is needed. The first apply of `envs/ops` runs with local state (`tofu init -backend=false`); `tofu init -migrate-state` then moves that state into the bucket it created.
+
+**Audit log.** `envs/ops` also creates one CloudTrail trail for the whole AWS Organization: every region, global services and log file validation. The trail writes to `nexgile-ops-audit-logs` with its own rotated key, and the files are kept 400 days. Only CloudTrail may write there, and only the break-glass role may delete. An organisation trail needs the ops account to be CloudTrail's delegated administrator, which is set once from the management account (Aryan).
 
 **The composition.** `tests/compose/` wires all eleven contracts the way `envs/<env>/main.tf` will (network into postgres and api-service, kms keys into every encrypted resource, secrets into api-service as `<NAME>_FILE`, the API load balancer into the CDN, certificates into the CDN), with `staging.tfvars` and `production.tfvars` that set the same variables. `tofu test -var-file=<env>.tfvars` there proves the outputs fit the inputs without a cloud account, and M2's environments copy this wiring with provider `source` lines.
 
@@ -60,6 +83,9 @@ Every module also takes `env` and `tags`: `tags` must set `nexgile:owner` and `n
 bun test ./scripts/__tests__/tofu-modules.test.ts        # static checks; plus tofu fmt, validate and test when OpenTofu 1.13.10 is installed
 NEXGILE_TOFU_TESTS=1 bun test ./scripts/__tests__/tofu-modules.test.ts   # same, but a missing tofu fails instead of skipping
 tofu -chdir=infra/tofu/modules/postgres init -backend=false && tofu -chdir=infra/tofu/modules/postgres test
+tofu -chdir=infra/tofu/modules/postgres/aws init -backend=false && tofu -chdir=infra/tofu/modules/postgres/aws test   # a provider folder, on a mocked provider
+tofu -chdir=infra/tofu/envs/ops init -backend=false && tofu -chdir=infra/tofu/envs/ops test                           # an environment with its terraform.tfvars, mocked
+trivy config --severity HIGH,CRITICAL infra/tofu                                                                     # the IaC scan CI runs (security.yml)
 tofu fmt -check -recursive infra/tofu
 ```
 

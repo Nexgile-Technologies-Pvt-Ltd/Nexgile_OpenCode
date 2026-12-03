@@ -211,6 +211,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
 | `SPECS_VERSIONS_AUTO_IDLE_SECONDS` | `120` | 1–86400 seconds without a change after which an open document gets an `auto` version (SPC-02) |
 | `SPECS_VERSIONS_AUTO_MAX_SECONDS` | `1800` | 1–86400; a document that keeps changing gets an `auto` version at least this often |
+| `SPECS_VERSIONS_KEEP_ALL_DAYS` | `30` | 1–3650 days every version of a document is kept (SPC-06's hourly `specs.versions.prune`) |
+| `SPECS_VERSIONS_KEEP_HOURLY_DAYS` | `90` | 1–3650, at least `SPECS_VERSIONS_KEEP_ALL_DAYS`: after that, the last unnamed `auto` version of each hour is kept until this age, then the last of each day. Named versions, `named`, `approval`, `import`, `export` and `restore` versions, a version a restore copied and a document's newest version are never pruned |
+| `SPECS_MAX_VERSIONS_PER_DOCUMENT` | `5000` | 10–1000000 versions of one document; past it the oldest prunable versions are deleted first, whatever their age |
 | `SPECS_AGENT_JOB_MAX_COST_USD` | `1` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one agent job (SAG-01) may reach; the runner stops the turn past it and the job ends `failed` / `cost_limit` |
 | `SPECS_AGENT_JOB_TIMEOUT_MS` | `600000` | 10000–3600000 ms an agent job may run; the job ends `failed` / `timeout`, and the watchdog ends one still running 60 s later `lost` |
 | `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |

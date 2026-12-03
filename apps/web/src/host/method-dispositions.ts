@@ -515,7 +515,7 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   performOAuth: BROWSER,
   submitOAuthCode: BROWSER,
   revealSessionPopup: { kind: 'hidden', reason: 'desktop-only', note: 'Session pop-up windows of the desktop app.' },
-  showBrowserPanelMenu: { kind: 'hidden', reason: 'later-issue', until: 'WEB-08', note: 'The browser panel\'s menu comes with the panel.' },
+  showBrowserPanelMenu: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab.' },
   removeWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', until: 'WEB-04', note: 'Cloud workspaces are removed in the workspace list.' },
   transferSessionToWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },
   onTransferProgress: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'Moving a session between workspaces on the computer.' },

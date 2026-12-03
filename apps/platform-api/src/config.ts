@@ -149,6 +149,8 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  /** Retention of document versions (SPC-06 step 5). */
+  specsVersions: SpecsVersionsConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
@@ -515,6 +517,19 @@ export interface SpecsAgentConfig {
   orgConcurrentJobs: number
   /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
   personJobsPerHour: number
+}
+
+/**
+ * Retention of document versions (SPC-06 step 5), applied by the hourly `specs.versions.prune` job. Only unnamed `auto`
+ * versions are ever pruned; the newest version of a document and a version a restore copied are kept.
+ */
+export interface SpecsVersionsConfig {
+  /** SPECS_VERSIONS_KEEP_ALL_DAYS: every version is kept this long. Default 30. */
+  keepAllDays: number
+  /** SPECS_VERSIONS_KEEP_HOURLY_DAYS: after that, the last unnamed `auto` version of each hour until this age, then of each day. Default 90. */
+  keepHourlyDays: number
+  /** SPECS_MAX_VERSIONS_PER_DOCUMENT: past it the oldest prunable versions go first, whatever their age. Default 5000. */
+  maxPerDocument: number
 }
 
 /** The largest message Bun's WebSocket takes (`BUN_WS_MAX_MESSAGE_BYTES`), so the most GATEWAY_MAX_MESSAGE_BYTES may be. */
@@ -905,6 +920,9 @@ const EnvSchema = z.object({
   SPECS_COLLAB_OFFLINE_MAX_DAYS: int(1, 365).default(14),
   SPECS_VERSIONS_AUTO_IDLE_SECONDS: int(1, 86_400).default(120),
   SPECS_VERSIONS_AUTO_MAX_SECONDS: int(1, 86_400).default(1800),
+  SPECS_VERSIONS_KEEP_ALL_DAYS: int(1, 3650).default(30),
+  SPECS_VERSIONS_KEEP_HOURLY_DAYS: int(1, 3650).default(90),
+  SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
@@ -1592,6 +1610,43 @@ function parseInternalTransport(e: z.infer<typeof EnvSchema>, problems: string[]
 }
 
 /** Load and validate the configuration. Throws `ConfigError` listing every problem. */
+/** The co-editing settings of SPECS_COLLAB_* and the fixed values (SPC-02); `origins` are those that may open a socket. */
+function specsCollabOf(e: z.infer<typeof EnvSchema>, origins: readonly string[]): SpecsCollabConfig {
+  return {
+    allowedOrigins: Object.freeze([...origins]),
+    maxMessageBytes: e.SPECS_COLLAB_MAX_MESSAGE_BYTES,
+    maxStateBytes: e.SPECS_COLLAB_MAX_STATE_BYTES,
+    maxConnectionsPerDocument: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT,
+    maxConnectionsPerPerson: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON,
+    messagesPerSecond: e.SPECS_COLLAB_MESSAGES_PER_SECOND,
+    messagesBurst: e.SPECS_COLLAB_MESSAGES_BURST,
+    idleCloseSeconds: e.SPECS_COLLAB_IDLE_CLOSE_SECONDS,
+    maxBufferedBytes: e.SPECS_COLLAB_MAX_BUFFERED_BYTES,
+    offlineMaxDays: e.SPECS_COLLAB_OFFLINE_MAX_DAYS,
+    groupCommitMs: 50,
+    roomUnloadMs: 60_000,
+    bufferMaxMs: 60_000,
+    ticketTtlSeconds: 60,
+    coeditingCheckMs: 10_000,
+    compactAfterUpdates: 500,
+    compactAfterBytes: 1_048_576,
+    materializeDebounceMs: 2000,
+    materializeMaxMs: 10_000,
+    maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
+    versionsAutoIdleSeconds: e.SPECS_VERSIONS_AUTO_IDLE_SECONDS,
+    versionsAutoMaxSeconds: e.SPECS_VERSIONS_AUTO_MAX_SECONDS,
+  }
+}
+
+/**
+ * The co-editing settings with every SPECS_* variable at its default and no socket origin: for a process that only
+ * changes live documents from the server, not one that serves sockets (SPC-10's `spec-work-items` seed and
+ * `createWorkItemsFixture`). `overrides` replaces fields (a test's shorter Markdown debounce).
+ */
+export function defaultSpecsCollabConfig(overrides: Partial<SpecsCollabConfig> = {}): SpecsCollabConfig {
+  return { ...specsCollabOf(EnvSchema.parse({}), []), ...overrides }
+}
+
 export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const problems: string[] = []
 
@@ -1652,6 +1707,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 
   // SPC-02: the origins that may open a collaboration socket (default: the API's own allowed origins).
   const collabOrigins: string[] = []
+  if (e.SPECS_VERSIONS_KEEP_HOURLY_DAYS < e.SPECS_VERSIONS_KEEP_ALL_DAYS) {
+    problems.push(`SPECS_VERSIONS_KEEP_HOURLY_DAYS (${e.SPECS_VERSIONS_KEEP_HOURLY_DAYS}) is less than SPECS_VERSIONS_KEEP_ALL_DAYS (${e.SPECS_VERSIONS_KEEP_ALL_DAYS}); hourly versions are kept after every version is`)
+  }
   if (e.SPECS_COLLAB_ALLOWED_ORIGINS !== undefined) {
     for (const raw of e.SPECS_COLLAB_ALLOWED_ORIGINS.split(',')) {
       const value = raw.trim()
@@ -1661,30 +1719,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       else if (!collabOrigins.includes(origin)) collabOrigins.push(origin)
     }
   }
-  const specsCollab: SpecsCollabConfig = {
-    allowedOrigins: Object.freeze(collabOrigins.length > 0 ? collabOrigins : [...allowedOrigins]),
-    maxMessageBytes: e.SPECS_COLLAB_MAX_MESSAGE_BYTES,
-    maxStateBytes: e.SPECS_COLLAB_MAX_STATE_BYTES,
-    maxConnectionsPerDocument: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT,
-    maxConnectionsPerPerson: e.SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON,
-    messagesPerSecond: e.SPECS_COLLAB_MESSAGES_PER_SECOND,
-    messagesBurst: e.SPECS_COLLAB_MESSAGES_BURST,
-    idleCloseSeconds: e.SPECS_COLLAB_IDLE_CLOSE_SECONDS,
-    maxBufferedBytes: e.SPECS_COLLAB_MAX_BUFFERED_BYTES,
-    offlineMaxDays: e.SPECS_COLLAB_OFFLINE_MAX_DAYS,
-    groupCommitMs: 50,
-    roomUnloadMs: 60_000,
-    bufferMaxMs: 60_000,
-    ticketTtlSeconds: 60,
-    coeditingCheckMs: 10_000,
-    compactAfterUpdates: 500,
-    compactAfterBytes: 1_048_576,
-    materializeDebounceMs: 2000,
-    materializeMaxMs: 10_000,
-    maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
-    versionsAutoIdleSeconds: e.SPECS_VERSIONS_AUTO_IDLE_SECONDS,
-    versionsAutoMaxSeconds: e.SPECS_VERSIONS_AUTO_MAX_SECONDS,
-  }
+  const specsCollab = specsCollabOf(e, collabOrigins.length > 0 ? collabOrigins : [...allowedOrigins])
 
   const metricsToken = e.PLATFORM_METRICS_TOKEN ?? null
   const operatorToken = e.PLATFORM_OPERATOR_TOKEN ?? null
@@ -1796,6 +1831,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       orgDailyCostUsd: e.SPECS_AGENT_ORG_DAILY_COST_USD,
       orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
+    },
+    specsVersions: {
+      keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
+      keepHourlyDays: e.SPECS_VERSIONS_KEEP_HOURLY_DAYS,
+      maxPerDocument: e.SPECS_MAX_VERSIONS_PER_DOCUMENT,
     },
     gateway: {
       maxConnectionsPerUser: e.GATEWAY_MAX_CONNECTIONS_PER_USER,
@@ -1914,6 +1954,9 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
+    specs_versions_keep_all_days: config.specsVersions.keepAllDays,
+    specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
+    specs_max_versions_per_document: config.specsVersions.maxPerDocument,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

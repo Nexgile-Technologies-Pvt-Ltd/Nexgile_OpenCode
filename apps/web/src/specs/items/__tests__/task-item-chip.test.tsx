@@ -1,0 +1,70 @@
+/**
+ * SPC-10 step 7: the chip on a task line (key, status, assignee avatar, a link to the item) and the Create work items
+ * bar ("3 new task lines"), with the task lines read from a real `tasks.md` the way the editor reads them.
+ */
+import { describe, expect, test } from 'bun:test'
+import { parseSpecMarkdown } from '@nexgile/spec-editor'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { CreateWorkItemsBar, taskLinesOf } from '../CreateWorkItemsBar'
+import { chipParts, initialsOf, newTaskLineCount } from '../model'
+import { TaskItemChip } from '../TaskItemChip'
+import { ME, workItem } from './fixtures'
+
+const PLAN = `# Implementation Plan
+
+- [ ] 1. Set up the project structure
+  - _Item: NEX-1_
+- [ ] 2. Implement the data models
+  - _Item: NEX-2_
+  - [x] 2.1 Create the User model
+    - _Item: NEX-3_
+  - [ ]* 2.2 Write unit tests for the User model
+    - _Item: NEX-2_
+- [-] 3. Wire the API
+- [ ] 4. Write the docs
+`
+
+describe('TaskItemChip', () => {
+  test('shows the key, says the status, draws the assignee initials and opens the item', () => {
+    const html = render(<TaskItemChip item={workItem({ status: 'in_progress', assigneeId: ME, assigneeName: 'Dana Owner' })} href="/o/acme-dev/specs/NEX/items/NEX-3" />)
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-3"')
+    expect(html).toContain('data-task-item-chip="NEX-3"')
+    expect(html).toContain('data-item-status="in_progress"')
+    expect(html).toContain('data-task-item-avatar="">DO</span>')
+    expect(html).toContain(`aria-label="${en('specs.workItems.chip.labelAssigned', { key: 'NEX-3', title: 'Create the User model', status: 'In progress', name: 'Dana Owner' })}"`)
+    expect(textOf(html)).toContain('NEX-3')
+  })
+
+  test('an unassigned item has no avatar; a former member is named so', () => {
+    expect(render(<TaskItemChip item={workItem()} href="/x" />)).not.toContain('data-task-item-avatar')
+    expect(chipParts(workItem({ assigneeId: ME, assigneeName: 'Gone', assigneeFormer: true }), 'Former member').assignee).toEqual({ name: 'Former member', initials: 'FM' })
+    expect(initialsOf('Ada')).toBe('A')
+    expect(initialsOf('  ')).toBe('?')
+  })
+})
+
+describe('Create work items', () => {
+  test('the task lines of a tasks.md with their keys, and how many get a new item', () => {
+    const lines = taskLinesOf(parseSpecMarkdown(PLAN, 'tasks').doc)
+    expect(lines).toEqual([
+      { id: '1', itemKey: 'NEX-1' },
+      { id: '2', itemKey: 'NEX-2' },
+      { id: '2.1', itemKey: 'NEX-3' },
+      { id: '2.2', itemKey: 'NEX-2' },
+      { id: '3', itemKey: null },
+      { id: '4', itemKey: null },
+    ])
+    // 2.2 is a pasted copy of NEX-2's key; 3 and 4 have none
+    expect(newTaskLineCount(lines, new Set(['NEX-1', 'NEX-2', 'NEX-3']))).toBe(3)
+  })
+
+  test('the bar says how many lines are new and offers the button; with none it is not shown', () => {
+    const one = render(<CreateWorkItemsBar count={1} busy={false} problem={null} done={null} onCreate={() => {}} />)
+    expect(textOf(one)).toContain('1 new task line')
+    expect(textOf(one)).not.toContain('1 new task lines')
+    expect(one).toContain('data-create-work-items-button=""')
+    expect(textOf(render(<CreateWorkItemsBar count={3} busy={false} problem={null} done={null} onCreate={() => {}} />))).toContain('3 new task lines')
+    expect(render(<CreateWorkItemsBar count={0} busy={false} problem={null} done={null} onCreate={() => {}} />)).toBe('')
+    expect(textOf(render(<CreateWorkItemsBar count={0} busy={false} problem={null} done={{ created: 2 }} onCreate={() => {}} />))).toContain('2 work items created.')
+  })
+})

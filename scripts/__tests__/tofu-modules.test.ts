@@ -8,12 +8,16 @@
  *
  * With OpenTofu installed at the pinned version (or NEXGILE_TOFU_TESTS=1,
  * which makes a missing tofu a failure): `tofu fmt -check`, and `tofu
- * validate` and `tofu test` for every module, with TF_DATA_DIR in a temporary
- * folder so nothing is written into the source tree.
+ * validate` and `tofu test` for every module, every provider implementation
+ * (modules/<name>/<cloud>/, on a mocked provider: OPS-02 M2) and every
+ * environment (envs/<env>/, without its backend), with TF_DATA_DIR in a
+ * temporary folder so nothing is written into the source tree, and one plugin
+ * cache so each pinned provider downloads once (TF_PLUGIN_CACHE_DIR, when set,
+ * is used instead).
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
@@ -53,7 +57,12 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
 /** Files a provider implementation (modules/<name>/<provider>/) copies byte for byte. */
 const CONTRACT_FILES = ['variables.tf', 'outputs.tf', 'contract.tf']
 
-const SECRET_PATTERNS = [/-----BEGIN/, /ghs_[A-Za-z0-9]/, /ghp_[A-Za-z0-9]/, /github_pat_/, /sk-ant-/, /AKIA[A-Z0-9]{16}/, /xox[abps]-[A-Za-z0-9]/]
+/**
+ * Text that looks like a secret. A PEM block is one, except a certificate: a CA
+ * bundle (postgres/azure's server roots) is public, and a private key in the same
+ * file is still caught.
+ */
+const SECRET_PATTERNS = [/-----BEGIN (?!CERTIFICATE-----)/, /ghs_[A-Za-z0-9]/, /ghp_[A-Za-z0-9]/, /github_pat_/, /sk-ant-/, /AKIA[A-Z0-9]{16}/, /xox[abps]-[A-Za-z0-9]/]
 
 const read = (path: string) => readFileSync(path, 'utf-8')
 const names = (text: string, kind: 'variable' | 'output') => [...text.matchAll(new RegExp(`^${kind} "([^"]+)"`, 'gm'))].map(m => m[1])
@@ -78,6 +87,14 @@ function blocks(text: string): { kind: string; name: string; body: string }[] {
 }
 
 const moduleNames = existsSync(MODULES_DIR) ? readdirSync(MODULES_DIR).filter(n => statSync(join(MODULES_DIR, n)).isDirectory()).sort() : []
+
+/** The clouds D2 supports (ADR 0002): each module gets one folder per cloud, modules/<name>/<cloud>/ (OPS-02 M2). */
+const CLOUDS = ['aws', 'gcp', 'azure', 'oci']
+const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
+/** [module, cloud] of every provider implementation written so far. */
+const providerFolders = moduleNames.flatMap(m => readdirSync(join(MODULES_DIR, m)).filter(n => n !== 'tests' && n !== '.terraform' && isDir(join(MODULES_DIR, m, n))).map(p => [m, p] as const))
+const ENVS_DIR = join(TOFU_DIR, 'envs')
+const envNames = isDir(ENVS_DIR) ? readdirSync(ENVS_DIR).filter(n => isDir(join(ENVS_DIR, n))).sort() : []
 
 describe('infra/tofu module contracts (static)', () => {
   it('has exactly the modules of OPS-02 step 2 and OPS-11 step 3', () => {
@@ -193,6 +210,41 @@ const tofuVersion = (() => {
     return null
   }
 })()
+describe('infra/tofu provider implementations and environments (static)', () => {
+  it('names every provider folder after a cloud of D2, with its own tofu test', () => {
+    for (const [m, p] of providerFolders) {
+      expect({ module: m, folder: p, cloud: CLOUDS.includes(p) }).toEqual({ module: m, folder: p, cloud: true })
+      const tests = isDir(join(MODULES_DIR, m, p, 'tests')) ? readdirSync(join(MODULES_DIR, m, p, 'tests')).filter(f => f.endsWith('.tftest.hcl')) : []
+      expect({ module: m, folder: p, tests: tests.length > 0 }).toEqual({ module: m, folder: p, tests: true })
+    }
+  })
+
+  it('pins every provider of a provider folder or an environment to an exact version', () => {
+    const roots = [...providerFolders.map(([m, p]) => join(MODULES_DIR, m, p)), ...envNames.map(e => join(ENVS_DIR, e))]
+    for (const dir of roots) {
+      const versions = read(join(dir, 'versions.tf'))
+      const pins = [...versions.matchAll(/source\s*=\s*"([^"]+)"\s*\n\s*version\s*=\s*"([^"]+)"/g)].map(m => ({ source: m[1], version: m[2] }))
+      expect({ dir: dir.slice(ROOT.length + 1), pinned: pins.length > 0 }).toEqual({ dir: dir.slice(ROOT.length + 1), pinned: true })
+      for (const pin of pins) expect({ dir: dir.slice(ROOT.length + 1), ...pin, exact: /^\d+\.\d+\.\d+$/.test(pin.version) }).toMatchObject({ exact: true })
+      expect(requiredVersion(versions)).toBe(requiredVersion(read(join(TOFU_DIR, 'versions.tf'))))
+    }
+  })
+
+  it("every environment picks each module's folder by var.cloud and locks its state", () => {
+    for (const env of envNames) {
+      const dir = join(ENVS_DIR, env)
+      const calls = readdirSync(dir).filter(f => f.endsWith('.tf')).flatMap(f => blocks(read(join(dir, f))).filter(b => b.kind === 'module'))
+      for (const call of calls) {
+        const source = call.body.match(/source\s*=\s*"([^"]+)"/)?.[1]
+        expect({ env, module: call.name, source }).toEqual({ env, module: call.name, source: expect.stringMatching(/^\.\.\/\.\.\/modules\/[a-z-]+\/\$\{var\.cloud\}$/) })
+      }
+      expect({ env, cloud: /^cloud\s*=\s*"(aws|gcp|azure|oci)"/m.test(read(join(dir, 'terraform.tfvars'))) }).toEqual({ env, cloud: true })
+      const backend = read(join(dir, 'backend.tf'))
+      expect({ env, locked: /use_lockfile\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend), encrypted: /encrypt\s*=\s*true/.test(backend) || !/backend "s3"/.test(backend) }).toEqual({ env, locked: true, encrypted: true })
+    }
+  })
+})
+
 const REQUIRED = process.env.NEXGILE_TOFU_TESTS === '1'
 const RUN_TOFU = tofuVersion === PINNED
 const skipReason = tofuVersion === null ? 'tofu is not installed' : `tofu ${tofuVersion} is installed, infra/tofu pins ${PINNED}`
@@ -206,8 +258,24 @@ describe('infra/tofu with OpenTofu', () => {
   const dataRoot = mkdtempSync(join(tmpdir(), 'nexgile-tofu-'))
   afterAll(() => rmSync(dataRoot, { recursive: true, force: true }))
 
+  const pluginCache = process.env.TF_PLUGIN_CACHE_DIR || join(dataRoot, 'plugins')
+  mkdirSync(pluginCache, { recursive: true })
   const tofu = (args: string[], cwd: string, dataDir: string) =>
-    spawnSync('tofu', [...args, '-no-color'], { cwd, encoding: 'utf-8', env: { ...process.env, TF_DATA_DIR: dataDir, TF_IN_AUTOMATION: '1', TF_INPUT: '0' } })
+    spawnSync('tofu', [...args, '-no-color'], { cwd, encoding: 'utf-8', env: { ...process.env, TF_DATA_DIR: dataDir, TF_PLUGIN_CACHE_DIR: pluginCache, TF_IN_AUTOMATION: '1', TF_INPUT: '0' } })
+
+  /** init (no backend), validate and test in dir: every run passes, at least `minRuns` of them. */
+  const initValidateTest = (dir: string, dataDir: string, minRuns: number) => {
+    const init = tofu(['init', '-backend=false', '-input=false'], dir, dataDir)
+    expect({ step: 'init', status: init.status, stderr: init.stderr }).toEqual({ step: 'init', status: 0, stderr: '' })
+    const validate = tofu(['validate'], dir, dataDir)
+    expect({ step: 'validate', status: validate.status, out: validate.stdout.trim() }).toEqual({ step: 'validate', status: 0, out: 'Success! The configuration is valid.' })
+    const test = tofu(['test'], dir, dataDir)
+    const summary = test.stdout.trim().split('\n').at(-1) ?? ''
+    expect({ step: 'test', status: test.status, summary }).toMatchObject({ step: 'test', status: 0 })
+    expect(summary).toMatch(/^Success! \d+ passed, 0 failed\.$/)
+    expect(Number(summary.match(/(\d+) passed/)?.[1])).toBeGreaterThanOrEqual(minRuns)
+    expect(existsSync(join(dir, '.terraform'))).toBe(false)
+  }
 
   it.skipIf(!RUN_TOFU)('tofu fmt -check finds nothing to change', () => {
     const run = spawnSync('tofu', ['fmt', '-check', '-recursive', '-no-color', TOFU_DIR], { encoding: 'utf-8' })
@@ -229,6 +297,18 @@ describe('infra/tofu with OpenTofu', () => {
       expect(Number(summary.match(/(\d+) passed/)?.[1])).toBeGreaterThanOrEqual(5)
       expect(existsSync(join(dir, '.terraform'))).toBe(false)
     }, 180_000)
+  }
+
+  for (const [m, p] of providerFolders) {
+    it.skipIf(!RUN_TOFU)(`${m}/${p}: tofu validate and tofu test pass on a mocked provider`, () => {
+      initValidateTest(join(MODULES_DIR, m, p), join(dataRoot, `${m}-${p}`), 3)
+    }, 600_000)
+  }
+
+  for (const env of envNames) {
+    it.skipIf(!RUN_TOFU)(`envs/${env}: tofu validate and tofu test pass with its terraform.tfvars on a mocked provider`, () => {
+      initValidateTest(join(ENVS_DIR, env), join(dataRoot, `env-${env}`), 3)
+    }, 600_000)
   }
 
   it.skipIf(!RUN_TOFU)('budgets refuses to plan without monthly_budget_usd', () => {

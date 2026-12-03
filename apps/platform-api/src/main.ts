@@ -63,6 +63,8 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
+import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
+import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
@@ -95,6 +97,8 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerVersionJobs } from './specs/versions/prune.ts'
+import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
 import { startCollab } from './specs/collab/index.ts'
@@ -237,6 +241,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerCommentResolvers()
   // SPC-10: a work item (by key or id) resolves to its project (idempotent)
   registerWorkItemResolver()
+  // SPC-06: a document version resolves to its document's project (idempotent)
+  registerVersionResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -360,6 +366,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // organisation loses their open approvals
     const stopApprovals = startApprovals(approvalsEnv(deps))
     deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
+    // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
+    const stopWorkItems = startWorkItems(workItemsEnv(deps))
+    deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -397,6 +406,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
+    registerWorkItemJobs(registry)
+    startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
@@ -445,6 +457,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
+    // SPC-06: the hourly retention of document versions
+    registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

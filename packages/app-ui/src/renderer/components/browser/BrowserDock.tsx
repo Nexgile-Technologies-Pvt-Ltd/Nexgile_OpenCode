@@ -24,6 +24,9 @@
  * not open a browser (RUN-14's `create` needs an editor): the panel shows the chat's own browser once the agent or an
  * editor opened it (`list`, then the state pushes), says so until then, and offers nothing that would change it (no +,
  * Select, Annotate, Record, address bar, sign-in bar or page card answers; closing the panel hands nothing back).
+ * The ··· menu is the panel's own there (`panel-menu.ts`: no native menu, no cookie import, a new tab only for a public
+ * address). While OPS-16 has the workspace's browser turned off (`cloud.browser_tool`), the panel says so and opens
+ * nothing; on again, it opens the chat's browser again.
  */
 
 import * as React from 'react'
@@ -33,10 +36,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AppWindow, Circle, FlaskConical, Globe, ListOrdered, Square, Maximize2, Minimize2, MoreHorizontal, MousePointerClick, PenLine, PictureInPicture2, Plus, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
-import type { BrowserInstanceInfo, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
+import type { BrowserInstanceInfo, BrowserPanelMenuAction, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
 import { WorkflowSaveDialog } from './WorkflowSaveDialog'
 import { JourneySaveDialog } from './JourneySaveDialog'
 import { defaultJourneyName } from '../../../shared/browser-journey-test'
@@ -47,7 +51,10 @@ import { BrowserTakeoverBanner } from './BrowserTakeoverBanner'
 import { BrowserToolbar } from './BrowserToolbar'
 import { LiveBrowserView } from './LiveBrowserView'
 import { livePanelState } from './live-status'
-import { useBrowserPageView, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
+import { panelMenuItems } from './panel-menu'
+import { stepArtifactFile } from './step-artifact'
+import { BROWSER_SWITCH_RETRY_MS, isBrowserSwitchedOff } from './browser-switch'
+import { featureOnNow, hostOffersMethod, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
@@ -199,10 +206,24 @@ export function BrowserDock(props: BrowserDockProps) {
   }, [setAllDocks, dockId])
   /** A workspace viewer (WEB-08): watches the chat's browser, opens and changes nothing */
   const watchOnly = !useRoleAllows(RPC_CHANNELS.browserPane.CREATE)
+  /**
+   * OPS-16 turned the workspace's browser off for now (the web app's `cloud.browser_tool`, WEB-08): the runner ended
+   * its pages; the panel says so and opens nothing, and opens the chat's browser again once it is back. Never on desktop.
+   * The runner reads the switch later than the flags can: while it still refuses the chat's browser, the panel stays
+   * switched off and asks again after a while (`browser-switch.ts`).
+   */
+  const browserOn = useFeatureOn('cloud.browser_tool')
+  const [runnerSwitchedOff, setRunnerSwitchedOff] = React.useState(false)
+  const switchedOff = !browserOn || runnerSwitchedOff
+  React.useEffect(() => {
+    if (!runnerSwitchedOff) return
+    const timer = setTimeout(() => setRunnerSwitchedOff(false), BROWSER_SWITCH_RETRY_MS)
+    return () => clearTimeout(timer)
+  }, [runnerSwitchedOff])
 
   // The session's own browser is the first tab (created on first open, reused afterwards)
   React.useEffect(() => {
-    if (!props.sessionId) return
+    if (!props.sessionId || switchedOff) return
     const sessionId = props.sessionId
     let cancelled = false
     const show = (id: string) => {
@@ -229,11 +250,17 @@ export function BrowserDock(props: BrowserDockProps) {
     void window.electronAPI.browserPane.create({ bindToSessionId: sessionId, show: false })
       .then((id) => { if (!cancelled) show(id) })
       .catch((error: unknown) => {
+        if (cancelled) return
+        // The runner still has the browser switched off: the panel says so and asks again
+        if (isBrowserSwitchedOff(error)) {
+          setRunnerSwitchedOff(true)
+          return
+        }
         console.error('[BrowserDock] Failed to open the session browser:', error)
-        if (!cancelled) onCloseRef.current()
+        onCloseRef.current()
       })
     return () => { cancelled = true }
-  }, [props.sessionId, updateDock, watchOnly])
+  }, [props.sessionId, updateDock, watchOnly, switchedOff])
 
   // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
   // is not open (the agent closed it, or its window went away), so the saved row is checked
@@ -266,11 +293,22 @@ export function BrowserDock(props: BrowserDockProps) {
 
   // No tabs left and nothing in its own window (BRW-13): the pane closes
   const hadBrowserRef = React.useRef(false)
-  if (boundId || dock.tabs.length > 0) hadBrowserRef.current = true
+  // Switched off, the pane stays and says so; on again, it waits for the chat's browser before it may close
+  if (switchedOff) hadBrowserRef.current = false
+  else if (boundId || dock.tabs.length > 0) hadBrowserRef.current = true
   const windowedAlive = (dock.windowed ?? []).filter(id => !!infos[id]).length
   React.useEffect(() => {
-    if (hadBrowserRef.current && dock.tabs.length === 0 && windowedAlive === 0) onCloseRef.current()
-  }, [boundId, dock.tabs.length, windowedAlive])
+    if (!hadBrowserRef.current || dock.tabs.length > 0 || windowedAlive > 0 || switchedOff) return
+    if (!stream) {
+      onCloseRef.current()
+      return
+    }
+    // The web app: OPS-16's switch ends every page of the runner's browser, maybe before this tab's flags read it.
+    // They are read again first, and the pane closes only while the browser is on
+    let cancelled = false
+    void featureOnNow('cloud.browser_tool').then((on) => { if (!cancelled && on) onCloseRef.current() }, () => { if (!cancelled) onCloseRef.current() })
+    return () => { cancelled = true }
+  }, [boundId, dock.tabs.length, windowedAlive, switchedOff, stream])
 
   // Keep the active tab's native views on the browser area; hand them back when it changes
   React.useLayoutEffect(() => {
@@ -386,21 +424,28 @@ export function BrowserDock(props: BrowserDockProps) {
   }, [agentRecordingSince])
 
   const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
+  const runMenuAction = async (action: BrowserPanelMenuAction | null) => {
+    if (action === 'reload' && dock.active) await window.electronAPI.browserPane.reload(dock.active)
+    if (action === 'copyLink' && activeUrl) await navigator.clipboard.writeText(activeUrl)
+    if (action === 'openExternal' && activeUrl) await window.electronAPI.openUrl(activeUrl)
+    if (action === 'importCookies') navigate(routes.view.settings('browser'))
+  }
+  // The desktop's native menu draws above the page's native view; the web app's panel has its own (panel-menu.ts)
+  const nativeMenu = hostOffersMethod('showBrowserPanelMenu')
   const showTabMenu = async (button: HTMLButtonElement) => {
     if (menuOpen) return
     const { left, bottom } = button.getBoundingClientRect()
     setMenuOpen(true)
     try {
-      const action = await window.electronAPI.showBrowserPanelMenu(left, bottom, !!dock.active, !!activeUrl)
-      if (action === 'reload' && dock.active) await window.electronAPI.browserPane.reload(dock.active)
-      if (action === 'copyLink' && activeUrl) await navigator.clipboard.writeText(activeUrl)
-      if (action === 'openExternal' && activeUrl) await window.electronAPI.openUrl(activeUrl)
-      if (action === 'importCookies') navigate(routes.view.settings('browser'))
+      await runMenuAction(await window.electronAPI.showBrowserPanelMenu(left, bottom, !!dock.active, !!activeUrl))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     } finally {
       setMenuOpen(false)
     }
+  }
+  const chooseMenuItem = (action: BrowserPanelMenuAction) => {
+    void runMenuAction(action).catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error)))
   }
 
   const tabLabel = (id: string) => {
@@ -411,7 +456,7 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   const newTab = async () => {
-    if (watchOnly) return
+    if (watchOnly || switchedOff) return
     try {
       const id = await window.electronAPI.browserPane.create({ show: false })
       updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
@@ -448,6 +493,7 @@ export function BrowserDock(props: BrowserDockProps) {
 
   // Browser sessions (BRW-02): the user's own browsing, and each of the agent's sessions
   const appShell = useOptionalAppShellContext()
+  const workspaceRoot = appShell?.workspaces.find(workspace => workspace.id === appShell.activeWorkspaceId)?.rootPath
   const waitingForUser = !!(appShell?.pendingPermissions.get(sessionId)?.length || appShell?.pendingCredentials.get(sessionId)?.length)
   const panelSessions = listBrowserPanelSessions({ sessionId, tabs: dock.tabs, boundId, infos })
   const currentSession = currentBrowserPanelSession(panelSessions, dock.active)
@@ -534,7 +580,12 @@ export function BrowserDock(props: BrowserDockProps) {
   const openStepArtifact = (filePath: string) => {
     const id = dock.active
     if (!id) return
-    window.electronAPI.browserPane.openStepArtifact(id, filePath).catch((error: unknown) => {
+    void (async () => {
+      // The desktop opens the file itself; the cloud runner answers where it is in the workspace, and the app's own
+      // file handler opens that: a picture or a trace in the app's preview, WEB-09's download otherwise
+      const file = stepArtifactFile(await window.electronAPI.browserPane.openStepArtifact(id, filePath), workspaceRoot)
+      if (file) await appShell?.onOpenFile(file)
+    })().catch((error: unknown) => {
       toast.error(t('browser.steps.openFailed'), { description: error instanceof Error ? error.message : String(error) })
     })
   }
@@ -816,7 +867,7 @@ export function BrowserDock(props: BrowserDockProps) {
             )
           })}
         </div>
-        {!watchOnly && (
+        {!watchOnly && !switchedOff && (
           <PaneButton label={t('browser.newTab')} onClick={() => { void newTab() }}>
             <Plus className="size-[18px]" strokeWidth={1.75} />
           </PaneButton>
@@ -824,7 +875,7 @@ export function BrowserDock(props: BrowserDockProps) {
 
         <span className="ml-auto" />
 
-        {!watchOnly && (<>
+        {!watchOnly && !switchedOff && (<>
         <PaneButton
           label={t('browser.toolbar.selectElement')}
           onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
@@ -880,16 +931,41 @@ export function BrowserDock(props: BrowserDockProps) {
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
 
-        <button
-          type="button"
-          aria-label={t('browser.moreActions')}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={event => { void showTabMenu(event.currentTarget) }}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover"
-        >
-          <MoreHorizontal className="size-[18px]" />
-        </button>
+        {nativeMenu ? (
+          <button
+            type="button"
+            aria-label={t('browser.moreActions')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={event => { void showTabMenu(event.currentTarget) }}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover"
+          >
+            <MoreHorizontal className="size-[18px]" />
+          </button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('browser.moreActions')}
+                data-browser-panel-menu=""
+                className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover"
+              >
+                <MoreHorizontal className="size-[18px]" />
+              </button>
+            </DropdownMenuTrigger>
+            <StyledDropdownMenuContent align="end" className="max-w-72">
+              {panelMenuItems({ hasTab: !!dock.active && !switchedOff, url: switchedOff ? null : activeUrl, mayReload: !watchOnly }).map(item => (
+                <StyledDropdownMenuItem key={item.action} data-panel-menu-item={item.action} disabled={!item.enabled} onSelect={() => chooseMenuItem(item.action)}>
+                  <span className="flex min-w-0 flex-col">
+                    <span>{item.action === 'openExternal' ? t('cloud.browser.openInNewTab') : t(`browser.${item.action}`)}</span>
+                    {item.insideWorkspace && <span className="text-label-sm text-tertiary">{t('cloud.browser.openInNewTabInside')}</span>}
+                  </span>
+                </StyledDropdownMenuItem>
+              ))}
+            </StyledDropdownMenuContent>
+          </DropdownMenu>
+        )}
         {/* Settings > Browser "Offer a visible browser window" off: every session stays in this panel; the web
             app's browsers run on the runner, which has no window to open (WEB-08) */}
         {browserSettings?.settings.window !== false && !stream && (
@@ -1019,7 +1095,11 @@ export function BrowserDock(props: BrowserDockProps) {
             WEB-08); Annotate's picture over it */}
         <div className={cn('relative min-h-0 min-w-0 flex-1', stream && 'flex flex-col')}>
           {stream ? (
-            dock.active ? (
+            switchedOff ? (
+              <div role="status" data-browser-switched-off="" className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-secondary">
+                {t('cloud.browser.switchedOff')}
+              </div>
+            ) : dock.active ? (
               <>
                 <BrowserToolbar
                   instanceInfo={activeInfo ?? null}
@@ -1035,6 +1115,7 @@ export function BrowserDock(props: BrowserDockProps) {
                   instanceId={dock.active}
                   pageName={activeInfo ? (activeInfo.title || activeInfo.url || tabLabel(dock.active)) : tabLabel(dock.active)}
                   interactive={live.interactive && !annotate}
+                  picking={picking === dock.active && !annotate}
                   holding={live.holding}
                   withheld={live.withheld}
                   pageRevision={pageRevision}

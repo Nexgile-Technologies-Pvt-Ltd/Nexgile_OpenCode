@@ -2,7 +2,8 @@
  * The screens that read the host (FND-03): the composer's error boundary reports through the
  * host's crash reporter with the tags it always had, session file thumbnails follow
  * `localFolders`, and Settings > App shows its update and background controls by `appUpdates`
- * and `isMethodAvailable('setBackgroundSettings')`. Each flag is checked with both values. The
+ * and `isMethodAvailable('setBackgroundSettings')`. Settings > Browser shows the person's own Chrome and cookie import
+ * only where their methods are offered (WEB-08: not in the web app). Each flag is checked with both values. The
  * Background section appears only after the page reads its settings (an effect, which a server
  * render does not run), so both values of that check are in ../test/mount.browser.test.ts.
  */
@@ -17,6 +18,7 @@ import type { CrashReporter } from '../types'
 import { InputErrorBoundary } from '../../components/app-shell/input/InputErrorBoundary'
 import { FileThumbnail } from '../../components/right-sidebar/SessionFilesSection'
 import AppSettingsPage from '../../pages/settings/AppSettingsPage'
+import BrowserSettingsPage from '../../pages/settings/BrowserSettingsPage'
 import { AppShellProvider, type AppShellContextType } from '../../context/AppShellContext'
 import type { SessionFile } from '../../../shared/types'
 
@@ -190,5 +192,31 @@ describe('Settings > App', () => {
       install({ capabilities: { notificationState: () => state } })
       expect(render()).not.toContain('notification-state-note')
     }
+  })
+})
+
+describe('Settings > Browser (WEB-08)', () => {
+  const render = () => {
+    console.error = () => {}
+    console.warn = () => {}
+    return renderToStaticMarkup(<AppShellProvider value={{} as AppShellContextType}><BrowserSettingsPage /></AppShellProvider>)
+  }
+  // Section titles (keys, as no language is loaded)
+  const CHROME = 'settings.browser.agentBrowser'
+  const COOKIES = 'settings.browser.importCookies'
+
+  test('every method available (desktop): the person\'s own Chrome and cookie import are shown', () => {
+    install()
+    const html = render()
+    expect(html).toContain(CHROME)
+    expect(html).toContain(COOKIES)
+  })
+
+  test('the web app hides `chromeBrowser` and `browserCookies`: neither section is shown, the sites are', () => {
+    install({ capabilities: { isMethodAvailable: name => !name.startsWith('chromeBrowser.') && !name.startsWith('browserCookies.') } })
+    const html = render()
+    expect(html).not.toContain(CHROME)
+    expect(html).not.toContain(COOKIES)
+    expect(html).toContain('settings.browser.title')
   })
 })

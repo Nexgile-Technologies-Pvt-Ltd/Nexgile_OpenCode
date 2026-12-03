@@ -125,7 +125,7 @@ export const ERROR_CODES = {
   // SPC-07: approvals of a spec's phases.
   /** The phase is not the spec's current one (`message` is `SpecGateError`'s text; a Quick spec has none). */
   not_current_phase: { status: 409, i18nKey: 'specs.approvals.errors.notCurrentPhase' },
-  /** The document changed since the person looked: `details.revision` is the current revision. */
+  /** The document changed since the person looked: `details.revision` is the current revision (SPC-06's restore lists `details.documents`). */
   stale_revision: { status: 409, i18nKey: 'specs.approvals.errors.staleRevision' },
   /** The policy blocks approval while the document has pending suggestions (`details.count`). */
   pending_suggestions: { status: 409, i18nKey: 'specs.approvals.errors.pendingSuggestions' },
@@ -154,6 +154,11 @@ export const ERROR_CODES = {
   repository_not_connected: { status: 422, i18nKey: 'specs.workItems.errors.repositoryNotConnected' },
   /** An item with pull requests or threads linked cannot be deleted (`details.links`): unlink them or cancel it. */
   work_item_linked: { status: 409, i18nKey: 'specs.workItems.errors.workItemLinked' },
+  // SPC-06: versions.
+  /** The two versions of a compare belong to different documents. */
+  different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },
+  /** The restore did not give the version's text byte for byte: it was undone (SPC-15's codec has a defect). */
+  restore_mismatch: { status: 500, i18nKey: 'specs.versions.errors.restoreMismatch' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

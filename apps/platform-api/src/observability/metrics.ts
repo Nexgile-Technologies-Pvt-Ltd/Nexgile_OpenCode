@@ -337,18 +337,31 @@ export interface HttpMetrics {
   specsChecksFindings: Counter
   /** SPC-07: approve calls by result, reopens by cause, and how long an approval took (the version write included). */
   specsPhaseApprovals: Counter
+  /** SPC-10: syncs of a `tasks.md` with its work items, their failures and conflicts, and items generated from task lines. */
+  specsWorkItemsSyncSeconds: Histogram
+  specsWorkItemsSyncConflicts: Counter
+  specsWorkItemsSyncFailures: Counter
+  specsWorkItemsGenerated: Counter
+  specsWorkItemsTotal: Gauge
   specsPhaseReopens: Counter
   specsApprovalDuration: Histogram
   specsCollabUpdateBytes: Counter
   specsCollabApplyLatency: Histogram
   specsCollabPropagation: Histogram
   specsCollabBufferedBytes: Gauge
+  /** SPC-06: versions written by kind, and versions the retention job deleted. */
+  specsVersionsWritten: Counter
+  specsVersionsPruned: Counter
+  specsVersionRestores: Counter
+  specsVersionsCompareSeconds: Histogram
   residentMemory: Gauge
 }
 
 /** SAG-07: a code search is one or two runner calls; the runner answers within 30 s at most. */
 /** SPC-07: an approve call's seconds (the target is 0.5 s at the 95th percentile with a 512 KB document). */
 export const APPROVAL_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 2, 5] as const
+/** SPC-10's sync of a tasks.md, in milliseconds (a sync with a write-back is a few database round trips and one server change). */
+export const WORK_ITEMS_SYNC_SECONDS_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 35] as const
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 /** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
@@ -446,6 +459,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsChecksCache: registry.counter('specs_checks_cache_total', 'Calls of the spec checks routes answered from the cache (hit) or by a run (miss; SPC-08).', ['result']),
     specsChecksStopped: registry.counter('specs_checks_runs_stopped_total', 'Spec checks runs stopped after 2 s, answered 503 (SPC-08).'),
     specsChecksFindings: registry.counter('specs_checks_findings_total', 'Findings of the spec checks routes, by code, counted once per set of document revisions (SPC-08).', ['code']),
+    specsWorkItemsSyncSeconds: registry.histogram('specs_work_items_sync_seconds', "Seconds a sync of a tasks.md with its work items took, the document's write-back included (SPC-10).", [], WORK_ITEMS_SYNC_SECONDS_BUCKETS),
+    specsWorkItemsSyncConflicts: registry.counter('specs_work_items_sync_conflicts_total', 'Changes of a tasks.md a sync could not apply to the work items, by reason (dependency_cycle, limit_reached; SPC-10).', ['reason']),
+    specsWorkItemsSyncFailures: registry.counter('specs_work_items_sync_failures_total', 'Syncs of a tasks.md with its work items that failed (the next revision or the job retry catches up; SPC-10).'),
+    specsWorkItemsGenerated: registry.counter('specs_work_items_generated_total', 'Work items made from task lines of tasks.md (SPC-10).'),
+    specsWorkItemsTotal: registry.gauge('specs_work_items', 'Work items by status, summed over every organisation and project, sampled every minute by the worker (SPC-10).', ['status']),
     specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
     specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07).', ['cause']),
     specsApprovalDuration: registry.histogram('specs_approval_duration_seconds', 'Seconds an approve call took, the approval version write included (SPC-07).', [], APPROVAL_DURATION_BUCKETS),
@@ -458,6 +476,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       COLLAB_PROPAGATION_BUCKETS,
     ),
     specsCollabBufferedBytes: registry.gauge('specs_collab_buffered_bytes', 'Bytes of updates this instance holds that are not stored yet.'),
+    specsVersionsWritten: registry.counter('specs_versions_written_total', 'Versions of spec documents written, by kind (auto, named, approval, import, export, restore; SPC-06).', ['kind']),
+    specsVersionsPruned: registry.counter('specs_versions_pruned_total', 'Unnamed automatic versions of spec documents deleted by the retention job (SPC-06).'),
+    specsVersionRestores: registry.counter('specs_version_restores_total', 'Restores of spec documents to a version, by result (ok, stale, locked, mismatch; SPC-06).', ['result']),
+    specsVersionsCompareSeconds: registry.histogram('specs_versions_compare_seconds', 'Time to compare two versions of a spec document (SPC-06).', [], [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2.5]),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

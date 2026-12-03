@@ -33,6 +33,7 @@ import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
+import { hostFeatureFlags } from '../../host/feature-flags'
 import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
 import type { WorkspaceAccess } from '@/host/types'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
@@ -274,6 +275,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   // WEB-08: the runner names a cloud browser's holder by the platform user id
   const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
+  // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
+  const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -341,6 +344,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             workspaceMenu={workspaceMenu}
             workspaceAccess={access}
             memberId={memberId}
+            featureFlags={featureFlags}
           />
         </div>
         {overlay}

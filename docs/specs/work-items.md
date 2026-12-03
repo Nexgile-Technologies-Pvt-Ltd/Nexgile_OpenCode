@@ -1,0 +1,131 @@
+# Work items
+
+How a spec's tasks become work items that people and agents pick up, track and finish, and how the items and the
+spec's `tasks.md` stay in step, for support and for the web app's help link. The web app side is
+`apps/web/src/specs/items/`; the service and its API are the "Work items" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#work-items) (SPC-10).
+
+A work item is one piece of work in a spec project: a task of a spec's plan, or an item of the project's backlog that
+belongs to no spec. Each has a key made of the project's key and a number, such as `NEX-12`. Numbers start at 1 in each
+project and are never used again, even after an item is deleted. Once a project has its first item, its key can no
+longer change.
+
+## Fields
+
+| Field | Values | Set by |
+|---|---|---|
+| Key | `<project key>-<n>` | Nexgile, when the item is made |
+| Title | 1 to 300 characters | the task line when the item has one, otherwise the item page |
+| Status | Backlog, Ready, Blocked, In progress, In review, Done, Canceled | the item page, mirrored to the task's checkbox (below) |
+| Priority | Urgent, High, Medium, Low, No priority (the default) | the item page |
+| Type | Feature, Bug, Chore, Test, Docs (the default follows the spec: Feature, or Bug for a bugfix spec) | the item page |
+| Assignee | one project member who can edit items (Editor, Admin or Owner), or nobody | the item page |
+| Parent | another item of the project; its sub-tasks are listed on its page | the task's nesting when the item has a line, otherwise the item page |
+| Phase | one of the project's phases | the item page |
+| Start date, due date | dates; the due date is not before the start date | the item page |
+| Labels | the project's labels, at most 20 an item | the item page |
+| Description | Purpose (Markdown), Acceptance (one line each), Out of scope (Markdown), each at most 16 KB | the item page; Purpose starts as the task's detail lines |
+| Requirements | criterion ids such as `1.2` or `E1`; the page shows each one's text from the spec now | the task's `_Requirements:` line |
+| Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
+| Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |
+| Links | pull requests of a repository connected to the project, and cloud threads, at most 50 | the item page (SPC-12 and HND-02 add them too) |
+
+Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
+an API token, `tasks.md`, GitHub or Nexgile itself) and when. Changes to the description are listed without their text.
+
+## Statuses
+
+- **Backlog**: not ready to start. **Ready**: can be started.
+- **Blocked**: cannot go on; the reason says why, and the page shows who set it (with the agent's badge when a
+  program did).
+- **In progress**, **In review**, **Done**.
+- **Canceled**: will not be done. A canceled item's task line is removed from `tasks.md`, so agents never run it.
+  **Restore item** brings back the status it had (Blocked comes back as Ready) and puts its line back.
+
+Agents and other programs (automations, MCP clients, API tokens) may set In progress, In review and Blocked, and move a
+Blocked item back to In progress. Done from a program needs a merged pull request linked to the item. Canceled,
+Backlog and Ready are for people.
+
+**Claims.** When an agent starts an unassigned item (In progress), the item is assigned to the person the agent works
+for. An agent cannot start an item assigned to someone else unless it asks to take it over and its person may edit the
+item; the previous assignee is then told. People can always change the assignee.
+
+## Items and tasks.md
+
+A task line that has an item carries a line `_Item: NEX-12_` under it:
+
+```markdown
+- [ ] 2. Implement the data models
+  - _Requirements: 1.2_
+  - _Item: NEX-2_
+```
+
+The line is found by that key, never by the task's number, so renumbering or moving a task keeps its item. A key of
+another project, a key nobody has, or a key already used by an earlier line is treated as no key: the line gets a new
+item of its own, its `_Item:` line is rewritten, and the new item's history says "copied from NEX-2".
+
+**Making the items.** Items are made for every task line without one:
+
+- when the spec's tasks phase is approved, as the person who approved it;
+- when an Editor, Admin or Owner chooses **Create work items** in the bar above the spec's `tasks.md`. The bar shows
+  how many lines have no item yet ("3 new task lines") and is hidden when there are none. A Quick spec gets its items
+  this way only.
+
+Each new item takes the line's title, its parent from the nesting, its requirement ids, its detail lines as Purpose and
+its status from the checkbox (below; an empty box gives Ready). Making them again never makes an item twice.
+
+**On each task line** a chip shows the item's key, its status and the assignee's initials; choosing it opens the item.
+
+**Keeping them in step.** Changes go both ways within moments, for everyone who has the document or the item open:
+
+- From `tasks.md` to the item: the title, the parent, the requirement ids and the `_Depends:` dependencies of an item
+  with a line follow the line, so on the item page these are shown as "Set by task 2.1 in tasks.md" and cannot be
+  changed there. A dependency that would make a loop is left out.
+- A checkbox ticked in the document sets the item's status, and a status set on the item rewrites the checkbox, only
+  when the box shown no longer matches the status, so the two never undo each other:
+
+  | Checkbox | Status set from the document | Statuses that keep this checkbox |
+  |---|---|---|
+  | `[ ]` | Ready, when it was In progress, In review or Done; otherwise unchanged | Backlog, Ready, Blocked |
+  | `[~]` (written by the Conductor while it runs a task) | unchanged | any |
+  | `[-]` | In progress | In progress, In review |
+  | `[x]` or `[X]` | Done | Done |
+
+- Deleting a task line from the document leaves its item without a line. The item page says so, its title and
+  requirements can then be changed there, and it offers **Cancel item** or **Put back in tasks.md**, which writes a
+  new line for it under its parent's line (or at the end of the plan) with its key. Undoing the deletion in the editor
+  links the line again.
+- Canceling an item removes its line. When the line has sub-tasks with open items, the page asks first: **Cancel it
+  and its sub-tasks** cancels those too. A Done sub-task stays Done and loses its line with the block.
+- An item made on the item page for a spec gets a new task line at the end of its parent's (or of the plan), with the
+  next free number there and its `_Item:` line.
+- Backlog items of no spec never touch a document.
+
+## The Work items tab
+
+The project's **Work items** tab (`/o/<organisation>/specs/<project key>/items`) lists the items with their key,
+title, status and assignee in key order, with filters for status and assignee (Anyone, Me or Unassigned).
+The list updates by itself when items change. SPC-11 replaces it with table, board and roadmap views.
+
+The item page (`/o/<organisation>/specs/<project key>/items/<key>`) shows every field, sub-tasks, Waits for and Blocks,
+the description, the linked criteria, links, the discussion and the history. Viewers and Commenters read it;
+Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners change it; Admins and Owners delete an item
+that has no links. If someone else changed the item since you opened it, your change is not saved and the page offers
+**Reload and apply my change again**.
+
+## Notifications
+
+- **Assigned to you**, when someone else assigns you an item (also by email).
+- **Taken over**, when someone else takes over an item that was assigned to you.
+- **Blocked**, to the assignee and the person who made the item, when an agent or another person sets Blocked, with the
+  reason. You are not told about your own change, but you are told when an agent working for you sets Blocked.
+
+Changes that come from `tasks.md`, and unassignments made when a person leaves the project, notify nobody. Several
+changes within 5 minutes give one notification.
+
+## Limits
+
+20,000 items a project, 50 dependencies and 50 links an item, 500 labels a project and 20 an item; titles of 1 to 300
+characters and description sections of at most 16 KB; 120 changes a minute per person, which an agent, MCP client or
+API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
+who leaves the organisation stays shown as "Former member" until someone changes the assignee.

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,7 +53,7 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-07, SPC-08, SPC-10 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-10 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
     const jsonRoutes = [
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
@@ -64,6 +64,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_CHECKS_ROUTES),
       ...Object.keys(SPECS_APPROVAL_ROUTES),
       ...Object.keys(SPECS_WORK_ITEM_ROUTES),
+      ...Object.keys(SPECS_VERSIONS_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
@@ -71,7 +72,7 @@ describe('the specs module sources', () => {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string; resource?: (i: unknown) => { type: string } }
       expect(isAction(authz.action)).toBe(true)
-      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j' } })?.type ?? null
+      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v' } })?.type ?? null
       decl.push(`${id} ${authz.action} ${resource ?? '-'}`)
       if (authz.action.startsWith('specs.') && authz.action !== 'specs.project.create') expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
       else expect({ id, resource }).toEqual({ id, resource: null })
@@ -137,6 +138,16 @@ describe('the specs module sources', () => {
         'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
         'specs.suggestions.withdraw specs.document.suggest spec_suggestion',
         'specs.traceability.get specs.document.read spec',
+        'specs.versions.compare specs.document.read spec_document',
+        'specs.versions.restore specs.version.restore spec_document_version',
+        'specs.versions.restoreTo specs.version.restore spec',
+        'specs.versions.restoreToPreview specs.document.read spec',
+        'specs.versions.create specs.version.name spec_document',
+        'specs.versions.download specs.document.read spec_document_version',
+        'specs.versions.get specs.document.read spec_document_version',
+        'specs.versions.list specs.document.read spec_document',
+        'specs.versions.rename specs.version.name spec_document_version',
+        'specs.versions.timeline specs.document.read spec_project',
         'specs.workItems.addDependency specs.workItem.write spec_work_item',
         'specs.workItems.addLink specs.workItem.write spec_work_item',
         'specs.workItems.cancel specs.workItem.write spec_work_item',
@@ -145,6 +156,7 @@ describe('the specs module sources', () => {
         'specs.workItems.create specs.workItem.write spec_project',
         'specs.workItems.delete specs.workItem.delete spec_work_item',
         'specs.workItems.events specs.project.view spec_work_item',
+        'specs.workItems.generate specs.workItem.write spec',
         'specs.workItems.get specs.project.view spec_work_item',
         'specs.workItems.list specs.project.view spec_project',
         'specs.workItems.removeDependency specs.workItem.write spec_work_item',

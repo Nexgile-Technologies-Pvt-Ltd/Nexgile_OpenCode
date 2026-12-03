@@ -1,0 +1,613 @@
+/**
+ * A work item's page, `/o/:orgSlug/specs/:projectKey/items/:itemKey` (SPC-10 step 7): title, status, assignee,
+ * priority, type, labels, phase, dates, parent and children, Waits for and Blocks, the description sections, the linked
+ * criteria, links, the discussion and the history.
+ *
+ * - Every field is a native control with a label, so each can be changed with the keyboard alone. A field saves on
+ *   change (selects, dates) or when it is left or Enter is pressed (text); Blocked asks for the reason first.
+ * - Each save sends the `version` the page read. A `version_conflict` keeps the person's change and offers "Reload and
+ *   apply my change again" (the change sent again on top of the item as it is now); any other failure keeps the edit
+ *   on the page with `specs.workItems.errors.notSaved` and Retry.
+ * - The title, requirement ids and parent of an item with a task line are set by its line in `tasks.md`: they show
+ *   read-only with a link to the document.
+ * - Descriptions and comments are Markdown drawn as elements by SPC-05's reader (`CommentMarkdown`), never as HTML:
+ *   an `img` tag shows as text and a `javascript:` link as its text alone.
+ * - The page reads the item again when SPC-02's project event stream says something changed (`work_item.changed`).
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SpecProjectDetail, SpecProjectMember, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemLink, WorkItemStatus } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { usePagedList } from '../../settings/components/use-paged-list'
+import { nameProps } from '../../shell/display'
+import NotFoundPage from '../../shell/NotFoundPage'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
+import { CommentMarkdown } from '../comments/markdown'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { specPath, workItemPath, workItemsPath } from '../paths'
+import { workItemProblem, type WorkItemProblem } from './errors'
+import {
+  historyWords,
+  ITEM_TYPE_KEYS,
+  itemRights,
+  parseAcceptance,
+  parseLabels,
+  PICKABLE_STATUSES,
+  PRIORITY_KEYS,
+  reapply,
+  SOURCE_KEYS,
+  PR_STATE_KEYS,
+  STATUS_KEYS,
+  taskOwned,
+  type ItemChange,
+  type ItemRights,
+} from './model'
+
+export interface Person {
+  userId: string
+  displayName: string | null
+}
+
+export interface WorkItemViewProps {
+  orgSlug: string
+  project: Pick<SpecProjectDetail, 'key' | 'allowed'>
+  item: WorkItemDetail
+  events: readonly WorkItemEvent[]
+  comments: readonly WorkItemComment[]
+  people: readonly Person[]
+  /** The signed-in person (Assign to me). */
+  me: string
+  now: number
+  saving?: boolean
+  problem?: WorkItemProblem | null
+  /** Where the item's task line is (the `tasks.md` of its spec), when it has one. */
+  tasksHref?: string | null
+  onChange(change: ItemChange): void
+  onRetry(): void
+  onReloadAndApply(): void
+  onCancel(children: boolean): void
+  onRestore(): void
+  onAddDependency(key: string): void
+  onRemoveDependency(key: string): void
+  onAddLink(url: string): void
+  onComment(body: string): void
+}
+
+const field = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm disabled:opacity-70'
+const label = 'text-label-sm font-medium text-foreground/70'
+
+function Row({ id, name, children }: { id: string; name: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[8rem_1fr] items-center gap-2 max-md:grid-cols-1">
+      <label htmlFor={id} className={label}>{name}</label>
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+/** A one-line text that saves when it is left or Enter is pressed, and goes back with Escape. */
+function TextSave({ id, value, disabled, onSave, ...rest }: { id: string; value: string; disabled: boolean; onSave(next: string): void } & Record<`data-${string}`, string>) {
+  const [draft, setDraft] = useState(value)
+  // the text last sent: Enter and the blur that follows it (the field is disabled while saving) send it once
+  const sent = useRef<string | null>(null)
+  useEffect(() => {
+    setDraft(value)
+    sent.current = null
+  }, [value])
+  const commit = () => {
+    const next = draft.trim()
+    if (next === value.trim() || next === sent.current) return
+    sent.current = next
+    onSave(next)
+  }
+  return (
+    <input
+      id={id}
+      className={field}
+      value={draft}
+      disabled={disabled}
+      onChange={event => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={event => {
+        if (event.key === 'Enter') commit()
+        if (event.key === 'Escape') setDraft(value)
+      }}
+      {...rest}
+    />
+  )
+}
+
+function StatusBadge({ status }: { status: WorkItemStatus }) {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-label-sm" data-item-status={status}>
+      {t(STATUS_KEYS[status])}
+    </span>
+  )
+}
+
+function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: string; item: { key: string; title: string; status: WorkItemStatus } }) {
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+      <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="font-mono text-label-sm underline-offset-2 hover:underline" data-item-ref={item.key}>{item.key}</ShellLink>
+      <span className="min-w-0 break-words" {...nameProps(item.title, 120)} />
+      <StatusBadge status={item.status} />
+    </span>
+  )
+}
+
+/** One description section: drawn, with Edit for people who may change it. */
+function Section({ id, title, value, rights, saving, onSave, lines = false }: { id: string; title: string; value: string; rights: ItemRights; saving: boolean; onSave(next: string): void; lines?: boolean }) {
+  const { t } = useTranslation()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(value)
+  useEffect(() => {
+    if (!editing) setDraft(value)
+  }, [editing, value])
+  return (
+    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2" data-item-section={id}>
+      <div className="flex items-center justify-between gap-2">
+        <h3 id={`${id}-heading`} className="text-label font-semibold">{title}</h3>
+        {rights.edit && !editing && <SecondaryButton onClick={() => setEditing(true)} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
+      </div>
+      {editing ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onSave(draft)
+            setEditing(false)
+          }}
+        >
+          <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
+          <textarea id={`${id}-input`} className="min-h-24 rounded-md border border-border bg-background p-2 font-mono text-label-sm" value={draft} onChange={event => setDraft(event.target.value)} />
+          {lines && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>}
+          <div className="flex gap-2">
+            <PrimaryButton type="submit" disabled={saving}>{t('specs.workItems.page.save')}</PrimaryButton>
+            <SecondaryButton onClick={() => setEditing(false)}>{t('specs.workItems.page.discard')}</SecondaryButton>
+          </div>
+        </form>
+      ) : value.trim() === '' ? (
+        <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.empty')}</p>
+      ) : (
+        <CommentMarkdown body={value} mentionLabel={name => name} />
+      )}
+    </section>
+  )
+}
+
+function LinkRow({ link }: { link: WorkItemLink }) {
+  const { t } = useTranslation()
+  if (link.kind === 'pull_request') {
+    const ref = link.ref
+    const safe = /^https:\/\/github\.com\//.test(ref.url)
+    const text = `${ref.repo}#${ref.number}`
+    return (
+      <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="pull_request">
+        {safe ? <a href={ref.url} target="_blank" rel="noopener noreferrer nofollow" className="font-mono underline-offset-2 hover:underline">{text}</a> : <span className="font-mono">{text}</span>}
+        {ref.title && <span className="min-w-0 break-words" {...nameProps(ref.title, 120)} />}
+        {ref.state && <span className="text-foreground/70" data-item-pr-state={ref.state}>{t(PR_STATE_KEYS[ref.state])}</span>}
+      </li>
+    )
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="thread">
+      <span>{t('specs.workItems.page.thread')}</span>
+      <span className="font-mono text-foreground/70">{link.ref.threadId}</span>
+    </li>
+  )
+}
+
+/** The item's page as data (unit tests render it with `react-dom/server`). */
+export function WorkItemView(props: WorkItemViewProps) {
+  const { orgSlug, project, item, events, comments, people, me, now, saving = false, problem = null, tasksHref = null } = props
+  const { t, i18n } = useTranslation()
+  const uid = useId()
+  const rights = itemRights(project.allowed)
+  const owned = taskOwned(item)
+  const canceled = item.status === 'canceled'
+  const edit = rights.edit && !canceled
+  const [blocking, setBlocking] = useState(false)
+  const [reason, setReason] = useState(item.blockedReason ?? '')
+  const [dependency, setDependency] = useState('')
+  const [prUrl, setPrUrl] = useState('')
+  const [comment, setComment] = useState('')
+  const locale = i18n.language || 'en'
+  const names = useMemo(() => new Map(people.map(p => [p.userId, p.displayName])), [people])
+  const person = useCallback((userId: string) => names.get(userId) ?? null, [names])
+  const assigneeName = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
+  const id = (name: string) => `${uid}-${name}`
+
+  const setStatus = (status: WorkItemStatus) => {
+    if (status === item.status) return
+    if (status === 'blocked') {
+      setBlocking(true)
+      return
+    }
+    setBlocking(false)
+    props.onChange({ status })
+  }
+  const submitReason = (event: FormEvent) => {
+    event.preventDefault()
+    if (!reason.trim()) return
+    props.onChange({ status: 'blocked', blockedReason: reason.trim() })
+    setBlocking(false)
+  }
+
+  return (
+    <article className="flex flex-col gap-6" data-work-item={item.key} data-item-version={item.version} aria-busy={saving}>
+      {problem && (
+        <div className="flex flex-col gap-2" data-item-problem={problem.conflict ? 'conflict' : 'failed'}>
+          <Notice>
+            {problem.conflict ? t(problem.key, problem.values) : `${t('specs.workItems.errors.notSaved')} ${t(problem.key, problem.values)}`}
+          </Notice>
+          <div className="flex flex-wrap gap-2">
+            {problem.conflict
+              ? <PrimaryButton onClick={props.onReloadAndApply} data-item-reload-apply="">{t('specs.workItems.page.reloadAndApply')}</PrimaryButton>
+              : problem.children && problem.children.length > 0
+                ? <PrimaryButton onClick={() => props.onCancel(true)} data-item-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>
+                : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t('specs.workItems.page.retry')}</SecondaryButton>}
+          </div>
+        </div>
+      )}
+      {item.detachedAt && <Notice tone="info"><span data-item-detached="">{t('specs.workItems.page.detached')}</span></Notice>}
+      {canceled && <Notice tone="info"><span data-item-canceled="">{t('specs.workItems.page.canceledNotice')}</span></Notice>}
+
+      <section aria-label={t('specs.workItems.page.fields')} className="flex flex-col gap-3">
+        <Row id={id('title')} name={t('specs.workItems.field.title')}>
+          {owned || !edit ? (
+            <p id={id('title')} className="break-words text-label" data-item-title="">
+              <span {...nameProps(item.title, 300)} />
+              {owned && tasksHref && <> <ShellLink href={tasksHref} className="text-label-sm text-foreground/70 underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink></>}
+            </p>
+          ) : (
+            <TextSave id={id('title')} value={item.title} disabled={saving} onSave={title => title && props.onChange({ title })} data-item-field="title" />
+          )}
+        </Row>
+        <Row id={id('status')} name={t('specs.workItems.field.status')}>
+          {canceled ? (
+            <span id={id('status')}><StatusBadge status="canceled" /></span>
+          ) : (
+            <select id={id('status')} className={field} value={blocking ? 'blocked' : item.status} disabled={!edit || saving} onChange={event => setStatus(event.target.value as WorkItemStatus)} data-item-field="status">
+              {PICKABLE_STATUSES.map(status => <option key={status} value={status}>{t(STATUS_KEYS[status])}</option>)}
+            </select>
+          )}
+        </Row>
+        {blocking && (
+          <form onSubmit={submitReason} className="flex flex-col gap-2 rounded-md border border-border p-3" data-item-blocked-form="">
+            <label htmlFor={id('reason')} className={label}>{t('specs.workItems.page.blockedReason')}</label>
+            <textarea id={id('reason')} className="min-h-16 rounded-md border border-border bg-background p-2 text-label-sm" value={reason} onChange={event => setReason(event.target.value)} required />
+            <div className="flex gap-2">
+              <PrimaryButton type="submit" disabled={!reason.trim() || saving}>{t('specs.workItems.page.setBlocked')}</PrimaryButton>
+              <SecondaryButton onClick={() => setBlocking(false)}>{t('specs.workItems.page.discard')}</SecondaryButton>
+            </div>
+          </form>
+        )}
+        {item.status === 'blocked' && item.blockedReason && (
+          <div className="rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-item-blocked-reason="">
+            <p className="font-medium">
+              {t('specs.workItems.page.blockedBecause')}
+              {item.blockedBy && item.blockedBy.source !== 'person' && <span className="ml-2 rounded bg-accent/10 px-1" data-item-blocked-source={item.blockedBy.source}>{t(SOURCE_KEYS[item.blockedBy.source])}</span>}
+            </p>
+            <p className="whitespace-pre-line break-words">{item.blockedReason}</p>
+          </div>
+        )}
+        <Row id={id('assignee')} name={t('specs.workItems.field.assignee')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee">
+              <option value="">{t('specs.workItems.unassigned')}</option>
+              {item.assigneeId && !names.has(item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
+              {people.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+            </select>
+            {edit && item.assigneeId !== me && <SecondaryButton onClick={() => props.onChange({ assigneeId: me })} disabled={saving} data-item-assign-me="">{t('specs.workItems.page.assignToMe')}</SecondaryButton>}
+          </div>
+        </Row>
+        <Row id={id('priority')} name={t('specs.workItems.field.priority')}>
+          <select id={id('priority')} className={`${field} max-w-xs`} value={item.priority} disabled={!edit || saving} onChange={event => props.onChange({ priority: event.target.value as WorkItemDetail['priority'] })} data-item-field="priority">
+            {(Object.keys(PRIORITY_KEYS) as Array<WorkItemDetail['priority']>).map(p => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
+          </select>
+        </Row>
+        <Row id={id('type')} name={t('specs.workItems.field.type')}>
+          <select id={id('type')} className={`${field} max-w-xs`} value={item.type} disabled={!edit || saving} onChange={event => props.onChange({ type: event.target.value as WorkItemDetail['type'] })} data-item-field="type">
+            {(Object.keys(ITEM_TYPE_KEYS) as Array<WorkItemDetail['type']>).map(ty => <option key={ty} value={ty}>{t(ITEM_TYPE_KEYS[ty])}</option>)}
+          </select>
+        </Row>
+        <Row id={id('labels')} name={t('specs.workItems.field.labels')}>
+          <TextSave id={id('labels')} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving} onSave={value => props.onChange({ labels: parseLabels(value) })} data-item-field="labels" />
+        </Row>
+        <Row id={id('phase')} name={t('specs.workItems.field.phase')}>
+          <p id={id('phase')} className="text-label-sm text-foreground/70" data-item-phase={item.phaseId ?? ''}>{item.phaseId ? t('specs.workItems.page.phaseSet') : t('specs.workItems.page.none')}</p>
+        </Row>
+        <Row id={id('start')} name={t('specs.workItems.field.startDate')}>
+          <input id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ startDate: event.target.value || null })} data-item-field="startDate" />
+        </Row>
+        <Row id={id('due')} name={t('specs.workItems.field.dueDate')}>
+          <input id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ dueDate: event.target.value || null })} data-item-field="dueDate" />
+        </Row>
+        <Row id={id('parent')} name={t('specs.workItems.field.parent')}>
+          {owned || !edit ? (
+            <p id={id('parent')} className="text-label-sm" data-item-parent={item.parentKey ?? ''}>
+              {item.parentKey ? <ShellLink href={workItemPath(orgSlug, project.key, item.parentKey)} className="font-mono underline-offset-2 hover:underline">{item.parentKey}</ShellLink> : t('specs.workItems.page.none')}
+            </p>
+          ) : (
+            <TextSave id={id('parent')} value={item.parentKey ?? ''} disabled={saving} onSave={value => props.onChange({ parent: value ? value.toUpperCase() : null })} data-item-field="parent" />
+          )}
+        </Row>
+        <Row id={id('requirements')} name={t('specs.workItems.field.requirementIds')}>
+          {owned || !edit ? (
+            <p id={id('requirements')} className="font-mono text-label-sm" data-item-requirements="">{item.requirementIds.length > 0 ? item.requirementIds.join(', ') : t('specs.workItems.page.none')}</p>
+          ) : (
+            <TextSave id={id('requirements')} value={item.requirementIds.join(', ')} disabled={saving} onSave={value => props.onChange({ requirementIds: parseLabels(value) })} data-item-field="requirementIds" />
+          )}
+        </Row>
+        <div className="flex flex-wrap gap-2">
+          {rights.edit && !canceled && <SecondaryButton onClick={() => props.onCancel(false)} disabled={saving} data-item-cancel="">{t('specs.workItems.page.cancelItem')}</SecondaryButton>}
+          {rights.edit && canceled && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-restore="">{t('specs.workItems.page.restore')}</PrimaryButton>}
+          {rights.edit && !canceled && item.detachedAt && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-put-back="">{t('specs.workItems.page.putBack')}</PrimaryButton>}
+        </div>
+      </section>
+
+      {item.children.length > 0 && (
+        <section aria-labelledby={id('children-h')} className="flex flex-col gap-2" data-item-children="">
+          <h2 id={id('children-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.children')}</h2>
+          <ul className="flex flex-col gap-1">{item.children.map(c => <li key={c.id}><ItemRef orgSlug={orgSlug} projectKey={project.key} item={c} /></li>)}</ul>
+        </section>
+      )}
+
+      <section aria-labelledby={id('deps-h')} className="flex flex-col gap-2" data-item-dependencies="">
+        <h2 id={id('deps-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.dependencies')}</h2>
+        <h3 className="text-label font-semibold">{t('specs.workItems.page.waitsFor')}</h3>
+        {item.waitsFor.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : (
+          <ul className="flex flex-col gap-1" data-item-waits-for="">
+            {item.waitsFor.map(d => (
+              <li key={d.id} className="flex flex-wrap items-center gap-2">
+                <ItemRef orgSlug={orgSlug} projectKey={project.key} item={d} />
+                {d.origin === 'tasks' && <span className="text-label-sm text-foreground/70">{t('specs.workItems.page.fromTasks')}</span>}
+                {edit && d.origin !== 'tasks' && <SecondaryButton onClick={() => props.onRemoveDependency(d.key)} aria-label={t('specs.workItems.page.removeDependency', { key: d.key })}>{t('specs.workItems.page.remove')}</SecondaryButton>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {edit && (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!dependency.trim()) return
+              props.onAddDependency(dependency.trim().toUpperCase())
+              setDependency('')
+            }}
+          >
+            <label htmlFor={id('dep')} className={label}>{t('specs.workItems.page.addDependency')}</label>
+            <input id={id('dep')} className={`${field} max-w-[10rem] font-mono`} value={dependency} onChange={event => setDependency(event.target.value)} placeholder={`${project.key}-1`} data-item-add-dependency="" />
+            <SecondaryButton type="submit" disabled={saving || !dependency.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
+          </form>
+        )}
+        <h3 className="text-label font-semibold">{t('specs.workItems.page.blocks')}</h3>
+        {item.blocks.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : (
+          <ul className="flex flex-col gap-1" data-item-blocks="">{item.blocks.map(d => <li key={d.id}><ItemRef orgSlug={orgSlug} projectKey={project.key} item={d} /></li>)}</ul>
+        )}
+      </section>
+
+      <section aria-labelledby={id('desc-h')} className="flex flex-col gap-4">
+        <h2 id={id('desc-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.description')}</h2>
+        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} rights={{ ...rights, edit }} saving={saving} onSave={purpose => props.onChange({ description: { purpose } })} />
+        <Section id="acceptance" title={t('specs.workItems.field.acceptance')} value={item.description.acceptance.map(line => `- ${line}`).join('\n')} rights={{ ...rights, edit }} saving={saving} lines onSave={value => props.onChange({ description: { acceptance: parseAcceptance(value).map(line => line.replace(/^[-*]\s+/, '')) } })} />
+        <Section id="outOfScope" title={t('specs.workItems.field.outOfScope')} value={item.description.outOfScope} rights={{ ...rights, edit }} saving={saving} onSave={outOfScope => props.onChange({ description: { outOfScope } })} />
+      </section>
+
+      {item.criteria.length > 0 && (
+        <section aria-labelledby={id('crit-h')} className="flex flex-col gap-2" data-item-criteria="">
+          <h2 id={id('crit-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.criteria')}</h2>
+          <ul className="flex flex-col gap-1 text-label-sm">
+            {item.criteria.map(c => (
+              <li key={c.id} className="flex gap-2" data-item-criterion={c.id}>
+                <span className="font-mono">{c.id}</span>
+                <span className="min-w-0 break-words">{c.text ?? t('specs.workItems.page.criterionGone')}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby={id('links-h')} className="flex flex-col gap-2" data-item-links="">
+        <h2 id={id('links-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.links')}</h2>
+        {item.links.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : <ul className="flex flex-col gap-1">{item.links.map(link => <LinkRow key={link.id} link={link} />)}</ul>}
+        {edit && (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!prUrl.trim()) return
+              props.onAddLink(prUrl.trim())
+              setPrUrl('')
+            }}
+          >
+            <label htmlFor={id('pr')} className={label}>{t('specs.workItems.page.addPullRequest')}</label>
+            <input id={id('pr')} type="url" className={`${field} max-w-md`} value={prUrl} onChange={event => setPrUrl(event.target.value)} placeholder="https://github.com/owner/repo/pull/1" />
+            <SecondaryButton type="submit" disabled={saving || !prUrl.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
+          </form>
+        )}
+      </section>
+
+      <section aria-labelledby={id('talk-h')} className="flex flex-col gap-3" data-item-discussion="">
+        <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.discussion')}</h2>
+        {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.noComments')}</p>}
+        <ol className="flex flex-col gap-3">
+          {comments.map(c => (
+            <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-item-comment={c.id}>
+              <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
+                <span className="font-medium text-foreground" {...nameProps(c.authorName ?? t('specs.workItems.formerMember'))} />
+                {c.source !== 'person' && <span className="rounded bg-accent/10 px-1">{t(SOURCE_KEYS[c.source])}</span>}
+                <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
+              </p>
+              <CommentMarkdown body={c.body} mentionLabel={name => name} />
+            </li>
+          ))}
+        </ol>
+        {rights.comment && (
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!comment.trim()) return
+              props.onComment(comment.trim())
+              setComment('')
+            }}
+          >
+            <label htmlFor={id('comment')} className={label}>{t('specs.workItems.page.addComment')}</label>
+            <textarea id={id('comment')} className="min-h-20 rounded-md border border-border bg-background p-2 text-label-sm" value={comment} onChange={event => setComment(event.target.value)} data-item-comment-input="" />
+            <div><PrimaryButton type="submit" disabled={!comment.trim()}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>
+          </form>
+        )}
+      </section>
+
+      <section aria-labelledby={id('history-h')} className="flex flex-col gap-2" data-item-history="">
+        <h2 id={id('history-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.history')}</h2>
+        <ol className="flex flex-col gap-1 text-label-sm">
+          {events.map(event => {
+            const words = historyWords(event, t, person)
+            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : t(SOURCE_KEYS[event.source])
+            return (
+              <li key={event.id} className="flex flex-wrap items-baseline gap-x-2" data-item-event={event.field} data-item-event-source={event.source}>
+                <span className="font-medium" {...nameProps(who)} />
+                {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1">{t(SOURCE_KEYS[event.source])}</span>}
+                <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
+                <time dateTime={event.at} className="text-foreground/70">{relativeTime(event.at, now, locale) ?? ''}</time>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+    </article>
+  )
+}
+
+interface ItemState {
+  status: 'loading' | 'ready' | 'notFound' | 'error'
+  item: WorkItemDetail | null
+  error: unknown
+}
+
+/** The page's work: reads, saves with the version, and the conflict's "apply again". */
+function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const { session } = useSession()
+  const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<WorkItemProblem | null>(null)
+  const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
+  const [pending, setPending] = useState<ItemChange | null>(null)
+  const params = { orgId: org.orgId, key: itemKey }
+  const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
+  const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
+  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, cursor =>
+    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+  )
+  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+
+  const load = useCallback(async () => {
+    try {
+      const item = await client.call('specs.workItems.get', { params: { orgId: org.orgId, key: itemKey } })
+      setState({ status: 'ready', item, error: null })
+      return item
+    } catch (error) {
+      const p = workItemProblem(error)
+      setState(s => ({ status: p.gone || p.notAllowed ? 'notFound' : s.item ? 'ready' : 'error', item: s.item, error }))
+      return null
+    }
+  }, [client, itemKey, org.orgId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const refreshAll = () => {
+    void load()
+    void eventList.refresh()
+    void commentList.refresh()
+  }
+  useProjectEvents(org.orgId, project.id, refreshAll)
+
+  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: ItemChange | null = null) => {
+    setSaving(true)
+    setProblem(null)
+    try {
+      const out = await op()
+      if (out && typeof out === 'object' && 'key' in out && 'version' in out) setState({ status: 'ready', item: out as WorkItemDetail, error: null })
+      setPending(null)
+      setFailed(null)
+      void eventList.refresh()
+    } catch (error) {
+      setProblem(workItemProblem(error))
+      setPending(change)
+      setFailed(() => op)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const item = state.item
+  if (state.status === 'notFound') return <NotFoundPage />
+  const title = item ? <span className="flex min-w-0 flex-wrap items-baseline gap-2"><span className="font-mono">{item.key}</span><span className="min-w-0 break-words" {...nameProps(item.title, 300)} /></span> : itemKey
+  const slug = item?.specId ? specs.items.find(s => s.id === item.specId)?.slug : undefined
+  const tasksHref = item?.taskRef && slug ? specPath(org.slug, project.key, slug, 'tasks') : null
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="items" title={title}>
+      <nav aria-label={t('specs.workItems.page.backLabel')}>
+        <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
+      </nav>
+      {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
+      {state.status === 'error' && <SpecsProblemNotice problem={workItemProblem(state.error)} onRetry={() => void load()} />}
+      {item && (
+        <WorkItemView
+          orgSlug={org.slug}
+          project={project}
+          item={item}
+          events={events.items}
+          comments={comments.items}
+          people={members.items.map(m => ({ userId: m.userId, displayName: m.displayName }))}
+          me={session?.user.id ?? ''}
+          now={Date.now()}
+          saving={saving}
+          problem={problem}
+          tasksHref={tasksHref}
+          onChange={change => void run(() => client.call('specs.workItems.update', { params, body: { ...change, version: item.version } }), change)}
+          onRetry={() => failed && void run(failed, pending)}
+          onReloadAndApply={() => {
+            const change = pending
+            void (async () => {
+              const fresh = await load()
+              if (fresh && change) await run(() => client.call('specs.workItems.update', { params, body: reapply(change, fresh) }), change)
+              else setProblem(null)
+            })()
+          }}
+          onCancel={children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } }))}
+          onRestore={() => void run(() => client.call('specs.workItems.restore', { params, body: { version: item.version } }))}
+          onAddDependency={key => void run(() => client.call('specs.workItems.addDependency', { params, body: { waitsFor: key } }))}
+          onRemoveDependency={key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))}
+          onAddLink={url => void run(async () => {
+            await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
+            return load()
+          })}
+          onComment={body => void run(async () => {
+            await client.call('specs.workItems.comment', { params, body: { body } })
+            await commentList.refresh()
+            return null
+          })}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+export default function WorkItemPage({ projectKey, itemKey, client = platform }: { projectKey: string; itemKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemController key={`${org.orgId}:${project.id}:${itemKey}`} org={org} project={project} itemKey={itemKey} client={client} />} />
+}

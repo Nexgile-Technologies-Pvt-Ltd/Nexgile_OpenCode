@@ -6,11 +6,12 @@
  * screens hide what the role cannot do (`useRoleAllows`, WEB-16), and the hosted sign-in's redirect URI
  * (`sourceCallbackUrl`) is shown to people who bring their own Google client. In development builds the local stack's
  * model addresses (`devEndpointHosts`) pass the AI connection form's address check (WEB-06). The person's platform
- * user id (`memberId`, the runner's `sub` for them) tells the Browser panel whether they have a cloud browser (WEB-08).
+ * user id (`memberId`, the runner's `sub` for them) tells the Browser panel whether they have a cloud browser, and the
+ * organisation's OPS-16 switches (`featureFlags`) turn the terminal and the browser off for now (WEB-08).
  * The shortcuts the browser keeps for itself have web defaults (`hotkeyDefaults`, WEB-12).
  */
 import type { ComponentType } from 'react'
-import type { AppHost, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
+import type { AppHost, HostFeatureFlags, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import type { Workspace } from '@nexgile/platform-client'
 import { cloudChannel } from '@nexgile/shared/protocol/cloud-availability'
 import type { WebHost } from './create-web-host'
@@ -26,6 +27,8 @@ export interface SharedAppHostExtras {
   memberId?: string
   /** The top bar's right end (WEB-15's notification bell). */
   topBarEnd?: ComponentType
+  /** The organisation's switches for the terminal and the browser (WEB-08, `hostFeatureFlags`). */
+  featureFlags?: HostFeatureFlags
   /** The page's origin, for the hosted sign-in's redirect URI (default: `location.origin`). */
   origin?: string
   /** The local stack's model addresses the AI connection form accepts (default: the build's, `dev-endpoint-hosts.ts`). */
@@ -46,6 +49,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
     ...(extras.memberId ? { memberId: extras.memberId } : {}),
     ...(extras.topBarEnd ? { topBarEnd: extras.topBarEnd } : {}),
+    ...(extras.featureFlags ? { featureFlags: extras.featureFlags } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

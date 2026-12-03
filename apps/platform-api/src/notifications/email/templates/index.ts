@@ -285,6 +285,31 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.review.requested': (data, ctx) => phaseEmail('review.requested', data, ctx),
   'specs.phase.approved': (data, ctx) => phaseEmail('phase.approved', data, ctx),
   'specs.phase.reopened': (data, ctx) => phaseEmail('phase.reopened', data, ctx),
+  'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
+  'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
+  'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+}
+
+/** A work item's page, `/o/<slug>/specs/<KEY>/items/<itemKey>` (WEB-15's link for `specs.work_item.*`, SPC-16 step 9). */
+export function workItemPath(ctx: RenderContext, data: { projectKey: string; itemKey: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items/${enc(data.itemKey)}`
+}
+
+/**
+ * SPC-10: an item assigned to the recipient, taken over from them, or set to Blocked: who acted and which item, with
+ * the link to it. Blocked also says the reason its setter wrote for the team, unless the organisation keeps emails
+ * minimal (`notifications.emailDetail`).
+ */
+function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: NotificationPayload<'specs.work_item.assigned'>, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey }
+  const subject: Msg = { key: `${P}.specs.work_item.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: blockedReason ? [{ key: `${P}.specs.work_item.blocked.bodyWithReason`, params: { ...params, reason: blockedReason } }] : [{ key: `${P}.specs.work_item.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.action` }, href: workItemPath(ctx, data) },
+    reason: reason(ctx),
+  }
 }
 
 /**

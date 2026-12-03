@@ -592,6 +592,7 @@ again next time. The ready table ends with one result per seed.
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
+| `spec-work-items` | the work items `NEX-1` to `NEX-5` of the spec `demo`, one for each of its task lines 1, 2, 2.1, 2.2 and 3 (below); after `spec-project` | SPC-10 |
 | `isolation-fixtures` | the organisation Globex Dev with `owner@globex.test` (owner), `member@globex.test` (editor) and `viewer@globex.test` (viewer), the fake's installation 1002 (`globex-dev/secret-repo`) attached to it, and `CANARY.txt` with a random value in that repository (kept in `infra/.data/isolation/canary.json`); after `orgs-and-members`, `github-fixtures` and `github-installation`; with `--github=app` only the organisation and its people. See [tenant-isolation-tests.md](../security/tenant-isolation-tests.md) | OPS-12 |
 
 **`github-fixtures`.** Each fixture repository is one commit built from its folder in
@@ -624,6 +625,14 @@ project also gets `acme-dev/specs-demo` (folders `.nexgile/specs` and `.nexgile/
 that row was skipped. The seed calls the specs service functions the API calls, so the rows, versions, activity and
 audit rows are the API's. Signed in as `member@acme.test`, `GET /api/v1/orgs/<acme-dev id>/spec-projects/by-key/NEX`
 shows `myRole: 'commenter'`. Running it again adds nothing.
+
+**`spec-work-items`** turns the task lines of the `demo` spec into work items with SPC-10's generation, as
+`owner@acme.test` (the same code as the **Create work items** button): `NEX-1` (task 1, Ready), `NEX-2` (task 2,
+Ready), `NEX-3` (task 2.1, Done, under `NEX-2`), `NEX-4` (task 2.2, Ready, under `NEX-2`) and `NEX-5` (task 3, In
+progress), and an `_Item:` line under each task in the live `tasks.md`. It starts a co-editing service of its own for
+the run, so platform-api's instances get the change as from any other instance. Open
+`http://localhost:5180/o/acme-dev/specs/NEX/items` to see them. Running it again adds nothing; it is skipped until the
+`work_items` table exists ([docs/specs/work-items.md](../specs/work-items.md)).
 
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
 Running it again keeps the buckets and their objects. platform-api uses them through its `s3` driver

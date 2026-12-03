@@ -80,6 +80,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   assigned_to_other: 'This item is assigned to someone else.',
   repository_not_connected: "This pull request's repository is not connected to the project.",
   work_item_linked: 'This item has pull requests or threads linked: unlink them, or cancel the item instead.',
+  different_documents: 'These two versions belong to different documents.',
+  restore_mismatch: 'The restore did not give the text of the version, so it was undone.',
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
   mcp_disabled: 'The MCP endpoint is turned off for now. Try again later.',

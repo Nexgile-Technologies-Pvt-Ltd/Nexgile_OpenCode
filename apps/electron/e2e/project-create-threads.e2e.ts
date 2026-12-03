@@ -11,7 +11,7 @@
  * `gh` is a stand-in on PATH that is signed in once a marker file exists, as after
  * `gh auth login`: a shell script, and on Windows a Bun script compiled into gh.exe (DSK-06).
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -94,6 +94,25 @@ function withPath(value: string): Record<string, string> {
 
 const currentPath = (): string[] => (process.env.PATH ?? '').split(delimiter).filter(Boolean)
 
+const GH_NAMES = ['gh', 'gh.exe', 'gh.com']
+
+/**
+ * PATH without gh (run without a shell, `gh` is gh, or on Windows gh.exe or gh.com). A folder that holds gh is
+ * replaced by one of links to everything else in it, so the other tools there stay: on the Ubuntu runners gh is in
+ * /usr/bin with sh, git and the rest, and leaving that folder out stopped even the first-run setup. Windows gives gh
+ * a folder of its own, so that folder is left out there.
+ */
+function pathWithoutGh(scratch: string): string {
+  return currentPath().flatMap((dir, index) => {
+    if (!GH_NAMES.some(name => existsSync(join(dir, name)))) return [dir]
+    if (process.platform === 'win32') return []
+    const copy = join(scratch, `path-without-gh-${index}`)
+    mkdirSync(copy, { recursive: true })
+    for (const name of readdirSync(dir)) if (!GH_NAMES.includes(name)) symlinkSync(join(dir, name), join(copy, name))
+    return [copy]
+  }).join(delimiter)
+}
+
 async function openNewProject(window: Page): Promise<void> {
   await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByRole('button', { name: 'New workstream' }).first().click()
@@ -172,10 +191,8 @@ test('gh check says what to do and passes after sign-in; a project with one repo
 
 test('unticked, no gh check runs; a half-filled form keeps a Draft row with the switch (THR-02)', async ({ launch, profile }) => {
   test.setTimeout(180_000)
-  // No gh on PATH: while pull requests are ticked, the check says to install it.
-  // (Run without a shell, `gh` is gh, or on Windows gh.exe or gh.com)
-  const withoutGh = currentPath().filter(dir => !['gh', 'gh.exe', 'gh.com'].some(name => existsSync(join(dir, name)))).join(delimiter)
-  const { app, window } = await launch({ env: withPath(withoutGh) })
+  // No gh on PATH: while pull requests are ticked, the check says to install it
+  const { app, window } = await launch({ env: withPath(pathWithoutGh(join(profile.home, '.e2e-path'))) })
   await completeOnboardingWithFakeLlm(window, llm)
 
   await openNewProject(window)

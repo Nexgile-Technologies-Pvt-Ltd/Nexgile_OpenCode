@@ -18,6 +18,7 @@
  * GET    /api/v1/orgs/:orgId/work-items/:key/events                         specs.workItems.events            specs.project.view
  * GET    /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comments          specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/comments                       specs.workItems.comment           specs.document.comment
+ * POST   /api/v1/orgs/:orgId/specs/:specId/work-items/generate              specs.workItems.generate          specs.workItem.write
  *
  * `:key` is an item's key (`NEX-12`) or its id. A key of another organisation, or of a project the caller cannot see,
  * answers 404 on every route. Writes name the `version` they read (409 `version_conflict` with the current item).
@@ -359,8 +360,22 @@ export const UpdateWorkItemBody = z
   .refine((b) => Object.keys(b).some((k) => k !== 'version' && k !== 'takeOver'), { message: 'must change at least one field' })
 export type UpdateWorkItemBody = z.infer<typeof UpdateWorkItemBody>
 
-/** `POST …/cancel` and `…/restore`: the `version` read (optional: without it the change applies to the current item). */
+/** `POST …/restore`: the `version` read (optional: without it the change applies to the current item). */
 export const WorkItemStateBody = z.strictObject({ version: z.number().int().min(1).optional() })
+
+/**
+ * `POST …/cancel`: the `version` read, and `children: true` once the person confirmed that the open sub-tasks of its
+ * task line are canceled with it (without it, an item with such sub-tasks answers 409 `conflict`, reason
+ * `has_children`, with their keys).
+ */
+export const CancelWorkItemBody = z.strictObject({ version: z.number().int().min(1).optional(), children: z.boolean().optional() })
+
+/** `POST …/specs/:specId/work-items/generate`: the keys of the items made and how many lines were linked to items a stopped run had made. */
+export const GenerateWorkItemsResult = z.strictObject({
+  created: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.itemsPerProject),
+  linked: z.number().int().min(0),
+})
+export type GenerateWorkItemsResult = z.infer<typeof GenerateWorkItemsResult>
 
 export const AddWorkItemDependencyBody = z.strictObject({
   /** The item this one waits for: a key or an id of the same project. */
@@ -479,7 +494,7 @@ export const SPECS_WORK_ITEM_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/work-items/:key/cancel',
     params: ItemParams,
-    body: WorkItemStateBody,
+    body: CancelWorkItemBody,
     response: WorkItemDetail,
     auth: 'session',
     scope: 'org',
@@ -577,5 +592,14 @@ export const SPECS_WORK_ITEM_ROUTES = {
     auth: 'session',
     scope: 'org',
     idempotency: 'supported',
+  }),
+  'specs.workItems.generate': defineRoute({
+    id: 'specs.workItems.generate',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/work-items/generate',
+    params: z.strictObject({ orgId: Id, specId: Id }),
+    response: GenerateWorkItemsResult,
+    auth: 'session',
+    scope: 'org',
   }),
 } as const

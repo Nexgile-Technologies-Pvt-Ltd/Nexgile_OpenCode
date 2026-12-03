@@ -12,11 +12,11 @@
  * host's `api` is that same object).
  */
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostCapabilities, HostMethodName, WorkspaceAccess } from './types'
+import type { AppHost, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -108,6 +108,24 @@ export function useProviderHost(): ProviderHostKind {
  */
 export function useBrowserPageView(): HostCapabilities['browserPageView'] {
   return peekAppHost()?.capabilities.browserPageView ?? 'native'
+}
+
+const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
+
+/**
+ * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
+ * none (the desktop) or before a host is installed. The host never changes once installed, so a screen always calls
+ * the same hook.
+ */
+export function useFeatureOn(key: HostFeatureKey): boolean {
+  const flags = peekAppHost()?.featureFlags ?? ALWAYS_ON
+  return flags.useOn(key)
+}
+
+/** Whether `key` is on, read again now where the host reads flags (the web app); on, where it has none (the desktop). */
+export function featureOnNow(key: HostFeatureKey): Promise<boolean> {
+  const flags = peekAppHost()?.featureFlags
+  return flags?.refresh ? flags.refresh(key) : Promise.resolve(true)
 }
 
 /** The person as the workspace's runner knows them (WEB-08, the gateway's `sub`); undefined on desktop. */

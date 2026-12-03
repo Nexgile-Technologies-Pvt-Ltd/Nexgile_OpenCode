@@ -237,6 +237,23 @@ describe('CodebaseIndex', () => {
     // Its own 5 s after the first index, past Bun's 5 s for the whole test on an Intel Mac (#560)
   }, 15_000)
 
+  it('checks the tree once more after the watcher starts, so a change it never reported is found', async () => {
+    const index = open({ watch: true, watchDebounceMs: 50 })
+    await index.ensureReady()
+    // A watcher that has not begun reporting yet (macOS FSEvents starts a moment after fs.watch returns)
+    const watcher = (index as unknown as { watcher: { record: (relPath: string) => void } }).watcher
+    watcher.record = () => {}
+
+    write('src/refunds/slip.ts', 'export function printRefundSlip(orderId: string) { return orderId }\n')
+    const deadline = Date.now() + 5000
+    let found = false
+    while (Date.now() < deadline && !found) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      found = (await index.search('printRefundSlip')).hits[0]?.path === 'src/refunds/slip.ts'
+    }
+    expect(found).toBe(true)
+  }, 15_000)
+
   it('reports an error for a folder that does not exist', async () => {
     const index = new CodebaseIndex(join(root, 'missing'), { watch: false })
     indexes.push(index)

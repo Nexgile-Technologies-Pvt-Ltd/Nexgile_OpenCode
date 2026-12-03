@@ -229,6 +229,15 @@ The base tables:
   key's number comes from `spec_projects.next_item_number` in the item's transaction, so parallel creates never share
   one and a committed number is never used again. Rows go with their project and spec; a person who deletes their
   account is set to null ([work-items.md](../specs/work-items.md)).
+- `0051_specs_versions.sql` (SPC-06) adds to `spec_document_versions` the document's revision, the Markdown's size,
+  the people and kinds of server change since the previous version (`authors`, `sources`), who named a version and
+  when, and the version a restore copied (`restored_from_version_id`, `on delete set null`); `spec_documents` keeps the
+  people and sources since its last version (`authors_since_version`, `sources_since_version`) and the last stored
+  update read into them, so compaction can delete updates without losing who made them. A deleted person is removed
+  from both lists (OPS-07). `0052_specs_versions_indexes.sql` builds, concurrently, the project timeline index
+  `(org_id, project_id, created_at desc, id desc)`, a partial index of the unnamed `auto` versions retention may prune,
+  and one of the versions restores copied. The hourly `specs.versions.prune` crosses organisations through
+  `Db.system('retention.sweep')` ([../specs/versions.md](../specs/versions.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

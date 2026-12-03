@@ -1,6 +1,8 @@
 /**
  * The work item routes (SPC-10 step 6): list and create in a project, then by key (`NEX-12`) or id: read (with the
- * brief on `?include=brief`), change, cancel, restore, delete, "waits for", links, history and discussion.
+ * brief on `?include=brief`), change, cancel, restore, delete, "waits for", links, history and discussion; and
+ * generation from a spec's `tasks.md` ("Create work items"), which opens its own transactions (generate.ts), so its
+ * route decides in one (`transaction: 'authz-only'`).
  *
  * `authorize()` resolves the key to its project (records.ts's `spec_work_item` resolver) before a handler runs: viewers
  * read, editors write (`specs.workItem.write`), admins delete (`specs.workItem.delete`), commenters comment
@@ -16,8 +18,11 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { buildBrief } from './brief.ts'
+import { generateWorkItems } from './generate.ts'
+import { workItemsEnv } from './live.ts'
 import {
   childrenOf,
   commentJson,
@@ -64,6 +69,7 @@ export function workItemsContext(deps: AppDeps, ctx: RequestContext): WorkItemsC
     onActivityJob: base.onActivityJob,
     rateLimits: deps.rateLimitStore,
     logger: ctx.log,
+    notifier: createSpecsNotifier(deps.notifier),
   }
 }
 
@@ -165,7 +171,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
-        const row = await cancelWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.version)
+        const row = await cancelWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.version, { children: body.children === true })
         return detailJson(tx, row)
       },
     },
@@ -264,6 +270,16 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         const page = await listComments(tx, loc.id, { limit: query.limit, ...(query.cursor ? { cursor: query.cursor } : {}) })
         return { items: page.items.map(commentJson), nextCursor: page.nextCursor }
+      },
+    },
+
+    'specs.workItems.generate': {
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const env = workItemsEnv(deps)
+        return generateWorkItems({ ...env, work: workItemsContext(deps, ctx), logger: ctx.log }, params.orgId, params.specId, actorOf(ctx))
       },
     },
 
