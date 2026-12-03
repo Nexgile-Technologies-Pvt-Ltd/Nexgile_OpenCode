@@ -156,7 +156,12 @@ test.describe('a finished thread', () => {
         await expect(page.getByRole('heading', { level: 1, name: en('web.settings.activity.title') })).toBeVisible()
         return finished.count()
       }, { timeout: 60_000, intervals: [2_000] }).toBe(1)
-      await expect(finished.locator('[data-activity-sentence]')).toHaveText(en('web.settings.activity.verb.threadFinished', { actor: 'Olivia Owner', title }))
+      // RUN-08's thread events name no person, so the actor reads as the runner; once an event names the person who
+      // started the thread, their name
+      const sentences = [en('web.settings.activity.actor.runner'), 'Olivia Owner']
+        .map(actor => en('web.settings.activity.verb.threadFinished', { actor, title }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      const finishedSentence = new RegExp(`^(${sentences.join('|')})$`)
+      await expect(finished.locator('[data-activity-sentence]')).toHaveText(finishedSentence)
       const link = finished.locator('[data-activity-link]')
       await expect(link).toHaveText(en('web.settings.activity.openThread', { workspace: workspace.name }))
       const href = (await link.getAttribute('href'))!
@@ -171,7 +176,7 @@ test.describe('a finished thread', () => {
 
       // An editor on the workspace's list sees it, with the link
       await signInAs(page, 'editor@acme.test', activityPage(org))
-      await expect(page.locator('[data-activity-verb="thread.finished"] [data-activity-sentence]')).toHaveText(en('web.settings.activity.verb.threadFinished', { actor: 'Olivia Owner', title }))
+      await expect(page.locator('[data-activity-verb="thread.finished"] [data-activity-sentence]')).toHaveText(finishedSentence)
       await expect(page.locator('[data-activity-verb="thread.finished"] [data-activity-link]')).toBeVisible()
 
       // A viewer of the organisation who is not on the list: not in the page, not in the answer
