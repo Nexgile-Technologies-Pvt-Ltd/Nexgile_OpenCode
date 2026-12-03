@@ -87,12 +87,15 @@ export function TitleBarNav({
   const goBackHotkey = useActionLabel('nav.goBackAlt').hotkey
   const goForwardHotkey = useActionLabel('nav.goForwardAlt').hotkey
 
+  // Like the panel headers (index.css [data-panel-header]), the row ends with a 1px hairline: the
+  // toggle sits 10px above the row's end counting it (9px + 1px), and the full row's buttons get 1px
+  // on top to balance it, so their glyphs stay level with the headers' and the window actions'.
   if (collapsed) {
     return (
       <div
         data-titlebar-nav={side}
         className="titlebar-drag-region flex shrink-0 flex-col items-center justify-end border-b border-subtle"
-        style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 10 }}
+        style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 9 }}
       >
         <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
       </div>
@@ -115,6 +118,7 @@ export function TitleBarNav({
         className="flex items-center gap-1 overflow-hidden border-b border-subtle"
         style={{
           height: TITLE_BAR_HEIGHT,
+          paddingTop: 1,
           paddingInline: ROW_EDGE_PADDING,
         }}
       >
