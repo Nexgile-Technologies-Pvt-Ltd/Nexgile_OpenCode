@@ -486,6 +486,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `dev_demo` (development and test only) | object | 1 MiB, kept 1 day | — | 413 `payload_too_large` | PLT-17 |
 | One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
+| One object of class `knowledge` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-02 |
 
 ## Notifications and email
 
@@ -499,7 +500,7 @@ PLT-12.
 
 ## Specs
 
-SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of `specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01) and cloud runs of work items (HND-02); later SPC and SAG issues add theirs (see the last table).
+SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of `specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01), cloud runs of work items (HND-02) and knowledge files (SAG-02); later SPC and SAG issues add theirs (see the last table).
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -535,6 +536,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Cloud runs not final | organisation | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | at once | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`) | HND-02 |
 | Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final) | organisation | 200.00 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`) | HND-02 |
 | Cloud runs not final | work item | 1 | at once | 409 `run_active`, naming who started it | HND-02 |
+| One knowledge file | file | 50 MiB (`KNOWLEDGE_FILE_MAX_BYTES`) | — | 413 `payload_too_large` | SAG-02 |
+| Knowledge files not deleted | project (and the organisation's own files) | 1,000 (`KNOWLEDGE_PROJECT_MAX_FILES`) | — | 422 `limit_reached` (`details.limit`: `knowledge_project_files`) | SAG-02 |
+| Bytes of knowledge files, every version | organisation | 5 GiB (`KNOWLEDGE_ORG_MAX_BYTES`) | — | 422 `limit_reached` (`details.limit`: `knowledge_org_bytes`) | SAG-02 |
+| Versions kept of one knowledge file | file | 20 (`KNOWLEDGE_VERSIONS_KEPT`) | — | the oldest go first, never version 1 or the current one | SAG-02 |
+| Converting one knowledge file | file | 1 min (`KNOWLEDGE_EXTRACT_TIMEOUT_MS`) | — | the file ends `failed` / `timeout` (it stays downloadable) | SAG-02 |
+| Text of one knowledge file | file | 2,000,000 characters (`KNOWLEDGE_EXTRACT_MAX_CHARS`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
+| Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
+| Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | Comment threads | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `threads_per_document`) | SPC-05 |
 | Comments | comment thread | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_thread`) | SPC-05 |
@@ -592,5 +601,4 @@ Limits later issues add. When one lands, its variables are added to an area abov
 |---|---|---|
 | One spec attachment | `SPECS_ATTACHMENT_MAX_BYTES` | SPC-17 |
 | Chat with the project agent | `SPECS_AGENT_CHAT_*` | SAG-09 |
-| Project knowledge: files, bytes and indexing | `KNOWLEDGE_*` | SAG-02 |
 | Feedback on specs | `FEEDBACK_*` | SAG-05 |
