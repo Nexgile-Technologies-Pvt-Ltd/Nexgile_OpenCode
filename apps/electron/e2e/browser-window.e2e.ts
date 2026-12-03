@@ -11,6 +11,7 @@
  *   running, the user with control and the call the agent waits to make). Touching the window
  *   takes the session over, as Take over does.
  */
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -84,8 +85,27 @@ function closeButtonOf(tab: Locator): Locator {
   return tab.locator('xpath=..').locator('.browser-tab-close')
 }
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the middle tab's close button stays at opacity 0. Owner: #564; remove .fixme with the fix.
-test.fixme('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
+/**
+ * Puts the system's pointer on `target`, where the test's mouse is about to click, as a person's pointer is. On Linux
+ * (X11, xvfb on CI) the pointer otherwise stays at the screen's centre, over the app's window, and Chromium moves the
+ * page's hover to it whenever the window's native views change (choosing a browser tab docks its page), so the hover
+ * the click left on the tab would end up on whatever is at the centre. Uses xdotool (installed on CI for
+ * computer-use.e2e.ts); macOS and Windows keep the hover where the test's mouse is.
+ */
+async function pointerOn(app: ElectronApplication, window: Page, target: Locator): Promise<void> {
+  if (process.platform !== 'linux' || !process.env.DISPLAY) return
+  const box = (await target.boundingBox())!
+  const host = await app.browserWindow(window)
+  const { x, y, zoom } = await host.evaluate((win: Electron.BrowserWindow) => ({ ...win.getContentBounds(), zoom: win.webContents.getZoomFactor() }))
+  const at = [x + (box.x + box.width / 2) * zoom, y + (box.y + box.height / 2) * zoom].map(n => String(Math.round(n)))
+  try {
+    execFileSync('xdotool', ['mousemove', '--sync', ...at], { timeout: 10_000 })
+  } catch (error) {
+    throw new Error(`xdotool could not move the pointer (this test needs it on Linux with X11): ${String(error)}`)
+  }
+}
+
+test('browser tabs shrink from titles to icons without scrolling and close inside their own tab', async ({ launch }) => {
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window } = await launch()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 800))
@@ -115,6 +135,8 @@ test.fixme('browser tabs shrink from titles to icons without scrolling and close
 
   const middle = tabs.nth(2)
   const closedTab = await middle.elementHandle()
+  // Selected and under the pointer, the compact tab offers Close where its icon was
+  await pointerOn(app, window, middle)
   await middle.click()
   await expect(middle).toHaveAttribute('aria-selected', 'true')
   const closeMiddle = closeButtonOf(middle)

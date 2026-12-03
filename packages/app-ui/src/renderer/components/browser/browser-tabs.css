@@ -58,7 +58,9 @@
     pointer-events: auto;
   }
 
-  .browser-dock-tab[data-selected]:hover .browser-tab-caption {
+  /* Close takes the icon's place. The caption is the tab itself (role="tab"), so only what it shows hides:
+     a hidden caption would take the selected tab out of the tab list while the pointer is on it. */
+  .browser-dock-tab[data-selected]:hover .browser-tab-caption > * {
     visibility: hidden;
   }
 }
