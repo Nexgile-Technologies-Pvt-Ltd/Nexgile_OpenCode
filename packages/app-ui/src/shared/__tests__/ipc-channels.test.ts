@@ -896,6 +896,7 @@ const EXPECTED_CHANNELS: string[] = [
   'workItems:get',
   'workItems:list',
   'workItems:localTargets',
+  'workItems:retry',
   'workItems:setStatus',
   'workItems:startSpecTask',
   'workItems:startThread',
