@@ -7,10 +7,10 @@ stage changes, when the launch pauses, and the sign-offs `bun run launch:check -
 the gate is in [checklist.md](checklist.md); the guide for beta organisations is
 [beta-onboarding.md](beta-onboarding.md).
 
-**Status: Confirmed.** The stage limits below were confirmed on 2026-12-03 (the owner's decision, delegated to
-dev209), as the History table at the end of this page records. The "Current stage" line above changes only through a
-stage-change pull request (see [Changing stage](#changing-stage)). `scripts/launch/__tests__/stages.test.ts` checks
-that the line names a stage and that this page has a line for every sign-off the gate asks of Cloud.
+**Status: Proposed.** The stage limits below are proposals. Aryan confirms them, and the confirmation is recorded in
+the History table at the end of this page. The "Current stage" line above changes only through a stage-change pull
+request (see [Changing stage](#changing-stage)). `scripts/launch/__tests__/stages.test.ts` checks that the line names
+a stage and that this page has a line for every sign-off the gate asks of Cloud.
 
 ## Stages
 
@@ -138,4 +138,3 @@ that need the status read "unknown" in the issue.
 | Date | Change | Record |
 |---|---|---|
 | 2026-12-02 | Page created at stage 0 (internal); stage limits proposed, waiting for Aryan's confirmation | OPS-10 #422 |
-| 2026-12-03 | Stage limits confirmed (owner's decision, delegated to dev209) | [#422](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/422#issuecomment-7363075053) |

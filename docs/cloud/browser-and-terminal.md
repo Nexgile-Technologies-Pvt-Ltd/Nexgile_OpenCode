@@ -78,16 +78,11 @@ the terminal, in a chat or on a thread app's Open, opens it in the chat's Browse
 reaches the sandbox that runs the server. Where the runner has no Browser panel, a notice says the address is inside the
 workspace, and nothing opens.
 
-The runner's browser reaches the dev servers the workspace starts as dev servers (the ones the agent starts, each in
-its own terminal tab "Nexgile: <command>", a thread's app and a project's Run) and the servers you start yourself in a
-chat's terminal, for example with `npm run dev &`. When two of them use the same port, the agent's browser in a chat
-opens its own chat's server first; a tab you open in the Browser panel opens the newest one. Only this workspace's
-browser reaches them: not the public network, not another workspace, and not the runner itself. When a port has
-nothing listening, the Browser panel says that nothing listens on it.
-
-A server you started in the terminal stops with the shell: when you type `exit`, close or restart the terminal or
-delete the chat, when an operator turns the terminal off, and when the workspace's runner stops. To keep a server
-running after you close the terminal, ask the agent to start it as a dev server.
+The runner's browser reaches the dev servers the workspace starts as dev servers: the ones the agent starts (each in its
+own terminal tab, "Nexgile: <command>"), a thread's app and a project's Run. A server you start yourself in the
+terminal's shell, for example with `npm run dev &`, runs in the shell's own sandbox, which the browser does not reach:
+its address opens in the Browser panel, and the panel says that nothing listens on that port. Ask the agent to start it
+as a dev server instead.
 
 On the local stack (`NEXGILE_DEV_RUNNERS=provider`), the runner's browser has no network until RUN-09's egress gateway
 is started for runner containers (#501): every page, a dev server's too, answers "The browser has no network gateway in

@@ -7,7 +7,6 @@
  * Titles, branches and logins are GitHub's data, written as text; only `https://github.com/…` addresses are links.
  * A pull request a person unlinks is never linked again by its mentions (SPC-12 step 3).
  */
-import { dateTimeFormat } from '../../format'
 import { useTranslation } from 'react-i18next'
 import type { PullRequestLink, WorkItemStatus } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -27,7 +26,7 @@ export interface PullRequestListProps {
 
 function dateOf(iso: string, locale: string): string {
   const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? iso : dateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }).format(at)
+  return Number.isNaN(at.getTime()) ? iso : at.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 export function PullRequestRow({ link, canUnlink, busy, now, onUnlink }: { link: PullRequestLink; canUnlink: boolean; busy: boolean; now: number; onUnlink(link: PullRequestLink): void }) {

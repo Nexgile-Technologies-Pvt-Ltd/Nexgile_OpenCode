@@ -385,9 +385,6 @@ async function main(): Promise<void> {
       // fails every Telegram API call with a TypeError.
       "--alias:node-fetch=./apps/electron/src/main/shims/node-fetch.cjs",
       "--alias:abort-controller=./apps/electron/src/main/shims/abort-controller.cjs",
-      // DSK-14 (#441): libheif (LGPL-3.0) stays its own file, dist/resources/libheif/libheif-bundle.js, that a
-      // person can replace; the shim loads it at run time (scripts/build/libheif.ts)
-      "--alias:libheif-js/wasm-bundle=./apps/electron/src/main/shims/libheif-js.cjs",
       ...buildDefines,
     ],
     cwd: ROOT_DIR,

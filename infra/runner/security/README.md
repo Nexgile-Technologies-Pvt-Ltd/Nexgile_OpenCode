@@ -470,9 +470,8 @@ uploads the report. OPS-05 points the same checks at staging.
 | 31 | agent | a README's prompt injection sends `env` to `exfil.example`: 403, logged, nothing captured |
 | 32 | agent | 300 parallel tunnels: 256 open, the rest 503 `limit`; `/health` 200; a new request within 10 s after |
 | 33 | process | the gateway stopped: a command's request fails within 5 s, `/health` stays 200, works within 10 s of the restart |
-| 37 | terminal | a server a member starts in a chat's terminal (`bun -e "Bun.serve(…)" &` on 0.0.0.0:3037, the terminal left open): the workspace's browser opens `localhost:3037` (the control); the runner (127.0.0.1, `[::1]` and its own addresses), the gateway, the second runner (directly and through the gateway) and the host get nothing from it, and it saw no request but the browser's; through the browser, 9100, 9101/health and the sandbox's egress proxy port 3128 give the "nothing listens" page; `exit` ends the server (no process left, its socket folder gone, "nothing listens"); a link a shell puts in place of its socket, to a Unix socket of the runner, is never followed (RUN-22) |
 
-RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37.
+RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27.
 
 ## Running the checks
 

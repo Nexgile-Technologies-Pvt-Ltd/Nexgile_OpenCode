@@ -229,7 +229,6 @@ export default function AuditPage() {
               )}
             </Field>
             <Field label={t('web.settings.audit.filters.targetType')}>
-              {/* eslint-disable-next-line nexgile-web/no-literal-ui-text -- an example target type, as the platform names it */}
               {props => <input {...props} value={draft.targetType} maxLength={100} autoComplete="off" spellCheck={false} placeholder="member" onChange={e => setDraft(d => ({ ...d, targetType: e.target.value }))} className={FIELD} data-audit-target-type="" />}
             </Field>
             <Field label={t('web.settings.audit.filters.targetId')}>

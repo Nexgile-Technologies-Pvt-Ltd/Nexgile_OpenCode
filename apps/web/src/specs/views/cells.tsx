@@ -4,7 +4,6 @@
  * (`TableStore.edit`); Blocked asks for the reason first; a canceled item's status is changed on its own page. Every
  * control is named with the item's key ("Status of NEX-12"), so a screen reader never meets an unnamed select.
  */
-import { formatDateTime } from '../../format'
 import { createContext, useContext, useEffect, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
@@ -235,7 +234,7 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
     }
     case 'updated': {
       const at = new Date(item.updatedAt)
-      return <time dateTime={item.updatedAt}>{Number.isNaN(at.getTime()) ? item.updatedAt : formatDateTime(at, { locale: i18n.language })}</time>
+      return <time dateTime={item.updatedAt}>{Number.isNaN(at.getTime()) ? item.updatedAt : at.toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}</time>
     }
   }
 }

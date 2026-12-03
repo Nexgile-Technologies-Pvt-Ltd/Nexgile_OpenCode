@@ -88,11 +88,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
       'revoked_reason',
       'last_used_at',
       'last_used_ip',
-      'last_client_info',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_api_tokens')<Row>`
       select id, org_id, kind, user_id, name, display_prefix, scopes, service_role, created_by, created_at, expires_at, expiry_notified_at,
-        revoked_at, revoked_by, revoked_reason, last_used_at, host(last_used_ip) as last_used_ip, last_client_info
+        revoked_at, revoked_by, revoked_reason, last_used_at, host(last_used_ip) as last_used_ip
       from api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

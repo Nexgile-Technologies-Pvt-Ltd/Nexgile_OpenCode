@@ -381,10 +381,6 @@
         "@modelcontextprotocol/sdk": ">=1.29.0",
       },
     },
-    "packages/curry": {
-      "name": "curry",
-      "version": "1.2.0",
-    },
     "packages/db": {
       "name": "@nexgile/db",
       "version": "0.0.0",
@@ -644,7 +640,6 @@
   ],
   "overrides": {
     "cross-spawn": "7.1.2",
-    "curry": "workspace:*",
     "fast-xml-parser": "5.7.3",
   },
   "packages": {
@@ -2232,7 +2227,7 @@
 
     "csstype": ["csstype@3.2.3", "", {}, "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ=="],
 
-    "curry": ["curry@workspace:packages/curry"],
+    "curry": ["curry@1.2.0", "", {}, "sha512-PAdmqPH2DUYTCc/aknv6RxRxmqdRHclvbz+wP8t1Xpg2Nu13qg+oLb6/5iFoDmf4dbmC9loYoy9PwwGbFt/AqA=="],
 
     "cytoscape": ["cytoscape@3.35.0", "", {}, "sha512-sMvBIXiGMnhkCaWz2R06FwF/27MNlS+Tqvi17foO9UhnUg3XGZccKjxsvEqQFAQYMSSZmN5SxYzUYlQ0DOJJ3g=="],
 

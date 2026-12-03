@@ -9,8 +9,7 @@
  *   dropped from this component's state when that dialog closes.
  * - "Revoke" asks first, then calls `me.apiTokens.revoke`; the row goes.
  */
-import { dateTimeFormat } from '../../format'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -52,7 +51,13 @@ export default function ApiTokensTab() {
     void load()
   }, [load])
 
-  const date = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
+  const date = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
+    } catch {
+      return new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
+    }
+  }, [i18n.language])
   const day = (iso: string | null) => (iso ? date.format(new Date(iso)) : t('web.apiTokens.list.never'))
 
   const now = new Date()

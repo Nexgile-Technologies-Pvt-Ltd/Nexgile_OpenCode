@@ -6,7 +6,11 @@
  *       Reads both buckets' settings (src/modules/storage/bucket-check.ts) and prints one line per setting: `ok`,
  *       `warning` or `error`, with the bucket and the setting's name. Exits 1 when any line is an error. OPS-03 runs it
  *       after each staging and production deploy. In development, encryption and lifecycle rules the local server
- *       does not hold are warnings.
+ *       does not hold are warnings. With OBJECT_STORAGE_DRIVER=gcs it reads the Google Cloud Storage buckets' metadata
+ *       with the service's workload identity; with azure-blob, the storage account's settings through Azure Resource
+ *       Manager (OBJECT_STORAGE_AZURE_RESOURCE_ID) with the service's Entra identity; with s3 and NEXGILE_CLOUD=oci, the
+ *       buckets through OCI's own Object Storage API, signed with an API key of the OCI CLI's config file
+ *       (OCI_CLI_CONFIG_FILE, default ~/.oci/config; OCI_CLI_PROFILE, default DEFAULT). PLT-19.
  *
  *   bun --env-file=../../infra/.env.local scripts/storage.ts demo --org <slug or id> [--as <email>]
  *       Development and test only. Uploads `demo.txt` ("hello from storage.ts demo") as a `dev_demo` object the way a
@@ -21,11 +25,13 @@ import { createJobQueue, type Db } from '@nexgile/db'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { S3Client } from '@aws-sdk/client-s3'
 import { ConfigError, loadConfig, type PlatformConfig } from '../src/config.ts'
-import { checkBuckets, formatCheckLine } from '../src/modules/storage/bucket-check.ts'
+import { checkBuckets, checkGcsBuckets, formatCheckLine, type CheckLine } from '../src/modules/storage/bucket-check.ts'
+import { AZURE_ARM_SCOPE, checkAzureBuckets } from '../src/modules/storage/bucket-check-azure.ts'
+import { checkOciBuckets, readOciApiKey } from '../src/modules/storage/bucket-check-oci.ts'
 import { connectDatabase } from '../src/database.ts'
 import { demoTarget } from '../src/modules/storage/demo.ts'
 import { classPrefix } from '../src/modules/storage/keys.ts'
-import { createObjectStore, storageProblems } from '../src/modules/storage/index.ts'
+import { azureCredentials, createObjectStore, gcsCredentials, storageProblems } from '../src/modules/storage/index.ts'
 import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createLogger } from '../src/observability/logger.ts'
 
@@ -95,7 +101,7 @@ export async function runStorage(
     }
     throw e
   }
-  if (args.command === 'check') return runCheck(config, io)
+  if (args.command === 'check') return runCheck(config, env, io)
   if (config.env !== 'development' && config.env !== 'test') {
     io.err(`storage.ts: demo runs only with NEXGILE_ENV development or test (this is ${config.env})`)
     return 1
@@ -164,34 +170,54 @@ export async function runStorage(
 }
 
 /** `check`: the settings of both buckets, read with the service's own credentials (never printed). */
-async function runCheck(config: PlatformConfig, io: { out(line: string): void; err(line: string): void }): Promise<number> {
+async function runCheck(config: PlatformConfig, env: Record<string, string | undefined>, io: { out(line: string): void; err(line: string): void }): Promise<number> {
   const s = config.storage
-  if (s.driver !== 's3') {
-    io.err(`storage.ts: check reads the settings of S3 buckets; OBJECT_STORAGE_DRIVER is ${s.driver}`)
+  const publicOrigin = new URL(config.publicUrl).origin
+  let lines: CheckLine[]
+  if (s.driver === 'gcs') {
+    const credentials = gcsCredentials(s)
+    lines = await checkGcsBuckets({ buckets: s.buckets, endpoint: s.endpoint, publicEndpoint: s.publicEndpoint, publicOrigin, env: config.env, token: () => credentials.token() })
+  } else if (s.driver === 'azure-blob' && s.azure) {
+    const credentials = azureCredentials(s)
+    lines = await checkAzureBuckets({
+      buckets: s.buckets,
+      resourceId: s.azure.resourceId,
+      armEndpoint: s.azure.armEndpoint,
+      blobEndpoint: s.publicEndpoint ?? s.endpoint ?? `https://${s.azure.account}.blob.core.windows.net`,
+      publicOrigin,
+      env: config.env,
+      token: () => credentials.token(AZURE_ARM_SCOPE),
+    })
+  } else if (s.driver === 's3' && config.cloud === 'oci') {
+    const apiKey = await readOciApiKey(env.OCI_CLI_CONFIG_FILE || '~/.oci/config', env.OCI_CLI_PROFILE || 'DEFAULT')
+    lines = await checkOciBuckets({ buckets: s.buckets, s3Endpoint: s.endpoint, publicEndpoint: s.publicEndpoint, publicOrigin, env: config.env, apiKey })
+  } else if (s.driver === 's3') {
+    const client = new S3Client({
+      ...(s.endpoint ? { endpoint: s.endpoint } : {}),
+      region: s.region,
+      forcePathStyle: s.forcePathStyle,
+      ...(s.accessKeyId && s.secretAccessKey ? { credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey } } : {}),
+    })
+    try {
+      lines = await checkBuckets({
+        client,
+        buckets: s.buckets,
+        endpoint: s.publicEndpoint ?? s.endpoint ?? `https://s3.${s.region}.amazonaws.com`,
+        publicOrigin,
+        env: config.env,
+      })
+    } finally {
+      client.destroy()
+    }
+  } else {
+    io.err(`storage.ts: check reads the settings of S3, GCS, Azure Blob or OCI buckets; OBJECT_STORAGE_DRIVER is ${s.driver}`)
     return 1
   }
-  const client = new S3Client({
-    ...(s.endpoint ? { endpoint: s.endpoint } : {}),
-    region: s.region,
-    forcePathStyle: s.forcePathStyle,
-    ...(s.accessKeyId && s.secretAccessKey ? { credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey } } : {}),
-  })
-  try {
-    const lines = await checkBuckets({
-      client,
-      buckets: s.buckets,
-      endpoint: s.publicEndpoint ?? s.endpoint ?? `https://s3.${s.region}.amazonaws.com`,
-      publicOrigin: new URL(config.publicUrl).origin,
-      env: config.env,
-    })
-    for (const l of lines) io.out(formatCheckLine(l))
-    const errors = lines.filter((l) => l.level === 'error').length
-    const warnings = lines.filter((l) => l.level === 'warning').length
-    io.err(`storage.ts: ${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}`)
-    return errors > 0 ? 1 : 0
-  } finally {
-    client.destroy()
-  }
+  for (const l of lines) io.out(formatCheckLine(l))
+  const errors = lines.filter((l) => l.level === 'error').length
+  const warnings = lines.filter((l) => l.level === 'warning').length
+  io.err(`storage.ts: ${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}`)
+  return errors > 0 ? 1 : 0
 }
 
 if (import.meta.main) process.exit(await runStorage(process.argv.slice(2)))

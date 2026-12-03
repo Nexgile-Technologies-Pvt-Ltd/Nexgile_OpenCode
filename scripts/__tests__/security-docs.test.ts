@@ -796,13 +796,13 @@ describe('security documents (real files)', () => {
     }
   })
 
-  it("the accepted risks: AR1 signed for staging only (the owner's decision on #481), AR2 waiting for Aryan; each with a review date", () => {
+  it('the accepted risks are waiting for Aryan and have a review date', () => {
     const rows = tableRows(section(docs.threatModel, '## Accepted risks') ?? '', ACCEPTED_HEADER) ?? []
     expect(rows.map(row => row[2])).toEqual(['T19', 'T16'])
-    expect(rows[0]![1]).toContain('Staging only: production never runs the `local` provider')
-    expect(rows[0]![4]).toStartWith('Aryan (owner), delegated to dev209, 2026-12-03, for staging only')
-    expect(rows[1]![4]).toBe('waiting for Aryan')
-    for (const row of rows) expect(row[5]).toMatch(DATE)
+    for (const row of rows) {
+      expect(row[4]).toBe('waiting for Aryan')
+      expect(row[5]).toMatch(DATE)
+    }
   })
 
   it('the vulnerability deadlines are 7, 30 and 90 days and best effort', () => {
@@ -952,14 +952,14 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a threat pointing to an accepted risk that does not cover it', () => {
-      expect(run(replace('threatModel', '| accepted risk in staging only (AR1);', '| accepted risk in staging only (AR2);'))).toEqual([
+      expect(run(replace('threatModel', '| accepted risk until then (AR1) |', '| accepted risk until then (AR2) |'))).toEqual([
         `${TM}: threat T19 points to AR2, which does not cover it`,
       ])
     })
 
     it('reports an accepted risk without a review date', () => {
       expect(run(replace('threatModel', '| waiting for Aryan | 2027-03-01 |', '| waiting for Aryan |  |'))).toEqual([
-        `${TM}: accepted risk AR2 has no review date (YYYY-MM-DD)`,
+        `${TM}: accepted risk AR1 has no review date (YYYY-MM-DD)`,
       ])
     })
 
@@ -975,7 +975,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an accepted risk without Signed by', () => {
-      expect(run(replace('threatModel', /\| T19 \| (staging runs PLT-09's key provider[^|]*)\| Aryan \(owner\)[^|]*\|/, '| T19 | $1|  |'))).toEqual([
+      expect(run(replace('threatModel', '| T19 | PLT-09 has a key-management adapter for the D2 provider | waiting for Aryan |', '| T19 | PLT-09 has a key-management adapter for the D2 provider |  |'))).toEqual([
         `${TM}: accepted risk AR1 has no Signed by (write "waiting for Aryan")`,
       ])
     })

@@ -3,4 +3,3 @@
  * and Git settings) and hands it to `registerCodebaseIndexHandlers`; the desktop never makes one.
  */
 export * from './repo-code-indexes.ts'
-export * from './agent-job-checkout.ts'

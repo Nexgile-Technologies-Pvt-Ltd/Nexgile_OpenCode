@@ -198,7 +198,7 @@ describe('cloud-ci.yml', () => {
     expect(step('web', 'Build the web app').run).toBe('bun run web:build')
     // OPS-14: the real build's notices, after the build
     expect(names.indexOf("The build's notices")).toBeGreaterThan(names.indexOf('Build the web app'))
-    expect(step('web', "The build's notices")).toMatchObject({ env: { NEXGILE_WEB_BUILD_TESTS: '1' }, run: 'bun test ./apps/web/vite-plugins/ ./apps/web/build/__tests__/security-txt.test.ts' })
+    expect(step('web', "The build's notices")).toMatchObject({ env: { NEXGILE_WEB_BUILD_TESTS: '1' }, run: 'bun test ./apps/web/vite-plugins/' })
   })
 
   test('licenses: bun run licenses:check for the three cloud entries, then the collector\'s tests (OPS-14)', () => {

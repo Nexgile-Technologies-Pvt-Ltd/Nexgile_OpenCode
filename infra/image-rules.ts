@@ -88,11 +88,7 @@ export function dockerfileProblems(text: string, manifests: string[]): string[] 
   return problems
 }
 
-/**
- * Workspace folders `folder` loads: itself and its `workspace:` dependencies, transitively, and the workspace packages
- * that the root package.json's `overrides` install in place of an npm package (DSK-14: packages/curry for bash-parser),
- * which any npm dependency may load (sorted).
- */
+/** Workspace folders `folder` loads: itself and its `workspace:` dependencies, transitively (sorted). */
 export function workspaceFoldersLoadedBy(folder: string, root = ROOT): string[] {
   const byName = new Map<string, string>()
   for (const manifest of workspaceManifests(root)) {
@@ -110,12 +106,6 @@ export function workspaceFoldersLoadedBy(folder: string, root = ROOT): string[] 
     }
   }
   visit(folder)
-  const rootManifest = join(root, 'package.json')
-  const overrides = existsSync(rootManifest) ? ((JSON.parse(readFileSync(rootManifest, 'utf8')) as { overrides?: Record<string, string> }).overrides ?? {}) : {}
-  for (const [name, spec] of Object.entries(overrides)) {
-    const dep = byName.get(name)
-    if (dep && typeof spec === 'string' && spec.startsWith('workspace:')) visit(dep)
-  }
   return [...seen].sort()
 }
 

@@ -13,8 +13,6 @@
 #   nodes' disks too (a disk encryption set).
 # - Only a system pool, tainted CriticalAddonsOnly; api-service and runner-hosts
 #   add their own pools.
-# - Every pool's nodes run as the cluster's own kubelet identity, which may pull
-#   from the environment's registry and nothing else.
 
 data "azurerm_client_config" "current" {}
 
@@ -125,40 +123,6 @@ resource "azurerm_role_assignment" "control_plane_key" {
   principal_type       = "ServicePrincipal"
 }
 
-# The kubelets' identity, the cluster's own rather than one AKS makes, so the
-# grant below names it: every pool pulls its images (api-service's and
-# runner-hosts') from the environment's registry with it, and it gets nothing
-# else. The grant is the cluster's because the pools share this identity and
-# Azure refuses a second assignment of the same role. The environment applies
-# the registry (registry/azure, found by its name) before the cluster.
-resource "azurerm_user_assigned_identity" "kubelet" {
-  name                = "${local.cluster_name}-aks-kubelet"
-  resource_group_name = local.rg
-  location            = local.location
-  tags                = local.tags
-}
-
-# AKS's control plane gives the nodes the kubelets' identity (Microsoft's page
-# for a pre-created kubelet identity).
-resource "azurerm_role_assignment" "control_plane_kubelet" {
-  scope                = azurerm_user_assigned_identity.kubelet.id
-  role_definition_name = "Managed Identity Operator"
-  principal_id         = azurerm_user_assigned_identity.control_plane.principal_id
-  principal_type       = "ServicePrincipal"
-}
-
-locals {
-  subscription_id = data.azurerm_client_config.current.subscription_id
-  registry_id     = "/subscriptions/${local.subscription_id}/resourceGroups/${local.rg}/providers/Microsoft.ContainerRegistry/registries/nexgile${var.env}${substr(sha1(local.subscription_id), 0, 5)}"
-}
-
-resource "azurerm_role_assignment" "pull" {
-  scope                = local.registry_id
-  role_definition_name = "AcrPull"
-  principal_id         = azurerm_user_assigned_identity.kubelet.principal_id
-  principal_type       = "ServicePrincipal"
-}
-
 # The system nodes' disks are encrypted with the data key; the set follows the
 # key's rotation itself, with an identity of its own.
 resource "azurerm_user_assigned_identity" "disk_encryption" {
@@ -217,12 +181,6 @@ resource "azurerm_kubernetes_cluster" "this" {
   identity {
     type         = "UserAssigned"
     identity_ids = [azurerm_user_assigned_identity.control_plane.id]
-  }
-
-  kubelet_identity {
-    client_id                 = azurerm_user_assigned_identity.kubelet.client_id
-    object_id                 = azurerm_user_assigned_identity.kubelet.principal_id
-    user_assigned_identity_id = azurerm_user_assigned_identity.kubelet.id
   }
 
   api_server_access_profile {
@@ -315,7 +273,6 @@ resource "azurerm_kubernetes_cluster" "this" {
   depends_on = [
     azurerm_role_assignment.control_plane_subnets,
     azurerm_role_assignment.control_plane_key,
-    azurerm_role_assignment.control_plane_kubelet,
   ]
 }
 

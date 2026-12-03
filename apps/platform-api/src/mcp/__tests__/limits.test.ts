@@ -4,10 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
-import { mcpTokenPrincipal } from '../actor.ts'
-import { chargeGrant, chargeOf, limitKeyOf } from '../limits.ts'
+import { chargeGrant, chargeOf } from '../limits.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
-import { ORG, principal, setup, USER } from './helpers.ts'
+import { setup } from './helpers.ts'
 
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
@@ -38,14 +37,6 @@ describe('chargeGrant', () => {
     expect(await chargeGrant(store, limits, 'other', { calls: 1, writes: 1 }, now)).toBeNull()
     now += 2 * 3_600_000
     expect(await chargeGrant(store, limits, 'g', { calls: 1, writes: 1 }, now)).toBeNull()
-  })
-})
-
-describe('limitKeyOf', () => {
-  test('a grant and a personal API token (HND-04) each have limits of their own', () => {
-    expect(limitKeyOf(principal())).toBe('grant:01900000-0000-7000-8000-0000000000bb')
-    const token = mcpTokenPrincipal({ kind: 'api_token', tokenId: 'tok-1', orgId: ORG, tokenKind: 'personal', userId: USER, scopes: ['specs:read'], serviceRole: null }, 'Laptop')
-    expect(limitKeyOf(token)).toBe('token:tok-1')
   })
 })
 

@@ -4,10 +4,6 @@ Status: Draft (OPS-13, #464). This page covers the abuse detector's alerts (`Abu
 `AbuseDetectorStale`, `AbuseSourceFailing`, infra/observability/alerts/abuse.yaml) and suspending and unsuspending a
 person, an organisation or a workspace.
 
-The alerts go to OPS-04's backend, Grafana Cloud (D10): its Prometheus-compatible ruler loads
-`infra/observability/alerts/*.yaml` as written, and Grafana IRM pages (`severity: page`) and opens tickets. Alerts are
-tested in the IRM integration `nexgile-staging-test`, which pages no one (the owner's decision on #464).
-
 Cloud runs commands on Nexgile's machines for anyone who signs up, so on-call must be able to stop abuse (crypto mining,
 spam, scanning, attacks on other networks) within minutes. A suspension stops the target and keeps its data:
 nothing is deleted (deletion and data export are OPS-07's). Every suspension needs a reason and the operator's email,

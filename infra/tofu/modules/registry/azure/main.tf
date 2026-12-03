@@ -62,12 +62,8 @@ resource "azurerm_container_registry" "this" {
   anonymous_pull_enabled        = false
   export_policy_enabled         = false
   public_network_access_enabled = true
-  # Layers come from the registry's own host (<name>.<region>.data.azurecr.io)
-  # rather than Azure Storage's shared hosts, so the pools' way out to the
-  # registry need not open all of Azure Storage.
-  data_endpoint_enabled    = true
-  retention_policy_in_days = 14
-  tags                     = local.tags
+  retention_policy_in_days      = 14
+  tags                          = local.tags
 
   identity {
     type         = "UserAssigned"

@@ -16,7 +16,6 @@ to the spec, and the people of the project see it in the web app. The server is
 | Transport | Streamable HTTP, `POST` only, JSON answers. There are no sessions: any instance answers any request, and `GET` and `DELETE` answer 405. |
 | Server | `nexgile-specs`, with the release version, and short instructions for the agent (below) |
 | Sign-in | OAuth 2.1 with PKCE ([oauth.md](../cloud/oauth.md), HND-06). A client that gets 401 reads `WWW-Authenticate: Bearer resource_metadata="…"`, finds the authorization server there, registers itself (or uses its client ID metadata document) and sends the person to a consent page. The token is for `/mcp` only. |
-| API token | For a client that cannot sign in through OAuth (HND-04): a personal API token ([api-tokens.md](../cloud/api-tokens.md)) with `specs:read`, and `specs:write` for the write tools, sent as `Authorization: Bearer ngp_…`. It acts as its owner in the token's organisation only (`whoami` lists that one; an item elsewhere is `not_found`), under the same per-sign-in limits, counted per token. A service token (`ngs_…`), and an expired, revoked, unknown or malformed token, all get the same 401 as a refused OAuth token. |
 | Scopes | `specs:read` for the read tools; `specs:write` as well for the write tools. A write tool called with a token without `specs:write` answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="specs:read specs:write", …`, which a client follows to ask the person again. |
 | Browser clients | Only the origins in `PLATFORM_ALLOWED_ORIGINS` and `MCP_ALLOWED_ORIGINS` may call `/mcp` from a page (for the MCP Inspector, add its page's origin, such as `http://localhost:6274`). Requests without an `Origin` header (command-line agents) are not affected. Cookies are ignored. |
 
@@ -175,9 +174,8 @@ with `suggest_spec_change`, never by editing spec files in the repository; reuse
 |---|---|
 | Requests from one address | 600 a minute, before the token is read (429 with `Retry-After`) |
 | Requests of one person, every client together | 1,200 an hour (`MCP_CALLS_PER_HOUR_PER_USER`) |
-| Tool calls of one sign-in (OAuth grant, or personal API token) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
+| Tool calls of one sign-in (OAuth grant) | 600 an hour (`MCP_CALLS_PER_HOUR_PER_GRANT`) |
 | Write tool calls of one sign-in | 60 an hour (`MCP_WRITES_PER_HOUR_PER_GRANT`) |
-| A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
 | Request body | 1 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters; lists are capped as above |
@@ -190,16 +188,14 @@ The limits are in [limits.md](../cloud/limits.md), with the others of the platfo
 Every `tools/call` writes one audit event `mcp.tool_called` in the organisation where the call acted
 ([audit-log.md](../cloud/audit-log.md)); `whoami` and the lists across organisations count in the person's organisation
 when they have only one. A call that acted in no organisation (a key not found, a refusal before any lookup, `whoami`
-of a person in several) is kept in the platform's log. The actor is the person, or the personal API token a call came
-with (`api_token`, client id `api_token`, no grant). The target is the item key, document id or project the
+of a person in several) is kept in the platform's log. The actor is the person. The target is the item key, document id or project the
 arguments name. The outcome is `success`, `denied` (not found, forbidden, the token's scope) or `failure`. The details
 are the tool, its code (`ok` or the error code), its duration, the client's id, name and version, the grant and the
 project. The event never holds the arguments' text (no comment body, note, quote or document text). Owners and admins
 see the events in the organisation's audit log under the action family `mcp.*`, with the client's name in the details. `initialize`, `tools/list`
 and `ping` are counted in metrics only, and a request refused by a rate limit runs no tool and writes no event.
 
-Operators watch `mcp_requests_total`, `mcp_tool_calls_total` (`client_kind` `api_token` for personal tokens),
-`mcp_tool_duration_ms`, `mcp_clients_active` and `mcp_auth_failures_total{reason}` (API tokens refused on `/mcp`) on the
+Operators watch `mcp_requests_total`, `mcp_tool_calls_total`, `mcp_tool_duration_ms` and `mcp_clients_active` on the
 internal `/metrics`; the alert and what to do are in the runbook
 [specs-mcp.md](../runbooks/specs-mcp.md).
 

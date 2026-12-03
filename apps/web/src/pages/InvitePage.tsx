@@ -11,7 +11,6 @@
  *   organisation's Agents home; each refusal has its own message (`invite.ts`).
  * - Names (organisation, inviter) are React text, cut to 80 characters, the whole value in `title`.
  */
-import { dateTimeFormat } from '../format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InvitableRole } from '@nexgile/platform-client'
@@ -87,7 +86,7 @@ export default function InvitePage() {
   const expires = useMemo(() => {
     if (lookup.status !== 'done') return ''
     try {
-      return dateTimeFormat(i18n.language || 'en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(lookup.invitation.expiresAt))
+      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(lookup.invitation.expiresAt))
     } catch {
       return lookup.invitation.expiresAt
     }

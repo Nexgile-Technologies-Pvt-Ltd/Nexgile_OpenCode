@@ -25,18 +25,6 @@ export interface HandlerDeps<
   windowManager?: TWindowManager
   browserPaneManager?: TBrowserPaneManager
   oauthFlowStore: TOAuthFlowStore
-  /**
-   * SAG-08: the cloud runner's connected checkouts, for an agent job's detached checkout (`specs:runAgentJob` with
-   * `checkout`). Absent (the desktop): a job that asks for a checkout ends `ref_not_found`.
-   */
-  specAgentCheckouts?: {
-    /** `NEXGILE_WORKSPACE_ROOT`: the jobs' worktrees go in `<root>/.agent-jobs`. */
-    workspaceRoot: string
-    /** RUN-03's connected checkouts (`mountPath`). */
-    repositories(): ReadonlyArray<{ path: string }>
-    /** The runner's Git credential and transport settings (`runnerGitTransportArgs`), put before every command. */
-    gitConfigArgs?(): string[]
-  }
   /** RUN-08: how the cloud runner's Threads differ from the desktop's (absent: the desktop's rules). */
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */

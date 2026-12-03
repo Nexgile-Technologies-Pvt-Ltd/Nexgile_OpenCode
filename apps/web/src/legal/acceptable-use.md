@@ -27,9 +27,8 @@ account or organisation, including what agents do on your instructions.
   isolation.
 - Try to reach Nexgile's own infrastructure beyond the Service's published API, or to get around its authentication,
   authorisation or security controls.
--  Interfere with or overload the Service, or test its security without our written permission. To report a security
-  problem, follow our security policy at [code.nexgile.com/security](https://code.nexgile.com/security) or write to
-  [security@nexgile.com](mailto:security@nexgile.com).
+- Interfere with or overload the Service, or test its security without our written permission. To report a security
+  problem, follow our security policy at [code.nexgile.com/security](https://code.nexgile.com/security).
 
 **Unlawful or harmful content and activity**
 

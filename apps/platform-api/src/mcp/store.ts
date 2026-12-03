@@ -2,19 +2,12 @@
  * The few reads and writes of the MCP endpoint itself (HND-01), each as the token's person (`Db.withUser`): the MCP
  * client's name and version on the grant, `whoami`, and the person's organisations (where the tools look keys up).
  * The tools' work items, projects and documents go through the SPC services.
- *
- * A personal API token (HND-04) keeps its client on `api_tokens.last_client_info`, in its organisation's transaction,
- * and sees only that organisation (`onlyOrgId`).
  */
 import type { Db } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
-import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
-import type { McpClientInfo, McpPrincipal } from './actor.ts'
+import type { McpClientInfo } from './actor.ts'
 
-/**
- * The key of `oauth_grants.last_client_info` (HND-06 keeps `userAgent` there too) and of
- * `api_tokens.last_client_info` that holds the MCP client's `{ name, version }`.
- */
+/** The key of `oauth_grants.last_client_info` that holds the MCP client's `{ name, version }` (HND-06 keeps `userAgent`). */
 export const MCP_CLIENT_INFO_KEY = 'mcpClient'
 
 export interface WhoamiRow {
@@ -33,71 +26,40 @@ export interface McpOrganisation {
 /** What the endpoint reads and writes besides the SPC services; tests pass their own. */
 export interface McpStore {
   /** The MCP client the grant's last `initialize` named, or null. */
-  clientInfo(principal: OAuthPrincipal): Promise<McpClientInfo | null>
-  /** A personal API token's name and the MCP client its last `initialize` named, or null when the token is gone. */
-  tokenDetails(principal: ApiTokenPrincipal): Promise<{ name: string; client: McpClientInfo | null } | null>
-  /** Keep `initialize`'s client on the grant or the token (only when it changed). */
-  recordClientInfo(principal: McpPrincipal, info: McpClientInfo): Promise<void>
-  /**
-   * The person and their organisations (at most `limit`, by name; only `onlyOrgId` when given), or null when the
-   * account is gone.
-   */
-  whoami(userId: string, limit: number, onlyOrgId?: string | null): Promise<WhoamiRow | null>
-  /** The person's organisations that are not deleted (at most `limit`, by name; only `onlyOrgId` when given), with their role in each. */
-  organisations(userId: string, limit: number, onlyOrgId?: string | null): Promise<McpOrganisation[]>
-}
-
-function clientInfoOfValue(value: unknown): McpClientInfo | null {
-  const info = value as { name?: unknown; version?: unknown } | null | undefined
-  if (!info || typeof info.name !== 'string' || info.name === '') return null
-  return { name: info.name, version: typeof info.version === 'string' ? info.version : '' }
+  clientInfo(userId: string, grantId: string): Promise<McpClientInfo | null>
+  /** Keep `initialize`'s client on the grant (only when it changed). */
+  recordClientInfo(userId: string, grantId: string, info: McpClientInfo): Promise<void>
+  /** The person and their organisations (at most `limit`, by name), or null when the account is gone. */
+  whoami(userId: string, limit: number): Promise<WhoamiRow | null>
+  /** The person's organisations that are not deleted (at most `limit`, by name), with their role in each. */
+  organisations(userId: string, limit: number): Promise<McpOrganisation[]>
 }
 
 export function dbMcpStore(db: Db): McpStore {
   return {
-    async tokenDetails(principal) {
-      const rows = await db.withOrg(
-        principal.orgId,
-        (tx) => tx.sql<{ name: string; info: unknown }>`
-          select name, last_client_info -> ${MCP_CLIENT_INFO_KEY} as info from api_tokens where id = ${principal.tokenId} and revoked_at is null`,
-        { userId: principal.userId, name: 'mcp.token_details' },
-      )
-      const row = rows[0]
-      return row ? { name: row.name, client: clientInfoOfValue(row.info) } : null
-    },
-    async clientInfo(principal) {
+    async clientInfo(userId, grantId) {
       const rows = await db.withUser(
-        principal.userId,
-        (tx) => tx.sql<{ info: unknown }>`select last_client_info -> ${MCP_CLIENT_INFO_KEY} as info from oauth_grants where id = ${principal.grantId}`,
+        userId,
+        (tx) => tx.sql<{ info: unknown }>`select last_client_info -> ${MCP_CLIENT_INFO_KEY} as info from oauth_grants where id = ${grantId}`,
         { name: 'mcp.client_info' },
       )
-      return clientInfoOfValue(rows[0]?.info)
+      const info = rows[0]?.info as { name?: unknown; version?: unknown } | null | undefined
+      if (!info || typeof info.name !== 'string' || info.name === '') return null
+      return { name: info.name, version: typeof info.version === 'string' ? info.version : '' }
     },
-    async recordClientInfo(principal, info) {
+    async recordClientInfo(userId, grantId, info) {
       const value = { name: info.name, version: info.version }
-      if (principal.kind === 'api_token') {
-        await db.withOrg(
-          principal.orgId,
-          (tx) => tx.sql`
-            update api_tokens
-            set last_client_info = coalesce(last_client_info, '{}'::jsonb) || jsonb_build_object(${MCP_CLIENT_INFO_KEY}::text, ${value}::jsonb)
-            where id = ${principal.tokenId} and revoked_at is null
-              and (last_client_info -> ${MCP_CLIENT_INFO_KEY}) is distinct from ${value}::jsonb`,
-          { userId: principal.userId, name: 'mcp.token_client_info_record' },
-        )
-        return
-      }
       await db.withUser(
-        principal.userId,
+        userId,
         (tx) => tx.sql`
           update oauth_grants
           set last_client_info = coalesce(last_client_info, '{}'::jsonb) || jsonb_build_object(${MCP_CLIENT_INFO_KEY}::text, ${value}::jsonb)
-          where id = ${principal.grantId} and revoked_at is null
+          where id = ${grantId} and revoked_at is null
             and (last_client_info -> ${MCP_CLIENT_INFO_KEY}) is distinct from ${value}::jsonb`,
         { name: 'mcp.client_info_record' },
       )
     },
-    async whoami(userId, limit, onlyOrgId = null) {
+    async whoami(userId, limit) {
       return db.withUser(
         userId,
         async (tx) => {
@@ -108,7 +70,7 @@ export function dbMcpStore(db: Db): McpStore {
           const organisations = await tx.sql<{ id: string; slug: string; name: string }>`
             select o.id, o.slug, o.name
             from memberships m join organizations o on o.id = m.org_id
-            where m.user_id = ${userId} and o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
+            where m.user_id = ${userId} and o.deleted_at is null
             order by o.name, o.id
             limit ${limit}`
           return { user: { id: user.id, email: user.email, name: user.name }, organisations: organisations.map((o) => ({ id: o.id, slug: o.slug, name: o.name })) }
@@ -116,13 +78,13 @@ export function dbMcpStore(db: Db): McpStore {
         { name: 'mcp.whoami' },
       )
     },
-    async organisations(userId, limit, onlyOrgId = null) {
+    async organisations(userId, limit) {
       const rows = await db.withUser(
         userId,
         (tx) => tx.sql<McpOrganisation>`
           select o.id, o.slug, o.name, m.role
           from memberships m join organizations o on o.id = m.org_id
-          where m.user_id = ${userId} and o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
+          where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
           limit ${limit}`,
         { name: 'mcp.organisations' },

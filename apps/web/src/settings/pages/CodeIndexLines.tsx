@@ -7,7 +7,6 @@
  *
  * Repository names are React text, never HTML; the runner's own error text is never shown (a fixed sentence per code).
  */
-import { formatNumber } from '../../format'
 import { useTranslation } from 'react-i18next'
 import type { CodeIndexAnswer, Workspace } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -39,7 +38,7 @@ export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebu
     return t(text.key, values)
   }
   const format = {
-    count: (n: number) => formatNumber(n, { locale: lang }),
+    count: (n: number) => new Intl.NumberFormat(lang).format(n),
     when: (iso: string) => relativeTime(iso, now, lang),
   }
   const running = canRebuildNow(ws)

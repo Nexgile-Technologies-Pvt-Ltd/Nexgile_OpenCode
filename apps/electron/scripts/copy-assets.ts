@@ -75,28 +75,6 @@ try {
   console.log(`⚠ mermaid copy failed: the architect modes will say the runtime is missing (${err instanceof Error ? err.message : String(err)})`);
 }
 
-// libheif (LGPL-3.0), HEIC decoding: its own file that a person can replace, never part of main.cjs (DSK-14, #441;
-// scripts/build/libheif.ts). Destination: dist/resources/libheif/libheif-bundle.js (with its licence), which the
-// main process's shim loads. A main.cjs that still contains it fails the build. `--resources-only` (the cloud runner
-// image) skips it: the runner never loads main.cjs, and its installed libheif-js is already its own file.
-if (!process.argv.includes('--resources-only')) {
-  const { readFileSync, existsSync } = require('fs') as typeof import('fs');
-  const { copyLibheif, libheifInputs, LIBHEIF_RESOURCE } = await import('../../../scripts/build/libheif.ts');
-  const mainMeta = join('dist', 'meta', 'main.json');
-  const bundled = existsSync(mainMeta) ? libheifInputs(JSON.parse(readFileSync(mainMeta, 'utf8'))) : [];
-  if (bundled.length > 0) {
-    console.error(`✗ libheif-js is bundled into main.cjs (${bundled.join(', ')}): the LGPL needs it as its own file. Build main.cjs with --alias:libheif-js/wasm-bundle=./src/main/shims/libheif-js.cjs (scripts/build/libheif.ts).`);
-    process.exit(1);
-  }
-  try {
-    copiedPackageFiles.push(copyLibheif(join('dist', 'resources')));
-    console.log(`✓ Copied libheif → dist/resources/${LIBHEIF_RESOURCE}`);
-  } catch (err) {
-    console.error(`✗ libheif copy failed: HEIC images could not be decoded (${err instanceof Error ? err.message : String(err)})`);
-    process.exit(1);
-  }
-}
-
 // The artifact kit's files copied from installed dependencies (ART-09, #242): KaTeX and Mermaid, named in
 // packages/agent-resources/resources/artifact-kit/manifest.json with `copiedFrom` (a path under node_modules) and the sha256 the
 // copy must have. A mismatch fails the build: the kit: protocol would refuse the file at run time.

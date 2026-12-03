@@ -5,7 +5,7 @@ requiresReacceptance: true
 draft: true
 ---
 <!-- OPS-14 (#475): written from docs/privacy/data-inventory.md and docs/privacy/subprocessors.md (OPS-07); change it with them. -->
-<!-- Counsel signs off each version on #475 before draft becomes false (docs/legal/publishing.md). The retention periods were confirmed on #383 on 2026-12-03. -->
+<!-- Counsel signs off each version on #475 before draft becomes false (docs/legal/publishing.md). The retention periods are Proposed until Aryan confirms them on #383. -->
 
 This notice explains what personal data **Nexgile Technologies Pvt Ltd** ("Nexgile", "we") holds when you use its hosted
 products, Cloud and Specs (the "Service"), why, for how long, where, and what you can do about it. The desktop app has its
@@ -65,7 +65,7 @@ other services you connect.
 | Invitations | 7 days after they expire, are revoked or accepted |
 | Notifications | 90 days |
 | Sent emails (the record of them) | 30 days |
-| Audit log | 400 days (about 13 months), or until the organisation is deleted |
+| Audit log | 400 days, or until the organisation is deleted |
 | Activity | 90 days |
 | Exports | the archive 7 days, its record 30 days |
 | Application logs | 30 days |
@@ -114,8 +114,8 @@ The web app uses only the cookies it needs to sign you in, and no advertising or
 
 Depending on where you live, you can ask to see the data we hold about you, to correct it, to delete it, to receive it
 in a portable form, or to object to or restrict how we use it. Most of this you can do yourself in the app (the account
-page, export, deletion). For anything else, write to [privacy@nexgile.com](mailto:privacy@nexgile.com). We answer within
-30 days. You can also complain to your data protection authority.
+page, export, deletion). For anything else, write to [TBD: privacy contact]. We answer within 30 days. You can also
+complain to your data protection authority.
 
 If you are a member of an organisation and want content inside it deleted, ask its owners first: it is their
 organisation's content.
@@ -131,5 +131,4 @@ asks you to accept the new version before you use the Service again; other chang
 
 ## Contact
 
-Nexgile Technologies Pvt Ltd, [TBD: registered office address]. Privacy questions and requests:
-[privacy@nexgile.com](mailto:privacy@nexgile.com).
+Nexgile Technologies Pvt Ltd, [TBD: registered office address]. Privacy questions and requests: [TBD: privacy contact].

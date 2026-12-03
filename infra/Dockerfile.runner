@@ -37,7 +37,6 @@ COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/core/package.json packages/core/
-COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/

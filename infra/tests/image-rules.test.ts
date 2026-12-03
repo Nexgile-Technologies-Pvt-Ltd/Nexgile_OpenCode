@@ -69,9 +69,6 @@ describe('the Dockerfile of each image', () => {
     expect(sourceCopyProblems(before, 'apps/platform-api')).toEqual(['apps/platform-api loads packages/server-core, but the final stage does not copy packages/server-core/src'])
     expect(workspaceFoldersLoadedBy('apps/platform-api')).toContain('packages/server-core')
     expect(entryFolders('packages/agent-resources')).toEqual(['resources', 'src'])
-    // DSK-14: packages/curry replaces the npm curry through the root overrides, and bash-parser loads it at run time.
-    expect(workspaceFoldersLoadedBy('apps/platform-api')).toContain('packages/curry')
-    expect(sourceCopyProblems(api.replace('COPY packages/curry/src packages/curry/src\n', ''), 'apps/platform-api')).toEqual(['apps/platform-api loads packages/curry, but the final stage does not copy packages/curry/src'])
     // A COPY in an earlier stage does not reach the final image.
     expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
   })

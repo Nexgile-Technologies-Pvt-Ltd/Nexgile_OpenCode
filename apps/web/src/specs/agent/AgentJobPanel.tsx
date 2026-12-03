@@ -8,7 +8,6 @@
  * Nothing here changes the document: the agent's answer becomes SPC-04 suggestions, which reach the editor through
  * SPC-02's sync, and a person accepts or rejects them.
  */
-import { formatNumber } from '../../format'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_JOB_LIMITS, type AgentJob, type DecideSuggestionsResult, type PlatformClient } from '@nexgile/platform-client'
@@ -133,7 +132,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           </p>
           {tooLong && (
             <p id="spec-agent-instruction-error" className="text-label-sm text-destructive" data-agent-instruction-error="">
-              {t('specs.agent.instruction.tooLong', { max: formatNumber(AGENT_JOB_LIMITS.instructionChars, { locale: props.locale }), count: formatNumber(props.instruction.length, { locale: props.locale }) })}
+              {t('specs.agent.instruction.tooLong', { max: AGENT_JOB_LIMITS.instructionChars.toLocaleString(props.locale), count: props.instruction.length.toLocaleString(props.locale) })}
             </p>
           )}
           <div className="flex flex-wrap gap-1.5">

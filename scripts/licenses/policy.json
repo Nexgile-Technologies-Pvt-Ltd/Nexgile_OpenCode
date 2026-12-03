@@ -1,5 +1,5 @@
 {
-  "status": "Partly approved (DSK-14 #441, 2026-12-03): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled) and had curry replaced by the repository's own MIT version (packages/curry, root overrides). The Claude Agent SDK and Copilot CLI rows wait for counsel, and the libvips and duck rows (OPS-14 #475) for the owner.",
+  "status": "Proposed (DSK-14 #441, OPS-14 #475): waits for the owner's confirmation",
   "description": "Licences allowed in what Nexgile ships. A licence in \"deny\" fails the build; one that is in neither list is unknown and fails too. A package may ship anyway only with an exception that names it, the exact licence value it declares and a reason; release builds (scripts/build.ts --release) also need the owner's approval in \"approvedBy\" (who, and a link to the comment). How to add one: docs/release.md, \"Licences and notices\".",
   "allow": [
     "0BSD",
@@ -44,38 +44,44 @@
     {
       "package": "bun",
       "licence": "MIT AND LGPL-2.0-or-later",
-      "reason": "The Bun runtime is MIT and statically links JavaScriptCore (LGPL-2); Bun publishes the patched WebKit and how to relink (bun-LICENSE.md, in the list with the link to https://github.com/oven-sh/webkit). We ship Bun's release binary unchanged.",
-      "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
+      "reason": "The Bun runtime is MIT and statically links JavaScriptCore (LGPL-2); Bun publishes the patched WebKit and how to relink (bun-LICENSE.md, in the list). We ship Bun's release binary unchanged.",
+      "approvedBy": ""
     },
     {
       "package": "libheif-js",
       "licence": "LGPL-3.0",
-      "reason": "HEIC image decoding (heic-convert, server-core). In the desktop app it is its own file, dist/resources/libheif/libheif-bundle.js, copied unmodified with its licence and loaded by the main process's shim, never bundled into main.cjs (scripts/build/libheif.ts; the asset copy fails a build that bundles it), so a person can replace it as the LGPL requires. In the cloud images it is the installed package's own files.",
-      "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
+      "reason": "HEIC image decoding (heic-convert, server-core), bundled into main.cjs. The LGPL lets a person replace the library; keeping it as its own file instead of inside main.cjs would make that possible. Needs the owner's (or counsel's) decision; the dependency is not changed by DSK-14.",
+      "approvedBy": ""
     },
     {
       "package": "elkjs",
       "licence": "EPL-2.0",
       "reason": "Diagram layout for Mermaid (beautiful-mermaid), shipped unmodified with its licence; EPL-2.0 is file-level copyleft and its source is public.",
-      "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
+      "approvedBy": ""
+    },
+    {
+      "package": "curry",
+      "licence": "UNKNOWN",
+      "reason": "A small helper of bash-parser (shell command checks in @nexgile/shared) that declares no licence and ships none. Needs the owner's decision: ask the author, or replace bash-parser's use of it.",
+      "approvedBy": ""
     },
     {
       "package": "filter-iterator",
       "licence": "UNKNOWN",
-      "reason": "A helper of bash-parser; its Readme.md states the MIT License, and the list ships that section as its licence.",
-      "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
+      "reason": "A helper of bash-parser; its Readme.md states the MIT License (the list includes that section).",
+      "approvedBy": ""
     },
     {
       "package": "deep-freeze",
       "licence": "public domain",
       "reason": "A helper of bash-parser, released to the public domain (its LICENSE).",
-      "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
+      "approvedBy": ""
     },
     {
       "package": "identity-function",
       "licence": "public domain",
       "reason": "A helper of bash-parser, released to the public domain (package.json and readme).",
-      "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
+      "approvedBy": ""
     },
     {
       "package": "@img/sharp-libvips-*",

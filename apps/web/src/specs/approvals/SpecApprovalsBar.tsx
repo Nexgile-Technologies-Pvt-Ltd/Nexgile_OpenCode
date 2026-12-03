@@ -7,7 +7,6 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatDate as formatDateIn } from '../../format'
 import type { SpecPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -85,7 +84,7 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
     void reload()
     onChanged()
   }
-  const formatDate = (iso: string) => formatDateIn(iso, { locale: i18n.language || 'en' })
+  const formatDate = (iso: string) => new Date(iso).toLocaleDateString(i18n.language || 'en', { dateStyle: 'medium' })
   return (
     <>
       <WorkflowBar

@@ -23,11 +23,9 @@ const DIST_DIR = join(ELECTRON_DIR, "dist");
 // breaks node-fetch@2's `constructor.name === 'AbortSignal'` check and fails
 // every Telegram API call with a TypeError. Kept in sync with
 // `apps/electron/package.json` build:main and `scripts/electron-build-main.ts`.
-// libheif-js (LGPL-3.0) is never bundled: the shim loads it from its own file (DSK-14, scripts/build/libheif.ts).
 const MAIN_PROCESS_ALIAS: Record<string, string> = {
   "node-fetch": join(ROOT_DIR, "apps/electron/src/main/shims/node-fetch.cjs"),
   "abort-controller": join(ROOT_DIR, "apps/electron/src/main/shims/abort-controller.cjs"),
-  "libheif-js/wasm-bundle": join(ROOT_DIR, "apps/electron/src/main/shims/libheif-js.cjs"),
 };
 
 // Platform-specific binary paths (bun creates .exe on Windows, no extension on Unix)

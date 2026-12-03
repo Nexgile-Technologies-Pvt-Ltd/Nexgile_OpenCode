@@ -33,7 +33,6 @@ COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/core/package.json packages/core/
-COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
@@ -78,12 +77,10 @@ ENV NODE_ENV=production \
 
 COPY --from=deps /app /app
 # Sources only (the package.json files came with the install); .dockerignore drops tests. Every workspace package
-# platform-api loads, followed through its `workspace:` dependencies, and those the root package.json's `overrides`
-# install in place of an npm package (packages/curry, for bash-parser) (infra/tests/image-rules.test.ts checks it).
+# platform-api loads, followed through its `workspace:` dependencies (infra/tests/image-rules.test.ts checks it).
 COPY packages/agent-resources/src packages/agent-resources/src
 COPY packages/agent-resources/resources packages/agent-resources/resources
 COPY packages/core/src packages/core/src
-COPY packages/curry/src packages/curry/src
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
 COPY packages/platform-client/src packages/platform-client/src

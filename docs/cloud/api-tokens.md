@@ -49,14 +49,10 @@ of the token's scopes.
 | `workspaces:write` | `POST …/workspaces`, `…/workspaces/:workspaceId/start`, `…/stop` | editor |
 | `audit:read` | `GET …/audit-events`, `POST …/audit-events/export` | admin |
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
-| `specs:read` | `POST /mcp`, the Specs MCP endpoint's read tools (personal tokens only; HND-04) | viewer (the spec project's role decides) |
-| `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04) | viewer (the spec project's role decides) |
 
-The lowest role, `minRole` in `API_TOKEN_SCOPES`, is what WEB-15 and WEB-18 show. `specs:read` and `specs:write` are
-also the OAuth scopes of `/mcp` (HND-06); a personal token with them is for a coding agent that cannot sign in through
-OAuth ([mcp.md](../specs/mcp.md)), and acts only in the token's organisation. A
-service token is refused on `/mcp`. Later issues add their scopes in their own pull requests: `specs:approve`,
-`specs:restore`, `feedback:write`, `skills:read` and `skills:write`.
+The lowest role, `minRole` in `API_TOKEN_SCOPES`, is what WEB-15 and WEB-18 show. Later issues add their scopes in
+their own pull requests: `specs:read` and `specs:write` (HND-06), `specs:approve`, `specs:restore`, `feedback:write`,
+`skills:read` and `skills:write`.
 
 Every other route is session-only and answers 401 to a bearer token. That includes:
 - sign-out and sessions;
@@ -166,9 +162,7 @@ no CORS headers unless its origin is allowed. With any cookie the `Origin` check
 - **Per address:** after 30 failed bearer authentications in a minute, every bearer request from it answers 429,
   even with a valid token.
 - **Refusals:** 429 `rate_limited` with `Retry-After` and the `RateLimit-*` headers.
-- **Last use:** `last_used_at` and `last_used_ip` are written at most once every 5 minutes per token. A personal
-  token used on the Specs MCP endpoint also keeps the name and version its coding agent last gave
-  (`last_client_info`, HND-04), for the audit of the agent's tool calls.
+- **Last use:** `last_used_at` and `last_used_ip` are written at most once every 5 minutes per token.
 
 Measured on PostgreSQL 16 in Docker: 1,000 requests of `GET /api/v1/orgs/:orgId` by bearer token and by cookie each
 had p95 within about 1 ms of each other, both about 5 ms (`test/api-tokens.integration.ts`).

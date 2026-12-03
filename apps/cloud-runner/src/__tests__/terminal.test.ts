@@ -8,13 +8,11 @@
  * - Shared writes (C15): one line a minute per terminal and writer, with both subs, never the input.
  * - RUN-08's activity (N5): a shell with input in the last 15 minutes, a running dev server.
  * - The logs and metrics, a missing pty host, a deleted session and the runner's stop.
- * - RUN-22: a shell's inbound socket, listed for the port router while that shell runs, and its folder removed when
- *   the shell exits, restarts, is closed or switched off, its session is deleted, a start is cancelled and at stop.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { PtyProcess, PtySpawnOptions } from '@nexgile/server-core/terminal'
 import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
@@ -167,8 +165,6 @@ function setup(options: Omit<Partial<RunnerTerminalsOptions>, 'sessions'> & { no
   }
   const launcher = async (req: LaunchRequest): Promise<LaunchPlan> => {
     launched.push(req)
-    // As the sandbox does: the inbound socket's folder exists once the plan is made
-    if (req.inbound) mkdirSync(join(home, 'inbound', req.inbound.id), { recursive: true })
     return {
       file: '/opt/nexgile/bin/limit-run',
       args: ['--nproc=100', 'bwrap', '--die-with-parent', '--', req.command, ...(req.args ?? [])],
@@ -321,18 +317,14 @@ describe('dev servers through the launcher', () => {
     expect(events(logged, 'terminal.exited').at(-1)).toMatchObject({ terminalId: started.server.id, kind: 'task', reason: 'stopped' })
   })
 
-  it('RUN-17: a dev server asks for an inbound socket, listed for the port router while it runs (RUN-22: the shell\'s too)', async () => {
+  it('RUN-17: a dev server asks for an inbound socket, listed for the port router while it runs; a shell asks for none', async () => {
     const { terminals, launched, rpc } = setup()
     await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1', { cols: 120, rows: 30 })
     const started = await terminals.devServers.start('s1', { command: 'bun run dev' })
-    expect(launched.map(l => l.inbound?.id ?? null)).toEqual([expect.stringMatching(/^sh-[0-9a-f]{12}$/), expect.stringMatching(/^[0-9a-f]{12}$/)])
-    const shell = { owner: 's1', terminalId: 's1', socket: join(home, 'inbound', launched[0]!.inbound!.id, 'in.sock'), startedAt: expect.any(Number) }
-    expect(terminals.inboundSockets()).toEqual([
-      { owner: 's1', terminalId: started.server.id, socket: join(home, 'inbound', launched[1]!.inbound!.id, 'in.sock'), startedAt: expect.any(Number) },
-      shell,
-    ])
+    expect(launched.map(l => l.inbound?.id ?? null)).toEqual([null, expect.stringMatching(/^[0-9a-f]{12}$/)])
+    expect(terminals.inboundSockets()).toEqual([{ owner: 's1', terminalId: started.server.id, socket: join(home, 'inbound', launched[1]!.inbound!.id, 'in.sock'), startedAt: expect.any(Number) }])
     await terminals.devServers.stop('s1', started.server.id)
-    expect(terminals.inboundSockets()).toEqual([shell])
+    expect(terminals.inboundSockets()).toEqual([])
   })
 
   it('a 5th dev server in a session is refused with the limit message, counted as refused', async () => {
@@ -340,149 +332,6 @@ describe('dev servers through the launcher', () => {
     for (let i = 0; i < 4; i++) await terminals.devServers.start('s1', { command: `sleep ${600 + i}` })
     await expect(terminals.devServers.start('s1', { command: 'sleep 700' })).rejects.toThrow('This session already runs 4 dev servers')
     expect(events(logged, 'dev_server.start').map(f => f.result)).toEqual(['started', 'started', 'started', 'started', 'refused'])
-  })
-})
-
-describe('RUN-22: a shell\'s own inbound socket', () => {
-  const socketOf = (req: LaunchRequest) => join(home, 'inbound', req.inbound!.id, 'in.sock')
-
-  it('each shell start asks for a socket in a folder of its own; listed with the session as owner while the shell runs', async () => {
-    const { rpc, terminals, launched, pty } = setup()
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    await rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's2')
-    expect(launched.map(l => [l.sessionId, l.interactive, l.inbound?.id])).toEqual([
-      ['s1', true, expect.stringMatching(/^sh-[0-9a-f]{12}$/)],
-      ['s2', true, expect.stringMatching(/^sh-[0-9a-f]{12}$/)],
-    ])
-    expect(launched[0]!.inbound!.id).not.toBe(launched[1]!.inbound!.id)
-    const startedAt = (id: string) => terminals.manager.list(id)[0]!.startedAt
-    expect(terminals.inboundSockets()).toEqual([
-      { owner: 's1', terminalId: 's1', socket: socketOf(launched[0]!), startedAt: startedAt('s1') },
-      { owner: 's2', terminalId: 's2', socket: socketOf(launched[1]!), startedAt: startedAt('s2') },
-    ])
-    // A second open of the same shell starts nothing and asks for nothing
-    await rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's1')
-    expect(launched).toHaveLength(2)
-    expect(pty.ptys).toHaveLength(2)
-    expect(terminals.inboundSockets()).toHaveLength(2)
-  })
-
-  it('the shell\'s exit takes its socket out of the list and removes its folder; a new open makes a new one', async () => {
-    const { rpc, terminals, launched, pty } = setup()
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    const first = socketOf(launched[0]!)
-    expect(existsSync(dirname(first))).toBe(true)
-    pty.ptys[0]!.exit(0)
-    // Removed at the exit, before anything asks for the list
-    expect(existsSync(dirname(first))).toBe(false)
-    expect(terminals.inboundSockets()).toEqual([])
-    // The exited shell is still listed (its screen kept) and reaches nothing until it starts again
-    expect(terminals.manager.list('s1').map(t => t.running)).toEqual([false])
-    await rpc.call(A, RPC_CHANNELS.terminal.RESTART, 's1')
-    expect(terminals.inboundSockets()).toEqual([{ owner: 's1', terminalId: 's1', socket: socketOf(launched[1]!), startedAt: terminals.manager.list('s1')[0]!.startedAt }])
-  })
-
-  it('a restart of a running shell replaces its socket: the old folder goes, the new one is listed with the new start', async () => {
-    const { rpc, terminals, launched } = setup()
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    const before = terminals.inboundSockets()
-    await rpc.call(A, RPC_CHANNELS.terminal.RESTART, 's1')
-    const after = terminals.inboundSockets()
-    expect(after).toHaveLength(1)
-    expect(after[0]!.socket).toBe(socketOf(launched[1]!))
-    expect(after[0]!.startedAt).toBeGreaterThan(before[0]!.startedAt)
-    expect(existsSync(dirname(before[0]!.socket))).toBe(false)
-    expect(existsSync(dirname(after[0]!.socket))).toBe(true)
-  })
-
-  it('closing the terminal, deleting its session, the kill switch and the runner\'s stop each remove the socket and its folder', async () => {
-    const { rpc, terminals, launched, switched } = setup()
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's2')
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's3')
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's4')
-    const folders = launched.map(l => dirname(socketOf(l)))
-    expect(folders.every(f => existsSync(f))).toBe(true)
-    await rpc.call(A, RPC_CHANNELS.terminal.CLOSE, 's1')
-    expect(terminals.inboundSockets().map(e => e.owner)).toEqual(['s2', 's3', 's4'])
-    expect(existsSync(folders[0]!)).toBe(false)
-    terminals.closeSession('s2')
-    expect(terminals.inboundSockets().map(e => e.owner)).toEqual(['s3', 's4'])
-    expect(existsSync(folders[1]!)).toBe(false)
-    switched.off = true
-    await terminals.applySwitch()
-    expect(terminals.inboundSockets()).toEqual([])
-    expect(existsSync(folders[2]!)).toBe(false)
-    expect(existsSync(folders[3]!)).toBe(false)
-    switched.off = false
-    await rpc.call(A, RPC_CHANNELS.terminal.RESTART, 's3')
-    expect(terminals.inboundSockets().map(e => e.owner)).toEqual(['s3'])
-    await terminals.shutdown()
-    expect(terminals.inboundSockets()).toEqual([])
-    expect(existsSync(dirname(socketOf(launched.at(-1)!)))).toBe(false)
-  })
-
-  it('a shell closed while its sandbox was being made never lists a socket, and its folder is removed', async () => {
-    let release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    const made: string[] = []
-    const { rpc, terminals, pty } = setup({
-      launcher: () => async (req: LaunchRequest) => {
-        mkdirSync(join(home, 'inbound', req.inbound!.id), { recursive: true })
-        made.push(join(home, 'inbound', req.inbound!.id))
-        await gate
-        return { file: '/bin/bwrap', args: [req.command], env: {}, inboundSocket: join(home, 'inbound', req.inbound!.id, 'in.sock') }
-      },
-    })
-    const opening = rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    await settle()
-    expect(terminals.manager.isStarting('s1')).toBe(true)
-    // Asked while it starts: nothing is listed, and the folder is not taken away from the start
-    expect(terminals.inboundSockets()).toEqual([])
-    expect(existsSync(made[0]!)).toBe(true)
-    await rpc.call(A, RPC_CHANNELS.terminal.CLOSE, 's1')
-    release()
-    await expect(opening).rejects.toThrow('This terminal was closed')
-    expect(pty.ptys).toHaveLength(0)
-    // Removed when the open ended, before anything asks for the list
-    expect(existsSync(made[0]!)).toBe(false)
-    expect(terminals.inboundSockets()).toEqual([])
-  })
-
-  it('switched off while the sandbox was made: nothing starts and the new folder is removed', async () => {
-    const made: string[] = []
-    const switched = { off: false }
-    const { rpc, terminals, pty } = setup({
-      isSwitchedOff: () => switched.off,
-      launcher: () => async (req: LaunchRequest) => {
-        mkdirSync(join(home, 'inbound', req.inbound!.id), { recursive: true })
-        made.push(join(home, 'inbound', req.inbound!.id))
-        switched.off = true
-        return { file: '/bin/bwrap', args: [req.command], env: {}, inboundSocket: join(home, 'inbound', req.inbound!.id, 'in.sock') }
-      },
-    })
-    await expect(rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')).rejects.toThrow(TERMINAL_SWITCHED_OFF)
-    expect(pty.ptys).toHaveLength(0)
-    expect(terminals.inboundSockets()).toEqual([])
-    expect(existsSync(made[0]!)).toBe(false)
-  })
-
-  it('a pty host that went away ends every shell: their sockets go with them', async () => {
-    const { rpc, terminals, pty } = setup()
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's2')
-    for (const p of pty.ptys) p.exit(-1)
-    expect(terminals.inboundSockets()).toEqual([])
-  })
-
-  it('a development runner (no launcher) and a launcher without a socket list none', async () => {
-    const dev = setup({ noLauncher: true })
-    await dev.rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    expect(dev.terminals.inboundSockets()).toEqual([])
-    const plain = setup({ launcher: () => async (req: LaunchRequest) => ({ file: '/bin/bwrap', args: [req.command], env: {} }) })
-    await plain.rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
-    expect(plain.terminals.manager.list('s1').map(t => t.running)).toEqual([true])
-    expect(plain.terminals.inboundSockets()).toEqual([])
   })
 })
 

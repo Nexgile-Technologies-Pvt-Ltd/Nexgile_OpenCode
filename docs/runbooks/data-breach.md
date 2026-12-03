@@ -1,7 +1,7 @@
 # Personal data breach
 
-Status: Draft, waiting for counsel's deadlines (OPS-07, #383)
-Last changed: 2026-12-03
+Status: Draft, waiting for Aryan's review and counsel's deadlines (OPS-07, #383)
+Last changed: 2026-12-02
 
 Use this runbook when personal data Nexgile Cloud holds may have been seen by someone not entitled to it, sent to the
 wrong place, changed, lost or deleted by mistake. It is reached from the [security incident](security-incident.md)
@@ -49,7 +49,7 @@ name and version.
 ## 3. Tell Aryan and counsel within 24 hours of discovery
 
 The incident lead (security-incident.md, "Who does what") writes to Aryan, the security owner, and counsel within 24
-hours of discovery (confirmed by the owner's decision of 2026-12-03 on [#383](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/383#issuecomment-7363075729)), even if the facts are incomplete: what is known, what is not,
+hours of discovery (Proposed; Aryan confirms on #383), even if the facts are incomplete: what is known, what is not,
 and when the next update comes. Counsel is reached the way Aryan names in the private incident channel; their contact
 details are never written in this repository.
 

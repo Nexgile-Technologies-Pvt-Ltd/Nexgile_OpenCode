@@ -39,19 +39,18 @@ Until OPS-04 M2's dashboards exist, use Explore in Grafana (locally `http://127.
   is read: `sum by (status) (rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[5m]))`.
 - Clients: `sum(mcp_clients_active{job="nexgile-platform-api"})` (grants seen in the last 15 minutes, per instance).
 - Log lines: Loki `{service_name="nexgile-platform-api"} | json | event =~ "mcp.*|rate_limited"`: `mcp.request`
-  (`method`, `status`, `duration_ms`, `grant_id`, or `actor_type` `api_token` and `actor_id` for a personal API token),
-  `mcp.tool_failed` (`tool`, `code`, `err` for server failures), `mcp_insufficient_scope`, `mcp_origin_refused`,
-  `mcp_audit_failed`, `mcp_auth_failed` (an API token refused: `reason`), `rate_limited` (`route` `mcp.post`, `reason`).
+  (`method`, `status`, `duration_ms`, `grant_id`), `mcp.tool_failed` (`tool`, `code`, `err` for server failures),
+  `mcp_insufficient_scope`, `mcp_origin_refused`, `mcp_audit_failed`, `rate_limited` (`route` `mcp.post`, `reason`).
   No line holds a token or the arguments.
 
 Who called what, from the audit log on a read replica (ids and codes, never text):
 
 ```sql
 select details->>'grantId' as grant_id, details->>'clientId' as client_id, details->>'clientName' as client_name,
-       actor_type, actor_id, count(*) as calls, count(*) filter (where outcome <> 'success') as not_ok
+       actor_id as user_id, count(*) as calls, count(*) filter (where outcome <> 'success') as not_ok
 from audit_events
 where action = 'mcp.tool_called' and occurred_at > now() - interval '1 hour'
-group by 1, 2, 3, 4, 5
+group by 1, 2, 3, 4
 order by calls desc
 limit 20;
 ```
@@ -78,16 +77,13 @@ on with `bun run admin flags set specs.mcp --enabled true --reason "<incident>" 
 
 ### A misbehaving grant
 
-The audit query names the grant, its client and its person (for a personal API token: `actor_type` `api_token` and
-the token's id). There is no operator command for one grant yet:
+The audit query names the grant, its client and its person. There is no operator command for one grant yet:
 
 - The person revokes the app on `/account/connected-apps`; their other apps keep working. Ask them through support, and
   tell them which agent loops.
 - A registered (`ngc_…`) or metadata-document (`https://…`) client used by one installation:
   `bun run admin oauth revoke-client --client <client id> --disable --reason "<incident>" --operator <your email>`
   revokes every grant of that client and keeps it out ([oauth.md](oauth.md#revoke-a-clients-grants)).
-- A personal API token (`client_id` `api_token`): the person, or an owner or admin of the organisation, revokes it on
-  the API tokens page ([api-tokens.md](../cloud/api-tokens.md)); it stops on its next request.
 - Abuse by the person themselves: disable the person (OPS-13), which stops every token of theirs on the next request.
 
 A grant that only hits its own limits harms nobody else: the limits already contain it, and the ticket can wait for

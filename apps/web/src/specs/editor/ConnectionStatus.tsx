@@ -3,7 +3,6 @@
  * changes. `signedOut` links to sign-in with `returnTo` set to this document; `offlineStale` offers **Send them** and
  * **Discard**; a content error from a newer version of the app replaces the line.
  */
-import { formatDateTime } from '../../format'
 import { useTranslation } from 'react-i18next'
 import type { CollabReadOnlyReason, CollabStatus, SpecDocumentKind } from '@nexgile/spec-editor'
 import { signInPathFor } from '../../shell/return-to'
@@ -39,7 +38,7 @@ export function ConnectionStatus({ status, reason, pending, featureOff, contentE
     : featureOff && (status === 'synced' || status === 'connected' || status === 'connecting' || status === 'read-only')
       ? { key: 'web.flags.disabled', tone: 'warning' as const, status }
       : statusLine(status, reason, pending, kind)
-  const date = staleSince ? formatDateTime(staleSince, { locale: i18n.language || 'en' }) : ''
+  const date = staleSince ? new Date(staleSince).toLocaleString(i18n.language || 'en') : ''
   return (
     <div className={`flex flex-wrap items-center gap-2 text-label-sm ${TONES[line.tone]}`} data-collab-status={line.status}>
       <span role="status" aria-live="polite">{t(line.key, { date })}</span>

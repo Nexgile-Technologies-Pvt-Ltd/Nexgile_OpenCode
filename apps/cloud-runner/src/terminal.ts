@@ -13,11 +13,6 @@
  *   `TERM=xterm-256color` and the history in `<home>/.terminal/bash_history` (5,000 lines; the one folder of `HOME`
  *   the shell may write), plus what the launcher adds: the workspace's secrets and the sandbox's variables.
  * - **Output** goes only to the clients that opened or restarted the terminal (`push: 'attached'`).
- * - **Ports (RUN-22):** a shell's sandbox gets an inbound socket of its own, as a dev server's does (RUN-17), so a
- *   server the member starts in the shell (`npm run dev &`) opens in the workspace's browser through the port router.
- *   Nothing else reaches it: the socket is in a folder only that sandbox binds, and the router reaches sandboxes only,
- *   never an address. The socket goes when the shell exits, is restarted or closed, its session is deleted, the kill
- *   switch stops it and when the runner stops; whatever the shell started ends with it (its PID namespace goes).
  * - **Limits:** server-core's `CLOUD_TERMINAL_LIMITS` (16 terminals, 4 dev servers a session, 64 KiB a write, 1 MB/s
  *   of output a terminal); a session has one shell, which every client that opens it shares.
  * - **Shared terminals:** a terminal belongs to the workspace, so any editor may type into it. A write from a member
@@ -33,9 +28,8 @@
  * A development runner without the forced sandbox (no launcher) runs `/bin/bash -l` and its dev servers as the
  * sandbox settings say, as the desktop does.
  */
-import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import type { DevServerHost, DevServerStartRequest } from '@nexgile/shared/dev-servers'
 import { CodedError, RPC_CHANNELS, type TerminalSummary } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
@@ -132,7 +126,7 @@ export interface RunnerTerminals {
   activeShells(): number
   /** RUN-08's `dev_server`: dev servers that are running. */
   runningDevServers(): number
-  /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
+  /** RUN-17: the inbound sockets of the dev servers that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
   /** A deleted session's shell and dev servers end with it. */
   closeSession(sessionId: string): void
@@ -211,37 +205,6 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
 
   const resolveCwd = (sessionId: string) => terminalCwd(sessionId, options.sessions(), workspaceRoot)
 
-  /**
-   * RUN-22: each session shell's inbound socket, by its terminal id (the session id). Set once the launcher made the
-   * shell's sandbox; the shell's process is the one the manager lists under that id.
-   */
-  const shellInbound = new Map<string, string>()
-  const removeInboundFolder = (socket: string): void => {
-    try {
-      rmSync(dirname(socket), { recursive: true, force: true })
-    } catch {
-      // the sandbox's folder may be gone already
-    }
-  }
-  const dropShellInbound = (terminalId: string): void => {
-    const socket = shellInbound.get(terminalId)
-    if (socket === undefined) return
-    shellInbound.delete(terminalId)
-    removeInboundFolder(socket)
-  }
-  /** The shell's running process under `terminalId`, if any. */
-  const runningShell = (terminalId: string): TerminalSummary | null => {
-    if (!manager.has(terminalId)) return null
-    const shell = manager.list(terminalId).find(t => t.terminalId === terminalId && t.kind === 'shell')
-    return shell?.running ? shell : null
-  }
-  /** Lets go of the sockets of shells that are gone or ended (an open that was cancelled, a shell that exited). */
-  const pruneShellInbound = (): void => {
-    for (const terminalId of [...shellInbound.keys()]) {
-      if (!runningShell(terminalId) && !manager.isStarting(terminalId)) dropShellInbound(terminalId)
-    }
-  }
-
   const assertOn = (): void => {
     if (stopping) throw new Error('The runner is stopping.')
     if (isSwitchedOff()) throw new Error(TERMINAL_SWITCHED_OFF)
@@ -270,19 +233,9 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       interactive: true,
       sessionId: context.sessionId,
       writable: [history],
-      // RUN-22: the shell's inbound socket, for the port router (a folder of its own each start)
-      inbound: { id: `sh-${randomBytes(6).toString('hex')}` },
     })
-    try {
-      // Switched off while the launcher built the sandbox: nothing starts
-      assertOn()
-    } catch (error) {
-      if (plan.inboundSocket) removeInboundFolder(plan.inboundSocket)
-      throw error
-    }
-    // A shell of this session that is still listed has ended (a restart ends it first): its socket goes
-    dropShellInbound(context.sessionId)
-    if (plan.inboundSocket) shellInbound.set(context.sessionId, plan.inboundSocket)
+    // Switched off while the launcher built the sandbox: nothing starts
+    assertOn()
     // The runner's launcher sandboxes every command or refuses it
     return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true }
   }
@@ -349,8 +302,6 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
         tracked.delete(terminalId)
         ending.delete(terminalId)
       }
-      // RUN-22: an ended or closed shell's port is reached no more (an exit changes the list too)
-      pruneShellInbound()
       forward?.onListChanged?.(sessionId, list)
     },
   })
@@ -404,8 +355,6 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
             return await handler(ctx, terminalId, ...rest)
           } finally {
             opening.delete(terminalId)
-            // RUN-22: a shell that did not start (closed meanwhile, or its spawn failed) leaves no socket folder
-            pruneShellInbound()
           }
         }
       case RPC_CHANNELS.terminal.WRITE:
@@ -519,19 +468,12 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       return manager.stats().runningTasks
     },
     inboundSockets() {
-      pruneShellInbound()
-      const shells: InboundSocket[] = []
-      for (const [terminalId, socket] of shellInbound) {
-        const shell = runningShell(terminalId)
-        if (shell) shells.push({ owner: shell.sessionId, terminalId, socket, startedAt: shell.startedAt })
-      }
-      return [...devHost.inboundSockets(), ...shells]
+      return devHost.inboundSockets()
     },
     closeSession(sessionId) {
       for (const [terminalId, entry] of tracked) if (entry.sessionId === sessionId && entry.running) ending.set(terminalId, 'closed')
       manager.closeSession(sessionId)
       devHost.closeSession(sessionId)
-      dropShellInbound(sessionId)
     },
     applySwitch,
     async shutdown() {
@@ -542,7 +484,6 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       await ptyHost.stop().catch(() => undefined)
       manager.closeAll()
       devHost.closeAll()
-      for (const terminalId of [...shellInbound.keys()]) dropShellInbound(terminalId)
     },
   }
 }

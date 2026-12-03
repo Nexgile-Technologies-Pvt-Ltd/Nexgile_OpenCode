@@ -46,10 +46,6 @@ run "the_registry_is_private_encrypted_and_scanned" {
     error_message = "Premium, no admin user, no anonymous pulls, untagged manifests kept 14 days."
   }
   assert {
-    condition     = azurerm_container_registry.this.data_endpoint_enabled
-    error_message = "Layers come from the registry's own data endpoint, so pools admit the registry and not all of Azure Storage."
-  }
-  assert {
     condition     = one(azurerm_container_registry.this.encryption).key_vault_key_id == var.kms_key_id
     error_message = "Images are encrypted with the environment's key."
   }

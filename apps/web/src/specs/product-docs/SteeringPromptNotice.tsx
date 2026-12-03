@@ -3,7 +3,6 @@
  * when the document goes into every chat (`always`) or into chats about matching files (`fileMatch`) and its body is
  * longer. The document is read again 500 ms after it changes (its Markdown, as the export writes it).
  */
-import { formatNumber } from '../../format'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
@@ -44,7 +43,7 @@ export function SteeringPromptNotice({ editor }: { editor: Editor | null }) {
     }
   }, [editor])
   if (!size?.cut) return null
-  const format = (n: number) => formatNumber(n, { locale: i18n.language || 'en' })
+  const format = (n: number) => n.toLocaleString(i18n.language || 'en')
   return (
     <div data-prompt-too-long={size.chars}>
       <Notice tone="info">{t('specs.productDocs.promptTooLong', { max: format(STEERING_FILE_MAX_CHARS), count: format(size.chars) })}</Notice>

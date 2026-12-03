@@ -8,9 +8,10 @@
  * action exists, and that `API_TOKEN_SCOPES` of packages/platform-client (what WEB-15 and WEB-18 show) lists the same
  * scopes.
  *
- * HND-06 adds the OAuth scopes `specs:read` and `specs:write`: what an MCP client signed in through OAuth may do as its
- * person. HND-04 opens the Specs MCP endpoint (`/mcp`) to personal API tokens, so both are in `SCOPES` too: one map of
- * actions, and `OAUTH_SCOPE_ACTIONS` names the part of it OAuth clients can ask for (`OAUTH_SCOPES`).
+ * HND-06 adds the OAuth scopes `specs:read` and `specs:write` (`OAUTH_SCOPE_ACTIONS`, below): what an MCP client
+ * signed in through OAuth may do as its person. They are kept apart from the API token scopes because no spec route
+ * takes API tokens yet (WEB-15's token page would offer a scope that reaches nothing); a later issue that opens spec
+ * routes to API tokens moves them into `SCOPES`. The same rules apply, and a name is never in both lists.
  *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
@@ -29,20 +30,18 @@ export const SCOPES = {
   'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage'],
   'audit:read': ['audit.read'],
   'usage:read': ['usage.read', 'org.read'],
-  'specs:read': ['specs.project.view', 'specs.document.read'],
-  'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/
 
 /**
  * The OAuth scopes (HND-06): `specs:read` for HND-01's read tools, `specs:write` for status, links, comments and
- * suggestions, with the same actions as the API token scopes of those names. As with API tokens, a client's rights
- * are the intersection of its person's own rights (PLT-04, on every call) and these actions.
+ * suggestions. As with API tokens, a client's rights are the intersection of its person's own rights (PLT-04, on
+ * every call) and these actions.
  */
 export const OAUTH_SCOPE_ACTIONS = {
-  'specs:read': SCOPES['specs:read'],
-  'specs:write': SCOPES['specs:write'],
+  'specs:read': ['specs.project.view', 'specs.document.read'],
+  'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 export function isScope(value: unknown): value is ApiTokenScope {
@@ -53,11 +52,12 @@ export function isOAuthScope(value: unknown): value is OAuthScope {
   return typeof value === 'string' && Object.hasOwn(OAUTH_SCOPE_ACTIONS, value)
 }
 
-/** The actions a set of scopes allows, API token or OAuth scopes (every OAuth scope is in `SCOPES`; unknown names allow nothing). */
+/** The actions a set of scopes allows, API token or OAuth scopes (unknown names allow nothing). */
 export function actionsOfScopes(scopes: readonly string[]): ReadonlySet<Action> {
   const out = new Set<Action>()
   for (const s of scopes) {
     if (isScope(s)) for (const a of SCOPES[s]) out.add(a)
+    else if (Object.hasOwn(OAUTH_SCOPE_ACTIONS, s)) for (const a of OAUTH_SCOPE_ACTIONS[s as OAuthScope]) out.add(a)
   }
   return out
 }
@@ -80,9 +80,7 @@ export function scopeRegistryProblems(): string[] {
   for (const name of listed) if (!Object.hasOwn(SCOPES, name)) problems.push(`API_TOKEN_SCOPES lists "${name}", which SCOPES does not have`)
   for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS) as Array<[string, readonly string[]]>) {
     if (!SCOPE_NAME.test(name)) problems.push(`OAuth scope "${name}" does not match ${SCOPE_NAME}`)
-    // actionsOfScopes reads SCOPES only: an OAuth scope is one of them, with the same actions
-    if (!Object.hasOwn(SCOPES, name)) problems.push(`OAuth scope "${name}" is not in SCOPES`)
-    else if (SCOPES[name as ApiTokenScope].join() !== actions.join()) problems.push(`OAuth scope "${name}" maps to other actions than in SCOPES`)
+    if (Object.hasOwn(SCOPES, name)) problems.push(`"${name}" is both an API token scope and an OAuth scope`)
     if (actions.length === 0) problems.push(`OAuth scope "${name}" maps to no action`)
     for (const a of actions) if (!isAction(a)) problems.push(`OAuth scope "${name}" maps to the unknown action "${a}"`)
   }
