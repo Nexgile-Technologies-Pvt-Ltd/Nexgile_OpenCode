@@ -2,11 +2,11 @@
 # implementation keeps this file byte for byte.
 
 variable "env" {
-  description = "Environment: staging or production."
+  description = "Environment: staging or production, or conf<run> for an OPS-17 conformance run (conf and up to 6 lowercase letters and digits, so no name is longer than production's)."
   type        = string
   validation {
-    condition     = contains(["staging", "production"], var.env)
-    error_message = "env must be staging or production."
+    condition     = contains(["staging", "production"], var.env) || can(regex("^conf[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging or production, or conf and up to 6 lowercase letters and digits (an OPS-17 conformance run)."
   }
 }
 

@@ -123,3 +123,20 @@ run "ids_known_only_after_apply_still_plan" {
     source = "./tests/unknown-ids"
   }
 }
+
+run "a_conformance_run_leaves_no_snapshot_or_backup" {
+  command = plan
+  variables {
+    env                 = "confab12cd"
+    deletion_protection = false
+  }
+
+  assert {
+    condition     = aws_db_instance.this.skip_final_snapshot && aws_db_instance.this.final_snapshot_identifier == null && aws_db_instance.this.delete_automated_backups && !aws_db_instance.this.deletion_protection
+    error_message = "An OPS-17 conformance run's database is destroyed without a final snapshot, and its automated backups go with it."
+  }
+  assert {
+    condition     = aws_db_instance.this.tags["nexgile:env"] == "conformance"
+    error_message = "The database says conformance."
+  }
+}

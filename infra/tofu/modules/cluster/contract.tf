@@ -2,6 +2,10 @@
 # keeps this file byte for byte.
 
 locals {
+  # An OPS-17 conformance run (env conf<run>) is applied, tested and destroyed
+  # by a workflow: its resources say conformance, and nothing blocks a destroy.
+  conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))
+
   cluster_name = "nexgile-${var.env}"
 
   # The runners have a namespace of their own that only platform-api changes
@@ -13,7 +17,7 @@ locals {
   }
 
   tags = merge(var.tags, {
-    "nexgile:env"     = var.env
+    "nexgile:env"     = local.conformance ? "conformance" : var.env
     "nexgile:service" = "cluster"
   })
 }

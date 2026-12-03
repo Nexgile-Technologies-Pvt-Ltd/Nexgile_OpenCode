@@ -3,9 +3,10 @@
 # lifecycle and CORS as the contract's bucket_settings say, and a policy that
 # refuses any request without TLS. web-static and web-frames are served only
 # through the CDN: CloudFront distributions of this account may read them
-# (cdn-static-site/aws's origin access control). A bucket that holds objects is never
-# force-deleted (force_destroy = false). platform-api reads and writes objects
-# and exports through an EKS Pod Identity role.
+# (cdn-static-site/aws's origin access control). A bucket that holds objects is
+# never force-deleted (force_destroy), except in an OPS-17 conformance run.
+# platform-api reads and writes objects and exports through an EKS Pod Identity
+# role.
 
 data "aws_region" "current" {}
 data "aws_partition" "current" {}
@@ -20,7 +21,7 @@ locals {
 resource "aws_s3_bucket" "this" {
   for_each      = var.buckets
   bucket        = local.bucket_names[each.key]
-  force_destroy = false
+  force_destroy = local.conformance
   tags          = merge(local.tags, { Name = local.bucket_names[each.key], "nexgile:bucket" = each.key })
 }
 

@@ -7,7 +7,7 @@ resource "aws_ecr_repository" "this" {
   for_each             = toset(var.repositories)
   name                 = "nexgile-${var.env}/${each.key}"
   image_tag_mutability = var.immutable_tags ? "IMMUTABLE" : "MUTABLE"
-  force_delete         = false
+  force_delete         = local.conformance
 
   image_scanning_configuration {
     scan_on_push = var.scan_on_push
