@@ -10,9 +10,9 @@ clouds. The desktop app uses none of this.
 | Part | State |
 |---|---|
 | Module contracts, the four clouds' folders for the base modules, `envs/ops` | On `main`, tested on mocked providers ([infra/tofu/README.md](../../infra/tofu/README.md#status)) |
-| The cluster on AWS, GCP and Azure, the CDN on AWS | On `main`, tested on mocked providers |
+| The cluster on all four clouds, the CDN on AWS | On `main`, tested on mocked providers |
 | `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
-| The cluster on OCI; `api-service` and `cdn-static-site` on GCP, Azure and OCI | Being written (OPS-02 M2) |
+| `api-service` and `cdn-static-site` on GCP, Azure and OCI | Being written (OPS-02 M2) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
 | The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
 
