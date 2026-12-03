@@ -134,8 +134,9 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'artifacts.comments.sentTo.coordinator',
   ]);
   // The web app's Specs area (SPC-01, SPC-16): a spec project is that product's own word for an organisation's
-  // shared set of specs, members and repositories (`/o/<org>/specs/<KEY>`), never an OpenCode Project
-  const isSpecProjectKey = (key: string) => key.startsWith('specs.project.') || key.startsWith('specs.members.');
+  // shared set of specs, members and repositories (`/o/<org>/specs/<KEY>`), never an OpenCode Project; SPC-13's
+  // repository export and import of a spec project ("Download project", "All specs of the project") say it too
+  const isSpecProjectKey = (key: string) => key.startsWith('specs.project.') || key.startsWith('specs.members.') || key.startsWith('specs.repo.');
 
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
@@ -148,7 +149,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
 
   it('spec project strings are shown only by the web app, so the desktop never calls a spec project a project', () => {
     const repo = join(import.meta.dir, '../../../../..');
-    const specProjectKey = /['"`]specs\.(project|members)\./;
+    const specProjectKey = /['"`]specs\.(project|members|repo)\./;
     const desktopFiles = ['apps/electron/src', 'packages/app-ui/src', 'packages/ui/src'].flatMap(dir =>
       [...new Bun.Glob('**/*.{ts,tsx}').scanSync({ cwd: join(repo, dir) })].map(file => join(dir, file)));
     expect(desktopFiles.length).toBeGreaterThan(100);

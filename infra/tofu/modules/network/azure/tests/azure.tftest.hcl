@@ -87,3 +87,42 @@ run "outputs_come_from_the_resources" {
     error_message = "nat_egress_ips are the NAT gateways' static addresses."
   }
 }
+
+run "the_api_server_subnet_is_delegated_to_aks_and_closed" {
+  command = plan
+
+  assert {
+    condition     = azurerm_subnet.aks_api.name == "nexgile-staging-aks-api" && azurerm_subnet.aks_api.address_prefixes == tolist(["10.20.240.0/28"]) && !azurerm_subnet.aks_api.default_outbound_access_enabled
+    error_message = "The API server's subnet is the first /28 of the network's last /20, with no implicit outbound access."
+  }
+  assert {
+    condition     = alltrue([for c in concat(local.private_subnet_cidrs, local.public_subnet_cidrs, local.runner_subnet_cidrs) : !(cidrhost(c, 0) == cidrhost("${cidrhost(one(azurerm_subnet.aks_api.address_prefixes), 0)}/${split("/", c)[1]}", 0))])
+    error_message = "The API server's subnet overlaps no subnet of the contract."
+  }
+  assert {
+    condition     = one(azurerm_subnet.aks_api.delegation).name == "aks-api-server" && one(one(azurerm_subnet.aks_api.delegation).service_delegation).name == "Microsoft.ContainerService/managedClusters"
+    error_message = "The subnet is delegated to AKS, as API Server VNet Integration requires."
+  }
+  assert {
+    condition     = length([for r in azurerm_network_security_group.tier["aks-api"].security_rule : r if r.access == "Deny" && r.priority == 4096]) == 2 && azurerm_network_security_group.tier["aks-api"].name == "nexgile-staging-aks-api"
+    error_message = "The API server's subnet has its own security group, which denies everything until cluster/azure opens the paths AKS needs."
+  }
+}
+
+run "a_smaller_network_keeps_the_api_server_subnet_outside_the_others" {
+  command = plan
+  variables {
+    env   = "production"
+    cidr  = "10.30.0.0/20"
+    zones = ["zone-1", "zone-2", "zone-3", "zone-4", "zone-5", "zone-6"]
+  }
+
+  assert {
+    condition     = azurerm_subnet.aks_api.address_prefixes == tolist(["10.30.15.0/28"])
+    error_message = "In a /20 the API server's subnet is the first /28 of the last /24."
+  }
+  assert {
+    condition     = alltrue([for c in concat(local.private_subnet_cidrs, local.public_subnet_cidrs, local.runner_subnet_cidrs) : !(cidrhost(c, 0) == cidrhost("${cidrhost(one(azurerm_subnet.aks_api.address_prefixes), 0)}/${split("/", c)[1]}", 0))])
+    error_message = "Even with six zones, the API server's subnet overlaps no other subnet."
+  }
+}

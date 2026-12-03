@@ -1,0 +1,77 @@
+# promtool unit tests of ../specs-mcp.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-mcp.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic on two instances, a few denied and refused calls and no failure: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="get_work_item",outcome="success",client_kind="registered"}'
+        values: '0+50x120'
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="b",tool="list_work_items",outcome="success",client_kind="first_party"}'
+        values: '0+50x120'
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="get_work_item",outcome="denied",client_kind="registered"}'
+        values: '0+10x120'
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="update_work_item_status",outcome="refused",client_kind="registered"}'
+        values: '0+10x120'
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="get_work_item",outcome="failure",client_kind="registered"}'
+        values: '0x120'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="mcp.post",method="POST",status="200"}'
+        values: '0+100x120'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="mcp.post",method="POST",status="429"}'
+        values: '0+2x120'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsMcpToolFailures, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SpecsMcpRateLimitedHigh, exp_alerts: [] }
+
+  # 10 percent of 100 calls a minute fail from minute 10: pending for 10 minutes, then a page; gone once they stop.
+  - interval: 1m
+    input_series:
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="get_work_item",outcome="success",client_kind="registered"}'
+        values: '0+100x10 1090+90x29 3800+100x30'
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="get_work_item",outcome="failure",client_kind="registered"}'
+        values: '0x10 10+10x29 300x30'
+    alert_rule_test:
+      - { eval_time: 18m, alertname: SpecsMcpToolFailures, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: SpecsMcpToolFailures
+        exp_alerts:
+          - exp_labels: { severity: page, owner: HND-01, service: nexgile-platform-api }
+            exp_annotations:
+              title: Specs MCP tool calls are failing
+              summary: More than 5 percent of MCP tool calls failed on the server's side for 10 minutes; coding agents get internal errors or timeouts.
+              description: 'Find the failing tool: sum by (tool) (rate(mcp_tool_calls_total{outcome="failure"}[5m])), then its mcp.tool_failed log lines (code, err). Turn specs.mcp off if the failures change data or will not stop.'
+              runbook_url: docs/runbooks/specs-mcp.md
+      - { eval_time: 60m, alertname: SpecsMcpToolFailures, exp_alerts: [] }
+
+  # Few calls (2 a minute), half of them failing: under 100 calls in 10 minutes, so no page.
+  - interval: 1m
+    input_series:
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="whoami",outcome="success",client_kind="first_party"}'
+        values: '0+1x60'
+      - series: 'mcp_tool_calls_total{job="nexgile-platform-api",instance="a",tool="whoami",outcome="failure",client_kind="first_party"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - { eval_time: 50m, alertname: SpecsMcpToolFailures, exp_alerts: [] }
+
+  # A quarter of the requests answered 429 from minute 10: a ticket after 30 minutes, not before.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="mcp.post",method="POST",status="200"}'
+        values: '0+30x120'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="mcp.post",method="POST",status="429"}'
+        values: '0x10 0+10x110'
+    alert_rule_test:
+      - { eval_time: 35m, alertname: SpecsMcpRateLimitedHigh, exp_alerts: [] }
+      - eval_time: 60m
+        alertname: SpecsMcpRateLimitedHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: HND-01, service: nexgile-platform-api }
+            exp_annotations:
+              title: Many Specs MCP requests are rate limited
+              summary: More than 10 percent of MCP requests were answered 429 for 30 minutes.
+              description: 'Find who is limited: the rate_limited log lines of route mcp.post (reason) and the grants with the most mcp.tool_called audit rows. One grant in a loop is a misbehaving agent; many people at once may mean the limits are too low.'
+              runbook_url: docs/runbooks/specs-mcp.md#many-requests-rate-limited

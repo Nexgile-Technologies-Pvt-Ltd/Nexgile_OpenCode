@@ -97,3 +97,31 @@ run "an_engineer_address_may_reach_the_api" {
     error_message = "A narrow address range is allowed."
   }
 }
+
+run "a_conformance_run_says_conformance" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = local.conformance && local.tags["nexgile:env"] == "conformance"
+    error_message = "An OPS-17 conformance run (env conf<run>) tags its resources nexgile:env = conformance."
+  }
+}
+
+run "a_conformance_env_without_its_run_is_refused" {
+  command = plan
+  variables {
+    env = "conf"
+  }
+  expect_failures = [var.env]
+}
+
+run "a_conformance_env_longer_than_production_is_refused" {
+  command = plan
+  variables {
+    env = "conformance"
+  }
+  expect_failures = [var.env]
+}

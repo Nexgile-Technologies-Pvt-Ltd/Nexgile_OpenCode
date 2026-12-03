@@ -2,8 +2,13 @@
 # implementation keeps this file byte for byte and defines local.outputs.
 
 output "cdn_host_name" {
-  description = "Host name of the CDN distribution, the target of host_name's CNAME (or alias) record."
+  description = "Where the CDN answers: the distribution's host name on AWS, the load balancer's IPv4 address on Google Cloud. host_name's records are dns_records."
   value       = local.outputs.cdn_host_name
+}
+
+output "dns_records" {
+  description = "Records that point host_name at the CDN, as the dns-tls module's records take them ({ type, values }): a CNAME to the distribution on AWS; A and AAAA records to the load balancer's addresses on Google Cloud, which has no host name."
+  value       = local.outputs.dns_records
 }
 
 output "routes" {

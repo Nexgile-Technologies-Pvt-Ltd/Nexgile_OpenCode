@@ -39,7 +39,7 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
   // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
-  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name'] },
+  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
   'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
   'api-service': {
     inputs: [
@@ -91,6 +91,9 @@ function blocks(text: string): { kind: string; name: string; body: string }[] {
     body: text.slice(m.index!, starts[i + 1]?.index ?? text.length),
   }))
 }
+
+// The modules an OPS-17 conformance environment is built from (envs/conformance-<cloud>): their env also takes conf<run>.
+const CONFORMANCE_MODULES = ['budgets', 'cluster', 'kms', 'network', 'object-storage', 'postgres', 'registry', 'secrets']
 
 const moduleNames = existsSync(MODULES_DIR) ? readdirSync(MODULES_DIR).filter(n => statSync(join(MODULES_DIR, n)).isDirectory()).sort() : []
 
@@ -198,9 +201,15 @@ describe('infra/tofu module contracts (static)', () => {
       })
 
       it('sets the nexgile:env and nexgile:service tags and requires owner and cost-center', () => {
-        expect(file('contract.tf')).toContain('"nexgile:env"     = var.env')
+        expect(file('contract.tf')).toContain(CONFORMANCE_MODULES.includes(m) ? '"nexgile:env"     = local.conformance ? "conformance" : var.env' : '"nexgile:env"     = var.env')
         expect(file('contract.tf')).toContain('"nexgile:service" =')
         expect(file('variables.tf')).toContain('contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")')
+      })
+
+      it.skipIf(!CONFORMANCE_MODULES.includes(m))('takes an OPS-17 conformance run: env conf<run>, never longer than production', () => {
+        expect(file('contract.tf')).toContain('conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))')
+        expect(file('variables.tf')).toContain('|| can(regex("^conf[a-z0-9]{1,6}$", var.env))')
+        expect(read(join(dir, 'tests', 'contract.tftest.hcl'))).toContain('run "a_conformance_run_says_conformance"')
       })
 
       it('every provider implementation keeps the contract files byte for byte and has no stub', () => {

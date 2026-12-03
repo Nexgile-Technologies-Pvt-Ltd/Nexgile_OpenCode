@@ -1,0 +1,16 @@
+{
+  "/*": {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; style-src 'self' 'unsafe-inline' https://frames.staging.example-frames.com/kit/; img-src 'self' data: blob: https:; font-src 'self' data: https://frames.staging.example-frames.com/kit/; connect-src 'self' https://frames.staging.example-frames.com/kit/; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src https://frames.staging.example-frames.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), microphone=(self), clipboard-read=(self), clipboard-write=(self), fullscreen=(self)",
+    "Cache-Control": "no-cache"
+  },
+  "/assets/*": {
+    "Cache-Control": "public, max-age=31536000, immutable"
+  }
+}

@@ -259,6 +259,15 @@ The base tables:
   the repository's `workflow.json` approved, recorded as the importing person) and adds `spec_imports.error_details`
   (the details of a failed apply's error: paths and codes, never text). While an import is previewed or failed, its
   `plan` holds the text of each conflicting region; applying or discarding it keeps only the paths and results.
+- `0057_specs_saved_views.sql` (SPC-11) adds `spec_saved_views` on the tenant convention: a person's saved view of a
+  project's work items (`project_id`) or of "My work" (`project_id` null, never shared), with its kind (table, board,
+  roadmap), its query (the filters, sort and columns of `WorkItemQuery`, parsed with that schema before every use, so a
+  stored query never becomes SQL), its layout, whether it is shared, and its position. Rows go with their project; a
+  person who leaves the organisation loses their personal views in the same transaction and keeps their shared ones
+  (owned by "Former member"); a person who deletes their account is set to null.
+  `0058_specs_work_items_view_indexes.sql` builds, concurrently, the indexes of the views' filters and sorts on
+  `work_items`: priority, phase, due date, last change (newest first) and the board's manual order (`order_key collate
+  "C"`), each per project and ending with the item's number ([../specs/work-item-views.md](../specs/work-item-views.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

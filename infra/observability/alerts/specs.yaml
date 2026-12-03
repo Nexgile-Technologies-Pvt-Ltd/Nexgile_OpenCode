@@ -1,7 +1,8 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
 # apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks),
-# versions (SPC-06, apps/platform-api/src/specs/versions) and work items (SPC-10, apps/platform-api/src/specs/work-items;
-# Proposed). Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts,
+# versions (SPC-06, apps/platform-api/src/specs/versions), work items (SPC-10, apps/platform-api/src/specs/work-items;
+# Proposed) and their views (SPC-11, the same folder; Proposed). Prometheus rule format, as slo-api.yaml; checked by
+# scripts/__tests__/runbook-links.test.ts,
 # apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
 # apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
 # and apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts (every metric a rule reads is registered).
@@ -122,6 +123,20 @@ groups:
           summary: More than 5 syncs of a tasks.md with its work items failed in 15 minutes.
           description: '{{ $value | humanize }} syncs failed. Ticks in tasks.md do not reach the items, or status changes on the items do not reach the checkboxes, until a later revision or a retried job catches up. The specs.work_items.sync_failed lines name the document or spec and the error.'
           runbook_url: docs/runbooks/specs-work-items-generate.md#syncs-failing
+  - name: specs-work-item-views
+    rules:
+      - alert: SpecsWorkItemsListSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route="specs.workItems.list"}[5m]))
+          ) > 0.5
+        for: 15m
+        labels: { severity: ticket, owner: SPC-11, service: nexgile-platform-api }
+        annotations:
+          title: Work item lists slow
+          summary: The work item list (table, board and roadmap of a project) has answered in more than 500 ms at the 95th percentile for 15 minutes.
+          description: 'p95 {{ $value | humanizeDuration }} (the target is 200 ms on 20,000 items). People wait for their table, board or roadmap, and scrolling stalls. The specs.work_items.slow_query lines name the project and the filter keys of each query over 1 s.'
+          runbook_url: docs/runbooks/specs-work-items-list-slow.md
   - name: specs-pr-sync
     rules:
       - alert: SpecsPrSyncDeliveriesLost

@@ -167,3 +167,15 @@ run "ids_known_only_after_apply_still_plan" {
     source = "./tests/unknown-ids"
   }
 }
+
+run "a_conformance_run_deletes_its_buckets_with_their_objects" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = alltrue([for b in aws_s3_bucket.this : b.force_destroy && b.tags["nexgile:env"] == "conformance" && startswith(b.bucket, "nexgile-confab12cd-")])
+    error_message = "An OPS-17 conformance run's buckets carry its run in their names and are destroyed with their objects."
+  }
+}

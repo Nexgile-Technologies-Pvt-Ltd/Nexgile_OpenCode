@@ -25,6 +25,7 @@ import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
 import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
+import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
@@ -84,6 +85,9 @@ async function aRepository(orgId = A): Promise<{ id: string; fullName: string }>
 }
 
 interface Scene {
+  /** SPC-11: a view the owner shared and a phase, when asked for them. */
+  viewId: string | null
+  phaseId: string | null
   projectId: string
   key: string
   specId: string
@@ -124,7 +128,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -173,6 +177,9 @@ async function scene(
         thirdKey: null as string | null,
         linkId: null as string | null,
         versionId: version?.versionId ?? null,
+        // SPC-11: a view shared by the owner and a phase
+        viewId: opts.views ? (await createView(tx, wctx(), owner, project.id, { name: 'Team board', kind: 'board', query: {}, shared: true })).id : null,
+        phaseId: opts.views ? (await createPhase(tx, wctx(), owner, project.id, { name: 'Beta' })).id : null,
       }
     },
     { userId: P.owner.userId },
@@ -244,6 +251,10 @@ async function approvalScene(s: { specId: string; requirementsId: string }, kind
   }
 }
 
+function wctx() {
+  return { audit: w.deps.auditSink, now: () => w.clock.now }
+}
+
 const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: string }) => {
   const rows =
     table === 'spec_activity'
@@ -262,7 +273,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -449,6 +460,26 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
   // SPC-12 pull requests (the rest of their cases: src/specs/github/__tests__/pr-sync.integration.ts)
   'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
+  // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
+  'specs.workItems.groups': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/groups?groupBy=status`) },
+  'specs.workItems.bulk': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/work-items/bulk`, { items: [{ key: s.thirdKey, version: 1 }], set: { priority: 'high' } }),
+  },
+  'specs.workItems.move': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.thirdKey}/move`, { version: 1, status: 'in_progress', after: s.itemKey }) },
+  'specs.workItems.myWork': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/work-items?assignee=none&limit=5`) },
+  'specs.views.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/views`) },
+  'specs.views.create': { action: 'project.view', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/views`, { name: 'Ready work', kind: 'table', query: { status: ['ready'] } }) },
+  'specs.views.myWorkList': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/my-work/views`) },
+  'specs.views.myWorkCreate': { action: 'org.read', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/my-work/views`, { name: 'Urgent', kind: 'table', query: { priority: ['urgent'] } }) },
+  'specs.views.update': { action: 'project.manage', ok: 200, fresh: { views: true }, call: (s, who) => api(who, 'PATCH', `${org()}/views/${s.viewId}`, { name: 'Team board (Q1)' }) },
+  'specs.views.delete': { action: 'project.manage', ok: 204, fresh: { views: true }, call: (s, who) => api(who, 'DELETE', `${org()}/views/${s.viewId}`) },
+  'specs.phases.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/phases`) },
+  'specs.phases.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/phases`, { name: 'Launch' }) },
+  'specs.phases.update': { action: 'workItem.write', ok: 200, fresh: { views: true }, call: (s, who) => api(who, 'PATCH', `${org()}/phases/${s.phaseId}`, { name: 'Beta 2' }) },
+  'specs.phases.delete': { action: 'workItem.write', ok: 204, fresh: { views: true }, call: (s, who) => api(who, 'DELETE', `${org()}/phases/${s.phaseId}`) },
   'specs.projects.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/settings`) },
   'specs.projects.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/settings`, { prSync: { commentOnPr: true } }) },
   // each scene has its own repository, so no re-scan waits for another's 10 minutes

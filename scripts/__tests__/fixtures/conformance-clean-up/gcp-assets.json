@@ -1,0 +1,240 @@
+[
+  {
+    "name": "//container.googleapis.com/projects/nexgile-conformance/locations/us-central1/clusters/nexgile-confab12cd",
+    "assetType": "container.googleapis.com/Cluster",
+    "displayName": "nexgile-confab12cd",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    },
+    "state": "RUNNING"
+  },
+  {
+    "name": "//cloudsql.googleapis.com/projects/nexgile-conformance/instances/nexgile-confab12cd-postgres",
+    "assetType": "sqladmin.googleapis.com/Instance",
+    "displayName": "nexgile-confab12cd-postgres",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    },
+    "state": "RUNNABLE"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/forwardingRules/nexgileconfab12cd",
+    "assetType": "compute.googleapis.com/ForwardingRule",
+    "displayName": "nexgileconfab12cd",
+    "location": "global",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//dns.googleapis.com/projects/nexgile-conformance/managedZones/nexgile-confab12cd-googleapis",
+    "assetType": "dns.googleapis.com/ManagedZone",
+    "displayName": "nexgile-confab12cd-googleapis",
+    "location": "global",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//artifactregistry.googleapis.com/projects/nexgile-conformance/locations/us-central1/repositories/nexgile-confab12cd",
+    "assetType": "artifactregistry.googleapis.com/Repository",
+    "displayName": "nexgile-confab12cd",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//secretmanager.googleapis.com/projects/123456789012/secrets/nexgile-confab12cd-DATABASE_URL",
+    "assetType": "secretmanager.googleapis.com/Secret",
+    "displayName": "nexgile-confab12cd-DATABASE_URL",
+    "location": "global",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//storage.googleapis.com/nexgile-confab12cd-objects",
+    "assetType": "storage.googleapis.com/Bucket",
+    "displayName": "nexgile-confab12cd-objects",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//monitoring.googleapis.com/projects/123456789012/notificationChannels/5551234",
+    "assetType": "monitoring.googleapis.com/NotificationChannel",
+    "displayName": "nexgile confab12cd budget: ops@example.invalid",
+    "location": "global"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/regions/us-central1/routers/nexgile-confab12cd-nat",
+    "assetType": "compute.googleapis.com/Router",
+    "displayName": "nexgile-confab12cd-nat",
+    "location": "us-central1"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/firewalls/gke-nexgile-confab12cd-3f9a2b1c-all",
+    "assetType": "compute.googleapis.com/Firewall",
+    "displayName": "gke-nexgile-confab12cd-3f9a2b1c-all",
+    "location": "global"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/regions/us-central1/addresses/nexgile-confab12cd-nat-0",
+    "assetType": "compute.googleapis.com/Address",
+    "displayName": "nexgile-confab12cd-nat-0",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/addresses/nexgile-confab12cd-postgres-private-services",
+    "assetType": "compute.googleapis.com/Address",
+    "displayName": "nexgile-confab12cd-postgres-private-services",
+    "location": "global",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/regions/us-central1/subnetworks/nexgile-confab12cd-private-us-central1-a",
+    "assetType": "compute.googleapis.com/Subnetwork",
+    "displayName": "nexgile-confab12cd-private-us-central1-a",
+    "location": "us-central1"
+  },
+  {
+    "name": "//iam.googleapis.com/projects/nexgile-conformance/serviceAccounts/104567890123456789012",
+    "assetType": "iam.googleapis.com/ServiceAccount",
+    "displayName": "",
+    "location": "global",
+    "additionalAttributes": {
+      "email": "nexgile-confab12cd-api-storage@nexgile-conformance.iam.gserviceaccount.com",
+      "uniqueId": "104567890123456789012"
+    }
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/networks/nexgile-confab12cd",
+    "assetType": "compute.googleapis.com/Network",
+    "displayName": "nexgile-confab12cd",
+    "location": "global"
+  },
+  {
+    "name": "//cloudkms.googleapis.com/projects/nexgile-conformance/locations/us-central1/keyRings/nexgile-confab12cd/cryptoKeys/data",
+    "assetType": "cloudkms.googleapis.com/CryptoKey",
+    "displayName": "data",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-04t09_00_00z"
+    }
+  },
+  {
+    "name": "//cloudkms.googleapis.com/projects/nexgile-conformance/locations/us-central1/keyRings/nexgile-confab12cd/cryptoKeys/data/cryptoKeyVersions/1",
+    "assetType": "cloudkms.googleapis.com/CryptoKeyVersion",
+    "displayName": "1",
+    "location": "us-central1",
+    "state": "ENABLED"
+  },
+  {
+    "name": "//cloudkms.googleapis.com/projects/nexgile-conformance/locations/us-central1/keyRings/nexgile-confab12cd/cryptoKeys/backups/cryptoKeyVersions/1",
+    "assetType": "cloudkms.googleapis.com/CryptoKeyVersion",
+    "displayName": "1",
+    "location": "us-central1",
+    "state": "DESTROYED"
+  },
+  {
+    "name": "//container.googleapis.com/projects/nexgile-conformance/locations/us-central1/clusters/nexgile-confzz99yy",
+    "assetType": "container.googleapis.com/Cluster",
+    "displayName": "nexgile-confzz99yy",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-12-06t08_00_00z"
+    },
+    "state": "RUNNING"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/networks/nexgile-confzz99yy",
+    "assetType": "compute.googleapis.com/Network",
+    "displayName": "nexgile-confzz99yy",
+    "location": "global"
+  },
+  {
+    "name": "//cloudkms.googleapis.com/projects/nexgile-conformance/locations/us-central1/keyRings/nexgile-confold001/cryptoKeys/data",
+    "assetType": "cloudkms.googleapis.com/CryptoKey",
+    "displayName": "data",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance",
+      "nexgile_owner": "platform",
+      "nexgile_expires": "2026-11-01t09_00_00z"
+    }
+  },
+  {
+    "name": "//cloudkms.googleapis.com/projects/nexgile-conformance/locations/us-central1/keyRings/nexgile-confold001/cryptoKeys/data/cryptoKeyVersions/1",
+    "assetType": "cloudkms.googleapis.com/CryptoKeyVersion",
+    "displayName": "1",
+    "location": "us-central1",
+    "state": "ENABLED"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/networks/nexgile-confor9han",
+    "assetType": "compute.googleapis.com/Network",
+    "displayName": "nexgile-confor9han",
+    "location": "global"
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/regions/us-central1/subnetworks/nexgile-confor9han-private-us-central1-a",
+    "assetType": "compute.googleapis.com/Subnetwork",
+    "displayName": "nexgile-confor9han-private-us-central1-a",
+    "location": "us-central1"
+  },
+  {
+    "name": "//storage.googleapis.com/nexgile-confnoexp-objects",
+    "assetType": "storage.googleapis.com/Bucket",
+    "displayName": "nexgile-confnoexp-objects",
+    "location": "us-central1",
+    "labels": {
+      "nexgile_env": "conformance"
+    }
+  },
+  {
+    "name": "//iam.googleapis.com/projects/nexgile-conformance/serviceAccounts/109876543210987654321",
+    "assetType": "iam.googleapis.com/ServiceAccount",
+    "displayName": "Conformance workflow",
+    "location": "global",
+    "additionalAttributes": {
+      "email": "conformance@nexgile-conformance.iam.gserviceaccount.com"
+    }
+  },
+  {
+    "name": "//compute.googleapis.com/projects/nexgile-conformance/global/networks/default",
+    "assetType": "compute.googleapis.com/Network",
+    "displayName": "default",
+    "location": "global"
+  }
+]

@@ -345,8 +345,8 @@ run "outputs_after_apply" {
   command = apply
 
   assert {
-    condition     = output.cdn_host_name == "d111111abcdef8.cloudfront.net"
-    error_message = "cdn_host_name is the distribution's domain, the target of host_name's alias record."
+    condition     = output.cdn_host_name == "d111111abcdef8.cloudfront.net" && output.dns_records == [{ type = "CNAME", values = ["d111111abcdef8.cloudfront.net"] }]
+    error_message = "cdn_host_name is the distribution's domain, and host_name's record a CNAME to it."
   }
   assert {
     condition     = output.default_document == "index.html" && output.fallback_document == "index.html" && output.minimum_tls_version == "1.2"

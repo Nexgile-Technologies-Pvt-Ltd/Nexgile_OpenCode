@@ -2,9 +2,10 @@
 # the environment's resource group (nexgile-<env>, made by the environment's
 # root with its region); per zone a private, a public and a runner subnet; one
 # zonal NAT gateway with its own static address per zone, for that zone's private
-# and runner subnets; and a network security group per tier that denies all
-# inbound and outbound traffic at the lowest priority. Rules that open a path
-# come from the modules that need them.
+# and runner subnets; a subnet delegated to AKS for the cluster's API server
+# (API Server VNet Integration); and a network security group per tier that
+# denies all inbound and outbound traffic at the lowest priority. Rules that
+# open a path come from the modules that need them.
 
 data "azurerm_resource_group" "env" {
   name = "nexgile-${var.env}"
@@ -15,6 +16,30 @@ locals {
   location = data.azurerm_resource_group.env.location
   # Azure zone numbers: the last character of each zone name ("eastus2-1" -> "1").
   zone_numbers = [for z in var.zones : substr(z, length(z) - 1, 1)]
+
+  # The API server's subnet: the first /28 of the range's last block, which no
+  # subnet of the contract uses (six zones at most). AKS needs a /28 or more.
+  aks_api_block       = cidrsubnet(var.cidr, 4, 15)
+  aks_api_subnet_cidr = cidrsubnet(local.aks_api_block, 28 - tonumber(split("/", local.aks_api_block)[1]), 0)
+}
+
+# The cluster's API server is projected into this subnet (cluster/azure), so it
+# has a private address in the network whether or not it also has a public one.
+# Its name is fixed, so cluster/azure derives its id from a private subnet's.
+resource "azurerm_subnet" "aks_api" {
+  name                            = "nexgile-${var.env}-aks-api"
+  resource_group_name             = local.rg
+  virtual_network_name            = azurerm_virtual_network.this.name
+  address_prefixes                = [local.aks_api_subnet_cidr]
+  default_outbound_access_enabled = false
+
+  delegation {
+    name = "aks-api-server"
+    service_delegation {
+      name    = "Microsoft.ContainerService/managedClusters"
+      actions = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+    }
+  }
 }
 
 resource "azurerm_virtual_network" "this" {
@@ -34,6 +59,10 @@ resource "azurerm_subnet" "private" {
   default_outbound_access_enabled = false
   # Private endpoints (the database's) sit here, and the tier's rules apply to them.
   private_endpoint_network_policies = "Enabled"
+
+  # Whatever is given private_subnet_ids (the cluster) finds the API server's
+  # subnet already there.
+  depends_on = [azurerm_subnet.aks_api]
 }
 
 resource "azurerm_subnet" "public" {
@@ -55,7 +84,7 @@ resource "azurerm_subnet" "runner" {
 }
 
 resource "azurerm_network_security_group" "tier" {
-  for_each            = toset(["private", "public", "runner"])
+  for_each            = toset(["private", "public", "runner", "aks-api"])
   name                = "nexgile-${var.env}-${each.key}"
   resource_group_name = local.rg
   location            = local.location
@@ -96,6 +125,11 @@ resource "azurerm_subnet_network_security_group_association" "public" {
   count                     = length(var.zones)
   subnet_id                 = azurerm_subnet.public[count.index].id
   network_security_group_id = azurerm_network_security_group.tier["public"].id
+}
+
+resource "azurerm_subnet_network_security_group_association" "aks_api" {
+  subnet_id                 = azurerm_subnet.aks_api.id
+  network_security_group_id = azurerm_network_security_group.tier["aks-api"].id
 }
 
 resource "azurerm_subnet_network_security_group_association" "runner" {

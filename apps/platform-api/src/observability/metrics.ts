@@ -343,6 +343,11 @@ export interface HttpMetrics {
   specsWorkItemsSyncFailures: Counter
   specsWorkItemsGenerated: Counter
   specsWorkItemsTotal: Gauge
+  /** SPC-11: bulk edits and the items they named (their ratio is the mean size), moves refused as stale, and saved views whose stored query no longer parses. */
+  specsWorkItemsBulkEdits: Counter
+  specsWorkItemsBulkItems: Counter
+  specsWorkItemsMoveConflicts: Counter
+  specsViewsOutdated: Counter
   /** SPC-12: GitHub deliveries the pull request sync took, its GraphQL reads, delivery-to-item latency and reconciliation fixes. */
   specsPrSyncDeliveries: Counter
   specsPrSyncLatency: Histogram
@@ -477,6 +482,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsWorkItemsSyncFailures: registry.counter('specs_work_items_sync_failures_total', 'Syncs of a tasks.md with its work items that failed (the next revision or the job retry catches up; SPC-10).'),
     specsWorkItemsGenerated: registry.counter('specs_work_items_generated_total', 'Work items made from task lines of tasks.md (SPC-10).'),
     specsWorkItemsTotal: registry.gauge('specs_work_items', 'Work items by status, summed over every organisation and project, sampled every minute by the worker (SPC-10).', ['status']),
+    specsWorkItemsBulkEdits: registry.counter('specs_work_items_bulk_edits_total', 'Bulk edits of work items from the views that were applied (SPC-11).'),
+    specsWorkItemsBulkItems: registry.counter('specs_work_items_bulk_items_total', 'Work items changed by bulk edits from the views; divided by specs_work_items_bulk_edits_total, the mean size of an edit (SPC-11).'),
+    specsWorkItemsMoveConflicts: registry.counter('specs_work_items_move_conflicts_total', 'Moves of a work item refused because it changed since it was read (409; a high rate means people move the same cards; SPC-11).'),
+    specsViewsOutdated: registry.counter('specs_views_outdated_total', "Saved views answered as outdated: their stored query no longer parses with today's WorkItemQuery (SPC-11)."),
     specsPrSyncDeliveries: registry.counter('specs_pr_sync_deliveries_total', 'GitHub deliveries the pull request sync took, by result (applied, duplicate, not_connected, disabled; SPC-12).', ['result']),
     specsPrSyncLatency: registry.histogram('specs_pr_sync_latency_seconds', 'Seconds from a GitHub delivery being received to its pull request applied to the work items, debounce window included (SPC-12).', [], PR_SYNC_LATENCY_BUCKETS),
     specsPrSyncGraphqlCalls: registry.counter('specs_pr_sync_graphql_calls_total', 'GraphQL reads of pull requests by the sync, by status (ok, not_found, rate_limited, error; SPC-12).', ['status']),

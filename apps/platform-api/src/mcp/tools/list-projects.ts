@@ -6,11 +6,12 @@
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { listViewableProjects } from '../../specs/reads.ts'
 import { defineSpecsTool } from './define.ts'
-import { inOrg, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
+import { inOrg, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
 
 export const listProjectsTool = defineSpecsTool('list_projects', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
+  if (orgs.length === 1) noteScope(ctx, orgs[0]!)
   const projects: Array<{ organisation: string; id: string; key: string; name: string; myRole: 'owner' | 'admin' | 'editor' | 'commenter' | 'viewer' }> = []
   for (const org of orgs) {
     const room = SPECS_MCP_LIMITS.projects - projects.length

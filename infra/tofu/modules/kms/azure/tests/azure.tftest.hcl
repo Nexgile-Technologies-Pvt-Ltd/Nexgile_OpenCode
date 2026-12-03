@@ -88,3 +88,20 @@ run "key_ids_are_versionless" {
     error_message = "key_ids are versionless Key Vault key ids."
   }
 }
+
+run "a_conformance_run_s_vault_has_a_name_of_its_own" {
+  command = plan
+  variables {
+    env                  = "confab12cd"
+    deletion_window_days = 7
+  }
+
+  assert {
+    condition     = startswith(azurerm_key_vault.this.name, "nxg-confab12cd-kms-") && length(azurerm_key_vault.this.name) <= 24
+    error_message = "Each OPS-17 conformance run's vault has a new name, at most 24 characters (conf<run> is no longer than production)."
+  }
+  assert {
+    condition     = azurerm_key_vault.this.purge_protection_enabled && azurerm_key_vault.this.soft_delete_retention_days == 7 && azurerm_key_vault.this.tags["nexgile:env"] == "conformance"
+    error_message = "Purge protection stays on; a conformance run's deleted vault is purged by Azure after the shortest retention."
+  }
+}

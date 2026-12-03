@@ -143,7 +143,7 @@ module "dns" {
   zone_name             = var.domain
   certificate_names     = [local.app_host, local.api_origin_host]
   cdn_certificate_names = [local.app_host]
-  records               = [{ name = "app", type = "CNAME", values = [module.cdn_app.cdn_host_name] }]
+  records               = [for r in module.cdn_app.dns_records : { name = "app", type = r.type, values = r.values }]
   tags                  = local.tags
 }
 
@@ -153,7 +153,7 @@ module "dns_frames" {
   zone_name             = var.frames_domain
   certificate_names     = [local.frames_host]
   cdn_certificate_names = [local.frames_host]
-  records               = [{ name = "frames", type = "CNAME", values = [module.cdn_frames.cdn_host_name] }]
+  records               = [for r in module.cdn_frames.dns_records : { name = "frames", type = r.type, values = r.values }]
   tags                  = local.tags
 }
 
@@ -194,7 +194,7 @@ module "cluster" {
   subnet_ids          = module.network.private_subnet_ids
   kms_key_id          = module.kms.key_ids["data"]
   admin_identities    = var.cluster.admin_identities
-  deployer_identities = [module.ci_access.deploy_role_id]
+  deployer_identities = [module.ci_access.deploy_principal_id]
   tags                = local.tags
 }
 

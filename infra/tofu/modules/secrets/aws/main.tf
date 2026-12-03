@@ -16,7 +16,7 @@ resource "aws_secretsmanager_secret" "this" {
   name                    = local.secret_paths[each.key]
   description             = "nexgile ${var.env}: ${each.key} (value set by a person, never by OpenTofu)"
   kms_key_id              = var.kms_key_id
-  recovery_window_in_days = var.env == "production" ? 30 : 7
+  recovery_window_in_days = var.env == "production" ? 30 : local.conformance ? 0 : 7
   tags                    = merge(local.tags, { Name = local.secret_paths[each.key] })
 }
 

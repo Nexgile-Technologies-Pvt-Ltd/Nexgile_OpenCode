@@ -156,3 +156,4 @@ export {
   type SpecAgentJobResult,
 } from './agent-jobs.ts';
 export { specMetaFromWorkflowState, specFlowFromMeta } from './spec-meta.ts';
+export { ORDER_KEY_DIGITS, ORDER_KEY_MAX_CHARS, isOrderKey, keyBetween, spreadKeys } from './order-key.ts';

@@ -7,7 +7,9 @@
  *   back through the live document.
  * - `WorkItemsInDocument`: reads the document's task lines (300 ms after it changes) and the spec's items (again when
  *   SPC-02's project event stream says something changed), shows the bar, and puts a `TaskItemChip` into each linked
- *   line's slot (`data-work-item-slot` of SPC-03's task node view).
+ *   line's slot (`data-work-item-slot` of SPC-03's task node view). It listens on the page's shared stream
+ *   (`onProjectEvent`), never one of its own: each stream holds one of the browser's six connections to the site, and
+ *   with all six held the editor's own requests (its co-editing ticket) wait until they time out.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,18 +17,21 @@ import { useTranslation } from 'react-i18next'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { readSpecTasks } from '@nexgile/spec-editor'
-import type { WorkItem } from '@nexgile/platform-client'
+import { fullWorkItems, type WorkItem } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
+import { onProjectEvent } from '../versions/store'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { itemRights, newTaskLineCount, type TaskLineKey } from './model'
 import { TaskItemChip } from './TaskItemChip'
 
 /** The most items of a spec the document reads (100 a page). */
 export const DOCUMENT_ITEMS_MAX = 2_000
+/** Events closer together than this make one read of the items. */
+const EVENTS_SETTLE_MS = 250
 
 export interface CreateWorkItemsBarProps {
   count: number
@@ -65,7 +70,8 @@ async function readItems(client: SpecsClient, orgId: string, projectId: string, 
   let cursor: string | undefined
   do {
     const page = await client.call('specs.workItems.list', { params: { orgId, projectId }, query: { specId, limit: 100, ...(cursor ? { cursor } : {}) } })
-    out.push(...page.items)
+    // asked without `fields`: every column is there
+    out.push(...fullWorkItems(page.items))
     cursor = page.nextCursor ?? undefined
   } while (cursor && out.length < DOCUMENT_ITEMS_MAX)
   return out
@@ -96,7 +102,22 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
   useEffect(() => {
     void load()
   }, [load, specId])
-  useProjectEvents(ctx.orgId, specId ? ctx.projectId : null, () => void load())
+  // the items again after a change of the project, at most every EVENTS_SETTLE_MS, on the page's shared stream
+  useEffect(() => {
+    if (!specId) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const stop = onProjectEvent(ctx.orgId, ctx.projectId, () => {
+      if (timer) return
+      timer = setTimeout(() => {
+        timer = null
+        void load()
+      }, EVENTS_SETTLE_MS)
+    })
+    return () => {
+      if (timer) clearTimeout(timer)
+      stop()
+    }
+  }, [ctx.orgId, ctx.projectId, specId, load])
 
   // the lines and the slots, 300 ms after the document changes
   useEffect(() => {

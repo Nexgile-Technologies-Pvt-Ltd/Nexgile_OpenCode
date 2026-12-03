@@ -12,7 +12,7 @@
  *   title is changed with the keyboard alone.
  */
 import type { Page } from '@playwright/test'
-import type { WorkItem, WorkItemDetail } from '@nexgile/platform-client'
+import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -42,7 +42,7 @@ const chip = (page: Page, key: string) => editorContent(page).locator(`[data-tas
 const box = (page: Page, taskId: string) => editorContent(page).locator(`[data-task-id="${taskId}"] [data-task-box]`)
 
 async function listOf(team: SpecsTeam, projectId: string): Promise<WorkItem[]> {
-  return (await clientOf(team).call('specs.workItems.list', { params: { orgId: team.orgId, projectId }, query: { limit: 100 } })).items
+  return fullWorkItems((await clientOf(team).call('specs.workItems.list', { params: { orgId: team.orgId, projectId }, query: { limit: 100 } })).items)
 }
 
 async function itemOf(team: SpecsTeam, key: string): Promise<WorkItemDetail> {

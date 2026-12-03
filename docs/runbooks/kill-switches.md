@@ -177,7 +177,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.mcp
 
-- **When**: the MCP endpoint (HND-01) is abused or broken.
+- **When**: the MCP endpoint (HND-01) is abused or broken. Runbook: [specs-mcp.md](specs-mcp.md).
 - **What people see**: the MCP endpoint answers 503 `mcp_disabled` with `Retry-After: 60`; the desktop app shows it as
   turned off for now. **Keeps working**: Specs in the web app.
 - **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.

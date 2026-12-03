@@ -92,4 +92,8 @@ run "outputs_are_the_role_arns" {
     condition     = startswith(output.deploy_role_id, "arn:aws:iam::") && startswith(output.launch_status_role_id, "arn:aws:iam::")
     error_message = "deploy_role_id and launch_status_role_id are role ARNs."
   }
+  assert {
+    condition     = output.deploy_principal_id == output.deploy_role_id
+    error_message = "On AWS the cluster names the deploy role by its ARN too."
+  }
 }

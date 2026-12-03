@@ -19,7 +19,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { FIRST_PARTY_CLIENT_ID, type OAuthScope } from '@nexgile/platform-client'
 import { SPECS_MCP_READ_TOOLS, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
-import { createAuditSink } from '../src/audit/sink.ts'
+import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
+import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
 import { FlagService } from '../src/flags/flags.ts'
 import { changeFlag, dbFlagSource } from '../src/flags/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
@@ -563,6 +564,122 @@ describe('clients and instances', () => {
     expect((await itemNow(K[1]!)).status).toBe('in_progress')
   })
 
+})
+
+// ---- M3: the audit event, the logs and the metrics ----------------------------------------------------------------
+
+/** A registered client of its own, so its grant is new and every event of it is this describe's. */
+const AUDIT_CLIENT_ID = 'ngc_mcpauditprobe000000001'
+const UUID_LABEL = /="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/i
+
+interface AuditRow {
+  org_id: string | null
+  actor_type: string
+  actor_id: string
+  target_type: string | null
+  target_id: string | null
+  outcome: string
+  request_id: string | null
+  details: Record<string, unknown>
+}
+
+const toolEvents = (grantId: string): Promise<AuditRow[]> =>
+  w.t.admin`
+    select org_id, actor_type, actor_id, target_type, target_id, outcome, request_id, details
+    from audit_events where action = 'mcp.tool_called' and details->>'grantId' = ${grantId}
+    order by occurred_at, id` as Promise<AuditRow[]>
+
+describe('audit, logs and metrics', () => {
+  beforeAll(async () => {
+    await w.t.admin`
+      insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+      values (${AUDIT_CLIENT_ID}, 'registered', 'Audit probe', array['http://127.0.0.1:7001/callback'], array['/mcp'])
+      on conflict (id) do nothing`
+  })
+
+  test('each tools/call writes exactly one mcp.tool_called event: the person, the client from initialize, the tool, the outcome, no argument text', async () => {
+    const grant = await tokenOf(P.dana, ['specs:read', 'specs:write'], AUDIT_CLIENT_ID)
+    const body = `Audit check ${Date.now().toString(36)}: is the login flow ready for review?`
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['whoami', {}],
+      ['get_work_item', { item: K[3]! }],
+      ['get_work_item', { item: 'NEX-999' }],
+      ['add_comment', { item: K[3]!, body }],
+      ['update_work_item_status', { item: K[3]!, status: 'blocked' }],
+      ['list_work_items', { project: 'NEX' }],
+    ]
+    const codes = await withClient(await connect(grant.accessToken, 'Audit agent', '9.8.7', app), async (c) => {
+      const out: Array<string | null> = []
+      for (const [name, args] of calls) out.push(codeOf(await call(c, name, args)))
+      return out
+    })
+    expect(codes).toEqual([null, null, 'not_found', null, 'blocked_reason_required', null])
+
+    const rows = await toolEvents(grant.grantId)
+    expect(rows.map((r) => [r.details.tool, r.details.code, r.outcome])).toEqual([
+      ['whoami', 'ok', 'success'],
+      ['get_work_item', 'ok', 'success'],
+      ['get_work_item', 'not_found', 'denied'],
+      ['add_comment', 'ok', 'success'],
+      ['update_work_item_status', 'blocked_reason_required', 'failure'],
+      ['list_work_items', 'ok', 'success'],
+    ])
+    for (const r of rows) {
+      expect(r).toMatchObject({ actor_type: 'user', actor_id: P.dana.userId })
+      expect(r.details).toMatchObject({ clientId: AUDIT_CLIENT_ID, clientName: 'Audit agent', clientVersion: '9.8.7', grantId: grant.grantId })
+      expect(typeof r.details.durationMs).toBe('number')
+      expect(r.request_id).toBeTruthy()
+      const target = r.target_type ? { type: r.target_type, id: r.target_id! } : undefined
+      expect(auditEventProblems(AUDIT_ACTIONS['mcp.tool_called'], { details: r.details, ...(target ? { target } : {}) })).toEqual([])
+    }
+    // where each call acted: Dana's only organisation for whoami, nowhere for the unknown key and the refusal before
+    // any lookup, organisation A and NEX for the others
+    expect(rows.map((r) => r.org_id)).toEqual([f.orgA.id, f.orgA.id, null, f.orgA.id, null, f.orgA.id])
+    expect(rows[1]!.details.projectId).toBe(f.project.id)
+    expect(rows[5]!.details.projectId).toBe(f.project.id)
+    expect(rows.map((r) => r.target_id)).toEqual([null, K[3], 'NEX-999', K[3], K[3], 'NEX'])
+    expect(JSON.stringify(rows)).not.toContain(body)
+
+    // mcp.request for each request of the grant, never the token
+    const requests = app.logs().filter((l) => l.event === 'mcp.request' && l.grant_id === grant.grantId)
+    const toolCalls = requests.filter((l) => l.method === 'tools/call')
+    expect(toolCalls).toHaveLength(calls.length)
+    expect(toolCalls.every((l) => l.status === 200)).toBe(true)
+    expect(requests.every((l) => typeof l.duration_ms === 'number')).toBe(true)
+    expect(app.lines.join('\n')).not.toContain(grant.accessToken)
+    expect(app.lines.join('\n')).not.toContain(body)
+  })
+
+  test('a write refused for the token\'s scope runs no tool and is one denied event with the code insufficient_scope', async () => {
+    const grant = await tokenOf(P.dana, ['specs:read'], AUDIT_CLIENT_ID)
+    const before = (await toolEvents(grant.grantId)).length
+    const res = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[3], body: 'scope probe text' } } }),
+    })
+    expect(res.status).toBe(403)
+    const rows = (await toolEvents(grant.grantId)).slice(before)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ org_id: null, outcome: 'denied', target_type: 'work_item', target_id: K[3], details: { tool: 'add_comment', code: 'insufficient_scope', clientVersion: null } })
+    expect(JSON.stringify(rows)).not.toContain('scope probe text')
+    expect(app.logs().some((l) => l.event === 'mcp.request' && l.grant_id === grant.grantId && l.status === 403 && l.method === 'tools/call')).toBe(true)
+  })
+
+  test('the internal /metrics has the MCP series and no id in any label', async () => {
+    const res = await app.request('/metrics', { listener: 'internal' })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="get_work_item",outcome="success",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="get_work_item",outcome="denied",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="update_work_item_status",outcome="refused",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="add_comment",outcome="denied",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_requests_total\{method="tools\/call",status="200"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_requests_total\{method="tools\/call",status="403"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_duration_ms_bucket\{tool="list_work_items",le="\+Inf"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_clients_active [1-9]/m)
+    expect(text).not.toMatch(UUID_LABEL)
+  })
 })
 
 /** `packages/shared/src/mcp/client.ts`, imported at run time so this package's type check does not follow it. */

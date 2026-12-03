@@ -65,6 +65,10 @@ run "each_account_trusts_exactly_its_subject_and_deploy_is_denied_the_rest" {
     condition     = endswith(output.deploy_role_id, ".iam.gserviceaccount.com") && endswith(output.launch_status_role_id, ".iam.gserviceaccount.com")
     error_message = "The role ids are service account emails."
   }
+  assert {
+    condition     = output.deploy_principal_id == output.deploy_role_id
+    error_message = "On Google Cloud the cluster names the deploy account by its email too."
+  }
 }
 
 run "a_job_of_another_environment_cannot_get_this_role" {

@@ -98,11 +98,12 @@ resource "aws_db_instance" "this" {
   backup_window            = "06:00-06:30"
   maintenance_window       = "sun:07:00-sun:08:00"
   copy_tags_to_snapshot    = true
-  delete_automated_backups = false
+  delete_automated_backups = local.conformance
 
-  deletion_protection       = var.deletion_protection
-  skip_final_snapshot       = false
-  final_snapshot_identifier = "${local.identifier}-final"
+  deletion_protection = var.deletion_protection
+  # A conformance run (OPS-17) leaves nothing behind it.
+  skip_final_snapshot       = local.conformance
+  final_snapshot_identifier = local.conformance ? null : "${local.identifier}-final"
 
   auto_minor_version_upgrade            = true
   iam_database_authentication_enabled   = true

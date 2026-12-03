@@ -107,3 +107,15 @@ run "ids_known_only_after_apply_still_plan" {
     source = "./tests/unknown-ids"
   }
 }
+
+run "a_conformance_run_deletes_its_secrets_at_once" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = alltrue([for s in aws_secretsmanager_secret.this : s.recovery_window_in_days == 0 && startswith(s.name, "nexgile/confab12cd/") && s.tags["nexgile:env"] == "conformance"])
+    error_message = "An OPS-17 conformance run's secrets are deleted without a recovery window, under the run's own path."
+  }
+}

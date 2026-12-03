@@ -45,3 +45,23 @@ describe('work items alert rules (SPC-10)', () => {
     }
   })
 })
+
+describe('work item views alert rule (SPC-11)', () => {
+  const views = groups.filter((g) => g.name === 'specs-work-item-views').flatMap((g) => g.rules)
+
+  test('the list over 500 ms at the 95th percentile for 15 minutes is a ticket, on the list route only', () => {
+    expect(views.map((r) => [r.alert, r.labels.severity, r.labels.owner, r.for ?? null])).toEqual([['SpecsWorkItemsListSlow', 'ticket', 'SPC-11', '15m']])
+    const expr = views[0]!.expr.replace(/\s+/g, ' ')
+    expect(expr).toContain('histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route="specs.workItems.list"}[5m])) ) > 0.5')
+  })
+
+  test('it reads a registered metric and names a runbook that mentions it and the slow-query log', () => {
+    const registered = new Set(platformMetricCatalogue().map((m) => m.name))
+    for (const name of ['http_request_duration_seconds', 'specs_work_items_bulk_edits_total', 'specs_work_items_bulk_items_total', 'specs_work_items_move_conflicts_total', 'specs_views_outdated_total']) {
+      expect({ metric: name, registered: registered.has(name) }).toEqual({ metric: name, registered: true })
+    }
+    const runbook = readFileSync(resolve(ROOT, views[0]!.annotations.runbook_url), 'utf-8')
+    expect(runbook).toContain('SpecsWorkItemsListSlow')
+    expect(runbook).toContain('specs.work_items.slow_query')
+  })
+})

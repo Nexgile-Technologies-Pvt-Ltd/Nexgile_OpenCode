@@ -17,7 +17,7 @@ resource "google_storage_bucket" "this" {
   for_each                    = var.buckets
   name                        = local.bucket_names[each.key]
   location                    = upper(data.google_client_config.current.region)
-  force_destroy               = false
+  force_destroy               = local.conformance
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
   labels                      = merge(local.labels, { "nexgile_bucket" = each.key })

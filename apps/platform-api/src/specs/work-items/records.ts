@@ -63,8 +63,19 @@ export async function requireItem(tx: OrgTx, ref: string): Promise<ItemLocation>
   return found
 }
 
-/** Register the `spec_work_item` resolver (a key or an id; once per registry). */
+/**
+ * Register the `spec_work_item` resolver (a key or an id) and SPC-11's `spec_phase` (a phase of a project, by id);
+ * once per registry.
+ */
 export function registerWorkItemResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  if (!registry.get('spec_phase')) {
+    registry.register(
+      specsResolver('spec_phase', async (tx, id) => {
+        const rows = await tx.named('specs.authz.phase')<{ projectId: string }>`select project_id as "projectId" from spec_project_phases where id = ${id} and org_id = ${tx.orgId}`
+        return rows[0] ? { projectId: rows[0].projectId } : null
+      }),
+    )
+  }
   if (registry.get('spec_work_item')) return
   registry.register(
     specsResolver(
@@ -147,6 +158,14 @@ export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolea
   }
   const rows = await tx.named('specs.work_items.read')<WorkItemRow>`select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)} where w.id = ${id} and w.org_id = ${tx.orgId}`
   return rows[0] ? normalise(rows[0]) : null
+}
+
+/** Items by id (any state; one query), in no particular order: a page of SPC-11's query reads its rows here. */
+export async function readItemsByIds(tx: OrgTx, ids: readonly string[]): Promise<WorkItemRow[]> {
+  if (ids.length === 0) return []
+  const rows = await tx.named('specs.work_items.read_many')<WorkItemRow>`
+    select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)} where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(ids)}::uuid[])`
+  return rows.map(normalise)
 }
 
 function normalise(r: WorkItemRow): WorkItemRow {
@@ -308,49 +327,6 @@ export function criteriaText(spec: SpecInfo | null, ids: readonly string[]): Arr
 }
 
 // ---- lists ----
-
-export interface ListFilter {
-  status?: WorkItemStatus
-  /** A person's id, `me` already turned into the caller's id, or `none`. */
-  assignee?: string
-  specId?: string
-  label?: string
-  phase?: string
-  q?: string
-  limit: number
-  cursor?: string
-}
-
-/** `LIKE` text for `q`: the words as typed, wildcards taken literally. */
-const likeText = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-
-/** A project's items in key order (keyset pages); items of deleted specs are left out. */
-export async function listItems(tx: OrgTx, projectId: string, f: ListFilter): Promise<{ items: WorkItemRow[]; nextCursor: string | null }> {
-  const after = decodeCursor(f.cursor)
-  const afterNumber = after ? Number(after.us) : null
-  const assignee = f.assignee && f.assignee !== 'none' ? f.assignee : null
-  const keyNumber = f.q && /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/i.test(f.q) ? Number(f.q.slice(f.q.lastIndexOf('-') + 1)) : f.q && /^[1-9][0-9]{0,8}$/.test(f.q) ? Number(f.q) : null
-  const rows = await tx.named('specs.work_items.list')<WorkItemRow>`
-    select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)}
-    left join specs s on s.id = w.spec_id and s.org_id = w.org_id
-    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and s.deleted_at is null
-      and (${f.status ?? null}::text is null or w.status = ${f.status ?? null})
-      and (${assignee}::uuid is null or w.assignee_user_id = ${assignee}::uuid)
-      and (${f.assignee === 'none'} = false or w.assignee_user_id is null)
-      and (${f.specId ?? null}::uuid is null or w.spec_id = ${f.specId ?? null}::uuid)
-      and (${f.phase ?? null}::uuid is null or w.phase_id = ${f.phase ?? null}::uuid)
-      and (${f.label ?? null}::text is null or exists (
-            select 1 from work_item_label_links ll join work_item_labels l on l.id = ll.label_id and l.org_id = ll.org_id
-            where ll.org_id = w.org_id and ll.item_id = w.id and lower(l.name) = lower(${f.label ?? null})))
-      and (${f.q ?? null}::text is null or w.title ilike ${f.q ? likeText(f.q) : null} or w.number = ${keyNumber}::int)
-      and (${afterNumber}::int is null or w.number > ${afterNumber}::int)
-    order by w.number
-    limit ${f.limit + 1}`
-  const more = rows.length > f.limit
-  const items = rows.slice(0, f.limit).map(normalise)
-  const last = items[items.length - 1]
-  return { items, nextCursor: more && last ? encodeCursor(String(last.number), last.id) : null }
-}
 
 export interface EventRow {
   id: string

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,7 +53,7 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-10, SPC-12, SPC-13 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-10, SPC-11, SPC-12, SPC-13 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
     const jsonRoutes = [
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
@@ -67,6 +67,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_VERSIONS_ROUTES),
       ...Object.keys(SPECS_REPO_ROUTES),
       ...Object.keys(SPECS_PRS_ROUTES),
+      ...Object.keys(SPECS_VIEW_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
@@ -178,6 +179,21 @@ describe('the specs module sources', () => {
         'specs.workItems.removeLink specs.workItem.write spec_work_item',
         'specs.workItems.restore specs.workItem.write spec_work_item',
         'specs.workItems.update specs.workItem.write spec_work_item',
+        // SPC-11: a saved view is checked in its handler (its owner; a shared one also the project's admins)
+        'specs.workItems.bulk specs.workItem.write spec_project',
+        'specs.workItems.groups specs.project.view spec_project',
+        'specs.workItems.move specs.workItem.write spec_work_item',
+        'specs.workItems.myWork org.read -',
+        'specs.views.create specs.project.view spec_project',
+        'specs.views.delete org.read -',
+        'specs.views.list specs.project.view spec_project',
+        'specs.views.myWorkCreate org.read -',
+        'specs.views.myWorkList org.read -',
+        'specs.views.update org.read -',
+        'specs.phases.create specs.workItem.write spec_project',
+        'specs.phases.delete specs.workItem.write spec_phase',
+        'specs.phases.list specs.project.view spec_project',
+        'specs.phases.update specs.workItem.write spec_phase',
       ].sort(),
     )
   })

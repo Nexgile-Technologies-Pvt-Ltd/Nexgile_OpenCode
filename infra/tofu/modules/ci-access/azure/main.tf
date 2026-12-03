@@ -4,7 +4,8 @@
 # repo:<owner>/<name>:environment:<env>, so a staging job can never get the
 # production identity; OPS-10's launch-status identity trusts only
 # <env>-launch-status. deploy_role_id and launch_status_role_id are the
-# identities' client ids, which azure/login takes.
+# identities' client ids, which azure/login takes; deploy_principal_id is the
+# deploy identity's object id, which role assignments (cluster/azure) take.
 #
 # Rights, each on one resource of the environment (named as the registry,
 # object-storage and dns-tls folders name them):
@@ -96,6 +97,7 @@ resource "azurerm_role_assignment" "deploy" {
 locals {
   outputs = {
     deploy_role_id        = azurerm_user_assigned_identity.this["deploy"].client_id
+    deploy_principal_id   = azurerm_user_assigned_identity.this["deploy"].principal_id
     launch_status_role_id = azurerm_user_assigned_identity.this["launch-status"].client_id
   }
 }

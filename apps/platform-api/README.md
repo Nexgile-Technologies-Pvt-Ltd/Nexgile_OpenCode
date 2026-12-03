@@ -609,7 +609,7 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/work-items?status=&assignee=me\|none\|<id>&specId=&label=&phase=&q=&limit=&cursor=` | `specs.workItems.list` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items?…` (SPC-11's `WorkItemQuery`: filters, sort, `fields`, `limit`, `cursor`; see [Work item views](#work-item-views)) | `specs.workItems.list` | `specs.project.view` |
 | `POST /spec-projects/:projectId/work-items` `{ title, specId?, status?, priority?, type?, assigneeId?, parent?, phaseId?, startDate?, dueDate?, labels?, description?, requirementIds?, blockedReason? }` | `specs.workItems.create` (201, `Idempotency-Key`) | `specs.workItem.write` |
 | `GET /work-items/:key?include=brief` | `specs.workItems.get` | `specs.project.view` |
 | `PATCH /work-items/:key` `{ version, …fields }` | `specs.workItems.update` | `specs.workItem.write` |
@@ -703,6 +703,75 @@ Both use `withLiveDocuments` (`standalone.ts`): this process's co-editing servic
 Tests: `src/specs/work-items/__tests__/{routes,dependencies,brief,status-mapping,generate,sync,claims}.test.ts`,
 `work-items.integration.ts` and `fixtures.integration.ts`, `test/seed-spec-work-items.integration.ts`; the role
 matrix of every route is in `src/specs/__tests__/api.integration.ts`.
+
+## Work item views
+
+`src/specs/work-items/{query,bulk,views,view-routes,seed-large,views-export}.ts` are the views of a project's work items
+(SPC-11; migrations `0057_specs_saved_views.sql` and `0058_specs_work_items_view_indexes.sql`; the words are in
+[docs/specs/work-item-views.md](../../docs/specs/work-item-views.md)): one query for the table, board, roadmap and "My
+work", the counts of their groups, bulk edit, moving a card, saved views and phases.
+
+**Endpoints** (schemas in `packages/platform-client/src/schemas/specs-work-items.ts` and `specs-views.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&phase=none\|<id>&specId=&parent=none\|<key>&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
+| `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
+| `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
+| `GET /work-items?…` (the same query; `assignee` defaults to `me`) | `specs.workItems.myWork` | `org.read`, then only projects the person can view |
+| `GET`, `POST /spec-projects/:projectId/views` `{ name, kind, query, layout?, shared? }` | `specs.views.list`, `.create` (201, `Idempotency-Key`) | `specs.project.view` (sharing: `specs.workItem.write`) |
+| `GET`, `POST /my-work/views` `{ name, kind, query, layout? }` | `specs.views.myWorkList`, `.myWorkCreate` (201) | `org.read` |
+| `PATCH /views/:viewId` `{ name?, query?, layout?, shared?, position? }`, `DELETE /views/:viewId` | `specs.views.update`, `.delete` (204) | its owner; a shared view also the project's admins (`specs.project.manage`) |
+| `GET`, `POST /spec-projects/:projectId/phases` `{ name, position?, startDate?, targetDate? }` | `specs.phases.list`, `.create` (201, `Idempotency-Key`) | `specs.project.view`, `specs.workItem.write` |
+| `PATCH /phases/:phaseId` `{ name?, position?, startDate?, targetDate? }`, `DELETE /phases/:phaseId` | `specs.phases.update`, `.delete` (204) | `specs.workItem.write` |
+
+- **The query** (`WorkItemQuery`, strict): an unknown key, `q` over 200 characters, more than 50 values in a filter, a
+  `limit` over 200, a sort key or column outside the fixed lists, or a cursor this service did not make for this sort
+  answers 400 `validation_failed` naming the field, before any transaction opens. Each filter and sort key picks a
+  fragment written in `query.ts`, and every value is a bound parameter. Values of one filter are or-ed, filters and-ed;
+  `blocked=true` is the Blocked status or waiting for an item that is not Done or Canceled. One or two sort keys (`-`
+  reverses one); the item's key ends every sort, and nulls come last both ways. `fields` returns those columns and
+  `id`, `key`, `number`, `projectId`, `version`, `updatedAt` (`pullRequests` and `waitsFor` are only there when asked).
+- **Pages.** The cursor is the last row's sort values, base64url JSON with a checksum, tied to the sort it was made
+  for. A page is two reads: the ids in order (`specs.work_items.query`, keyset, `limit + 1`), then the items.
+- **Groups.** Statuses, priorities and types in their fixed order, empty ones too; people, phases (by position) and
+  labels (by name) with their counts, the "none" group last, at most 1,000 (`truncated`). `total` counts an item once.
+- **Bulk edit** locks the items in id order and refuses the whole edit (409 `version_conflict`, `details.stale`: each
+  stale key and its version now) when any was read at an older version; any other refusal names its item. Each item
+  gets its own history rows and `specs.work_item.updated`, and the edit one `specs.work_items.bulk_updated`.
+- **Move.** `before` and `after` are items of the same project; the new place is a key between theirs
+  (`keyBetween`, `@nexgile/spec-model`'s `order-key.ts`, compared with `collate "C"`), under the project's
+  `work_item_order` advisory lock. When a neighbour has no key yet, or the new key would pass 48 characters, every key
+  of the project is spread again first (`spreadOrder`). A grouped field goes through SPC-10's `updateWorkItem` (Canceled
+  through `cancelWorkItem`), so its rules and history apply; a place alone adds one version and one activity entry
+  (`fields: ['order']`) and no history row. 409 `version_conflict` (`specs_work_items_move_conflicts_total`), or 409
+  `conflict` with `details.reason: 'phase_gone'` when the phase was deleted meanwhile.
+- **Saved views** (`spec_saved_views`): a personal view is its owner's alone (another person's answers 404), a shared
+  one is seen by everyone who can view the project. The stored query is parsed again on each read: one that no longer
+  parses is answered `outdated: true` (`specs_views_outdated_total`) and never used. Limits: 100 personal views per person
+  in a project (and in "My work"), 50 shared views per project (422 `limit_reached`). When a person leaves the organisation the
+  member hook `specs.saved_views` deletes their personal views; their shared views stay, with `ownerFormer: true`, and
+  admins may change them. A person's views are in their personal export (`saved-views.json`, `views-export.ts`).
+- **Phases** (`spec_project_phases`): names unique in a project ignoring case (409 `conflict`, `phase_name_taken`), a
+  position (the others shift), dates; at most 200 (422). Deleting one moves its items to no phase, each with a new
+  version and a history row. Events `specs.phase.created|updated|deleted`.
+- **Large test data.** `bun scripts/seed-work-items.ts --org <slug> --project <KEY> --items <n> --seed <number>` (from
+  `apps/platform-api`, development and test only: it exits 1 for any other `NEXGILE_ENV`) makes the project if needed,
+  one phase per 500 items and the items, the same for the same seed, through SPC-10's service in the organisation's
+  transactions (`seedLargeProject`; the organisation is found through `db.system('specs.work_items.seed')`).
+
+Metrics: `specs_work_items_bulk_edits_total` and `specs_work_items_bulk_items_total` (their ratio is the mean size of a
+bulk edit), `specs_work_items_move_conflicts_total`, `specs_views_outdated_total`,
+and PLT-01's request metrics for each route id. Log: `specs.work_items.slow_query` (project id, filter keys, never
+values, and the time) for a query over 1 s. Alert `SpecsWorkItemsListSlow` in `infra/observability/alerts/specs.yaml`,
+runbook [specs-work-items-list-slow.md](../../docs/runbooks/specs-work-items-list-slow.md).
+
+Tests: `src/specs/work-items/__tests__/views.test.ts`, `views.integration.ts` (each filter and sort against SQL, bulk,
+1,300 moves, views, phases, "My work", member removal, the export part) and `views-scale.integration.ts` (20,000 items:
+p95 of 50 mixed requests under 200 ms, `EXPLAIN` reads indexes); `packages/platform-client/test/specs-work-item-views.test.ts`;
+`packages/spec-model/src/__tests__/order-key.test.ts`.
 
 ## Pull requests that follow work items
 

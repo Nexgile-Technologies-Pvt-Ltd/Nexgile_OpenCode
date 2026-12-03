@@ -126,6 +126,6 @@ changes within 5 minutes give one notification.
 ## Limits
 
 20,000 items a project, 50 dependencies and 50 links an item, 500 labels a project and 20 an item; titles of 1 to 300
-characters and description sections of at most 16 KB; 120 changes a minute per person, which an agent, MCP client or
+characters and description sections of at most 16 KB; 120 changes a minute per person on each route (each change route counts on its own), which an agent, MCP client or
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
 who leaves the organisation stays shown as "Former member" until someone changes the assignee.

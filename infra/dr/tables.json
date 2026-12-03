@@ -251,6 +251,9 @@
   "spec_review_requests": {
     "optional": true
   },
+  "spec_saved_views": {
+    "optional": true
+  },
   "spec_suggestions": {
     "optional": true
   },

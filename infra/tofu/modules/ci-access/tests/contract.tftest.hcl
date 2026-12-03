@@ -17,7 +17,7 @@ run "staging_role_trusts_only_staging_jobs_of_this_repository" {
     error_message = "The role trusts exactly the staging environment of this repository."
   }
   assert {
-    condition     = output.oidc_issuer == "https://token.actions.githubusercontent.com" && output.deploy_role_id != ""
+    condition     = output.oidc_issuer == "https://token.actions.githubusercontent.com" && output.deploy_role_id != "" && output.deploy_principal_id != ""
     error_message = "GitHub Actions is the issuer; every output present."
   }
   assert {

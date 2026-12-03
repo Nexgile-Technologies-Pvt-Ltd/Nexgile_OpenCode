@@ -117,10 +117,12 @@ describe('bodies', () => {
   })
 
   test('the list filters', () => {
-    expect(WorkItemListQuery.parse({ assignee: 'me', status: 'ready', q: ' NEX-3 ' })).toEqual({ limit: 25, assignee: 'me', status: 'ready', q: 'NEX-3' })
+    expect(WorkItemListQuery.parse({ assignee: 'me', status: 'ready', q: ' NEX-3 ' })).toEqual({ limit: 25, assignee: ['me'], status: ['ready'], q: 'NEX-3' })
     expect(fails(WorkItemListQuery.safeParse({ assignee: 'someone' }))).toBe(true)
     expect(fails(WorkItemListQuery.safeParse({ q: 'x'.repeat(201) }))).toBe(true)
-    expect(fails(WorkItemListQuery.safeParse({ limit: '101' }))).toBe(true)
+    // SPC-11 raised the page to 200
+    expect(fails(WorkItemListQuery.safeParse({ limit: '201' }))).toBe(true)
+    expect(WorkItemListQuery.parse({ limit: '200' }).limit).toBe(200)
   })
 })
 
@@ -235,10 +237,12 @@ describe('the routes', () => {
   })
 
   test('reads are for viewers at 600 a minute; writes for editors at 120 a minute, with their own audit rows', () => {
+    // "My work" (SPC-11) reads across the organisation's projects: a member, and its query keeps the projects they can view
+    const orgWide = new Set(['specs.workItems.myWork'])
     for (const [id, h] of Object.entries(handlers)) {
       const method = SPECS_WORK_ITEM_ROUTES[id as keyof typeof SPECS_WORK_ITEM_ROUTES].method
       if (method === 'GET') {
-        expect({ id, action: h.authz.action, rate: h.rateLimit, audit: h.audit }).toEqual({ id, action: 'specs.project.view', rate: READS, audit: null })
+        expect({ id, action: h.authz.action, rate: h.rateLimit, audit: h.audit }).toEqual({ id, action: orgWide.has(id) ? 'org.read' : 'specs.project.view', rate: READS, audit: null })
       } else {
         expect({ id, rate: h.rateLimit, audit: typeof (h.audit as { none?: string })?.none }).toEqual({ id, rate: WRITES, audit: 'string' })
       }

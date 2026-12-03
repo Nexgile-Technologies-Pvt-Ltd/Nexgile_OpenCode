@@ -31,14 +31,18 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
 | Web end-to-end | `web-e2e.yml` | pull requests that change the web app, the platform, the runner or their packages, every push to `main`, by hand | one job: the development-runner suite, then the local stack (`cloud:dev --detach`) and its suite, `@smoke` first, in Chromium, Firefox and WebKit; the report, traces and stack logs as an artifact; see [`apps/web/e2e/README.md`](../apps/web/e2e/README.md) |
 | Web end-to-end nightly | `web-e2e-nightly.yml` | nightly 02:00 UTC, by hand | the `@nightly` and `@smoke` journeys against real GitHub and a real model (they need the `NEXGILE_E2E_*` secrets the owner sets, see [Nightly run](../apps/web/e2e/README.md#nightly-run)) |
+| Cloud conformance | `cloud-conformance.yml` | Mondays 04:37 UTC, by hand (input `cloud`: `all`, `gcp`, `azure` or `oci`) | `conformance`, one job per cloud in the `conformance` environment: logs in with the job's OIDC token, applies `infra/tofu/envs/conformance-<cloud>`, runs the suites, destroys even after a failure, checks that the cloud lists nothing of the run and attaches the reports (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#conformance-runs) |
+| Cloud conformance clean-up | `cloud-conformance-clean-up.yml` | daily 06:17 UTC, by hand (inputs `cloud`, `dry_run`) | `clean-up`, one job per cloud in the `conformance` environment and in the conformance job's concurrency group: keeps the account's budget, then deletes what conformance runs left once their `nexgile:expires` has passed (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#the-clean-up-job) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
-and `update-e2e` has only `actions: write`, to start Update end-to-end) and every job has a
+and `update-e2e` has only `actions: write`, to start Update end-to-end; the jobs of Cloud conformance and its clean-up add `id-token: write`, the
+only jobs that ask for an OIDC token, to log in to the clouds without a stored key) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
 branch (`cancel-in-progress: true`); Release, Rollout (both in the `release` group, so a rollout
-never changes a feed while a release publishes it), Update end-to-end and Main health never cancel. Tests, Cloud CI,
+never changes a feed while a release publishes it), Update end-to-end, Main health, Cloud conformance and its clean-up (one group per cloud, shared,
+so the clean-up never runs beside a live run; a cancelled job could leave its run undestroyed) never cancel. Tests, Cloud CI,
 Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend
@@ -692,6 +696,10 @@ manager):
    Secrets and variables → Actions → Variables). Turn on Dependabot security
    updates (Settings → Advanced Security). Then run Security by hand on `main`
    with `full_history` checked once.
+4. **Cloud conformance (OPS-17, #570):** a GCP project, an Azure subscription and an OCI compartment for the
+   runs, each with its budget, and the `conformance` environment's variables and secret, as
+   [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#conformance-runs) lists them. Until then each run, and each
+   daily clean-up, fails at its first step and names what is missing.
 
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute

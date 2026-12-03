@@ -64,3 +64,15 @@ run "ids_known_only_after_apply_still_plan" {
     source = "./tests/unknown-ids"
   }
 }
+
+run "a_conformance_run_deletes_its_repositories_with_their_images" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = alltrue([for r in aws_ecr_repository.this : r.force_delete && r.tags["nexgile:env"] == "conformance"])
+    error_message = "An OPS-17 conformance run is destroyed with its images; nothing is left behind."
+  }
+}

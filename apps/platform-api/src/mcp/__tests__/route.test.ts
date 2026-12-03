@@ -12,7 +12,8 @@ import type { LegalGate } from '../../legal/acceptance.ts'
 import { ALLOW_ALL_LEGAL_GATE } from '../../legal/acceptance.ts'
 import { newCredential } from '../../modules/oauth/tokens.ts'
 import { MCP_CORS_ALLOWED_HEADERS, MCP_REQUESTS_PER_IP_PER_MINUTE } from '../gate.ts'
-import { INSPECTOR, initialize, ORG, setup, USER, type Setup } from './helpers.ts'
+import { SPECS_MCP_INSTRUCTIONS } from '../instructions.ts'
+import { GRANT, INSPECTOR, initialize, ORG, setup, USER, type Setup } from './helpers.ts'
 
 describe('POST /mcp before the tools', () => {
   let s: Setup
@@ -198,6 +199,25 @@ describe('POST /mcp: a stateless server per request', () => {
     await s.request({ body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'whoami', arguments: {} } } })
     expect(JSON.stringify(s.logs())).not.toContain(s.token)
   })
+
+  test('each request whose body was read is logged as mcp.request with its method and status, the scope refusal included', async () => {
+    const s = await setup({ scopes: ['specs:read'] })
+    await s.request({ body: initialize() })
+    const refused = await s.request({ body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_comment', arguments: { item: 'NEX-2', body: 'hidden words' } } } })
+    expect(refused.status).toBe(403)
+    await s.request({ raw: '{not json' })
+    const lines = s.logs().filter((l) => l.event === 'mcp.request')
+    expect(lines.map((l) => [l.method, l.status])).toEqual([
+      ['initialize', 200],
+      ['tools/call', 403],
+      ['other', 400],
+    ])
+    for (const l of lines) {
+      expect(l.grant_id).toBe(GRANT)
+      expect(typeof l.duration_ms).toBe('number')
+    }
+    expect(JSON.stringify(s.logs())).not.toContain('hidden words')
+  })
 })
 
 describe('POST /mcp with the SDK client', () => {
@@ -207,6 +227,7 @@ describe('POST /mcp with the SDK client', () => {
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(`${s.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${s.token}` } } }))
       expect(client.getServerVersion()).toEqual({ name: SPECS_MCP_SERVER_NAME, version: '1.2.3' })
+      expect(client.getInstructions()).toBe(SPECS_MCP_INSTRUCTIONS)
       const { tools } = await client.listTools()
       expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
       const result = await client.callTool({ name: 'whoami', arguments: {} })

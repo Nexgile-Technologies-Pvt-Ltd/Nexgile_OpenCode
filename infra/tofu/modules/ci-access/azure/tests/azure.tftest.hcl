@@ -83,4 +83,8 @@ run "role_ids_are_client_ids" {
     condition     = output.deploy_role_id == "66666666-6666-6666-6666-666666666666" && output.oidc_issuer == "https://token.actions.githubusercontent.com" && output.oidc_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:staging"
     error_message = "deploy_role_id is the identity's client id, for azure/login."
   }
+  assert {
+    condition     = output.deploy_principal_id == "55555555-5555-5555-5555-555555555555"
+    error_message = "deploy_principal_id is the identity's object id, for the cluster's role assignments."
+  }
 }
