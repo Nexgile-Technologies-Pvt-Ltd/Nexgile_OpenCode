@@ -69,6 +69,20 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
     rejectCallback = reject;
   });
 
+  // Stop listening and keep no connection open. A browser reuses a keep-alive
+  // connection to the same host and port, so a server that only stopped
+  // listening went on receiving the next flow's callback on this port (the
+  // desktop app's account sign-in followed at once by its workspace source's
+  // sign-in), and the new server never saw it. Every answer therefore says
+  // `Connection: close`, and idle connections are dropped here.
+  const shutDown = () => {
+    if (!server) return;
+    const closing = server;
+    server = null;
+    closing.close();
+    closing.closeIdleConnections?.();
+  };
+
   // Build the request handler. It closes over `boundPort` which is set before
   // any requests can arrive (the browser isn't opened until after we return).
   const requestHandler = async (req: import('http').IncomingMessage, res: import('http').ServerResponse) => {
@@ -76,7 +90,8 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
       const url = new URL(req.url || '/', `http://localhost:${boundPort}`);
 
       if (!allowedPaths.has(url.pathname)) {
-        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
+        // Not a callback (the browser's /favicon.ico): keep waiting for it.
         res.end('Not found');
         return;
       }
@@ -103,13 +118,10 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
         deeplinkUrl: (hasCode && !hasError) ? deeplinkUrl : undefined,
       });
 
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
       res.end(html);
 
-      if (server) {
-        server.close();
-        server = null;
-      }
+      shutDown();
 
       if (resolveCallback) {
         resolveCallback(payload);
@@ -122,16 +134,13 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
         appType,
       });
 
-      res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
       res.end(html);
+
+      shutDown();
 
       if (rejectCallback) {
         rejectCallback(error instanceof Error ? error : new Error(String(error)));
-      }
-    } finally {
-      if (server) {
-        server.close();
-        server = null;
       }
     }
   };
@@ -179,11 +188,6 @@ export async function createCallbackServer(options?: CreateCallbackServerOptions
   return {
     promise: callbackPromise,
     url: callbackUrl,
-    close: () => {
-      if (server) {
-        server.close();
-        server = null;
-      }
-    },
+    close: shutDown,
   };
 }
