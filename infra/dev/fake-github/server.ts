@@ -23,6 +23,7 @@ import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
+import { devPullsRoute, issueCommentsRoute } from './dev-pulls.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
@@ -93,6 +94,11 @@ export interface FakeGitHubFault {
   body?: unknown
   /** How many requests it answers (default: every one until removed). */
   times?: number
+  /**
+   * Wait this long before answering (SPC-12: a GraphQL read that times out). With `status` 0 the request is then
+   * answered as usual, so a fault can delay without changing the answer.
+   */
+  delayMs?: number
 }
 
 /**
@@ -475,6 +481,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ event: delivery.event, delivery: delivery.id, target: delivery.target, status: delivery.status, error: delivery.error, response: text.slice(0, 500) }, res.ok ? 200 : 502)
     }
 
+    // SPC-12 step 9: pull requests changed by hand, each with its signed webhook (dev-pulls.ts)
+    if (seg[0] === '_dev' && seg[1] === 'pulls') {
+      const author = fixtures.users[0]?.login ?? state.botLogin
+      const answered = await devPullsRoute({ state, author, sendWebhook, lastDeliveryId: () => deliveries.at(-1)?.id }, req, seg, b)
+      if (answered) return answered
+    }
+
     if (method === 'GET' && seg[0] === 'users' && seg.length === 2) {
       const found = loginJson(state, seg[1]!, b)
       return found ? json(found) : notFound()
@@ -550,6 +563,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (!p) return notFound()
         return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
       }
+      const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
+      if (comments) return comments
       if (rest[0] === 'check-runs') {
         if (method === 'POST' && rest.length === 1) {
           const denied = write('checks')
@@ -609,8 +624,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const fault = faults.find(f => f.left > 0 && (!f.method || f.method === req.method) && (typeof f.path === 'string' ? f.path === path : f.path.test(path)))
     try {
       const gitPath = parseGitPath(url.pathname)
-      if (fault) {
-        fault.left -= 1
+      if (fault) fault.left -= 1
+      if (fault?.delayMs) await Bun.sleep(fault.delayMs)
+      if (fault && fault.status !== 0) {
         res = json(fault.body ?? { message: `fault ${fault.status}`, documentation_url: 'https://docs.github.com/rest' }, fault.status, fault.headers ?? {})
       } else if (gitPath && repositoryFaults.has(gitPath.fullName.toLowerCase())) {
         const f = repositoryFaults.get(gitPath.fullName.toLowerCase())!

@@ -7,6 +7,11 @@ mock_provider "google" {
       project = "nexgile-staging"
     }
   }
+  mock_data "google_storage_project_service_account" {
+    defaults = {
+      email_address = "service-123@gs-project-accounts.iam.gserviceaccount.com"
+    }
+  }
   mock_resource "google_kms_crypto_key" {
     defaults = {
       id = "projects/nexgile-staging/locations/us-central1/keyRings/nexgile-staging/cryptoKeys/nexgile-staging-data"
@@ -35,6 +40,14 @@ run "one_rotated_key_per_purpose_in_the_region" {
   assert {
     condition     = google_kms_crypto_key.this["workspace-secrets"].name == "nexgile-staging-workspace-secrets"
     error_message = "Key names are the contract's aliases."
+  }
+}
+
+run "cloud_storage_may_use_every_key" {
+  command = plan
+  assert {
+    condition     = toset(keys(google_kms_crypto_key_iam_member.gcs_agent)) == toset(["data", "workspace-secrets", "backups"]) && alltrue([for g in google_kms_crypto_key_iam_member.gcs_agent : g.role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" && g.member == "serviceAccount:service-123@gs-project-accounts.iam.gserviceaccount.com"])
+    error_message = "Cloud Storage's service agent encrypts and decrypts with each key, granted once per key."
   }
 }
 

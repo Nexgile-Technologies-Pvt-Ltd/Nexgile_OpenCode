@@ -26,9 +26,14 @@
  *   project, read, change, cancel, restore and delete Acme's item (by key and by id), read its brief, history and
  *   comments, comment, add and remove a dependency and a link, and generate items from Acme's spec, exactly as for ones
  *   that do not exist, and no answer holds Acme's text; Acme's two items (kept between runs) read the same afterwards.
+ * - Versions (SPC-06): Globex's people, under Acme's organisation and their own, list, name, read, download, rename,
+ *   compare and restore Acme's document's versions, read Acme's project's history, and preview and restore Acme's spec
+ *   to a point in time, exactly as for ones that do not exist, and no answer holds Acme's text; Globex's owner comparing
+ *   Globex's own document with Acme's version is answered as for an unknown version. Acme's named version (kept between
+ *   runs), its named versions and its document's revision read the same afterwards.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): versions SPC-06, search SPC-14, attachments SPC-17, knowledge
+ * it gets written): search SPC-14, attachments SPC-17, knowledge
  * SAG-02, agent chats SAG-09, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
  * are used).
  */
@@ -38,13 +43,17 @@ import {
   AddWorkItemLinkBody,
   ApprovePhaseBody,
   CancelWorkItemBody,
+  CreateDocumentVersionBody,
   CreateWorkItemBody,
   CreateWorkItemCommentBody,
   DecideSuggestionsBody,
   RegisterSuggestionBody,
+  RenameDocumentVersionBody,
   ReopenPhaseBody,
   RequestReviewBody,
+  RestoreVersionBody,
   SPECS_COLLAB_CLOSE_CODES,
+  SpecRestoreBody,
   UpdateApprovalPolicyBody,
   UpdateWorkItemBody,
   WorkItemStateBody,
@@ -153,7 +162,6 @@ it("Globex's request for Acme's project event stream answers as for a project th
 })
 
 const PENDING: Array<[string, RegExp, string, string]> = [
-  ["Globex cannot read, compare or restore Acme's versions", /\/documents\/:documentId\/versions\b|\/document-versions\//, 'SPC-06', 'version history'],
   ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
   ["Globex cannot read Acme's attachments", /\/attachments\b/, 'SPC-17', 'attachments'],
   ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
@@ -513,6 +521,101 @@ it("Globex cannot read or change Acme's work items", async () => {
     ...['events', 'comments'].map((a) => `GET ${ITEM}/${a}`),
     `DELETE ${ITEM}/dependencies/:otherKey`,
     `DELETE ${ITEM}/links/:linkId`,
+  ])
+}, 180_000)
+
+const DOC_VERSIONS = '/api/v1/orgs/:orgId/documents/:documentId/versions'
+const DOC_COMPARE = '/api/v1/orgs/:orgId/documents/:documentId/compare'
+const VERSION = '/api/v1/orgs/:orgId/document-versions/:versionId'
+const PROJECT_VERSIONS = '/api/v1/orgs/:orgId/spec-projects/:projectId/versions'
+const SPEC_RESTORE_TO = '/api/v1/orgs/:orgId/specs/:specId/restore-to'
+/** The name of the version the case keeps on Acme's document; no answer to Globex may hold it. */
+const VERSION_NAME = 'isolation (OPS-12): a version kept on purpose'
+
+interface KeptVersion {
+  id: string
+  name: string | null
+  revision: number | null
+  markdownSha256: string
+}
+
+/** Acme's named version of its spec's first document (SPC-06): the one an earlier run left, else a new one. */
+async function acmeVersion(w: World): Promise<KeptVersion> {
+  const list = fill(DOC_VERSIONS, { orgId: w.acme.id, documentId: docOf(w.acme) })
+  const found = await callOk<{ items: Array<{ id: string; name: string | null }> }>(w.target, w.acme.owner, 'GET', `${list}?named=true&limit=100`)
+  const id = found.items.find((v) => v.name === VERSION_NAME)?.id ?? (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', list, CreateDocumentVersionBody.parse({ name: VERSION_NAME }))).id
+  return callOk<KeptVersion>(w.target, w.acme.owner, 'GET', fill(VERSION, { orgId: w.acme.id, versionId: id }))
+}
+
+it("Globex cannot read, compare or restore Acme's versions", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${DOC_VERSIONS}`)) waitsFor('SPC-06', 'version history')
+  const version = await acmeVersion(w)
+  const documentId = docOf(w.acme)
+  const own = async () => {
+    const read = await callOk<KeptVersion>(w.target, w.acme.owner, 'GET', fill(VERSION, { orgId: w.acme.id, versionId: version.id }))
+    const named = await callOk<{ items: Array<{ id: string; name: string | null }> }>(w.target, w.acme.owner, 'GET', `${fill(DOC_VERSIONS, { orgId: w.acme.id, documentId })}?named=true&limit=100`)
+    const spec = await callOk<{ documents: Array<{ id: string; revision: number }> }>(w.target, w.acme.owner, 'GET', `/api/v1/orgs/${w.acme.id}/specs/${w.acme.spec.id}`)
+    return JSON.stringify({ version: [read.id, read.name, read.revision, read.markdownSha256], named: named.items.map((v) => [v.id, v.name]), revisions: spec.documents.map((d) => [d.id, d.revision]) })
+  }
+  const before = await own()
+  const revision = (JSON.parse(before) as { revisions: Array<[string, number]> }).revisions.find(([id]) => id === documentId)?.[1] ?? 1
+  const secrets = [...secretsOf(w.acme), VERSION_NAME]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-06's own schemas), so only the refusal can answer
+  const name = CreateDocumentVersionBody.parse({ name: 'Globex was here' })
+  const rename = RenameDocumentVersionBody.parse({ name: 'Globex was here' })
+  const restore = RestoreVersionBody.parse({ revision })
+  const at = new Date().toISOString()
+  const restoreTo = (docId: string) => SpecRestoreBody.parse({ at, revisions: { [docId]: revision } })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's document, version, project and spec
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const unknownDoc = unknownId()
+      const versions = (docId: string) => fill(DOC_VERSIONS, { orgId, documentId: docId })
+      const v = (id: string) => fill(VERSION, { orgId, versionId: id })
+      const unknownVersion = unknownId()
+      await compare(`list (${org})`, who, 'GET', versions(documentId), versions(unknownDoc))
+      await compare(`name the current state (${org})`, who, 'POST', versions(documentId), versions(unknownDoc), name)
+      await compare(`read (${org})`, who, 'GET', v(version.id), v(unknownVersion))
+      await compare(`download (${org})`, who, 'GET', `${v(version.id)}/download`, `${v(unknownVersion)}/download`)
+      await compare(`rename (${org})`, who, 'PATCH', v(version.id), v(unknownVersion), rename)
+      await compare(`restore (${org})`, who, 'POST', `${v(version.id)}/restore`, `${v(unknownVersion)}/restore`, restore)
+      const cmp = (docId: string, from: string) => `${fill(DOC_COMPARE, { orgId, documentId: docId })}?from=${from}&to=current`
+      await compare(`compare (${org})`, who, 'GET', cmp(documentId, version.id), cmp(unknownDoc, unknownVersion))
+      await compare(`project history (${org})`, who, 'GET', fill(PROJECT_VERSIONS, { orgId, projectId: w.acme.project.id }), fill(PROJECT_VERSIONS, { orgId, projectId: unknownId() }))
+      const spec = (id: string) => fill(SPEC_RESTORE_TO, { orgId, specId: id })
+      const unknownSpec = unknownId()
+      await compare(`preview a spec restore (${org})`, who, 'GET', `${spec(w.acme.spec.id)}?at=${encodeURIComponent(at)}`, `${spec(unknownSpec)}?at=${encodeURIComponent(at)}`)
+      await compare(`restore the spec (${org})`, who, 'POST', spec(w.acme.spec.id), spec(unknownSpec), restoreTo(documentId))
+    }
+  }
+  // Globex's owner may compare Globex's own document: Acme's version id there answers as an unused one
+  const ownCompare = (from: string) => `${fill(DOC_COMPARE, { orgId: w.globex.id, documentId: docOf(w.globex) })}?from=${from}&to=current`
+  await compare("compare Globex's own document with Acme's version", w.globex.owner, 'GET', ownCompare(version.id), ownCompare(unknownId()))
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same version, named versions and revisions as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [
+    `GET ${DOC_VERSIONS}`,
+    `POST ${DOC_VERSIONS}`,
+    `GET ${DOC_COMPARE}`,
+    `GET ${VERSION}`,
+    `PATCH ${VERSION}`,
+    `GET ${VERSION}/download`,
+    `POST ${VERSION}/restore`,
+    `GET ${PROJECT_VERSIONS}`,
+    `GET ${SPEC_RESTORE_TO}`,
+    `POST ${SPEC_RESTORE_TO}`,
   ])
 }, 180_000)
 

@@ -272,6 +272,8 @@ export class CodebaseIndex {
     if (!this.watching && Date.now() - this.lastFullCheck > STALE_CHECK_MS) {
       await this.refresh()
     }
+    // Changes the watcher has seen go in now, not after its batch window
+    this.watcher?.flush()
     await this.settle()
     return this.runSearch(query, options)
   }
@@ -286,6 +288,7 @@ export class CodebaseIndex {
 
   async searchSymbols(text: string, limit = 20): Promise<CodebaseSymbolMatch[]> {
     await this.ensureReady()
+    this.watcher?.flush()
     await this.settle()
     const needle = text.trim().toLowerCase()
     const scored: Array<{ match: CodebaseSymbolMatch; score: number }> = []

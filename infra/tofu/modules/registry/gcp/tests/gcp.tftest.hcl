@@ -49,3 +49,10 @@ run "urls_are_regional_docker_urls" {
     error_message = "repository_urls are <region>-docker.pkg.dev/<project>/<repository>."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

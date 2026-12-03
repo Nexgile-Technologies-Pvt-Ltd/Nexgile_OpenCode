@@ -1,6 +1,21 @@
 # Tests of the AWS kms folder (OPS-02 M2) on a mocked provider: no account.
 
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "111111111111"
+    }
+  }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn    = "arn:aws:kms:us-east-2:111111111111:key/00000000-0000-0000-0000-000000000000"
@@ -62,5 +77,26 @@ run "key_ids_are_arns" {
   assert {
     condition     = alltrue([for id in values(output.key_ids) : startswith(id, "arn:aws:kms:")]) && length(output.key_ids) == 3
     error_message = "key_ids are the keys' ARNs."
+  }
+}
+
+run "the_account_keeps_its_keys_and_cloudfront_decrypts_only_with_the_data_key" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for p in ["data", "workspace-secrets", "backups"] : one([for s in data.aws_iam_policy_document.key[p].statement : s if s.sid == "AccountIam"]).principals == toset([{ type = "AWS", identifiers = toset(["arn:aws:iam::111111111111:root"]) }])])
+    error_message = "Every key keeps AWS's default policy: the account's IAM decides who uses it."
+  }
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.key["data"].statement : s.actions if s.sid == "CloudFrontReadsWebBuckets"]) == toset(["kms:Decrypt"])
+    error_message = "CloudFront may decrypt with the data key, to serve the web buckets."
+  }
+  assert {
+    condition     = toset(flatten([for s in data.aws_iam_policy_document.key["data"].statement : [for c in s.condition : c.values] if s.sid == "CloudFrontReadsWebBuckets"])) == toset(["111111111111", "arn:aws:cloudfront::111111111111:distribution/*"])
+    error_message = "Only this account's distributions."
+  }
+  assert {
+    condition     = alltrue([for p in ["workspace-secrets", "backups"] : length(data.aws_iam_policy_document.key[p].statement) == 1])
+    error_message = "No other key lets CloudFront in."
   }
 }

@@ -14,8 +14,11 @@
 locals {
   vault_name = try(regex("^https://([a-z0-9-]{3,24})\\.vault\\.azure\\.net/keys/[A-Za-z0-9-]+/?$", var.kms_key_id)[0], "")
   uuid       = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  # Keyed by position: on an environment's first apply a reader may not exist
+  # yet, and the plan must still know how many grants there are. A reader that
+  # is not an object id is refused by the precondition below.
   grants = merge([for n, ids in var.readers : {
-    for id in ids : "${n} ${id}" => { name = n, principal = id } if can(regex(local.uuid, id))
+    for i, id in ids : "${n} ${i}" => { name = n, principal = id }
   }]...)
 }
 

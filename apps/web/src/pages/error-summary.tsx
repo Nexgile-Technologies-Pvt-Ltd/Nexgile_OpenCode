@@ -59,9 +59,9 @@ export function useErrorSummary(errors: readonly FieldError[]): { show(focusFirs
   const focusNext = useRef(false)
   const first = fieldsInError(errors)[0]?.id
   const any = first !== undefined
-  useEffect(() => {
-    if (shown && !any) setShown(false)
-  }, [shown, any])
+  // Reset in the render that finds no error, not in an effect after it: an error typed back before that effect's
+  // update landed rendered with `shown` still set, and the summary came back without a submit (a macOS runner)
+  if (shown && !any) setShown(false)
   useEffect(() => {
     if (!focusNext.current) return
     focusNext.current = false

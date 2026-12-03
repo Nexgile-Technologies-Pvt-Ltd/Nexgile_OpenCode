@@ -86,3 +86,10 @@ run "urls_are_login_server_and_repository" {
     error_message = "repository_urls are <login server>/<repository>."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

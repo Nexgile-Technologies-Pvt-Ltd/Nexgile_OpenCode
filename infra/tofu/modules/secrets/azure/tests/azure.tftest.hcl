@@ -46,7 +46,7 @@ run "secrets_live_in_the_data_keys_vault_as_placeholders" {
 run "only_the_named_readers_get_access" {
   command = plan
   assert {
-    condition     = keys(azurerm_role_assignment.readers) == ["DATABASE_URL 44444444-4444-4444-4444-444444444444"] && azurerm_role_assignment.readers["DATABASE_URL 44444444-4444-4444-4444-444444444444"].role_definition_name == "Key Vault Secrets User"
+    condition     = keys(azurerm_role_assignment.readers) == ["DATABASE_URL 0"] && azurerm_role_assignment.readers["DATABASE_URL 0"].principal_id == "44444444-4444-4444-4444-444444444444" && azurerm_role_assignment.readers["DATABASE_URL 0"].role_definition_name == "Key Vault Secrets User"
     error_message = "Each reader gets Secrets User on its own secret, and nobody else does."
   }
   assert {
@@ -84,5 +84,12 @@ run "refs_are_versionless_secret_ids" {
   assert {
     condition     = alltrue([for r in values(output.secret_refs) : startswith(r, "https://nxg-staging-kms-a1b2c.vault.azure.net/secrets/")]) && length(output.secret_refs) == 2
     error_message = "secret_refs are versionless secret ids, never values."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

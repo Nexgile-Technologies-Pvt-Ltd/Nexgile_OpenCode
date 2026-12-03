@@ -7,7 +7,7 @@ import type { PermissionMode } from '@nexgile/shared/agent/modes'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
 import type { SessionDraft, DraftAttachmentRef } from '@nexgile/shared/config'
 import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOptions'
-import { defaultSessionOptions, mergeSessionOptions } from './hooks/useSessionOptions'
+import { defaultSessionOptions, mergeSessionOptions, withReportedPermissionMode } from './hooks/useSessionOptions'
 import { generateMessageId } from '../shared/types'
 import { useEventProcessor } from './event-processor'
 import type { AgentEvent, Effect } from './event-processor'
@@ -492,49 +492,16 @@ export default function App() {
   const permissionModeSeqRef = useRef(0)
 
   const applyPermissionModeState = useCallback((sessionId: string, state: PermissionModeState, source: 'event' | 'reconcile') => {
-    const pending = source === 'event' ? pendingPermissionModesRef.current.get(sessionId) : undefined
+    // A reconcile too: one read before a newer change reached the server must not undo it
+    const pending = pendingPermissionModesRef.current.get(sessionId)?.mode
     setSessionOptions(prev => {
-      const next = new Map(prev)
-      const current = next.get(sessionId) ?? defaultSessionOptions
-      const currentVersion = current.permissionModeVersion ?? -1
-
-      if (pending && pending.mode !== state.permissionMode) {
-        // The echo of an earlier change of ours: keep the level asked for since
-        if (state.modeVersion <= currentVersion) return prev
-        next.set(sessionId, { ...current, permissionModeVersion: state.modeVersion })
-        return next
-      }
-
-      if (state.modeVersion < currentVersion) {
-        window.electronAPI.debugLog(
-          '[ModeSync] Ignoring stale permission mode update',
-          { sessionId, source, incoming: state.modeVersion, current: currentVersion }
-        )
-        return prev
-      }
-
-      if (
-        state.modeVersion === currentVersion &&
-        current.permissionMode !== state.permissionMode
-      ) {
-        window.electronAPI.debugLog(
-          '[ModeSync] Equal modeVersion with differing mode detected, applying and requesting reconciliation',
-          {
-            sessionId,
-            source,
-            modeVersion: state.modeVersion,
-            currentMode: current.permissionMode,
-            incomingMode: state.permissionMode,
-          }
-        )
-      }
-
-      next.set(sessionId, {
-        ...current,
-        permissionMode: state.permissionMode,
-        permissionModeVersion: state.modeVersion,
-        previousPermissionMode: state.previousPermissionMode,
+      const current = prev.get(sessionId) ?? defaultSessionOptions
+      const updated = withReportedPermissionMode(current, state, pending, (message, data) => {
+        window.electronAPI.debugLog(message, { sessionId, source, ...data })
       })
+      if (updated === current) return prev
+      const next = new Map(prev)
+      next.set(sessionId, updated)
       return next
     })
   }, [])

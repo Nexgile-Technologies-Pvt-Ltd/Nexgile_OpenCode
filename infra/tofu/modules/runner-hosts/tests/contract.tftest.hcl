@@ -2,6 +2,7 @@
 
 variables {
   env          = "staging"
+  cluster_id   = "nexgile-staging"
   subnet_ids   = ["stub-staging-runner-zone-a", "stub-staging-runner-zone-b"]
   subnet_cidrs = ["10.20.96.0/22", "10.20.100.0/22"]
   host_size    = "8-vcpu-32-gb"
@@ -166,6 +167,27 @@ run "runners_without_user_namespaces_are_refused" {
     runtime = { isolation = "sandboxed-runtime", user_namespaces = false }
   }
   expect_failures = [var.runtime]
+}
+
+run "a_microvm_runtime_may_leave_user_namespaces_to_its_guest_kernel" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false }
+  }
+
+  assert {
+    condition     = !output.runner_settings.user_namespaces && output.runner_settings.isolation == "microvm" && output.runtime_class_name == "isolated-sandbox" && !output.runner_settings.shares_kernel_with_host
+    error_message = "A microVM per pod (AWS's isolated-sandbox, which refuses hostUsers: false) runs runners without a host user namespace, each in its own guest kernel."
+  }
+}
+
+run "runners_keep_to_their_namespace_and_node_pool" {
+  command = plan
+
+  assert {
+    condition     = output.runner_settings.namespace == "nexgile-runners" && output.runner_settings.host_pool_label.key == "nexgile.com/host-pool" && output.runner_settings.host_pool_label.value == "runners"
+    error_message = "Runner pods live in nexgile-runners and select, and tolerate, the runners' node pool."
+  }
 }
 
 run "production_with_one_host_is_refused" {

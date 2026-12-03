@@ -9,7 +9,9 @@ data "google_client_config" "current" {}
 
 locals {
   labels = { for k, v in local.tags : replace(lower(k), "/[^a-z0-9_-]/", "_") => replace(lower(v), "/[^a-z0-9_-]/", "_") }
-  grants = merge([for n, ids in var.readers : { for id in ids : "${n} ${id}" => { name = n, member = id } }]...)
+  # Keyed by position: on an environment's first apply a reader may not exist
+  # yet, and the plan must still know how many grants there are.
+  grants = merge([for n, ids in var.readers : { for i, id in ids : "${n} ${i}" => { name = n, member = id } }]...)
 }
 
 resource "google_secret_manager_secret" "this" {

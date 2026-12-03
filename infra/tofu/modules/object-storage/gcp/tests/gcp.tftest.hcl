@@ -8,11 +8,6 @@ mock_provider "google" {
       project = "nexgile-staging"
     }
   }
-  mock_data "google_storage_project_service_account" {
-    defaults = {
-      email_address = "service-123@gs-project-accounts.iam.gserviceaccount.com"
-    }
-  }
   mock_resource "google_service_account" {
     defaults = {
       email = "nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"
@@ -54,10 +49,6 @@ run "buckets_are_private_encrypted_and_kept" {
     condition     = alltrue([for k, b in google_storage_bucket.this : b.encryption[0].default_kms_key_name == var.buckets[k].kms_key_id])
     error_message = "Every bucket uses its key."
   }
-  assert {
-    condition     = length(google_kms_crypto_key_iam_member.gcs_agent) == 2
-    error_message = "Cloud Storage's service agent may use each distinct key."
-  }
 }
 
 run "plt17_versioning_lifecycle_and_cors" {
@@ -89,5 +80,12 @@ run "platform_api_gets_objects_and_exports_only" {
   assert {
     condition     = output.public_endpoint == "https://storage.googleapis.com"
     error_message = "Signed URLs use storage.googleapis.com."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

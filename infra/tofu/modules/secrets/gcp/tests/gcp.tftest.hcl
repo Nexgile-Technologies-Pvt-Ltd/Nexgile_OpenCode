@@ -42,7 +42,7 @@ run "secrets_are_regional_encrypted_and_empty" {
 run "only_the_named_readers_get_access" {
   command = plan
   assert {
-    condition     = length(google_secret_manager_secret_iam_member.readers) == 1 && google_secret_manager_secret_iam_member.readers["DATABASE_URL serviceAccount:nexgile-staging-api@nexgile-staging.iam.gserviceaccount.com"].role == "roles/secretmanager.secretAccessor"
+    condition     = length(google_secret_manager_secret_iam_member.readers) == 1 && google_secret_manager_secret_iam_member.readers["DATABASE_URL 0"].role == "roles/secretmanager.secretAccessor" && google_secret_manager_secret_iam_member.readers["DATABASE_URL 0"].member == "serviceAccount:nexgile-staging-api@nexgile-staging.iam.gserviceaccount.com"
     error_message = "One accessor grant per reader, on that secret alone."
   }
 }
@@ -60,5 +60,12 @@ run "refs_are_secret_resource_names" {
   assert {
     condition     = alltrue([for r in values(output.secret_refs) : startswith(r, "projects/")])
     error_message = "secret_refs are Secret Manager resource names, never values."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

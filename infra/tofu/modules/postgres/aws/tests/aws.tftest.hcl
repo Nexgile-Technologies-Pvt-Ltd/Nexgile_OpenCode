@@ -70,7 +70,7 @@ run "only_the_allowed_security_groups_reach_5432" {
   command = plan
 
   assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.from_allowed) == 1 && aws_vpc_security_group_ingress_rule.from_allowed["sg-0aaaaaaaaaaaaaaaa"].referenced_security_group_id == "sg-0aaaaaaaaaaaaaaaa"
+    condition     = length(aws_vpc_security_group_ingress_rule.from_allowed) == 1 && aws_vpc_security_group_ingress_rule.from_allowed["0"].referenced_security_group_id == "sg-0aaaaaaaaaaaaaaaa"
     error_message = "One ingress rule per allowed security group."
   }
   assert {
@@ -114,5 +114,12 @@ run "outputs_name_the_endpoint_and_the_admin_secret" {
   assert {
     condition     = output.ca_bundle == "https://truststore.pki.rds.amazonaws.com/us-east-2/us-east-2-bundle.pem"
     error_message = "ca_bundle is the regional RDS trust store."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

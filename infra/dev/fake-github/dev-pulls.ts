@@ -1,0 +1,223 @@
+/**
+ * Development routes that change the fake's pull requests and send the matching signed webhook (SPC-12 step 9), and
+ * the issue comment routes SPC-12's PR comment calls. Tests and the manual check need no real GitHub:
+ *
+ * | Route (no auth)                                            | Changes                         | Webhook sent                         |
+ * |------------------------------------------------------------|---------------------------------|--------------------------------------|
+ * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist) | `pull_request` `opened` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/edit` `{ title?, body? }` | the title or body           | `pull_request` `edited`              |
+ * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
+ * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
+ * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' }` | a review of the first fixture user | `pull_request_review` `submitted` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/merge`              | merged                          | `pull_request` `closed`, `merged: true` |
+ *
+ * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
+ * (an installation token with pull requests write, as GitHub accepts for a pull request's comments) are
+ * `GET` and `POST /repos/:owner/:repo/issues/:number/comments` and `PATCH /repos/:owner/:repo/issues/comments/:id`.
+ */
+import { git } from './repos.ts'
+import { authorJson, pullJson, repoJson, type Bases } from './rest.ts'
+import { FakeGitHubError, type Actor, type FakeState, type Pull } from './state.ts'
+
+export interface DevPullsContext {
+  state: FakeState
+  /** The login PRs and reviews of these routes are made by (the first fixture user). */
+  author: string
+  sendWebhook(event: string, payload: unknown): Promise<Response>
+  lastDeliveryId(): string | undefined
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
+
+/** The check run these routes set on a PR's head. */
+export const DEV_CHECK_NAME = 'ci'
+
+function installationOf(s: FakeState, fullName: string): { id: number; node_id: string } | undefined {
+  const inst = s.fixtures.installations.find((i) => s.installationRepos(i).some((r) => r.fullName.toLowerCase() === fullName.toLowerCase()))
+  return inst ? { id: inst.id, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${inst.id}` } : undefined
+}
+
+/** A branch named `head` made from `base` with one empty commit, so the PR has a commit of its own. */
+function ensureHeadBranch(s: FakeState, fullName: string, head: string, base: string): void {
+  if (s.sha(fullName, head)) return
+  const baseSha = s.sha(fullName, base)
+  if (!baseSha) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'base', code: 'invalid' }])
+  if (!/^[A-Za-z0-9._/-]{1,200}$/.test(head) || head.includes('..') || head.startsWith('/') || head.endsWith('/')) {
+    throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'head', code: 'invalid' }])
+  }
+  const dir = s.gitDir(fullName)
+  const tree = git(['rev-parse', `${baseSha}^{tree}`], { cwd: dir })
+  if (tree.code !== 0) throw new Error(`git rev-parse failed: ${tree.stderr.trim()}`)
+  const env = { GIT_AUTHOR_NAME: 'Fake GitHub', GIT_AUTHOR_EMAIL: 'fake@github.test', GIT_COMMITTER_NAME: 'Fake GitHub', GIT_COMMITTER_EMAIL: 'fake@github.test', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', PATH: process.env.PATH ?? '' }
+  const commit = git(['commit-tree', tree.stdout.trim(), '-p', baseSha, '-m', `Work on ${head}`], { cwd: dir, env })
+  if (commit.code !== 0) throw new Error(`git commit-tree failed: ${commit.stderr.trim()}`)
+  const ref = git(['update-ref', `refs/heads/${head}`, commit.stdout.trim()], { cwd: dir })
+  if (ref.code !== 0) throw new Error(`git update-ref failed: ${ref.stderr.trim()}`)
+}
+
+/** `pull_request.<action>` as GitHub sends it. */
+export function pullRequestPayload(s: FakeState, p: Pull, action: string, b: Bases, sender: string): Record<string, unknown> {
+  const repo = s.repo(p.repo)!
+  const installation = installationOf(s, p.repo)
+  return { action, number: p.number, pull_request: pullJson(s, p, b), repository: repoJson(s, repo, b), sender: authorJson(s, sender, b), ...(installation ? { installation } : {}) }
+}
+
+/** `check_suite.<action>` for the head of `p`, naming the PR as GitHub does for a PR of the same repository. */
+export function checkSuitePayload(s: FakeState, p: Pull, action: 'completed' | 'requested', conclusion: string | null, b: Bases, sender: string): Record<string, unknown> {
+  const repo = s.repo(p.repo)!
+  const installation = installationOf(s, p.repo)
+  const headSha = s.headSha(p)
+  const ref = (name: string, sha: string | null) => ({ ref: name, sha, repo: { id: repo.id, url: `${b.api}/repos/${repo.fullName}`, name: repo.fullName.split('/')[1] } })
+  return {
+    action,
+    check_suite: {
+      id: s.id(), head_branch: p.head, head_sha: headSha, status: action === 'completed' ? 'completed' : 'queued', conclusion,
+      app: { id: s.app.id, slug: s.app.slug, name: s.app.name },
+      pull_requests: [{ id: p.id, number: p.number, url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, head: ref(p.head, headSha), base: ref(p.base, s.baseSha(p)) }],
+    },
+    repository: repoJson(s, repo, b),
+    sender: authorJson(s, sender, b),
+    ...(installation ? { installation } : {}),
+  }
+}
+
+/** `pull_request_review.submitted`. */
+export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state: string; author: string; submittedAt: string }, b: Bases): Record<string, unknown> {
+  const repo = s.repo(p.repo)!
+  const installation = installationOf(s, p.repo)
+  return {
+    action: 'submitted',
+    review: { id: review.id, state: review.state.toLowerCase(), user: authorJson(s, review.author, b), submitted_at: review.submittedAt, html_url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${review.id}` },
+    pull_request: pullJson(s, p, b),
+    repository: repoJson(s, repo, b),
+    sender: authorJson(s, review.author, b),
+    ...(installation ? { installation } : {}),
+  }
+}
+
+async function send(ctx: DevPullsContext, event: string, payload: unknown, number: number): Promise<Response> {
+  const res = await ctx.sendWebhook(event, payload)
+  const text = await res.text().catch(() => '')
+  return json({ number, delivery: ctx.lastDeliveryId() ?? null, status: res.status, response: text.slice(0, 300) }, res.ok ? 200 : 502)
+}
+
+/** The `_dev/pulls` routes; null when the path is not one of them. */
+export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: string[], b: Bases): Promise<Response | null> {
+  if (seg[0] !== '_dev' || seg[1] !== 'pulls' || seg.length < 4) return null
+  if (req.method !== 'POST') return json({ message: 'Use POST.' }, 405)
+  const s = ctx.state
+  const fullName = `${seg[2]}/${seg[3]}`
+  const repo = s.repo(fullName)
+  if (!repo) return json({ message: `unknown repository ${fullName}` }, 404)
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
+  if (seg.length === 4) {
+    const title = typeof body.title === 'string' ? body.title : ''
+    const head = typeof body.head === 'string' ? body.head : ''
+    if (!title.trim() || !head) return json({ message: 'title and head are needed' }, 400)
+    const base = typeof body.base === 'string' && body.base ? body.base : repo.defaultBranch
+    ensureHeadBranch(s, repo.fullName, head, base)
+    const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author: ctx.author })
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
+  }
+  const p = /^[1-9]\d*$/.test(seg[4] ?? '') ? s.pull(repo.fullName, Number(seg[4])) : undefined
+  if (!p) return json({ message: `${repo.fullName} has no pull request ${seg[4]}` }, 404)
+  const what = seg[5]
+  if (seg.length !== 6) return json({ message: 'unknown _dev/pulls route' }, 404)
+  if (what === 'edit') {
+    s.updatePull(p, { ...(typeof body.title === 'string' ? { title: body.title } : {}), ...(typeof body.body === 'string' ? { body: body.body } : {}) })
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'edited', b, ctx.author), p.number)
+  }
+  if (what === 'ready') {
+    p.draft = false
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'ready_for_review', b, ctx.author), p.number)
+  }
+  if (what === 'checks') {
+    const conclusion = body.conclusion
+    if (conclusion !== 'pending' && conclusion !== 'success' && conclusion !== 'failure') return json({ message: "conclusion must be 'pending', 'success' or 'failure'" }, 400)
+    const head = s.headSha(p)
+    if (!head) return json({ message: `${repo.fullName}#${p.number} has no head commit` }, 409)
+    const run = s.checkRuns.find((c) => c.repo === repo.fullName && c.headSha === head && c.name === DEV_CHECK_NAME)
+    if (conclusion === 'pending') {
+      if (run) {
+        // running again: GitHub reruns a check with no conclusion until it completes
+        run.status = 'in_progress'
+        run.conclusion = null
+        run.completedAt = null
+      } else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, status: 'in_progress' })
+    } else if (run) s.updateCheckRun(run, { conclusion })
+    else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, conclusion })
+    p.updatedAt = s.iso()
+    const action = conclusion === 'pending' ? 'requested' : 'completed'
+    return send(ctx, 'check_suite', checkSuitePayload(s, p, action, conclusion === 'pending' ? null : conclusion, b, ctx.author), p.number)
+  }
+  if (what === 'reviews') {
+    const state = body.state
+    if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED') return json({ message: "state must be 'APPROVED' or 'CHANGES_REQUESTED'" }, 400)
+    const review = { id: s.id(), author: ctx.author, state, body: '', submittedAt: s.iso() } as const
+    p.reviews.push({ ...review })
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request_review', reviewPayload(s, p, review, b), p.number)
+  }
+  if (what === 'close') {
+    if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
+    s.updatePull(p, { state: 'closed' })
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
+  }
+  if (what === 'merge') {
+    s.mergePull(p, {})
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
+  }
+  return json({ message: 'unknown _dev/pulls route' }, 404)
+}
+
+/** An issue comment as GitHub's REST API answers it. */
+function issueCommentJson(s: FakeState, p: Pull, c: { id: number; author: string; body: string; createdAt: string; updatedAt?: string }, b: Bases) {
+  return {
+    id: c.id, node_id: `IC_fake${c.id}`, url: `${b.api}/repos/${p.repo}/issues/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#issuecomment-${c.id}`,
+    issue_url: `${b.api}/repos/${p.repo}/issues/${p.number}`, body: c.body, user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.updatedAt ?? c.createdAt,
+    author_association: 'NONE',
+  }
+}
+
+/**
+ * GitHub's issue comment routes for the fake's pull requests (a pull request is an issue): list and create
+ * `…/issues/:number/comments`, edit `…/issues/comments/:id`. Null when the path is not one of them.
+ */
+export async function issueCommentsRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
+  if (rest[0] !== 'issues') return null
+  const canWrite = () => s.canWrite(actor, fullName, 'pull_requests')
+  const forbidden = () => json({ message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest' }, 403)
+  if (rest.length === 3 && rest[2] === 'comments' && /^[1-9]\d*$/.test(rest[1]!)) {
+    const p = s.pull(fullName, Number(rest[1]))
+    if (!p) return json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
+    if (req.method === 'GET') {
+      const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page') ?? 30)))
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1))
+      return json(p.comments.slice((page - 1) * perPage, page * perPage).map((c) => issueCommentJson(s, p, c, b)))
+    }
+    if (req.method === 'POST') {
+      if (!canWrite()) return forbidden()
+      const body = (await req.json().catch(() => ({}))) as { body?: unknown }
+      if (typeof body.body !== 'string' || !body.body) return json({ message: 'Validation Failed', errors: [{ resource: 'IssueComment', field: 'body', code: 'missing_field' }] }, 422)
+      const c = { id: s.id(), author: s.actorLogin(actor), body: body.body, createdAt: s.iso() }
+      p.comments.push(c)
+      return json(issueCommentJson(s, p, c, b), 201)
+    }
+    return null
+  }
+  if (rest.length === 3 && rest[1] === 'comments' && /^[1-9]\d*$/.test(rest[2]!) && req.method === 'PATCH') {
+    const id = Number(rest[2])
+    const p = s.pullsOf(fullName).find((x) => x.comments.some((c) => c.id === id))
+    const c = p?.comments.find((x) => x.id === id)
+    if (!p || !c) return json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
+    if (!canWrite()) return forbidden()
+    const body = (await req.json().catch(() => ({}))) as { body?: unknown }
+    if (typeof body.body !== 'string' || !body.body) return json({ message: 'Validation Failed', errors: [{ resource: 'IssueComment', field: 'body', code: 'missing_field' }] }, 422)
+    c.body = body.body
+    ;(c as { updatedAt?: string }).updatedAt = s.iso()
+    return json(issueCommentJson(s, p, c, b))
+  }
+  return null
+}

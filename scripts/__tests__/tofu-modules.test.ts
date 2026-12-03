@@ -38,18 +38,24 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
-  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes'], outputs: ['cdn_host_name'] },
+  // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
+  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name'] },
   'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
   'api-service': {
-    inputs: ['image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port', 'internal_allowed_subnet_ids'],
-    outputs: ['public_url', 'internal_address'],
+    inputs: [
+      'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
+      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls',
+    ],
+    outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
   'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id', 'launch_status_role_id'] },
-  // OPS-11 step 3: the runner hosts (contract only until D2 names the provider).
+  // D2: the environment's managed Kubernetes cluster, shared by api-service and runner-hosts.
+  'cluster': { inputs: ['kubernetes_version', 'subnet_ids', 'kms_key_id', 'admin_identities', 'deployer_identities', 'api_allowed_cidrs'], outputs: ['cluster_id', 'api_endpoint', 'ca_certificate', 'namespaces'] },
+  // OPS-11 step 3: the runner hosts, on the cluster's node pool of their own.
   'runner-hosts': {
-    inputs: ['subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
+    inputs: ['cluster_id', 'subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
     outputs: ['host_pool_id', 'runtime_class_name', 'runner_identity', 'egress_ips', 'network_rules', 'runner_settings', 'volume_policy'],
   },
 }
@@ -93,6 +99,19 @@ const CLOUDS = ['aws', 'gcp', 'azure', 'oci']
 const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
 /** [module, cloud] of every provider implementation written so far. */
 const providerFolders = moduleNames.flatMap(m => readdirSync(join(MODULES_DIR, m)).filter(n => n !== 'tests' && n !== '.terraform' && isDir(join(MODULES_DIR, m, n))).map(p => [m, p] as const))
+/**
+ * Modules the composition (tests/compose, the shape of envs/<env>) feeds values made by other modules. On an
+ * environment's first apply those values (ids, ARNs) exist only after apply, so each provider folder of these
+ * modules has a run that plans with such values (tests/unknown-ids): its count and for_each must not need them.
+ */
+const FED_MODULES: string[] = (() => {
+  const main = join(TOFU_DIR, 'tests', 'compose', 'main.tf')
+  if (!existsSync(main)) return []
+  return blocks(readFileSync(main, 'utf-8'))
+    .filter(b => b.kind === 'module' && /\bmodule\./.test(b.body.replace(/^\s*#.*$/gm, '')))
+    .map(b => b.body.match(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/)?.[1] ?? '')
+    .filter(Boolean)
+})()
 const ENVS_DIR = join(TOFU_DIR, 'envs')
 const envNames = isDir(ENVS_DIR) ? readdirSync(ENVS_DIR).filter(n => isDir(join(ENVS_DIR, n))).sort() : []
 
@@ -155,10 +174,10 @@ describe('infra/tofu module contracts (static)', () => {
         expect(tests.length).toBeGreaterThanOrEqual(1)
       })
 
-      it('declares the inputs and outputs of OPS-02 step 2, plus env and tags', () => {
+      it('declares the inputs and outputs of OPS-02 step 2, plus env, tags and oci (D2)', () => {
         const inputs = names(file('variables.tf'), 'variable')
         const outputs = names(file('outputs.tf'), 'output')
-        for (const input of [...CONTRACTS[m].inputs, 'env', 'tags']) expect({ module: m, input, declared: inputs.includes(input) }).toEqual({ module: m, input, declared: true })
+        for (const input of [...CONTRACTS[m].inputs, 'env', 'tags', 'oci']) expect({ module: m, input, declared: inputs.includes(input) }).toEqual({ module: m, input, declared: true })
         for (const output of [...CONTRACTS[m].outputs, 'tags']) expect({ module: m, output, declared: outputs.includes(output) }).toEqual({ module: m, output, declared: true })
       })
 
@@ -192,6 +211,16 @@ describe('infra/tofu module contracts (static)', () => {
           }
           expect({ module: m, provider, stub: existsSync(join(dir, provider, 'stub.tf')) }).toEqual({ module: m, provider, stub: false })
           expect(requiredVersion(read(join(dir, provider, 'versions.tf')))).toBe(requiredVersion(file('versions.tf')))
+        }
+      })
+
+      it.skipIf(!FED_MODULES.includes(m))('every provider implementation plans with ids that exist only after apply (tests/unknown-ids)', () => {
+        const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+        for (const provider of providers) {
+          const tests = join(dir, provider, 'tests')
+          const helper = existsSync(join(tests, 'unknown-ids', 'main.tf'))
+          const run = readdirSync(tests).filter(n => n.endsWith('.tftest.hcl')).some(n => read(join(tests, n)).includes('source = "./tests/unknown-ids"'))
+          expect({ module: m, provider, helper, run }).toEqual({ module: m, provider, helper: true, run: true })
         }
       })
     })
@@ -328,6 +357,11 @@ const COMPOSE_DIR = join(TOFU_DIR, 'tests', 'compose')
 const tfvarsKeys = (env: string) => [...read(join(COMPOSE_DIR, `${env}.tfvars`)).matchAll(/^(\w+)\s*=/gm)].map(m => m[1]).sort()
 
 describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
+  it('feeds the modules that take other modules\' ids, so their folders are planned with ids known only after apply', () => {
+    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service']) expect(FED_MODULES).toContain(m)
+    expect(FED_MODULES).not.toContain('network')
+  })
+
   it('calls every module and nothing but the modules', () => {
     const main = read(join(COMPOSE_DIR, 'main.tf'))
     const sources = [...main.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/g)].map(m => m[1])

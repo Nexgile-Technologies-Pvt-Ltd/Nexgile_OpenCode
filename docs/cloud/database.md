@@ -238,6 +238,15 @@ The base tables:
   `(org_id, project_id, created_at desc, id desc)`, a partial index of the unnamed `auto` versions retention may prune,
   and one of the versions restores copied. The hourly `specs.versions.prune` crosses organisations through
   `Db.system('retention.sweep')` ([../specs/versions.md](../specs/versions.md)).
+- `0053_specs_pr_sync.sql` (SPC-12) adds `spec_projects.settings` (a JSON object; `prSync` holds the pull request
+  switches, readers fill missing keys with their defaults), `spec_project_repositories.pr_rescanned_at` and
+  `pr_backfilled_at`, `work_item_events.source_ref` (the pull request behind a change of source `github`), and
+  `spec_github_deliveries` on the tenant convention (the deliveries the pull request sync
+  applied, keyed by GitHub's delivery id; rows older than 7 days are deleted daily through
+  `Db.system('retention.sweep')`). A linked pull request's title, state, checks, review, head branch, author and times
+  stay in `work_item_links.ref`. `0054_specs_pr_sync_indexes.sql` builds, concurrently, the index of a pull request's
+  links by repository and number and the partial index of open or unread pull request links by repository and head
+  branch.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

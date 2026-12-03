@@ -57,3 +57,10 @@ run "urls_come_from_the_repositories" {
     error_message = "repository_urls are the repositories' URLs."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

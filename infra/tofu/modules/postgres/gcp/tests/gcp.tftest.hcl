@@ -66,7 +66,7 @@ run "private_encrypted_and_recoverable" {
 run "only_the_allowed_identities_are_clients" {
   command = plan
   assert {
-    condition     = length(google_project_iam_member.clients) == 1 && google_project_iam_member.clients["serviceAccount:nexgile-staging-api@nexgile-staging.iam.gserviceaccount.com"].role == "roles/cloudsql.client"
+    condition     = length(google_project_iam_member.clients) == 1 && google_project_iam_member.clients["0"].role == "roles/cloudsql.client" && google_project_iam_member.clients["0"].member == "serviceAccount:nexgile-staging-api@nexgile-staging.iam.gserviceaccount.com"
     error_message = "Each allowed identity gets cloudsql.client, and nothing else is granted."
   }
 }
@@ -96,5 +96,12 @@ run "outputs_after_apply" {
   assert {
     condition     = output.endpoint == "10.30.0.5" && output.port == 5432 && startswith(output.admin_secret_ref, "projects/")
     error_message = "The private address, the port and the admin secret's name (never its value)."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }
