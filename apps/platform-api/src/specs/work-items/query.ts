@@ -111,6 +111,8 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
       select 1 from work_item_label_links ll join work_item_labels l on l.id = ll.label_id and l.org_id = ll.org_id
       where ll.org_id = w.org_id and ll.item_id = w.id and lower(l.name) = any(${quotedTextArray(f.label.map((n) => n.toLowerCase()))}::text[]))`)
   }
+  if (f.labeled !== undefined) and(tx.fragment`${f.labeled} = exists (select 1 from work_item_label_links ll where ll.org_id = w.org_id and ll.item_id = w.id)`)
+  if (f.id) and(tx.fragment`w.id = any(${uuidArray(f.id.map((v) => v.toLowerCase()))}::uuid[])`)
   if (f.phase) {
     const ids = f.phase.filter((v) => v !== 'none')
     and(tx.fragment`(w.phase_id = any(${uuidArray(ids)}::uuid[]) or (${f.phase.includes('none')} and w.phase_id is null))`)

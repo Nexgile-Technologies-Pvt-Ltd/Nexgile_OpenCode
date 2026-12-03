@@ -7,7 +7,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import type { WorkItem, WorkItemComment } from '@nexgile/platform-client'
-import { WorkItemListView } from '../WorkItemList'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
 import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
@@ -188,25 +187,5 @@ describe('the model', () => {
     const t = (k: string) => en(k)
     expect(historyWords({ field: 'dependencies', old: null, new: { waitsFor: 'NEX-1', origin: 'tasks' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Dependencies', value: 'NEX-1' } })
     expect(historyWords({ field: 'links', old: { kind: 'pull_request', repo: 'acme/app', number: 7 }, new: null }, t, () => null).values.value).toBe('acme/app#7')
-  })
-})
-
-describe('the list', () => {
-  const items: WorkItem[] = [workItem({ key: 'NEX-1', title: '<img src=x onerror=alert(1)>', status: 'in_progress', assigneeId: ME, assigneeName: 'Dana Owner' }), workItem({ key: 'NEX-2', status: 'done', assigneeId: OTHER, assigneeFormer: true })]
-  const snapshot = { items, status: 'ready' as const, error: null, hasMore: true, loadingMore: false }
-
-  test('rows link to their items, titles are text, a former member is named so, and the filters are labelled', () => {
-    const html = render(<WorkItemListView orgSlug="acme-dev" projectKey="NEX" snapshot={snapshot} status="any" assignee="any" onStatus={noop} onAssignee={noop} onLoadMore={noop} onRetry={noop} />)
-    expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
-    expect(html).not.toContain('<img')
-    expect(textOf(html)).toContain(en('specs.workItems.formerMember'))
-    expect(html).toContain('data-filter="status"')
-    expect(html).toContain('data-filter="assignee"')
-    expect(html).toContain('data-work-items-more=""')
-  })
-
-  test('an empty filtered list says nothing matches', () => {
-    const html = render(<WorkItemListView orgSlug="acme-dev" projectKey="NEX" snapshot={{ ...snapshot, items: [], hasMore: false }} status="blocked" assignee="me" onStatus={noop} onAssignee={noop} onLoadMore={noop} onRetry={noop} />)
-    expect(textOf(html)).toContain(en('specs.workItems.list.noMatch'))
   })
 })

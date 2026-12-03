@@ -32,6 +32,8 @@ export const ITEM_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
 export type SpecsRoute =
   | { page: 'home' }
   | { page: 'newProject' }
+  /** The person's items across the organisation's projects (SPC-11). */
+  | { page: 'myWork' }
   | { page: 'project'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -79,6 +81,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
   if (more.length > 0) return NOT_FOUND
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
+  if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
@@ -110,6 +113,11 @@ const enc = encodeURIComponent
 
 export function specsHomePath(orgSlug: string): string {
   return `/o/${enc(orgSlug)}/specs`
+}
+
+/** "My work": the person's items in every project they can view (SPC-11). */
+export function myWorkPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/my-work`
 }
 
 export function newProjectPath(orgSlug: string): string {
@@ -154,7 +162,7 @@ export function projectOfPath(pathname: string): { orgSlug: string; key: string 
   return isProjectKey(key) ? { orgSlug, key } : null
 }
 
-/** The project's work items (SPC-10's list; SPC-11's table on the same route). */
+/** The project's work items (SPC-11's table, in SPC-10's list's place). */
 export function workItemsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items`
 }

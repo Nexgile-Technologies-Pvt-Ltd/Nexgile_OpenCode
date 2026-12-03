@@ -18,8 +18,9 @@ import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
-import WorkItemList from './items/WorkItemList'
 import WorkItemPage from './items/WorkItemPage'
+import MyWorkPage from './views/MyWorkPage'
+import WorkItemsPage from './views/WorkItemsPage'
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
@@ -30,6 +31,8 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <SpecsHomePage />
     case 'newProject':
       return <NewProjectPage />
+    case 'myWork':
+      return <MyWorkPage />
     case 'project':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'settings':
@@ -43,7 +46,7 @@ export function SpecsArea({ params }: ShellPageProps) {
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'items':
-      return <WorkItemList key={route.key} projectKey={route.key} />
+      return <WorkItemsPage key={route.key} projectKey={route.key} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'notFound':

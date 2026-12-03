@@ -167,8 +167,13 @@ describe('the query', () => {
     const t = today()
     const blockedSql = `w.status = 'blocked' or exists (select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id where d.item_id = w.id and o.status not in ('done', 'canceled'))`
     const label = (name: string) => `exists (select 1 from work_item_label_links ll join work_item_labels l on l.id = ll.label_id where ll.item_id = w.id and lower(l.name) = '${name}')`
+    // two items by id (the live updates' read again), one in capitals
+    const [i3, i6] = (await w.t.admin`select id::text as id from work_items where project_id = ${p.id} and number in (3, 6) order by number`) as Array<{ id: string }>
     const cases: Array<[string, string, unknown[]]> = [
       ['status=ready,in_progress', `w.status in ('ready', 'in_progress')`, []],
+      ['labeled=true', `exists (select 1 from work_item_label_links ll where ll.item_id = w.id)`, []],
+      ['labeled=false&status=ready', `not exists (select 1 from work_item_label_links ll where ll.item_id = w.id) and w.status = 'ready'`, []],
+      [`id=${i3!.id},${i6!.id.toUpperCase()}`, `w.number in (3, 6)`, []],
       ['priority=high&priority=urgent', `w.priority in ('high', 'urgent')`, []],
       ['assignee=me', `w.assignee_user_id = $2`, [P.editor.userId]],
       ['assignee=none', `w.assignee_user_id is null`, []],

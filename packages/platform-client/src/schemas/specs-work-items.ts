@@ -539,11 +539,15 @@ export const workItemFilterShape = {
   assignee: valuesOf(z.union([z.literal('me'), z.literal('none'), Id]), 'people').optional(),
   /** Label names (any of them; case does not matter). */
   label: valuesOf(LabelName, 'labels', { split: false }).optional(),
+  /** Items with at least one label (true) or none (false): the table's "No label" group. */
+  labeled: Flag.optional(),
   /** Phases' ids, or `none` for items without a phase. */
   phase: valuesOf(z.union([z.literal('none'), Id]), 'phases').optional(),
   specId: valuesOf(Id, 'specs').optional(),
   /** Items under these items (keys or ids), or `none` for items without a parent. */
   parent: valuesOf(z.union([z.literal('none'), WorkItemRef]), 'items').optional(),
+  /** Items with these ids: the views read again the items an event of the project stream named. */
+  id: valuesOf(Id, 'items').optional(),
   /** Items with (true) or without (false) a linked pull request. */
   hasPullRequest: Flag.optional(),
   /** Blocked, or waiting for an item that is not Done or Canceled (true); neither (false). */

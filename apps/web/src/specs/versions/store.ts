@@ -4,14 +4,15 @@
  * - `useVersionView(documentId)`: what the document area shows: the live editor, a version (`VersionPreview`) or a
  *   compare (`CompareView`). The History panel sets it; "Back to current" sets it back. The live editor stays connected
  *   underneath, so coming back is instant.
- * - `onProjectEvent`: one SPC-02 project event stream per project for everything on this page that versions need (the
- *   history read again on a document's changes, the notice after a restore), shared and closed with its last listener.
+ * - `onProjectEvent`: one SPC-02 project event stream per project for everything on the page (the history read again
+ *   on a document's changes, the notice after a restore, the work item views' live updates), shared and closed with its
+ *   last listener; `onStatus` hears whether it is open (the views say "Live updates paused" while it is not).
  * - `historyStoreFor`: a document's versions, newest first, a page at a time, "Named only" read from the server.
  * - `versionProblem`: the words for a failed call (`specs.versions.errors.*`, else SPC-16's).
  */
 import { useSyncExternalStore } from 'react'
 import type { DocumentVersionSummary, PlatformClient } from '@nexgile/platform-client'
-import { subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { subscribeProjectEvents, type ProjectEvent, type ProjectEventsStatus } from '@nexgile/spec-editor/collab/events'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -49,28 +50,54 @@ export function useVersionView(documentId: string): VersionView {
 
 interface Hub {
   listeners: Set<(event: ProjectEvent) => void>
+  statusListeners: Set<(status: ProjectEventsStatus) => void>
+  status: ProjectEventsStatus
   stream: { close(): void } | null
 }
 
 const hubs = new Map<string, Hub>()
 
-/** Calls `listener` with each event of the project; returns the function that stops it. Nothing without `EventSource`. */
-export function onProjectEvent(orgId: string, projectId: string, listener: (event: ProjectEvent) => void, subscribe: typeof subscribeProjectEvents = subscribeProjectEvents): () => void {
+/**
+ * Calls `listener` with each event of the project, and `onStatus` (if given) with the stream's status now and on each
+ * change; returns the function that stops both. Nothing without `EventSource`.
+ */
+export function onProjectEvent(
+  orgId: string,
+  projectId: string,
+  listener: (event: ProjectEvent) => void,
+  subscribe: typeof subscribeProjectEvents = subscribeProjectEvents,
+  onStatus?: (status: ProjectEventsStatus) => void,
+): () => void {
   if (subscribe === subscribeProjectEvents && typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return () => {}
   const key = `${orgId}:${projectId}`
   let hub = hubs.get(key)
   if (!hub) {
-    const created: Hub = { listeners: new Set(), stream: null }
-    created.stream = subscribe(orgId, projectId, (event) => {
-      for (const l of [...created.listeners]) l(event)
-    })
+    const created: Hub = { listeners: new Set(), statusListeners: new Set(), status: 'connecting', stream: null }
+    created.stream = subscribe(
+      orgId,
+      projectId,
+      (event) => {
+        for (const l of [...created.listeners]) l(event)
+      },
+      {
+        onStatus: (status) => {
+          created.status = status
+          for (const l of [...created.statusListeners]) l(status)
+        },
+      },
+    )
     hubs.set(key, created)
     hub = created
   }
   const mine = hub
   mine.listeners.add(listener)
+  if (onStatus) {
+    mine.statusListeners.add(onStatus)
+    onStatus(mine.status)
+  }
   return () => {
     mine.listeners.delete(listener)
+    if (onStatus) mine.statusListeners.delete(onStatus)
     if (mine.listeners.size > 0) return
     mine.stream?.close()
     if (hubs.get(key) === mine) hubs.delete(key)
