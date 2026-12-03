@@ -44,6 +44,27 @@ describe('the scripts', () => {
     expect(load.turns[0]!.calls[1]!.arguments.command).toContain('git status')
   })
 
+  it('fake-phase4 (SPC-18 on staging) commits a file, pushes, opens the pull request "NEX-1: …" and reports it finished', () => {
+    const phase4 = scriptFor('fake-phase4', scripts)
+    expect(phase4.name).toBe('phase4')
+    const offered = ['bash', 'session__report_to_project']
+    const messages: Msg[] = [user('Work on NEX-1.')]
+    const answers = []
+    for (let i = 0; i < 5; i++) {
+      const { answer } = answerFor(phase4, messages, offered)
+      answers.push(answer)
+      messages.push(call(), tool())
+    }
+    expect(answers.map((a) => (a.kind === 'tool' ? a.name : 'reply'))).toEqual(['bash', 'bash', 'bash', 'session__report_to_project', 'reply'])
+    const commands = answers.slice(0, 3).map((a) => (a.kind === 'tool' ? String(a.arguments.command) : ''))
+    expect(commands[0]).toContain("git commit -qm 'NEX-1: count failed sign-ins'")
+    expect(commands[1]).toBe('git push -u origin HEAD')
+    expect(commands[2]).toContain("gh pr create --base main")
+    expect(commands[2]).toContain("--title 'NEX-1: Count failed sign-ins'")
+    expect(answers[3]).toMatchObject({ arguments: { outcome: 'finished' } })
+    expect(answers[4]).toEqual({ kind: 'reply', text: expect.stringContaining('NEX-1: Count failed sign-ins') })
+  })
+
   it('chooses the script by the model id fake-<name>; any other id gets fake-load', () => {
     expect(scriptFor('fake-load', scripts).name).toBe('load')
     expect(scriptFor('scripted-0a1b2c3d', scripts).name).toBe('load')
@@ -177,7 +198,7 @@ describe('the HTTP model', () => {
   it('answers /v1/models with fake-<name>, /healthz, a non-streamed completion, and 404 or 400 otherwise', async () => {
     const model = startLoadModel({ scripts, turnSeconds: [0, 0] })
     try {
-      expect(await (await fetch(`${model.baseUrl}/models`)).json()).toEqual({ object: 'list', data: [{ id: 'fake-load', object: 'model', owned_by: 'nexgile-load' }] })
+      expect(await (await fetch(`${model.baseUrl}/models`)).json()).toEqual({ object: 'list', data: [{ id: 'fake-load', object: 'model', owned_by: 'nexgile-load' }, { id: 'fake-phase4', object: 'model', owned_by: 'nexgile-load' }] })
       expect((await fetch(model.baseUrl.replace('/v1', '/healthz'))).status).toBe(200)
       const r = await fetch(`${model.baseUrl}/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'fake-load', messages: [user('x')] }) })
       expect(((await r.json()) as { choices: unknown[] }).choices[0]).toMatchObject({ message: { role: 'assistant', content: scripts.get('load')!.turns[0]!.reply }, finish_reason: 'stop' })

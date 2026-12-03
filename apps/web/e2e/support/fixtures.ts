@@ -62,6 +62,11 @@ export interface FakeGithubHelpers {
   sendWebhook(event: string, payload?: unknown, options?: { repo?: string; installation?: number }): Promise<{ event: string; delivery: string; status: number | null; error?: string | null }>
   /** Branch names of `owner/repo`. */
   branches(repo: string): Promise<string[]>
+  /**
+   * SPC-18: the text of `path` on `ref` (a branch or a commit) of `owner/repo`, read through SPC-13's Git Data routes
+   * (the tree, then the blob); null when the path is not there.
+   */
+  readFile(repo: string, path: string, ref: string): Promise<string | null>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
@@ -226,6 +231,13 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async branches(repo) {
       return (await get<Array<{ name: string }>>(repo, '/branches?per_page=100')).map(b => b.name)
+    },
+    async readFile(repo, path, ref) {
+      const tree = await get<{ tree: Array<{ path: string; type: string; sha: string }> }>(repo, `/git/trees/${ref.split('/').map(encodeURIComponent).join('/')}?recursive=1`)
+      const entry = tree.tree.find(e => e.type === 'blob' && e.path === path)
+      if (!entry) return null
+      const blob = await get<{ content: string; encoding: string }>(repo, `/git/blobs/${entry.sha}`)
+      return Buffer.from(blob.content.replaceAll('\n', ''), 'base64').toString('utf8')
     },
     async pullRequests(repo) {
       return get(repo, '/pulls?state=all&per_page=100')

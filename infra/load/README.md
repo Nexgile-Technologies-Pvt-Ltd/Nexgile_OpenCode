@@ -105,7 +105,10 @@ result shows it as "not checked locally".
   messages since the last one), so hundreds of runners share one server; the end-to-end tests' scripted server keeps
   one position for its one agent.
 - `server.ts`: the entry, refusing only `NEXGILE_ENV=production`; `Dockerfile` builds the staging image (one bundled
-  file and the scripts, OPS-03's image rules). OPS-12 adds its `prompt-injection` and `cross-tenant` scripts here.
+  file and the scripts, OPS-03's image rules). OPS-12 adds its `prompt-injection` and `cross-tenant` scripts here;
+  SPC-18's `phase4.json` (`fake-phase4`) is the cloud thread of the Phase 4 journey on staging
+  ([phase-4-acceptance.md](../../docs/specs/phase-4-acceptance.md)): it commits a file, pushes, opens the pull request
+  `NEX-1: Count failed sign-ins` and reports the run finished.
 
 ```bash
 bun infra/load/fake-llm/server.ts --port 8080 --turn-seconds 2-10

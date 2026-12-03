@@ -1,0 +1,9 @@
+{
+  "finalReply": "Counted failed sign-ins and opened the pull request NEX-1: Count failed sign-ins.",
+  "steps": [
+    { "toolPattern": "(^|_)bash$", "arguments": { "command": "mkdir -p src && printf 'failed sign-ins counted (phase 4 journey on staging)\\n' > src/lockout.txt && git add src/lockout.txt && git commit -qm 'NEX-1: count failed sign-ins'" } },
+    { "toolPattern": "(^|_)bash$", "arguments": { "command": "git push -u origin HEAD" } },
+    { "toolPattern": "(^|_)bash$", "arguments": { "command": "gh pr create --base main --head \"$(git rev-parse --abbrev-ref HEAD)\" --title 'NEX-1: Count failed sign-ins' --body 'Counts failed sign-ins for work item NEX-1.'" } },
+    { "toolPattern": "report_to_project$", "arguments": { "outcome": "finished", "summary": "Counted failed sign-ins and opened the pull request.", "did": "Committed, pushed, opened the pull request." } }
+  ]
+}
