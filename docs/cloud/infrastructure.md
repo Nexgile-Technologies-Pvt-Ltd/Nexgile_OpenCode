@@ -13,6 +13,7 @@ clouds. The desktop app uses none of this.
 | The cluster on all four clouds, the CDN on AWS and GCP | On `main`, tested on mocked providers |
 | `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
 | `api-service` on GCP, Azure and OCI; `cdn-static-site` on Azure and OCI | Being written (OPS-02 M2) |
+| OPS-17's conformance environments for GCP, Azure and OCI | On `main`, tested on mocked providers; the workflow and the accounts (#378) to come |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
 | The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
 
