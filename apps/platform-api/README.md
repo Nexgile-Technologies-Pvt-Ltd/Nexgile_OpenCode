@@ -1481,7 +1481,9 @@ role and organisation, every refusal, comment and item attachments, delete, a re
 deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, the quota and `cloud.uploads`, the
 sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
 `ready` and the redirect; an export with its images, the import of the same files back, a new spec from them byte for
-byte, new images with each refusal, and a full quota). The route matrix of `api.integration.ts` covers the five routes for every role.
+byte, new images with each refusal, and a full quota). The route matrix of `api.integration.ts` covers the five routes for every role. The browser suite is
+`apps/web/e2e/specs/specs-attachments.e2e.ts` (paste in two browsers, another project's image never requested,
+comment and work item attachments, a full quota, paused uploads and storage unreachable with Retry).
 
 ## Knowledge files
 
