@@ -45,8 +45,8 @@ async function projectSettingsRow(tx: OrgTx, projectId: string, forUpdate = fals
 
 /** The settings answer: the switches, the last delivery, and each connected repository. */
 export async function projectSettingsJson(tx: OrgTx, projectId: string, settings: unknown): Promise<z.input<typeof ProjectSettings>> {
-  const [repositories, deliveries] = await Promise.all([
-    tx.named('specs.pr_sync.settings_repositories')<{
+  // one query at a time on the transaction's connection (see work-items/routes.ts `detailJson`)
+  const repositories = await tx.named('specs.pr_sync.settings_repositories')<{
       id: string
       fullName: string
       repositoryRemoved: boolean
@@ -65,13 +65,12 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       left join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
       order by lower(r.full_name), c.id
-      limit 100`,
-    tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
+      limit 100`
+  const deliveries = await tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
       select max(d.received_at) as at
       from spec_github_deliveries d
       join spec_project_repositories c on c.org_id = d.org_id and c.git_repository_id = d.repository_id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId}`,
-  ])
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId}`
   return {
     prSync: prSyncSettingsOf(settings),
     pullRequests: {
