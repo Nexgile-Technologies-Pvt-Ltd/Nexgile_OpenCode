@@ -53,6 +53,9 @@ describe('the registry', () => {
       'specs.knowledge.retry': 'specs.knowledge',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',
       'specs.knowledge.links.document.create': 'specs.knowledge',
+      // SAG-05: the public feedback form's kill switch
+      'specs.feedback.publicForm': 'specs.feedback_form',
+      'specs.feedback.publicSubmit': 'specs.feedback_form',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

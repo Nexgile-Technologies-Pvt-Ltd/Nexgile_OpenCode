@@ -14,7 +14,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -37,6 +37,7 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'usage:read', area: 'usage', descriptionKey: 'web.apiTokens.scopes.usageRead', minRole: 'admin' },
   { scope: 'specs:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsRead', minRole: 'viewer' },
   { scope: 'specs:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.specsWrite', minRole: 'viewer' },
+  { scope: 'feedback:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.feedbackWrite', minRole: 'viewer' },
 ]
 
 export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES)

@@ -29,6 +29,7 @@ import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../module
 import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
+import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, TOKEN_POSTS } from '../feedback/limits.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -79,6 +80,8 @@ export type CountedAction =
   | 'oauth_token_requests'
   | 'mcp_requests'
   | 'pr_rescans'
+  | 'feedback_form_posts'
+  | 'feedback_posts'
 
 export interface CountedLimit {
   route: string
@@ -218,6 +221,28 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 60,
     over: RATE_LIMITED,
   },
+  // SAG-05: the public feedback form counts before it stores (the honeypot and Origin checks come first), and intake
+  // by API token or member counts per token or person
+  {
+    route: 'specs.feedback.publicSubmit',
+    action: 'feedback_form_posts',
+    what: 'public feedback form posts from one address',
+    key: 'ip',
+    limit: FORM_POSTS_PER_IP.limit,
+    windowSeconds: FORM_POSTS_PER_IP.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`feedback_form_rejected_total{reason="rate_limited"}\``,
+  },
+  {
+    route: 'specs.feedback.publicSubmit',
+    action: 'feedback_form_posts',
+    what: "public feedback form posts to the organisation's forms",
+    key: 'org',
+    limit: FORM_POSTS_PER_ORG.limit,
+    windowSeconds: FORM_POSTS_PER_ORG.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`feedback_form_rejected_total{reason="rate_limited"}\``,
+  },
+  { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items sent with one API token', key: 'token', limit: TOKEN_POSTS.limit, windowSeconds: TOKEN_POSTS.windowSeconds, over: RATE_LIMITED },
+  { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items a member sends in the app', key: 'user', limit: MEMBER_POSTS.limit, windowSeconds: MEMBER_POSTS.windowSeconds, over: RATE_LIMITED },
   {
     route: 'mcp.post',
     action: 'mcp_requests',

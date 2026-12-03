@@ -72,8 +72,22 @@ export const SPECS_RESOURCE_ACTION_NAMES = [
  */
 export const KNOWLEDGE_RESOURCE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage'] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones). */
-export const RESOURCE_ONLY_ACTION_NAMES = ['workspace.connect', 'workspace.secret.manage', ...SPECS_RESOURCE_ACTION_NAMES, ...KNOWLEDGE_RESOURCE_ACTION_NAMES] as const
+/**
+ * Feedback and themes (SAG-05): reading a project's inbox and themes, triaging them (status, theme, duplicates, links,
+ * themes, the form), and sending feedback. Only the `feedback_project`, `feedback_item`, `feedback_theme` and
+ * `feedback_link` resolvers (src/feedback/authz.ts) give them, from the person's project role; a token's
+ * `feedback:write` scope narrows a token to `feedback.submit`.
+ */
+export const FEEDBACK_RESOURCE_ACTION_NAMES = ['feedback.read', 'feedback.triage', 'feedback.submit'] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones). */
+export const RESOURCE_ONLY_ACTION_NAMES = [
+  'workspace.connect',
+  'workspace.secret.manage',
+  ...SPECS_RESOURCE_ACTION_NAMES,
+  ...KNOWLEDGE_RESOURCE_ACTION_NAMES,
+  ...FEEDBACK_RESOURCE_ACTION_NAMES,
+] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const
 

@@ -1,0 +1,320 @@
+/**
+ * Feedback and personal data (SAG-05 step 10, OPS-07). An outsider's name and email on an item are personal data:
+ * shown only to people who may triage, never sent to a model, logged or audited, and
+ *
+ * - removed from the item after FEEDBACK_SUBMITTER_RETENTION_DAYS (365) by the daily `feedback.retention` job: the
+ *   organisations are found with `Db.system('retention.sweep')` (ids only, in batches) and each is changed in its own
+ *   `withOrg`, where the date is checked again; the item itself stays;
+ * - found by support for a deletion request with `bun run admin feedback-find --email <address>` (item ids only), and
+ *   removed at once with `--erase --reason "<ticket>" --operator <email>` (`feedback.submitter_erased` per
+ *   organisation, docs/runbooks/privacy-requests.md).
+ *
+ * When OPS-07 deletes a person's account, the deletion step `feedback.person` keeps their items (they belong to the
+ * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
+ *
+ * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json` and `feedback-links.json`
+ * of every project with feedback (part `feedback`); a person's export gets `feedback.json`, the items they sent
+ * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
+ * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
+ */
+import type { Db } from '@nexgile/db'
+import type { AuditSink } from '../audit/sink.ts'
+import type { JobRegistry } from '../jobs/registry.ts'
+import { registerDeletionStep } from '../privacy/deletion-job.ts'
+import { registerExportPart, type ExportPartContext } from '../privacy/export-job.ts'
+import { uuidArray } from './store.ts'
+
+export const FEEDBACK_RETENTION_JOB = 'feedback.retention'
+export const FEEDBACK_DELETION_STEP = 'feedback.person'
+export const FEEDBACK_EXPORT_PART = 'feedback'
+/** Organisations a round of the retention job looks at, and items one statement changes. */
+export const FEEDBACK_RETENTION_BATCH = 500
+
+const iso = (v: Date | string | null | undefined): string | null => (v ? new Date(v).toISOString() : null)
+
+// ---- retention ----
+
+/**
+ * Removes the name and email of outsiders' items created more than `retentionDays` before `nowMs`, organisation by
+ * organisation. Returns how many items it changed.
+ */
+export async function sweepFeedbackSubmitters(db: Db, nowMs: number, retentionDays: number): Promise<number> {
+  const cutoff = new Date(nowMs - retentionDays * 86_400_000)
+  let changed = 0
+  for (;;) {
+    const orgs = await db.system(
+      'retention.sweep',
+      (tx) => tx.named('feedback.retention_due')<{ org_id: string }>`
+        select distinct org_id from feedback_items
+        where submitter->>'kind' = 'external' and (submitter ? 'name' or submitter ? 'email') and created_at < ${cutoff}
+        limit ${FEEDBACK_RETENTION_BATCH}`,
+      { name: 'feedback.retention_due' },
+    )
+    if (orgs.length === 0) return changed
+    let round = 0
+    for (const { org_id } of orgs) {
+      for (;;) {
+        const rows = await db.withOrg(
+          org_id,
+          (tx) => tx.named('feedback.retention')<{ id: string }>`
+            update feedback_items set submitter = submitter - 'name' - 'email'
+            where id in (
+              select id from feedback_items
+              where org_id = ${org_id} and submitter->>'kind' = 'external' and (submitter ? 'name' or submitter ? 'email') and created_at < ${cutoff}
+              limit ${FEEDBACK_RETENTION_BATCH}
+            )
+            returning id`,
+          { name: 'feedback.retention' },
+        )
+        round += rows.length
+        if (rows.length < FEEDBACK_RETENTION_BATCH) break
+      }
+    }
+    changed += round
+    if (round === 0) return changed
+  }
+}
+
+/** The daily `feedback.retention` job (the worker role). */
+export function registerFeedbackJobs(registry: JobRegistry, opts: { retentionDays: number }): void {
+  if (registry.has(FEEDBACK_RETENTION_JOB)) return
+  registry.register(FEEDBACK_RETENTION_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: 86_400 },
+    maxAttempts: 3,
+    async handler(_payload, ctx) {
+      const changed = await sweepFeedbackSubmitters(ctx.db, ctx.now().getTime(), opts.retentionDays)
+      ctx.log.info('Feedback submitter retention done', { event: 'feedback.retention', changed, retention_days: opts.retentionDays })
+    },
+  })
+}
+
+// ---- a person's account deleted ----
+
+/** Sets the submitter's `userId` to null on every item the person sent (every organisation); returns how many. */
+export async function deleteFeedbackPerson(db: Db, userId: string): Promise<number> {
+  const rows = await db.system(
+    'privacy.deletion',
+    (tx) => tx.named('feedback.person_delete')<{ id: string }>`
+      update feedback_items set submitter = jsonb_set(submitter, '{userId}', 'null'::jsonb)
+      where submitter->>'kind' in ('member', 'api_token', 'mcp_client') and submitter->>'userId' = ${userId}
+      returning id`,
+    { name: 'feedback.person_delete' },
+  )
+  return rows.length
+}
+
+let deletionRegistered = false
+
+/** Adds `feedback.person` to the deletion job's steps for people; once per process (main.ts, the worker role). */
+export function registerFeedbackDeletionStep(): void {
+  if (deletionRegistered) return
+  registerDeletionStep(
+    FEEDBACK_DELETION_STEP,
+    async (ctx) => {
+      if (ctx.request.subjectType !== 'user') return
+      return { items_unlinked: await deleteFeedbackPerson(ctx.deps.db, ctx.request.subjectId) }
+    },
+    { subjects: ['user'] },
+  )
+  deletionRegistered = true
+}
+
+// ---- support: an outsider's items by email ----
+
+/** The items whose outsider submitter gave `email` (any case), in every organisation: ids only, oldest first. */
+export async function findFeedbackByEmail(db: Db, email: string, limit = 10_000): Promise<Array<{ orgId: string; itemId: string }>> {
+  const rows = await db.system(
+    'privacy.deletion',
+    (tx) => tx.named('feedback.find_by_email')<{ orgId: string; itemId: string }>`
+      select org_id as "orgId", id as "itemId" from feedback_items
+      where submitter->>'kind' = 'external' and lower(submitter->>'email') = lower(${email.trim()})
+      order by created_at, id
+      limit ${limit}`,
+    { name: 'feedback.find_by_email' },
+  )
+  return rows
+}
+
+/**
+ * Removes the name and email from the items `findFeedbackByEmail` finds, organisation by organisation, with one
+ * `feedback.submitter_erased` audit row each (the operator, the ticket and the count). Returns how many it changed.
+ */
+export async function eraseFeedbackSubmitter(db: Db, audit: AuditSink, email: string, who: { operator: string; reason: string }): Promise<number> {
+  const found = await findFeedbackByEmail(db, email)
+  const byOrg = new Map<string, string[]>()
+  for (const f of found) byOrg.set(f.orgId, [...(byOrg.get(f.orgId) ?? []), f.itemId])
+  let changed = 0
+  for (const [orgId, ids] of byOrg) {
+    changed += await db.withOrg(
+      orgId,
+      async (tx) => {
+        const rows = await tx.named('feedback.submitter_erase')<{ id: string }>`
+          update feedback_items set submitter = submitter - 'name' - 'email'
+          where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) and submitter->>'kind' = 'external'
+          returning id`
+        await audit.record(
+          {
+            action: 'feedback.submitter_erased',
+            orgId,
+            actor: { type: 'operator', id: who.operator },
+            outcome: 'success',
+            details: { items: rows.length, reason: who.reason.slice(0, 200) },
+          },
+          tx,
+        )
+        return rows.length
+      },
+      { name: 'feedback.submitter_erase' },
+    )
+  }
+  return changed
+}
+
+// ---- exports ----
+
+interface ItemExportRow {
+  id: string
+  org_id: string
+  project_id: string
+  number: number
+  title: string
+  body: string
+  source: string
+  submitter: Record<string, unknown>
+  metadata: Record<string, unknown>
+  status: string
+  theme_id: string | null
+  duplicate_of: string | null
+  created_at: Date
+  updated_at: Date
+}
+
+const itemExport = (r: ItemExportRow, withTriage: boolean) => ({
+  id: r.id,
+  orgId: r.org_id,
+  projectId: r.project_id,
+  key: `FB-${r.number}`,
+  number: r.number,
+  title: r.title,
+  body: r.body,
+  source: r.source,
+  submitter: r.submitter,
+  metadata: r.metadata,
+  status: r.status,
+  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of } : {}),
+  createdAt: iso(r.created_at),
+  updatedAt: iso(r.updated_at),
+})
+
+/** The organisation export's part: each project's items, themes and links under `specs/<project key>/`. */
+export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
+  const orgId = ctx.orgId
+  if (!orgId) return
+  const projects = await ctx.db.withOrg(
+    orgId,
+    (tx) => tx.named('feedback.export_projects')<{ id: string; key: string }>`
+      select p.id, p.key from spec_projects p
+      where p.org_id = ${orgId} and (exists (select 1 from feedback_items i where i.org_id = p.org_id and i.project_id = p.id)
+        or exists (select 1 from feedback_themes t where t.org_id = p.org_id and t.project_id = p.id))
+      order by p.key`,
+    { name: 'feedback.export_projects' },
+  )
+  let items = 0
+  let themes = 0
+  for (const p of projects) {
+    if (ctx.signal.aborted) return
+    const out = await ctx.db.withOrg(
+      orgId,
+      async (tx) => ({
+        items: await tx.named('feedback.export_items')<ItemExportRow>`
+          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, created_at, updated_at
+          from feedback_items where org_id = ${orgId} and project_id = ${p.id} order by number`,
+        themes: await tx.named('feedback.export_themes')<Record<string, unknown>>`
+          select id, org_id, project_id, number, title, description, status, created_by, created_at, updated_at
+          from feedback_themes where org_id = ${orgId} and project_id = ${p.id} order by number`,
+        links: await tx.named('feedback.export_links')<Record<string, unknown>>`
+          select id, org_id, project_id, from_kind, from_id, to_kind, to_id, created_by, created_at
+          from feedback_links where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
+      }),
+      { name: 'feedback.export_project' },
+    )
+    const dir = `specs/${p.key}`
+    ctx.archive.addRedactedJson(`${dir}/feedback.json`, out.items.map((r) => itemExport(r, true)))
+    ctx.archive.addRedactedJson(
+      `${dir}/themes.json`,
+      out.themes.map((t) => ({
+        id: t.id,
+        orgId: t.org_id,
+        projectId: t.project_id,
+        key: `THM-${t.number as number}`,
+        number: t.number,
+        title: t.title,
+        description: t.description,
+        status: t.status,
+        createdBy: t.created_by,
+        createdAt: iso(t.created_at as Date),
+        updatedAt: iso(t.updated_at as Date),
+      })),
+    )
+    ctx.archive.addJson(
+      `${dir}/feedback-links.json`,
+      out.links.map((l) => ({
+        id: l.id,
+        orgId: l.org_id,
+        projectId: l.project_id,
+        fromKind: l.from_kind,
+        fromId: l.from_id,
+        toKind: l.to_kind,
+        toId: l.to_id,
+        createdBy: l.created_by,
+        createdAt: iso(l.created_at as Date),
+      })),
+    )
+    items += out.items.length
+    themes += out.themes.length
+  }
+  ctx.count('feedbackItems', items)
+  ctx.count('feedbackThemes', themes)
+}
+
+/** A person's export part: the items they sent, organisation by organisation, oldest first. */
+export async function feedbackPersonalPart(ctx: ExportPartContext): Promise<void> {
+  const orgs = await ctx.db.withUser(
+    ctx.userId,
+    (tx) => tx.named('feedback.export_orgs')<{ org_id: string }>`
+      select m.org_id from memberships m join organizations o on o.id = m.org_id
+      where m.user_id = ${ctx.userId} and o.deleted_at is null
+      order by m.created_at, m.org_id`,
+    { name: 'feedback.export_orgs' },
+  )
+  const items: ItemExportRow[] = []
+  for (const { org_id } of orgs) {
+    items.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('feedback.export_mine')<ItemExportRow>`
+          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, created_at, updated_at
+          from feedback_items
+          where org_id = ${tx.orgId} and submitter->>'kind' in ('member', 'api_token', 'mcp_client') and submitter->>'userId' = ${ctx.userId}
+          order by created_at, id`,
+        { name: 'feedback.export_mine', userId: ctx.userId },
+      )),
+    )
+  }
+  ctx.archive.addRedactedJson(
+    'feedback.json',
+    items.map((r) => itemExport(r, false)),
+  )
+  ctx.count('feedback', items.length)
+}
+
+let exportRegistered = false
+
+/** Adds the `feedback` part to every organisation and personal export; once per process (main.ts, the worker role). */
+export function registerFeedbackExportParts(): void {
+  if (exportRegistered) return
+  registerExportPart('org', FEEDBACK_EXPORT_PART, feedbackOrgPart)
+  registerExportPart('personal', FEEDBACK_EXPORT_PART, feedbackPersonalPart)
+  exportRegistered = true
+}

@@ -307,6 +307,15 @@ The base tables:
   who uploaded it and when it was deleted. Rows go with their project and document; comment and work item rows follow
   their target through the daily `specs.attachments.sweep` ([apps/platform-api/README.md](../../apps/platform-api/README.md#attachments)); the
   uploader is set to null when the person is deleted.
+- `0067_feedback.sql` (SAG-05) adds seven tables on the tenant convention with the key `(org_id, id)` where they have an
+  id: `feedback_items` (a project's `FB-<n>` items: title, body, source, who sent it as JSON, flat metadata, status,
+  theme and the item it duplicates; never the sender's IP address), `feedback_themes` (`THM-<n>`: title, description,
+  status), `feedback_counters` (the next FB and THM number of each project, taken with an upsert in the insert's
+  transaction), `feedback_links` (an item or theme to a spec or work item, without a foreign key to the target),
+  `feedback_forms` (a project's public form: its link token, on or off, anonymous or not, the intro text),
+  `feedback_attachments` (PLT-17 objects of class `feedback_attachment` of an item) and `theme_proposals` (what a
+  `group_feedback` agent job proposed for each item, open until a person decides). Everything goes with its project and
+  organisation; a person's ids become null when the person is deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

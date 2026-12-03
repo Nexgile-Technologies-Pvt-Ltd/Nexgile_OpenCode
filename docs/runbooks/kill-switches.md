@@ -272,6 +272,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
   converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.feedback_form
+
+- **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes
+  misbehave, or every public form has to close at once.
+- **What people see**: both public form routes (`GET` and `POST /api/v1/orgs/:orgId/feedback-forms/:token`) answer 403
+  `feature_disabled`, and the form page says "This form is closed for now". **Keeps working**: feedback from members in
+  the app, from the API (`feedback:write` tokens) and from MCP (`submit_feedback`), the inbox, triage, themes and the
+  form settings (a form can still be turned off or its link rotated).
+- **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
+  are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in

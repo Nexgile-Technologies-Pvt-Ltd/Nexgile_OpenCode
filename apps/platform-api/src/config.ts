@@ -197,6 +197,8 @@ export interface PlatformConfig {
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
   drift: DriftConfig
+  /** Feedback and themes (SAG-05 step 10). */
+  feedback: FeedbackConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
@@ -602,6 +604,12 @@ export interface SpecsAgentConfig {
 export interface DriftConfig {
   /** DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: drift checks one repository may start in an hour; more complete `skipped`. Default 20. */
   perRepositoryPerHour: number
+}
+
+/** Feedback and themes (SAG-05 step 10). */
+export interface FeedbackConfig {
+  /** FEEDBACK_SUBMITTER_RETENTION_DAYS: days an outsider's name and email stay on a feedback item (`feedback.retention`). Default 365. */
+  submitterRetentionDays: number
 }
 
 /**
@@ -1026,6 +1034,7 @@ const EnvSchema = z.object({
   SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
   SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
   DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: int(1, 10_000).default(20),
+  FEEDBACK_SUBMITTER_RETENTION_DAYS: int(1, 3650).default(365),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
@@ -2063,6 +2072,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
     },
     drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
+    feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },
     handoff: {
       defaultBudgetUsd: e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD,
       maxBudgetUsd: e.HND_CLOUD_RUN_MAX_BUDGET_USD,

@@ -267,6 +267,16 @@ export const FLAGS = [
     enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
   },
   {
+    key: 'specs.feedback_form',
+    description:
+      'The public feedback forms (SAG-05): while off, both public form routes answer 403 feature_disabled and the form page says "This form is closed for now". Feedback from members, the API and MCP keeps arriving.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    gates: { routes: ['specs.feedback.publicForm', 'specs.feedback.publicSubmit'] },
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,
