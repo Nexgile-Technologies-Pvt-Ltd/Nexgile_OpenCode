@@ -62,6 +62,9 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 In a tasks document each task line has a box that shows its state (Not started, In progress, Done, Queued). Clicking
 the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not started, In progress, Done, and back.
 
+- To start a task where there is none yet (a new spec's empty `tasks.md`), type `- [ ]` and a space at the start of a
+  new line, in Editing: the line becomes a task with the next free number (1 in an empty document), and what follows
+  is its title.
 - Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level.
 - If two people press Enter at the same moment they can get the same id. The second one is marked "Duplicate id 2.3"
