@@ -13,7 +13,8 @@
  * new check run (A6); a responsible person who may no longer suggest completes the check `neutral` (C1); a 404 on a
  * write makes the row stale (`github_access_lost`) after one attempt, a 5xx after four (`github_unavailable`), and
  * Retry writes it again (A14, C4); a rate limit waits for its reset (C4); a public repository is recorded as such (A11's
- * first half); the routes, their roles and the settings' audit (A16); no installation token in a log line (C9).
+ * first half); the routes, their roles and the settings' audit (A16); no installation token in a log line (C9). The last
+ * test measures 50 webhooks with the job worker as deployed (the issue's non-functional rule; it prints p50 and p95).
  * Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -27,6 +28,8 @@ import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgConte
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
+import { startWorker } from '../../jobs/worker.ts'
+import { Lifecycle } from '../../lifecycle.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
@@ -78,6 +81,8 @@ let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null = (
 const requests: SpecAgentJobRequest[] = []
 const FINISHED_JOB = specsActivityJobKind(DRIFT_FINISHED_SUBSCRIBER)
 const seen = { requests: [] as string[], checks: [] as string[] }
+/** Each webhook the fake delivered: its pull request, when the forwarder got it and how long the route took to answer. */
+const hooks: Array<{ event: string; repo: string; number: number; at: number; answerMs: number }> = []
 
 const REPO = { alpha: 'octo-org/alpha', beta: 'octo-org/beta' }
 const repoId = { alpha: '', beta: '' }
@@ -169,8 +174,14 @@ beforeAll(async () => {
     async fetch(req) {
       const headers: Record<string, string> = {}
       for (const h of ['content-type', 'x-github-event', 'x-github-delivery', 'x-hub-signature-256', 'user-agent']) headers[h] = req.headers.get(h) ?? ''
-      const res = await w.fetch(`${BASE}/api/v1/webhooks/github`, { method: 'POST', headers, body: await req.text() })
-      return new Response(await res.text(), { status: res.status })
+      const at = Date.now()
+      const started = performance.now()
+      const body = await req.text()
+      const res = await w.fetch(`${BASE}/api/v1/webhooks/github`, { method: 'POST', headers, body })
+      const answer = await res.text()
+      const payload = JSON.parse(body) as { repository?: { full_name?: string }; pull_request?: { number?: number } }
+      hooks.push({ event: headers['x-github-event']!, repo: payload.repository?.full_name ?? '', number: payload.pull_request?.number ?? 0, at, answerMs: performance.now() - started })
+      return new Response(answer, { status: res.status })
     },
   })
   gh = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true, webhookTarget: `http://127.0.0.1:${forwarder.port}/` })
@@ -1063,4 +1074,49 @@ describe('the agent job and its verdict (M2)', () => {
     expect((await rowsOf(REPO.alpha, n)).map((r) => [r.status, r.conclusion])).toEqual([['completed', 'success']])
     expect(runsOf(REPO.alpha, head)).toMatchObject([{ status: 'completed', conclusion: 'success' }])
   })
+})
+
+// ---- non-functional: 50 webhooks with the worker as deployed ----
+
+const percentile = (values: number[], p: number) => [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * p) - 1)] ?? 0
+
+describe('non-functional', () => {
+  test('50 webhooks, one every 500 ms, with the worker as deployed (poll 1 s, 8 jobs at a time): webhook to queued check run under 15 s and the webhook answered under 2 s, at p95', async () => {
+    // the webhook, pull request and GitHub write jobs only: the agent jobs these checks queue are not part of the path
+    const kinds = new JobRegistry()
+    for (const kind of [WEBHOOK_JOB, PULL_REQUEST_JOB, GITHUB_WRITE_JOB]) kinds.register(kind, registry.get(kind)!)
+    // the hourly limit is A9's; this measures the path to the queued check run, not the limit
+    const limit = env.perRepositoryPerHour
+    env.perRepositoryPerHour = 1_000
+    const worker = startWorker({ logger: log.logger, lifecycle: new Lifecycle(), db: w.t.db, jobs: { pollMs: 1000, concurrency: 8, lockSeconds: 30 }, registry: kinds })
+    const sent: Array<{ repo: string; n: number }> = []
+    try {
+      for (let i = 0; i < 50; i++) {
+        const [repo, key] = i % 2 ? [REPO.beta, 'OPS-1'] : [REPO.alpha, 'NEX-1']
+        sent.push({ repo, n: await open(repo, `${key} Measured ${i}`, { head: `nfr-${i}` }) })
+        await Bun.sleep(500)
+      }
+      const deadline = Date.now() + 30_000
+      while (sent.some(({ repo, n }) => runsOf(repo, headOf(repo, n)).length === 0) && Date.now() < deadline) await Bun.sleep(100)
+    } finally {
+      await worker.stop()
+      env.perRepositoryPerHour = limit
+    }
+    const queued: number[] = []
+    const answered: number[] = []
+    for (const { repo, n } of sent) {
+      const hook = hooks.find((h) => h.event === 'pull_request' && h.repo === repo && h.number === n)!
+      const [checkRun] = runsOf(repo, headOf(repo, n))
+      expect(checkRun).toMatchObject({ status: 'queued', name: CHECK_NAME })
+      queued.push(Date.parse(checkRun!.startedAt) - hook.at)
+      answered.push(hook.answerMs)
+    }
+    const ms = (v: number) => `${Math.round(v)} ms`
+    console.info(
+      `[sag06-nfr] 50 webhooks: webhook to queued check run p50 ${ms(percentile(queued, 0.5))}, p95 ${ms(percentile(queued, 0.95))}, max ${ms(Math.max(...queued))}; ` +
+        `webhook answered p50 ${ms(percentile(answered, 0.5))}, p95 ${ms(percentile(answered, 0.95))}, max ${ms(Math.max(...answered))}`,
+    )
+    expect(percentile(queued, 0.95)).toBeLessThan(15_000)
+    expect(percentile(answered, 0.95)).toBeLessThan(2_000)
+  }, 120_000)
 })
