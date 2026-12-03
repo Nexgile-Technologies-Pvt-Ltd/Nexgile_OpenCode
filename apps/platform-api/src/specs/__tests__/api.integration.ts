@@ -438,6 +438,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.events': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/events`) },
   'specs.workItems.comments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/comments`) },
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
+  // SPC-10 M2: the scene's tasks.md has no task lines, so a generation makes nothing (the cases with lines: work-items.integration.ts)
+  'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */

@@ -145,6 +145,7 @@ describe('the specs module sources', () => {
         'specs.workItems.create specs.workItem.write spec_project',
         'specs.workItems.delete specs.workItem.delete spec_work_item',
         'specs.workItems.events specs.project.view spec_work_item',
+        'specs.workItems.generate specs.workItem.write spec',
         'specs.workItems.get specs.project.view spec_work_item',
         'specs.workItems.list specs.project.view spec_project',
         'specs.workItems.removeDependency specs.workItem.write spec_work_item',
