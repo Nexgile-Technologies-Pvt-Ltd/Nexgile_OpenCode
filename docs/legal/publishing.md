@@ -81,7 +81,27 @@ without its engineering column and links. When the register changes:
 1. Run `bun apps/web/scripts/publish-subprocessors.ts`, which rewrites the table between the `register:start` and
    `register:end` lines of `subprocessors.md` (`--check` only compares). The web build fails while they differ.
 2. Set the page's `version` to the day the list changes: it is the "last changed" date the page shows.
-3. Give the notice the page promises (30 days before a new subprocessor processes customer data).
+3. Give the notice the page promises (30 days before a new subprocessor processes customer data), once the page with
+   the new row is published:
+
+   ```sh
+   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does for Nexgile>" --starts <YYYY-MM-DD> \
+     --operator <email>          # says how many addresses would be told; sends nothing
+   bun run admin subprocessors notify … --send
+   ```
+
+   `--starts` is the day the provider starts processing customer data, at least 30 days away (the command refuses an
+   earlier one). The same provider and date are never sent twice, and `bun run admin subprocessors list` shows the
+   list's counts and every notice sent.
+
+### The email list of changes
+
+The form at the end of `/legal/subprocessors` puts an address on the list of people told about a new subprocessor (the
+owner's decision on #475): it is sent a link to confirm it (valid 7 days; an address left unconfirmed is deleted then)
+and gets notices only once confirmed. Every notice has an unsubscribe link and RFC 8058's one-click `List-Unsubscribe`,
+and either deletes the address. The emails go out through PLT-12's email provider from `PLATFORM_EMAIL_FROM`; the links
+are signed with `PLATFORM_UNSUBSCRIBE_KEY`. Code: `apps/platform-api/src/legal/subprocessor-list.ts` (tables
+`subprocessor_subscribers` and `subprocessor_notices`, migration 0064).
 
 ## Checks
 
@@ -91,3 +111,8 @@ without its engineering column and links. When the register changes:
 - `apps/platform-api/src/legal/__tests__/acceptance.integration.ts`: the API refuses everything else until the documents
   are accepted, and again after a version with `requiresReacceptance`.
 - `apps/web/e2e/legal.e2e.ts`: the pages, their links, the acceptance screen with the keyboard alone, and axe.
+- `apps/platform-api/src/legal/__tests__/subprocessor-list.test.ts` and `subprocessor-list.integration.ts`: the tokens,
+  the sign-up's same answer for every address, confirming, one-click and page unsubscribes, the notice's 30 days and
+  its emails, and the deletion of unconfirmed addresses.
+- `apps/web/e2e/subprocessor-list.e2e.ts`: the form, the confirmation email and its link, a notice, and its unsubscribe
+  link, through the real API and Mailpit.

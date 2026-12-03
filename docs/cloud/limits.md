@@ -53,6 +53,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `keys.jwks` (GET /internal/v1/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `legal.accept` (POST /api/v1/legal/accept) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.required` (GET /api/v1/legal/required) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `legal.subprocessors.confirm` (POST /api/v1/legal/subprocessors/confirm) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `legal.subprocessors.unsubscribe` (POST /api/v1/legal/subprocessors/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `mcp.post` (POST /mcp) | person | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
@@ -376,6 +380,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
+| A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
+| A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
+| A request body of `legal.subprocessors.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `mcp.post` | request | 1 MiB | — | 413 `payload_too_large` | HND-01 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |

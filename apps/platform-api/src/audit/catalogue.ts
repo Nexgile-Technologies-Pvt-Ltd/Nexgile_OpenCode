@@ -279,6 +279,35 @@ export const AUDIT_ACTIONS = {
     description: 'A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14).',
     sample: { document: 'terms', version: '2026-12-02' },
   },
+  // OPS-14: the email list of subprocessor changes (legal/subprocessor-list.ts). Addresses appear only as their hash.
+  'legal.subprocessor_list_requested': {
+    targetType: null,
+    details: z.strictObject({}),
+    description:
+      "Someone sent the subprocessors page's form to join the email list of subprocessor changes (OPS-14). Every address is answered the same way; a new or unconfirmed one is sent a confirmation email, at most one an hour.",
+    sample: {},
+  },
+  'legal.subprocessor_list_confirmed': {
+    targetType: 'email_address',
+    details: z.strictObject({}),
+    description:
+      'An address on the email list of subprocessor changes was confirmed through the link of its confirmation email (OPS-14), so it gets the notices from now on. The target id is the SHA-256 of the lower-cased address, never the address.',
+    sample: {},
+  },
+  'legal.subprocessor_list_unsubscribed': {
+    targetType: 'email_address',
+    details: z.strictObject({ via: z.enum(['one_click', 'page']) }),
+    description:
+      "An address left the email list of subprocessor changes (OPS-14) through an unsubscribe link: a mail client's RFC 8058 one-click request or the unsubscribe page. Its entry is deleted. The target id is the SHA-256 of the address.",
+    sample: { via: 'page' },
+  },
+  'legal.subprocessor_notice_sent': {
+    targetType: 'subprocessor_notice',
+    details: z.strictObject({ provider: z.string().max(200), starts_on: z.string().max(10).regex(/^\d{4}-\d{2}-\d{2}$/), recipients: Count }),
+    description:
+      'An operator sent the notice of a new subprocessor to every confirmed address of the list (`bun run admin subprocessors notify`, OPS-14), at least 30 days before the date it starts processing customer data. The emails go out through the `legal.subprocessor_email` job.',
+    sample: { provider: 'Example Mail Ltd', starts_on: '2027-01-15', recipients: 12 },
+  },
   'auth.session.revoked': {
     targetType: 'session',
     details: z.strictObject({ reason: Code, user_id: Uuid, by: z.string().max(200) }),

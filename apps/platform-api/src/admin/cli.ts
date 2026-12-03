@@ -21,6 +21,8 @@
  *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
  *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
+ *   bun run admin subprocessors list
+ *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
  * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
  * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
@@ -36,7 +38,11 @@
  * and changes nothing. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
  * client and its tokens, and with `--disable` turns the client off (not Nexgile's own client); `oauth enable-client`
  * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
- * per grant). Exit code 0 when done, 1 when the change or the
+ * per grant). `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
+ * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
+ * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
+ * prints the list's counts and the notices sent, never an address. Exit code 0 when done, 1 when the change or the
  * database refused it (or the target does not exist), 2 for usage.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -67,6 +73,7 @@ import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
 import { changeClient } from '../modules/oauth/grants.ts'
+import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
 
 /** Longest `--reason` of the oauth commands (it is kept in the audit row's details). */
 export const OAUTH_ADMIN_REASON_MAX = 200
@@ -89,7 +96,9 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
       --operator <email> [--send]
   oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
-  oauth enable-client --client <client id> --reason "<text>" --operator <email>`
+  oauth enable-client --client <client id> --reason "<text>" --operator <email>
+  subprocessors list
+  subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -123,6 +132,8 @@ export type AdminCommand =
   | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
   | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
+  | { kind: 'subprocessors.list' }
+  | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -193,6 +204,24 @@ function parseSuspension(kind: 'suspend' | 'unsuspend', args: readonly string[])
   return { kind, target, reason: requireReason(o.one, kind === 'suspend' ? 'a suspension' : 'lifting a suspension', SUSPENSION_REASON_MAX), operator: requireOperator(o.one) }
 }
 
+/** `subprocessors list` and `subprocessors notify` (OPS-14): the start date's 30 days are checked when it runs. */
+function parseSubprocessors(command: string | undefined, args: readonly string[]): AdminCommand {
+  if (command === 'list') {
+    if (readOptions(args, {}).positional.length > 0) throw new AdminUsageError('subprocessors list takes no arguments')
+    return { kind: 'subprocessors.list' }
+  }
+  if (command !== 'notify') throw new AdminUsageError('subprocessors needs list or notify')
+  const o = readOptions(args, { provider: 'one', purpose: 'one', starts: 'one', operator: 'one', send: 'flag' })
+  if (o.positional.length > 0) throw new AdminUsageError('subprocessors notify takes options only')
+  const provider = o.one.get('provider')?.trim() ?? ''
+  if (!provider || provider.length > 200) throw new AdminUsageError('subprocessors notify needs --provider "<name>" of at most 200 characters')
+  const purpose = o.one.get('purpose')?.trim() ?? ''
+  if (!purpose || purpose.length > 500) throw new AdminUsageError('subprocessors notify needs --purpose "<what it does>" of at most 500 characters')
+  const startsOn = o.one.get('starts')?.trim() ?? ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) throw new AdminUsageError('subprocessors notify needs --starts <YYYY-MM-DD>, the day it starts processing customer data')
+  return { kind: 'subprocessors.notify', provider, purpose, startsOn, operator: requireOperator(o.one), send: o.flags.has('send') }
+}
+
 /** `breach-notice` (OPS-07, docs/runbooks/data-breach.md step 4): organisations by id, the incident, its time and data. */
 function parseBreachNotice(args: readonly string[]): AdminCommand {
   const o = readOptions(args, { org: 'many', incident: 'one', detected: 'one', data: 'one', operator: 'one', send: 'flag' })
@@ -221,6 +250,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   const [area, command, ...rest] = argv
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
   if (area === 'breach-notice') return parseBreachNotice(argv.slice(1))
+  if (area === 'subprocessors') return parseSubprocessors(command, rest)
   if (area === 'delete') {
     const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
     if (o.positional.length > 0) throw new AdminUsageError('delete takes options only')
@@ -511,7 +541,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof SubprocessorNoticeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -705,6 +735,31 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
         io.out(`client ${r.clientId}: ${r.grantsRevoked} grant(s) revoked; their tokens stop working on the next request`)
         if (action === 'disable') io.out(`client ${r.clientId} is turned off: authorize shows the error page and the token endpoint refuses it`)
       }
+      return 0
+    }
+    case 'subprocessors.list': {
+      const { counts, notices } = await describeList(db)
+      io.out(`confirmed\t${counts.confirmed}`)
+      io.out(`waiting for confirmation\t${counts.pending}`)
+      for (const n of notices) io.out(`${n.createdAt.toISOString()}\t${n.id}\t${n.provider}\tstarts ${n.startsOn}\t${n.recipients} told\t${n.createdBy}\t${n.purpose}`)
+      return 0
+    }
+    case 'subprocessors.notify': {
+      const at = now ? now() : new Date()
+      checkStartDate(cmd.startsOn, at)
+      if (!cmd.send) {
+        const { counts } = await describeList(db)
+        io.out(`${counts.confirmed} confirmed ${counts.confirmed === 1 ? 'address' : 'addresses'} would be told that ${cmd.provider} starts on ${cmd.startsOn}`)
+        io.out('nothing was sent; publish the subprocessors page with the new row first, then run it again with --send')
+        return 0
+      }
+      const r = await sendNotice({ db, auditSink: audit }, cmd, at, Math.floor(config.email.maxPerMinute / 2))
+      if (!r.created) {
+        io.out(`notice ${r.noticeId} for ${cmd.provider} starting ${cmd.startsOn} was sent before, to ${r.recipients}; nobody was told again`)
+        return 0
+      }
+      logger.info('A subprocessor notice was sent', { event: 'legal.subprocessor_notice_sent', notice_id: r.noticeId, starts_on: cmd.startsOn, recipients: r.recipients })
+      io.out(`notice ${r.noticeId}: ${r.recipients} ${r.recipients === 1 ? 'email' : 'emails'} queued; the worker sends them (legal.subprocessor_email)`)
       return 0
     }
     case 'abuse.list': {

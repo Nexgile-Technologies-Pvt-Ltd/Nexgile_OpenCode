@@ -285,6 +285,11 @@ The base tables:
   `task_prompt` is kept only until the thread has it (set to null once the run is running or final). Checks: a run has
   an item or a title, never both, and only a task's run has a prompt. `enabled_source_slugs` holds the only sources the
   thread's session may use (an automation's restrictions; null: the session's default). Expand only.
+- `0064_subprocessor_list.sql` (OPS-14) adds two global tables for the email list of subprocessor changes:
+  `subprocessor_subscribers` (an address, when it signed up, when its confirmation was sent and when it was confirmed;
+  an address not confirmed in 7 days is deleted) and `subprocessor_notices` (one row per new subprocessor announced:
+  who, what for, from which date, who sent it and to how many). Neither has a grant for `nexgile_app`: only
+  `Db.system('legal.subprocessor_list')` reaches them ([../legal/publishing.md](../legal/publishing.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
