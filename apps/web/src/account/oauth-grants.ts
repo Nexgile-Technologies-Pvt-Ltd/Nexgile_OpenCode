@@ -3,6 +3,7 @@
  * the message of each refusal. Not named `connected-apps.ts`: Vite serves `src/` as its root and would answer a reload
  * of `/account/connected-apps` with this module's source in development (account-tabs.test.ts checks every tab).
  */
+import { formatList } from '../format'
 import type { OAuthGrantItem, OAuthGrantsList, PlatformClient } from '@nexgile/platform-client'
 import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
@@ -37,9 +38,5 @@ export function clientOriginKey(client: OAuthGrantItem['client']): { key: string
 /** The names of the apps the 50 limit signed out, joined for the notice ("A, B and C"). */
 export function endedNames(list: Pick<OAuthGrantsList, 'endedByLimit'>, language: string): string {
   const names = [...new Set(list.endedByLimit.map(g => g.client.name))]
-  try {
-    return new Intl.ListFormat(language || 'en', { style: 'long', type: 'conjunction' }).format(names)
-  } catch {
-    return names.join(', ')
-  }
+  return formatList(names, { locale: language || 'en' })
 }

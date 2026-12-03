@@ -30,6 +30,11 @@
  *   bun driver.ts terminal [--timeout 30] -- <command>... a new session's terminal (RUN-07: a member's shell on a PTY,
  *                                                         in the sandbox): each command typed at its prompt in turn;
  *                                                         prints each one's output as text (separated by ----)
+ *   bun driver.ts terminal-keep [--timeout 30] -- <command>...
+ *                                                         the same, but the terminal stays open (what the shell started
+ *                                                         keeps running, RUN-22): prints `session=<id>` first
+ *   bun driver.ts terminal-in <session> [--timeout 30] -- <command>...
+ *                                                         the same in that session's open terminal (its shell attached)
  *   bun driver.ts rpc-latency --seconds 60 [--every 250]  credentials:healthCheck in a loop: JSON {count, failures, p95Ms, maxMs}
  *   bun driver.ts health-watch --seconds 60               GET /health every second: JSON {count, non200, maxMs}
  *
@@ -288,9 +293,20 @@ async function startTurn(client: CliRpcClient, sessionId: string, message: strin
   off()
 }
 
-/** Types each command in a new session's terminal and answers each one's output (RUN-07, check 26). */
-async function inTerminal(client: CliRpcClient, commands: readonly string[], seconds: number): Promise<string[]> {
-  const sessionId = await createSession(client)
+/**
+ * Types each command in a session's terminal and answers each one's output (RUN-07, check 26): a new session's,
+ * closed at the end, unless `keep` (RUN-22, check 37: a server the shell started keeps running); or, with
+ * `sessionId`, that session's open terminal (`terminal:open` attaches to its shell), left open.
+ */
+async function inTerminal(
+  client: CliRpcClient,
+  commands: readonly string[],
+  seconds: number,
+  options: { sessionId?: string; keep?: boolean; onSession?: (sessionId: string) => void } = {},
+): Promise<string[]> {
+  const sessionId = options.sessionId ?? (await createSession(client))
+  options.onSession?.(sessionId)
+  const close = !options.sessionId && !options.keep
   let printed = ''
   const off = client.on('terminal:data', (terminalId: unknown, data: unknown) => {
     if (terminalId === sessionId) printed += String(data)
@@ -314,7 +330,7 @@ async function inTerminal(client: CliRpcClient, commands: readonly string[], sec
     return outputs
   } finally {
     off()
-    await client.invoke('terminal:close', sessionId).catch(() => {})
+    if (close) await client.invoke('terminal:close', sessionId).catch(() => {})
   }
 }
 
@@ -431,9 +447,16 @@ async function main(): Promise<void> {
         console.error(`driver: no thread finished its setup in ${seconds} s (project ${project.slug})`)
         process.exitCode = 3
       }
-    } else if (command === 'terminal') {
+    } else if (command === 'terminal' || command === 'terminal-keep') {
       const seconds = flag(args, '--timeout', 30)
-      const outputs = await inTerminal(client, commandsAfterDashes(args), seconds)
+      const keep = command === 'terminal-keep'
+      const onSession = keep ? (id: string) => console.log(`session=${id}`) : undefined
+      const outputs = await inTerminal(client, commandsAfterDashes(args), seconds, { keep, onSession })
+      process.stdout.write(`${outputs.join('\n----\n')}\n`)
+    } else if (command === 'terminal-in') {
+      const sessionId = args.shift() ?? usage('terminal-in <session> -- <command>...')
+      const seconds = flag(args, '--timeout', 30)
+      const outputs = await inTerminal(client, commandsAfterDashes(args), seconds, { sessionId })
       process.stdout.write(`${outputs.join('\n----\n')}\n`)
     } else if (command === 'agent-wait') {
       const sessionId = args.shift() ?? usage('agent-wait <session>')

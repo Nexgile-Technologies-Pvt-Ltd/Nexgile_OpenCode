@@ -1781,16 +1781,18 @@ export const AUDIT_ACTIONS = {
       /** `ok`, or the tool error's code (`not_found`, `forbidden`, `insufficient_scope`, `needs_person`, …, `internal`). */
       code: Code,
       durationMs: Count,
+      /** The OAuth client's id, or `api_token` for a personal API token (HND-04; the actor is then the token). */
       clientId: z.string().min(1).max(200),
-      /** The client's name and version as its `initialize` gave them (the OAuth client's name before one did). */
+      /** The client's name and version as its `initialize` gave them (the OAuth client's or the token's name before one did). */
       clientName: z.string().max(200),
       clientVersion: z.string().max(200).nullable(),
-      grantId: Uuid,
+      /** The OAuth grant; null for a personal API token. */
+      grantId: Uuid.nullable(),
       /** The project the call acted in, when it found one. */
       projectId: Uuid.optional(),
     }),
     description:
-      'An MCP client called a tool of the Specs MCP endpoint for the person (HND-01): the tool, its outcome and code, the client and the grant; the target is the item key, document or project named, never the arguments.',
+      'An MCP client called a tool of the Specs MCP endpoint for the person (HND-01), through an OAuth grant or a personal API token (HND-04, actor api_token): the tool, its outcome and code, the client and the grant; the target is the item key, document or project named, never the arguments.',
     sample: {
       tool: 'update_work_item_status',
       code: 'ok',

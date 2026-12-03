@@ -143,6 +143,8 @@ describe('the repositories', () => {
 describe('the time zone', () => {
   test("preset to the browser's IANA zone, else UTC", () => {
     expect(presetTimeZone(() => 'Asia/Kolkata')).toBe('Asia/Kolkata')
+    // Chromium and WebKit answer the old name in Kolkata; the form offers the current one
+    expect(presetTimeZone(() => 'Asia/Calcutta')).toBe('Asia/Kolkata')
     expect(presetTimeZone(() => 'Europe/Berlin')).toBe('Europe/Berlin')
     expect(presetTimeZone(() => '+05:30')).toBe('UTC')
     expect(presetTimeZone(() => undefined)).toBe('UTC')
@@ -155,6 +157,8 @@ describe('the time zone', () => {
     expect(zones).toEqual(['America/New_York', 'Asia/Kolkata', 'Europe/Berlin', 'UTC'])
     expect(timeZoneChoices('UTC', () => { throw new Error('old browser') })).toEqual(['UTC'])
     expect(timeZoneChoices('Asia/Kolkata', () => [])).toEqual(['Asia/Kolkata', 'UTC'])
+    // A browser that lists the old name offers the current one, once
+    expect(timeZoneChoices('Asia/Kolkata', () => ['Asia/Calcutta', 'Europe/Kiev'])).toEqual(['Asia/Kolkata', 'Europe/Kyiv', 'UTC'])
     expect(timeZoneChoices('UTC').length).toBeGreaterThan(100)
   })
 })

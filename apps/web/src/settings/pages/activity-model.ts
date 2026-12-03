@@ -5,6 +5,7 @@
  * workspace is one the person may open (it is in their `workspaces.list`).
  */
 import type { ActivitySummary } from '@nexgile/platform-client'
+import { relativeDifference } from '../../format'
 
 /** Each verb's sentence; a verb this page does not know yet gets a generic one. */
 export const ACTIVITY_VERB_KEYS: Readonly<Record<string, string>> = {
@@ -101,28 +102,9 @@ export function activityLink(item: Pick<ActivitySummary, 'workspaceId' | 'summar
   return base
 }
 
-const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-  ['year', 365 * 86_400_000],
-  ['month', 30 * 86_400_000],
-  ['week', 7 * 86_400_000],
-  ['day', 86_400_000],
-  ['hour', 3_600_000],
-  ['minute', 60_000],
-]
-
 /** "5 minutes ago", "yesterday", "now": `Intl.RelativeTimeFormat` in the person's language. */
 export function relativeTime(iso: string, now: number, locale: string): string {
   const at = Date.parse(iso)
   if (!Number.isFinite(at)) return ''
-  let format: Intl.RelativeTimeFormat
-  try {
-    format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  } catch {
-    format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
-  }
-  const diff = at - now
-  for (const [unit, ms] of UNITS) {
-    if (Math.abs(diff) >= ms) return format.format(Math.round(diff / ms), unit)
-  }
-  return format.format(0, 'second')
+  return relativeDifference(at - now, locale)
 }

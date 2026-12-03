@@ -8,8 +8,8 @@ draft: true
 
 This is the template of Nexgile's data processing agreement (the "DPA") for organisations that use Nexgile's hosted
 products, Cloud and Specs (the "Service"), and that need a written agreement for the personal data Nexgile processes on
-their behalf. To sign it, an owner of the organisation writes to [TBD: privacy contact] with the organisation's legal
-name and address; we send it back for signature with those details filled in.
+their behalf. To sign it, an owner of the organisation writes to [privacy@nexgile.com](mailto:privacy@nexgile.com) with
+the organisation's legal name and address; we send it back for signature with those details filled in.
 
 ## 1. Parties and scope
 

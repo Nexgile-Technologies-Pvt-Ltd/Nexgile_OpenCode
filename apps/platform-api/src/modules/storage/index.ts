@@ -2,7 +2,6 @@
  * Object storage (PLT-17): the store this service uses, from the configuration (`config.storage`, step 2).
  * - `s3`: the S3-compatible service (`s3-store.ts`);
  * - `gcs`: Google Cloud Storage with workload identity (`gcs-store.ts`, PLT-19);
- * - `azure-blob`: Azure Blob Storage with Entra Workload ID (`azure-blob-store.ts`, PLT-19);
  * - `fs`: files under OBJECT_STORAGE_FS_DIR, resolved from the folder platform-api runs in (`apps/platform-api`);
  * - `memory`: unit tests.
  * `fs` and `memory` sign URLs to the development route of `baseUrl` (PLATFORM_PUBLIC_URL); the config refuses both
@@ -10,7 +9,6 @@
  */
 import { resolve } from 'node:path'
 import type { StorageConfig } from '../../config.ts'
-import { AzureCredentialError, createAzureBlobStore, workloadIdentityCredentials, type AzureCredentials } from './azure-blob-store.ts'
 import { createGcsStore, metadataCredentials } from './gcs-store.ts'
 import { createFsStore, createMemoryStore } from './local-stores.ts'
 import type { ReadinessRegistry } from '../health/readiness.ts'
@@ -39,14 +37,6 @@ export function createObjectStore(config: StorageConfig, options: { baseUrl: str
         buckets: config.buckets,
         credentials: gcsCredentials(config),
       })
-    case 'azure-blob':
-      return createAzureBlobStore({
-        account: config.azure?.account ?? '',
-        endpoint: config.endpoint,
-        publicEndpoint: config.publicEndpoint,
-        buckets: config.buckets,
-        credentials: azureCredentials(config),
-      })
     case 'fs':
       return createFsStore(resolve(options.cwd ?? process.cwd(), config.fsDir), { baseUrl: options.baseUrl, ...(options.now ? { now: options.now } : {}) })
     case 'memory':
@@ -61,13 +51,6 @@ export function gcsCredentials(config: StorageConfig) {
     ...(config.gcs.iamEndpoint ? { iamEndpoint: config.gcs.iamEndpoint } : {}),
     serviceAccount: config.gcs.serviceAccount,
   })
-}
-
-/** The `azure-blob` driver's credentials: AKS workload identity's federated token, exchanged at Entra. */
-export function azureCredentials(config: StorageConfig): AzureCredentials {
-  const a = config.azure
-  if (!a) return { token: () => Promise.reject(new AzureCredentialError('not_configured')) }
-  return workloadIdentityCredentials({ tenantId: a.tenantId, clientId: a.clientId, federatedTokenFile: a.federatedTokenFile, authorityHost: a.authorityHost })
 }
 
 /**

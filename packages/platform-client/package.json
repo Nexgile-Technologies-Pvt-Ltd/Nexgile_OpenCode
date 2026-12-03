@@ -8,6 +8,7 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./connect-snippets": "./src/connect-snippets.ts",
     "./internal": "./src/internal/index.ts",
     "./mcp-tools": "./src/mcp-tools.ts",
     "./schemas/*": "./src/schemas/*.ts"

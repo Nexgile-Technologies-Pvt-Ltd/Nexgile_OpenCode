@@ -153,12 +153,13 @@ export function specAgentGuideFor(target: SpecAgentTarget, specType: SpecType, d
   }
 }
 
-/** Closing and opening tags of any `untrusted_` element inside data, made harmless. */
-function escapeData(text: string): string {
+/** Closing and opening tags of any `untrusted_` element inside data, made harmless (the check prompts use it too). */
+export function escapeUntrustedData(text: string): string {
   return text.replace(/<(\/?)(untrusted_)/gi, (_m, slash: string, name: string) => `<${slash ? '\\/' : '\\'}${name}`);
 }
 
-function attr(value: string): string {
+/** A value inside a data tag's attribute (the check prompts use it too). */
+export function untrustedAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\r\n]+/g, ' ');
 }
 
@@ -206,7 +207,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   lines.push(
     '# Specs agent job',
     '',
-    `You are the Specs agent of Nexgile. You work on ${words} (\`${file}\`) of ${steering ? 'the project' : `the ${input.specType} spec "${attr(input.specName)}"`}, a document a team writes together.`,
+    `You are the Specs agent of Nexgile. You work on ${words} (\`${file}\`) of ${steering ? 'the project' : `the ${input.specType} spec "${untrustedAttr(input.specName)}"`}, a document a team writes together.`,
     'Your answer is not applied to the document. It becomes tracked suggestions that a person accepts or rejects one by one, so:',
     '- Never approve a phase, accept a suggestion or claim that anything was approved, accepted or applied.',
     '- You have no tools that change files. Do not try to write, edit or run anything; read only.',
@@ -270,8 +271,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   for (const doc of docs) {
     const current = doc.target === input.target;
     lines.push(
-      `<untrusted_spec_document file="${attr(TARGET_FILE[doc.target] ?? 'document.md')}" title="${attr(doc.title)}" approved="${doc.approved ? 'true' : 'false'}"${current ? ' target="true"' : ''}>`,
-      escapeData(doc.markdown),
+      `<untrusted_spec_document file="${untrustedAttr(TARGET_FILE[doc.target] ?? 'document.md')}" title="${untrustedAttr(doc.title)}" approved="${doc.approved ? 'true' : 'false'}"${current ? ' target="true"' : ''}>`,
+      escapeUntrustedData(doc.markdown),
       '</untrusted_spec_document>',
       '',
     );
@@ -279,25 +280,25 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.selection) {
     const { exact, prefix, suffix } = input.selection;
     lines.push(
-      `<untrusted_selection${prefix ? ` before="${attr(prefix)}"` : ''}${suffix ? ` after="${attr(suffix)}"` : ''}>`,
-      escapeData(exact),
+      `<untrusted_selection${prefix ? ` before="${untrustedAttr(prefix)}"` : ''}${suffix ? ` after="${untrustedAttr(suffix)}"` : ''}>`,
+      escapeUntrustedData(exact),
       '</untrusted_selection>',
       '',
     );
   }
-  if (instruction) lines.push('<untrusted_instruction>', escapeData(instruction), '</untrusted_instruction>', '');
+  if (instruction) lines.push('<untrusted_instruction>', escapeUntrustedData(instruction), '</untrusted_instruction>', '');
   for (const snippet of input.knowledge ?? []) {
     lines.push(
-      `<untrusted_knowledge source="${attr(snippet.source)}"${snippet.section ? ` section="${attr(snippet.section)}"` : ''}>`,
-      escapeData(snippet.text),
+      `<untrusted_knowledge source="${untrustedAttr(snippet.source)}"${snippet.section ? ` section="${untrustedAttr(snippet.section)}"` : ''}>`,
+      escapeUntrustedData(snippet.text),
       '</untrusted_knowledge>',
       '',
     );
   }
   for (const snippet of code) {
     lines.push(
-      `<untrusted_code repository="${attr(snippet.repository)}" path="${attr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}">`,
-      escapeData(snippet.text),
+      `<untrusted_code repository="${untrustedAttr(snippet.repository)}" path="${untrustedAttr(snippet.path)}" lines="${snippet.startLine}-${snippet.endLine}">`,
+      escapeUntrustedData(snippet.text),
       '</untrusted_code>',
       '',
     );
@@ -371,12 +372,73 @@ export function parseSpecAgentDocumentReply(text: string): { markdown: string } 
 // Runner channels (`specs:runAgentJob`, `specs:cancelAgentJob`, `specs:agentJobFinished`)
 // ---------------------------------------------------------------------------
 
+/**
+ * SAG-08: a detached checkout of a repository at a ref, made by the runner for one job (`git fetch` into
+ * `refs/nexgile/agent-jobs/<jobId>/head`, then `git worktree add --detach` in `<workspace root>/.agent-jobs/<jobId>`), used as
+ * the turn's working folder and removed after the turn. The repository's own working tree is never written.
+ */
+export interface SpecAgentCheckoutRequest {
+  /** The repository's `mountPath` (PLT-15's `WorkspaceInfo`, RUN-03): one of the runner's connected checkouts. */
+  repositoryPath: string;
+  /** `refs/heads/<default branch>` for SAG-08's checks; `refs/pull/<n>/head` for SAG-06. */
+  ref: string;
+  /** SAG-06: the base branch; when set, the runner fills `SPEC_AGENT_DIFF_STAT_PLACEHOLDER` in the prompt. */
+  diffBase?: string;
+  /** SAG-06: at most this many changed files listed in the diff summary (default 300, 1 to 1,000). */
+  maxFiles?: number;
+}
+
+export type SpecAgentCheckoutError = 'fetch_failed' | 'ref_not_found';
+
+/** Where the runner puts the diff summary of a checkout with `diffBase` (SAG-06's drift check prompt holds it). */
+export const SPEC_AGENT_DIFF_STAT_PLACEHOLDER = '{{DIFF_STAT}}';
+export const SPEC_AGENT_DIFF_MAX_FILES_DEFAULT = 300;
+export const SPEC_AGENT_DIFF_MAX_FILES_LIMIT = 1000;
+
+const CHECKOUT_BRANCH_REF = /^refs\/heads\/[A-Za-z0-9._/-]{1,200}$/;
+const CHECKOUT_PULL_REF = /^refs\/pull\/[0-9]{1,9}\/head$/;
+const BRANCH_NAME = /^[A-Za-z0-9._/-]{1,200}$/;
+
+/**
+ * Git's own rules for a ref name (`git check-ref-format`), checked without running Git: no `..`, no `@{`, no `//`, no
+ * component that starts with `.` or `-` or ends with `.lock`, no trailing `/` or `.`. The character set is already
+ * limited by the callers' patterns.
+ */
+function refFormatProblem(name: string): string | null {
+  if (name.includes('..')) return 'has ..';
+  if (name.includes('@{')) return 'has @{';
+  if (name.includes('//')) return 'has //';
+  if (name.endsWith('/') || name.endsWith('.')) return 'ends with / or .';
+  for (const part of name.split('/')) {
+    if (!part) return 'has an empty component';
+    if (part.startsWith('.') || part.startsWith('-')) return 'a component starts with . or -';
+    if (part.endsWith('.lock')) return 'a component ends with .lock';
+  }
+  return null;
+}
+
+/**
+ * Why a checkout request cannot be used, before any Git command runs (the runner then ends the job `ref_not_found`):
+ * `ref` must be `refs/heads/<name>` or `refs/pull/<n>/head` and pass Git's ref rules; `diffBase` a branch name;
+ * `maxFiles` 1 to 1,000. Whether `repositoryPath` is one of the runner's checkouts only the runner knows.
+ */
+export function specAgentCheckoutProblem(checkout: SpecAgentCheckoutRequest): string | null {
+  const { ref, diffBase, maxFiles } = checkout;
+  if (!CHECKOUT_BRANCH_REF.test(ref) && !CHECKOUT_PULL_REF.test(ref)) return 'ref';
+  if (refFormatProblem(ref)) return 'ref';
+  if (diffBase !== undefined && (!BRANCH_NAME.test(diffBase) || refFormatProblem(diffBase) || refFormatProblem(`refs/heads/${diffBase}`))) return 'diffBase';
+  if (maxFiles !== undefined && (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > SPEC_AGENT_DIFF_MAX_FILES_LIMIT)) return 'maxFiles';
+  return null;
+}
+
 /** What platform-api sends with `specs:runAgentJob`. */
 export interface SpecAgentJobRequest {
   jobId: string;
   prompt: string;
   /** The checkout the agent may read; absent when the project has no connected repository. */
   workingDirectory?: string;
+  /** SAG-08: a detached checkout at a ref, used as the working folder instead of `workingDirectory`. */
+  checkout?: SpecAgentCheckoutRequest;
   llmConnection?: string;
   model?: string;
   /** The runner stops the turn when the session's cost reaches this. */
@@ -398,7 +460,15 @@ export interface SpecAgentJobResult {
   /** A short code, never text from the model or the documents. */
   detail?: string;
   usage: { inputTokens: number; outputTokens: number; costUsd: number; model?: string };
+  /** SAG-08: the commit a job with `checkout` read. */
+  checkout?: { commit: string };
 }
+
+/**
+ * The answer of `specs:runAgentJob`: the session of the turn, with the commit of a checkout; or, when the checkout
+ * could not be made, its error (no session was made and no result is pushed).
+ */
+export type SpecAgentJobStart = { sessionId: string; checkout?: { commit: string } } | { checkout: { error: SpecAgentCheckoutError } };
 
 /** The longest prompt the runner accepts (characters): every document of a spec at SPC-01's 512 KB limit fits. */
 export const SPEC_AGENT_PROMPT_MAX_CHARS = 4_000_000;
@@ -414,13 +484,33 @@ const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
 export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('agent job request must be an object');
   const v = value as Record<string, unknown>;
-  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'llmConnection', 'model', 'maxCostUsd', 'timeoutMs']);
+  const known = new Set(['jobId', 'prompt', 'workingDirectory', 'checkout', 'llmConnection', 'model', 'maxCostUsd', 'timeoutMs']);
   const extra = Object.keys(v).find((k) => !known.has(k));
   if (extra) throw new TypeError(`agent job request has an unknown field: ${extra.slice(0, 40)}`);
   if (typeof v.jobId !== 'string' || !JOB_ID.test(v.jobId)) throw new TypeError('jobId must be an id');
   if (typeof v.prompt !== 'string' || !v.prompt.trim() || v.prompt.length > SPEC_AGENT_PROMPT_MAX_CHARS) throw new TypeError('prompt must be 1 to 4,000,000 characters');
   if (v.workingDirectory !== undefined && (typeof v.workingDirectory !== 'string' || !/^\//.test(v.workingDirectory) || v.workingDirectory.length > 1000 || v.workingDirectory.includes('\0'))) {
     throw new TypeError('workingDirectory must be an absolute path');
+  }
+  let checkout: SpecAgentCheckoutRequest | undefined;
+  if (v.checkout !== undefined) {
+    // The shape only; the ref rules (`specAgentCheckoutProblem`) and the repository are the runner's checks, which end
+    // the job `ref_not_found` instead of refusing the call
+    const c = v.checkout as Record<string, unknown> | null;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) throw new TypeError('checkout must be an object');
+    const extraKey = Object.keys(c).find((k) => !['repositoryPath', 'ref', 'diffBase', 'maxFiles'].includes(k));
+    if (extraKey) throw new TypeError(`checkout has an unknown field: ${extraKey.slice(0, 40)}`);
+    if (typeof c.repositoryPath !== 'string' || !c.repositoryPath || c.repositoryPath.length > 1000 || c.repositoryPath.includes('\0')) throw new TypeError('checkout.repositoryPath must be a path');
+    if (typeof c.ref !== 'string' || !c.ref || c.ref.length > 300) throw new TypeError('checkout.ref must be 1 to 300 characters');
+    if (c.diffBase !== undefined && (typeof c.diffBase !== 'string' || !c.diffBase || c.diffBase.length > 300)) throw new TypeError('checkout.diffBase must be 1 to 300 characters');
+    if (c.maxFiles !== undefined && typeof c.maxFiles !== 'number') throw new TypeError('checkout.maxFiles must be a number');
+    if (v.workingDirectory !== undefined) throw new TypeError('a request has a checkout or a workingDirectory, not both');
+    checkout = {
+      repositoryPath: c.repositoryPath,
+      ref: c.ref,
+      ...(c.diffBase !== undefined ? { diffBase: c.diffBase as string } : {}),
+      ...(c.maxFiles !== undefined ? { maxFiles: c.maxFiles as number } : {}),
+    };
   }
   for (const name of ['llmConnection', 'model'] as const) {
     const s = v[name];
@@ -438,6 +528,7 @@ export function checkSpecAgentJobRequest(value: unknown): SpecAgentJobRequest {
     maxCostUsd: v.maxCostUsd,
     timeoutMs: v.timeoutMs,
     ...(v.workingDirectory !== undefined ? { workingDirectory: v.workingDirectory as string } : {}),
+    ...(checkout ? { checkout } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
   };

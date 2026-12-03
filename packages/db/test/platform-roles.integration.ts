@@ -82,8 +82,8 @@ describe('platform roles without BYPASSRLS', () => {
   })
 
   test('nexgile_app still sees only its own organisation', async () => {
-    const seen = await t.db.withOrg(ORG_A.id, (tx) => tx.sql`select id from organizations where id in ${tx.sql(BOTH)}`)
-    expect(seen.map((r: { id: string }) => r.id)).toEqual([ORG_A.id])
+    const seen = await t.db.withOrg(ORG_A.id, (tx) => tx.sql<{ id: string }>`select id from organizations where id in ${tx.sql(BOTH)}`)
+    expect(seen.map((r) => r.id)).toEqual([ORG_A.id])
     expect(await asRole('nexgile_app', countBoth)).toBe(0)
   })
 
@@ -103,8 +103,8 @@ describe('platform roles without BYPASSRLS', () => {
     u.password = password
     const db = await createDb({ url: t.url, systemUrl: u.toString(), env: 'test', poolMax: 1 })
     try {
-      const rows = await db.system('jobs.claim', (tx) => tx.sql`select current_user as who, count(*)::int as n from organizations where id in ${tx.sql(BOTH)} group by 1`)
-      expect(rows.map((r: { who: string; n: number }) => ({ ...r }))).toEqual([{ who: role, n: 2 }])
+      const rows = await db.system('jobs.claim', (tx) => tx.sql<{ who: string; n: number }>`select current_user as who, count(*)::int as n from organizations where id in ${tx.sql(BOTH)} group by 1`)
+      expect(rows.map((r) => ({ ...r }))).toEqual([{ who: role, n: 2 }])
     } finally {
       await db.close()
       await t.admin.unsafe(`revoke connect on database ${t.name} from ${role}`)

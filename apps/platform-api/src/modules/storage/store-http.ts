@@ -1,7 +1,7 @@
 /**
- * What the drivers that speak HTTP to their storage service share (`s3`, `gcs`, `azure-blob`): a GET body guarded
- * against a service that stops sending, a whole object read as ranges pinned to one version, a part gathered to its
- * declared length, and failure reasons that never carry a URL or a credential.
+ * What the drivers that speak HTTP to their storage service share (`s3`, `gcs`): a GET body guarded against a service
+ * that stops sending, a whole object read as ranges pinned to one version, a part gathered to its declared length,
+ * and failure reasons that never carry a URL or a credential.
  */
 import { ObjectStoreUnavailableError, PartLengthError, type BucketName } from './object-store.ts'
 

@@ -1,16 +1,13 @@
 /**
  * Object storage (PLT-17 step 3): one interface over the S3-compatible service (`s3`), Google Cloud Storage (`gcs`,
- * PLT-19), Azure Blob Storage (`azure-blob`, PLT-19), a folder (`fs`, development and test) and memory (`memory`, unit
- * tests). Every other module goes through
+ * PLT-19), a folder (`fs`, development and test) and memory (`memory`, unit tests). Every other module goes through
  * `ObjectsService` (M2), never through a store.
  *
  * - Two buckets by role: `objects` (lasting objects, versioned) and `exports` (short-lived objects, not versioned).
  * - `put` computes the SHA-256 while it streams; `deleteObject` and `deletePrefix` remove every version, so a delete is
  *   real in a versioned bucket; `deletePrefix` pages 1,000 keys at a time and can be run again after a crash.
- * - `presignPut` binds the content type and length into the signature where the service can (`s3`, `gcs`, the local
- *   drivers: a different body or type is refused by the storage service; an Azure SAS cannot bind request headers,
- *   and ObjectsService's `storage.verify` rejects what does not match for every driver); `presignGet` always answers
- *   as an attachment with the given name and type.
+ * - `presignPut` binds the content type and length into the signature (a different body or type is refused by the
+ *   storage service); `presignGet` always answers as an attachment with the given name and type.
  * - Every call has a time limit and fails with `ObjectStoreUnavailableError` (routes answer 503, jobs retry).
  * Store errors never carry a signed URL or a credential.
  */
@@ -34,7 +31,7 @@ export interface PutResult {
 }
 
 export interface ObjectStore {
-  readonly driver: 's3' | 'gcs' | 'azure-blob' | 'fs' | 'memory'
+  readonly driver: 's3' | 'gcs' | 'fs' | 'memory'
   put(bucket: BucketName, key: string, body: ReadableStream<Uint8Array> | Uint8Array, meta: { contentType: string; sizeBytes?: number }): Promise<PutResult>
   /**
    * The current version's bytes, or null when the key does not exist. `versionId` reads that version; `range` reads

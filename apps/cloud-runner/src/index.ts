@@ -1016,10 +1016,21 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
   // RUN-17: a thread's app answers, and a port is free, as the port router finds them in the dev servers' sandboxes
   // (a sandbox has a network of its own: a listen in the runner's own would say nothing about them)
+  // SAG-08: an agent job's checkout is a detached worktree of a connected repository, fetched with the runner's Git
+  // credentials (no GitHub access: a job that asks for one ends ref_not_found)
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({
     sessionManager,
     platform,
     oauthFlowStore,
+    ...(github
+      ? {
+        specAgentCheckouts: {
+          workspaceRoot: cfg.workspaceRoot,
+          repositories: () => github?.checkouts.connected() ?? [],
+          gitConfigArgs: () => github?.gitTransportArgs() ?? [],
+        },
+      }
+      : {}),
     threads: {
       singleWindowOwner: false,
       apps: {

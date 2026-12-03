@@ -14,6 +14,9 @@
  */
 import type { z } from 'zod'
 import type { DisplayPrice } from '@nexgile/platform-client'
+import { currencyDigits, dateTimeFormat, formatList, numberFormat } from '../format'
+
+export { currencyDigits }
 
 /** PLT-11's warning levels (`modules/usage/warnings.ts`): a meter is marked at 80% and at 100%. */
 export const USAGE_WARNING_PERCENT = 80
@@ -28,14 +31,6 @@ export const LIMIT_METERS: Readonly<Record<string, string>> = {
   'runner.seconds.monthly': 'runner.seconds',
   'ai.cost_estimate_microusd.monthly': 'ai.cost_estimate_microusd',
   'storage.bytes.max': 'storage.bytes',
-}
-
-function numberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  try {
-    return new Intl.NumberFormat(locale, options)
-  } catch {
-    return new Intl.NumberFormat('en', options)
-  }
 }
 
 /** A whole number: "1,234". */
@@ -88,11 +83,7 @@ export function formatMeterValue(meter: string, value: number, locale: string): 
 export function formatLimitValue(key: string, value: number | readonly string[] | null, locale: string): string | null {
   if (value === null) return null
   if (Array.isArray(value)) {
-    try {
-      return new Intl.ListFormat(locale, { style: 'short', type: 'conjunction' }).format(value)
-    } catch {
-      return value.join(', ')
-    }
+    return formatList(value, { locale, style: 'short' })
   }
   const n = value as number
   if (key === 'quota.grace_percent') return numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(n / 100)
@@ -114,26 +105,13 @@ export function barWidth(percent: number | null): number {
   return Math.min(100, Math.max(0, percent))
 }
 
-/** The digits after the decimal point of a currency's minor unit (USD 2, JPY 0, KWD 3). */
-export function currencyDigits(currency: string): number {
-  try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
-  } catch {
-    return 2
-  }
-}
-
 /** A plan's price without its interval ("$20.00", "¥2,000", "KWD 1.500"), or null for a currency Intl refuses. */
 export function formatPrice(price: Pick<z.infer<typeof DisplayPrice>, 'amountMinor' | 'currency'>, locale: string): string | null {
   const digits = currencyDigits(price.currency)
   try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency: price.currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(price.amountMinor / 10 ** digits)
+    return numberFormat(locale, { style: 'currency', currency: price.currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(price.amountMinor / 10 ** digits)
   } catch {
-    try {
-      return new Intl.NumberFormat('en', { style: 'currency', currency: price.currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(price.amountMinor / 10 ** digits)
-    } catch {
-      return null
-    }
+    return null
   }
 }
 
@@ -141,9 +119,5 @@ export function formatPrice(price: Pick<z.infer<typeof DisplayPrice>, 'amountMin
 export function formatDay(day: string, locale: string): string {
   const at = Date.parse(`${day}T00:00:00Z`)
   if (!Number.isFinite(at)) return day
-  try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at)
-  } catch {
-    return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(at)
-  }
+  return dateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at)
 }

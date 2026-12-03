@@ -77,7 +77,7 @@ describe('the form', () => {
 
   test('scope groups follow the areas, each scope once', () => {
     const groups = scopeGroups()
-    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage'])
+    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs'])
     expect(groups.flatMap(g => g.scopes).length).toBe(API_TOKEN_SCOPES.length)
   })
 })

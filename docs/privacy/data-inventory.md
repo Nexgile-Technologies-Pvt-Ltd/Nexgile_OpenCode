@@ -9,8 +9,8 @@ table and column, when a migration creates a table or adds a column that no row 
 that no migration has (`bun scripts/data-inventory.ts` prints the same list). A pull request that adds a migration adds
 its rows here.
 
-**Status: Proposed.** The legal bases are Proposed wording that counsel reviews in OPS-14; the retention periods are
-Proposed until Aryan confirms them in a comment on #383.
+**Status:** the retention periods are confirmed (the owner's decision of 2026-12-03, delegated to dev209, on
+[#383](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/383#issuecomment-7363075729)). The legal bases are Proposed wording that counsel reviews in OPS-14.
 
 ## How to read the tables
 
@@ -106,9 +106,10 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | `api_tokens` | `id`, `org_id`, `kind`, `user_id`, `name`, `display_prefix`, `scopes`, `service_role`, `created_by`, `created_at`, `expires_at`, `expiry_notified_at`, `revoked_at`, `revoked_by`, `revoked_reason` | Personal and service API tokens: name, scopes, owner, creator, when they end | operational, the user ids personal | contract | 30 days after they expire or are revoked (`api_tokens.cleanup`) | job, org, person (theirs deleted; service tokens they made revoked, `created_by` set to null) | org export (no hash) |
 | `api_tokens` | `token_hash` | SHA-256 of the token | credential | contract | as the token | job, org, person | no |
 | `api_tokens` | `last_used_at`, `last_used_ip` | When and from which IP address a token was last used | personal | legitimate interests | as the token | job, org, person | org export |
+| `api_tokens` | `last_client_info` | The name and version a coding agent gave the last time it used a personal token on the Specs MCP endpoint (at most 100 characters each, HND-04), for the audit of its tool calls | operational | contract | as the token | job, org, person | org export |
 | `idempotency_keys` | `principal_key`, `key`, `route_id`, `request_hash`, `state`, `attempt_id`, `attempt_started_at`, `response_status`, `response_body`, `created_at`, `expires_at`, `org_scope` | The first answer of a create request sent with an `Idempotency-Key`, replayed to a retry | operational (the answer may hold customer content) | contract | 24 hours (`idempotency.cleanup`) | job | no |
 | `rate_limit_windows` | `key`, `window_start`, `hits` | Request counts per caller and window | operational | legitimate interests | until the window ends (`rate_limit.cleanup`) | job | no |
-| `audit_events` | `id`, `org_id`, `occurred_at`, `action`, `target_type`, `target_id`, `outcome`, `details` | An organisation's audit log: who did what to which resource (never a name, email or secret in `details`) | operational | legitimate interests | 400 days (`audit.retention`, `PLATFORM_AUDIT_RETENTION_DAYS`; the issue proposes 1 year), or until the organisation is deleted | job, org | org export |
+| `audit_events` | `id`, `org_id`, `occurred_at`, `action`, `target_type`, `target_id`, `outcome`, `details` | An organisation's audit log: who did what to which resource (never a name, email or secret in `details`) | operational | legitimate interests | 400 days, about 13 months (`audit.retention`, `PLATFORM_AUDIT_RETENTION_DAYS`), or until the organisation is deleted | job, org | org export |
 | `audit_events` | `actor_type`, `actor_id`, `request_id`, `ip`, `user_agent` | Who acted, from which IP address and browser | personal | legitimate interests | as the row | job, org | org export |
 | `audit_events` | `seq`, `hash` | Each row's place and hash in the chain that makes the log tamper-evident | operational | legitimate interests | as the row | job, org | org export |
 | `audit_events` | `chain_id`, `prev_hash`, `sealed_at` | The rest of the chain (the chain is the organisation's id; the previous hash is the row before's `hash`) | operational | legitimate interests | as the row | job, org | no |

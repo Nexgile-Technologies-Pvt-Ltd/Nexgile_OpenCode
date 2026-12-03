@@ -42,8 +42,13 @@ export function buildSyncFilesPrompt(opts: { specName: string; specDir: string; 
   ].join('\n');
 }
 
-/** Read the agent's verdict. Unknown ids are dropped; returns null when no JSON verdict is found. */
-export function parseSyncFilesReply(text: string, parsed: ParsedTasksMd): SyncFilesVerdict | null {
+/**
+ * Read an "implemented" verdict: the last fenced JSON block (or, without one, a bare object naming `done`) of the shape
+ * `{"done": [...], "partial": [...], "notes": {...}}`. Ids `isKnownId` rejects are dropped, a trailing full stop is
+ * trimmed, an id in both lists counts as done, and duplicates count once. Returns null when no verdict is found.
+ * Sync Files (the task ids of tasks.md), SAG-08's Check against code (work item keys) and SAG-06 read it.
+ */
+export function parseImplementedVerdict(text: string, isKnownId: (id: string) => boolean): SyncFilesVerdict | null {
   const blocks = [...text.matchAll(/```(?:json)?\s*\n?([\s\S]*?)```/gi)].map((m) => m[1]!);
   if (blocks.length === 0) {
     const bare = /\{[\s\S]*"done"[\s\S]*\}/.exec(text);
@@ -59,17 +64,22 @@ export function parseSyncFilesReply(text: string, parsed: ParsedTasksMd): SyncFi
     if (!raw || typeof raw !== 'object' || !Array.isArray((raw as { done?: unknown }).done)) continue;
     const r = raw as { done: unknown[]; partial?: unknown; notes?: unknown };
     const known = (ids: unknown): string[] =>
-      Array.isArray(ids) ? [...new Set(ids.map((x) => String(x).trim().replace(/\.$/, '')).filter((id) => parsed.byId.has(id)))] : [];
+      Array.isArray(ids) ? [...new Set(ids.map((x) => String(x).trim().replace(/\.$/, '')).filter((id) => isKnownId(id)))] : [];
     const notes: Record<string, string> = {};
     if (r.notes && typeof r.notes === 'object') {
       for (const [k, v] of Object.entries(r.notes as Record<string, unknown>)) {
-        if (parsed.byId.has(k) && typeof v === 'string') notes[k] = v;
+        if (isKnownId(k) && typeof v === 'string') notes[k] = v;
       }
     }
     const done = known(r.done);
     return { done, partial: known(r.partial).filter((id) => !done.includes(id)), notes };
   }
   return null;
+}
+
+/** Read the agent's verdict. Unknown ids are dropped; returns null when no JSON verdict is found. */
+export function parseSyncFilesReply(text: string, parsed: ParsedTasksMd): SyncFilesVerdict | null {
+  return parseImplementedVerdict(text, (id) => parsed.byId.has(id));
 }
 
 export interface SyncFilesResult {

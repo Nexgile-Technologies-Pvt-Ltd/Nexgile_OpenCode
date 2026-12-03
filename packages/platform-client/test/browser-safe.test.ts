@@ -230,10 +230,24 @@ describe('browser build', () => {
     expect(internal.minifiedBytes).toBeLessThanOrEqual(BUNDLE_BUDGET.minifiedBytes)
   })
 
+  test('the connect snippets entry builds for the browser with its verification record and without zod', async () => {
+    const snippets = await build(join(SRC_DIR, 'connect-snippets.ts'))
+    console.log(`[bundle] src/connect-snippets.ts: ${snippets.minifiedBytes} bytes minified, ${snippets.gzipBytes} gzip`)
+    expect(snippets.minifiedBytes).toBeLessThanOrEqual(24 * 1024)
+    expect(snippets.text).not.toContain('ZodError')
+  })
+
   test('the package exports only browser-safe entries', () => {
     const pkg = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as { exports: Record<string, string>; dependencies?: Record<string, string> }
-    // HND-01: the MCP tools' schemas are their own entry, so the web app's bundle does not carry them.
-    expect(pkg.exports).toEqual({ '.': './src/index.ts', './internal': './src/internal/index.ts', './mcp-tools': './src/mcp-tools.ts', './schemas/*': './src/schemas/*.ts' })
+    // HND-01: the MCP tools' schemas are their own entry, so the web app's bundle does not carry them. HND-04: so are
+    // the coding agents' setup snippets, which only the Connect a coding agent page and the guide's test read.
+    expect(pkg.exports).toEqual({
+      '.': './src/index.ts',
+      './connect-snippets': './src/connect-snippets.ts',
+      './internal': './src/internal/index.ts',
+      './mcp-tools': './src/mcp-tools.ts',
+      './schemas/*': './src/schemas/*.ts',
+    })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })
 })
