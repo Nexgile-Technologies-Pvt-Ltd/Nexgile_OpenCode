@@ -123,6 +123,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.suggestions.*', 'SPC-04'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.agentJobs.*', 'SAG-01'],
+  ['specs.statusProposals.*', 'SAG-08'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -772,6 +773,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
     row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
     { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
+    // SAG-08's agent checks
+    { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
+    { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },
   ]
 }
 

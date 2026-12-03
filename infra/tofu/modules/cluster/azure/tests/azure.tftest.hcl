@@ -4,7 +4,8 @@
 mock_provider "azurerm" {
   mock_data "azurerm_client_config" {
     defaults = {
-      tenant_id = "11111111-2222-3333-4444-555555555555"
+      tenant_id       = "11111111-2222-3333-4444-555555555555"
+      subscription_id = "00000000-0000-0000-0000-000000000000"
     }
   }
   mock_data "azurerm_resource_group" {
@@ -346,6 +347,36 @@ run "outputs_after_apply" {
   assert {
     condition     = output.namespaces.runners == "nexgile-runners" && output.namespaces.services == tolist(["nexgile-platform-api"])
     error_message = "The namespaces come from the contract."
+  }
+}
+
+run "the_kubelet_pulls_from_the_environment_s_registry_alone" {
+  command = apply
+
+  override_resource {
+    target = azurerm_user_assigned_identity.kubelet
+    values = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/nexgile-staging/providers/Microsoft.ManagedIdentity/userAssignedIdentities/nexgile-staging-aks-kubelet"
+      client_id    = "cccccccc-0000-4000-8000-000000000001"
+      principal_id = "cccccccc-0000-4000-8000-000000000002"
+    }
+  }
+
+  assert {
+    condition     = azurerm_user_assigned_identity.kubelet.name == "nexgile-staging-aks-kubelet" && one(azurerm_kubernetes_cluster.this.kubelet_identity).user_assigned_identity_id == azurerm_user_assigned_identity.kubelet.id && one(azurerm_kubernetes_cluster.this.kubelet_identity).client_id == "cccccccc-0000-4000-8000-000000000001" && one(azurerm_kubernetes_cluster.this.kubelet_identity).object_id == "cccccccc-0000-4000-8000-000000000002"
+    error_message = "The nodes run as the cluster's own kubelet identity, not one AKS makes in the node resource group."
+  }
+  assert {
+    condition     = azurerm_role_assignment.control_plane_kubelet.role_definition_name == "Managed Identity Operator" && azurerm_role_assignment.control_plane_kubelet.scope == azurerm_user_assigned_identity.kubelet.id && azurerm_role_assignment.control_plane_kubelet.principal_id == "99999999-8888-7777-6666-555555555555"
+    error_message = "The control plane may hand the kubelet identity to the nodes, and nothing more."
+  }
+  assert {
+    condition     = azurerm_role_assignment.pull.role_definition_name == "AcrPull" && azurerm_role_assignment.pull.principal_id == "cccccccc-0000-4000-8000-000000000002"
+    error_message = "The kubelet identity, which every pool shares, gets AcrPull once, in the cluster."
+  }
+  assert {
+    condition     = azurerm_role_assignment.pull.scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/nexgile-staging/providers/Microsoft.ContainerRegistry/registries/nexgilestaging${substr(sha1("00000000-0000-0000-0000-000000000000"), 0, 5)}"
+    error_message = "The grant is on registry/azure's registry (nexgile<env><five characters of the subscription>), nothing wider."
   }
 }
 

@@ -1,17 +1,14 @@
 /** Small pieces the History panel, the preview, the compare view and the project timeline share (SPC-06 step 6). */
+import { dateTimeFormat } from '../../format'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersionSummary } from '@nexgile/platform-client'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { authorNames, initialsOf, KIND_KEYS, versionSourceBadges, versionTitle } from './history-model'
 
-const timeFormats = new Map<string, Intl.DateTimeFormat>()
-
 /** "14:05" in the person's language and time zone. */
 export function formatTime(iso: string, locale: string): string {
-  let f = timeFormats.get(locale)
-  if (!f) timeFormats.set(locale, (f = new Intl.DateTimeFormat(locale, { timeStyle: 'short' })))
-  return f.format(new Date(iso))
+  return dateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(iso))
 }
 
 /** The time formats of the person's language: a time, a date and time, a day (`YYYY-MM-DD`). */

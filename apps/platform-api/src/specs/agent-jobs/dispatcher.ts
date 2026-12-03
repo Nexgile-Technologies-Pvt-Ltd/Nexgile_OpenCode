@@ -34,6 +34,7 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
+import { registerAgentCheckKinds } from './kinds/index.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from './runner-workspace.ts'
 import {
@@ -63,6 +64,11 @@ export const WATCHDOG_GRACE_MS = 60_000
 export const WAIT_GRACE_MS = 30_000
 /** Rows are kept this long (spend reports), then deleted. */
 export const RETENTION_DAYS = 365
+/** SAG-08: a check's report (customer content) is cleared this long after the job ended; its counts stay. */
+export const RESULT_RETENTION_DAYS = 90
+/** SAG-08: how long `specs:runAgentJob` may take to answer when the runner makes a checkout first. */
+export const CHECKOUT_CALL_TIMEOUT_MS = 300_000
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const RETENTION_BATCH = 500
 /** The project's agent workspace gets at most this many repositories (PLT-07's limit). */
 const AGENT_WORKSPACE_REPOSITORIES = 5
@@ -194,7 +200,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       try {
         plan = await kind.buildRequest(tx, job, { repositoryAvailable: facts.repositoryIds.length > 0 })
       } catch (err) {
-        if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: err.detail }) }
+        if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
       }
       await tx.named('specs.agent_jobs.dispatched')`update agent_jobs set status = 'dispatched' where id = ${job.id} and org_id = ${tx.orgId}`
@@ -291,9 +297,10 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     prompt,
     maxCostUsd: job.maxCostUsd,
     timeoutMs: env.config.jobTimeoutMs,
-    // the runner's checkouts folder (RUN-03 checks each repository out below it), the one working folder a runner
-    // accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config, not a checkout
-    ...(p.repositoryIds.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
+    // SAG-08: a check reads a detached checkout at a known commit, which the runner makes for the turn; other kinds
+    // work in the runner's checkouts folder (RUN-03 checks each repository out below it), the one working folder a
+    // runner accepts besides its temporary folder; the engine workspace's own folder (`rootPath`) is its config
+    ...(p.plan.checkout ? { checkout: p.plan.checkout } : p.repositoryIds.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT } : {}),
   }
   // The subscription is opened before the call, so the answer cannot arrive before it.
   const abort = new AbortController()
@@ -301,10 +308,24 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   const first = it.next()
   first.catch(() => {})
   let sessionId: string
+  let baseCommit: string | null = null
   try {
-    const answer = await env.runnerCalls.callRunner<{ sessionId?: unknown }>(target, 'specs:runAgentJob', [runnerWs.id, request], { service: 'specs-agent', actingFor, timeoutMs: 60_000 })
+    // A checkout fetches first (up to 90 s, its worktree up to 120 s more)
+    const answer = await env.runnerCalls.callRunner<{ sessionId?: unknown; checkout?: { commit?: unknown; error?: unknown } }>(target, 'specs:runAgentJob', [runnerWs.id, request], {
+      service: 'specs-agent',
+      actingFor,
+      timeoutMs: request.checkout ? CHECKOUT_CALL_TIMEOUT_MS : 60_000,
+    })
+    const checkoutError = answer?.checkout?.error
+    if (typeof checkoutError === 'string') {
+      abort.abort()
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'checkout_failed', errorDetail: checkoutError === 'fetch_failed' ? 'fetch_failed' : 'ref_not_found' })
+      return
+    }
     if (typeof answer?.sessionId !== 'string' || !answer.sessionId) throw new RunnerCallError('runner_error', 'specs:runAgentJob answered no session', 'no_session')
     sessionId = answer.sessionId
+    const commit = answer.checkout?.commit
+    if (typeof commit === 'string' && COMMIT.test(commit)) baseCommit = commit
   } catch (err) {
     abort.abort()
     if (err instanceof RunnerCallError && err.reason === 'runner_error') {
@@ -320,7 +341,8 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
       const current = await readJob(tx, job.id, { lock: true })
       if (!current || current.status !== 'dispatched') return null
       await tx.named('specs.agent_jobs.running')`
-        update agent_jobs set status = 'running', started_at = ${new Date(env.now())}, workspace_id = ${workspaceId}, runner_session_id = ${sessionId.slice(0, 200)}
+        update agent_jobs set status = 'running', started_at = ${new Date(env.now())}, workspace_id = ${workspaceId}, runner_session_id = ${sessionId.slice(0, 200)},
+          base_commit = coalesce(${baseCommit}, base_commit)
         where id = ${job.id} and org_id = ${tx.orgId}`
       return readJob(tx, job.id)
     },
@@ -507,9 +529,43 @@ export async function sweepAgentJobs(env: Pick<AgentJobsEnv, 'db'>, nowMs: numbe
   }
 }
 
+/**
+ * SAG-08: clears the report of jobs that ended more than `RESULT_RETENTION_DAYS` before `nowMs`, keeping its kind and
+ * counts; returns how many.
+ */
+export async function clearAgentJobResults(env: Pick<AgentJobsEnv, 'db'>, nowMs: number): Promise<number> {
+  const cutoff = new Date(nowMs - RESULT_RETENTION_DAYS * 86_400_000)
+  let cleared = 0
+  for (;;) {
+    const due = await env.db.system(
+      'retention.sweep',
+      (tx) => tx.named('specs.agent_jobs.result_due')<{ org_id: string; id: string }>`
+        select org_id, id from agent_jobs where result is not null and finished_at < ${cutoff} and not (result ? 'cleared') order by finished_at limit ${RETENTION_BATCH}`,
+      { name: 'specs.agent_jobs.result_due' },
+    )
+    if (due.length === 0) return cleared
+    const byOrg = new Map<string, string[]>()
+    for (const r of due) byOrg.set(r.org_id, [...(byOrg.get(r.org_id) ?? []), r.id])
+    let round = 0
+    for (const [orgId, ids] of byOrg) {
+      const rows = await env.db.withOrg(
+        orgId,
+        (tx) => tx.named('specs.agent_jobs.result_clear')`
+          update agent_jobs set result = jsonb_build_object('kind', coalesce(result->'kind', to_jsonb(kind)), 'counts', coalesce(result->'counts', '{}'::jsonb), 'cleared', true)
+          where org_id = ${orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and finished_at < ${cutoff} and not (result ? 'cleared') returning id`,
+        { name: 'specs.agent_jobs.result_clear' },
+      )
+      round += rows.length
+    }
+    cleared += round
+    if (round === 0) return cleared
+  }
+}
+
 /** The worker's agent job kinds: dispatch, watchdog and the daily retention. */
 export function registerAgentJobJobs(registry: JobRegistry): void {
   registerDocumentJobKinds()
+  registerAgentCheckKinds()
   if (!registry.has(DISPATCH_JOB)) {
     registry.register(DISPATCH_JOB, { samplePayload: { jobId: '01a2273d-97a2-7000-9e62-918f72541c99' }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
   }
@@ -523,7 +579,8 @@ export function registerAgentJobJobs(registry: JobRegistry): void {
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const deleted = await sweepAgentJobs({ db: ctx.db }, ctx.now().getTime())
-        ctx.log.info('Agent job retention done', { event: 'specs.agent_job.retention', deleted })
+        const cleared = await clearAgentJobResults({ db: ctx.db }, ctx.now().getTime())
+        ctx.log.info('Agent job retention done', { event: 'specs.agent_job.retention', deleted, cleared })
       },
     })
   }

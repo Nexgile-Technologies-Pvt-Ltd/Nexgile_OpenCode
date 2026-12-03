@@ -424,10 +424,14 @@ by the person who asked. Nothing is applied until a person accepts it.
 
 | Route | Id | Action |
 |---|---|---|
-| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
 | `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
+| `GET /agent-jobs/:jobId/status-proposals` | `specs.statusProposals.list` | `specs.project.view` |
+| `POST /status-proposals/:proposalId/accept` | `specs.statusProposals.accept` | `specs.workItem.write` |
+| `POST /status-proposals/:proposalId/reject` | `specs.statusProposals.reject` | `specs.workItem.write` |
+| `POST /agent-jobs/:jobId/status-proposals/accept-all` | `specs.statusProposals.acceptAll` (`{ accepted, proposals }`) | `specs.workItem.write` |
 
 - **Create** (`createAgentJob`, service.ts; SAG-04, SAG-05, SAG-06 and SAG-08 call it with their own kinds, registered
   with `registerAgentJobKind`): the kill switch, the kind's target and permission (document-kinds.ts: 422
@@ -465,6 +469,30 @@ token counts and cost; never an instruction, a document or an answer). Metrics: 
 `specs_agent_job_cost_usd{kind}`, `specs_agent_limit_refusals_total{limit}` and `specs_agent_daily_cost_orgs`. The
 alerts `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` are in `infra/observability/alerts/specs-agents.yaml`
 with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); the kill switch is `specs.agent_drafting`.
+
+**Agent checks (SAG-08, `agent-jobs/kinds/`)**: two kinds that read a spec and report, in the job's `result` (at most
+256 KB; `specs.agent_job.retention` clears it 90 days after the job ended, keeping `counts`).
+
+- `analyze_requirements` (`{ kind, specId }` on a spec's requirements or bugfix document): the desktop's
+  `analyzeRequirements` runs in the insert transaction, so `result.deterministic` comes with the 202, before any runner
+  call (at most 1,000 findings kept, the counts whole). The agent's answer (`parseAnalyzeRequirementsJobReply`) adds
+  `result.agent.findings`; each kept EARS rewrite of a known criterion replaces that criterion's text and SAG-01's block
+  diff makes it one suggestion, named by the finding (`suggestionId`); the others carry `rewriteDropped`. No JSON block
+  ends the job `failed`/`no_verdict` with the deterministic findings kept.
+- `check_against_code` (`{ kind, specId, workItemIds? }`, ids or keys of the spec's items, else its open items): 409
+  `no_repository` without a connected repository, 422 `too_many_items` over 100 (`details.max`, `details.count`), 422
+  `invalid_target` with none open. The runner reads a detached checkout at `refs/heads/<default branch>` (300 s for the
+  call), and its commit is the job's `base_commit`; a checkout that fails ends the job `checkout_failed`
+  (`errorDetail` `fetch_failed` or `ref_not_found`). Each `done` or `partial` key of the verdict is a row of `work_item_status_proposals` with the item's
+  version when the job started and its evidence masked and cut to 500 characters. The job has no document, so it runs
+  beside a draft.
+- **Decisions** (status-proposals.ts): accept moves the item to Done with SPC-10's `updateWorkItem` at the stored
+  version, as the person, and adds the comment "Marked Done after agent check <job> at <commit>: <evidence>"; an item
+  changed since makes the proposal `stale` (409 `stale`), as does accepting a rejected one; a `partial` one answers 400
+  `validation_failed`. A second accept answers the accepted proposal unchanged. Accept all done takes each open `done`
+  proposal in its own transaction and skips stale ones. Audit: `specs.status_proposal.accepted`, `.rejected` and
+  `specs.status_proposals.accepted_all` (once per call), with ids, the state and the commit, never the evidence; metric
+  `specs_status_proposals_total{state}`. Route rules: decisions 120 and accept-all 30 a minute per person.
 
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
@@ -716,7 +744,7 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&phase=none\|<id>&specId=&parent=none\|<key>&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&phase=none\|<id>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
 | `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
@@ -731,7 +759,9 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
   `limit` over 200, a sort key or column outside the fixed lists, or a cursor this service did not make for this sort
   answers 400 `validation_failed` naming the field, before any transaction opens. Each filter and sort key picks a
   fragment written in `query.ts`, and every value is a bound parameter. Values of one filter are or-ed, filters and-ed;
-  `blocked=true` is the Blocked status or waiting for an item that is not Done or Canceled. One or two sort keys (`-`
+  `blocked=true` is the Blocked status or waiting for an item that is not Done or Canceled; `labeled=false` keeps items
+  without a label (the table's "No label" group) and `id=` the items named (the web views read again, with their own
+  filters, the items an event of the project stream named). One or two sort keys (`-`
   reverses one); the item's key ends every sort, and nulls come last both ways. `fields` returns those columns and
   `id`, `key`, `number`, `projectId`, `version`, `updatedAt` (`pullRequests` and `waitsFor` are only there when asked).
 - **Pages.** The cursor is the last row's sort values, base64url JSON with a checksum, tied to the sort it was made

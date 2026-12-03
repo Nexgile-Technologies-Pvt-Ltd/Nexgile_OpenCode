@@ -7,7 +7,8 @@ stage-change pull request and the pause rules of [cloud.md](cloud.md), with `--p
 issues are done (S01). This page holds Specs' own current stage, its sign-offs and its history. Every row of the
 gate is in [checklist.md](checklist.md): Specs needs G02 to G22 and S01 to S06 at the closed beta.
 
-**Status: Proposed.** As for Cloud, Aryan confirms the stage limits, and the History table records the confirmation.
+**Status: Confirmed.** As for Cloud, the stage limits were confirmed on 2026-12-03 (the owner's decision, delegated to
+dev209), as the History table records.
 
 ## What differs from Cloud
 
@@ -68,3 +69,4 @@ thing, so each product's record is complete.
 | Date | Change | Record |
 |---|---|---|
 | 2026-12-02 | Page created at stage 0 (internal); stage limits proposed, waiting for Aryan's confirmation | OPS-10 #422 |
+| 2026-12-03 | Stage limits confirmed (owner's decision, delegated to dev209) | [#422](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/422#issuecomment-7363075053) |

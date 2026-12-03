@@ -12,11 +12,13 @@
  *
  * The store never changes the document: the agent's answer arrives as SPC-04 suggestions through SPC-02's sync.
  */
-import { createIdempotencyKey, type AgentJob, type AgentJobSelection, type CreateAgentJobBody, type PlatformClient } from '@nexgile/platform-client'
+import { createIdempotencyKey, type AgentJob, type AgentJobKindName, type AgentJobSelection, type CreateAgentJobBody, type PlatformClient } from '@nexgile/platform-client'
 import { agentProblem, isActive, type AgentProblem } from './model'
 
 export const POLL_MS = 2000
 export const POLL_MAX_MS = 30_000
+/** How many of the document's newest jobs a store of some kinds looks through. */
+export const KINDS_LOOKBACK = 20
 
 /** A refine waiting for its instruction: Refine with agent (no passage) or Ask agent (the selected passage). */
 export interface Composing {
@@ -39,6 +41,11 @@ export interface AgentJobStoreOptions {
   orgId: string
   projectId: string
   documentId: string
+  /**
+   * SAG-08: only jobs of these kinds (the Analyze tab's store reads the document's newest analysis, among its last 20
+   * jobs); the job is read whole once (`GET`, with its report), since the list leaves the report out.
+   */
+  kinds?: readonly AgentJobKindName[]
   pollMs?: number
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
@@ -132,9 +139,14 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
     async load() {
       const gen = ++generation
       try {
-        const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: 1 } })
+        const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: o.kinds ? KINDS_LOOKBACK : 1 } })
         if (stopped || gen !== generation) return
-        accept(page.jobs[0] ?? null)
+        let job = (o.kinds ? page.jobs.find((j) => (o.kinds as readonly string[]).includes(j.kind)) : page.jobs[0]) ?? null
+        if (job && o.kinds && job.result === undefined) {
+          job = (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })).job
+          if (stopped || gen !== generation) return
+        }
+        accept(job)
       } catch (error) {
         if (stopped || gen !== generation) return
         if (state.job === undefined) set({ job: null })
@@ -203,12 +215,15 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
 
 const stores = new Map<string, AgentJobStore>()
 
-/** The page's store of one document (the buttons and the panel share it); read once when made. */
-export function agentJobStoreFor(client: Pick<PlatformClient, 'call'>, ctx: { orgId: string; projectId: string; documentId: string }): AgentJobStore {
-  const key = `${ctx.orgId}:${ctx.documentId}`
+/**
+ * The page's store of one document (the buttons and the panel share it); read once when made. `kinds`: a store of
+ * those kinds only (SAG-08's Analyze tab), kept apart from the document's store of every kind.
+ */
+export function agentJobStoreFor(client: Pick<PlatformClient, 'call'>, ctx: { orgId: string; projectId: string; documentId: string }, kinds?: readonly AgentJobKindName[]): AgentJobStore {
+  const key = `${ctx.orgId}:${ctx.documentId}${kinds ? `:${kinds.join(',')}` : ''}`
   let store = stores.get(key)
   if (!store) {
-    store = createAgentJobStore({ client, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId })
+    store = createAgentJobStore({ client, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, ...(kinds ? { kinds } : {}) })
     stores.set(key, store)
     void store.load()
   }

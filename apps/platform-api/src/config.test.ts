@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as loadRaw, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 
 /** RUN-09's folder in this checkout. */
 const SECURITY_DIR = resolve(import.meta.dir, '../../../infra/runner/security')
@@ -26,14 +26,24 @@ const BASE = {
   PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
   PLATFORM_MAX_RUNNING_RUNNERS: '100',
 }
-const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
+/**
+ * PLT-19: staging and production need NEXGILE_CLOUD. The tests of other sections run as `aws`, with the local key
+ * provider set explicitly (aws-kms is PLT-20's); a test that sets either itself wins.
+ */
+const STRICT_CLOUD = { NEXGILE_CLOUD: 'aws', PLATFORM_KEY_PROVIDER: 'local' }
+function withCloud<T extends Record<string, string | undefined>>(env: T): T {
+  return env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production' ? { ...STRICT_CLOUD, ...env } : env
+}
+/** The loader every section test uses (`loadRaw` for the NEXGILE_CLOUD tests themselves). */
+const load = (env: Record<string, string | undefined> = process.env) => loadRaw(withCloud(env))
+const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...withCloud(env) })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 function problems(env: Record<string, string>, base: Record<string, string> = BASE): string[] {
   try {
-    load({ ...base, ...env })
+    load({ ...base, ...withCloud({ ...base, ...env }) })
   } catch (err) {
     expect(err).toBeInstanceOf(ConfigError)
     return [...(err as ConfigError).problems]
@@ -555,6 +565,8 @@ describe('runner settings (PLT-07)', () => {
       volumeRetentionDays: 7,
       otlpEndpoint: null,
       tlsCaFile: null,
+      runtimeClass: null,
+      pendingProvider: null,
       egressPrivateAllow: [],
       docker: {
         network: 'nexgile-runners',
@@ -1036,5 +1048,94 @@ describe('private Git hosts (PLT-06)', () => {
       expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
     }
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
+  })
+})
+
+describe('NEXGILE_CLOUD (PLT-19)', () => {
+  // D2's table, written out here rather than read from CLOUD_DEFAULTS, so a wrong cell in config.ts fails.
+  // `pending` cells name a provider that is not built yet: the runner provider stays unset, a storage driver or key
+  // provider stops startup naming the issue that builds it.
+  const TABLE = {
+    aws: { runner: { pending: 'kubernetes' }, runtime: 'isolated-sandbox', storage: 's3', keys: { pending: 'aws-kms', issue: 'PLT-20 #569' } },
+    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: { pending: 'gcs', issue: 'PLT-19 #568' }, keys: { pending: 'gcp-kms', issue: 'PLT-20 #569' } },
+    azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: { pending: 'azure-blob', issue: 'PLT-19 #568' }, keys: { pending: 'azure-key-vault', issue: 'PLT-20 #569' } },
+    oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: { pending: 'oci-vault', issue: 'PLT-20 #569' } },
+    local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },
+  } as const
+  const raw = (env: Record<string, string>) => loadRaw({ ...BASE, ...env })
+  const rawProblems = (env: Record<string, string>) => {
+    try {
+      raw(env)
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError)
+      return [...(err as ConfigError).problems]
+    }
+    return []
+  }
+
+  for (const [cloud, row] of Object.entries(TABLE)) {
+    test(`${cloud}: each default of the table, and each explicit setting wins`, () => {
+      // the settings a pending storage driver or key provider needs set explicitly, so the other cells can be read
+      const explicitKeys: Record<string, string> = typeof row.keys === 'string' ? {} : { PLATFORM_KEY_PROVIDER: 'local' }
+      const explicitStorage: Record<string, string> = typeof row.storage === 'string' ? {} : { OBJECT_STORAGE_DRIVER: 'fs' }
+      const c = raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage })
+      expect(c.cloud).toBe(cloud as never)
+      // RUNNER_PROVIDER
+      if (typeof row.runner === 'string') expect([c.runners.provider, c.runners.pendingProvider]).toEqual([row.runner as never, null])
+      else expect([c.runners.provider, c.runners.pendingProvider]).toEqual([null, row.runner.pending])
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage, RUNNER_PROVIDER: 'fake' }).runners).toMatchObject({ provider: 'fake', pendingProvider: null })
+      // RUNNER_K8S_RUNTIME_CLASS
+      expect(c.runners.runtimeClass).toBe(row.runtime)
+      expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, ...explicitStorage, RUNNER_K8S_RUNTIME_CLASS: 'gvisor' }).runners.runtimeClass).toBe('gvisor')
+      // OBJECT_STORAGE_DRIVER
+      if (typeof row.storage === 'string') {
+        expect(c.storage.driver).toBe(row.storage as never)
+        expect(raw({ NEXGILE_CLOUD: cloud, ...explicitKeys, OBJECT_STORAGE_DRIVER: 'memory' }).storage.driver).toBe('memory')
+      } else {
+        expect(c.storage.driver).toBe('fs')
+        expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitKeys })).toEqual([
+          `OBJECT_STORAGE_DRIVER: ${row.storage.pending}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${row.storage.issue} adds it); set OBJECT_STORAGE_DRIVER until then`,
+        ])
+      }
+      // PLATFORM_KEY_PROVIDER
+      if (typeof row.keys === 'string') expect(c.keys.provider).toBe(row.keys as never)
+      else {
+        expect(c.keys.provider).toBe('local')
+        expect(rawProblems({ NEXGILE_CLOUD: cloud, ...explicitStorage })).toEqual([
+          `PLATFORM_KEY_PROVIDER: ${row.keys.pending}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${row.keys.issue} adds it); set PLATFORM_KEY_PROVIDER=local until then (production also needs PLATFORM_ALLOW_LOCAL_KEYS=1)`,
+        ])
+      }
+    })
+  }
+
+  test('unset: no cloud, and every default stays as before PLT-19 (Docker and s3 in development, the fake and fs in test)', () => {
+    const dev = raw({})
+    expect([dev.cloud, dev.runners.provider, dev.runners.pendingProvider, dev.runners.runtimeClass, dev.storage.driver, dev.keys.provider]).toEqual([null, 'docker', null, null, 's3', 'local'])
+    const t = raw({ NEXGILE_ENV: 'test' })
+    expect([t.cloud, t.runners.provider, t.storage.driver]).toEqual([null, 'fake', 'fs'])
+  })
+
+  test('staging and production: required, local refused, anything else not a cloud; aws starts with the local key provider set', () => {
+    const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_KEY_PROVIDER: 'local' }
+    for (const env of ['staging', 'production']) {
+      expect(rawProblems({ ...prod, NEXGILE_ENV: env })).toContain(
+        `NEXGILE_CLOUD: required in ${env} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`,
+      )
+      expect(rawProblems({ ...prod, NEXGILE_ENV: env, NEXGILE_CLOUD: 'local' })).toContain(`NEXGILE_CLOUD: local is for development and test only, not ${env}`)
+    }
+    expect(rawProblems({ NEXGILE_CLOUD: 'ibm' })).toEqual(['NEXGILE_CLOUD: "ibm" is not one of aws, gcp, azure, oci, local'])
+    const c = raw({ ...prod, NEXGILE_CLOUD: 'aws' })
+    expect([c.cloud, c.runners.provider, c.runners.pendingProvider, c.runners.runtimeClass, c.storage.driver, c.keys.provider]).toEqual(['aws', null, 'kubernetes', 'isolated-sandbox', 's3', 'local'])
+    // the startup line says which cloud and what is pending
+    expect(redactedConfig(c)).toMatchObject({ cloud: 'aws', runner_provider: null, runner_provider_pending: 'kubernetes', runner_runtime_class: 'isolated-sandbox', object_storage_driver: 's3', kek_provider: 'local' })
+    // a set value is checked as before: docker is still refused in production, whatever the cloud
+    expect(rawProblems({ ...prod, NEXGILE_CLOUD: 'aws', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
+  })
+
+  test('RUNNER_K8S_RUNTIME_CLASS is a Kubernetes name', () => {
+    expect(raw({ RUNNER_K8S_RUNTIME_CLASS: 'kata-vm-isolation' }).runners.runtimeClass).toBe('kata-vm-isolation')
+    for (const bad of ['Kata', 'kata_vm', '-kata', 'a'.repeat(64)]) {
+      expect(rawProblems({ RUNNER_K8S_RUNTIME_CLASS: bad }).join('\n')).toContain('RUNNER_K8S_RUNTIME_CLASS: ')
+    }
   })
 })

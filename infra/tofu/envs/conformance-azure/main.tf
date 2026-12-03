@@ -112,8 +112,9 @@ module "cluster" {
   deployer_identities = []
   api_allowed_cidrs   = var.api_allowed_cidrs
   tags                = local.tags
-  # The cluster reads network's API server subnet and security groups by name.
-  depends_on = [azurerm_resource_group.env, module.network]
+  # The cluster reads network's API server subnet and security groups by name,
+  # and grants its kubelets AcrPull on registry's registry, also by name.
+  depends_on = [azurerm_resource_group.env, module.network, module.registry]
 }
 
 module "budgets" {

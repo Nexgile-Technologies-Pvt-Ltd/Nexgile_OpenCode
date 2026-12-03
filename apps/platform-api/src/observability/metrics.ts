@@ -308,6 +308,7 @@ export interface HttpMetrics {
   specsAgentLimitRefusals: Counter
   /** SAG-01: failed agent jobs by error code (the alert's share of runner_unavailable, turn_failed and lost). */
   specsAgentJobFailures: Counter
+  specsStatusProposals: Counter
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
   /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
@@ -463,6 +464,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentJobCost: registry.histogram('specs_agent_job_cost_usd', 'US dollars an agent job cost, by kind, when the runner reported it (SAG-01).', ['kind'], AGENT_JOB_COST_BUCKETS),
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
+    specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
     codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),

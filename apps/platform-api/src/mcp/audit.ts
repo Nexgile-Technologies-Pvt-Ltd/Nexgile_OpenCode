@@ -2,7 +2,8 @@
  * What every tool call of the Specs MCP endpoint leaves behind (HND-01 steps 6 and 13): one PLT-10 audit event
  * `mcp.tool_called`, the call's metrics, and a `mcp.tool_failed` log line when it did not succeed.
  *
- * The event's actor is the person (`{ type: 'user', id }`); its organisation and project are where the call found
+ * The event's actor is the person (`{ type: 'user', id }`), or the personal API token a call came with (`{ type:
+ * 'api_token', id }`, HND-04, with `clientId` `api_token` and `grantId` null); its organisation and project are where the call found
  * what it acted on (`whoami` and the lists across organisations: the person's organisation when they have one only),
  * null when there is none (a key in none of the person's organisations, a refusal before any lookup); its target is
  * the item key, document id or project the arguments name. Arguments are never stored beyond those identifiers: no
@@ -13,11 +14,10 @@
  */
 import type { AuditOutcome } from '../audit/sink.ts'
 import { AuditDetailsInvalidError } from '../audit/sink.ts'
-import type { OAuthPrincipal } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
-import type { McpClientInfo } from './actor.ts'
+import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import { clientKindOf, toolOutcomeOf, type McpMetrics } from './metrics.ts'
 
 /** Where a call acted: filled by the tool's lookups (tools/lookup.ts). */
@@ -62,7 +62,7 @@ export function auditOutcomeOf(code: string): AuditOutcome {
 }
 
 export interface RecorderInput {
-  principal: OAuthPrincipal
+  principal: McpPrincipal
   client: McpClientInfo | null
   meta: SpecsRequestMeta
   log: Logger
@@ -83,7 +83,8 @@ export function toolCallRecorder(deps: Pick<AppDeps, 'auditSink'>, metrics: McpM
       await deps.auditSink.record({
         action: 'mcp.tool_called',
         orgId: call.scope.orgId,
-        actor: { type: 'user', id: principal.userId },
+        // a personal API token's calls are the token's (PLT-10's api_token actor), as on PLT-14's routes
+        actor: principal.kind === 'api_token' ? { type: 'api_token', id: principal.tokenId } : { type: 'user', id: principal.userId },
         ...(target ? { target } : {}),
         outcome: auditOutcomeOf(call.code),
         details: {

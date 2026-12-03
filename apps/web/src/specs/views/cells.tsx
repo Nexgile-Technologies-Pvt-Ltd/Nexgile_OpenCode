@@ -1,0 +1,241 @@
+/**
+ * The table's cells (SPC-11 step 3): each column's value, and in place of it a control where the person may change it
+ * (status, priority, type, assignee, phase, labels, dates). A change is shown at once and sent by the page
+ * (`TableStore.edit`); Blocked asks for the reason first; a canceled item's status is changed on its own page. Every
+ * control is named with the item's key ("Status of NEX-12"), so a screen reader never meets an unnamed select.
+ */
+import { formatDateTime } from '../../format'
+import { createContext, useContext, useEffect, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
+import { nameProps } from '../../shell/display'
+import { ShellLink } from '../components/parts'
+import { ITEM_TYPE_KEYS, parseLabels, PICKABLE_STATUSES, PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { specPath, workItemPath } from '../paths'
+import type { CellEdit, TableColumnId } from './model/columns'
+
+export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
+
+/** Names the cells show for ids: people, phases, specs and (in "My work") projects. */
+export interface TableLookups {
+  people: ReadonlyArray<{ userId: string; displayName: string | null }>
+  phases: ReadonlyArray<{ id: string; name: string }>
+  specs: ReadonlyMap<string, { slug: string; name: string }>
+  projects: ReadonlyMap<string, { key: string; name: string }>
+}
+
+export const NO_LOOKUPS: TableLookups = { people: [], phases: [], specs: new Map(), projects: new Map() }
+
+/** What the cells need from the page. */
+export interface CellActions {
+  orgSlug: string
+  lookups: TableLookups
+  /** The cells the person may change (none without `specs.workItem.write`). */
+  editable: ReadonlySet<CellEdit>
+  saving: ReadonlySet<string>
+  onEdit(item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>): void
+  /** Blocked was picked: the page asks for the reason. */
+  onBlock(item: WorkItemListItem): void
+}
+
+export const CellActionsContext = createContext<CellActions>({ orgSlug: '', lookups: NO_LOOKUPS, editable: new Set(), saving: new Set(), onEdit: () => {}, onBlock: () => {} })
+
+/** The project key of an item key (`NEX` of `NEX-12`). */
+export function projectKeyOf(itemKey: string): string {
+  return itemKey.slice(0, itemKey.lastIndexOf('-'))
+}
+
+const CONTROL = 'h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-label-sm text-foreground hover:border-border focus-visible:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+
+/** The labels shown for names typed (a label the item already has keeps its colour). */
+export function labelsShown(names: readonly string[], had: readonly WorkItemLabel[]): WorkItemLabel[] {
+  return names.map((name) => had.find((l) => l.name.toLowerCase() === name.toLowerCase()) ?? { id: `new:${name.toLowerCase()}`, name, colour: '#6b7280' })
+}
+
+/** A text the person commits with Enter or by leaving the field (dates and labels: a half-typed value is never sent). */
+function CommitInput({ value, label, type, onCommit, disabled, ...data }: { value: string; label: string; type: 'text' | 'date'; onCommit(next: string): void; disabled: boolean } & Record<`data-${string}`, string>) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = () => {
+    if (draft !== value) onCommit(draft)
+  }
+  return (
+    <input
+      type={type}
+      value={draft}
+      aria-label={label}
+      disabled={disabled}
+      className={CONTROL}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') commit()
+        if (event.key === 'Escape') setDraft(value)
+      }}
+      {...data}
+    />
+  )
+}
+
+export function Cell({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
+  const { t, i18n } = useTranslation()
+  const a = useContext(CellActionsContext)
+  const busy = a.saving.has(item.id)
+  const can = (edit: CellEdit) => a.editable.has(edit)
+  const named = (field: string) => t('specs.views.cell.label', { field, key: item.key })
+  switch (column) {
+    case 'key':
+      return (
+        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} className="font-mono underline-offset-2 hover:underline" data-work-item-link="">
+          {item.key}
+        </ShellLink>
+      )
+    case 'title':
+      return <span className="block truncate font-medium" {...nameProps(item.title ?? '', 200)} />
+    case 'status': {
+      const status = item.status
+      if (!status) return null
+      if (!can('status') || status === 'canceled') return <span title={item.blockedReason ?? undefined}>{t(STATUS_KEYS[status])}</span>
+      return (
+        <select
+          className={CONTROL}
+          value={status}
+          disabled={busy}
+          aria-label={named(t('specs.workItems.field.status'))}
+          title={status === 'blocked' ? item.blockedReason ?? undefined : undefined}
+          data-cell-edit="status"
+          onChange={(event) => {
+            const next = event.target.value as WorkItemStatus
+            if (next === 'blocked') a.onBlock(item)
+            else a.onEdit(item, { status: next }, { status: next, blockedReason: null })
+          }}
+        >
+          {PICKABLE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+        </select>
+      )
+    }
+    case 'priority': {
+      const priority = item.priority
+      if (!priority) return null
+      if (!can('priority')) return <span>{t(PRIORITY_KEYS[priority])}</span>
+      return (
+        <select className={CONTROL} value={priority} disabled={busy} aria-label={named(t('specs.workItems.field.priority'))} data-cell-edit="priority" onChange={(event) => a.onEdit(item, { priority: event.target.value as WorkItemPriority }, { priority: event.target.value as WorkItemPriority })}>
+          {WORK_ITEM_PRIORITIES.map((p) => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
+        </select>
+      )
+    }
+    case 'type': {
+      const type = item.type
+      if (!type) return null
+      if (!can('type')) return <span>{t(ITEM_TYPE_KEYS[type])}</span>
+      return (
+        <select className={CONTROL} value={type} disabled={busy} aria-label={named(t('specs.workItems.field.type'))} data-cell-edit="type" onChange={(event) => a.onEdit(item, { type: event.target.value as WorkItemType }, { type: event.target.value as WorkItemType })}>
+          {WORK_ITEM_TYPES.map((x) => <option key={x} value={x}>{t(ITEM_TYPE_KEYS[x])}</option>)}
+        </select>
+      )
+    }
+    case 'assignee': {
+      const name = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
+      if (!can('assignee')) return name ? <span className="block truncate" {...nameProps(name)} /> : <span className="text-foreground/70">{t('specs.workItems.unassigned')}</span>
+      const known = a.lookups.people.some((p) => p.userId === item.assigneeId)
+      return (
+        <select
+          className={CONTROL}
+          value={item.assigneeId ?? ''}
+          disabled={busy}
+          aria-label={named(t('specs.workItems.field.assignee'))}
+          data-cell-edit="assignee"
+          onChange={(event) => {
+            const id = event.target.value || null
+            const person = a.lookups.people.find((p) => p.userId === id)
+            a.onEdit(item, { assigneeId: id }, { assigneeId: id, assigneeName: person?.displayName ?? null, assigneeFormer: false })
+          }}
+        >
+          <option value="">{t('specs.workItems.unassigned')}</option>
+          {item.assigneeId && !known && <option value={item.assigneeId}>{name}</option>}
+          {a.lookups.people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+        </select>
+      )
+    }
+    case 'phase': {
+      const phase = item.phaseId ? a.lookups.phases.find((p) => p.id === item.phaseId) : null
+      const text = item.phaseId ? phase?.name ?? t('specs.views.phaseUnknown') : t('specs.views.groups.noPhase')
+      if (!can('phase')) return <span className={item.phaseId ? 'block truncate' : 'text-foreground/70'}>{text}</span>
+      return (
+        <select className={CONTROL} value={item.phaseId ?? ''} disabled={busy} aria-label={named(t('specs.workItems.field.phase'))} data-cell-edit="phase" onChange={(event) => a.onEdit(item, { phaseId: event.target.value || null }, { phaseId: event.target.value || null })}>
+          <option value="">{t('specs.views.groups.noPhase')}</option>
+          {item.phaseId && !phase && <option value={item.phaseId}>{text}</option>}
+          {a.lookups.phases.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )
+    }
+    case 'labels': {
+      const labels = item.labels ?? []
+      const text = labels.map((l) => l.name).join(', ')
+      if (!can('labels')) return <span className="block truncate" title={text}>{text}</span>
+      return (
+        <CommitInput
+          type="text"
+          value={text}
+          label={named(t('specs.workItems.field.labels'))}
+          disabled={busy}
+          data-cell-edit="labels"
+          onCommit={(next) => {
+            const names = parseLabels(next)
+            a.onEdit(item, { labels: names }, { labels: labelsShown(names, labels) })
+          }}
+        />
+      )
+    }
+    case 'start':
+    case 'due': {
+      const field = column === 'start' ? 'startDate' : 'dueDate'
+      const value = item[field] ?? ''
+      if (!can(field)) return value ? <time dateTime={value}>{value}</time> : null
+      return (
+        <CommitInput
+          type="date"
+          value={value}
+          label={named(t(column === 'start' ? 'specs.workItems.field.startDate' : 'specs.workItems.field.dueDate'))}
+          disabled={busy}
+          data-cell-edit={field}
+          onCommit={(next) => {
+            const date = next || null
+            if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+            a.onEdit(item, { [field]: date } as ItemChange, { [field]: date })
+          }}
+        />
+      )
+    }
+    case 'spec': {
+      const spec = item.specId ? a.lookups.specs.get(item.specId) : undefined
+      if (!item.specId) return <span className="text-foreground/70">{t('specs.views.noSpec')}</span>
+      if (!spec) return null
+      return (
+        <ShellLink href={specPath(a.orgSlug, projectKeyOf(item.key), spec.slug)} className="block truncate underline-offset-2 hover:underline">
+          <span {...nameProps(spec.name)} />
+        </ShellLink>
+      )
+    }
+    case 'pullRequests': {
+      const prs = item.pullRequests ?? []
+      if (prs.length === 0) return null
+      return (
+        <span className="block truncate">
+          {prs.map((pr, i) => (
+            <span key={`${pr.repo}#${pr.number}`}>
+              {i > 0 && ', '}
+              #{pr.number}
+              {pr.state && <span className="text-foreground/70"> {t(PR_STATE_KEYS[pr.state])}</span>}
+            </span>
+          ))}
+        </span>
+      )
+    }
+    case 'updated': {
+      const at = new Date(item.updatedAt)
+      return <time dateTime={item.updatedAt}>{Number.isNaN(at.getTime()) ? item.updatedAt : formatDateTime(at, { locale: i18n.language })}</time>
+    }
+  }
+}

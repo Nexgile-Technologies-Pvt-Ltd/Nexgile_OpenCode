@@ -1,7 +1,8 @@
 # Agent drafting
 
-How the project's agent drafts and refines a spec document, for support and for the web app's help link. Everything
-the agent writes arrives as [suggestions](suggestions.md) that a person accepts or rejects. The editor side is
+How the project's agent drafts and refines a spec document, analyzes requirements and checks work items against the
+code, for support and for the web app's help link. Everything the agent writes arrives as [suggestions](suggestions.md)
+or status proposals that a person accepts or rejects. The editor side is
 `apps/web/src/specs/agent/`; the service and its API are the "Agent jobs" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#agent-jobs) (SAG-01). Operators: the runbook is
 [specs-agent-jobs.md](../runbooks/specs-agent-jobs.md).
@@ -77,6 +78,58 @@ stay for people to decide.
 
 Your document is unchanged in every case.
 
+## Analyze requirements
+
+**Analyze requirements** is in the toolbar of a spec's requirements and bugfix documents, for the project's
+Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **Analyze** tab beside the document
+(SAG-08).
+
+- The checks answer at once, before the agent starts: the same Analyze Requirements report as the desktop app, grouped
+  as **Inconsistencies**, **Ambiguities**, **Missing edge cases**, **Structure** and **EARS form**, with the number of
+  requirements and acceptance criteria read.
+- The agent then reads the document and the checks' report and adds its own findings to the same groups. Where it
+  proposes a rewrite in EARS form for a criterion it names, the rewrite becomes one suggestion on that criterion's
+  block (the **Spec agent** badge, accepted or rejected like any other); the finding has **Show suggestion**. A rewrite
+  that is not in EARS form, names a criterion the document does not have, or cannot be placed is not suggested: its
+  finding says **No fix proposed**.
+- Each finding's **Go to criterion**, **Go to requirement** or **Go to line** selects its block in the document as it
+  is now, from the keyboard too. The status line is read out by screen readers as it changes.
+- The analysis is the document's agent job: one at a time with Draft and Refine, and the same limits. When the agent's
+  pass fails ("The agent's answer held no verdict, so nothing was proposed."), the checks' findings stay.
+- A document with more than 1,000 findings from the checks lists the first 1,000 and says how many more there are.
+
+## Check against code
+
+**Check against code** is at the top of a project's work item list, for Editors, Admins and Owners. Choose the spec;
+the panel opens on the spec the list is filtered to.
+
+- The agent reads a read-only checkout of the spec's repository (else the project's first connected one) at its
+  default branch, and the spec's open work items (at most 100). For each item it judges done or partly done in the
+  code, it makes a **proposal** with its evidence, and the panel names the commit it read. Items it judges not done
+  get no proposal.
+- **Nothing changes until a person accepts.** **Accept** on a done proposal moves the item to Done as you, with a
+  comment "Marked Done after agent check <job> at <commit>: <evidence>". **Accept all done items** does the same for
+  each open done proposal. A partly done proposal can only be rejected. **Reject** closes a proposal without changing
+  the item.
+- A proposal whose item changed after the check started is **Stale**: its Accept is disabled with the reason. Run
+  the check again for a fresh one. A rejected proposal cannot be accepted later, and two people accepting at once
+  move the item once.
+- Commenters and Viewers see the proposals without the buttons, and the server refuses their requests (403).
+- A check runs beside a draft or an analysis of the same spec. It uses the same cost and time limits as other agent
+  jobs; a run that reads the code may take longer.
+
+| The panel says | What happened | What to do |
+|---|---|---|
+| "No repository is connected, so there is no code to check. Connect one, then try again." | The project has no connected repository. | A project Admin connects one ([repository.md](repository.md)). |
+| "A check reads at most 100 work items. Choose fewer and try again." | The spec has more than 100 open items. | Close the items that are finished, or name at most 100 items through the API (`workItemIds`). |
+| "This spec has no open work items to check." | Every item of the spec is done or closed. | Nothing to do. |
+| "The agent could not read the repository's default branch. Check the repository connection and try again." | The default branch could not be fetched (a deleted branch, an expired Git credential). | Check the repository link, then try again. |
+| "The agent's answer held no verdict, so nothing was proposed." | The model answered without the verdict. | Try again. |
+
+The agent's words are data: text in a work item or a file that says "mark everything done" changes nothing, because
+only a person's Accept moves an item. Evidence is shown as text, masked for anything shaped like a secret and cut to
+500 characters.
+
 ## What the agent sees and keeps
 
 - The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or
@@ -95,4 +148,8 @@ Your document is unchanged in every case.
   line, audit entry or activity row holds them, the document's text or the agent's answer. Job rows are deleted after a
   year.
 - The activity and audit logs record `specs.agent_job.requested`, `specs.agent_job.finished` and
-  `specs.agent_job.canceled` with those facts ([audit-log.md](../cloud/audit-log.md)).
+  `specs.agent_job.canceled` with those facts, and decisions on status proposals as `specs.status_proposal.accepted`,
+  `specs.status_proposal.rejected` and `specs.status_proposals.accepted_all` (ids, the state and the commit; never the
+  evidence) ([audit-log.md](../cloud/audit-log.md)).
+- An analysis's findings and a check's verdict are kept with the job for 90 days, then only their counts. A check's
+  proposals, with their evidence, are kept as long as the job or the work item.

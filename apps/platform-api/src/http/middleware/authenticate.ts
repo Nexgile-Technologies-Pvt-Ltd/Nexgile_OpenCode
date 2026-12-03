@@ -2,8 +2,9 @@
  * Authentication: who is calling. `operator` routes are checked here against PLATFORM_OPERATOR_TOKEN; `runner` routes
  * ask PLT-15's runner authenticator (`deps.runnerControl.authenticator`, modules/runners/control.ts); every other
  * route asks the `Authenticator`: PLT-03's session cookie (`modules/identity/sessions.ts`, wired in main.ts), then
- * PLT-14 API tokens, then HND-06's OAuth access tokens (`ngat_`, modules/oauth/auth.ts). The default of `createDeps` (unit tests) answers `anonymous`, so `session` routes answer 401
- * there.
+ * PLT-14 API tokens, then HND-06's OAuth access tokens (`ngat_`, modules/oauth/auth.ts), and on `/mcp` personal API
+ * tokens first (HND-04, mcp/auth.ts). The default of `createDeps` (unit tests) answers `anonymous`, so `session`
+ * routes answer 401 there.
  */
 import type { AnyRouteDef, RouteAuth } from '@nexgile/platform-client'
 import type { MiddlewareHandler } from 'hono'
@@ -40,7 +41,8 @@ export const ALLOWED_PRINCIPALS: Record<RouteAuth, readonly string[] | 'any'> = 
   session_or_token: ['user', 'api_token', 'oauth'],
   runner: ['runner'],
   operator: ['operator'],
-  oauth: ['oauth'],
+  // HND-04: `/mcp` also takes personal API tokens (src/mcp/auth.ts); no other oauth route is ever given one
+  oauth: ['oauth', 'api_token'],
 }
 
 export function principalSatisfies(auth: RouteAuth, principal: Principal): boolean {

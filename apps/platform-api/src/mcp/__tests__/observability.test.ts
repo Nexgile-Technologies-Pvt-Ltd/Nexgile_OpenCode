@@ -10,11 +10,13 @@ import { AuditDetailsInvalidError, auditEventProblems, type AuditEventInput, typ
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { auditOutcomeOf, newCallScope, targetOf, toolCallRecorder } from '../audit.ts'
-import { clientKindOf, createMcpMetrics, MCP_CLIENT_ACTIVE_MS, MCP_TOOL_OUTCOMES, methodLabelOf, toolOutcomeOf } from '../metrics.ts'
+import { mcpTokenPrincipal } from '../actor.ts'
+import { clientKindOf, createMcpMetrics, MCP_AUTH_FAILURE_REASONS, MCP_CLIENT_ACTIVE_MS, MCP_TOOL_OUTCOMES, methodLabelOf, toolOutcomeOf } from '../metrics.ts'
 import { GRANT, ORG, principal, USER } from './helpers.ts'
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 const PROJECT = '01900000-0000-7000-8000-0000000000cc'
+const TOKEN = '01900000-0000-7000-8000-0000000000dd'
 
 /** A sink that checks each event against PLT-10's catalogue, as the real sink does outside production. */
 function checkingSink(fail?: Error): AuditSink & { events: AuditEventInput[] } {
@@ -61,6 +63,8 @@ describe('targetOf and the outcomes', () => {
     expect(clientKindOf('ngc_abc123')).toBe('registered')
     expect(clientKindOf('nexgile-desktop')).toBe('first_party')
     expect(clientKindOf('nexgile-specs-agent')).toBe('first_party')
+    // HND-04: a personal API token's calls
+    expect(clientKindOf('api_token')).toBe('api_token')
   })
 
   test('method labels are a fixed set', () => {
@@ -82,8 +86,9 @@ describe('the metrics', () => {
     const m = createMcpMetrics(registry)
     expect(createMcpMetrics(registry)).toBe(m)
     for (const tool of SPECS_MCP_TOOL_NAMES) {
-      for (const outcome of MCP_TOOL_OUTCOMES) for (const client_kind of OAUTH_CLIENT_KINDS) expect(m.toolCalls.get({ tool, outcome, client_kind })).toBe(0)
+      for (const outcome of MCP_TOOL_OUTCOMES) for (const client_kind of [...OAUTH_CLIENT_KINDS, 'api_token']) expect(m.toolCalls.get({ tool, outcome, client_kind })).toBe(0)
     }
+    for (const reason of MCP_AUTH_FAILURE_REASONS) expect(m.authFailures.get({ reason })).toBe(0)
     m.seen(GRANT, 1_000)
     m.requests.inc({ method: 'tools/call', status: '200' })
     m.toolCalls.inc({ tool: 'get_work_item', outcome: 'success', client_kind: 'registered' })
@@ -157,6 +162,28 @@ describe('toolCallRecorder', () => {
       ['get_work_item', 'not_found'],
       ['update_work_item_status', 'needs_person'],
     ])
+  })
+
+  test("a personal API token's call (HND-04): the actor is the token, client id api_token, no grant, the token's name before an initialize", async () => {
+    const sink = checkingSink()
+    const metrics = createMcpMetrics(new MetricsRegistry())
+    const token = mcpTokenPrincipal({ kind: 'api_token', tokenId: TOKEN, orgId: ORG, tokenKind: 'personal', userId: USER, scopes: ['specs:read'], serviceRole: null }, "Dana's laptop")
+    const log = createCapturingLogger().logger
+    await toolCallRecorder({ auditSink: sink }, metrics, { principal: token, client: { name: 'Cursor', version: '1.7.0' }, meta, log })({
+      tool: 'get_work_item',
+      code: 'ok',
+      durationMs: 7,
+      input: { item: 'NEX-2' },
+      scope: { orgId: ORG, projectId: PROJECT },
+    })
+    await toolCallRecorder({ auditSink: sink }, metrics, { principal: token, client: null, meta, log })({ tool: 'whoami', code: 'ok', durationMs: 1, input: {}, scope: { orgId: ORG, projectId: null } })
+    expect(sink.events[0]).toMatchObject({
+      orgId: ORG,
+      actor: { type: 'api_token', id: TOKEN },
+      details: { clientId: 'api_token', clientName: 'Cursor', clientVersion: '1.7.0', grantId: null, projectId: PROJECT },
+    })
+    expect(sink.events[1]).toMatchObject({ actor: { type: 'api_token', id: TOKEN }, details: { clientName: "Dana's laptop", clientVersion: null, grantId: null } })
+    expect(metrics.toolCalls.get({ tool: 'get_work_item', outcome: 'success', client_kind: 'api_token' })).toBe(1)
   })
 
   test("without an initialize, the token's client name stands in and the version is null", async () => {

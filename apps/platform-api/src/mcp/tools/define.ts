@@ -18,12 +18,11 @@ import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult } from 
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
-import type { OAuthPrincipal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
-import type { McpClientInfo } from '../actor.ts'
+import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -40,7 +39,7 @@ export interface McpToolDeps {
 
 /** The request a tool runs in: who calls, through which client, and the request's log and signal. */
 export interface McpToolContext {
-  principal: OAuthPrincipal
+  principal: McpPrincipal
   actor: SpecsActor
   /** The client as its last `initialize` named itself (kept on the grant), or null. */
   client: McpClientInfo | null
@@ -85,8 +84,8 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
 }
 
 /**
- * A tool module of one of `SPECS_MCP_TOOLS`. A write tool's call with a `requestId` runs once per grant and
- * `requestId` (idempotency.ts): a retry gets the first answer.
+ * A tool module of one of `SPECS_MCP_TOOLS`. A write tool's call with a `requestId` runs once per grant (or personal
+ * API token) and `requestId` (idempotency.ts): a retry gets the first answer.
  */
 export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: ToolHandler<N>): SpecsMcpToolModule {
   return {
@@ -98,7 +97,7 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: To
         name,
         (input, call) => {
           const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
-          return write ? withRequestId(deps.app.idempotency, call.principal.grantId, name, input as Record<string, unknown>, run) : run()
+          return write ? withRequestId(deps.app.idempotency, callerKeyOf(call.principal), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
       )

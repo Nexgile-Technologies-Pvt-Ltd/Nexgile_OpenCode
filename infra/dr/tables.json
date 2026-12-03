@@ -314,6 +314,9 @@
   "work_item_runs": {
     "optional": true
   },
+  "work_item_status_proposals": {
+    "optional": true
+  },
   "work_items": {
     "optional": true
   },

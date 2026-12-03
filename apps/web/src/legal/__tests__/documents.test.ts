@@ -55,11 +55,23 @@ describe("the repository's texts", () => {
     }
     has('terms', 'Nexgile Technologies Pvt Ltd', '## The beta', 'your own key', 'isolated workspace', '## Limits and suspension', 'export', '30 days', '## Availability', '## Liability', '## Governing law')
     has('acceptable-use', 'mine cryptocurrency', 'spam', 'scan networks', "another customer's workspaces", "Nexgile's own infrastructure", 'unlawful', 'evade', 'suspend')
-    has('privacy', 'within 30 days', 'within 35 days', 'export', 'error reports', 'scrubbed', 'only if you turn them on', '[TBD: privacy contact]', '/legal/subprocessors')
+    has('privacy', 'within 30 days', 'within 35 days', 'export', 'error reports', 'scrubbed', 'only if you turn them on', '[privacy@nexgile.com](mailto:privacy@nexgile.com)', '/legal/subprocessors')
     has('subprocessors', 'last changed', '30 days', 'To be told about changes')
     has('cookies', '__Host-nexgile_session', '__Host-nexgile_signin', 'no advertising, analytics or tracking cookies')
     has('dpa', '/legal/subprocessors', '## 6. Subprocessors')
     has('notices', 'Apache License 2.0', 'based on Craft Agents')
+  })
+
+  test("the contacts are the owner's addresses (#475): every email link is privacy@, support@ or security@nexgile.com, and none is still to be decided", () => {
+    const all = texts()
+    const mails = Object.entries(all).flatMap(([document, text]) => [...text.matchAll(/\[([^\]]*)\]\(mailto:([^)]*)\)/g)].map((m) => ({ document, text: m[1], to: m[2] })))
+    expect(mails.length).toBeGreaterThanOrEqual(5)
+    for (const m of mails) {
+      expect({ ...m, known: ['privacy@nexgile.com', 'support@nexgile.com', 'security@nexgile.com'].includes(m.to!) }).toEqual({ ...m, known: true })
+      expect(m.text).toBe(m.to)
+    }
+    expect(new Set(mails.map((m) => m.to))).toEqual(new Set(['privacy@nexgile.com', 'support@nexgile.com', 'security@nexgile.com']))
+    for (const [document, text] of Object.entries(all)) expect({ document, left: text.match(/\[TBD: (privacy|support|security) contact\]/g) }).toEqual({ document, left: null })
   })
 
   test('each link the texts have to another legal page or section goes to one that exists', () => {

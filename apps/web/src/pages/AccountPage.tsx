@@ -6,7 +6,8 @@
  * confirmation, and "Sign out". Name and email are changed at the Nexgile account (decision D4):
  * the link shows when the build sets `NEXGILE_WEB_PUBLIC_ACCOUNT_URL`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { dateTimeFormat } from '../format'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SessionListItem } from '@nexgile/platform-client'
 import { nameProps } from '../shell/display'
@@ -38,13 +39,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
   const othersRef = useRef<HTMLButtonElement>(null)
   const accountUrl = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_URL)
 
-  const dateTime = useMemo(() => {
-    try {
-      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'medium', timeStyle: 'short' })
-    } catch {
-      return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
-    }
-  }, [i18n.language])
+  const dateTime = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium', timeStyle: 'short' })
   const when = useCallback((iso: string) => {
     try {
       return dateTime.format(new Date(iso))
