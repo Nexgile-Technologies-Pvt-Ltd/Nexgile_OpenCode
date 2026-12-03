@@ -3,7 +3,7 @@
  * a page (account and repositories); Install makes a new installation with copies of the chosen repositories and
  * redirects exactly as PLT-05's immediate redirect does, which stays unchanged with `installation`.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,9 @@ import { loadFixtures } from '../fixtures.ts'
 import { accountLoginProblem, escapeHtml, installRedirectUrl, renderInstallPage } from '../install-page.ts'
 import { signAppJwt } from '../keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
+
+// The fake GitHub builds its fixture repositories with git, which is slow on Windows: beforeAll passed 5 s there (DSK-06)
+setDefaultTimeout(30_000)
 
 const CALLBACK = 'http://localhost:5180/api/v1/git/github/callback'
 const hasGit = spawnSync('git', ['--version']).status === 0

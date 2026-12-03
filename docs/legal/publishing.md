@@ -101,7 +101,7 @@ owner's decision on #475): it is sent a link to confirm it (valid 7 days; an add
 and gets notices only once confirmed. Every notice has an unsubscribe link and RFC 8058's one-click `List-Unsubscribe`,
 and either deletes the address. The emails go out through PLT-12's email provider from `PLATFORM_EMAIL_FROM`; the links
 are signed with `PLATFORM_UNSUBSCRIBE_KEY`. Code: `apps/platform-api/src/legal/subprocessor-list.ts` (tables
-`subprocessor_subscribers` and `subprocessor_notices`, migration 0060).
+`subprocessor_subscribers` and `subprocessor_notices`, migration 0062).
 
 ## Checks
 

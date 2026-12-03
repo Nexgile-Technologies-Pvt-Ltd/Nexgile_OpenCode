@@ -416,6 +416,42 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
   }
 }
 
+/** SAG-08: a check against code of A's spec with one status proposal (its evidence a secret of A's). */
+async function aStatusProposal(ctx: TwoOrgContext): Promise<{ jobId: string; proposalId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  const jobId = crypto.randomUUID()
+  const proposalId = crypto.randomUUID()
+  const evidence = 'A secret evidence line about the code'
+  const item = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const made = await createWorkItem(tx, wctx, { userId: owner, source: 'person' }, p.projectId, { title: 'A secret checked item', specId: p.specId })
+      await tx.named('test.check_job')`
+        insert into agent_jobs (id, org_id, project_id, spec_id, kind, source, requested_by, status, base_versions, max_cost_usd, base_commit, finished_at)
+        values (${jobId}, ${tx.orgId}, ${p.projectId}, ${p.specId}, 'check_against_code', 'person', ${owner}, 'succeeded', '[]'::jsonb, 1, ${'a'.repeat(40)}, now())`
+      await tx.named('test.status_proposal')`
+        insert into work_item_status_proposals (id, org_id, job_id, work_item_id, item_version, proposed_status, verdict, evidence, base_commit)
+        values (${proposalId}, ${tx.orgId}, ${jobId}, ${made.id}, ${made.version}, 'done', 'done', ${evidence}, ${'a'.repeat(40)})`
+      return made
+    },
+    { userId: owner },
+  )
+  return { jobId, proposalId, ids: [...p.ids, jobId, proposalId, item.id, evidence, 'A secret checked item'] }
+}
+
+/** A fixture of a route that names A's status proposal (or its job) in its path. */
+function statusProposalFixture(make: (r: { jobId: string; proposalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aStatusProposal(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SPC-10: two work items of A's project (the second waits for the first) and a thread link on the first. */
 async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: string; linkId: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -1356,6 +1392,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   'specs.agentJobs.get': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  'specs.statusProposals.list': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
+  'specs.statusProposals.accept': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
+  'specs.statusProposals.reject': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
+  'specs.statusProposals.acceptAll': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
   // SPC-08: the checks of A's spec and of A's steering document; B's owner gets 404 and no text of A
   'specs.checks.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.document.checks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),

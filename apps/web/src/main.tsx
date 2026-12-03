@@ -1,7 +1,7 @@
 /**
- * The web app's entry (WEB-01): i18n, the crash reporter and its policy violation reports (WEB-10),
- * the viewport, then the shell, or the unsupported-browser page while a required browser feature is
- * missing (WEB-12, `browser-support/`).
+ * The web app's entry (WEB-01): i18n and the page's `lang` (WEB-12), the crash reporter and its
+ * policy violation reports (WEB-10), the viewport, then the shell, or the unsupported-browser page
+ * while a required browser feature is missing (WEB-12, `browser-support/`).
  * The shared app (`packages/app-ui`) loads only on a workspace page (`pages/WorkspaceAppPage`).
  */
 // First: before any module makes a zod schema (WEB-10, no eval under the policy)
@@ -11,6 +11,7 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
+import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
 import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './browser-support/gate'
 import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
@@ -23,7 +24,9 @@ import './fonts.css'
 import './index.css'
 
 // Before any rendering, as the desktop entry does
-setupI18n([LanguageDetector, initReactI18next])
+const i18n = setupI18n([LanguageDetector, initReactI18next])
+// WEB-12: `<html lang>` follows the app's language from here on
+installHtmlLang(i18n)
 // WEB-12: right after i18n, so the unsupported page has its words
 const missing = missingFeatures().required
 

@@ -272,6 +272,12 @@
   "storage_usage": {
     "optional": true
   },
+  "subprocessor_notices": {
+    "optional": true
+  },
+  "subprocessor_subscribers": {
+    "optional": true
+  },
   "usage_daily": {
     "optional": true
   },
@@ -312,6 +318,9 @@
     "optional": true
   },
   "work_item_runs": {
+    "optional": true
+  },
+  "work_item_status_proposals": {
     "optional": true
   },
   "work_items": {

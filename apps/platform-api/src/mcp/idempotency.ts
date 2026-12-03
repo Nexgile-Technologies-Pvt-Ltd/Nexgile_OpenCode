@@ -3,7 +3,8 @@
  * `suggest_spec_change` would write twice. The same `requestId` from the same grant within 24 hours returns the first
  * result without running the tool again; the same `requestId` with other arguments, or for another tool, answers
  * `request_id_reused`. Kept in PLT-13's `idempotency_keys` (the app's `IdempotencyStore`) with the grant as the owner
- * (`oauth:<grant id>`, scope `mcp`) and route id `mcp.tool.<name>`; only a result is stored, so a refusal can be retried.
+ * (`oauth:<grant id>`, or `token:<token id>` for a personal API token, HND-04; scope `mcp`) and route id
+ * `mcp.tool.<name>`; only a result is stored, so a refusal can be retried.
  */
 import { IDEMPOTENCY_TAKEOVER_SECONDS, requestHash, type IdempotencyStore } from '../http/middleware/idempotency.ts'
 import { McpToolFailure } from './errors.ts'
@@ -15,13 +16,13 @@ export const MCP_IDEMPOTENCY_SCOPE = 'mcp'
 export const toolRouteId = (tool: string): string => `mcp.tool.${tool}`
 
 /**
- * Runs `run` once per `input.requestId` of the grant (see the file comment); without a `requestId` it just runs.
- * `run`'s value must survive JSON (it is what a retry gets back).
+ * Runs `run` once per `input.requestId` of the caller (`callerKey`, actor.ts; see the file comment); without a
+ * `requestId` it just runs. `run`'s value must survive JSON (it is what a retry gets back).
  */
-export async function withRequestId<T>(store: IdempotencyStore, grantId: string, tool: string, input: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
+export async function withRequestId<T>(store: IdempotencyStore, callerKey: string, tool: string, input: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
   const { requestId, ...args } = input
   if (typeof requestId !== 'string') return run()
-  const owner = { principalKey: `oauth:${grantId}`, scope: MCP_IDEMPOTENCY_SCOPE, key: requestId }
+  const owner = { principalKey: callerKey, scope: MCP_IDEMPOTENCY_SCOPE, key: requestId }
   const routeId = toolRouteId(tool)
   const begun = await store.begin({ ...owner, routeId, requestHash: requestHash(routeId, { body: args }), takeoverSeconds: IDEMPOTENCY_TAKEOVER_SECONDS })
   if (begun.kind === 'replay') return JSON.parse(begun.bodyText ?? 'null') as T

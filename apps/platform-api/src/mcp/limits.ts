@@ -1,13 +1,14 @@
 /**
  * The per-grant limits of the Specs MCP endpoint (HND-01 step 7), counted in PLT-01's rate-limit store: every
  * `tools/call` message counts against `MCP_CALLS_PER_HOUR_PER_GRANT` (600), and a call of a write tool also against
- * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`) is the
+ * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). A personal API token (HND-04) has the same limits of its own. The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`) is the
  * route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
  * 429 `rate_limited` with `Retry-After`, and no tool runs.
  */
 import type { McpConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
+import type { McpPrincipal } from './actor.ts'
 import { messagesOf, writeToolsCalled } from './route.ts'
 
 export const MCP_GRANT_WINDOW_SECONDS = 3600
@@ -25,23 +26,28 @@ export function chargeOf(body: unknown, clientId: string): GrantCharge {
   return { calls, writes: writeToolsCalled(body, clientId).length }
 }
 
+/** Whose limits a request counts against: `grant:<grant id>`, or `token:<token id>` for a personal API token. */
+export function limitKeyOf(principal: McpPrincipal): string {
+  return principal.kind === 'oauth' ? `grant:${principal.grantId}` : `token:${principal.tokenId}`
+}
+
 /** Which per-grant limit refused a request (the log's `reason`). */
 export type GrantLimit = 'grant_calls' | 'grant_writes'
 
 /**
- * Counts `charge` against the grant's hourly limits; the refusal (429 with `Retry-After`) and the limit it hit, or
- * null when the request may go on. Calls are counted before writes, one hit per message.
+ * Counts `charge` against the hourly limits of `key` (`limitKeyOf`); the refusal (429 with `Retry-After`) and the
+ * limit it hit, or null when the request may go on. Calls are counted before writes, one hit per message.
  */
 export async function chargeGrant(
   store: Pick<RateLimitStore, 'hit'>,
   limits: Pick<McpConfig, 'callsPerHourPerGrant' | 'writesPerHourPerGrant'>,
-  grantId: string,
+  key: string,
   charge: GrantCharge,
   now: number,
 ): Promise<{ error: ApiError; limit: GrantLimit; retryAfter: number } | null> {
   const rules: Array<[GrantLimit, string, number, number]> = [
-    ['grant_calls', `mcp|grant:${grantId}|calls`, limits.callsPerHourPerGrant, charge.calls],
-    ['grant_writes', `mcp|grant:${grantId}|writes`, limits.writesPerHourPerGrant, charge.writes],
+    ['grant_calls', `mcp|${key}|calls`, limits.callsPerHourPerGrant, charge.calls],
+    ['grant_writes', `mcp|${key}|writes`, limits.writesPerHourPerGrant, charge.writes],
   ]
   for (const [limit, key, max, count] of rules) {
     for (let i = 0; i < count; i++) {

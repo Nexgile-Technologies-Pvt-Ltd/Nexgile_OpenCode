@@ -11,6 +11,7 @@
  *   says until when the data stays; 409 `sole_owner` lists the organisations to hand over first; 401
  *   `reauth_required` takes the person to sign in again and back here.
  */
+import { formatList } from '../format'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DELETION_GRACE_DAYS, PERSONAL_EXPORTS_PER_DAY, EXPORT_RETENTION_DAYS } from '@nexgile/platform-client'
@@ -28,11 +29,7 @@ import { sessionStore, useSession } from '../shell/session'
 
 /** The names joined as the person's language joins a list ("Acme, Globex and Initech"). */
 function joinNames(names: string[], locale: string): string {
-  try {
-    return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(names)
-  } catch {
-    return names.join(', ')
-  }
+  return formatList(names, { locale })
 }
 
 export default function PrivacyTab() {

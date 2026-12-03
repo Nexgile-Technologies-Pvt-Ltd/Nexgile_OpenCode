@@ -113,6 +113,13 @@ export const ERROR_CODES = {
   phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
   /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
   job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  // SAG-08: agent checks and status proposals.
+  /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
+  too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },
+  /** The project has no connected repository, so there is no code to check. */
+  no_repository: { status: 409, i18nKey: 'specs.agent.check.errors.noRepository' },
+  /** The status proposal can no longer be accepted: its work item changed since the check, or it was rejected. */
+  stale: { status: 409, i18nKey: 'specs.agent.check.errors.stale' },
   // SPC-05: threaded comments.
   /** A mentioned person cannot read the document (`details.userIds`). */
   mention_not_member: { status: 422, i18nKey: 'specs.comments.errors.mentionNotMember' },

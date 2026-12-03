@@ -274,6 +274,17 @@ The base tables:
   at most 2,000 characters; never brief, task or reply text). The partial unique index `work_item_runs_one_active` keeps
   one run that is not final per item (409 `run_active`). Rows go with their item, project, workspace and organisation;
   the person who asked is set to null when the person is deleted.
+- `0061_agent_job_checks.sql` (SAG-08) adds to `agent_jobs` the commit a check read (`base_commit`) and its report
+  (`result`, at most 256 KB, cleared 90 days after the job ended except its counts), and, on the tenant convention with
+  the key `(org_id, id)`, `work_item_status_proposals`: one row per work item an agent check found done or partly done
+  (the item's version when the check started, the verdict, at most 500 characters of masked evidence, the commit, the
+  state and who decided). Rows go with their job, item and organisation; the person who decided is set to null when
+  the person is deleted.
+- `0062_subprocessor_list.sql` (OPS-14) adds two global tables for the email list of subprocessor changes:
+  `subprocessor_subscribers` (an address, when it signed up, when its confirmation was sent and when it was confirmed;
+  an address not confirmed in 7 days is deleted) and `subprocessor_notices` (one row per new subprocessor announced:
+  who, what for, from which date, who sent it and to how many). Neither has a grant for `nexgile_app`: only
+  `Db.system('legal.subprocessor_list')` reaches them ([../legal/publishing.md](../legal/publishing.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -68,23 +68,28 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_REPO_ROUTES),
       ...Object.keys(SPECS_PRS_ROUTES),
       ...Object.keys(SPECS_VIEW_ROUTES),
+      ...Object.keys(SPECS_STATUS_PROPOSAL_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
       expect(isOrgAuthz(h.authz)).toBe(true)
-      const authz = h.authz as { action: string; resource?: (i: unknown) => { type: string } }
-      expect(isAction(authz.action)).toBe(true)
-      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i' } })?.type ?? null
-      decl.push(`${id} ${authz.action} ${resource ?? '-'}`)
-      if (authz.action.startsWith('specs.') && authz.action !== 'specs.project.create') expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
+      const authz = h.authz as { action: string | ((i: unknown) => string); resource?: (i: unknown) => { type: string } }
+      const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q' }
+      // SAG-08: the agent job create route's action depends on the job's kind
+      const action = authz.action
+      const actions = typeof action === 'function' ? [...new Set(AGENT_JOB_KINDS.map((kind) => action({ params, body: { kind } })))] : [action]
+      for (const a of actions) expect(isAction(a)).toBe(true)
+      const resource = authz.resource?.({ params })?.type ?? null
+      decl.push(`${id} ${actions.join('|')} ${resource ?? '-'}`)
+      if (actions.every((a) => a.startsWith('specs.') && a !== 'specs.project.create')) expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
       else expect({ id, resource }).toEqual({ id, resource: null })
     }
     expect(decl.sort()).toEqual(
       [
         'specs.activity.list specs.project.view spec_project',
         'specs.agentJobs.cancel specs.project.view spec_agent_job',
-        'specs.agentJobs.create specs.document.edit spec_project',
+        'specs.agentJobs.create specs.document.edit|specs.document.suggest|specs.workItem.write spec_project',
         'specs.agentJobs.get specs.project.view spec_agent_job',
         'specs.agentJobs.list specs.project.view spec_project',
         'specs.approvals.get specs.document.read spec',
@@ -144,6 +149,10 @@ describe('the specs module sources', () => {
         'specs.specs.list specs.document.read spec_project',
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
+        'specs.statusProposals.accept specs.workItem.write spec_status_proposal',
+        'specs.statusProposals.acceptAll specs.workItem.write spec_agent_job',
+        'specs.statusProposals.list specs.project.view spec_agent_job',
+        'specs.statusProposals.reject specs.workItem.write spec_status_proposal',
         'specs.suggestions.accept specs.suggestion.decide spec_suggestion',
         'specs.suggestions.create specs.document.suggest spec_document',
         'specs.suggestions.decide specs.suggestion.decide spec_document',

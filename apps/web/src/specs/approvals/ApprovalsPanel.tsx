@@ -8,6 +8,7 @@
 import { useTranslation } from 'react-i18next'
 import type { ApprovalPolicy, SpecApprovals } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -58,7 +59,7 @@ export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals;
           </p>
           {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
           {entry.text && <p className="whitespace-pre-wrap break-words text-foreground/80" data-history-text="">“{entry.text}”</p>}
-          <time dateTime={entry.at} title={new Date(entry.at).toLocaleString(i18n.language || 'en')} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
+          <time dateTime={entry.at} title={formatDateTime(entry.at, { locale: i18n.language || 'en' })} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
         </li>
       ))}
     </ol>

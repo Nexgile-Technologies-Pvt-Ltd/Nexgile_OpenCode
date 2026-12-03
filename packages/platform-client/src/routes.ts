@@ -34,6 +34,7 @@ import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
+import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
@@ -83,6 +84,7 @@ export const ROUTES = {
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
+  ...SPECS_STATUS_PROPOSAL_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,

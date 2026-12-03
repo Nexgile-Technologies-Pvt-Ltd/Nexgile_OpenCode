@@ -24,6 +24,7 @@ import { workItemProblem } from '../items/errors'
 import { itemRights } from '../items/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
+import { CheckAgainstCode } from '../agent/CheckPanel'
 import { BulkBar } from './BulkBar'
 import type { CellActions, ItemChange, TableLookups } from './cells'
 import { FiltersBar } from './FiltersBar'
@@ -87,6 +88,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const store = useMemo(() => props.store ?? new TableStore(client, { orgId: org.orgId, projectId: project?.id ?? null }), [props.store, client, org.orgId, project?.id])
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const canEdit = project ? itemRights(project.allowed).edit : true
+  // SAG-08: Check against code, under the heading of a project's list
+  const [checking, setChecking] = useState(false)
+  const checkSpecs = useMemo(() => [...lookups.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [lookups.specs])
+  const onProposalDecided = useCallback(() => void store.refresh(), [store])
   const fallbackColumns = myWork ? MY_WORK_COLUMNS : DEFAULT_COLUMNS
   const base = useCallback((view: string | null): ViewState => {
     if (myWork) return view === 'all' ? { ...EMPTY_VIEW_STATE, view: 'all' } : MY_WORK_DEFAULT
@@ -312,7 +317,26 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 id={`${id}-heading`} className="text-label-lg font-semibold">{myWork ? t('specs.views.myWork.listTitle') : t('specs.workItems.list.title')}</h2>
         {snap.total !== null && <span className="text-label-sm text-foreground/70" data-views-total={snap.total}>{t('specs.views.total', { count: snap.total })}</span>}
+        {project && (
+          <SecondaryButton className="ml-auto" aria-expanded={checking} onClick={() => setChecking((v) => !v)} data-check-against-code="">
+            {t('specs.agent.check.open')}
+          </SecondaryButton>
+        )}
       </div>
+      {project && checking && (
+        <CheckAgainstCode
+          client={client}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          projectId={project.id}
+          projectKey={project.key}
+          specs={checkSpecs}
+          initialSpecId={state.filters.specId?.length === 1 ? (state.filters.specId[0] ?? null) : null}
+          canDecide={canEdit}
+          onDecided={onProposalDecided}
+          onClose={() => setChecking(false)}
+        />
+      )}
       <ViewsBar
         builtIns={myWork ? [{ id: 'open', label: t('specs.views.builtIns.open') }, { id: 'all', label: t('specs.views.builtIns.allMine') }] : [{ id: 'all', label: t('specs.views.builtIns.all') }, { id: 'mine', label: t('specs.views.builtIns.mine') }, { id: 'blocked', label: t('specs.views.builtIns.blocked') }]}
         views={views}

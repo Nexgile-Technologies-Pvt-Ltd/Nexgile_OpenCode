@@ -149,6 +149,8 @@ describe('readGlobalTables', () => {
       'sign_in_attempts',
       'signing_keys',
       'sso_saml_assertions',
+      'subprocessor_notices',
+      'subprocessor_subscribers',
       'user_identities',
       'user_sessions',
       'users',

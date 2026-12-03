@@ -346,7 +346,7 @@ stopped at its `tar` step, so no e2e shard ran on any OS. A diagnostic branch ru
 (line endings, path separators, file modes, signals and the Linux-only cloud runner); DSK-06 M2 fixes
 those, and the job still needs more than 30 minutes to reach the rest. On 1 Dec a branch run (46625491729) ended
 after 4 minutes in another Bun 1.3.10 crash ("panic: integer overflow") as `object-storage-buckets.test.ts`
-started, a file the run before passed. Git is slow on Windows, so the fake GitHub's `server.test.ts` and the
+started, a file the run before passed. Git is slow on Windows, so the fake GitHub's `server.test.ts`, `install-page.test.ts` and the
 `github-fixtures` seed's tests, which build fixture repositories with it, wait 30 s, not 5. The closing comment of #456 links the three
 green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
 

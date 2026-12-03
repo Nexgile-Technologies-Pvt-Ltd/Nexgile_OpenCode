@@ -5,6 +5,7 @@
  *
  * The words are `specs.agent.*` keys, never the API's English `message` (PLT-01).
  */
+import { numberFormat } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
 import { codeOf, detailString, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
 import type { SpecDocumentContext } from '../editor/registries'
@@ -100,6 +101,8 @@ export const STATUS_KEYS: Readonly<Record<AgentJobStatus, string>> = {
 export const KIND_KEYS: Readonly<Record<string, string>> = {
   draft: 'specs.agent.panel.kindDraft',
   refine: 'specs.agent.panel.kindRefine',
+  // SAG-08: an analysis is a job of its document too (its rewrites are the run's suggestions)
+  analyze_requirements: 'specs.agent.panel.kindAnalyze',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -132,11 +135,7 @@ export function durationWords(seconds: number, t: (key: string, values?: Record<
 /** US dollars with 2 to 4 decimals ("$0.0123", "$1.20"). */
 export function costWords(usd: number, locale: string): string {
   const options: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 }
-  try {
-    return new Intl.NumberFormat(locale, options).format(usd)
-  } catch {
-    return new Intl.NumberFormat('en', options).format(usd)
-  }
+  return numberFormat(locale, options).format(usd)
 }
 
 /** Whether `userId` may cancel the job: the person who asked, or a project Admin (the server checks the same). */

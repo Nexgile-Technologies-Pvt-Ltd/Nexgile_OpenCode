@@ -36,7 +36,7 @@ import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/us
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
 import { PullRequestList } from '../prs/PullRequestList'
-import { specPath, workItemPath, workItemsPath } from '../paths'
+import { connectAgentPath, specPath, workItemPath, workItemsPath } from '../paths'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import {
   historyWords,
@@ -576,9 +576,13 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={title}>
-      <nav aria-label={t('specs.workItems.page.backLabel')}>
-        <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label={t('specs.workItems.page.backLabel')}>
+          <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
+        </nav>
+        {/* HND-04: how to connect a coding agent that then works on this item through the MCP endpoint */}
+        {item && <ShellLink href={connectAgentPath(org.slug)} className="text-label-sm underline underline-offset-2" data-item-connect-agent="">{t('specs.connectAgent.workOnThis')}</ShellLink>}
+      </div>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={workItemProblem(state.error)} onRetry={() => void load()} />}
       {item && (
