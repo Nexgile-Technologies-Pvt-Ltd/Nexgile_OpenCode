@@ -77,8 +77,20 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
 
+      # Bun 1.3.10's install has hung at "Resolving dependencies" until the job's own limit (two macOS e2e shards,
+      # 3 Dec 2026: runs 47016844775 and 47039238647): each try gets 10 minutes, and a second one follows
       - name: Install dependencies
+        id: install
         run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies (second try)
+        if: steps.install.outcome != 'success'
+        run: bun install --frozen-lockfile
+        timeout-minutes: 10
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -157,8 +169,19 @@ jobs:
           path: ${{ runner.os == 'Linux' && '~/.cache/electron' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~\AppData\Local\electron\Cache' }}
           key: electron-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
+      # A hung install gets a second try (see the unit job)
       - name: Install dependencies
+        id: install
         run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies (second try)
+        if: steps.install.outcome != 'success'
+        run: bun install --frozen-lockfile
+        timeout-minutes: 10
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -227,8 +250,19 @@ jobs:
           path: ${{ runner.os == 'Linux' && '~/.cache/ms-playwright' || runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~\AppData\Local\ms-playwright' }}
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
+      # A hung install gets a second try (see the unit job)
       - name: Install dependencies
+        id: install
         run: bun install --frozen-lockfile
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies (second try)
+        if: steps.install.outcome != 'success'
+        run: bun install --frozen-lockfile
+        timeout-minutes: 10
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

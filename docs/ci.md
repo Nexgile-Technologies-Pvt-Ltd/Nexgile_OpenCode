@@ -69,6 +69,10 @@ to `main` a group of its own commit and runs every one of them.
 
 ## Tests (`test.yml`)
 
+Each job that installs packages (`unit`, `e2e-build`, `e2e`) gives `bun install --frozen-lockfile` 10 minutes and,
+when that try fails or runs out, a second one: Bun 1.3.10's install has hung at "Resolving dependencies" until the
+job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 47039238647).
+
 - **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 60 minutes,
   `fail-fast: false`): uv (for the Office export tools), then `bun run test`, which
   builds the Pi agent bundle, runs `bun test` and then

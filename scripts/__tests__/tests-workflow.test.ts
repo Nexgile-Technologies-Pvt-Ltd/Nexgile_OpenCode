@@ -13,7 +13,7 @@ import yaml from 'js-yaml'
 const ROOT = resolve(import.meta.dir, '../..')
 const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')
 
-interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; with?: { path?: string } }
+interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number; with?: { path?: string } }
 const workflow = yaml.load(text) as {
   on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
@@ -33,6 +33,19 @@ describe('test.yml', () => {
     // The nightly run waits in a group of its own: a newer push waiting on main would otherwise drop it
     expect(workflow.concurrency.group).toBe("tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}")
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
+  })
+
+  test('every job that installs gives bun install 10 minutes and a second try (a macOS e2e install hung 44 minutes)', () => {
+    for (const job of ['unit', 'e2e-build', 'e2e']) {
+      const first = step(job, 'Install dependencies')
+      const second = step(job, 'Install dependencies (second try)')
+      expect({ job, id: first.id, run: first.run, limit: first['timeout-minutes'], goesOn: first['continue-on-error'] })
+        .toEqual({ job, id: 'install', run: 'bun install --frozen-lockfile', limit: 10, goesOn: true })
+      expect({ job, if: second.if, run: second.run, limit: second['timeout-minutes'], goesOn: second['continue-on-error'] })
+        .toEqual({ job, if: "steps.install.outcome != 'success'", run: 'bun install --frozen-lockfile', limit: 10, goesOn: undefined })
+      const steps = workflow.jobs[job]!.steps!
+      expect(steps.indexOf(second)).toBe(steps.indexOf(first) + 1)
+    }
   })
 
   test('macOS end-to-end runs nightly and by hand; pushes and pull requests run it on Linux and Windows (DSK-12 step 8)', () => {
