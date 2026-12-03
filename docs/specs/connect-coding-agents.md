@@ -1,0 +1,520 @@
+# Connect a coding agent
+
+How to connect a coding agent (Claude Code, Cursor, VS Code with GitHub Copilot, Codex CLI and others) to the Specs
+MCP endpoint ([mcp.md](mcp.md)), so that it reads your work items and spec documents and reports its progress on them,
+as you. The snippets come from `connectSnippets()` in `@nexgile/platform-client/connect-snippets`
+([`connect-snippets.ts`](../../packages/platform-client/src/connect-snippets.ts), HND-04), and a test checks that this
+guide shows the same ones. The web app's **Connect a coding agent** page (`/o/<organisation>/specs/connect-agent`,
+linked from the Specs home and from each work item's "Work on this in your editor") shows them with your cloud's own
+address and a **Copy** button. This guide uses `https://cloud.example.com/mcp`: put your web app's address before
+`/mcp` instead (on the local stack, `http://localhost:5180/mcp`).
+
+## What the agent can do
+
+The agent acts as you, with your role in each project, so it sees only what you can open.
+
+- **Read:** `whoami`, `list_projects`, `list_work_items` (by default the items assigned to you that are not Done or
+  Canceled), `get_work_item`, `list_spec_documents` and `read_spec_document`.
+- **Change:** set an item In progress, In review or Blocked (with a note), link its pull request, comment, and propose
+  a change to a spec as a suggestion that people review.
+
+It cannot mark an item Done on its own word: Done needs a linked pull request that has merged, and otherwise the tool
+answers `needs_person` so that a person decides. It cannot approve or restore spec versions, edit a spec document
+directly, or change members or settings. Its changes show in the item's history as made through an MCP client, and the
+organisation's audit log names the client for each tool call (`mcp.tool_called`).
+
+## How it signs in
+
+| | OAuth (the default) | API token |
+|---|---|---|
+| When | The client signs in to MCP servers itself. Every client below has this form. | The client cannot sign in through OAuth, or runs where no browser can open. |
+| Setup | Add the server, start the client, sign in in the browser it opens and press **Allow** on the consent page. | Create a personal API token with `specs:read` and `specs:write` on **Account, API tokens**, and set it as the environment variable `NEXGILE_TOKEN` where the client starts. |
+| Organisations | Every organisation you are in. | The token's organisation only. |
+| How long | An hour per access token, which the client refreshes; the sign-in ends after 30 days unused, and 90 days after it began ([oauth.md](../cloud/oauth.md#tokens)). | Until the token expires (you choose, at most 366 days) ([api-tokens.md](../cloud/api-tokens.md)). |
+| Ending it | **Account, Connected apps**, then Revoke. | **Account, API tokens**, then Revoke. |
+
+The consent page shows the client's name as the client gave it. A client that registered itself is labelled "not
+checked by Nexgile": allow it only when it is the client you just started.
+
+## Clients
+
+The four required clients come first: Claude Code, Cursor, VS Code with GitHub Copilot and Codex CLI. Each section
+has the OAuth form and, where the client's documentation shows a way to read a header from the environment, the API
+token form. The token form never holds a token: it reads `NEXGILE_TOKEN` in the client's own syntax, so the file can
+be committed. A client is written from its documentation as read on 2026-12-03 until a row of
+[Verified setups](#verified-setups) passes with the client itself; the web app then shows "Verified with …" for 90
+days.
+
+### Claude Code
+
+Required. Verified with Claude Code 2.1.335 in both forms (see [Verified setups](#verified-setups)). Claude Code
+signs in as its own client ID metadata document, so the consent page names it "Claude Code". `--scope user` makes the
+server available in every repository. `claude mcp login nexgile-specs` signs in without starting a session; over SSH,
+add `--no-browser`: it prints the address to open, then asks for the address the browser ends on. The token form's
+`.mcp.json` reads `${NEXGILE_TOKEN}` when Claude Code starts, and Claude Code asks once to approve a server it finds in
+that file.
+
+<!-- snippet:claude-code -->
+**OAuth** (run in a terminal):
+
+```sh
+claude mcp add --transport http --scope user nexgile-specs https://cloud.example.com/mcp
+```
+
+**API token** (`.mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "type": "http",
+      "url": "https://cloud.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${NEXGILE_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+<!-- /snippet:claude-code -->
+
+With OAuth:
+
+1. Run this command in a terminal.
+2. Start Claude Code, run /mcp, choose `nexgile-specs` and sign in through the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+With an API token:
+
+1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
+   `NEXGILE_TOKEN` where the client starts.
+2. Save this as `.mcp.json` at the top of your repository.
+3. Start Claude Code in that repository and approve the `nexgile-specs` server from .mcp.json when it asks.
+4. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://code.claude.com/docs/en/mcp>.
+
+### Cursor
+
+Required, not verified yet: no Cursor account was available for the check. Cursor's documentation page redirected
+to another site on 2026-12-03, so this setup follows the page as read on 2026-11-28. `${env:NEXGILE_TOKEN}` is
+Cursor's syntax for an environment variable.
+
+<!-- snippet:cursor -->
+**OAuth** (`.cursor/mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "url": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+**API token** (`.cursor/mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "url": "https://cloud.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:NEXGILE_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+<!-- /snippet:cursor -->
+
+With OAuth:
+
+1. Save this as `.cursor/mcp.json` at the top of your repository.
+2. In Cursor's MCP settings, connect `nexgile-specs` and sign in through the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+With an API token:
+
+1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
+   `NEXGILE_TOKEN` where the client starts.
+2. Save this as `.cursor/mcp.json` at the top of your repository.
+3. Restart Cursor so it reads the file, and check that `nexgile-specs` is listed in its MCP settings.
+4. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://cursor.com/docs/mcp>.
+
+### VS Code with GitHub Copilot
+
+Required, not verified yet: agent mode needs a GitHub Copilot seat, which was not available for the check. VS Code
+reads the portable `.mcp.json` with `mcpServers`, which its documentation recommends; `.vscode/mcp.json` with `servers`
+is its older format, to be removed in February 2027. For every repository, add the server to
+`~/.copilot/mcp-config.json` instead (MCP: Add Server, then Copilot Global).
+
+<!-- snippet:vscode-copilot -->
+**OAuth** (`.mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "type": "http",
+      "url": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+**API token** (`.mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "type": "http",
+      "url": "https://cloud.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${NEXGILE_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+<!-- /snippet:vscode-copilot -->
+
+With OAuth:
+
+1. Save this as `.mcp.json` at the top of your repository.
+2. Open Copilot Chat in agent mode. On the first connection VS Code opens the browser for you to sign in.
+3. Ask the agent: "List my Nexgile work items".
+
+With an API token:
+
+1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
+   `NEXGILE_TOKEN` where the client starts.
+2. Save this as `.mcp.json` at the top of your repository.
+3. Reload VS Code, open Copilot Chat in agent mode and check that `nexgile-specs` is listed among its tools.
+4. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://code.visualstudio.com/docs/agents/reference/mcp-configuration>.
+
+### OpenAI Codex CLI
+
+Required. Verified with Codex CLI 0.173.0 in both forms (see [Verified setups](#verified-setups)). Codex signs in as
+its own client ID metadata document, so the consent page names it "Codex". `oauth_resource` makes the sign-in name the
+endpoint it is for, as Nexgile requires; 0.173.0 does so without the line too, and the line keeps the sign-in working
+with versions that do not. With the token form, Codex reads `NEXGILE_TOKEN` when it starts.
+
+<!-- snippet:codex-cli -->
+**OAuth** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.nexgile-specs]
+url = "https://cloud.example.com/mcp"
+oauth_resource = "https://cloud.example.com/mcp"
+```
+
+**API token** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.nexgile-specs]
+url = "https://cloud.example.com/mcp"
+bearer_token_env_var = "NEXGILE_TOKEN"
+```
+
+<!-- /snippet:codex-cli -->
+
+With OAuth:
+
+1. Add this to `~/.codex/config.toml`, keeping any servers already in it.
+2. Run codex mcp login `nexgile-specs` and sign in through the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+With an API token:
+
+1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
+   `NEXGILE_TOKEN` where the client starts.
+2. Add this to `~/.codex/config.toml`, keeping any servers already in it.
+3. Start codex in a terminal where `NEXGILE_TOKEN` is set.
+4. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://learn.chatgpt.com/docs/extend/mcp?surface=cli>.
+
+### Windsurf
+
+Windsurf reads `serverUrl` for a remote server and `${env:NAME}` in headers. Its documentation moved to
+docs.devin.ai.
+
+<!-- snippet:windsurf -->
+**OAuth** (`~/.codeium/windsurf/mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "serverUrl": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+**API token** (`~/.codeium/windsurf/mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "serverUrl": "https://cloud.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:NEXGILE_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+<!-- /snippet:windsurf -->
+
+With OAuth:
+
+1. Add this to `~/.codeium/windsurf/mcp_config.json`, keeping any servers already in it.
+2. In Cascade's MCP settings, refresh the servers and sign in through the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+With an API token:
+
+1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
+   `NEXGILE_TOKEN` where the client starts.
+2. Add this to `~/.codeium/windsurf/mcp_config.json`, keeping any servers already in it.
+3. In Cascade's MCP settings, refresh the servers so Windsurf reads the file.
+4. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://docs.windsurf.com/plugins/cascade/mcp>.
+
+### Kiro
+
+Kiro reads `${NAME}` in a header only for a variable listed under Mcp Approved Env Vars in its settings.
+
+<!-- snippet:kiro -->
+**OAuth** (`.kiro/settings/mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "url": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+**API token** (`.kiro/settings/mcp.json` at the top of the repository):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "url": "https://cloud.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${NEXGILE_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+<!-- /snippet:kiro -->
+
+With OAuth:
+
+1. Save this as `.kiro/settings/mcp.json` at the top of your repository.
+2. Kiro connects to `nexgile-specs` and opens the browser for you to sign in.
+3. Ask the agent: "List my Nexgile work items".
+
+With an API token:
+
+1. Create a personal API token with the specs:read and specs:write scopes, and set it as the environment variable
+   `NEXGILE_TOKEN` where the client starts.
+2. In Kiro's settings, add `NEXGILE_TOKEN` to Mcp Approved Env Vars so the file may read it.
+3. Save this as `.kiro/settings/mcp.json` at the top of your repository.
+4. Save the file, and check that `nexgile-specs` shows as connected in Kiro's MCP servers panel.
+5. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://kiro.dev/docs/mcp/configuration/>.
+
+### Gemini CLI
+
+No token form: Gemini CLI's documentation shows environment variables for local servers only, not in headers. Its
+sign-in registers the client and returns to `http://localhost:<port>/oauth/callback`.
+
+<!-- snippet:gemini-cli -->
+**OAuth** (run in a terminal):
+
+```sh
+gemini mcp add --scope user --transport http nexgile-specs https://cloud.example.com/mcp
+```
+
+<!-- /snippet:gemini-cli -->
+
+With OAuth:
+
+1. Run this command in a terminal.
+2. Start gemini and run /mcp auth `nexgile-specs`, then sign in through the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md>.
+
+### Zed
+
+No token form: Zed's documentation shows headers but no way to read one from the environment. Zed asks you to sign
+in when the server's entry has no `Authorization` header.
+
+<!-- snippet:zed -->
+**OAuth** (`settings.json (zed: open settings file)`):
+
+```json
+{
+  "context_servers": {
+    "nexgile-specs": {
+      "url": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+<!-- /snippet:zed -->
+
+With OAuth:
+
+1. Add this to `settings.json (zed: open settings file)`, keeping any servers already in it.
+2. Zed asks you to sign in when it first connects to `nexgile-specs`; finish in the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://zed.dev/docs/ai/mcp.html>.
+
+### JetBrains AI Assistant
+
+No token form. AI Assistant's documentation (2026.1) describes neither headers nor a sign-in for HTTP servers, so
+this client may not connect yet.
+
+<!-- snippet:jetbrains -->
+**OAuth** (`Settings | Tools | AI Assistant | Model Context Protocol (MCP)`):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "url": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+<!-- /snippet:jetbrains -->
+
+With OAuth:
+
+1. Open `Settings | Tools | AI Assistant | Model Context Protocol (MCP)`, choose Add, then Connect over HTTP, and paste
+   this JSON.
+2. Sign in through the browser if AI Assistant asks. Its documentation does not describe a sign-in for HTTP servers yet.
+3. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://www.jetbrains.com/help/ai-assistant/mcp.html>.
+
+### Cline
+
+No token form: Cline's documentation shows headers but no syntax for environment variables. The Cline command
+line's `cline mcp add` offers Authorize OAuth.
+
+<!-- snippet:cline -->
+**OAuth** (`cline_mcp_settings.json (Configure MCP Servers)`):
+
+```json
+{
+  "mcpServers": {
+    "nexgile-specs": {
+      "type": "streamableHttp",
+      "url": "https://cloud.example.com/mcp"
+    }
+  }
+}
+```
+
+<!-- /snippet:cline -->
+
+With OAuth:
+
+1. Add this to `cline_mcp_settings.json (Configure MCP Servers)`, keeping any servers already in it.
+2. Once Cline lists `nexgile-specs`, authorize it and sign in through the browser that opens.
+3. Ask the agent: "List my Nexgile work items".
+
+Documentation: <https://docs.cline.bot/mcp/connecting-to-a-remote-server>.
+
+## Suggested instructions for your agent
+
+A team can paste this paragraph into its agent's rules file (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`,
+`.github/copilot-instructions.md`):
+
+```text
+Our work items are in Nexgile Specs, through the nexgile-specs MCP server. Before changing code for an item, read it
+with get_work_item, with its acceptance criteria and the spec documents it links. Set it to In progress with
+update_work_item_status when you start. Link the pull request with link_pull_request as soon as it exists, and set the
+item to In review when the pull request is ready. When something is unclear or a decision is needed, ask with
+add_comment instead of guessing, and never put credentials in a comment. Propose changes to a spec with
+suggest_spec_change, never by editing the spec files in the repository.
+```
+
+## Troubleshooting
+
+| What happens | What to do |
+|---|---|
+| The sign-in loops, or the client says it found no authorization server | The address must be the web app's address followed by `/mcp`, such as `https://cloud.example.com/mcp`, with nothing after it. |
+| 401 after about an hour | The client did not refresh its access token. Sign in again (Claude Code: `claude mcp login nexgile-specs`; Codex CLI: `codex mcp login nexgile-specs`), and add the client and version to its row's notes in [Verified setups](#verified-setups). |
+| The client works on the office network but not behind a proxy | The client must reach both `/mcp` and `/.well-known/*` on the same address: the sign-in starts from `/.well-known/oauth-protected-resource/mcp`. |
+| "insufficient scope", or 403 on a change | The sign-in allowed reading only. Sign in again and allow changes; with an API token, create one with `specs:write` as well. |
+| 401 with an API token | The token expired, was revoked, or is a service token (`ngs_…`): only personal tokens (`ngp_…`) work here. |
+| 403 `legal_not_accepted` | Accept the current terms in the web app, then try again. |
+| 503 `mcp_disabled` | The operator turned the endpoint off for now ([kill-switches.md](../runbooks/kill-switches.md)). |
+| 429 | A limit was reached, such as 60 changes an hour per sign-in ([mcp.md](mcp.md#limits)). Wait for `Retry-After`. |
+| The agent lists no items | `list_work_items` lists the items assigned to you by default. Assign the item to yourself, or ask the agent for unassigned items or a project's items. |
+
+## Security
+
+- The snippets hold no secret. Keep an API token in an environment variable or your system's secret store, never in
+  a file you commit.
+- Allow only the client you started on the consent page, and check its name there.
+- Revoke a sign-in you no longer use on **Account, Connected apps**, and a token on **Account, API tokens**; the
+  client's next call answers 401.
+- Owners and admins of the organisation see every tool call in its audit log, with the client's name, and never the
+  text the agent sent.
+
+## Verified setups
+
+One row per check: a client, its version, the operating system, the sign-in form and the date, with the result of
+each step of the check (sign in, the tools listed, `list_work_items` listing only the person's items, and
+`update_work_item_status` with what the item's history showed). The same rows are in
+[`connect-snippets.verified.json`](../../packages/platform-client/src/connect-snippets.verified.json), which the web
+app reads; a test fails when the two differ. A row whose four steps all pass, from the last 90 days, makes the page
+say "Verified with …". OPS-10's launch checks remind the team every quarter to check the four required clients again.
+
+To add a row, follow the manual check of HND-04 (issue #452) on the local stack or staging, then add the row to the
+JSON file and to this table.
+
+| Client | Version | OS | Date | Sign-in | Signs in | Tools listed | `list_work_items` | `update_work_item_status` | History shows | Checked by | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code | 2.1.335 | Ubuntu 24.04 (x86-64) | 2026-12-03 | OAuth | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named "Claude Code". |
+| Claude Code | 2.1.335 | Ubuntu 24.04 (x86-64) | 2026-12-03 | API token | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. |
+| OpenAI Codex CLI | 0.173.0 | Ubuntu 24.04 (x86-64) | 2026-12-03 | OAuth | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api "responses". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page named "Codex". 0.173.0 sends the resource without oauth_resource too. |
+| OpenAI Codex CLI | 0.173.0 | Ubuntu 24.04 (x86-64) | 2026-12-03 | API token | pass | pass | pass | pass | MCP | dev6 (coding agent) | Local stack, http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. bearer_token_env_var read NEXGILE_TOKEN when codex started. |
+| Cursor | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet (asked on #452). |
+| VS Code with GitHub Copilot | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet: agent mode needs a GitHub Copilot seat (asked on #452). |
+| Windsurf | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet: Cascade needs a Windsurf account. |
+| Kiro | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no account yet: Kiro needs a sign-in. |
+| Gemini CLI | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no Gemini API key or Google account for this check. |
+| Zed | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: a desktop editor, and this check ran in a container without a display. |
+| JetBrains AI Assistant | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: needs a JetBrains AI licence. |
+| Cline | — | — | 2026-12-03 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: not installed for this check; its command line could run here with DeepSeek, later. |

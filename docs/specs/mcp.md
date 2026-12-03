@@ -25,7 +25,8 @@ off, [kill-switches.md](../runbooks/kill-switches.md)) and that the person has a
 `legal_not_accepted` with the documents to accept; they accept them in the web app).
 
 A Claude Code user adds the server with `claude mcp add --transport http nexgile <PLATFORM_PUBLIC_URL>/mcp` and signs in
-when Claude Code asks. HND-04's guides cover each client.
+when Claude Code asks. [connect-coding-agents.md](connect-coding-agents.md) has the setup of each client, the checks
+that passed with them, and what to do when a client does not connect (HND-04).
 
 ## How the tools act
 
