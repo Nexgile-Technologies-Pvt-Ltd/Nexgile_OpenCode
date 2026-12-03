@@ -21,6 +21,25 @@ variable "tags" {
   }
 }
 
+variable "cluster_id" {
+  description = "The environment's cluster (the cluster module's cluster_id), which the runners' node pool joins (D2)."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.cluster_id)) > 0
+    error_message = "cluster_id must name the environment's cluster."
+  }
+}
+
+variable "namespace" {
+  description = "The runners' namespace (the cluster module's namespaces.runners). Only platform-api creates pods in it (OPS-11)."
+  type        = string
+  default     = "nexgile-runners"
+  validation {
+    condition     = can(regex("^nexgile-[a-z0-9-]{1,54}$", var.namespace))
+    error_message = "namespace must be a nexgile-<name> namespace."
+  }
+}
+
 variable "subnet_ids" {
   description = "Runner subnets (the network module's runner_subnet_ids): no database or service runs in them. At least two zones in production."
   type        = list(string)
@@ -71,7 +90,7 @@ variable "max_hosts" {
 }
 
 variable "runtime" {
-  description = "The isolation boundary: a sandboxed container runtime (gVisor, Kata) on dedicated hosts, or a managed microVM service. Never a plain container: tenants must not share a kernel (plan §7.2, RUN-09). user_namespaces is RUN-09's hostUsers: false."
+  description = "The isolation boundary: a sandboxed container runtime (gVisor, Kata) on dedicated hosts, or a microVM per pod (AWS's isolated-sandbox, D2). Never a plain container: tenants must not share a kernel (plan §7.2, RUN-09). user_namespaces is RUN-09's hostUsers: false. Only a microVM runtime may leave it false, since each pod already has its own guest kernel: AWS's isolated-sandbox does not start a pod with hostUsers: false (#437)."
   type = object({
     isolation       = string
     runtime_class   = optional(string, "nexgile-runner")
@@ -82,8 +101,8 @@ variable "runtime" {
     error_message = "runtime.isolation must be sandboxed-runtime or microvm; a plain container is not an isolation boundary between tenants."
   }
   validation {
-    condition     = var.runtime.user_namespaces
-    error_message = "runtime.user_namespaces must be true: RUN-09's profile runs every runner in its own user namespace (hostUsers: false)."
+    condition     = var.runtime.user_namespaces || var.runtime.isolation == "microvm"
+    error_message = "runtime.user_namespaces must be true with a sandboxed runtime: RUN-09's profile runs every runner in its own user namespace (hostUsers: false). Only a microVM runtime, where each pod has its own guest kernel, may leave it false."
   }
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,62}$", var.runtime.runtime_class))

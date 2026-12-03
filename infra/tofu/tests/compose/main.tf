@@ -163,11 +163,26 @@ module "cdn_frames" {
   tags           = local.tags
 }
 
+# D2: one managed Kubernetes cluster per environment, which platform-api and
+# the runners share, each on node pools of its own.
+module "cluster" {
+  source              = "../../modules/cluster"
+  env                 = var.env
+  kubernetes_version  = var.cluster.kubernetes_version
+  subnet_ids          = module.network.private_subnet_ids
+  kms_key_id          = module.kms.key_ids["data"]
+  admin_identities    = var.cluster.admin_identities
+  deployer_identities = [module.ci_access.deploy_role_id]
+  tags                = local.tags
+}
+
 # OPS-11: the runner hosts, in the runner subnets, reaching platform-api only
 # on its internal listener and nothing else inside the network.
 module "runner_hosts" {
   source             = "../../modules/runner-hosts"
   env                = var.env
+  cluster_id         = module.cluster.cluster_id
+  namespace          = module.cluster.namespaces.runners
   subnet_ids         = module.network.runner_subnet_ids
   subnet_cidrs       = module.network.runner_subnet_cidrs
   host_size          = var.runner_hosts.host_size
@@ -231,6 +246,11 @@ output "database_allowed_from" {
 output "nat_egress_ips" {
   description = "Addresses to publish for customers who allow-list."
   value       = module.network.nat_egress_ips
+}
+
+output "cluster_id" {
+  description = "The cluster platform-api and the runners share."
+  value       = module.cluster.cluster_id
 }
 
 output "deploy_subject" {

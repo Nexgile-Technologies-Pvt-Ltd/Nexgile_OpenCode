@@ -33,6 +33,10 @@ run "contracts_compose" {
     error_message = "The deploy role trusts only this environment's jobs."
   }
   assert {
+    condition     = output.cluster_id == "nexgile-${var.env}" && module.runner_hosts.runner_settings.namespace == "nexgile-runners"
+    error_message = "One cluster per environment; the runners keep to their own namespace in it."
+  }
+  assert {
     condition     = length(output.nat_egress_ips) == length(var.zones) && length(output.budget_alerts) == 4
     error_message = "One NAT address per zone; four budget alerts."
   }

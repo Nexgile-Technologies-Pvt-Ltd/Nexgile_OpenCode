@@ -19,7 +19,10 @@ other tenant's container, so one kernel bug is a way into another customer's wor
 sandboxed runtime (gVisor or Kata Containers on dedicated hosts) or a microVM, one per workspace, with RUN-09's profile
 on top: uid 10001, a read-only root, no capability, its own user namespace, seccomp and AppArmor, no service account
 token and no cloud credentials ([infra/runner/security](../../infra/runner/security/README.md)). The `runner-hosts`
-module refuses `isolation = "container"` and `user_namespaces = false`.
+module refuses `isolation = "container"`, and refuses `user_namespaces = false` except with a microVM per pod, where
+each pod already has its own guest kernel: AWS's `isolated-sandbox` does not start a pod with `hostUsers: false`
+([#437](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/437), a question for the security
+owner).
 
 ## What D2 still has to name
 
