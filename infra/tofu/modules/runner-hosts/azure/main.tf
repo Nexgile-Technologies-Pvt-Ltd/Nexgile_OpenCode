@@ -34,12 +34,6 @@ data "azurerm_subnet" "api" {
   resource_group_name  = local.rg
 }
 
-# registry/azure's registry: <name>.azurecr.io/<repository>.
-data "azurerm_container_registry" "runner" {
-  name                = local.registry_name
-  resource_group_name = local.rg
-}
-
 locals {
   rg = data.azurerm_resource_group.env.name
 
@@ -49,8 +43,6 @@ locals {
   # network/azure names each runner subnet after its zone ("...-runner-1"),
   # and an Azure zone is the last character of that name.
   zones = [for p in local.subnet_parts : substr(p[2], length(p[2]) - 1, 1)]
-
-  registry_name = try(regex("^([a-z0-9]{5,50})\\.azurecr\\.io/", var.image_repository)[0], "notaregistry")
 
   # host_size as a generation 2 size with nested virtualization: Ddsv5 (4 GB a
   # vCPU) or Edsv5 (8 GB a vCPU, up to 64 vCPUs: E96ds_v5 has 672 GiB), with a
@@ -134,33 +126,10 @@ resource "azurerm_network_security_rule" "runners" {
 }
 
 # ── Pulling the runner image ────────────────────────────────────────────────
-
-# The cluster's kubelet identity pulls images; it may read the registry, and
-# nothing else of the subscription. Runner pods get no Azure identity.
-resource "azurerm_role_assignment" "pull" {
-  scope                = data.azurerm_container_registry.runner.id
-  role_definition_name = "AcrPull"
-  principal_id         = one(data.azurerm_kubernetes_cluster.this.kubelet_identity).object_id
-
-  lifecycle {
-    precondition {
-      condition     = var.runtime.isolation == "microvm" && var.runtime.runtime_class == "kata-vm-isolation" && !var.runtime.user_namespaces
-      error_message = "On Azure, runners run in AKS Pod Sandboxing: runtime = { isolation = \"microvm\", runtime_class = \"kata-vm-isolation\", user_namespaces = false }. Each pod has its own kernel in a Kata VM (#570)."
-    }
-    precondition {
-      condition     = contains(lookup(local.vcpus, local.gib_a_vcpu, []), local.host_vcpus)
-      error_message = "On Azure, host_size must be a Ddsv5 or Edsv5 size (generation 2, nested virtualization): 2, 4, 8, 16, 32, 48, 64 or 96 vCPUs with 4 GB a vCPU, or up to 64 with 8 GB, for example 8-vcpu-32-gb."
-    }
-    precondition {
-      condition     = can(regex("^[a-z0-9]{5,50}\\.azurecr\\.io/", var.image_repository))
-      error_message = "On Azure, image_repository is a repository of the environment's registry, <name>.azurecr.io/<repository>."
-    }
-    precondition {
-      condition     = alltrue([for id in var.subnet_ids : can(regex(local.subnet_pattern, id))]) && length(distinct([for p in local.subnet_parts : p[1]])) == 1 && alltrue([for z in local.zones : contains(["1", "2", "3"], z)])
-      error_message = "On Azure, subnet_ids are network/azure's runner subnets (named after their zone), all in one virtual network."
-    }
-  }
-}
+# The cluster's kubelet identity, which every pool shares, pulls the runner
+# image: cluster/azure grants it AcrPull on the environment's registry (Azure
+# refuses a second assignment of the same role). Runner pods get no Azure
+# identity.
 
 # ── The node pools ──────────────────────────────────────────────────────────
 
@@ -192,6 +161,25 @@ resource "azurerm_kubernetes_cluster_node_pool" "runners" {
 
   upgrade_settings {
     max_surge = "1"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.runtime.isolation == "microvm" && var.runtime.runtime_class == "kata-vm-isolation" && !var.runtime.user_namespaces
+      error_message = "On Azure, runners run in AKS Pod Sandboxing: runtime = { isolation = \"microvm\", runtime_class = \"kata-vm-isolation\", user_namespaces = false }. Each pod has its own kernel in a Kata VM (#570)."
+    }
+    precondition {
+      condition     = contains(lookup(local.vcpus, local.gib_a_vcpu, []), local.host_vcpus)
+      error_message = "On Azure, host_size must be a Ddsv5 or Edsv5 size (generation 2, nested virtualization): 2, 4, 8, 16, 32, 48, 64 or 96 vCPUs with 4 GB a vCPU, or up to 64 with 8 GB, for example 8-vcpu-32-gb."
+    }
+    precondition {
+      condition     = can(regex("^[a-z0-9]{5,50}\\.azurecr\\.io/", var.image_repository))
+      error_message = "On Azure, image_repository is a repository of the environment's registry, <name>.azurecr.io/<repository>."
+    }
+    precondition {
+      condition     = alltrue([for id in var.subnet_ids : can(regex(local.subnet_pattern, id))]) && length(distinct([for p in local.subnet_parts : p[1]])) == 1 && alltrue([for z in local.zones : contains(["1", "2", "3"], z)])
+      error_message = "On Azure, subnet_ids are network/azure's runner subnets (named after their zone), all in one virtual network."
+    }
   }
 }
 

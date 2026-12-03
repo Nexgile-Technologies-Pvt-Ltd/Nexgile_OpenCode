@@ -173,8 +173,9 @@ flagged):
   it to the kubelets on 10250), and the internet on TCP 80 and 443 only, through the zone's NAT gateway. AKS's own
   images come from its registry cache. The NetworkPolicies (Cilium) are AWS's, and the gateway also never reaches any
   pod or the cluster's services.
-- **Credentials:** the cluster's kubelet identity may pull from the environment's registry (`AcrPull` on it; AKS has
-  one kubelet identity a cluster, so the scope is the registry, not the repository). Runner pods get no Azure identity.
+- **Credentials:** the cluster's kubelet identity may pull from the environment's registry (`AcrPull` on it, which
+  `cluster/azure` grants: every pool shares the one kubelet identity, so the scope is the registry, not the repository,
+  and `runner-hosts` grants nothing more). Runner pods get no Azure identity.
 - **Not documented by Microsoft for Kata pods, to confirm on the first run:** Cilium NetworkPolicy on a Kata pod, Azure
   Disk volumes mounted into one, `seccompProfile`, `hostUsers` and the restricted Pod Security Standard, and pids
   limits inside the VM.
