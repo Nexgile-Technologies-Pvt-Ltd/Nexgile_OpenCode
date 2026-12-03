@@ -82,6 +82,8 @@ export const ERROR_CODES = {
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
+  /** SAG-05: a feedback field breaks its limit (`details.field`, `details.rule`, `details.max`): too long, not one line, not an email address. */
+  invalid_feedback: { status: 422, i18nKey: 'specs.feedback.errors.invalid' },
   // SPC-04: tracked suggestions.
   /** The suggestion's anchor is not in the document's current text. */
   anchor_not_found: { status: 409, i18nKey: 'specs.suggestions.errors.anchorNotFound' },

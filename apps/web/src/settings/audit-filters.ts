@@ -60,6 +60,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'ai_policy',
   'code_index',
   'mcp',
+  'feedback',
 ] as const
 export type AuditActionFamily = (typeof AUDIT_ACTION_FAMILIES)[number]
 

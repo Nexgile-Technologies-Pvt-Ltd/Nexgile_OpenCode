@@ -95,6 +95,9 @@ import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
+import { registerFeedbackResolvers } from './feedback/authz.ts'
+import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
+import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { registerKnowledgeJobs } from './knowledge/ingest.ts'
@@ -274,6 +277,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerVersionResolver()
   // SAG-02: knowledge files, a project's files and the organisation's files resolve to knowledge.read and knowledge.manage
   registerKnowledgeResolvers()
+  // SAG-05: a project's feedback, an item, a theme and a link resolve to feedback.read, feedback.triage and feedback.submit
+  registerFeedbackResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
@@ -517,6 +522,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSavedViewsExportPart()
     // SPC-17: a person's attachments and their files are part of their personal export
     registerAttachmentsExportPart()
+    // SAG-05: outsiders' names and emails leave feedback items after FEEDBACK_SUBMITTER_RETENTION_DAYS; feedback is part
+    // of the organisation export and of the sender's personal export; a deleted person's items show "Deleted user"
+    registerFeedbackJobs(registry, { retentionDays: config.feedback.submitterRetentionDays })
+    // SAG-05: each feedback file's inspection, and the daily sweep of abandoned and refused ones
+    registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
+    registerFeedbackExportParts()
+    registerFeedbackDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

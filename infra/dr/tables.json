@@ -59,6 +59,24 @@
   "feature_flags": {
     "optional": true
   },
+  "feedback_attachments": {
+    "optional": true
+  },
+  "feedback_counters": {
+    "optional": true
+  },
+  "feedback_forms": {
+    "optional": true
+  },
+  "feedback_items": {
+    "optional": true
+  },
+  "feedback_links": {
+    "optional": true
+  },
+  "feedback_themes": {
+    "optional": true
+  },
   "file_transfers": {
     "optional": true
   },
@@ -294,6 +312,9 @@
     "optional": true
   },
   "subprocessor_subscribers": {
+    "optional": true
+  },
+  "theme_proposals": {
     "optional": true
   },
   "usage_daily": {

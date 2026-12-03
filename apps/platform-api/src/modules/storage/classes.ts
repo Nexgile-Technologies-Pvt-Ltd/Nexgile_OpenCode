@@ -1,8 +1,8 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, SPC-17 and SAG-05 `spec_attachment`, SAG-03 `skill_bundle`, WEB-14 `workspace_upload` and
- * `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
+ * `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
+ * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
  * At launch: OPS-07's `export` and `personal_export` (the person's data export across organisations, the one class
@@ -21,6 +21,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
 import { markUploadRejected, markUploadStored } from '../file-transfers/store.ts'
 import { KNOWLEDGE_OBJECT_CLASS } from '../../knowledge/object-class.ts'
+import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -37,7 +38,7 @@ export type ObjectState = (typeof OBJECT_STATES)[number]
 export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout', 'infected'] as const
 export type RejectReason = (typeof REJECT_REASONS)[number]
 
-export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download', 'knowledge', 'spec_attachment'] as const
+export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download', 'knowledge', 'spec_attachment', 'feedback_attachment'] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
 /** A row of `objects` (migration 0016). */
@@ -216,6 +217,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     onReady: (tx, object) => attachmentHooks().onReady(tx, object),
     onRejected: (tx, object) => attachmentHooks().onRejected(tx, object),
   },
+  // SAG-05: a file of a feedback item (a screenshot, a log, a PDF), read by whoever may read the item once its bytes
+  // were checked (src/feedback/object-class.ts); uploaded by a browser or an API client, kept as long as the item.
+  feedback_attachment: FEEDBACK_ATTACHMENT_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

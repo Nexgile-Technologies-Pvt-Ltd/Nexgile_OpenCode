@@ -75,6 +75,8 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   limit_reached: 'limit_reached',
   // SPC-05's secret check, under the name the tools give it
   secret_in_comment: 'secret_found',
+  // SAG-05's field limits of a feedback item (details name the field and the rule)
+  invalid_feedback: 'invalid_input',
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
   org_suspended: 'forbidden',
   sso_required: 'forbidden',

@@ -272,12 +272,24 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
   converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.feedback_form
+
+- **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes
+  misbehave, or every public form has to close at once.
+- **What people see**: both public form routes (`GET` and `POST /api/v1/orgs/:orgId/feedback-forms/:token`) answer 403
+  `feature_disabled`, and the form page says "This form is closed for now". **Keeps working**: feedback from members in
+  the app, from the API (`feedback:write` tokens) and from MCP (`submit_feedback`), the inbox, triage, themes and the
+  form settings (a form can still be turned off or its link rotated).
+- **Command and back on**: `kill specs.feedback_form`, then `set specs.feedback_form --enabled true`; the forms that
+  are on take posts again at once. Runbook: [specs-feedback.md](specs-feedback.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in
   trouble; email (PLT-12) is going out wrong or the provider is failing.
 - **What people see**: new uploads answer 403 `feature_disabled` (in the web app, a file over the message limit cannot
-  be added to a workspace; smaller files still go through the workspace connection); email stays in the outbox
+  be added to a workspace; smaller files still go through the workspace connection; spec attachments (SPC-17) and
+  files of feedback items (SAG-05) cannot be added); email stays in the outbox
   (mandatory emails too) and goes out when the switch is back on. **Keeps working**: downloads, including large
   workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.

@@ -31,6 +31,8 @@ export const SCOPES = {
   'usage:read': ['usage.read', 'org.read'],
   'specs:read': ['specs.project.view', 'specs.document.read'],
   'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest'],
+  // SAG-05: send feedback to a project's inbox (`POST …/spec-projects/:projectId/feedback`), as the product's own backend does
+  'feedback:write': ['feedback.submit'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

@@ -45,6 +45,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   invalid_name: 'This name has no letters or digits to make a spec name from.',
   not_org_member: 'This person is not a member of the organisation.',
   limit_reached: 'A limit has been reached.',
+  invalid_feedback: 'A field of the feedback is not accepted: see details.field and details.rule.',
   checksum_mismatch: 'The file does not have the SHA-256 declared for it.',
   scope_not_requested: 'The app did not ask for this permission.',
   anchor_not_found: 'The text this suggestion points at is not in the document.',

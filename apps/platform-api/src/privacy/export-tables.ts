@@ -343,6 +343,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
+    // specs/<project key>/feedback.json, themes.json and feedback-links.json (SAG-05's part, feedback/privacy.ts)
+    feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of'],
+    feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'created_at', 'updated_at', 'created_by'],
+    feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'created_at', 'created_by'],
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
   },
   personal: {
@@ -384,6 +388,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // attachments.json and attachments/ (SPC-17's part, specs/attachments-personal-export.ts): the person's ready
     // attachments and their files
     spec_attachments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'document_id', 'name', 'content_type', 'size_bytes', 'sha256', 'width', 'height', 'created_by', 'created_at', 'deleted_at'],
+    // feedback.json (SAG-05's part, feedback/privacy.ts): the feedback items the person sent
+    feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter'],
   },
 }
 

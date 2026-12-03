@@ -313,6 +313,10 @@ export interface HttpMetrics {
   driftChecks: Counter
   driftCheckSeconds: Histogram
   driftGithubRequests: Counter
+  /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
+  feedbackItems: Counter
+  feedbackFormRejected: Counter
+  feedbackFormSeconds: Histogram
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
   /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
@@ -406,6 +410,8 @@ export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20,
 export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
 /** Drift checks: seconds to an hour (the agent job takes most of it; SAG-06 promises 10 minutes). */
 export const DRIFT_CHECK_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600] as const
+/** The public feedback form's answers (SAG-05: p95 under 0.5 s). */
+export const FEEDBACK_FORM_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
@@ -483,6 +489,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
+    feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member; SAG-05).', ['source']),
+    feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
+    feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback form routes took to answer, by route (read, post; SAG-05).', ['route'], FEEDBACK_FORM_BUCKETS),
     driftGithubRequests: registry.counter('drift_github_requests_total', 'GitHub calls of drift checks, by op (create, update, comment_create, comment_update, read_pull) and status (the HTTP status, or error; SAG-06).', ['op', 'status']),
     codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),

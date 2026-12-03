@@ -22,6 +22,8 @@ import {
   ATTACHMENT_LIMITS,
   COMMENT_LIMITS,
   EGRESS_MAX_HOSTS,
+  FEEDBACK_ATTACHMENT_LIMITS,
+  FEEDBACK_LIMITS,
   IDLE_STOP_MINUTES_DEFAULT,
   IDLE_STOP_MINUTES_MAX,
   IDLE_STOP_MINUTES_MIN,
@@ -50,6 +52,7 @@ import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/mo
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
+import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
@@ -154,6 +157,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
+  ['specs.feedback.*', 'SAG-05'],
+  ['specs.themes.*', 'SAG-05'],
+  ['specs.feedbackLinks.*', 'SAG-05'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -192,7 +198,6 @@ export function routeOwner(id: string): string | null {
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
-  { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
 ]
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
@@ -637,6 +642,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...mcpRows(c),
       ...cloudRunRows(c),
       ...knowledgeRows(c),
+      ...feedbackRows(c),
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
@@ -789,6 +795,50 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+  ]
+}
+
+/** SAG-05's feedback: the fields of an item, the public form's day, and how long an outsider's name and email stay. */
+function feedbackRows(c: PlatformConfig): Limit[] {
+  const f = FEEDBACK_LIMITS
+  const invalid = '422 `invalid_feedback` naming the field; nothing is stored'
+  return [
+    { what: "A feedback item's title and text", key: 'item', limit: `${num(f.titleChars)} and ${num(f.bodyChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
+    { what: "A feedback item's metadata (flat: text, numbers and true or false)", key: 'item', limit: bytes(f.metadataBytes), window: '—', over: invalid, owner: 'SAG-05' },
+    { what: "A public form sender's name and email", key: 'item', limit: `${num(f.nameChars)} and ${num(f.emailChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
+    {
+      what: 'Items one public feedback form takes',
+      key: 'spec project',
+      limit: num(FORM_ITEMS_PER_DAY),
+      window: '1 day (UTC)',
+      over: '429 `rate_limited` with `Retry-After` until midnight UTC; API, MCP and member intake go on',
+      owner: 'SAG-05',
+    },
+    {
+      what: 'Files of one feedback item (screenshots, logs, PDFs; not refused)',
+      key: 'item',
+      limit: num(FEEDBACK_ATTACHMENT_LIMITS.perItem),
+      window: '—',
+      over: '422 `limit_reached` (`details.limit: attachments_per_feedback_item`)',
+      owner: 'SAG-05',
+    },
+    {
+      what: 'Adding files to feedback one sent (later: someone who triages the project)',
+      key: 'item',
+      limit: `${num(FEEDBACK_ATTACHMENT_LIMITS.submitterWindowHours)} hour after sending it`,
+      window: '—',
+      over: '403 `forbidden`',
+      owner: 'SAG-05',
+    },
+    {
+      what: "An outsider's name and email on a feedback item",
+      key: 'item',
+      limit: withVariable(`${num(c.feedback.submitterRetentionDays)} days`, 'FEEDBACK_SUBMITTER_RETENTION_DAYS'),
+      window: '—',
+      over: 'the daily `feedback.retention` job removes them; the item stays',
+      owner: 'SAG-05',
+      variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
+    },
   ]
 }
 

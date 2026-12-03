@@ -19,6 +19,7 @@
  *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
  *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
+ *   bun run admin feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
  *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
  *   bun run admin subprocessors list
@@ -35,7 +36,10 @@
  * account to be deleted as `DELETE /api/v1/me` does (support's side of docs/runbooks/privacy-requests.md); it needs
  * `--reason` (the ticket) and `--operator`, writes `privacy.deletion_requested` with both, refuses a sole owner of an
  * organisation with other members (listing them, exit 1), and for a person already deleted prints the open request
- * and changes nothing. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
+ * and changes nothing. `feedback-find` (SAG-05, feedback/privacy.ts) prints the ids of the feedback items whose outsider
+ * submitter gave that email address (any case), one `<organisation id> <item id>` line each, and writes nothing; with
+ * `--erase` (and `--reason`, the ticket, and `--operator`) it removes the name and email from them and writes
+ * `feedback.submitter_erased` in each organisation. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
  * client and its tokens, and with `--disable` turns the client off (not Nexgile's own client); `oauth enable-client`
  * turns it back on. Both need `--reason` and `--operator` and write `oauth.client_changed` (and `oauth.grant_revoked`
  * per grant). `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
@@ -70,6 +74,7 @@ import { createNotifier } from '../notifications/notify.ts'
 import { createLogger, type Logger } from '../observability/logger.ts'
 import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, formatAbuseSignals, listAbuseSignals, parseSince, type AbuseSince } from './abuse.ts'
 import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
+import { eraseFeedbackSubmitter, findFeedbackByEmail } from '../feedback/privacy.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
 import { changeClient } from '../modules/oauth/grants.ts'
@@ -93,6 +98,7 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
   abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
   delete --user <email> --reason "<ticket>" --operator <email>
+  feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
   breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
       --operator <email> [--send]
   oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
@@ -129,6 +135,7 @@ export type AdminCommand =
   | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
   | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
   | { kind: 'delete'; email: string; reason: string; operator: string }
+  | { kind: 'feedback-find'; email: string; erase: { reason: string; operator: string } | null }
   | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
   | { kind: 'oauth.enable-client'; clientId: string; reason: string; operator: string }
@@ -251,6 +258,18 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
   if (area === 'breach-notice') return parseBreachNotice(argv.slice(1))
   if (area === 'subprocessors') return parseSubprocessors(command, rest)
+  if (area === 'feedback-find') {
+    const o = readOptions(argv.slice(1), { email: 'one', erase: 'flag', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError('feedback-find takes options only')
+    const email = o.one.get('email')?.trim() ?? ''
+    if (!email) throw new AdminUsageError('feedback-find needs --email <address>')
+    if (!EMAIL.test(email) || email.length > 254) throw new AdminUsageError('--email needs an email address')
+    if (!o.flags.has('erase')) {
+      if (o.one.has('reason') || o.one.has('operator')) throw new AdminUsageError('--reason and --operator go with --erase')
+      return { kind: 'feedback-find', email, erase: null }
+    }
+    return { kind: 'feedback-find', email, erase: { reason: requireReason(o.one, 'erasing a submitter', 200), operator: requireOperator(o.one) } }
+  }
   if (area === 'delete') {
     const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
     if (o.positional.length > 0) throw new AdminUsageError('delete takes options only')
@@ -700,6 +719,19 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       if (r.targetKind !== 'user') io.out(`${r.runnersStopped} runner(s) asked to stop; the worker stops them within 60 s.`)
       if (r.targetKind === 'organization') io.out("Every gateway connection of the organisation closes now; its owners get an email.")
       if (r.targetKind === 'user') io.out(`${r.sessionsEnded} session(s) ended.`)
+      return 0
+    }
+    case 'feedback-find': {
+      if (!cmd.erase) {
+        const found = await findFeedbackByEmail(db, cmd.email)
+        for (const f of found) io.out(`${f.orgId} ${f.itemId}`)
+        io.out(`${found.length} feedback ${found.length === 1 ? 'item' : 'items'} found`)
+        logger.info('Feedback items looked up by email', { event: 'feedback.find', items: found.length })
+        return 0
+      }
+      const changed = await eraseFeedbackSubmitter(db, audit, cmd.email, cmd.erase)
+      io.out(`${changed} feedback ${changed === 1 ? 'item' : 'items'}: name and email removed`)
+      logger.info("An outsider's name and email were removed from feedback items", { event: 'feedback.submitter_erased', items: changed })
       return 0
     }
     case 'delete': {

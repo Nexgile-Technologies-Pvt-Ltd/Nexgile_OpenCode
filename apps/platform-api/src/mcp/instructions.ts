@@ -16,6 +16,7 @@ export const SPECS_MCP_INSTRUCTIONS = [
   '- Blocked needs a note saying what you need; the team is told.',
   '- Ask questions with add_comment. Never put credentials in comments.',
   '- Propose changes to a spec with suggest_spec_change, never by editing spec files in the repository: a person accepts or rejects them.',
+  '- Report a bug or a missing feature of the product to its team with submit_feedback; list_feedback_themes shows what users already asked for.',
   '- Write tools take a requestId: reuse it when you retry the same change, so it is made once.',
   '- Keys can exist in several of your organisations: pass organisation (a slug from whoami) when asked.',
 ].join('\n')

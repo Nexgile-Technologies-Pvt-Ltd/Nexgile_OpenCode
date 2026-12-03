@@ -1,0 +1,692 @@
+/**
+ * Feedback and themes (SAG-05): one inbox per spec project for what people say after a release, from a public web
+ * form, from a team's product through the API (a PLT-14 token with `feedback:write`), from coding agents through MCP
+ * (`submit_feedback`), and from members in the app; themes group the items, count how many asked for the same
+ * thing, and become work items or specs.
+ *
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/feedback                specs.feedback.submit        feedback.submit (a member, or a token with feedback:write)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback                specs.feedback.list          feedback.read
+ * GET    /api/v1/orgs/:orgId/feedback/:itemId                                 specs.feedback.get           feedback.read
+ * PATCH  /api/v1/orgs/:orgId/feedback/:itemId                                 specs.feedback.update        feedback.triage
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form           specs.feedback.form          feedback.triage
+ * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form           specs.feedback.updateForm    feedback.triage
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form/rotate    specs.feedback.rotateForm    feedback.triage
+ * GET    /api/v1/orgs/:orgId/feedback-forms/:token                            specs.feedback.publicForm    public (the form's link)
+ * POST   /api/v1/orgs/:orgId/feedback-forms/:token                            specs.feedback.publicSubmit  public (the form's link)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/themes                  specs.themes.list            feedback.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/themes                  specs.themes.create          feedback.triage
+ * GET    /api/v1/orgs/:orgId/themes/:themeId                                  specs.themes.get             feedback.read
+ * PATCH  /api/v1/orgs/:orgId/themes/:themeId                                  specs.themes.update          feedback.triage
+ * POST   /api/v1/orgs/:orgId/themes/:themeId/work-items                       specs.themes.createWorkItem  feedback.triage (and specs.workItem.write)
+ * POST   /api/v1/orgs/:orgId/themes/:themeId/specs                            specs.themes.createSpec      feedback.triage (and specs.spec.create)
+ * POST   /api/v1/orgs/:orgId/feedback-links                                   specs.feedbackLinks.create   feedback.triage
+ * DELETE /api/v1/orgs/:orgId/feedback-links/:linkId                           specs.feedbackLinks.delete   feedback.triage
+ * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments                     specs.feedback.addAttachment       the submitter within 1 hour, or feedback.triage
+ * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete
+ *                                                                             specs.feedback.completeAttachment  the attachment's uploader (after the PUT)
+ * GET    /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId       specs.feedback.readAttachment      feedback.read (302 to the file)
+ *
+ * Items are numbered `FB-<n>` and themes `THM-<n>` per project, in the order they arrive. The public form is the one
+ * write without a sign-in: it is found by an unguessable token that must belong to `:orgId` (404 otherwise), checks
+ * `Origin`, needs the session's CSRF token when anonymous posts are off, has a hidden honeypot field (`website`) and
+ * its own rate limits, and stops at once when the link is rotated or `specs.feedback_form` is off
+ * (docs/specs/feedback.md). Field limits answer 422 `invalid_feedback` naming the field. Who sent an item (an
+ * outsider's name and email) is shown only to people who may triage, and never to a model.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, Timestamp } from './common.ts'
+import { Sha256Hex } from './file-transfers.ts'
+import { SpecTypeSchema } from './specs.ts'
+import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
+
+export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member'] as const
+export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
+export const FEEDBACK_STATUSES = ['new', 'triaged', 'planned', 'done', 'declined', 'duplicate'] as const
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]
+export const THEME_STATUSES = ['open', 'planned', 'shipped', 'archived'] as const
+export type ThemeStatus = (typeof THEME_STATUSES)[number]
+export const FEEDBACK_LINK_FROM_KINDS = ['item', 'theme'] as const
+export type FeedbackLinkFromKind = (typeof FEEDBACK_LINK_FROM_KINDS)[number]
+export const FEEDBACK_LINK_TO_KINDS = ['spec', 'work_item'] as const
+export type FeedbackLinkToKind = (typeof FEEDBACK_LINK_TO_KINDS)[number]
+
+/** SAG-05 step 2 (characters are Unicode code points, as PostgreSQL's `char_length` counts them). */
+export const FEEDBACK_LIMITS = {
+  titleChars: 200,
+  bodyChars: 10_000,
+  /** The metadata as JSON, in UTF-8 bytes: a flat object of string, number and boolean values. */
+  metadataBytes: 4096,
+  metadataKeyChars: 64,
+  nameChars: 100,
+  emailChars: 254,
+  themeTitleChars: 200,
+  themeDescriptionChars: 1000,
+  formIntroChars: 2000,
+  /** Items one list page holds. */
+  pageItems: 100,
+  /** What a search matches against (title and body), at most. */
+  queryChars: 200,
+} as const
+
+/** The keys people read: `FB-12`, `THM-3`. */
+export const FEEDBACK_KEY_PATTERN = /^FB-[1-9][0-9]{0,8}$/
+export const THEME_KEY_PATTERN = /^THM-[1-9][0-9]{0,8}$/
+export const feedbackKey = (number: number): string => `FB-${number}`
+export const themeKey = (number: number): string => `THM-${number}`
+
+/** The form's link token: 32 random bytes, base64url without padding. */
+export const FEEDBACK_FORM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+/**
+ * Files of a feedback item (screenshots, logs, PDFs): PLT-17 objects of the class `feedback_attachment`. Not on the
+ * public form (the one write without a sign-in stays small).
+ */
+export const FEEDBACK_ATTACHMENT_LIMITS = {
+  /** Attachments (not refused) per item; a sixth answers 422 `limit_reached`. */
+  perItem: 5,
+  /** 10 MB a file (413 `payload_too_large` beyond). */
+  maxBytes: 10 * 1024 * 1024,
+  /** The person or token that sent the item may attach files this long after sending it; triagers at any time. */
+  submitterWindowHours: 1,
+  /** Uploads one person (or one token's owner) may start in an hour (429 `rate_limited` beyond). */
+  uploadsPerHour: 60,
+} as const
+
+export const FEEDBACK_ATTACHMENT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
+/** Images, PDF, plain text (a `.log` file is sent as `text/plain`) and JSON; anything else is 415 `unsupported_media_type`. */
+export const FEEDBACK_ATTACHMENT_TYPES = [...FEEDBACK_ATTACHMENT_IMAGE_TYPES, 'application/pdf', 'text/plain', 'application/json'] as const
+export type FeedbackAttachmentType = (typeof FEEDBACK_ATTACHMENT_TYPES)[number]
+
+/** The URL of a feedback attachment: 302 to its file once it is ready. */
+export function feedbackAttachmentUrl(orgId: string, itemId: string, attachmentId: string): string {
+  return `/api/v1/orgs/${orgId}/feedback/${itemId}/attachments/${attachmentId}`
+}
+
+/** An email address's shape: something, `@`, a domain with a dot; no spaces (international domains allowed). */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/
+
+/** Control characters other than line breaks and tabs. */
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
+const LINE_BREAK = /[\r\n]/
+
+const codePoints = (s: string): number => {
+  let n = 0
+  for (const _ of s) n++
+  return n
+}
+const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
+
+/** What `checkFeedbackFields` finds wrong with one field: its path (`body.title`) and the rule it breaks. */
+export interface FeedbackFieldProblem {
+  field: string
+  rule: 'required' | 'max_chars' | 'control_characters' | 'single_line' | 'email' | 'metadata_size' | 'metadata_value' | 'metadata_key'
+  max?: number
+}
+
+export interface FeedbackFields {
+  title: string
+  body: string
+  metadata?: Record<string, unknown>
+  name?: string | null
+  email?: string | null
+}
+
+/**
+ * The step 2 limits on what a person or a program sends: title 1 to 200 characters on one line, body 1 to 10,000,
+ * metadata at most 4 KB of JSON with string, number and boolean values, name at most 100 characters and email at most
+ * 254 in the shape of an address. The first problem of each field, in the order of the fields (empty when it is fine).
+ */
+export function checkFeedbackFields(input: FeedbackFields, prefix = 'body'): FeedbackFieldProblem[] {
+  const problems: FeedbackFieldProblem[] = []
+  const text = (name: 'title' | 'body', value: string, max: number, singleLine: boolean) => {
+    const problem = checkFeedbackText(`${prefix}.${name}`, value, { max, singleLine, required: true })
+    if (problem) problems.push(problem)
+  }
+  text('title', input.title, FEEDBACK_LIMITS.titleChars, true)
+  text('body', input.body, FEEDBACK_LIMITS.bodyChars, false)
+  if (input.metadata !== undefined) {
+    const field = `${prefix}.metadata`
+    const entries = Object.entries(input.metadata)
+    const badKey = entries.find(([k]) => k.length === 0 || codePoints(k) > FEEDBACK_LIMITS.metadataKeyChars || CONTROL.test(k))
+    const badValue = entries.find(([, v]) => !(typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))))
+    if (badKey) problems.push({ field, rule: 'metadata_key', max: FEEDBACK_LIMITS.metadataKeyChars })
+    else if (badValue) problems.push({ field, rule: 'metadata_value' })
+    else if (utf8Bytes(JSON.stringify(input.metadata)) > FEEDBACK_LIMITS.metadataBytes) problems.push({ field, rule: 'metadata_size', max: FEEDBACK_LIMITS.metadataBytes })
+  }
+  if (input.name !== undefined && input.name !== null && input.name !== '') {
+    const field = `${prefix}.name`
+    if (codePoints(input.name) > FEEDBACK_LIMITS.nameChars) problems.push({ field, rule: 'max_chars', max: FEEDBACK_LIMITS.nameChars })
+    else if (CONTROL.test(input.name) || LINE_BREAK.test(input.name)) problems.push({ field, rule: 'single_line' })
+  }
+  if (input.email !== undefined && input.email !== null && input.email !== '') {
+    const field = `${prefix}.email`
+    if (codePoints(input.email) > FEEDBACK_LIMITS.emailChars) problems.push({ field, rule: 'max_chars', max: FEEDBACK_LIMITS.emailChars })
+    else if (!EMAIL_SHAPE.test(input.email)) problems.push({ field, rule: 'email' })
+  }
+  return problems
+}
+
+/**
+ * One text field's problem, or null: `required` (blank), more than `max` characters (code points), control characters
+ * other than line breaks and tabs, or a line break in a one-line field.
+ */
+export function checkFeedbackText(field: string, value: string, opts: { max: number; singleLine: boolean; required: boolean }): FeedbackFieldProblem | null {
+  if (value.trim().length === 0) return opts.required ? { field, rule: 'required' } : null
+  if (codePoints(value) > opts.max) return { field, rule: 'max_chars', max: opts.max }
+  if (CONTROL.test(value)) return { field, rule: 'control_characters' }
+  if (opts.singleLine && LINE_BREAK.test(value)) return { field, rule: 'single_line' }
+  return null
+}
+
+/** A theme's title (one line, 1 to 200 characters) and description (at most 1,000), as far as they are given. */
+export function checkThemeFields(input: { title?: string; description?: string | null }, prefix = 'body'): FeedbackFieldProblem[] {
+  const out: FeedbackFieldProblem[] = []
+  if (input.title !== undefined) {
+    const p = checkFeedbackText(`${prefix}.title`, input.title, { max: FEEDBACK_LIMITS.themeTitleChars, singleLine: true, required: true })
+    if (p) out.push(p)
+  }
+  if (input.description !== undefined && input.description !== null) {
+    const p = checkFeedbackText(`${prefix}.description`, input.description, { max: FEEDBACK_LIMITS.themeDescriptionChars, singleLine: false, required: false })
+    if (p) out.push(p)
+  }
+  return out
+}
+
+/** The public form's intro text (at most 2,000 characters, no control characters). */
+export function checkFormIntro(intro: string | null | undefined, field = 'body.intro'): FeedbackFieldProblem | null {
+  if (intro === undefined || intro === null) return null
+  return checkFeedbackText(field, intro, { max: FEEDBACK_LIMITS.formIntroChars, singleLine: false, required: false })
+}
+
+// ---- what the routes take ----
+
+/**
+ * The binder's own checks are wide (each string at most four times its limit): the handler applies the step 2
+ * limits with `checkFeedbackFields`, so a field over its limit answers 422 `invalid_feedback` naming the field.
+ */
+const Loose = (max: number) => z.string().max(max * 4)
+const MetadataValue = z.union([z.string().max(FEEDBACK_LIMITS.metadataBytes), z.number(), z.boolean()])
+export const FeedbackMetadata = z.record(z.string().max(FEEDBACK_LIMITS.metadataKeyChars * 4), MetadataValue)
+export type FeedbackMetadata = z.infer<typeof FeedbackMetadata>
+
+/** A member's or a program's feedback (the API, the member form). */
+export const SubmitFeedbackBody = z.strictObject({
+  title: Loose(FEEDBACK_LIMITS.titleChars),
+  body: Loose(FEEDBACK_LIMITS.bodyChars),
+  /** Whatever the sending product knows: app version, page, plan. Shown to the team as a table. */
+  metadata: FeedbackMetadata.optional(),
+})
+export type SubmitFeedbackBody = z.infer<typeof SubmitFeedbackBody>
+
+/** The public form's post. `website` is the hidden honeypot: a filled one answers 201 and stores nothing. */
+export const PublicFeedbackBody = z.strictObject({
+  title: Loose(FEEDBACK_LIMITS.titleChars),
+  body: Loose(FEEDBACK_LIMITS.bodyChars),
+  name: Loose(FEEDBACK_LIMITS.nameChars).optional(),
+  email: Loose(FEEDBACK_LIMITS.emailChars).optional(),
+  website: z.string().max(2000).optional(),
+})
+export type PublicFeedbackBody = z.infer<typeof PublicFeedbackBody>
+
+/**
+ * The public form's answer, the same whether the item was stored or the honeypot was filled (nothing stored), so a
+ * program filling every field learns nothing; the page thanks the person.
+ */
+export const PublicFeedbackReceived = z.strictObject({ received: z.literal(true) })
+export type PublicFeedbackReceived = z.infer<typeof PublicFeedbackReceived>
+
+export const SubmittedFeedback = z.strictObject({
+  item: z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN) }),
+})
+export type SubmittedFeedback = z.infer<typeof SubmittedFeedback>
+
+/** The inbox's filters: status, theme (an id, or `none`), source and a search of title and body. */
+export const FeedbackListQuery = z.strictObject({
+  status: z.enum(FEEDBACK_STATUSES).optional(),
+  theme: z.union([Id, z.literal('none')]).optional(),
+  source: z.enum(FEEDBACK_SOURCES).optional(),
+  query: z.string().trim().min(1).max(FEEDBACK_LIMITS.queryChars).optional(),
+  limit: z.coerce.number().int().min(1).max(FEEDBACK_LIMITS.pageItems).default(50),
+  cursor: z.string().min(1).max(512).optional(),
+})
+export type FeedbackListQuery = z.infer<typeof FeedbackListQuery>
+
+/**
+ * A triage change. `updatedAt` is the item's `updatedAt` as the person saw it: when someone changed the item since,
+ * nothing changes and the answer is 409 `version_conflict` with the item as it is now (`details.current`).
+ * `duplicateOf` sets the status `duplicate`; a status other than `duplicate` clears it.
+ */
+export const UpdateFeedbackBody = z
+  .strictObject({
+    status: z.enum(FEEDBACK_STATUSES).optional(),
+    themeId: Id.nullable().optional(),
+    duplicateOf: Id.nullable().optional(),
+    updatedAt: Timestamp,
+  })
+  .refine((b) => b.status !== undefined || b.themeId !== undefined || b.duplicateOf !== undefined, { message: 'must change the status, the theme or the duplicate' })
+export type UpdateFeedbackBody = z.infer<typeof UpdateFeedbackBody>
+
+// ---- what the routes answer ----
+
+/**
+ * Who sent an item. An outsider's `name` and `email` are in the answer only for people who may triage
+ * (`feedback.triage`); a member who was deleted shows as `deleted: true` with no name.
+ */
+export const FeedbackSubmitter = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('member'), userId: Id.nullable(), displayName: z.string().max(200).nullable(), deleted: z.boolean() }),
+  z.strictObject({ kind: z.literal('external'), name: z.string().max(FEEDBACK_LIMITS.nameChars * 4).nullable().optional(), email: z.string().max(FEEDBACK_LIMITS.emailChars * 4).nullable().optional() }),
+  z.strictObject({ kind: z.literal('api_token'), tokenId: Id, userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
+  z.strictObject({ kind: z.literal('mcp_client'), clientName: z.string().max(200), userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
+])
+export type FeedbackSubmitter = z.infer<typeof FeedbackSubmitter>
+
+export const ThemeRef = z.strictObject({ id: Id, key: z.string().regex(THEME_KEY_PATTERN), title: z.string().max(FEEDBACK_LIMITS.themeTitleChars * 4) })
+export type ThemeRef = z.infer<typeof ThemeRef>
+export const FeedbackRef = z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), title: z.string().max(FEEDBACK_LIMITS.titleChars * 4) })
+export type FeedbackRef = z.infer<typeof FeedbackRef>
+
+/** A link of an item or a theme to a spec or a work item; `title` and `key` are null when the target was deleted. */
+export const FeedbackLink = z.strictObject({
+  id: Id,
+  fromKind: z.enum(FEEDBACK_LINK_FROM_KINDS),
+  fromId: Id,
+  toKind: z.enum(FEEDBACK_LINK_TO_KINDS),
+  toId: Id,
+  /** The work item's key (`NEX-12`) or the spec's slug. */
+  key: z.string().max(200).nullable(),
+  title: z.string().max(2000).nullable(),
+  createdAt: Timestamp,
+})
+export type FeedbackLink = z.infer<typeof FeedbackLink>
+
+/** One line of the inbox. */
+export const FeedbackSummary = z.strictObject({
+  id: Id,
+  key: z.string().regex(FEEDBACK_KEY_PATTERN),
+  number: z.number().int().min(1),
+  projectId: Id,
+  title: z.string().max(FEEDBACK_LIMITS.titleChars * 4),
+  source: z.enum(FEEDBACK_SOURCES),
+  status: z.enum(FEEDBACK_STATUSES),
+  theme: ThemeRef.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type FeedbackSummary = z.infer<typeof FeedbackSummary>
+
+/**
+ * A file of an item. `uploading` until its bytes were checked (PLT-17's size, type and SHA-256, then this issue's look
+ * at the bytes: the declared type, an image's size, no credential in a text file), `ready`, or `refused` with the reason
+ * (its file deleted). An item's answer lists the ready ones, and the caller's own that are not ready yet.
+ */
+export const FeedbackAttachment = z.strictObject({
+  id: Id,
+  itemId: Id,
+  name: AttachmentName,
+  contentType: z.string().max(100),
+  sizeBytes: z.number().int().min(1),
+  status: z.enum(ATTACHMENT_STATUSES),
+  refuseReason: z.enum(ATTACHMENT_REFUSALS).nullable(),
+  /** From an image's header; null for other files and until the attachment is ready. */
+  width: z.number().int().min(1).nullable(),
+  height: z.number().int().min(1).nullable(),
+  /** `feedbackAttachmentUrl(orgId, itemId, id)`. */
+  url: z.string().max(200),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+export type FeedbackAttachment = z.infer<typeof FeedbackAttachment>
+
+export const FeedbackItem = FeedbackSummary.extend({
+  body: z.string().max(FEEDBACK_LIMITS.bodyChars * 4),
+  submitter: FeedbackSubmitter,
+  metadata: FeedbackMetadata,
+  duplicateOf: FeedbackRef.nullable(),
+  links: z.array(FeedbackLink).max(200),
+  attachments: z.array(FeedbackAttachment).max(FEEDBACK_ATTACHMENT_LIMITS.perItem * 4),
+})
+export type FeedbackItem = z.infer<typeof FeedbackItem>
+
+export const FeedbackPage = Page(FeedbackSummary)
+export type FeedbackPage = z.infer<typeof FeedbackPage>
+export const FeedbackAnswer = z.strictObject({ item: FeedbackItem })
+export type FeedbackAnswer = z.infer<typeof FeedbackAnswer>
+
+// ---- themes ----
+
+export const ThemeCounts = z.strictObject({
+  total: z.number().int().min(0),
+  ...(Object.fromEntries(FEEDBACK_STATUSES.map((s) => [s, z.number().int().min(0)])) as Record<FeedbackStatus, z.ZodNumber>),
+})
+export type ThemeCounts = z.infer<typeof ThemeCounts>
+
+export const Theme = z.strictObject({
+  id: Id,
+  key: z.string().regex(THEME_KEY_PATTERN),
+  number: z.number().int().min(1),
+  projectId: Id,
+  title: z.string().max(FEEDBACK_LIMITS.themeTitleChars * 4),
+  description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4).nullable(),
+  status: z.enum(THEME_STATUSES),
+  /** The theme's items by status. */
+  counts: ThemeCounts,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type Theme = z.infer<typeof Theme>
+
+export const ThemeDetail = Theme.extend({ links: z.array(FeedbackLink).max(200) })
+export type ThemeDetail = z.infer<typeof ThemeDetail>
+
+export const ThemesQuery = z.strictObject({ status: z.enum(THEME_STATUSES).optional() })
+export const ThemeList = z.strictObject({ items: z.array(Theme).max(1000) })
+export type ThemeList = z.infer<typeof ThemeList>
+export const ThemeAnswer = z.strictObject({ theme: ThemeDetail })
+export type ThemeAnswer = z.infer<typeof ThemeAnswer>
+
+/** Checked by the handler with `checkThemeFields` (422 `invalid_feedback` naming the field). */
+const ThemeTitle = Loose(FEEDBACK_LIMITS.themeTitleChars)
+const ThemeDescription = Loose(FEEDBACK_LIMITS.themeDescriptionChars)
+
+export const CreateThemeBody = z.strictObject({ title: ThemeTitle, description: ThemeDescription.nullable().optional() })
+export type CreateThemeBody = z.infer<typeof CreateThemeBody>
+export const UpdateThemeBody = z
+  .strictObject({ title: ThemeTitle.optional(), description: ThemeDescription.nullable().optional(), status: z.enum(THEME_STATUSES).optional() })
+  .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
+export type UpdateThemeBody = z.infer<typeof UpdateThemeBody>
+
+/** The work item made from a theme: its key and id (the theme now links to it). */
+export const ThemeWorkItemAnswer = z.strictObject({ workItem: z.strictObject({ id: Id, key: z.string().max(16) }), link: FeedbackLink })
+export const CreateThemeSpecBody = z.strictObject({ type: SpecTypeSchema.default('feature') })
+export const ThemeSpecAnswer = z.strictObject({ spec: z.strictObject({ id: Id, slug: z.string().max(200) }), link: FeedbackLink })
+
+export const CreateFeedbackLinkBody = z.strictObject({
+  fromKind: z.enum(FEEDBACK_LINK_FROM_KINDS),
+  fromId: Id,
+  toKind: z.enum(FEEDBACK_LINK_TO_KINDS),
+  toId: Id,
+})
+export type CreateFeedbackLinkBody = z.infer<typeof CreateFeedbackLinkBody>
+export const FeedbackLinkAnswer = z.strictObject({ link: FeedbackLink })
+
+// ---- the form ----
+
+/** The form's settings, for people who may triage (its link is `/f/<orgId>/<token>` on the web app). */
+export const FeedbackFormSettings = z.strictObject({
+  enabled: z.boolean(),
+  allowAnonymous: z.boolean(),
+  intro: z.string().max(FEEDBACK_LIMITS.formIntroChars * 4).nullable(),
+  token: z.string().regex(FEEDBACK_FORM_TOKEN_PATTERN),
+  updatedAt: Timestamp.nullable(),
+})
+export type FeedbackFormSettings = z.infer<typeof FeedbackFormSettings>
+
+export const UpdateFeedbackFormBody = z
+  .strictObject({
+    enabled: z.boolean().optional(),
+    allowAnonymous: z.boolean().optional(),
+    /** Checked by the handler with `checkFormIntro`. */
+    intro: Loose(FEEDBACK_LIMITS.formIntroChars).nullable().optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
+export type UpdateFeedbackFormBody = z.infer<typeof UpdateFeedbackFormBody>
+
+/** What the signed-out page shows: the project's name, the intro text, and whether it needs a sign-in. */
+export const PublicFeedbackForm = z.strictObject({
+  projectName: z.string().max(200),
+  intro: z.string().max(FEEDBACK_LIMITS.formIntroChars * 4).nullable(),
+  allowAnonymous: z.boolean(),
+})
+export type PublicFeedbackForm = z.infer<typeof PublicFeedbackForm>
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const ItemParams = z.strictObject({ orgId: Id, itemId: Id })
+/** One file to attach: what the upload will carry (PLT-17 checks the bytes against it). */
+export const CreateFeedbackAttachmentBody = z.strictObject({
+  name: AttachmentName,
+  contentType: AttachmentMediaType,
+  /** At most `FEEDBACK_ATTACHMENT_LIMITS.maxBytes`; a larger size is 413 `payload_too_large`. */
+  sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  sha256: Sha256Hex,
+})
+export type CreateFeedbackAttachmentBody = z.infer<typeof CreateFeedbackAttachmentBody>
+
+/**
+ * The attachment (`uploading`) and PLT-17's signed `PUT` (15 minutes, bound to the size and type). After the PUT, the
+ * uploader calls `specs.feedback.completeAttachment` (or PLT-17's `objects.complete` from the web app).
+ */
+export const FeedbackAttachmentUpload = z.strictObject({
+  attachment: FeedbackAttachment,
+  upload: z.strictObject({
+    url: z.string().max(8192),
+    method: z.literal('PUT'),
+    headers: z.record(z.string().max(64), z.string().max(1024)),
+    expiresAt: Timestamp,
+  }),
+  objectId: Id,
+})
+export type FeedbackAttachmentUpload = z.infer<typeof FeedbackAttachmentUpload>
+
+export const FeedbackAttachmentAnswer = z.strictObject({ attachment: FeedbackAttachment })
+export type FeedbackAttachmentAnswer = z.infer<typeof FeedbackAttachmentAnswer>
+
+const ThemeParams = z.strictObject({ orgId: Id, themeId: Id })
+const AttachmentParams = z.strictObject({ orgId: Id, itemId: Id, attachmentId: Id })
+/** The token is checked against its pattern in the handler (404 for anything else), so a wrong one says nothing. */
+const FormParams = z.strictObject({ orgId: Id, token: z.string().min(1).max(128) })
+
+export const SPECS_FEEDBACK_ROUTES = {
+  'specs.feedback.submit': defineRoute({
+    id: 'specs.feedback.submit',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback',
+    params: ProjectParams,
+    body: SubmitFeedbackBody,
+    response: SubmittedFeedback,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['feedback:write'],
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 256 * 1024,
+  }),
+  'specs.feedback.list': defineRoute({
+    id: 'specs.feedback.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback',
+    params: ProjectParams,
+    query: FeedbackListQuery,
+    response: FeedbackPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.get': defineRoute({
+    id: 'specs.feedback.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId',
+    params: ItemParams,
+    response: FeedbackAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.update': defineRoute({
+    id: 'specs.feedback.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId',
+    params: ItemParams,
+    body: UpdateFeedbackBody,
+    response: FeedbackAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.form': defineRoute({
+    id: 'specs.feedback.form',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form',
+    params: ProjectParams,
+    response: FeedbackFormSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.updateForm': defineRoute({
+    id: 'specs.feedback.updateForm',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form',
+    params: ProjectParams,
+    body: UpdateFeedbackFormBody,
+    response: FeedbackFormSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.rotateForm': defineRoute({
+    id: 'specs.feedback.rotateForm',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form/rotate',
+    params: ProjectParams,
+    response: FeedbackFormSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.publicForm': defineRoute({
+    id: 'specs.feedback.publicForm',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/feedback-forms/:token',
+    params: FormParams,
+    response: PublicFeedbackForm,
+    auth: 'public',
+    scope: 'org',
+  }),
+  'specs.feedback.publicSubmit': defineRoute({
+    id: 'specs.feedback.publicSubmit',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback-forms/:token',
+    params: FormParams,
+    body: PublicFeedbackBody,
+    response: PublicFeedbackReceived,
+    status: 201,
+    auth: 'public',
+    scope: 'org',
+    idempotency: { refuse: 'a public form post is sent once by a browser; a retry is a new item, which the per-address limit bounds' },
+    maxBodyBytes: 128 * 1024,
+  }),
+  'specs.themes.list': defineRoute({
+    id: 'specs.themes.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/themes',
+    params: ProjectParams,
+    query: ThemesQuery,
+    response: ThemeList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themes.create': defineRoute({
+    id: 'specs.themes.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/themes',
+    params: ProjectParams,
+    body: CreateThemeBody,
+    response: ThemeAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.themes.get': defineRoute({
+    id: 'specs.themes.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/themes/:themeId',
+    params: ThemeParams,
+    response: ThemeAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themes.update': defineRoute({
+    id: 'specs.themes.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/themes/:themeId',
+    params: ThemeParams,
+    body: UpdateThemeBody,
+    response: ThemeAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themes.createWorkItem': defineRoute({
+    id: 'specs.themes.createWorkItem',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/work-items',
+    params: ThemeParams,
+    response: ThemeWorkItemAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.themes.createSpec': defineRoute({
+    id: 'specs.themes.createSpec',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/specs',
+    params: ThemeParams,
+    body: CreateThemeSpecBody,
+    response: ThemeSpecAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.feedbackLinks.create': defineRoute({
+    id: 'specs.feedbackLinks.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback-links',
+    params: z.strictObject({ orgId: Id }),
+    body: CreateFeedbackLinkBody,
+    response: FeedbackLinkAnswer,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.feedbackLinks.delete': defineRoute({
+    id: 'specs.feedbackLinks.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/feedback-links/:linkId',
+    params: z.strictObject({ orgId: Id, linkId: Id }),
+    response: z.strictObject({ deleted: z.literal(true) }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.addAttachment': defineRoute({
+    id: 'specs.feedback.addAttachment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/attachments',
+    params: ItemParams,
+    body: CreateFeedbackAttachmentBody,
+    response: FeedbackAttachmentUpload,
+    status: 201,
+    auth: 'session_or_token',
+    scopes: ['feedback:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.feedback.completeAttachment': defineRoute({
+    id: 'specs.feedback.completeAttachment',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete',
+    params: AttachmentParams,
+    response: FeedbackAttachmentAnswer,
+    auth: 'session_or_token',
+    scopes: ['feedback:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.feedback.readAttachment': defineRoute({
+    id: 'specs.feedback.readAttachment',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId',
+    params: AttachmentParams,
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

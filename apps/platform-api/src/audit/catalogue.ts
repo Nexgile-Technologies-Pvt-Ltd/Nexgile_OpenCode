@@ -29,6 +29,10 @@ import {
   AuditExportFilters as AuditExportFiltersSchema,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
+  FEEDBACK_LINK_FROM_KINDS,
+  FEEDBACK_LINK_TO_KINDS,
+  FEEDBACK_SOURCES,
+  FEEDBACK_STATUSES,
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
@@ -41,6 +45,7 @@ import {
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
+  THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   WORK_ITEM_FIELDS,
@@ -1457,6 +1462,75 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'A drift check of a pull request completed on GitHub (actor system): its conclusion and how many work items it read.',
     sample: { driftCheckId: '01a2273d-97a2-7000-9e62-918f72541c97', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c91', prNumber: 12, conclusion: 'neutral', itemCount: 3 },
+  },
+  // SAG-05: feedback and themes (ids, numbers, sources, statuses and field names; never a title, a body, a submitter's
+  // name or email, or an address). Keys avoid "key" and "token", which the audit writer would replace with [REDACTED].
+  'specs.feedback.created': {
+    targetType: 'feedback_item',
+    details: z.strictObject({ itemId: Uuid, projectId: Uuid, source: z.enum(FEEDBACK_SOURCES) }),
+    description: "A feedback item arrived in a project's inbox (the activity event SAG-04's `feedback_created` trigger reads): its id and source only.",
+    sample: { itemId: '01a2273d-97a2-7000-9e62-918f72541c97', projectId: '01a2273d-97a2-7000-9e62-918f72541c90', source: 'web_form' },
+  },
+  'feedback.item_created': {
+    targetType: 'feedback_item',
+    details: z.strictObject({ project_id: Uuid, number: Count, source: z.enum(FEEDBACK_SOURCES) }),
+    description: 'A feedback item was stored (`FB-<number>`): actor `anonymous` for the public form, `api_token` for a token, `user` for a member or an MCP client acting for one.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, source: 'api' },
+  },
+  'feedback.item_updated': {
+    targetType: 'feedback_item',
+    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['status', 'theme', 'duplicateOf'])).min(1).max(3), status: z.enum(FEEDBACK_STATUSES) }),
+    description: "A feedback item was triaged: the names of the fields that changed and the item's status after the change.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 12, fields: ['status', 'theme'], status: 'triaged' },
+  },
+  'feedback.theme_created': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count }),
+    description: 'A feedback theme was created (`THM-<number>`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3 },
+  },
+  'feedback.theme_updated': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['title', 'description', 'status'])).min(1).max(3), status: z.enum(THEME_STATUSES) }),
+    description: "A feedback theme changed: the names of the fields that changed and the theme's status after the change.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
+  },
+  'feedback.attachment_added': {
+    targetType: 'feedback_attachment',
+    details: z.strictObject({ project_id: Uuid, item_id: Uuid, content_type: AttachmentDetails.shape.content_type, size_bytes: Bytes }),
+    description:
+      'A file attached to a feedback item passed its checks and shows on the item: the item, its type and size (never its name or bytes). Actor `user` for a person, `api_token` for an upload through the API.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', item_id: '01a2273d-97a2-7000-9e62-918f72541c97', content_type: 'image/png', size_bytes: 48_213 },
+  },
+  'feedback.link_added': {
+    targetType: 'feedback_link',
+    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),
+    description: 'A feedback item or theme was linked to a spec or a work item (also when Create work item or Create spec made the target).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'theme', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'work_item', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
+  },
+  'feedback.link_removed': {
+    targetType: 'feedback_link',
+    details: z.strictObject({ project_id: Uuid, from_kind: z.enum(FEEDBACK_LINK_FROM_KINDS), from_id: Uuid, to_kind: z.enum(FEEDBACK_LINK_TO_KINDS), to_id: Uuid }),
+    description: 'A link of a feedback item or theme to a spec or a work item was removed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_kind: 'item', from_id: '01a2273d-97a2-7000-9e62-918f72541c97', to_kind: 'spec', to_id: '01a2273d-97a2-7000-9e62-918f72541c98' },
+  },
+  'feedback.form_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, enabled: z.boolean(), allowAnonymous: z.boolean(), introChanged: z.boolean() }),
+    description: "A project's public feedback form was changed: whether it is on and takes anonymous posts after the change, and whether its intro text changed (never the text).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', enabled: true, allowAnonymous: true, introChanged: false },
+  },
+  'feedback.form_rotated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: "A project's public feedback form got a new link (Rotate link): the old link answers 404 at once.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'feedback.submitter_erased': {
+    targetType: null,
+    details: z.strictObject({ items: Count, reason: z.string().max(200) }),
+    description: "Support removed an outsider's name and email from the organisation's feedback items for a deletion request (`bun run admin feedback-find --erase`; actor the operator, reason the ticket); never the address.",
+    sample: { items: 2, reason: 'PRIV-1234' },
   },
   // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
   'specs.version.named': {
