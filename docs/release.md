@@ -1167,15 +1167,16 @@ bunx sentry-cli sourcemaps resolve apps/electron/dist/renderer/assets/<bundle>.j
 ```
 
 **In Sentry** (owner, DSK-08 steps 1, 3 and 11; record on #484 without values): the
-organisation and its data region, the desktop project with event retention of at most
-90 days (what `PRIVACY.md` promises), the four names above, Sentry's built-in Electron
-symbol server (Project Settings > Debug Files) for native crashes, alert rules for a new
+organisation in Sentry's **US data region**, the desktop project with event retention set to
+**90 days** (the owner's decision on #484, 2026-12-03; what `PRIVACY.md` promises), the four
+names above, Sentry's built-in Electron symbol server (Project Settings > Debug Files) for
+native crashes, turned on in the same setup, alert rules for a new
 issue in the newest release, an issue seen by more than 1% of its users in 24 hours and
 crash-free sessions under 99.5%, spike protection, and a monthly event quota: record it here.
 
 **Deleting an install's reports.** Settings > App > Privacy shows the install's Crash report
 ID once crash reports are on (a random UUID, `crashReporting.installId` in
-`~/.nexgile-opencode/config.json`, made again when they are turned off and on). When someone sends it to the privacy contact, search
+`~/.nexgile-opencode/config.json`, made again when they are turned off and on). When someone sends it to the privacy contact (privacy@nexgile.com), search
 the project for `user.id:<id>` and delete the issues or events found, then reply with the date.
 Uninstalling the app deletes nothing in Sentry; turning crash reports off stops new reports only.
 
