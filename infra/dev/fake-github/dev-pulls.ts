@@ -11,15 +11,23 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' }` | a review of the first fixture user | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
  * | `POST /_dev/pulls/:owner/:repo/:number/merge`              | merged; the base branch moves to a merge commit (SPC-13) | `pull_request` `closed`, `merged: true` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06) | `pull_request` `synchronize` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
+ *
+ * `POST /_dev/repos/:owner/:repo/visibility` `{ private }` (server.ts) makes a repository public or private, so its
+ * webhooks' `repository.private` follows (SAG-06).
  *
  * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
  * (an installation token with pull requests write, as GitHub accepts for a pull request's comments) are
  * `GET` and `POST /repos/:owner/:repo/issues/:number/comments` and `PATCH /repos/:owner/:repo/issues/comments/:id`.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { mergeIntoBase } from './git-data.ts'
-import { git } from './repos.ts'
-import { authorJson, pullJson, repoJson, type Bases } from './rest.ts'
-import { FakeGitHubError, type Actor, type FakeState, type Pull } from './state.ts'
+import { git, gitEnv } from './repos.ts'
+import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
+import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull } from './state.ts'
 
 export interface DevPullsContext {
   state: FakeState
@@ -80,6 +88,56 @@ export function checkSuitePayload(s: FakeState, p: Pull, action: 'completed' | '
     repository: repoJson(s, repo, b),
     sender: authorJson(s, sender, b),
     ...(installation ? { installation } : {}),
+  }
+}
+
+/** The check run SAG-06 writes (its Re-run route's default). */
+export const DRIFT_CHECK_NAME = 'Nexgile drift check'
+
+/** `check_run.<action>` for a check run on the head of `p`, naming the PR as GitHub does for a PR of the same repository. */
+export function checkRunPayload(s: FakeState, p: Pull, run: CheckRun, action: 'rerequested' | 'created' | 'completed', b: Bases, sender: string): Record<string, unknown> {
+  const repo = s.repo(p.repo)!
+  const installation = installationOf(s, p.repo)
+  const ref = (name: string, sha: string | null) => ({ ref: name, sha, repo: { id: repo.id, url: `${b.api}/repos/${repo.fullName}`, name: repo.fullName.split('/')[1] } })
+  return {
+    action,
+    check_run: { ...checkRunJson(s, run, b), pull_requests: [{ id: p.id, number: p.number, url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, head: ref(p.head, s.headSha(p)), base: ref(p.base, s.baseSha(p)) }] },
+    repository: repoJson(s, repo, b),
+    sender: authorJson(s, sender, b),
+    ...(installation ? { installation } : {}),
+  }
+}
+
+/** A path a push may write: relative, no `..` part, no `.git`. */
+function validPath(path: string): boolean {
+  return /^[^/\0][^\0]{0,499}$/.test(path) && !path.split('/').some((part) => part === '' || part === '.' || part === '..' || part === '.git')
+}
+
+/** One commit on `branch` writing `files` (null deletes a path), through a temporary index. */
+function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string): string {
+  const dir = s.gitDir(fullName)
+  const parent = s.sha(fullName, branch)
+  if (!parent) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'head', code: 'invalid' }])
+  const index = join(mkdtempSync(join(tmpdir(), 'fake-github-push-')), 'index')
+  try {
+    // update-index wants a work tree even with --cacheinfo: an empty one, never written to
+    const env = gitEnv({ GIT_DIR: dir, GIT_WORK_TREE: dirname(index), GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: 'Fake GitHub', GIT_AUTHOR_EMAIL: 'fake@github.test', GIT_COMMITTER_NAME: 'Fake GitHub', GIT_COMMITTER_EMAIL: 'fake@github.test' })
+    const run = (args: string[], input?: string) => {
+      const r = git(args, { cwd: dir, env, ...(input !== undefined ? { input } : {}) })
+      if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr.trim()}`)
+      return r.stdout.trim()
+    }
+    run(['read-tree', parent])
+    for (const [path, text] of Object.entries(files)) {
+      if (text === null) run(['update-index', '--force-remove', '--', path])
+      else run(['update-index', '--add', '--cacheinfo', `100644,${run(['hash-object', '-w', '--stdin'], text)},${path}`])
+    }
+    const tree = run(['write-tree'])
+    const sha = run(['commit-tree', tree, '-p', parent, '-F', '-'], message)
+    run(['update-ref', `refs/heads/${branch}`, sha, parent])
+    return sha
+  } finally {
+    rmSync(dirname(index), { recursive: true, force: true })
   }
 }
 
@@ -165,6 +223,25 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
     s.updatePull(p, { state: 'closed' })
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
+  }
+  if (what === 'push') {
+    if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
+    const files = body.files === undefined ? {} : body.files
+    if (!files || typeof files !== 'object' || Array.isArray(files) || Object.entries(files).some(([k, v]) => !validPath(k) || (v !== null && typeof v !== 'string'))) {
+      return json({ message: 'files must map paths to text (or null to delete the path)' }, 400)
+    }
+    const message = typeof body.message === 'string' && body.message.trim() ? body.message : `Push to ${p.head}`
+    commitOnBranch(s, repo.fullName, p.head, files as Record<string, string | null>, message)
+    s.syncPullRef(p)
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'synchronize', b, ctx.author), p.number)
+  }
+  if (what === 'rerequest') {
+    const name = typeof body.name === 'string' && body.name ? body.name : DRIFT_CHECK_NAME
+    const head = s.headSha(p)
+    const run = [...s.checkRuns].reverse().find((c) => c.repo === repo.fullName && c.headSha === head && c.name === name)
+    if (!run) return json({ message: `${repo.fullName}#${p.number} has no check run ${name} on its head` }, 404)
+    return send(ctx, 'check_run', checkRunPayload(s, p, run, 'rerequested', b, ctx.author), p.number)
   }
   if (what === 'merge') {
     s.mergePull(p, {})

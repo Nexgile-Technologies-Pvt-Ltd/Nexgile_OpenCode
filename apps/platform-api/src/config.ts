@@ -195,6 +195,7 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  drift: DriftConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
@@ -592,6 +593,12 @@ export interface SpecsAgentConfig {
   orgConcurrentJobs: number
   /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
   personJobsPerHour: number
+}
+
+/** Drift checks on pull requests (SAG-06 step 6). */
+export interface DriftConfig {
+  /** DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: drift checks one repository may start in an hour; more complete `skipped`. Default 20. */
+  perRepositoryPerHour: number
 }
 
 /**
@@ -1015,6 +1022,7 @@ const EnvSchema = z.object({
   SPECS_AGENT_JOB_TIMEOUT_MS: int(10_000, 3_600_000).default(600_000),
   SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
   SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
+  DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: int(1, 10_000).default(20),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
@@ -2049,6 +2057,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
     },
+    drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
     handoff: {
       defaultBudgetUsd: e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD,
       maxBudgetUsd: e.HND_CLOUD_RUN_MAX_BUDGET_USD,

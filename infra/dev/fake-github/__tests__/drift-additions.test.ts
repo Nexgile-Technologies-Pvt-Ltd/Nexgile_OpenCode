@@ -1,0 +1,149 @@
+/**
+ * SAG-06 step 9: the fake's additions for drift checks. `refs/pull/<n>/head` follows the pull request's head (opened,
+ * pushed to through `_dev/pulls/…/push`, pushed to through Git and then read); `GET …/pulls/:number` answers the
+ * fields the drift job reads; `_dev/repos/…/visibility` sets `repository.private` of the webhooks; `_dev/pulls/…/rerequest`
+ * sends `check_run.rerequested` for a check run on the head, naming the pull request.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { join } from 'node:path'
+import { signAppJwt } from '../keys.ts'
+import { git } from '../repos.ts'
+import { startFakeGitHub, type FakeGitHub } from '../server.ts'
+
+setDefaultTimeout(30_000)
+
+interface Received {
+  event: string
+  body: Record<string, any>
+}
+let received: Received[] = []
+let target: ReturnType<typeof Bun.serve>
+let gh: FakeGitHub
+
+beforeAll(async () => {
+  target = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(req) {
+      received.push({ event: req.headers.get('x-github-event') ?? '', body: JSON.parse(await req.text()) })
+      return new Response('ok', { status: 202 })
+    },
+  })
+  gh = await startFakeGitHub({ port: 0, webhookSecret: 'drift-additions-secret', webhookTarget: `http://127.0.0.1:${target.port}/api/v1/webhooks/github` })
+})
+afterAll(async () => {
+  await gh.stop()
+  target.stop(true)
+})
+beforeEach(() => {
+  received = []
+})
+
+const post = async (path: string, body?: unknown) => {
+  const res = await fetch(`${gh.apiUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  return { status: res.status, body: (await res.json()) as Record<string, any> }
+}
+const last = () => received.at(-1)!
+const bare = (fullName: string) => join(gh.gitRoot, `${fullName}.git`)
+const revParse = (fullName: string, ref: string) => {
+  const r = git(['rev-parse', '--verify', '--quiet', ref], { cwd: bare(fullName) })
+  return r.code === 0 ? r.stdout.trim() : null
+}
+
+async function token(): Promise<string> {
+  const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
+  const res = await fetch(`${gh.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' } })
+  expect(res.status).toBe(201)
+  return ((await res.json()) as { token: string }).token
+}
+
+describe('refs/pull/<n>/head', () => {
+  it('is written when a pull request is opened, at the head branch commit', async () => {
+    const res = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-4 Drift ref', head: 'nex-4-drift-ref' })
+    expect(res.status).toBe(200)
+    const n = res.body.number as number
+    const head = revParse('acme-dev/specs-demo', 'refs/heads/nex-4-drift-ref')
+    expect(head).toMatch(/^[0-9a-f]{40}$/)
+    expect(revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)).toBe(head)
+  })
+
+  it('follows a push through _dev/pulls/…/push, which commits the files and sends pull_request synchronize', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-5 Drift push', head: 'nex-5-drift-push' })
+    const n = opened.body.number as number
+    const before = revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)
+    const pushed = await post(`/_dev/pulls/acme-dev/specs-demo/${n}/push`, { files: { 'src/drift.ts': 'export const drift = 1\n', 'README.md': null }, message: 'Add drift' })
+    expect(pushed.status).toBe(200)
+    const after = revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)
+    expect(after).not.toBe(before)
+    expect(after).toBe(revParse('acme-dev/specs-demo', 'refs/heads/nex-5-drift-push'))
+    expect(git(['show', `${after}:src/drift.ts`], { cwd: bare('acme-dev/specs-demo') }).stdout).toBe('export const drift = 1\n')
+    expect(git(['cat-file', '-e', `${after}:README.md`], { cwd: bare('acme-dev/specs-demo') }).code).not.toBe(0)
+    expect(git(['rev-parse', `${after}^`], { cwd: bare('acme-dev/specs-demo') }).stdout.trim()).toBe(before!)
+    expect(last()).toMatchObject({ event: 'pull_request', body: { action: 'synchronize', number: n, pull_request: { head: { sha: after } } } })
+  })
+
+  it('refuses a push that writes outside the repository, or to a closed pull request', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-6 Drift bad push', head: 'nex-6-drift-bad' })
+    const n = opened.body.number as number
+    for (const path of ['../escape.txt', '.git/config', '/abs.txt', 'a//b.txt']) {
+      const res = await post(`/_dev/pulls/acme-dev/specs-demo/${n}/push`, { files: { [path]: 'x' } })
+      expect({ path, status: res.status }).toEqual({ path, status: 400 })
+    }
+    await post(`/_dev/pulls/acme-dev/specs-demo/${n}/close`)
+    expect((await post(`/_dev/pulls/acme-dev/specs-demo/${n}/push`, { files: { 'a.txt': 'x' } })).status).toBe(422)
+  })
+
+  it('follows a push made through Git once the pull request is read', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-7 Drift git push', head: 'nex-7-drift-git' })
+    const n = opened.body.number as number
+    const dir = bare('acme-dev/specs-demo')
+    const parent = revParse('acme-dev/specs-demo', 'refs/heads/nex-7-drift-git')!
+    const tree = git(['rev-parse', `${parent}^{tree}`], { cwd: dir }).stdout.trim()
+    const env = { ...(process.env as Record<string, string>), GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.test' }
+    const sha = git(['commit-tree', tree, '-p', parent, '-m', 'Moved by Git'], { cwd: dir, env }).stdout.trim()
+    expect(git(['update-ref', 'refs/heads/nex-7-drift-git', sha], { cwd: dir }).code).toBe(0)
+    const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/pulls/${n}`, { headers: { authorization: `token ${await token()}` } })
+    expect(res.status).toBe(200)
+    const pr = (await res.json()) as Record<string, any>
+    expect(pr).toMatchObject({ number: n, draft: false, state: 'open', head: { ref: 'nex-7-drift-git', sha, repo: { full_name: 'acme-dev/specs-demo', private: true } }, base: { ref: 'main' } })
+    expect(revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)).toBe(sha)
+  })
+})
+
+describe('_dev/repos/:owner/:repo/visibility', () => {
+  it('makes a repository public and private again; webhooks carry repository.private', async () => {
+    expect((await post('/_dev/repos/acme-dev/hello-world/visibility', { private: false })).body).toEqual({ repository: 'acme-dev/hello-world', private: false })
+    await post('/_dev/pulls/acme-dev/hello-world', { title: 'NEX-8 Public', head: 'nex-8-public' })
+    expect(last().body.repository).toMatchObject({ full_name: 'acme-dev/hello-world', private: false, visibility: 'public' })
+    expect((await post('/_dev/repos/acme-dev/hello-world/visibility', { private: true })).body.private).toBe(true)
+    await post('/_dev/pulls/acme-dev/hello-world', { title: 'NEX-9 Private', head: 'nex-9-private' })
+    expect(last().body.repository).toMatchObject({ private: true, visibility: 'private' })
+  })
+
+  it('answers 400 without a boolean and 404 for an unknown repository', async () => {
+    expect((await post('/_dev/repos/acme-dev/hello-world/visibility', { private: 'no' })).status).toBe(400)
+    expect((await post('/_dev/repos/acme-dev/nope/visibility', { private: true })).status).toBe(404)
+  })
+})
+
+describe('_dev/pulls/…/rerequest', () => {
+  it("sends check_run rerequested for the head's Nexgile drift check, naming the pull request", async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-10 Rerequest', head: 'nex-10-rerequest' })
+    const n = opened.body.number as number
+    expect((await post(`/_dev/pulls/acme-dev/specs-demo/${n}/rerequest`)).status).toBe(404)
+    const head = revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)!
+    const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/check-runs`, {
+      method: 'POST',
+      headers: { authorization: `token ${await token()}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Nexgile drift check', head_sha: head, status: 'completed', conclusion: 'neutral', external_id: '01a2273d-97a2-7000-9e62-0000000000e1' }),
+    })
+    expect(res.status).toBe(201)
+    const run = (await res.json()) as { id: number }
+    const sent = await post(`/_dev/pulls/acme-dev/specs-demo/${n}/rerequest`)
+    expect(sent.status).toBe(200)
+    expect(last()).toMatchObject({
+      event: 'check_run',
+      body: { action: 'rerequested', check_run: { id: run.id, name: 'Nexgile drift check', head_sha: head, external_id: '01a2273d-97a2-7000-9e62-0000000000e1', pull_requests: [{ number: n, base: { repo: { id: 4002 } } }] }, repository: { id: 4002 } },
+    })
+  })
+})

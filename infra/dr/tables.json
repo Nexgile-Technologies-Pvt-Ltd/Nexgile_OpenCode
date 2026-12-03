@@ -44,6 +44,9 @@
   "deletion_requests": {
     "optional": true
   },
+  "drift_checks": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true
   },

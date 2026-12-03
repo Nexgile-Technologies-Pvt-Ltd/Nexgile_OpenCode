@@ -285,6 +285,15 @@ The base tables:
   `task_prompt` is kept only until the thread has it (set to null once the run is running or final). Checks: a run has
   an item or a title, never both, and only a task's run has a prompt. `enabled_source_slugs` holds the only sources the
   thread's session may use (an automation's restrictions; null: the session's default). Expand only.
+- `0063_drift_checks.sql` (SAG-06) adds to `spec_projects` the project's drift settings (`drift_checks` off or
+  `linked_prs`, `drift_conclusion_on_difference` neutral or failure, `drift_comment`, `drift_fork_prs`, and
+  `drift_settings_updated_by`, the person drift jobs are attributed to, set to null when the person is deleted), and, on
+  the tenant convention with the key `(org_id, id)`, `drift_checks`: one row per pull request head commit checked
+  (unique by repository, number and commit: the GitHub check run's id, the agent job, status, conclusion, a reason
+  code, whether the repository was private, counts, who it is attributed to and the delivery id; never pull request
+  text, file paths or evidence). Rows go with their project, repository and organisation; the job is set to null when
+  the job is deleted. `reported_at` marks when GitHub first showed the completed state (the audit row and metrics are
+  written once). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

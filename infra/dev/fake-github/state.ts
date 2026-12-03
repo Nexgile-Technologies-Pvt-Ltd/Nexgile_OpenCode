@@ -389,7 +389,19 @@ export class FakeState {
       comments: [], reviews: [], reviewComments: [],
     }
     this.pulls.push(p)
+    this.syncPullRef(p)
     return p
+  }
+
+  /**
+   * GitHub's `refs/pull/<n>/head` (SAG-06 step 9): the pull request's head commit, which a runner fetches. Moved
+   * when the pull request is opened, read (`GET …/pulls/:number`) or pushed to through `_dev/pulls/…/push`.
+   */
+  syncPullRef(p: Pull): void {
+    const sha = this.headSha(p)
+    if (!sha) return
+    const r = git(['update-ref', `refs/pull/${p.number}/head`, sha], { cwd: this.gitDir(p.repo) })
+    if (r.code !== 0) throw new Error(`git update-ref refs/pull/${p.number}/head failed: ${r.stderr.trim()}`)
   }
 
   updatePull(p: Pull, changes: { title?: string; body?: string; base?: string; state?: 'open' | 'closed' }): Pull {

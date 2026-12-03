@@ -53,6 +53,7 @@ describe('bun run db:migrate', () => {
       'billing_webhook_events',
       'data_exports',
       'deletion_requests',
+      'drift_checks',
       'email_outbox',
       'email_suppressions',
       'feature_flag_changes',

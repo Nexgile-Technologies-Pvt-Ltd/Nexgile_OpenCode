@@ -1,0 +1,83 @@
+/**
+ * What the drift checks need from the process (SAG-06): the database, OPS-16's switches, PLT-05's GitHub client and
+ * installation tokens (the `drift_check` set, inside platform-api only), the clock, the limits and the metrics.
+ */
+import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
+import type { AuditSink } from '../audit/sink.ts'
+import type { AppDeps } from '../http/deps.ts'
+import type { GitHubClient } from '../modules/git/github/client.ts'
+import type { InstallationTokenService } from '../modules/git/github/tokens.ts'
+import type { Counter, Histogram } from '../observability/metrics.ts'
+import type { Logger } from '../observability/logger.ts'
+import { specsCheckOf, type SpecsCheck } from '../specs/authz.ts'
+
+/** Step 6: drift checks one repository may start in an hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). */
+export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20
+
+export interface DriftMetrics {
+  /** `drift_checks_total{conclusion}`. */
+  checks: Pick<Counter, 'inc'>
+  /** `drift_check_seconds`: queued to completed. */
+  seconds: Pick<Histogram, 'observe'>
+  /** `drift_github_requests_total{op,status}`. */
+  githubRequests: Pick<Counter, 'inc'>
+}
+
+export interface DriftEnv {
+  db: Db
+  logger: Pick<Logger, 'info' | 'warn'>
+  audit: AuditSink
+  now(): number
+  /** OPS-16's `specs.drift_checks` for the organisation. */
+  enabled(orgId: string): boolean
+  /** OPS-16's `specs.agent_drafting` for the organisation (the agent part). */
+  agentDrafting(orgId: string): boolean
+  /** SPC-01's check through PLT-04 (whether the responsible person may still suggest). */
+  check: SpecsCheck
+  github: {
+    client: GitHubClient
+    /** Null when the App is not configured: no check run is created. */
+    tokens: Pick<InstallationTokenService, 'installationToken'> | null
+    /** The App's bot login (the author of the optional comment), or null when it cannot be told. */
+    botLogin(): Promise<string | null>
+  }
+  /** The web app's address, for the check run's links. */
+  publicUrl: string
+  /** Drift checks one repository may start in an hour. */
+  perRepositoryPerHour: number
+  metrics?: DriftMetrics
+  /** The queue jobs go to (createJobQueue(db) by default). */
+  queue?: JobQueue
+}
+
+export const queueOf = (env: Pick<DriftEnv, 'db' | 'queue'>): JobQueue => env.queue ?? createJobQueue(env.db)
+
+/** The env of this process, from the app's deps. */
+export function driftEnv(deps: AppDeps): DriftEnv {
+  const m = deps.metrics
+  let bot: Promise<string | null> | null = null
+  return {
+    db: deps.db,
+    logger: deps.logger,
+    audit: deps.auditSink,
+    now: deps.now,
+    enabled: (orgId) => deps.flags.isEnabled('specs.drift_checks', { orgId }),
+    agentDrafting: (orgId) => deps.flags.isEnabled('specs.agent_drafting', { orgId }),
+    check: specsCheckOf(deps),
+    github: {
+      client: deps.git.client,
+      tokens: deps.git.tokens,
+      botLogin: () =>
+        (bot ??= deps.git
+          .botIdentity()
+          .then((b) => b.login)
+          .catch(() => {
+            bot = null
+            return null
+          })),
+    },
+    publicUrl: deps.config.publicUrl,
+    perRepositoryPerHour: deps.config.drift.perRepositoryPerHour,
+    metrics: { checks: m.driftChecks, seconds: m.driftCheckSeconds, githubRequests: m.driftGithubRequests },
+  }
+}

@@ -70,6 +70,7 @@ import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts'
@@ -252,6 +253,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSuggestionResolver()
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver()
+  // SAG-06: a drift check resolves to its project (idempotent)
+  registerDriftResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
   registerCommentResolvers()
   // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
@@ -401,6 +404,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // are taken where the github.webhook job runs (worker)
     const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.pr_sync', async () => stopPrSync())
+    // SAG-06: pull request deliveries and re-runs of our check start drift checks (where the github.webhook job runs)
+    const drift = driftEnv(deps)
+    const stopDrift = startDrift(() => drift, config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('specs.drift', async () => stopDrift())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -443,6 +450,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
     // SPC-12: reads of pull requests, the reconciliation, the backfill and the PR comment
     registerPrSyncJobs(registry)
+    // SAG-06: drift.pull_request (one pull request head) and drift.github_write (one check run or comment write)
+    registerDriftJobs(registry, () => driftEnv(deps))
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
