@@ -70,7 +70,6 @@ export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {
   'gcp-kms': 'PLT-20 #569',
   'azure-key-vault': 'PLT-20 #569',
   'oci-vault': 'PLT-20 #569',
-  'azure-blob': 'PLT-19 #568',
 }
 
 /** A Kubernetes object name (RFC 1123 label): lower-case letters, digits and `-`, at most 63. */
@@ -699,8 +698,9 @@ export interface GatewayConfig {
 /** Object storage (PLT-17 step 2): where objects live and how platform-api reaches them. */
 export interface StorageConfig {
   /**
-   * OBJECT_STORAGE_DRIVER: `s3` (default), `gcs` (Google Cloud Storage, PLT-19; NEXGILE_CLOUD=gcp's default), `fs`
-   * (default in test) or `memory`. Staging and production take `s3` or `gcs`.
+   * OBJECT_STORAGE_DRIVER: `s3` (default), `gcs` (Google Cloud Storage, PLT-19; NEXGILE_CLOUD=gcp's default),
+   * `azure-blob` (Azure Blob Storage, PLT-19; NEXGILE_CLOUD=azure's default), `fs` (default in test) or `memory`.
+   * Staging and production take `s3`, `gcs` or `azure-blob`.
    */
   driver: StorageDriver
   /** OBJECT_STORAGE_ENDPOINT: the server-side endpoint; null for the provider's default. https outside development and test. */
@@ -727,11 +727,27 @@ export interface StorageConfig {
    * GCE_METADATA_HOST, where the metadata server is (Google's own variable; default metadata.google.internal).
    */
   gcs: { serviceAccount: string | null; iamEndpoint: string | null; metadataHost: string | null }
+  /**
+   * The `azure-blob` driver (Entra Workload ID, no account key): OBJECT_STORAGE_AZURE_ACCOUNT, the storage account
+   * (required); OBJECT_STORAGE_AZURE_RESOURCE_ID, its Azure Resource Manager id, which `storage.ts check` reads the
+   * account's settings through; OBJECT_STORAGE_AZURE_ARM_ENDPOINT (default https://management.azure.com). The identity
+   * comes from AKS workload identity's own variables: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_FEDERATED_TOKEN_FILE
+   * (required) and AZURE_AUTHORITY_HOST (default https://login.microsoftonline.com/). Null for the other drivers.
+   */
+  azure: {
+    account: string
+    resourceId: string | null
+    armEndpoint: string | null
+    tenantId: string
+    clientId: string
+    federatedTokenFile: string
+    authorityHost: string | null
+  } | null
   /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX: bytes one organisation may store until PLT-11's plan limits (default 10 GiB). */
   defaultBytesMax: number
 }
 
-export const STORAGE_DRIVERS = ['s3', 'gcs', 'fs', 'memory'] as const
+export const STORAGE_DRIVERS = ['s3', 'gcs', 'azure-blob', 'fs', 'memory'] as const
 export type StorageDriver = (typeof STORAGE_DRIVERS)[number]
 
 /** Every `OBJECT_STORAGE_*` variable this service reads. Anything else starting with `OBJECT_STORAGE_` stops startup. */
@@ -753,6 +769,9 @@ export const KNOWN_STORAGE_VARIABLES: readonly string[] = [
   'OBJECT_STORAGE_REPLICA_REGION',
   'OBJECT_STORAGE_GCS_SERVICE_ACCOUNT',
   'OBJECT_STORAGE_GCS_IAM_ENDPOINT',
+  'OBJECT_STORAGE_AZURE_ACCOUNT',
+  'OBJECT_STORAGE_AZURE_RESOURCE_ID',
+  'OBJECT_STORAGE_AZURE_ARM_ENDPOINT',
 ]
 
 /** Live co-editing of spec documents (SPC-02, `src/specs/collab`). */
@@ -1015,6 +1034,16 @@ const EnvSchema = z.object({
   OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}@[a-z0-9][a-z0-9.-]{0,199}$/, 'must be a service account email').optional(),
   OBJECT_STORAGE_GCS_IAM_ENDPOINT: z.string().max(2048).optional(),
   GCE_METADATA_HOST: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:\d{1,5})?$/, 'must be a host or host:port').optional(),
+  OBJECT_STORAGE_AZURE_ACCOUNT: z.string().regex(/^[a-z0-9]{3,24}$/, 'must be a storage account name (3 to 24 lower-case letters and digits)').optional(),
+  OBJECT_STORAGE_AZURE_RESOURCE_ID: z
+    .string()
+    .regex(/^\/subscriptions\/[0-9a-fA-F-]{36}\/resourceGroups\/[-\w.()]{1,90}\/providers\/Microsoft\.Storage\/storageAccounts\/[a-z0-9]{3,24}$/, 'must be /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<account>')
+    .optional(),
+  OBJECT_STORAGE_AZURE_ARM_ENDPOINT: z.string().max(2048).optional(),
+  AZURE_TENANT_ID: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'must be a tenant id (a GUID)').optional(),
+  AZURE_CLIENT_ID: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'must be a client id (a GUID)').optional(),
+  AZURE_FEDERATED_TOKEN_FILE: z.string().min(1).max(1024).optional(),
+  AZURE_AUTHORITY_HOST: z.string().max(2048).optional(),
   PLATFORM_DEFAULT_STORAGE_BYTES_MAX: int(1, Number.MAX_SAFE_INTEGER).default(10_737_418_240),
   GOOGLE_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
@@ -1370,14 +1399,14 @@ export const DEFAULT_BUCKETS = { objects: 'nexgile-dev-objects', exports: 'nexgi
 export const TEST_BUCKETS = { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } as const
 
 /**
- * The object storage section (PLT-17 step 2). Staging and production accept the `s3` and `gcs` drivers and https
- * endpoints only; the access key id and secret come together or not at all (the provider's default credential chain).
- * `gcs` (PLT-19) takes no static key and no replica bucket.
+ * The object storage section (PLT-17 step 2). Staging and production accept the `s3`, `gcs` and `azure-blob` drivers
+ * and https endpoints only; the access key id and secret come together or not at all (the provider's default
+ * credential chain). `gcs` and `azure-blob` (PLT-19) take no static key and no replica bucket.
  */
 function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): StorageConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const driver: StorageDriver = e.OBJECT_STORAGE_DRIVER ?? (e.NEXGILE_ENV === 'test' ? 'fs' : 's3')
-  if (strict && driver !== 's3' && driver !== 'gcs') problems.push(`OBJECT_STORAGE_DRIVER: must be s3 or gcs in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
+  if (strict && driver !== 's3' && driver !== 'gcs' && driver !== 'azure-blob') problems.push(`OBJECT_STORAGE_DRIVER: must be s3, gcs or azure-blob in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
   const endpointOf = (name: string, value: string | undefined): string | null => {
     if (value === undefined) return null
     let url: URL
@@ -1401,15 +1430,46 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
       problems.push("OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the gcs driver uses workload identity (the metadata server's token), never a static key; unset them")
     }
     if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: the gcs driver has no replica bucket (a dual-region bucket keeps the second copy); unset it')
-  } else {
-    if ((accessKeyId === null) !== (secretAccessKey === null)) {
-      problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+  } else if (driver === 'azure-blob') {
+    if (accessKeyId !== null || secretAccessKey !== null) {
+      problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the azure-blob driver uses Entra Workload ID, never an account key; unset them')
     }
+    if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: the azure-blob driver has no replica bucket (geo-redundant storage keeps the second copy); unset it')
+  } else if ((accessKeyId === null) !== (secretAccessKey === null)) {
+    problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+  }
+  if (driver !== 'gcs') {
     for (const name of ['OBJECT_STORAGE_GCS_SERVICE_ACCOUNT', 'OBJECT_STORAGE_GCS_IAM_ENDPOINT'] as const) {
       if (e[name] !== undefined) problems.push(`${name}: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is ${driver})`)
     }
   }
+  if (driver !== 'azure-blob') {
+    for (const name of ['OBJECT_STORAGE_AZURE_ACCOUNT', 'OBJECT_STORAGE_AZURE_RESOURCE_ID', 'OBJECT_STORAGE_AZURE_ARM_ENDPOINT'] as const) {
+      if (e[name] !== undefined) problems.push(`${name}: only the azure-blob driver reads it (OBJECT_STORAGE_DRIVER is ${driver})`)
+    }
+  }
   const iamEndpoint = driver === 'gcs' ? endpointOf('OBJECT_STORAGE_GCS_IAM_ENDPOINT', e.OBJECT_STORAGE_GCS_IAM_ENDPOINT) : null
+  let azure: StorageConfig['azure'] = null
+  if (driver === 'azure-blob') {
+    // AKS workload identity sets the AZURE_* variables in a pod labelled azure.workload.identity/use=true.
+    const missing = (['OBJECT_STORAGE_AZURE_ACCOUNT', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_FEDERATED_TOKEN_FILE'] as const).filter((name) => e[name] === undefined)
+    if (missing.length > 0) {
+      problems.push(`${missing.join(', ')}: required by the azure-blob driver (the storage account, and the workload identity AKS sets in a pod labelled azure.workload.identity/use=true)`)
+    }
+    const resourceId = e.OBJECT_STORAGE_AZURE_RESOURCE_ID ?? null
+    if (resourceId !== null && e.OBJECT_STORAGE_AZURE_ACCOUNT !== undefined && !resourceId.endsWith(`/storageAccounts/${e.OBJECT_STORAGE_AZURE_ACCOUNT}`)) {
+      problems.push(`OBJECT_STORAGE_AZURE_RESOURCE_ID: must name the storage account OBJECT_STORAGE_AZURE_ACCOUNT names (${e.OBJECT_STORAGE_AZURE_ACCOUNT})`)
+    }
+    azure = {
+      account: e.OBJECT_STORAGE_AZURE_ACCOUNT ?? '',
+      resourceId,
+      armEndpoint: endpointOf('OBJECT_STORAGE_AZURE_ARM_ENDPOINT', e.OBJECT_STORAGE_AZURE_ARM_ENDPOINT),
+      tenantId: e.AZURE_TENANT_ID ?? '',
+      clientId: e.AZURE_CLIENT_ID ?? '',
+      federatedTokenFile: e.AZURE_FEDERATED_TOKEN_FILE ?? '',
+      authorityHost: endpointOf('AZURE_AUTHORITY_HOST', e.AZURE_AUTHORITY_HOST),
+    }
+  }
   // In test the defaults are other names: the local database password (`nexgile-dev`) must never show in test output.
   const defaults = e.NEXGILE_ENV === 'test' ? TEST_BUCKETS : DEFAULT_BUCKETS
   const buckets = { objects: e.OBJECT_STORAGE_BUCKET ?? defaults.objects, exports: e.OBJECT_STORAGE_EXPORTS_BUCKET ?? defaults.exports }
@@ -1437,6 +1497,7 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
     fsDir: e.OBJECT_STORAGE_FS_DIR,
     replica,
     gcs: { serviceAccount: e.OBJECT_STORAGE_GCS_SERVICE_ACCOUNT ?? null, iamEndpoint, metadataHost: e.GCE_METADATA_HOST ?? null },
+    azure,
     defaultBytesMax: e.PLATFORM_DEFAULT_STORAGE_BYTES_MAX,
   }
 }
@@ -2219,7 +2280,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     object_storage_region: config.storage.region,
     object_storage_buckets: [config.storage.buckets.objects, config.storage.buckets.exports],
     // Not a key name the log redaction matches ("key", "auth", "credential"): a value, never a credential.
-    object_storage_access: config.storage.driver === 'gcs' ? 'workload_identity' : config.storage.accessKeyId !== null ? 'static' : 'provider_default',
+    object_storage_access: config.storage.driver === 'gcs' || config.storage.driver === 'azure-blob' ? 'workload_identity' : config.storage.accessKeyId !== null ? 'static' : 'provider_default',
     object_storage_path_style: config.storage.forcePathStyle,
     object_storage_replica_bucket: config.storage.replica?.bucket ?? null,
     default_storage_bytes_max: config.storage.defaultBytesMax,

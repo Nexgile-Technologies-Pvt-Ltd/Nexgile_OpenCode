@@ -6,7 +6,7 @@
  * and `TEST_GCS_EMULATOR_URL=http://127.0.0.1:4443`); without the variable the file skips with a printed reason.
  *
  * What fake-gcs-server 1.52 cannot do, test/gcs-store.test.ts covers against stand-ins: it takes any signature
- * (so the contract runs with `checksSignatures: false`), and a delete by generation removes the live object instead
+ * (so the contract runs with `verifiesSignatures: false`), and a delete by generation removes the live object instead
  * of that generation (so both buckets here are without versions). Tokens and signatures come from the stand-in
  * metadata server and `signBlob`; the emulator ignores the token.
  */
@@ -58,7 +58,7 @@ describe.skipIf(skipReason !== null)('object storage (gcs driver, fake-gcs-serve
     })
 
   // Chunks of 256 KiB, so streamed puts take many resumable chunks.
-  storeContract('gcs @ fake-gcs-server', () => ({ store: store(256 * 1024), versioned: false, checksSignatures: false }))
+  storeContract('gcs @ fake-gcs-server', () => ({ store: store(256 * 1024), versioned: false, verifiesSignatures: false }))
 
   test('check: both buckets answer; a missing bucket is named', async () => {
     const s = store()
