@@ -288,6 +288,11 @@ jobs:
       # artifacts-export.e2e.ts and artifacts-rtl-and-fit.e2e.ts fail with "spawn uv ENOENT"
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
 
+      # pnpm for hooks-json.e2e.ts (MSH-14): a PreToolUse hook turns "npm test" into "pnpm test", which must run.
+      # The Ubuntu 26.04 runner image has no pnpm ("pnpm: command not found", run 46998633348)
+      - name: Install pnpm
+        run: npm install -g pnpm@10.28.0
+
       - name: Get the build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:

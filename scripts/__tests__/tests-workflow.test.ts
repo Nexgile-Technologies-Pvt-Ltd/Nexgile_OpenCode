@@ -119,6 +119,16 @@ describe('test.yml', () => {
     }
   })
 
+  // Run 46998633348 (3 Dec): hooks-json.e2e.ts:188 failed with "pnpm: command not found" on the Ubuntu runner
+  test('the e2e job installs a pinned pnpm before its tests', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const pnpm = step('e2e', 'Install pnpm')
+    expect(pnpm.run).toMatch(/^npm install -g pnpm@\d+\.\d+\.\d+$/)
+    for (const name of ['Measure runtime performance', 'Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(steps.indexOf(pnpm)).toBeLessThan(steps.indexOf(step('e2e', name)))
+    }
+  })
+
   test('a failed performance run does not stop the shard, but fails the job at the end with its traces kept', () => {
     const steps = workflow.jobs.e2e!.steps!
     const measure = step('e2e', 'Measure runtime performance')
