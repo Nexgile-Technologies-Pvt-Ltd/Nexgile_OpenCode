@@ -10,6 +10,7 @@ import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
 import { matchSpecsRoute } from './paths'
+import ConnectAgentPage from './connect-agent/ConnectAgentPage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -33,6 +34,8 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <NewProjectPage />
     case 'myWork':
       return <MyWorkPage />
+    case 'connectAgent':
+      return <ConnectAgentPage />
     case 'project':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'settings':
