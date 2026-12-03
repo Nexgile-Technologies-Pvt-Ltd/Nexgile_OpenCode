@@ -149,6 +149,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.approvals.get` (GET /api/v1/orgs/:orgId/specs/:specId/approvals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.updatePolicy` (PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
 | `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
@@ -164,6 +168,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
+| `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -504,6 +510,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Version compares | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | Version restores (a document, or a spec to a point in time) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | A version name | version | 100 characters, unique in its document | — | 400 `validation_failed`; 409 `name_taken` | SPC-06 |
+| Exports to a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After` | SPC-13 |
+| Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
+| One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
+| One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
+| An export left running | export | 15 minutes after its last step | the next export, or the hourly sweep | `failed` with `error: abandoned`, which frees the project and repository | SPC-13 |
 | Versions of a document | document | 5,000 (`SPECS_MAX_VERSIONS_PER_DOCUMENT`) | hourly retention job | the oldest unnamed automatic versions are deleted first; past 30 days one is kept per hour, past 90 days one per day | SPC-06 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing connections | person | 20 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |

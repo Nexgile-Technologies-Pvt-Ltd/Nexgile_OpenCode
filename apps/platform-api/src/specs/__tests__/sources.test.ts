@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -65,6 +65,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_APPROVAL_ROUTES),
       ...Object.keys(SPECS_WORK_ITEM_ROUTES),
       ...Object.keys(SPECS_VERSIONS_ROUTES),
+      ...Object.keys(SPECS_REPO_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
@@ -72,7 +73,7 @@ describe('the specs module sources', () => {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string; resource?: (i: unknown) => { type: string } }
       expect(isAction(authz.action)).toBe(true)
-      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v' } })?.type ?? null
+      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x' } })?.type ?? null
       decl.push(`${id} ${authz.action} ${resource ?? '-'}`)
       if (authz.action.startsWith('specs.') && authz.action !== 'specs.project.create') expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
       else expect({ id, resource }).toEqual({ id, resource: null })
@@ -86,6 +87,8 @@ describe('the specs module sources', () => {
         'specs.agentJobs.list specs.project.view spec_project',
         'specs.approvals.get specs.document.read spec',
         'specs.approvals.updatePolicy specs.document.read spec',
+        'specs.archives.project specs.document.read spec_project',
+        'specs.archives.spec specs.document.read spec',
         'specs.checks.get specs.document.read spec',
         'specs.collab.ticket specs.document.read spec_document',
         'specs.comments.createThread specs.document.comment spec_document',
@@ -100,6 +103,8 @@ describe('the specs module sources', () => {
         'specs.document.get specs.document.read spec_document',
         'specs.document.markdown specs.document.read spec_document',
         'specs.events.stream specs.project.view spec_project',
+        'specs.exports.create specs.repo.export spec_project',
+        'specs.exports.get specs.project.view spec_export',
         'specs.members.list specs.project.view spec_project',
         'specs.members.put specs.members.manage spec_project',
         'specs.members.remove specs.members.manage spec_project',

@@ -247,6 +247,14 @@ The base tables:
   stay in `work_item_links.ref`. `0054_specs_pr_sync_indexes.sql` builds, concurrently, the index of a pull request's
   links by repository and number and the partial index of open or unread pull request links by repository and head
   branch.
+- `0055_specs_repo_sync.sql` (SPC-13) adds, on the tenant convention, `spec_sync_states` (per document and connected
+  repository, the text last known to be the same on both sides, with its blob and commit: the base of an import's
+  merge), `spec_exports` (an export's specs, branch, commit, pull request, step, the files' paths and blob shas, grammar
+  findings and error code, never the files' text; a partial unique index lets one export run per project and
+  repository, and the job resumes from `step`) and `spec_imports` (an import's ref, per-file plan and the paths applied).
+  Rows go with their project and connection; a person who deletes their account is set to null. The hourly
+  `specs.repo_sync.sweep` finds exports left running through `Db.system('retention.sweep')`
+  ([../specs/repository.md](../specs/repository.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

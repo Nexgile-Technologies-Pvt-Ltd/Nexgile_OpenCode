@@ -20,6 +20,7 @@
  * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07);
  * - work items (`SPECS_WORK_ITEM_ROUTES`, `WorkItem`, `WORK_ITEM_LIMITS`, `WORK_ITEM_KEY_PATTERN`, SPC-10);
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
+ * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
@@ -72,5 +73,6 @@ export * from './schemas/specs-comments.ts'
 export * from './schemas/specs-approvals.ts'
 export * from './schemas/specs-work-items.ts'
 export * from './schemas/specs-versions.ts'
+export * from './schemas/specs-repo.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

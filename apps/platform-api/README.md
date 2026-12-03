@@ -826,3 +826,67 @@ authors after compaction, naming, renaming and idempotency, refusals, the timeli
 stopped halfway, a job that always fails ending `dead`; compare over HTTP; restore with two editors connected, two
 restores over one revision, an approved document, a client offline, suggestions and comments, a spec to a point in
 time, a room another instance holds, and the restore time).
+
+## Repository sync
+
+`src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, and downloads them in the
+repository layout (SPC-13; import from the repository follows). Migration `0055_specs_repo_sync.sql` adds
+`spec_sync_states`, `spec_exports` and `spec_imports`. People read about it in
+[docs/specs/repository.md](../../docs/specs/repository.md).
+
+- **Layout** (`layout.ts`, pure): a spec's documents of its type's kinds at `<specs_root>/<slug>/<kind>.md`, its
+  `workflow.json` (the stored state through `parseWorkflowState`, without `sessionId`, `JSON.stringify(…, null, 2)`
+  and a newline), product and steering documents at `<steering_root>/<name>.md` and system design documents at
+  `<steering_root>/design-<name>.md`, sorted by path. Exports, archives and imports share it, so a download holds what
+  an export commits. `paths.ts` checks every path before any call to the Git host (422 `path_not_allowed`: nothing
+  under `.github/`, no `..`, `.git`, backslash or control character, only `.md` and `workflow.json` in the folders).
+- **Git host** (`git-host.ts`): `GitHostClient`, with `GitHubHostClient` over PLT-05's client and an installation
+  token of the `spec_export` set narrowed to the repository (asked per export, never stored; a 401 asks for a new one
+  once). Text up to 256 KB goes inline in the tree, so most exports are one tree and one commit call. The ref moves with
+  `force: false`, so a push made meanwhile is never overwritten (`not_fast_forward`). The unit tests use
+  `__tests__/memory-host.ts`.
+- **Export** (`export.ts`): the route (`startExport`) checks the selection, 10 exports an hour per project, one running
+  export per project and repository (the partial unique index `spec_exports_running_key`: 409 `export_running` with
+  the running export and who started it; one left 15 minutes is `abandoned` first), the paths, credentials
+  (`findSecretsInContent`: 422 `secret_in_export` with the file and line) and the files someone changed in the
+  repository since the last sync (409 `repository_changed` with the paths and `choices`, unless
+  `overwriteRepositoryChanges`). A refusal is the route's answer and nothing reaches the repository. Then the job
+  `specs.repo_sync.export` (dedupe `export:<id>`, 3 attempts) runs the steps `versions` (an `export` version of each
+  document), `checked` (the files again, and `lintSpec`'s findings for the pull request), `committed`, `branch` and
+  `pull_request`, recording each in `spec_exports.step`, so a deploy resumes it from the next step. A commit goes on
+  the open export pull request's branch while its head is still the commit made for it; otherwise on
+  `nexgile/specs/<key>-<yyyymmdd-hhmm>[-n]`. A file in the repository counts as changed when it is neither the
+  export's text, nor the sync state's base, nor a blob an earlier export of the repository committed.
+- **Archives** (`archive.ts`): the same files as a zip (`fflate`, a fixed time on every entry, so the same documents
+  give the same bytes), at most 2,000 files and 50 MB, with the credential check.
+- **Jobs** (`jobs.ts`): the export job (a queued export fails with `feature_disabled` while `specs.repo_sync` is off),
+  and the hourly `specs.repo_sync.sweep`, which finds exports left running through `Db.system('retention.sweep')` and
+  abandons them in their organisation.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-repo.ts`, all under
+`/api/v1/orgs/:orgId`; an export resolves to its project as `spec_export`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /spec-projects/:projectId/exports` `{ repositoryId, specIds?, includeProjectDocuments?, baseBranch?, title?, overwriteRepositoryChanges? }` | `specs.exports.create` (202 `{ exportId }`, `Idempotency-Key`; behind `specs.repo_sync`) | `specs.repo.export` (Editors and up) |
+| `GET /spec-exports/:exportId` | `specs.exports.get` (status, step, branch, pull request, files, findings, error) | `specs.project.view` |
+| `GET /specs/:specId/archive.zip` | `specs.archives.spec` (`<slug>.zip`) | `specs.document.read` on the spec |
+| `GET /spec-projects/:projectId/archive.zip` | `specs.archives.project` (`<key>.zip`) | `specs.document.read` on the project |
+| `GET /documents/:documentId/markdown?download=1` | `specs.document.markdown` (attachment `<kind>.md` or `<name>.md`) | `specs.document.read` |
+
+An export is read at `/spec-exports/:exportId` because `/exports/:exportId` is the organisation's privacy export.
+Archives: 60 an hour per person on top of the read limit. The job kinds use `repo_sync` because PLT-02's job kinds
+allow no hyphen.
+
+Audit and activity: `specs.repo.exported` (repository, status, counts, pull request number), `specs.repo.export_failed`
+(step, error code, GitHub's status, how many paths) and `specs.repo.downloaded` (spec or project, files, bytes); never
+a file's text. Logs: `specs.repo.export_step` and `specs.repo.export_failed`. Metrics: `specs_repo_exports_total{result}`
+(`opened`, `updated`, `failed`, `abandoned`) and `specs_repo_export_duration_seconds`; GitHub calls are
+`github_api_requests_total{endpoint="git.*"|"pulls.*"}`.
+
+Tests: `src/specs/repo-sync/__tests__/layout.test.ts` (paths, `workflow.json`, clashes, refused paths), `export.test.ts`
+(the checks, the branch name, the pull request body, refusals, `GitHubHostClient` against a scripted GitHub),
+`archive.test.ts` (an archive's entries are the export's files, byte for byte) and `export.integration.ts` (PostgreSQL
+with the in-memory host: the pull request and its files, a second export on the open pull request, a push to its
+branch, a resumed export, refusals before anything is written, two exports at once, the hourly limit, abandoned
+exports, the kill switch, archives, and the routes' answers).

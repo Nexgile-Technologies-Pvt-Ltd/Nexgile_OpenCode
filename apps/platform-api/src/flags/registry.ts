@@ -218,7 +218,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SPC-13 and SPC-09 (gate their routes here when they land)',
+    gates: { routes: ['specs.exports.create'] },
+    enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); SPC-09 (gates its link checks when it lands)',
   },
   {
     key: 'specs.code_index',

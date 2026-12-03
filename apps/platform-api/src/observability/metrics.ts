@@ -354,6 +354,9 @@ export interface HttpMetrics {
   specsVersionsPruned: Counter
   specsVersionRestores: Counter
   specsVersionsCompareSeconds: Histogram
+  /** SPC-13: exports to a repository by result, and their seconds from the request to the pull request. */
+  specsRepoExports: Counter
+  specsRepoExportSeconds: Histogram
   residentMemory: Gauge
 }
 
@@ -480,6 +483,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsVersionsPruned: registry.counter('specs_versions_pruned_total', 'Unnamed automatic versions of spec documents deleted by the retention job (SPC-06).'),
     specsVersionRestores: registry.counter('specs_version_restores_total', 'Restores of spec documents to a version, by result (ok, stale, locked, mismatch; SPC-06).', ['result']),
     specsVersionsCompareSeconds: registry.histogram('specs_versions_compare_seconds', 'Time to compare two versions of a spec document (SPC-06).', [], [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2.5]),
+    specsRepoExports: registry.counter('specs_repo_exports_total', 'Exports of specs to a repository, by result (opened, updated, failed, abandoned; SPC-13).', ['result']),
+    specsRepoExportSeconds: registry.histogram('specs_repo_export_duration_seconds', 'Seconds from an export request to its pull request (SPC-13).', [], [0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300]),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

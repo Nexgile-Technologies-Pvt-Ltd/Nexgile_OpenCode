@@ -1,8 +1,11 @@
 /**
  * Documents (SPC-01 step 4): a document's metadata and Markdown as JSON, and its Markdown alone as `text/markdown`
  * with `ETag: "<markdown_sha256>"` (SAG-01, HND-01 and the agents read it). Writes to the Markdown happen only
- * through SPC-02's live editing.
+ * through SPC-02's live editing. With `?download=1` (SPC-13 step 7) the Markdown comes as a file named as in a
+ * repository: `<kind>.md` for a spec's document, `<name>.md` for a product or steering document, `design-<name>.md` for
+ * a system design document.
  */
+import type { SpecDocumentRow } from '@nexgile/db'
 import { SPEC_MARKDOWN_CONTENT_TYPE, type SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -10,6 +13,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, documentJson, documentResource, READS, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
+import { projectDocumentPath } from './repo-sync/layout.ts'
 
 type R = typeof SPECS_ROUTES
 type DocumentRoutes = 'specs.document.get' | 'specs.document.markdown'
@@ -33,14 +37,23 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const doc = await deps.db.withOrg(params.orgId, (tx) => getDocument(tx, params.documentId), { userId: actorOf(ctx).userId, name: 'specs.document.markdown' })
         if (!doc) throw new ApiError('not_found')
         traceProject(ctx, doc.projectId)
         ctx.responseHeaders.set('ETag', `"${doc.markdownSha256}"`)
         ctx.responseHeaders.set('Cache-Control', 'private, no-cache')
+        if (query.download === '1') {
+          ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${markdownFileName(doc)}"`)
+          ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
+        }
         return { body: doc.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
       },
     },
   }
+}
+
+/** The file name of a document's Markdown download: its name in a repository (layout.ts), without the folders. */
+export function markdownFileName(doc: Pick<SpecDocumentRow, 'kind' | 'name'>): string {
+  return projectDocumentPath({ steeringRoot: '.' }, doc)?.slice(2) ?? `${doc.kind}.md`
 }

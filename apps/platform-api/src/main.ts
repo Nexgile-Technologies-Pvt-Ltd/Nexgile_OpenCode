@@ -98,6 +98,9 @@ import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
+import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
+import { exportEnv } from './specs/repo-sync/routes.ts'
+import { registerExportResolver } from './specs/repo-sync/store.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
@@ -243,6 +246,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerWorkItemResolver()
   // SPC-06: a document version resolves to its document's project (idempotent)
   registerVersionResolver()
+  // SPC-13: an export resolves to its project (idempotent)
+  registerExportResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -459,6 +464,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCollabJobs(registry)
     // SPC-06: the hourly retention of document versions
     registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
+    // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
+    registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

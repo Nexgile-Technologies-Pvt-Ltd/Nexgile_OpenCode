@@ -28,6 +28,7 @@ import {
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
   VERSION_LIMITS,
+  REPO_SYNC_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -121,6 +122,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
+  ['specs.exports.*', 'SPC-13'],
+  ['specs.archives.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
   ['specs.comments.*', 'SPC-05'],
@@ -644,6 +647,18 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Version compares', key: 'person', limit: num(VERSION_LIMITS.comparesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
       { what: 'Version restores (a document, or a spec to a point in time)', key: 'person', limit: num(VERSION_LIMITS.restoresPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
       { what: 'A version name', key: 'version', limit: `${num(VERSION_LIMITS.nameChars)} characters, unique in its document`, window: '—', over: '400 `validation_failed`; 409 `name_taken`', owner: 'SPC-06' },
+      { what: 'Exports to a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.exportsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Running exports', key: 'spec project and repository', limit: '1', window: 'at once', over: '409 `export_running` with the running export and who started it', owner: 'SPC-13' },
+      {
+        what: 'One export, or one archive',
+        key: 'export',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, paths of ${num(REPO_SYNC_LIMITS.pathChars)} characters`,
+        window: '—',
+        over: `${reached('specs_per_export')} or ${code('files_per_export')}`,
+        owner: 'SPC-13',
+      },
+      { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      { what: 'An export left running', key: 'export', limit: `${num(REPO_SYNC_LIMITS.abandonedAfterMinutes)} minutes after its last step`, window: 'the next export, or the hourly sweep', over: '`failed` with `error: abandoned`, which frees the project and repository', owner: 'SPC-13' },
       {
         what: 'Versions of a document',
         key: 'document',

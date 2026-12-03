@@ -159,6 +159,15 @@ export const ERROR_CODES = {
   different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },
   /** The restore did not give the version's text byte for byte: it was undone (SPC-15's codec has a defect). */
   restore_mismatch: { status: 500, i18nKey: 'specs.versions.errors.restoreMismatch' },
+  // SPC-13: export to and import from the repository.
+  /** An export of the project to that repository is running (`details.exportId`, `details.startedBy`: who started it). */
+  export_running: { status: 409, i18nKey: 'specs.repo.errors.exportRunning' },
+  /** Files changed in the repository since the last sync (`details.paths`); import first, or export with `overwriteRepositoryChanges`. */
+  repository_changed: { status: 409, i18nKey: 'specs.repo.errors.repositoryChanged' },
+  /** A file holds what looks like a credential (`details.path`, `details.line`, `details.kind`; never the value). */
+  secret_in_export: { status: 422, i18nKey: 'specs.repo.errors.secretInExport' },
+  /** A path an export may not write: outside the spec and steering folders, under `.github/`, or not a safe relative path (`details.path`). */
+  path_not_allowed: { status: 422, i18nKey: 'specs.repo.errors.pathNotAllowed' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

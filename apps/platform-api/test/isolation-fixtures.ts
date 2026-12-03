@@ -22,6 +22,7 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
+import { insertExport, updateExport } from '../src/specs/repo-sync/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -495,6 +496,33 @@ function versionFixture(make: (versionId: string, ctx: TwoOrgContext) => { param
       const v = await aVersion(ctx)
       const input = make(v.id, ctx)
       return { input, ids: v.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-13: an export A's owner made of A's project to its connected repository (failed, so it holds no lock), with the ids. */
+async function aSpecExport(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx, { repository: true })
+  const owner = ctx.members.A.owner.userId
+  const id = crypto.randomUUID()
+  const branch = `nexgile/specs/${p.key.toLowerCase()}-a-secret-branch`
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      await insertExport(tx, { id, projectId: p.projectId, repositoryId: p.connectionId as string, specIds: [p.specId], includeProjectDocuments: false, overwriteRepositoryChanges: false, title: null, baseBranch: 'main', createdBy: owner, at: new Date(ctx.world.clock.now) })
+      await updateExport(tx, id, { status: 'failed', branch, error: 'repository_changed', errorDetails: { paths: [`.nexgile/specs/${p.slug}/requirements.md`] } })
+    },
+    { userId: owner },
+  )
+  return { id, ids: [...p.ids, id, branch] }
+}
+
+function exportFixture(make: (exportId: string, ctx: TwoOrgContext) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const e = await aSpecExport(ctx)
+      const input = make(e.id, ctx)
+      return { input, ids: e.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1269,6 +1297,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restore': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v }, body: { revision: 0 } })),
   'specs.versions.restoreToPreview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { at: new Date(ctx.world.clock.now).toISOString() } })),
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
+  // SPC-13: export to a repository and downloads in its layout
+  'specs.exports.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.exports.get': exportFixture((e, ctx) => ({ params: { orgId: A(ctx), exportId: e } })),
+  'specs.archives.spec': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.archives.project': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',

@@ -1,0 +1,183 @@
+/**
+ * The Git host an export writes to and an import reads from (SPC-13 step 12). `GitHubHostClient` talks to GitHub's
+ * REST API (or OPS-01's fake, through `GITHUB_API_URL`) with an installation token of PLT-05's `spec_export` set,
+ * asked per export or import and never stored. A 401 (the hour-long token expired) asks PLT-05 for a new token once
+ * and sends the call again. PLT-06 can add a GitLab client behind the same interface.
+ *
+ * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
+ */
+import { GitHubAuthError, GitHubNotFoundError, GitHubRequestError, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
+
+export interface RepoRef {
+  orgId: string
+  /** The connected repository (`spec_project_repositories.id`). */
+  repositoryId: string
+  owner: string
+  name: string
+}
+
+export interface GitTreeEntry {
+  path: string
+  /** `100644`, `100755`, `120000` (a symlink), `160000` (a submodule), `040000`. */
+  mode: string
+  type: 'blob' | 'tree' | 'commit'
+  sha: string
+  size?: number
+}
+
+export interface GitFileChange {
+  path: string
+  content: string | Uint8Array
+}
+
+export interface GitHostClient {
+  /** The branch's head commit and its tree; null when the branch does not exist. */
+  getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
+  /** The commit's tree; null when the commit does not exist. */
+  getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null>
+  /** Every entry of a tree, recursively. */
+  readTree(repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]>
+  readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
+  /** Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. */
+  createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }>
+  createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>
+  /** Moves the branch without force: a branch that moved meanwhile is not overwritten. */
+  updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'>
+  findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
+  openPullRequest(repo: RepoRef, pr: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }>
+  updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
+}
+
+/** Git's blob id of `content`: sha1 of `blob <size>\0<content>`, as `git hash-object` gives it. */
+export function gitBlobSha(content: string | Uint8Array): string {
+  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
+  const hasher = new Bun.CryptoHasher('sha1')
+  hasher.update(`blob ${bytes.byteLength}\0`)
+  hasher.update(bytes)
+  return hasher.digest('hex')
+}
+
+const enc = encodeURIComponent
+const SHA = /^[0-9a-f]{40,64}$/
+/** The largest text a tree entry carries inline (`content`); a larger file is sent as a blob first. */
+export const INLINE_TREE_BYTES = 256 * 1024
+
+/** A token for the repository: `fresh` after a 401 asks PLT-05 again instead of using the cached one. */
+export type TokenSource = (opts: { fresh: boolean }) => Promise<string>
+
+export class GitHubHostClient implements GitHostClient {
+  constructor(
+    private readonly client: GitHubClient,
+    private readonly token: TokenSource,
+    private readonly rateLimitKey: string,
+  ) {}
+
+  private async call<T>(repo: RepoRef, req: Omit<GitHubRequest, 'auth' | 'path' | 'rateLimitKey'> & { path: string }): Promise<T> {
+    const path = `/repos/${enc(repo.owner)}/${enc(repo.name)}${req.path}`
+    const send = async (fresh: boolean) => (await this.client.request<T>({ ...req, path, auth: { kind: 'token', token: await this.token({ fresh }) }, rateLimitKey: this.rateLimitKey })).data
+    try {
+      return await send(false)
+    } catch (err) {
+      if (err instanceof GitHubAuthError && err.status === 401) return send(true)
+      throw err
+    }
+  }
+
+  async getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
+    try {
+      const b = await this.call<{ commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } }>(repo, { endpoint: 'repos.branch', path: `/branches/${enc(branch)}` })
+      const commitSha = b.commit?.sha
+      const treeSha = b.commit?.commit?.tree?.sha
+      if (typeof commitSha !== 'string' || !SHA.test(commitSha) || typeof treeSha !== 'string' || !SHA.test(treeSha)) throw new GitHubRequestError('repos.branch', 200, 'the branch has no commit and tree', false)
+      return { commitSha, treeSha }
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null> {
+    try {
+      const c = await this.call<{ sha?: unknown; tree?: { sha?: unknown } }>(repo, { endpoint: 'git.commit', path: `/git/commits/${enc(sha)}` })
+      if (typeof c.sha !== 'string' || typeof c.tree?.sha !== 'string') throw new GitHubRequestError('git.commit', 200, 'the commit has no tree', false)
+      return { commitSha: c.sha, treeSha: c.tree.sha }
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async readTree(repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]> {
+    const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
+      endpoint: 'git.tree',
+      path: `/git/trees/${enc(treeSha)}`,
+      query: { recursive: 1 },
+    })
+    if (t.truncated === true) throw new GitHubRequestError('git.tree', 200, 'the tree is too large for one read (GitHub truncated it)', false)
+    return (t.tree ?? [])
+      .filter((e) => typeof e.path === 'string' && typeof e.sha === 'string' && (e.type === 'blob' || e.type === 'tree' || e.type === 'commit'))
+      .map((e) => ({ path: e.path as string, mode: String(e.mode ?? ''), type: e.type as GitTreeEntry['type'], sha: e.sha as string, ...(typeof e.size === 'number' ? { size: e.size } : {}) }))
+  }
+
+  async readBlob(repo: RepoRef, sha: string): Promise<Uint8Array> {
+    const b = await this.call<{ content?: unknown; encoding?: unknown }>(repo, { endpoint: 'git.blob', path: `/git/blobs/${enc(sha)}` })
+    if (typeof b.content !== 'string') throw new GitHubRequestError('git.blob', 200, 'the blob has no content', false)
+    if (b.encoding === 'base64') return Uint8Array.from(Buffer.from(b.content.replace(/\s+/g, ''), 'base64'))
+    return new TextEncoder().encode(b.content)
+  }
+
+  async createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }> {
+    // Text up to 256 KB goes inline in the tree (one call for most exports); larger or binary content as a blob first.
+    const entries: Array<{ path: string; mode: string; type: 'blob'; sha: string } | { path: string; mode: string; type: 'blob'; content: string }> = []
+    for (const f of c.files) {
+      if (typeof f.content === 'string' && Buffer.byteLength(f.content, 'utf8') <= INLINE_TREE_BYTES) {
+        entries.push({ path: f.path, mode: '100644', type: 'blob', content: f.content })
+        continue
+      }
+      const content = Buffer.from(typeof f.content === 'string' ? new TextEncoder().encode(f.content) : f.content).toString('base64')
+      const blob = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.blob.create', method: 'POST', path: '/git/blobs', json: { content, encoding: 'base64' } })
+      if (typeof blob.sha !== 'string') throw new GitHubRequestError('git.blob.create', 201, 'GitHub gave no blob sha', false)
+      entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha })
+    }
+    const tree = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.tree.create', method: 'POST', path: '/git/trees', json: { base_tree: c.baseTreeSha, tree: entries } })
+    if (typeof tree.sha !== 'string') throw new GitHubRequestError('git.tree.create', 201, 'GitHub gave no tree sha', false)
+    const commit = await this.call<{ sha?: unknown }>(repo, { endpoint: 'git.commit.create', method: 'POST', path: '/git/commits', json: { message: c.message, tree: tree.sha, parents: [c.parentSha] } })
+    if (typeof commit.sha !== 'string') throw new GitHubRequestError('git.commit.create', 201, 'GitHub gave no commit sha', false)
+    return { commitSha: commit.sha }
+  }
+
+  async createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void> {
+    await this.call(repo, { endpoint: 'git.ref.create', method: 'POST', path: '/git/refs', json: { ref: `refs/heads/${branch}`, sha: commitSha } })
+  }
+
+  async updateBranch(repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {
+    try {
+      await this.call(repo, { endpoint: 'git.ref.update', method: 'PATCH', path: `/git/refs/heads/${branch.split('/').map(enc).join('/')}`, json: { sha: commitSha, force: false } })
+      return 'updated'
+    } catch (err) {
+      // GitHub answers 422 "Update is not a fast forward" without force
+      if (err instanceof GitHubRequestError && err.status === 422) return 'not_fast_forward'
+      throw err
+    }
+  }
+
+  async findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null> {
+    const list = await this.call<Array<{ number?: unknown; html_url?: unknown; head?: { ref?: unknown }; base?: { ref?: unknown } }>>(repo, {
+      endpoint: 'pulls.list',
+      path: '/pulls',
+      query: { head: `${repo.owner}:${head}`, base, state: 'open', per_page: 10 },
+    })
+    const pr = (Array.isArray(list) ? list : []).find((p) => p.head?.ref === head && p.base?.ref === base && typeof p.number === 'number')
+    return pr ? { number: pr.number as number, url: String(pr.html_url ?? '') } : null
+  }
+
+  async openPullRequest(repo: RepoRef, pr: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }> {
+    const made = await this.call<{ number?: unknown; html_url?: unknown }>(repo, { endpoint: 'pulls.create', method: 'POST', path: '/pulls', json: pr })
+    if (typeof made.number !== 'number') throw new GitHubRequestError('pulls.create', 201, 'GitHub gave no pull request number', false)
+    return { number: made.number, url: String(made.html_url ?? '') }
+  }
+
+  async updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void> {
+    await this.call(repo, { endpoint: 'pulls.update', method: 'PATCH', path: `/pulls/${number}`, json: { body } })
+  }
+}

@@ -469,6 +469,20 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/restore-to`, { at: new Date(w.clock.now).toISOString(), revisions: {} }),
   },
+  // SPC-13 (the export itself: src/specs/repo-sync/__tests__/export.integration.ts). This world has no GitHub App, so a
+  // caller the matrix allows passes authorize() and gets 503 github_app_not_configured; nothing is written.
+  'specs.exports.create': { action: 'repo.export', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/exports`, { repositoryId: crypto.randomUUID() }) },
+  'specs.exports.get': { action: 'project.view', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-exports/${await anExport(s)}`) },
+  'specs.archives.spec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/archive.zip`) },
+  'specs.archives.project': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/archive.zip`) },
+}
+
+/** A failed export of the scene's project to its repository (SPC-13), as the export writes it. */
+async function anExport(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, base_branch, status, error, finished_at, created_by)
+    values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', 'failed', 'repository_changed', now(), ${P.owner.userId})`
+  return id
 }
 
 /** The document's current revision (a restore names the one the person saw). */

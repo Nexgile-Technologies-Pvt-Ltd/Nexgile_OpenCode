@@ -1,0 +1,194 @@
+/**
+ * A Git host in memory for the repo-sync unit tests (SPC-13 step 12): one repository with blobs, flat trees, commits,
+ * branches and pull requests, counters of what was called, and faults to throw once.
+ */
+import type { GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
+import { gitBlobSha } from '../git-host.ts'
+
+interface Commit {
+  sha: string
+  treeSha: string
+  parents: string[]
+  message: string
+}
+
+export interface MemoryPullRequest {
+  number: number
+  url: string
+  head: string
+  base: string
+  title: string
+  body: string
+  state: 'open' | 'closed'
+}
+
+type Op = keyof GitHostClient
+
+const hex = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex')
+
+export class InMemoryGitHostClient implements GitHostClient {
+  readonly blobs = new Map<string, Uint8Array>()
+  /** tree sha → path → entry (flat: every file of the tree with its full path) */
+  readonly trees = new Map<string, Map<string, GitTreeEntry>>()
+  readonly commits = new Map<string, Commit>()
+  readonly branches = new Map<string, string>()
+  readonly pulls: MemoryPullRequest[] = []
+  /** Calls per operation. */
+  readonly calls = new Map<Op, number>()
+  /** Blob shas read. */
+  readonly blobReads: string[] = []
+  private faults: Array<{ op: Op; error: Error }> = []
+
+  constructor(readonly defaultBranch = 'main', files: Record<string, string | Uint8Array> = {}) {
+    const tree = this.putTree(new Map(), files)
+    const sha = this.putCommit(tree, [], 'initial')
+    this.branches.set(defaultBranch, sha)
+  }
+
+  /** The next call of `op` throws `error`. */
+  failNext(op: Op, error: Error): void {
+    this.faults.push({ op, error })
+  }
+
+  private enter(op: Op): void {
+    this.calls.set(op, (this.calls.get(op) ?? 0) + 1)
+    const i = this.faults.findIndex((f) => f.op === op)
+    if (i >= 0) {
+      const [f] = this.faults.splice(i, 1)
+      throw f!.error
+    }
+  }
+
+  count(op: Op): number {
+    return this.calls.get(op) ?? 0
+  }
+
+  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string }>): string {
+    const tree = new Map(base)
+    for (const [path, f] of Object.entries(files)) {
+      if (typeof f === 'string' || f instanceof Uint8Array) {
+        const bytes = typeof f === 'string' ? new TextEncoder().encode(f) : f
+        const sha = gitBlobSha(bytes)
+        this.blobs.set(sha, bytes)
+        tree.set(path, { path, mode: '100644', type: 'blob', sha, size: bytes.byteLength })
+      } else {
+        const bytes = new TextEncoder().encode(f.content ?? '')
+        const sha = f.type === 'blob' ? gitBlobSha(bytes) : hex(`${f.type}:${path}`)
+        if (f.type === 'blob') this.blobs.set(sha, bytes)
+        tree.set(path, { path, mode: f.mode, type: f.type, sha, ...(f.type === 'blob' ? { size: bytes.byteLength } : {}) })
+      }
+    }
+    const sha = hex(`tree:${[...tree.values()].map((e) => `${e.mode} ${e.path} ${e.sha}`).sort().join('\n')}`)
+    this.trees.set(sha, tree)
+    return sha
+  }
+
+  private putCommit(treeSha: string, parents: string[], message: string): string {
+    const sha = hex(`commit:${treeSha}:${parents.join(',')}:${message}:${this.commits.size}`)
+    this.commits.set(sha, { sha, treeSha, parents, message })
+    return sha
+  }
+
+  /** A person's push to `branch` (outside the export): a commit on its head changing `files`. */
+  push(branch: string, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string }>, message = 'a push'): string {
+    const head = this.branches.get(branch)
+    const base = head ? this.trees.get(this.commits.get(head)!.treeSha)! : new Map<string, GitTreeEntry>()
+    const sha = this.putCommit(this.putTree(base, files), head ? [head] : [], message)
+    this.branches.set(branch, sha)
+    return sha
+  }
+
+  /** The text of `path` on `branch`, or undefined. */
+  fileAt(branch: string, path: string): string | undefined {
+    const head = this.branches.get(branch)
+    const entry = head ? this.trees.get(this.commits.get(head)!.treeSha)!.get(path) : undefined
+    return entry ? new TextDecoder().decode(this.blobs.get(entry.sha)!) : undefined
+  }
+
+  /** Every path of the branch's tree. */
+  pathsAt(branch: string): string[] {
+    const head = this.branches.get(branch)
+    return head ? [...this.trees.get(this.commits.get(head)!.treeSha)!.keys()].sort() : []
+  }
+
+  /** Merges an open pull request: the base branch moves to a merge commit holding the head's tree. */
+  merge(number: number): string {
+    const pr = this.pulls.find((p) => p.number === number)
+    if (!pr || pr.state !== 'open') throw new Error(`pull request ${number} is not open`)
+    const head = this.branches.get(pr.head)!
+    const sha = this.putCommit(this.commits.get(head)!.treeSha, [this.branches.get(pr.base)!, head], `Merge pull request #${number}`)
+    this.branches.set(pr.base, sha)
+    pr.state = 'closed'
+    return sha
+  }
+
+  async getBranchHead(_repo: RepoRef, branch: string) {
+    this.enter('getBranchHead')
+    const sha = this.branches.get(branch)
+    return sha ? { commitSha: sha, treeSha: this.commits.get(sha)!.treeSha } : null
+  }
+
+  async getCommit(_repo: RepoRef, sha: string) {
+    this.enter('getCommit')
+    const c = this.commits.get(sha)
+    return c ? { commitSha: c.sha, treeSha: c.treeSha } : null
+  }
+
+  async readTree(_repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]> {
+    this.enter('readTree')
+    const tree = this.trees.get(treeSha)
+    if (!tree) throw new Error(`no tree ${treeSha}`)
+    return [...tree.values()].map((e) => ({ ...e }))
+  }
+
+  async readBlob(_repo: RepoRef, sha: string): Promise<Uint8Array> {
+    this.enter('readBlob')
+    this.blobReads.push(sha)
+    const b = this.blobs.get(sha)
+    if (!b) throw new Error(`no blob ${sha}`)
+    return b
+  }
+
+  async createCommit(_repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }) {
+    this.enter('createCommit')
+    const base = this.trees.get(c.baseTreeSha)
+    if (!base) throw new Error(`no tree ${c.baseTreeSha}`)
+    const tree = this.putTree(base, Object.fromEntries(c.files.map((f) => [f.path, f.content])))
+    return { commitSha: this.putCommit(tree, [c.parentSha], c.message) }
+  }
+
+  async createBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<void> {
+    this.enter('createBranch')
+    if (this.branches.has(branch)) throw new Error(`branch ${branch} exists`)
+    this.branches.set(branch, commitSha)
+  }
+
+  async updateBranch(_repo: RepoRef, branch: string, commitSha: string): Promise<'updated' | 'not_fast_forward'> {
+    this.enter('updateBranch')
+    const head = this.branches.get(branch)
+    if (!head || !this.commits.get(commitSha)?.parents.includes(head)) return 'not_fast_forward'
+    this.branches.set(branch, commitSha)
+    return 'updated'
+  }
+
+  async findOpenPullRequest(_repo: RepoRef, head: string, base: string) {
+    this.enter('findOpenPullRequest')
+    const pr = this.pulls.find((p) => p.state === 'open' && p.head === head && p.base === base)
+    return pr ? { number: pr.number, url: pr.url } : null
+  }
+
+  async openPullRequest(_repo: RepoRef, pr: { head: string; base: string; title: string; body: string }) {
+    this.enter('openPullRequest')
+    const number = this.pulls.length + 1
+    const url = `https://github.test/acme/specs/pull/${number}`
+    this.pulls.push({ ...pr, number, url, state: 'open' })
+    return { number, url }
+  }
+
+  async updatePullRequestBody(_repo: RepoRef, number: number, body: string): Promise<void> {
+    this.enter('updatePullRequestBody')
+    const pr = this.pulls.find((p) => p.number === number)
+    if (!pr) throw new Error(`no pull request ${number}`)
+    pr.body = body
+  }
+}

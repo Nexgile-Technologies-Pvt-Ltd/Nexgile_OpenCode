@@ -221,7 +221,13 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_exports": {
+    "optional": true
+  },
   "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_imports": {
     "optional": true
   },
   "spec_phase_approvals": {
@@ -246,6 +252,9 @@
     "optional": true
   },
   "spec_suggestions": {
+    "optional": true
+  },
+  "spec_sync_states": {
     "optional": true
   },
   "specs": {
