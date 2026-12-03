@@ -165,6 +165,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
 - **Host gates in `packages/app-ui`** (FND-03, WEB-02): keep them when upstream changes the code around them. They are the only changes this repository makes to the shared screens for the web app, so a resolved file must still have each one; see [Host gates in app-ui](#host-gates-in-app-ui).
 - **Files in the browser** (WEB-09): thumbnails go through `useFileThumbnail` and the preview overlays show the too-large state; a resolved file keeps both; see [Files in the browser](#files-in-the-browser).
 - **Frames** (WEB-13): every frame of agent- or person-made HTML is an `IsolatedFrame`; a resolved file keeps it, and an upstream `<iframe srcDoc=…>` added to a shared component becomes one; see [Frames in the shared components](#frames-in-the-shared-components).
+- **Browsers, paths and shortcuts** (WEB-12): growing text boxes keep `useFieldSizingFallback`, host paths keep `HOST_PATH_SEP` and `hostIsWindows`, and default keys go through `defaultHotkeyOf`; see [Browsers, paths and shortcuts](#browsers-paths-and-shortcuts).
 
 ## Host gates in app-ui
 
@@ -238,6 +239,22 @@ rewrites the code around them; the desktop keeps its native view (`browserPageVi
 | `components/terminal/TerminalPanel.tsx` (`terminal-switch.ts`), `components/browser/BrowserDock.tsx` (switch) | while the switch is off the panel shows `cloud.terminal.switchedOff` or `cloud.browser.switchedOff` instead of an error and opens nothing; on again, the terminal opens again (started again when the switch stopped it) and the chat's browser is created again. In the web app a Browser panel left with no tab reads the flags again (`featureOnNow`, the host's `featureFlags.refresh`) and closes only while the browser is on, since the runner ends its pages before the next read |
 | `components/browser/BrowserDock.tsx` (menu), `panel-menu.ts` | without the host's `showBrowserPanelMenu` (the web app) the More button opens the panel's own dropdown: Reload, Copy link, Open in a new tab (off for an address inside the workspace), no Import cookies |
 | `pages/settings/BrowserSettingsPage.tsx`, `hooks/useBrowserPaneSync.ts` | the person's own Chrome (and "Use the browser installed on this machine") and cookie import show only where `chromeBrowser` and `browserCookies` are offered; the separate window's two switches and opening agent sessions in a window only with the native page view |
+
+## Browsers, paths and shortcuts
+
+WEB-12 changed a few lines in each of these shared files so the shared screens work in every supported browser and
+follow the runner, not the browser's computer, in the web app. On the desktop each change gives the same result as
+before. Keep them when upstream rewrites the code around them.
+
+| File (under `packages/app-ui/src/renderer/`) | Change |
+|---|---|
+| `components/ui/textarea.tsx`, `components/app-shell/input/ComposerCard.tsx`, `components/app-shell/kanban/NewTaskComposer.tsx`, `TaskTile.tsx` | `useFieldSizingFallback` (`hooks/useFieldSizingFallback.ts`) on the box: where `field-sizing: content` works (every desktop build) it does nothing; elsewhere it sets the height from the content up to the box's max-height. An upstream text box that grows with `field-sizing` gets the hook too |
+| `lib/platform.ts`, `host/index.ts` | two operating systems: the person's (`isMac`, `isWindows`, `PATH_SEP`, for keys and labels) and the host's (`hostIsWindows`, `HOST_PATH_SEP`, `getPathBasename`, for paths and commands), set by `installAppHost` from `filesPlatform`. On the desktop they are the same |
+| `components/app-shell/input/WorkingDirectorySelector.tsx`, `components/ui/CompactWorkingDirectorySelector.tsx`, `components/workspace/RemoveWorkspaceDialog.tsx` | paths shown with `HOST_PATH_SEP`. An upstream path display uses it too |
+| `components/hooks-panel/StarterHooksDialog.tsx` | the hook command's shell spelling from `hostIsWindows` |
+| `components/app-shell/TitleBar.tsx` (`windowControlInsets`), `TopBar.tsx` | the traffic-light and caption insets only for a host with `windowControls` |
+| `actions/registry.tsx`, `actions/effective-hotkey.ts`, `components/app-shell/input/action-hotkey.ts`, `pages/settings/ShortcutsPage.tsx` | an action's default key through `defaultHotkeyOf` (the host's `hotkeyDefaults`, then the action's own), so the web app can move keys the browser keeps. Read an action's key with `defaultHotkeyOf` or `effectiveHotkey`, never `actions[id].defaultHotkey` |
+| `components/projects/ProjectSchedules.tsx`, `components/automations/ScheduleTaskDialog.tsx` | a new schedule's zone from `localTimeZone()` (`@nexgile/shared/utils/time-zone`): the zone's current IANA name (`Asia/Kolkata`, not the `Asia/Calcutta` Chromium and WebKit report) |
 
 ## The check script
 

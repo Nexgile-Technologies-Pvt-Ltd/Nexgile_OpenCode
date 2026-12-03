@@ -56,6 +56,9 @@ bun run test:e2e:web:dev-runner                              # end-to-end on the
 bun run test:e2e:web                                         # end-to-end against the local stack (WEB-11, e2e/README.md)
 bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods (after the smoke test, which they depend on)
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
+bun run web:build && bun run perf:bundle:web               # the build against apps/web/quality/budgets.json (WEB-12)
+bun run test:e2e:web -- accessibility.e2e.ts                # every screen under axe, desktop browsers and the two phones
+bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility.e2e.ts and touch.e2e.ts
 ```
 
 The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
@@ -497,6 +500,26 @@ The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happ
 - **Tests.** `src/browser-support/__tests__/` (each check, the page, the tab's choice, the breadcrumbs, the docs table, the
   notice), `packages/app-ui/src/renderer/hooks/__tests__/useFieldSizingFallback.test.ts`, and `e2e/browsers.e2e.ts` in
   every project.
+
+## Dates, numbers, money and text
+
+- **The format helpers.** `src/format.ts` makes every `Intl` formatter under `src/`: `formatDate`, `formatDateTime`,
+  `formatRelative`, `formatNumber`, `formatMoney` (digits from the currency's minor unit), `formatBytes` (the desktop's
+  1,024 steps and digits, the unit's name from `Intl`) and `formatList`, in the active language
+  (`i18n.resolvedLanguage`) and the browser's time zone. Formatters are made once per language and options and cached; a
+  language `Intl` refuses reads as English. A shell page never calls `toLocale…` or `new Intl.…` itself (a grep outside
+  tests finds only `format.ts`); the shared screens (`packages/app-ui`) keep `getDateLocale`.
+- **Time zones by their current name.** `browserTimeZone()` and `currentZoneName()` read the zone through
+  `@nexgile/shared/utils/time-zone`, the one table of renamed zones (Chromium and WebKit answer `Asia/Calcutta` in
+  Kolkata; the app stores and shows `Asia/Kolkata`). New workspace presets its zone with it, the time zone notice offers
+  it, and the shared schedule dialogs store it.
+- **No literal UI text.** `eslint-rules/no-literal-ui-text.cjs` (on for `src/`, not tests or the `/__dev` route) flags JSX
+  text with a letter, a string written as a child, and literals in `aria-label`, `title`, `placeholder`, `alt` and
+  `label`; its allow list holds only non-words, each with its reason. `<html lang>` follows `i18n.resolvedLanguage`
+  (`src/html-lang.ts`). The fallback notice above is the one exception.
+- **Budgets and the accessibility suite.** `quality/budgets.json` holds the web's bundle and runtime budgets;
+  `docs/quality.md` ("Web app") lists the screens `e2e/accessibility.e2e.ts` scans, the keyboard journey, and how to
+  raise a budget.
 
 ## Frames origin
 

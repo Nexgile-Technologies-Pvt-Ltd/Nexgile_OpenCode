@@ -1,0 +1,14 @@
+{
+  "$comment": "Performance budgets for the web app (WEB-12, Proposed numbers). The bundle budgets are checked by scripts/check-web-bundle-budgets.ts (`bun run perf:bundle:web`, after `bun run web:build`) in the Web e2e workflow; the runtime budgets by apps/web/e2e/performance.e2e.ts in Chromium. Accessibility targets stay in apps/electron/quality/budgets.json, the one source. See docs/quality.md before raising a budget.",
+  "bundle": {
+    "shellInitialJsGzipKb": 250,
+    "localeChunkGzipKb": 230,
+    "shellInitialCssKb": 300,
+    "workspaceInitialJsGzipKb": 2800
+  },
+  "runtime": {
+    "signInReadyMs": 3000,
+    "workspaceComposerReadyMs": 10000,
+    "keystrokeToPaintMs": 50
+  }
+}
