@@ -38,11 +38,15 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'kms': { inputs: ['purposes'], outputs: ['key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
   'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'email'], outputs: ['certificate_ids'] },
-  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes'], outputs: ['cdn_host_name'] },
+  // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
+  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name'] },
   'secrets': { inputs: ['names'], outputs: ['secret_refs'] },
   'api-service': {
-    inputs: ['image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port', 'internal_allowed_subnet_ids'],
-    outputs: ['public_url', 'internal_address'],
+    inputs: [
+      'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
+      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id',
+    ],
+    outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow

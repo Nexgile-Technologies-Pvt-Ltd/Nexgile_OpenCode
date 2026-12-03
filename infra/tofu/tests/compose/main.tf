@@ -9,6 +9,10 @@ locals {
   app_host    = "app.${var.domain}"
   frames_host = "frames.${var.frames_domain}"
   public_url  = "https://${local.app_host}"
+  # The name the CDN reaches platform-api's load balancer by, with a
+  # certificate in the environment's own region (on AWS an internal load
+  # balancer behind a CloudFront VPC origin).
+  api_origin_host = "api-origin.${var.domain}"
 
   # OPS-02 step 7: the secrets platform-api reads, mounted as <NAME>_FILE
   # except where the owning issue reads the variable itself (as = "env").
@@ -55,7 +59,10 @@ module "secrets" {
   env        = var.env
   names      = concat(keys(local.api_secrets), local.migration_secrets)
   kms_key_id = module.kms.key_ids["data"]
-  tags       = local.tags
+  # platform-api runs as object-storage's identity, which reads its own
+  # secrets and nothing else; the migrator's waits for OPS-03's task.
+  readers = { for name in keys(local.api_secrets) : name => [module.object_storage.platform_api_identity] }
+  tags    = local.tags
 }
 
 module "object_storage" {
@@ -84,6 +91,8 @@ module "object_storage" {
 module "api" {
   source        = "../../modules/api-service"
   env           = var.env
+  cluster_id    = module.cluster.cluster_id
+  identity      = { id = module.object_storage.platform_api_identity }
   image         = var.api.image
   cpu           = var.api.cpu
   memory_mb     = var.api.memory_mb
@@ -93,6 +102,8 @@ module "api" {
   # Runners reach the internal listener for PLT-15's runner API (OPS-11).
   internal_allowed_subnet_ids = module.network.runner_subnet_ids
   edge_allowed_cidrs          = var.api.edge_allowed_cidrs
+  origin_host_name            = local.api_origin_host
+  certificate_id              = module.dns.certificate_ids[local.api_origin_host]
   env_vars = {
     PLATFORM_PUBLIC_URL            = local.public_url
     PLATFORM_ALLOWED_ORIGINS       = local.public_url
@@ -123,7 +134,7 @@ module "dns" {
   source                = "../../modules/dns-tls"
   env                   = var.env
   zone_name             = var.domain
-  certificate_names     = [local.app_host]
+  certificate_names     = [local.app_host, local.api_origin_host]
   cdn_certificate_names = [local.app_host]
   records               = [{ name = "app", type = "CNAME", values = [module.cdn_app.cdn_host_name] }]
   tags                  = local.tags
@@ -148,7 +159,11 @@ module "cdn_app" {
   certificate_id = module.dns.certificate_ids[local.app_host]
   headers_file   = "apps/web/dist/_headers.json"
   api_origin_url = module.api.public_url
-  tags           = local.tags
+  # Where only the CDN sees the client's address (AWS), it reaches the API's
+  # load balancer from inside the network and enforces OPS-13's edge itself.
+  api_load_balancer = module.api.load_balancer
+  api_edge          = module.api.edge
+  tags              = local.tags
 }
 
 module "cdn_frames" {

@@ -11,9 +11,21 @@ locals {
 
   # Plain settings plus <NAME>_FILE for every secret mounted as a file. The
   # values of secrets mounted as env are injected by the platform at start.
+  # The listeners are the ports the module routes to, whatever env_vars says,
+  # on the pod's own interfaces (D2: every cloud runs the service on
+  # Kubernetes). The provider implementation's NetworkPolicy admits the
+  # internal listener from internal_allowed_subnet_ids only, which is what
+  # PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES asks for (PLT-15).
   environment = merge(
     var.env_vars,
-    { NEXGILE_ENV = var.env },
+    {
+      NEXGILE_ENV                            = var.env
+      PLATFORM_HOST                          = "0.0.0.0"
+      PLATFORM_PORT                          = tostring(var.port)
+      PLATFORM_INTERNAL_HOST                 = "0.0.0.0"
+      PLATFORM_INTERNAL_PORT                 = tostring(var.internal_port)
+      PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES = "1"
+    },
     { for k, s in var.secret_refs : "${k}_FILE" => "/run/secrets/${k}" if s.as == "file" },
   )
 

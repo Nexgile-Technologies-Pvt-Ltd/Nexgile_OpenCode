@@ -29,6 +29,10 @@ run "contracts_compose" {
     error_message = "The api-service never gets the migrator's credentials."
   }
   assert {
+    condition     = module.api.public_url == "https://api-origin.${var.domain}" && module.cdn_app.routes[0].origin_url == module.api.public_url
+    error_message = "The CDN reaches platform-api's load balancer by its origin host, which dns-tls certifies in the environment's region."
+  }
+  assert {
     condition     = output.deploy_subject == "repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:${var.env}"
     error_message = "The deploy role trusts only this environment's jobs."
   }

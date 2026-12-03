@@ -83,6 +83,47 @@ variable "subnet_ids" {
   }
 }
 
+variable "cluster_id" {
+  description = "The cluster module's cluster_id: the service runs on the environment's shared Kubernetes cluster (D2), on a node pool of its own."
+  type        = string
+  validation {
+    condition     = length(trimspace(var.cluster_id)) > 0
+    error_message = "cluster_id must name the environment's cluster (the cluster module's cluster_id)."
+  }
+}
+
+variable "identity" {
+  description = "Workload identity the service runs as when another module made it: { id = object-storage's platform_api_identity }, which may read and write the buckets (on AWS an IAM role that trusts EKS Pod Identity). The module adds the reads of secret_refs to it. Null: the module makes an identity of its own. An object, so the plan knows one is given while its id does not exist yet."
+  type = object({
+    id = string
+  })
+  default = null
+  validation {
+    condition     = var.identity == null || try(length(trimspace(var.identity.id)) > 0 && var.identity.id != "*", false)
+    error_message = "identity must be null or { id = <one workload identity> }, never empty or *."
+  }
+}
+
+variable "origin_host_name" {
+  description = "Host name the CDN reaches the public load balancer by, with certificate_id's certificate: public_url is then https://<origin_host_name>. Needed where the load balancer serves the CDN with a managed certificate (AWS); null for a service that is not public."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.origin_host_name == null || can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", coalesce(var.origin_host_name, "x")))
+    error_message = "origin_host_name must be a lower-case host name such as api-origin.example.com."
+  }
+}
+
+variable "certificate_id" {
+  description = "dns-tls's managed certificate for origin_host_name (certificate_ids[origin_host_name]), in the service's own region."
+  type        = string
+  default     = null
+  validation {
+    condition     = (var.certificate_id == null) == (var.origin_host_name == null)
+    error_message = "Set origin_host_name and certificate_id together, or neither."
+  }
+}
+
 variable "port" {
   description = "Public listener of the service (PLATFORM_PORT; platform-api's default 8080)."
   type        = number

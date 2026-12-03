@@ -3,6 +3,7 @@
 
 variables {
   env           = "production"
+  cluster_id    = "nexgile-production"
   image         = "registry.stub.invalid/nexgile-production/platform-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   cpu           = 1
   memory_mb     = 2048
@@ -41,6 +42,10 @@ run "platform_api_in_production" {
   assert {
     condition     = output.environment["DATABASE_URL_FILE"] == "/run/secrets/DATABASE_URL" && !contains(keys(output.environment), "DATABASE_URL")
     error_message = "Secrets mounted as files appear only as <NAME>_FILE paths."
+  }
+  assert {
+    condition     = output.environment["PLATFORM_PORT"] == "8080" && output.environment["PLATFORM_INTERNAL_PORT"] == "8081" && output.environment["PLATFORM_HOST"] == "0.0.0.0" && output.environment["PLATFORM_INTERNAL_HOST"] == "0.0.0.0" && output.environment["PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES"] == "1"
+    error_message = "The service listens on the ports the module routes to, on the pod's interfaces; the NetworkPolicy keeps the internal one private."
   }
   assert {
     condition     = output.secret_mounts["PLATFORM_SMTP_URL"].path == null && !contains(keys(output.environment), "PLATFORM_SMTP_URL_FILE")
@@ -248,4 +253,64 @@ run "open_range_past_the_edge_is_refused" {
     edge_allowed_cidrs = ["0.0.0.0/0"]
   }
   expect_failures = [var.edge_allowed_cidrs]
+}
+
+run "the_cdn_reaches_the_load_balancer_by_its_origin_host" {
+  command = plan
+  variables {
+    origin_host_name = "api-origin.example.com"
+    certificate_id   = "stub-certificate:api-origin.example.com"
+    identity         = { id = "stub-identity:production:platform-api-storage" }
+  }
+
+  assert {
+    condition     = output.public_url == "https://api-origin.example.com" && output.load_balancer.id == "stub-load-balancer:production:platform-api"
+    error_message = "public_url is the origin host, and the CDN gets the load balancer."
+  }
+}
+
+run "a_port_in_env_vars_never_moves_the_listener" {
+  command = plan
+  variables {
+    port     = 9080
+    env_vars = { PLATFORM_PORT = "1234", PLATFORM_INTERNAL_HOST = "127.0.0.1" }
+  }
+
+  assert {
+    condition     = output.environment["PLATFORM_PORT"] == "9080" && output.health_check.port == 9080 && output.environment["PLATFORM_INTERNAL_HOST"] == "0.0.0.0"
+    error_message = "The module's port wins over env_vars."
+  }
+}
+
+run "an_origin_host_without_its_certificate_is_refused" {
+  command = plan
+  variables {
+    origin_host_name = "api-origin.example.com"
+  }
+  expect_failures = [var.certificate_id]
+}
+
+run "an_origin_host_that_is_not_a_host_name_is_refused" {
+  command = plan
+  variables {
+    origin_host_name = "https://api-origin.example.com"
+    certificate_id   = "stub-certificate:api-origin.example.com"
+  }
+  expect_failures = [var.origin_host_name]
+}
+
+run "a_wildcard_identity_is_refused" {
+  command = plan
+  variables {
+    identity = { id = "*" }
+  }
+  expect_failures = [var.identity]
+}
+
+run "a_service_without_its_cluster_is_refused" {
+  command = plan
+  variables {
+    cluster_id = " "
+  }
+  expect_failures = [var.cluster_id]
 }

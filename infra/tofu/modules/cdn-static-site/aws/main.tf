@@ -33,6 +33,8 @@ locals {
     host = regex("^https://([^/:]+)", url)[0]
     port = try(tonumber(regex("^https://[^/:]+:([0-9]+)", url)[0]), 443)
     path = trimsuffix(try(regex("^https://[^/]+(/.*)$", url)[0], ""), "/")
+    # The API's internal load balancer, reached through a VPC origin.
+    vpc = var.api_load_balancer != null && url == var.api_origin_url
   } }
 
   # The paths a route leaves to the bucket (/.well-known/security.txt) come
@@ -49,6 +51,66 @@ locals {
   websocket_headers = ["Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol", "Sec-WebSocket-Extensions"]
 
   minimum_protocol_version = var.minimum_tls_version == "1.3" ? "TLSv1.3_2025" : "TLSv1.2_2021"
+
+  # OPS-13 step 5 on CloudFront's web ACL, the only place that sees the
+  # client's address: the API's paths as WAF matches them.
+  api_path_matches = [for r in local.api_routes : {
+    search   = trimsuffix(r.path_pattern, "*")
+    position = endswith(r.path_pattern, "*") ? "STARTS_WITH" : "EXACTLY"
+  }]
+  # WAF reads at most the first 64 KB of a body, so the body limit is a
+  # Content-Length above max_body.bytes: a regular expression matching exactly
+  # the whole numbers greater than the limit (leading zeros allowed). A body
+  # sent without Content-Length is left to platform-api's own limit.
+  body_limit        = var.api_edge == null ? "0" : format("%d", var.api_edge.max_body.bytes)
+  body_limit_digits = [for c in split("", local.body_limit) : tonumber(c)]
+  body_limit_length = length(local.body_limit)
+  body_limit_pattern = "^0*(${join("|", concat(
+    ["[1-9][0-9]{${local.body_limit_length},}"],
+    [for i, d in local.body_limit_digits : "${substr(local.body_limit, 0, i)}[${d + 1}-9]${local.body_limit_length - i - 1 > 0 ? "[0-9]{${local.body_limit_length - i - 1}}" : ""}" if d < 9],
+  ))})$"
+  # Staging's load-test and penetration-test ranges, one IP set per family.
+  exempt_cidrs = var.api_edge == null ? {} : { for family, cidrs in {
+    IPV4 = [for c in var.api_edge.rate_limit.exempt_cidrs : c if !strcontains(c, ":")]
+    IPV6 = [for c in var.api_edge.rate_limit.exempt_cidrs : c if strcontains(c, ":")]
+  } : family => cidrs if length(cidrs) > 0 }
+}
+
+# The API's internal load balancer (api-service/aws): CloudFront reaches it
+# through an elastic network interface in its VPC, so it has no address on the
+# internet and needs no shared secret header.
+resource "aws_cloudfront_vpc_origin" "api" {
+  count = var.api_load_balancer == null ? 0 : 1
+  vpc_origin_endpoint_config {
+    name                   = "nexgile-${var.env}-${var.bucket}-api"
+    arn                    = var.api_load_balancer.id
+    http_port              = 80
+    https_port             = local.route_origins[var.api_origin_url].port
+    origin_protocol_policy = "https-only"
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
+  tags = local.tags
+
+  lifecycle {
+    precondition {
+      condition     = can(regex("^arn:aws[a-z-]*:elasticloadbalancing:[a-z0-9-]+:[0-9]{12}:loadbalancer/app/", var.api_load_balancer.id))
+      error_message = "On AWS, api_load_balancer is { id = the API's Application Load Balancer ARN } (api-service's load_balancer)."
+    }
+  }
+}
+
+resource "aws_wafv2_ip_set" "exempt" {
+  for_each           = local.exempt_cidrs
+  region             = "us-east-1"
+  name               = "nexgile-${var.env}-${var.bucket}-edge-exempt-${lower(each.key)}"
+  description        = "nexgile ${var.env}: load-test and penetration-test ranges past the API's per-IP limit (OPS-08, OPS-15)"
+  scope              = "CLOUDFRONT"
+  ip_address_version = each.key
+  addresses          = each.value
+  tags               = local.tags
 }
 
 resource "aws_cloudfront_cache_policy" "files" {
@@ -168,8 +230,9 @@ resource "aws_cloudfront_function" "request" {
 # AWS WAF in front of the distribution (CloudFront's web ACLs live in
 # us-east-1): AWS's managed lists of known bad addresses and request patterns,
 # which seldom block real traffic. The common rule set is left out: it refuses
-# bodies over 8 KB, and uploads go through /api/*. OPS-13's per-address limit
-# and body limit come with api-service (its edge output).
+# bodies over 8 KB, and uploads go through /api/*. Then OPS-13's edge from
+# api-service (api_edge): the body limit, the exempt ranges, which skip only
+# the per-IP limit after it, and the per-IP limit on the API's paths.
 resource "aws_wafv2_web_acl" "this" {
   region      = "us-east-1"
   name        = "nexgile-${var.env}-${var.bucket}"
@@ -193,6 +256,124 @@ resource "aws_wafv2_web_acl" "this" {
         managed_rule_group_statement {
           vendor_name = "AWS"
           name        = rule.key
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "nexgile-${var.env}-${var.bucket}-${rule.key}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  dynamic "rule" {
+    for_each = var.api_edge == null ? {} : { api-body-limit = var.api_edge.max_body }
+    content {
+      name     = rule.key
+      priority = 30
+      action {
+        block {
+          custom_response {
+            response_code = rule.value.status
+          }
+        }
+      }
+      statement {
+        regex_match_statement {
+          regex_string = local.body_limit_pattern
+          field_to_match {
+            single_header {
+              name = "content-length"
+            }
+          }
+          text_transformation {
+            priority = 0
+            type     = "NONE"
+          }
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "nexgile-${var.env}-${var.bucket}-${rule.key}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  dynamic "rule" {
+    for_each = length(local.exempt_cidrs) == 0 ? {} : { api-edge-exempt = { for family, set in aws_wafv2_ip_set.exempt : family => set.arn } }
+    content {
+      name     = rule.key
+      priority = 35
+      action {
+        allow {}
+      }
+      statement {
+        dynamic "ip_set_reference_statement" {
+          for_each = length(rule.value) == 1 ? rule.value : {}
+          content {
+            arn = ip_set_reference_statement.value
+          }
+        }
+        dynamic "or_statement" {
+          for_each = length(rule.value) > 1 ? [rule.value] : []
+          content {
+            dynamic "statement" {
+              for_each = or_statement.value
+              content {
+                ip_set_reference_statement {
+                  arn = statement.value
+                }
+              }
+            }
+          }
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "nexgile-${var.env}-${var.bucket}-${rule.key}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  dynamic "rule" {
+    for_each = var.api_edge == null ? {} : { api-rate-limit = var.api_edge.rate_limit }
+    content {
+      name     = rule.key
+      priority = 40
+      action {
+        block {
+          custom_response {
+            response_code = rule.value.status
+          }
+        }
+      }
+      statement {
+        rate_based_statement {
+          limit                 = rule.value.requests
+          evaluation_window_sec = rule.value.window_seconds
+          aggregate_key_type    = "IP"
+          scope_down_statement {
+            or_statement {
+              dynamic "statement" {
+                for_each = local.api_path_matches
+                content {
+                  byte_match_statement {
+                    search_string         = statement.value.search
+                    positional_constraint = statement.value.position
+                    field_to_match {
+                      uri_path {}
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
       visibility_config {
@@ -233,13 +414,24 @@ resource "aws_cloudfront_distribution" "this" {
       origin_id   = origin.value.id
       domain_name = origin.value.host
       origin_path = origin.value.path
-      custom_origin_config {
-        http_port                = 80
-        https_port               = origin.value.port
-        origin_protocol_policy   = "https-only"
-        origin_ssl_protocols     = ["TLSv1.2"]
-        origin_read_timeout      = 60
-        origin_keepalive_timeout = 60
+      dynamic "custom_origin_config" {
+        for_each = origin.value.vpc ? [] : [origin.value]
+        content {
+          http_port                = 80
+          https_port               = custom_origin_config.value.port
+          origin_protocol_policy   = "https-only"
+          origin_ssl_protocols     = ["TLSv1.2"]
+          origin_read_timeout      = 60
+          origin_keepalive_timeout = 60
+        }
+      }
+      dynamic "vpc_origin_config" {
+        for_each = origin.value.vpc ? [aws_cloudfront_vpc_origin.api[0].id] : []
+        content {
+          vpc_origin_id            = vpc_origin_config.value
+          origin_read_timeout      = 60
+          origin_keepalive_timeout = 60
+        }
       }
     }
   }

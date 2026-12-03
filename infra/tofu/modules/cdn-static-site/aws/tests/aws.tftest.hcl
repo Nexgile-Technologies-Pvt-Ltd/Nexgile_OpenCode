@@ -18,6 +18,16 @@ mock_provider "aws" {
       arn = "arn:aws:wafv2:us-east-1:111111111111:global/webacl/nexgile-staging-web-static/00000000-0000-0000-0000-000000000000"
     }
   }
+  mock_resource "aws_cloudfront_vpc_origin" {
+    defaults = {
+      id = "vo_0123456789abcdefghijkl"
+    }
+  }
+  mock_resource "aws_wafv2_ip_set" {
+    defaults = {
+      arn = "arn:aws:wafv2:us-east-1:111111111111:global/ipset/nexgile-staging-web-static-edge-exempt/00000000-0000-0000-0000-000000000000"
+    }
+  }
   mock_resource "aws_cloudfront_function" {
     defaults = {
       arn = "arn:aws:cloudfront::111111111111:function/nexgile-staging-web-static-headers"
@@ -108,6 +118,136 @@ run "routes_go_to_their_origin_uncached_with_the_contract_headers" {
     condition     = !contains(one(one(aws_cloudfront_origin_request_policy.routes["1"].headers_config).headers).items, "Sec-WebSocket-Key")
     error_message = "Only a WebSocket route passes the upgrade headers."
   }
+}
+
+run "the_api_load_balancer_is_reached_inside_the_vpc" {
+  command = plan
+  variables {
+    api_load_balancer = { id = "arn:aws:elasticloadbalancing:us-east-2:111111111111:loadbalancer/app/nexgile-staging-platform-api/0123456789abcdef" }
+  }
+
+  assert {
+    condition     = one(aws_cloudfront_vpc_origin.api[0].vpc_origin_endpoint_config).arn == var.api_load_balancer.id && one(aws_cloudfront_vpc_origin.api[0].vpc_origin_endpoint_config).origin_protocol_policy == "https-only" && one(aws_cloudfront_vpc_origin.api[0].vpc_origin_endpoint_config).https_port == 443
+    error_message = "A VPC origin reaches the API's internal load balancer over HTTPS."
+  }
+  assert {
+    condition     = one([for o in aws_cloudfront_distribution.this.origin : length(o.custom_origin_config) if o.origin_id == "route-0"]) == 0 && one([for o in aws_cloudfront_distribution.this.origin : length(o.vpc_origin_config) if o.origin_id == "route-0"]) == 1
+    error_message = "The API origin goes through the VPC origin, not over the internet."
+  }
+  assert {
+    condition     = one([for o in aws_cloudfront_distribution.this.origin : o.domain_name if o.origin_id == "route-0"]) == "api-origin.staging.example.com"
+    error_message = "CloudFront checks the load balancer's certificate against the origin host."
+  }
+}
+
+run "an_api_load_balancer_that_is_not_an_alb_is_refused" {
+  command = plan
+  variables {
+    api_load_balancer = { id = "nexgile-staging-platform-api" }
+  }
+  expect_failures = [aws_cloudfront_vpc_origin.api]
+}
+
+run "ops_13_edge_on_cloudfront_waf" {
+  command = apply
+  variables {
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = ["198.51.100.0/24", "2001:db8:1::/64"] }
+      max_body   = { bytes = 52428800, status = 413 }
+    }
+  }
+
+  assert {
+    condition     = [for r in sort([for r in aws_wafv2_web_acl.this.rule : format("%03d %s", r.priority, r.name)]) : r] == ["010 AWSManagedRulesAmazonIpReputationList", "020 AWSManagedRulesKnownBadInputsRuleSet", "030 api-body-limit", "035 api-edge-exempt", "040 api-rate-limit"]
+    error_message = "The managed lists, then the body limit, then the exempt ranges (which skip only the rate limit), then the per-IP limit."
+  }
+  assert {
+    condition     = one([for r in aws_wafv2_web_acl.this.rule : one(one(r.statement).rate_based_statement).limit if r.name == "api-rate-limit"]) == 1200 && one([for r in aws_wafv2_web_acl.this.rule : one(one(r.statement).rate_based_statement).evaluation_window_sec if r.name == "api-rate-limit"]) == 60 && one([for r in aws_wafv2_web_acl.this.rule : one(one(r.statement).rate_based_statement).aggregate_key_type if r.name == "api-rate-limit"]) == "IP"
+    error_message = "1,200 requests a minute per client address."
+  }
+  assert {
+    condition     = one([for r in aws_wafv2_web_acl.this.rule : one(one(one(r.action).block).custom_response).response_code if r.name == "api-rate-limit"]) == 429 && one([for r in aws_wafv2_web_acl.this.rule : one(one(one(r.action).block).custom_response).response_code if r.name == "api-body-limit"]) == 413
+    error_message = "Too many requests answer 429, too large a body 413."
+  }
+  assert {
+    condition     = toset([for s in one(one(one(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-rate-limit"]).statement).rate_based_statement).scope_down_statement).or_statement).statement : "${one(s.byte_match_statement).positional_constraint} ${one(s.byte_match_statement).search_string}"]) == toset(["STARTS_WITH /api/", "EXACTLY /mcp", "STARTS_WITH /.well-known/"])
+    error_message = "The per-IP limit counts the API's paths, not the site's files."
+  }
+  assert {
+    condition = alltrue([for v, over in { "52428801" = true, "52428800" = false, "52428799" = false, "100000000" = true, "052428801" = true, "60000000" = true, "1" = false } :
+    can(regex(one(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-body-limit"]).statement).regex_match_statement).regex_string, v)) == over])
+    error_message = "The body limit matches exactly a Content-Length above 50 MB."
+  }
+  assert {
+    condition     = one(one(one(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-body-limit"]).statement).regex_match_statement).field_to_match).single_header).name == "content-length"
+    error_message = "The body limit reads Content-Length."
+  }
+  assert {
+    condition     = aws_wafv2_ip_set.exempt["IPV4"].addresses == toset(["198.51.100.0/24"]) && aws_wafv2_ip_set.exempt["IPV6"].addresses == toset(["2001:db8:1::/64"]) && length(one(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-edge-exempt"]).statement).or_statement).statement) == 2
+    error_message = "One IP set per family, and either lets the generators past the rate limit."
+  }
+  assert {
+    condition     = length(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-edge-exempt"]).action[0].allow) == 1
+    error_message = "The exempt ranges are allowed after the body limit, so only the rate limit is skipped."
+  }
+}
+
+run "one_exempt_family_needs_no_or" {
+  command = apply
+  variables {
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 600, window_seconds = 60, status = 429, exempt_cidrs = ["198.51.100.0/24"] }
+      max_body   = { bytes = 10485760, status = 413 }
+    }
+  }
+
+  assert {
+    condition     = length(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-edge-exempt"]).statement).ip_set_reference_statement) == 1 && keys(aws_wafv2_ip_set.exempt) == ["IPV4"]
+    error_message = "One range family is a single IP set reference."
+  }
+  assert {
+    condition     = can(regex(one(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-body-limit"]).statement).regex_match_statement).regex_string, "10485761")) && !can(regex(one(one(one([for r in aws_wafv2_web_acl.this.rule : r if r.name == "api-body-limit"]).statement).regex_match_statement).regex_string, "10485760"))
+    error_message = "A stricter body limit moves the pattern with it."
+  }
+}
+
+run "production_exempts_nobody" {
+  command = apply
+  variables {
+    env = "production"
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 52428800, status = 413 }
+    }
+  }
+
+  assert {
+    condition     = length(aws_wafv2_ip_set.exempt) == 0 && !contains([for r in aws_wafv2_web_acl.this.rule : r.name], "api-edge-exempt")
+    error_message = "Without exempt ranges there is no IP set and no allow rule."
+  }
+}
+
+run "an_edge_without_the_api_is_refused" {
+  command = plan
+  variables {
+    api_origin_url = null
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 52428800, status = 413 }
+    }
+  }
+  expect_failures = [var.api_edge]
+}
+
+run "an_edge_looser_than_ops_13_is_refused" {
+  command = plan
+  variables {
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 5000, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 52428800, status = 413 }
+    }
+  }
+  expect_failures = [var.api_edge]
 }
 
 run "files_are_kept_as_their_cache_rules_say" {

@@ -156,3 +156,39 @@ run "headers_file_is_required" {
   }
   expect_failures = [var.headers_file]
 }
+
+run "the_api_edge_and_load_balancer_come_with_the_api_route" {
+  command = plan
+  variables {
+    api_load_balancer = { id = "stub-load-balancer:staging:platform-api" }
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 52428800, status = 413 }
+    }
+  }
+
+  assert {
+    condition     = length(output.routes) >= 3
+    error_message = "The API's edge and load balancer are accepted with the API route."
+  }
+}
+
+run "a_load_balancer_without_the_api_route_is_refused" {
+  command = plan
+  variables {
+    api_origin_url    = null
+    api_load_balancer = { id = "stub-load-balancer:staging:platform-api" }
+  }
+  expect_failures = [var.api_load_balancer]
+}
+
+run "a_body_limit_over_50_mb_is_refused" {
+  command = plan
+  variables {
+    api_edge = {
+      rate_limit = { key = "client_ip", paths = "/*", requests = 1200, window_seconds = 60, status = 429, exempt_cidrs = [] }
+      max_body   = { bytes = 104857600, status = 413 }
+    }
+  }
+  expect_failures = [var.api_edge]
+}
