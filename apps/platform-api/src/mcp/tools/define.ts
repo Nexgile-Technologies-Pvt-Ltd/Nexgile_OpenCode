@@ -1,0 +1,208 @@
+/**
+ * How a tool of the Specs MCP server is written and run (HND-01 step 4). A tool module is `{ name, register(server,
+ * deps, ctx) }`; `defineSpecsTool(name, handler)` makes one from a handler that gets the parsed input and answers the
+ * structured result and a short Markdown text.
+ *
+ * Every call goes through `runTool`, not the SDK's own `tools/call` handler (`installToolCalls` replaces it), so that:
+ * - input that does not match the tool's strict schema answers the tool error `invalid_input` with the issues (the
+ *   SDK answers a text-only error);
+ * - a tool the client's allow-list leaves out (client-tools.ts) answers `forbidden`, an unknown tool a JSON-RPC error;
+ * - a call that takes longer than 15 seconds answers `timeout`;
+ * - SPC refusals become tool errors (errors.ts), and anything else a JSON-RPC internal error with the request id, logged.
+ * The schemas, names and descriptions come from `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
+ */
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import { isDbUnavailable } from '@nexgile/db'
+import type { z } from 'zod'
+import type { OAuthPrincipal } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { SpecsRequestMeta } from '../../specs/activity.ts'
+import type { SpecsActor } from '../../specs/authz.ts'
+import type { McpClientInfo } from '../actor.ts'
+import { toolError, toolErrorOf } from '../errors.ts'
+import { withRequestId } from '../idempotency.ts'
+import type { McpStore } from '../store.ts'
+
+/** A call that takes longer answers the tool error `timeout` (step 7). */
+export const TOOL_TIMEOUT_MS = 15_000
+
+/** What the tools use: the app's dependencies and the endpoint's own reads. */
+export interface McpToolDeps {
+  app: AppDeps
+  store: McpStore
+}
+
+/** The request a tool runs in: who calls, through which client, and the request's log and signal. */
+export interface McpToolContext {
+  principal: OAuthPrincipal
+  actor: SpecsActor
+  /** The client as its last `initialize` named itself (kept on the grant), or null. */
+  client: McpClientInfo | null
+  requestId: string
+  /** The request's id, address and user agent, for the audit rows of the changes a tool makes. */
+  meta: SpecsRequestMeta
+  log: Logger
+  signal: AbortSignal
+}
+
+export interface SpecsMcpToolModule {
+  name: string
+  register(server: McpServer, deps: McpToolDeps, ctx: McpToolContext): void
+}
+
+/** What a tool answers: the structured result (checked against its output schema) and a short Markdown summary. */
+export interface ToolAnswer<N extends SpecsMcpToolName> {
+  result: SpecsMcpToolOutput<N>
+  text: string
+}
+
+export type ToolHandler<N extends SpecsMcpToolName> = (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<ToolAnswer<N>>
+
+type ToolCall = (args: unknown) => Promise<CallToolResult>
+
+/** The calls of each server's tools, by name (filled by `registerSpecsTool`, read by `installToolCalls`). */
+const CALLS = new WeakMap<McpServer, Map<string, ToolCall>>()
+
+function callsOf(server: McpServer): Map<string, ToolCall> {
+  let calls = CALLS.get(server)
+  if (!calls) {
+    calls = new Map()
+    CALLS.set(server, calls)
+  }
+  return calls
+}
+
+/**
+ * A tool module of one of `SPECS_MCP_TOOLS`. A write tool's call with a `requestId` runs once per grant and
+ * `requestId` (idempotency.ts): a retry gets the first answer.
+ */
+export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: ToolHandler<N>): SpecsMcpToolModule {
+  return {
+    name,
+    register(server, deps, ctx) {
+      const write = SPECS_MCP_TOOLS[name].access === 'write'
+      registerSpecsTool(
+        server,
+        name,
+        (input) => {
+          const run = () => handler(deps, input as SpecsMcpToolInput<N>, ctx)
+          return write ? withRequestId(deps.app.idempotency, ctx.principal.grantId, name, input as Record<string, unknown>, run) : run()
+        },
+        ctx,
+      )
+    },
+  }
+}
+
+interface ToolDefinitionLike {
+  access: 'read' | 'write'
+  title: string
+  description: string
+  input: z.ZodType
+  output: z.ZodType
+  idempotent?: boolean
+}
+
+/** Register `name` on `server` (listed by `tools/list`) and keep its call for `installToolCalls`. */
+export function registerSpecsTool(
+  server: McpServer,
+  name: string,
+  run: (input: unknown) => Promise<{ result: unknown; text: string }>,
+  ctx: McpToolContext,
+  def: ToolDefinitionLike = SPECS_MCP_TOOLS[name as SpecsMcpToolName],
+): void {
+  const call: ToolCall = (args) => runTool(name, def, run, args, ctx)
+  server.registerTool(
+    name,
+    {
+      title: def.title,
+      description: def.description,
+      inputSchema: def.input,
+      outputSchema: def.output,
+      annotations: {
+        title: def.title,
+        readOnlyHint: def.access === 'read',
+        destructiveHint: false,
+        idempotentHint: def.access === 'read' || def.idempotent === true,
+        openWorldHint: false,
+      },
+    } as never,
+    // Not used: installToolCalls answers `tools/call` through `call`.
+    (async (args: unknown) => call(args)) as never,
+  )
+  callsOf(server).set(name, call)
+}
+
+/** The issues of a refused input, as `path: message` (at most 10). */
+function issuesOf(error: z.ZodError): string[] {
+  return error.issues.slice(0, 10).map((i) => `${i.path.join('.') || '(arguments)'}: ${i.message}`)
+}
+
+class ToolTimeout extends Error {}
+
+async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ToolTimeout()), ms)
+  })
+  try {
+    return await Promise.race([work, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function runTool(
+  name: string,
+  def: ToolDefinitionLike,
+  run: (input: unknown) => Promise<{ result: unknown; text: string }>,
+  args: unknown,
+  ctx: McpToolContext,
+  timeoutMs: number = TOOL_TIMEOUT_MS,
+): Promise<CallToolResult> {
+  const parsed = def.input.safeParse(args ?? {})
+  if (!parsed.success) {
+    const issues = issuesOf(parsed.error)
+    return toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues })
+  }
+  let answer: { result: unknown; text: string }
+  try {
+    answer = await withTimeout(run(parsed.data), timeoutMs)
+  } catch (err) {
+    if (err instanceof ToolTimeout) {
+      ctx.log.warn('MCP tool timed out', { event: 'mcp.tool_failed', tool: name, code: 'timeout' })
+      return toolError('timeout')
+    }
+    const known = toolErrorOf(err)
+    if (known) return known
+    const unavailable = isDbUnavailable(err)
+    ctx.log[unavailable ? 'warn' : 'error']('MCP tool failed', { event: 'mcp.tool_failed', tool: name, code: unavailable ? 'unavailable' : 'internal', err })
+    throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
+  }
+  const checked = def.output.safeParse(answer.result)
+  if (!checked.success) {
+    ctx.log.error('MCP tool result does not match its output schema', { event: 'mcp.tool_failed', tool: name, code: 'internal', reason: issuesOf(checked.error).join('; ') })
+    throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
+  }
+  return { content: [{ type: 'text', text: answer.text }], structuredContent: checked.data as Record<string, unknown> }
+}
+
+/**
+ * Answer `tools/call` through the tools registered with `registerSpecsTool`. `known` are the names of every tool
+ * module, so a tool the client's allow-list left out answers `forbidden` rather than "unknown tool". Call it after the
+ * tools are registered; a server with no tool registered has no `tools/call`.
+ */
+export function installToolCalls(server: McpServer, known: readonly string[]): void {
+  const calls = callsOf(server)
+  if (calls.size === 0) return
+  server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const name = request.params.name
+    const call = calls.get(name)
+    if (call) return call(request.params.arguments)
+    if (known.includes(name)) return toolError('forbidden', `This client may not call ${name}.`)
+    throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`)
+  })
+}

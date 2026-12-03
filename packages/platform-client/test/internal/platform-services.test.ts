@@ -36,14 +36,20 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent and SAG-07\'s code-index', () => {
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent, SAG-07\'s code-index and HND-02\'s handoff', () => {
     expect(PLATFORM_SERVICES).toEqual({
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
       'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
       'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
       'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
+      handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
     })
+  })
+
+  test('HND-02: handoff has no channel that merges a pull request', () => {
+    expect(PLATFORM_SERVICES.handoff.channels).not.toContain('threads:prAction')
+    expect(PLATFORM_SERVICES.handoff.channels).not.toContain('threads:setPrSwitch')
   })
 
   test('every entry has a service name the token can carry and distinct channel names', () => {

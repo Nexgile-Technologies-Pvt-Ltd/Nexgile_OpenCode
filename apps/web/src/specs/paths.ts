@@ -6,7 +6,7 @@
  *   ''                                   Specs home: the organisation's projects
  *   'new'                                a new project
  *   '<KEY>'                              the project home: specs and recent activity
- *   '<KEY>/settings[/<tab>]'             general, members, repositories
+ *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
@@ -20,7 +20,7 @@ import { PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN } from '@nexgile/pla
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */

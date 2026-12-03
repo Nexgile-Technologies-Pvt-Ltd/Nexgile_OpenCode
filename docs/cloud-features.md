@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-892 channels.
+893 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 711 | 0 |
+| Served by runner | 712 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 127 | |
@@ -1656,7 +1656,7 @@ Works in the cloud:
 
 ### threads
 
-64 channels: 62 work, 2 not offered.
+65 channels: 63 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1724,6 +1724,7 @@ Works in the cloud:
 | `threads:continueChat` | Served by runner | editor and up | As on the desktop. |
 | `threads:compareThreads` | Served by runner | viewer and up | As on the desktop. |
 | `threads:keepAttempt` | Served by runner | editor and up | As on the desktop. |
+| `threads:startWorkItemThread` | Served by runner | platform services only | HND-02: a work item's thread (Run in cloud), from platform-api's handoff service acting for the person who asked. Its folder only inside the checkouts folder (runner override). |
 
 Not offered:
 

@@ -6,6 +6,8 @@
  *   has work items, and with `key_taken` when another project uses it.
  * - Members (everyone who can see the project; role controls with `members.manage`): `MembersTable.tsx`.
  * - Repositories (`repositories.manage`): `RepositoryPicker.tsx`.
+ * - Pull requests (`project.manage` for the switches, `repositories.manage` for Re-scan): SPC-12's
+ *   `prs/PullRequestSettings.tsx`.
  *
  * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
  * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
@@ -22,6 +24,7 @@ import { MembersSettings } from '../components/MembersTable'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
+import { PullRequestSettings } from '../prs/PullRequestSettings'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
 import { projectSettingsPath, type SettingsTab } from '../paths'
@@ -35,6 +38,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   general: 'specs.project.settings.general',
   members: 'specs.project.settings.members',
   repositories: 'specs.project.settings.repositories',
+  'pull-requests': 'specs.project.settings.pullRequests',
 }
 
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
@@ -83,6 +87,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
           {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}
+          {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>

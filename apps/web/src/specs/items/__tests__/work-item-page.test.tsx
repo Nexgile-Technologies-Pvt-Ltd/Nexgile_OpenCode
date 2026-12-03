@@ -35,6 +35,7 @@ function page(overrides: Partial<WorkItemViewProps> = {}): string {
       onAddDependency={noop}
       onRemoveDependency={noop}
       onAddLink={noop}
+      onUnlink={noop}
       onComment={noop}
       {...overrides}
     />,
@@ -141,6 +142,21 @@ describe('the item page', () => {
     expect(text).toContain('changed Assignee from Unassigned to Ola Other')
     expect(html).toContain('data-item-event-source="mcp"')
     expect(text).toContain('edited Purpose')
+  })
+
+  test('SPC-12: linked pull requests show with Unlink for an editor only; a change GitHub made names its pull request', () => {
+    const pr = { id: '01a2273d-97a2-7000-9e62-0000000000f1', kind: 'pull_request' as const, origin: 'mention' as const, createdBy: null, createdAt: '2026-12-01T11:00:00.000Z', ref: { repo: 'octo-org/alpha', number: 7, url: 'https://github.com/octo-org/alpha/pull/7', title: 'NEX-1 Store users', state: 'open' as const, checks: 'passing' as const, review: null, headRef: 'nex-1-users', author: 'octocat', updatedAt: '2026-12-01T11:30:00.000Z', mergedAt: null, staleSince: null } }
+    const thread = { id: '01a2273d-97a2-7000-9e62-0000000000f2', kind: 'thread' as const, origin: 'thread' as const, createdBy: ME, createdAt: '2026-12-01T11:00:00.000Z', ref: { workspaceId: '01a2273d-97a2-7000-9e62-0000000000f3', threadId: '01a2273d-97a2-7000-9e62-0000000000f4', url: null } }
+    const item = workItem({ taskRef: null, status: 'in_review', links: [pr, thread] })
+    const events = [event({ field: 'status', old: 'ready', new: 'in_review', source: 'github', actorUserId: null, actorName: null, sourceRef: 'octo-org/alpha#7' })]
+    const html = page({ item, events })
+    expect(html).toContain('data-pr="octo-org/alpha#7"')
+    expect(html).toContain('data-pr-unlink')
+    expect(html).toContain('data-item-link="thread"')
+    expect(textOf(html)).toContain(`${en('specs.prs.historySource', { pr: 'octo-org/alpha#7' })} changed Status from Ready to In review`)
+    const commenter = page({ item, events, project: project({ myRole: 'commenter', allowed: ALLOWED.commenter }) })
+    expect(commenter).toContain('data-pr="octo-org/alpha#7"')
+    expect(commenter).not.toContain('data-pr-unlink')
   })
 
   test('comments are Markdown drawn as text, with an agent badge', () => {

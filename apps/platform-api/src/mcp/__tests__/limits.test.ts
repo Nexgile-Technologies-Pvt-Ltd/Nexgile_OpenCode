@@ -1,0 +1,64 @@
+/**
+ * HND-01 step 7: the grant's hourly limits. Every `tools/call` counts as a call, a write tool also as a write; past
+ * either the request answers 429 with `Retry-After` and no tool runs. A batch counts each message.
+ */
+import { describe, expect, test } from 'bun:test'
+import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
+import { chargeGrant, chargeOf } from '../limits.ts'
+import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
+import { setup } from './helpers.ts'
+
+const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
+
+describe('chargeOf', () => {
+  test('calls are tools/call messages; writes are the write tools the client may call', () => {
+    expect(chargeOf(call('whoami'), 'c')).toEqual({ calls: 1, writes: 0 })
+    expect(chargeOf(call('add_comment'), 'c')).toEqual({ calls: 1, writes: 1 })
+    expect(chargeOf([call('add_comment'), call('get_work_item', 2), { jsonrpc: '2.0', id: 3, method: 'ping' }], 'c')).toEqual({ calls: 2, writes: 1 })
+    expect(chargeOf({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'c')).toEqual({ calls: 0, writes: 0 })
+    // the allow-list refuses the agent client's writes (the server answers them forbidden), so they are calls only
+    expect(chargeOf(call('add_comment'), SPECS_AGENT_CLIENT_ID)).toEqual({ calls: 1, writes: 0 })
+  })
+})
+
+describe('chargeGrant', () => {
+  test('the 61st write of an hour is refused with the seconds until the window frees one', async () => {
+    let now = 1_000_000
+    const store = new MemoryRateLimitStore({ now: () => now })
+    const limits = { callsPerHourPerGrant: 600, writesPerHourPerGrant: 60 }
+    for (let i = 0; i < 60; i++) expect(await chargeGrant(store, limits, 'g', { calls: 1, writes: 1 }, now)).toBeNull()
+    const over = await chargeGrant(store, limits, 'g', { calls: 1, writes: 1 }, now)
+    expect(over?.limit).toBe('grant_writes')
+    expect(over?.error.status).toBe(429)
+    expect(over?.error.code).toBe('rate_limited')
+    expect(Number(over?.error.headers['Retry-After'])).toBeGreaterThan(0)
+    // reads still go on, and another grant is counted apart
+    expect(await chargeGrant(store, limits, 'g', { calls: 1, writes: 0 }, now)).toBeNull()
+    expect(await chargeGrant(store, limits, 'other', { calls: 1, writes: 1 }, now)).toBeNull()
+    now += 2 * 3_600_000
+    expect(await chargeGrant(store, limits, 'g', { calls: 1, writes: 1 }, now)).toBeNull()
+  })
+})
+
+describe('POST /mcp past the grant limits', () => {
+  test('429 with Retry-After for the call past MCP_CALLS_PER_HOUR_PER_GRANT; nothing runs', async () => {
+    const s = await setup({ mcp: { callsPerHourPerGrant: 2, writesPerHourPerGrant: 1 } })
+    expect((await s.request({ body: call('whoami') })).status).toBe(200)
+    expect((await s.request({ body: call('whoami', 2) })).status).toBe(200)
+    const third = await s.request({ body: call('whoami', 3) })
+    expect(third.status).toBe(429)
+    expect(Number(third.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(((await third.json()) as { error: { code: string } }).error.code).toBe('rate_limited')
+    expect(s.store.whoamiCalls).toBe(2)
+    // initialize and tools/list are not tool calls
+    expect((await s.request({ body: { jsonrpc: '2.0', id: 4, method: 'tools/list' } })).status).toBe(200)
+    expect(s.logs().some((l) => l.event === 'rate_limited' && l.reason === 'grant_calls')).toBe(true)
+  })
+
+  test('429 for the write past MCP_WRITES_PER_HOUR_PER_GRANT, counted in a batch too', async () => {
+    const s = await setup({ mcp: { callsPerHourPerGrant: 100, writesPerHourPerGrant: 1 } })
+    const batch = await s.request({ body: [call('add_comment'), call('suggest_spec_change', 2)] })
+    expect(batch.status).toBe(429)
+    expect(s.logs().some((l) => l.event === 'rate_limited' && l.reason === 'grant_writes')).toBe(true)
+  })
+})

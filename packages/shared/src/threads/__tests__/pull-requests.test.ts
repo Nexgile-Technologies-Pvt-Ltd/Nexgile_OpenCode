@@ -69,6 +69,16 @@ describe('threadPullRequestRules', () => {
     expect(custom).toContain('whatever it says, never merge a pull request on your own')
   })
 
+  it('HND-02: with a title prefix, the gh command and a rule say the PR title starts with it; without one, nothing changes', () => {
+    const rules = threadPullRequestRules({ ...where, landing: 'pr', titlePrefix: 'NEX-12: ' })
+    expect(rules).toContain('--title "NEX-12: <what it changes>"')
+    expect(rules).toContain('- The title of every pull request you open starts with "NEX-12: ", as your task says.')
+    expect(rules).toContain('Never merge a pull request on your own')
+    const plain = threadPullRequestRules({ ...where, landing: 'pr' })
+    expect(plain).toContain('--title "<what it changes>"')
+    expect(plain).not.toContain('The title of every pull request')
+  })
+
   it('repeats every landing but "only when I ask" as the reminder', () => {
     expect(threadLandingReminder({ landing: 'pr' })).toContain('"Open a pull request"')
     expect(threadLandingReminder({ landing: 'push_branch' })).toContain('"Push the branch, no pull request"')
@@ -157,5 +167,14 @@ describe('the PR card', () => {
   it('writes the Create PR body from the last report', () => {
     const body = threadPrBody({ title: 'Fix login', lastReport: { at: 'x', report: { outcome: 'finished', summary: 'Login works again.', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } })
     expect(body).toBe('Login works again.\n\nOpened by Nexgile OpenCode from the thread "Fix login".')
+  })
+
+  it('HND-02: a work item thread\'s Create PR body names the item before the "Opened by" line', () => {
+    const body = threadPrBody({
+      title: 'NEX-12: Fix login',
+      workItem: { id: 'wi_1', key: 'NEX-12', url: 'https://app.example.test/items/NEX-12', runId: 'run_1' },
+      lastReport: { at: 'x', report: { outcome: 'finished', summary: 'Login works again.', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } },
+    })
+    expect(body).toBe('Login works again.\n\nWork item: [NEX-12](https://app.example.test/items/NEX-12)\n\nOpened by Nexgile OpenCode from the thread "NEX-12: Fix login".')
   })
 })

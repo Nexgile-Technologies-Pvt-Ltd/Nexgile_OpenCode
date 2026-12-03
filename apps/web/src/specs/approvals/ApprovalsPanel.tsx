@@ -28,6 +28,7 @@ const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
 const SOURCE_KEYS: Partial<Record<HistoryEntry['source'], string>> = {
   api: 'specs.approvals.history.sourceApi',
   mcp: 'specs.approvals.history.sourceMcp',
+  import: 'specs.approvals.history.sourceImport',
 }
 
 /** The policy in one sentence: who may approve and how many approvals a phase needs. */

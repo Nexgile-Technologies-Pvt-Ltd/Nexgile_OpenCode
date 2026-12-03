@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { hasConflictMarkers, merge3 } from '../merge3'
+import { hasConflictMarkers, merge3, merge3Chunks, type Merge3Chunk } from '../merge3'
 
 const BASE = '# Plan\n\nFirst paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n'
 
@@ -53,5 +53,22 @@ describe('merge3', () => {
   it('deletes on one side and edits elsewhere on the other', () => {
     const merged = merge3('1\n2\n3\n4\n', '1\n3\n4\n', '1\n2\n3\nfour\n')
     expect(merged).toEqual({ text: '1\n3\nfour\n', conflicts: 0 })
+  })
+
+  it('gives the same merge as chunks: merged text, and each conflict with both sides and the base it replaced (SPC-13)', () => {
+    const mine = BASE.replace('Second paragraph.', 'Second, mine.').replace('First paragraph.', 'First, mine only.')
+    const theirs = BASE.replace('Second paragraph.', 'Second, theirs.').replace('Third paragraph.', 'Third, theirs only.')
+    const chunks = merge3Chunks(BASE, mine, theirs)
+    expect(chunks).toEqual([
+      { kind: 'merged', text: '# Plan\n\nFirst, mine only.\n\n' },
+      { kind: 'conflict', mine: 'Second, mine.\n', theirs: 'Second, theirs.\n', base: 'Second paragraph.\n' },
+      { kind: 'merged', text: '\nThird, theirs only.\n' },
+    ])
+    const take = (side: 'mine' | 'theirs') => chunks.map((c: Merge3Chunk) => (c.kind === 'merged' ? c.text : c[side])).join('')
+    expect(take('theirs')).toBe('# Plan\n\nFirst, mine only.\n\nSecond, theirs.\n\nThird, theirs only.\n')
+    expect(take('mine')).toBe('# Plan\n\nFirst, mine only.\n\nSecond, mine.\n\nThird, theirs only.\n')
+    expect(merge3Chunks(BASE, BASE, BASE)).toEqual([{ kind: 'merged', text: BASE }])
+    expect(merge3Chunks('', '', '')).toEqual([])
+    expect(merge3Chunks('a', 'x', 'y')).toEqual([{ kind: 'conflict', mine: 'x', theirs: 'y', base: 'a' }])
   })
 })

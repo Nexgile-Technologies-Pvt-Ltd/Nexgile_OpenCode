@@ -28,6 +28,8 @@ import {
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
   VERSION_LIMITS,
+  REPO_SYNC_LIMITS,
+  SPEC_DOCUMENT_MAX_BYTES,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -121,12 +123,20 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
+  ['specs.exports.*', 'SPC-13'],
+  ['specs.archives.*', 'SPC-13'],
+  ['specs.imports.*', 'SPC-13'],
+  ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
   ['specs.comments.*', 'SPC-05'],
   ['specs.approvals.*', 'SPC-07'],
   ['specs.phases.*', 'SPC-07'],
   ['specs.workItems.*', 'SPC-10'],
+  ['specs.workItems.pullRequests', 'SPC-12'],
+  ['specs.projects.settings', 'SPC-12'],
+  ['specs.projects.updateSettings', 'SPC-12'],
+  ['specs.repositories.rescan', 'SPC-12'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -144,6 +154,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['billing.*', 'PLT-16'],
   ['sso.*', 'PLT-18'],
   ['oauth.*', 'HND-06'],
+  ['mcp.*', 'HND-01'],
   ['ops.*', 'OPS-10'],
 ]
 
@@ -166,7 +177,6 @@ export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
   { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
   { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
-  { what: 'MCP calls from the desktop app, per person and per organisation', variables: ['MCP_*_PER_HOUR_*'], owner: 'HND-01' },
   { what: 'Hand-off runs from the desktop app to Nexgile Cloud', variables: ['HND_CLOUD_RUN*'], owner: 'HND-02' },
 ]
 
@@ -206,6 +216,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   installation: 'GitHub installation',
   domain: 'domain',
   client: 'OAuth client',
+  repository: 'repository',
 }
 
 const code = (s: string) => `\`${s}\``
@@ -607,6 +618,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Runs of the checks waiting for a thread', key: 'platform-api instance', limit: num(CHECKS_MAX_QUEUED), window: 'at once', over: `503 \`unavailable\` with \`Retry-After: ${CHECKS_RETRY_AFTER_SECONDS}\``, owner: 'SPC-08' },
       { what: 'Findings the checks list', key: 'request', limit: num(MAX_SPEC_CHECK_FINDINGS), window: '—', over: 'the rest are counted in `omitted`', owner: 'SPC-08' },
       ...agentRows(c),
+      ...mcpRows(c),
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
@@ -644,6 +656,29 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Version compares', key: 'person', limit: num(VERSION_LIMITS.comparesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
       { what: 'Version restores (a document, or a spec to a point in time)', key: 'person', limit: num(VERSION_LIMITS.restoresPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
       { what: 'A version name', key: 'version', limit: `${num(VERSION_LIMITS.nameChars)} characters, unique in its document`, window: '—', over: '400 `validation_failed`; 409 `name_taken`', owner: 'SPC-06' },
+      { what: 'Exports to a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.exportsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Running exports', key: 'spec project and repository', limit: '1', window: 'at once', over: '409 `export_running` with the running export and who started it', owner: 'SPC-13' },
+      {
+        what: 'One export, or one archive',
+        key: 'export',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, paths of ${num(REPO_SYNC_LIMITS.pathChars)} characters`,
+        window: '—',
+        over: `${reached('specs_per_export')} or ${code('files_per_export')}`,
+        owner: 'SPC-13',
+      },
+      { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      { what: 'An export left running', key: 'export', limit: `${num(REPO_SYNC_LIMITS.abandonedAfterMinutes)} minutes after its last step`, window: 'the next export, or the hourly sweep', over: '`failed` with `error: abandoned`, which frees the project and repository', owner: 'SPC-13' },
+      { what: 'Import previews from a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.importsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Applying an import', key: 'spec project and repository', limit: '1', window: 'at once, and none while an export runs', over: '409 `export_running` (`details.reason`: `import_running` for another apply)', owner: 'SPC-13' },
+      {
+        what: 'One import',
+        key: 'import',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, ${bytes(REPO_SYNC_LIMITS.importTextBytes)} of text`,
+        window: '—',
+        over: `422 ${code('import_too_large')} (${code('details.limit')}: ${code('specs_per_import')}, ${code('files_per_import')} or ${code('import_text_bytes')})`,
+        owner: 'SPC-13',
+      },
+      { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
       {
         what: 'Versions of a document',
         key: 'document',
@@ -663,6 +698,17 @@ function specsArea(c: PlatformConfig): LimitArea {
       collab('Offline edits sent without asking', 'person', `${num(k.offlineMaxDays)} days`, 'SPECS_COLLAB_OFFLINE_MAX_DAYS', '—', 'older offline edits wait for the person to send or discard them'),
     ],
   }
+}
+
+/** HND-01's Specs MCP endpoint (`POST /mcp`): the person's requests across apps, and each app's (OAuth grant's) tool calls. */
+function mcpRows(c: PlatformConfig): Limit[] {
+  const m = c.mcp
+  const row = (what: string, key: string, value: number, variable: string): Limit => ({ what, key, limit: withVariable(num(value), variable), window: '1 hour', over: RATE_LIMITED, owner: 'HND-01', variables: [variable] })
+  return [
+    row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
+    row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
+    row('MCP tool calls that change something (status, links, comments, suggestions) of one app', 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
+  ]
 }
 
 /** SAG-01's agent jobs: each refusal is counted in `specs_agent_limit_refusals_total{limit}`. */

@@ -44,7 +44,7 @@ import {
   type SpecReviewRequest,
   type WithdrawReason,
 } from '@nexgile/platform-client'
-import { approvePhase, currentPhase, flowPhases, isGatedFlow, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -57,7 +57,7 @@ import type { Counter, Histogram } from '../observability/metrics.ts'
 import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../modules/orgs/hooks.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
-import { runMaterializedHandlers } from './collab/materialize.ts'
+import { runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
@@ -335,6 +335,11 @@ interface Completion {
 async function completeIfReady(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string): Promise<Completion> {
   const open = await openApprovals(tx, spec.id, phase)
   if (open.length < spec.approvalPolicy.required) return { approved: false, workflow: spec.workflow, count: open.length }
+  return { approved: true, workflow: await completePhase(env, tx, actor, spec, phase, doc, versionId), count: open.length }
+}
+
+/** The phase approved (see `completeIfReady`); returns the new workflow. */
+async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string): Promise<SpecWorkflowState> {
   const nowIso = new Date(env.now()).toISOString()
   const workflow = requireCurrent(spec.workflow, phase, nowIso)
   await tx.named('specs.approvals.workflow')`update specs set workflow = ${workflow}::jsonb, updated_at = ${new Date(nowIso)} where id = ${spec.id} and org_id = ${tx.orgId}`
@@ -359,7 +364,46 @@ async function completeIfReady(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeA
   const recipients = [spec.createdBy, ...requests.map((r) => r.requestedBy)].filter((id): id is string => !!id)
   await notifyPhase(env, tx, 'specs.phase.approved', spec, phase, doc.id, actor, recipients, `phase.approved:${spec.id}:${phase}:${versionId}`)
   env.logger.info('Spec phase approved', { event: 'specs.approval.locked', spec_id: spec.id, phase, version_id: versionId })
-  return { approved: true, workflow, count: open.length }
+  return workflow
+}
+
+/**
+ * SPC-13: a phase the repository's `workflow.json` approved, recorded by an import as an approval of the person who
+ * imported it with source `import`, in the caller's transaction: the `approval` version, the row and the activity, then
+ * the phase approved as `completeIfReady` does it (workflow, the document's lock, live editors told, open review
+ * requests closed, `specs.phase.approved`, which SPC-10 subscribes to). The policy, its `required` count and the
+ * revision, suggestion and comment checks of a person's approval are not applied: the repository's team approved it.
+ * Null when the phase is approved here already, or the spec has no document of it; 409 `not_current_phase` while an
+ * earlier phase is not approved here.
+ */
+export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specId: string, phase: SpecPhase, actor: SpecsChangeActor): Promise<{ versionId: string; materialized: DocumentMaterialized | null } | null> {
+  const spec = await lockSpec(tx, specId)
+  if (isPhaseApproved(spec.workflow, phase)) return null
+  requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
+  const doc = await phaseDocument(tx, specId, phase, true)
+  if (!doc) return null
+  const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
+  const approvalId = Bun.randomUUIDv7()
+  await tx.named('specs.approvals.insert_imported')`
+    insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, created_at)
+    values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, 'import', ${version.versionId}, ${version.revision}, ${new Date(env.now())})
+    on conflict do nothing`
+  const count = (await openApprovals(tx, specId, phase)).length
+  await recordSpecsEvent(tx, env.events, {
+    projectId: spec.projectId,
+    verb: 'specs.phase.approval_added',
+    objectType: 'approval',
+    objectId: specId,
+    specId,
+    documentId: doc.id,
+    eventType: 'approval.changed',
+    ...eventActor(actor),
+    data: { specId, phase, approvalId, versionId: version.versionId, count, required: spec.approvalPolicy.required },
+    meta: actor.meta,
+  })
+  await completePhase(env, tx, actor, spec, phase, doc, version.versionId)
+  env.metrics.approvals.inc({ result: 'imported' })
+  return { versionId: version.versionId, materialized: version.materialized }
 }
 
 /**

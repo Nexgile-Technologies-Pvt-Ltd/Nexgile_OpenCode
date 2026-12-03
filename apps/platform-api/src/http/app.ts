@@ -21,6 +21,8 @@ import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.t
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
+import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
+import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
 
 export interface PlatformApp {
   app: Hono<AppEnv>
@@ -183,6 +185,8 @@ function devObjectsRoute(app: Hono<AppEnv>, deps: AppDeps): BoundRoute[] {
 
 export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Record<string, unknown>): PlatformApp {
   const app = baseApp(deps, 'public')
+  // HND-01: the MCP endpoint's preflight, Origin check, per-address limit and kill switch come before its token check.
+  if (MCP_ROUTE_ID in routes) app.use(SPECS_MCP_PATH, mcpGate(deps))
   const devObjects = devObjectsRoute(app, deps)
   const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
   app.options('*', preflight(deps, bound))

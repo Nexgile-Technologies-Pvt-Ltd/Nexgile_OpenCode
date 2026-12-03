@@ -28,7 +28,7 @@ longer change.
 | Requirements | criterion ids such as `1.2` or `E1`; the page shows each one's text from the spec now | the task's `_Requirements:` line |
 | Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
 | Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |
-| Links | pull requests of a repository connected to the project, and cloud threads, at most 50 | the item page (SPC-12 and HND-02 add them too) |
+| Links | pull requests of a repository connected to the project, and cloud threads, at most 50 | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
 an API token, `tasks.md`, GitHub or Nexgile itself) and when. Changes to the description are listed without their text.

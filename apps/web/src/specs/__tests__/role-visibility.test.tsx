@@ -40,8 +40,8 @@ describe('project roles', () => {
 
   test('settings tabs: a Commenter or Viewer sees only Members', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual({
-      owner: ['general', 'members', 'repositories'],
-      admin: ['general', 'members', 'repositories'],
+      owner: ['general', 'members', 'repositories', 'pull-requests'],
+      admin: ['general', 'members', 'repositories', 'pull-requests'],
       editor: ['members'],
       commenter: ['members'],
       viewer: ['members'],

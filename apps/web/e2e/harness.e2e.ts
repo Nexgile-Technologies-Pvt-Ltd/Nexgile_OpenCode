@@ -136,9 +136,13 @@ test.describe('the web suite harness @smoke', () => {
     expect(delivery.status).toBeGreaterThanOrEqual(200)
   })
 
-  test('the fake GitHub merges a pull request through SPC-12\'s route', async ({ fakeGithub }) => {
-    test.skip(true, 'POST /_dev/pulls/:owner/:repo/:number/merge comes with SPC-12 step 9 (#421)')
-    await fakeGithub.mergePullRequest('acme-dev/hello-world', 1)
+  test('the fake GitHub opens and merges a pull request through SPC-12\'s routes', async ({ fakeGithub }) => {
+    const head = `harness-${Date.now().toString(36)}`
+    const number = await fakeGithub.openPullRequest('acme-dev/hello-world', { title: 'Harness pull request', head })
+    await fakeGithub.mergePullRequest('acme-dev/hello-world', number)
+    const pr = (await fakeGithub.pullRequests('acme-dev/hello-world')).find(p => p.number === number)
+    expect(pr?.state).toBe('closed')
+    expect(pr?.head.ref).toBe(head)
   })
 
   test('axe runs under a policy without \'unsafe-eval\', with no bypassCSP', async ({ page, consoleGuard, cspGuard }) => {

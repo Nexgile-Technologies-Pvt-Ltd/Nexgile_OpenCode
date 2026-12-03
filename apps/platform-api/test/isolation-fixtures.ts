@@ -22,6 +22,7 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
+import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -495,6 +496,67 @@ function versionFixture(make: (versionId: string, ctx: TwoOrgContext) => { param
       const v = await aVersion(ctx)
       const input = make(v.id, ctx)
       return { input, ids: v.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-13: an export A's owner made of A's project to its connected repository (failed, so it holds no lock), with the ids. */
+async function aSpecExport(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx, { repository: true })
+  const owner = ctx.members.A.owner.userId
+  const id = crypto.randomUUID()
+  const branch = `nexgile/specs/${p.key.toLowerCase()}-a-secret-branch`
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      await insertExport(tx, { id, projectId: p.projectId, repositoryId: p.connectionId as string, specIds: [p.specId], includeProjectDocuments: false, overwriteRepositoryChanges: false, title: null, baseBranch: 'main', createdBy: owner, at: new Date(ctx.world.clock.now) })
+      await updateExport(tx, id, { status: 'failed', branch, error: 'repository_changed', errorDetails: { paths: [`.nexgile/specs/${p.slug}/requirements.md`] } })
+    },
+    { userId: owner },
+  )
+  return { id, ids: [...p.ids, id, branch] }
+}
+
+function exportFixture(make: (exportId: string, ctx: TwoOrgContext) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const e = await aSpecExport(ctx)
+      const input = make(e.id, ctx)
+      return { input, ids: e.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-13: an import preview A's owner made from A's connected repository (a conflicting file), with the ids. */
+async function aSpecImport(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx, { repository: true })
+  const owner = ctx.members.A.owner.userId
+  const id = crypto.randomUUID()
+  const path = `.nexgile/specs/${p.slug}/requirements.md`
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) =>
+      insertImport(tx, {
+        id,
+        projectId: p.projectId,
+        repositoryId: p.connectionId as string,
+        ref: 'main',
+        commitSha: 'a'.repeat(40),
+        plan: [{ path, status: 'conflict', reason: null, spec: p.slug, kind: 'requirements', documentId: null, revision: 1, blobSha: 'b'.repeat(40), chunks: [{ kind: 'conflict', mine: 'A secret line here\n', theirs: 'A secret line there\n', base: null }], approvals: [] }],
+        createdBy: owner,
+        at: new Date(ctx.world.clock.now),
+      }),
+    { userId: owner },
+  )
+  return { id, ids: [...p.ids, id, 'A secret line there'] }
+}
+
+function importFixture(make: (importId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const i = await aSpecImport(ctx)
+      const input = make(i.id, ctx)
+      return { input, ids: i.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1258,6 +1320,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.comments': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
   'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  // SPC-12: pull requests that follow work items
+  'specs.workItems.pullRequests': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
+  'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   // SPC-06: the versions of A's document and of A's project; B's owner gets 404, no name or text of A, and nothing is named
   'specs.versions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { limit: '20' } })),
   'specs.versions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { name: 'Named by B' } })),
@@ -1269,6 +1336,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restore': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v }, body: { revision: 0 } })),
   'specs.versions.restoreToPreview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { at: new Date(ctx.world.clock.now).toISOString() } })),
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
+  // SPC-13: export to a repository and downloads in its layout
+  'specs.exports.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.exports.get': exportFixture((e, ctx) => ({ params: { orgId: A(ctx), exportId: e } })),
+  'specs.imports.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.imports.get': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i } })),
+  'specs.imports.apply': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i }, body: { resolutions: { x: { take: 'theirs' } } } })),
+  'specs.imports.discard': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i } })),
+  'specs.archives.spec': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.archives.project': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.repoStatus.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',
@@ -1324,6 +1401,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'sso.auth.samlAcs': { exempt: "the SAML identity provider's post; checks nothing and answers only a page that posts it on" },
   'sso.auth.samlContinue': { exempt: "a SAML provider's response; bound to the browser's sign-in attempt" },
   'sso.auth.samlMetadata': { exempt: "public: this service's SAML metadata for a provider id, which names no organisation" },
+  // HND-01: the MCP endpoint names no organisation; its tools act as the token's person through SPC-01's checks, and
+  // answer not_found for another organisation's items (test/mcp.integration.ts).
+  'mcp.post': { exempt: "the MCP endpoint's path names no organisation; its tools answer not_found across organisations (HND-01)" },
   // HND-06: the OAuth discovery documents and registration belong to no organisation (GLOBAL_TABLES.md).
   'oauth.serverMetadata': { exempt: 'public OAuth discovery document (RFC 8414); no organisation data' },
   'oauth.resourceMetadataMcp': { exempt: 'public OAuth discovery document (RFC 9728); no organisation data' },

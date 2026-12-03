@@ -53,6 +53,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `keys.jwks` (GET /internal/v1/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `legal.accept` (POST /api/v1/legal/accept) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.required` (GET /api/v1/legal/required) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `mcp.post` (POST /mcp) | person | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
@@ -149,6 +150,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.approvals.get` (GET /api/v1/orgs/:orgId/specs/:specId/approvals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.updatePolicy` (PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
 | `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
@@ -164,6 +169,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
+| `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.imports.apply` (POST /api/v1/orgs/:orgId/spec-imports/:importId/apply) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.imports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.imports.discard` (DELETE /api/v1/orgs/:orgId/spec-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.imports.get` (GET /api/v1/orgs/:orgId/spec-imports/:importId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -184,10 +195,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.list` (GET /api/v1/orgs/:orgId/spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.projects.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.repoStatus.get` (GET /api/v1/orgs/:orgId/specs/:specId/repo-status) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.repositories.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.disconnect` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.repositories.rescan` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/rescan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -226,6 +241,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.generate` (POST /api/v1/orgs/:orgId/specs/:specId/work-items/generate) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.get` (GET /api/v1/orgs/:orgId/work-items/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.pullRequests` (GET /api/v1/orgs/:orgId/work-items/:key/pull-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.workItems.removeDependency` (DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.restore` (POST /api/v1/orgs/:orgId/work-items/:key/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -301,6 +317,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `orgs.exports.create`: exports of the organisation's data (OPS-07) | organisation | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `billing.checkout`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `specs.repositories.rescan`: re-scans of a repository's pull requests (SPC-12), across every project connected to it | repository | 1 | 10 min | 429 `rescan_too_soon` with `Retry-After` | SPC-12 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.create`: GitLab and generic connections created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -324,6 +341,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `oauth.register`: OAuth client registrations of everyone together | all callers together | 1,000 | 1 day | 429 `rate_limited` with `Retry-After`; logged `oauth_registration_flood` (OPS-04 ticket) | HND-06 |
 | `oauth.token`: token requests (code exchanges and refreshes) of one OAuth client id | OAuth client | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `mcp.post`: MCP requests from one address, counted before the token is looked at | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | HND-01 |
 
 ## Requests and the edge
 
@@ -335,6 +353,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
+| A request body of `mcp.post` | request | 1 MiB | — | 413 `payload_too_large` | HND-01 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
@@ -481,6 +500,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Agent jobs running | organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | at once | the next job stays `queued` and is looked at again 10 s later | SAG-01 |
 | Agent jobs a person starts | person | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After`; an automation's jobs do not count | SAG-01 |
 | Agent jobs not final | document | 1 | at once | 409 `job_running`, naming who started it | SAG-01 |
+| MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| MCP tool calls that change something (status, links, comments, suggestions) of one app | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | Comment threads | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `threads_per_document`) | SPC-05 |
 | Comments | comment thread | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_thread`) | SPC-05 |
@@ -504,6 +526,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Version compares | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | Version restores (a document, or a spec to a point in time) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | A version name | version | 100 characters, unique in its document | — | 400 `validation_failed`; 409 `name_taken` | SPC-06 |
+| Exports to a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After` | SPC-13 |
+| Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
+| One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
+| One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
+| An export left running | export | 15 minutes after its last step | the next export, or the hourly sweep | `failed` with `error: abandoned`, which frees the project and repository | SPC-13 |
+| Import previews from a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After` | SPC-13 |
+| Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |
+| One import | import | 200 specs, 2,000 files, 50 MiB of text | — | 422 `import_too_large` (`details.limit`: `specs_per_import`, `files_per_import` or `import_text_bytes`) | SPC-13 |
+| One file of an import | file | 512 KiB | — | listed as `refused` (`too_large`) and never read | SPC-13 |
 | Versions of a document | document | 5,000 (`SPECS_MAX_VERSIONS_PER_DOCUMENT`) | hourly retention job | the oldest unnamed automatic versions are deleted first; past 30 days one is kept per hour, past 90 days one per day | SPC-06 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing connections | person | 20 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
@@ -524,5 +555,4 @@ Limits later issues add. When one lands, its variables are added to an area abov
 | Chat with the project agent | `SPECS_AGENT_CHAT_*` | SAG-09 |
 | Project knowledge: files, bytes and indexing | `KNOWLEDGE_*` | SAG-02 |
 | Feedback on specs | `FEEDBACK_*` | SAG-05 |
-| MCP calls from the desktop app, per person and per organisation | `MCP_*_PER_HOUR_*` | HND-01 |
 | Hand-off runs from the desktop app to Nexgile Cloud | `HND_CLOUD_RUN*` | HND-02 |

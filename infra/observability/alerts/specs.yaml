@@ -122,3 +122,34 @@ groups:
           summary: More than 5 syncs of a tasks.md with its work items failed in 15 minutes.
           description: '{{ $value | humanize }} syncs failed. Ticks in tasks.md do not reach the items, or status changes on the items do not reach the checkboxes, until a later revision or a retried job catches up. The specs.work_items.sync_failed lines name the document or spec and the error.'
           runbook_url: docs/runbooks/specs-work-items-generate.md#syncs-failing
+  - name: specs-pr-sync
+    rules:
+      - alert: SpecsPrSyncDeliveriesLost
+        expr: |
+          sum(increase(specs_pr_sync_reconcile_corrections_total{job="nexgile-platform-api"}[1h])) > 20
+        labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
+        annotations:
+          title: Pull request deliveries being lost
+          summary: The pull request reconciliation fixed more than 20 links or statuses in its last run.
+          description: '{{ $value | humanize }} corrections. Each one is a pull request change whose GitHub delivery never reached the sync, so work items showed an old state for up to 6 hours. Start from PLT-05''s webhook delivery log: deliveries refused, failed or missing.'
+          runbook_url: docs/runbooks/specs-pr-sync.md
+      - alert: SpecsPrSyncGraphqlErrors
+        expr: |
+          sum(rate(specs_pr_sync_graphql_calls_total{job="nexgile-platform-api",status=~"error|rate_limited"}[5m]))
+            / sum(rate(specs_pr_sync_graphql_calls_total{job="nexgile-platform-api"}[5m])) > 0.1
+        for: 15m
+        labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
+        annotations:
+          title: Pull request reads from GitHub failing
+          summary: More than 10 % of the sync's GraphQL reads of pull requests failed or were rate limited for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of reads failed. Links keep their last state and statuses do not move until reads work again; failed reads are retried three times, then the 6-hourly reconciliation picks them up. The specs.pr_sync.read_failed lines give the GitHub status and attempt.'
+          runbook_url: docs/runbooks/specs-pr-sync.md#graphql-errors
+      - alert: SpecsPrSyncJobsDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.pr_sync\\..+|specs\\.activity\\.pr_sync\\..+"}[15m])) > 0
+        labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
+        annotations:
+          title: Pull request sync jobs dead
+          summary: A pull request read, backfill, PR comment, reconciliation or link job of the sync failed its last attempt in the last 15 minutes.
+          description: '{{ $value | humanize }} jobs dead. A dead read leaves its links at their last state until the next reconciliation; a dead backfill leaves a newly connected repository''s pull requests unlinked until a re-scan; a dead comment leaves the PR comment out of date. The worker''s job_dead lines name the kind.'
+          runbook_url: docs/runbooks/specs-pr-sync.md#jobs-dead

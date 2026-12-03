@@ -86,14 +86,14 @@ interface Change {
 
 // JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
 // stored as a JSON string, and numbers or booleans cannot be bound to it at all.
-async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date): Promise<void> {
+async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
   for (const ch of changes) {
     const field = ch.field as WorkItemField
     const old = ch.field === 'created' || ch.field === 'copiedFrom' ? ch.old : historyValue(field, ch.old)
     const value = ch.field === 'created' || ch.field === 'copiedFrom' ? ch.new : historyValue(field, ch.new)
     await tx.named('specs.work_items.event_insert')`
-      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, field, old, new, at)
-      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${ch.field},
+      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, at)
+      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${sourceRef ? sourceRef.slice(0, 300) : null}, ${ch.field},
               ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb, ${at})`
   }
 }
@@ -490,6 +490,81 @@ export async function applyFromTasks(tx: OrgTx, c: WorkItemsContext, itemId: str
   const after = (await readItem(tx, row.id)) as WorkItemRow
   const statusChanged = to !== row.status
   await recordItem(tx, c, 'specs.work_item.updated', after, { source: 'tasks_md', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined)
+  await touchProject(tx, row.projectId, at)
+  return after
+}
+
+// ---- GitHub (SPC-12) ----
+
+/**
+ * Link pull request `ref` to an item because the pull request names its key (origin `mention`, history source `github`
+ * with the pull request as `source_ref`, no actor). Answers the new link, or null when the item is gone, the pull request
+ * is linked to it already, or the item has its links' limit (counted like any refusal; a mention never fails the read).
+ */
+export async function linkPullRequestFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, ref: Record<string, unknown> & { repo: string; number: number }, sourceRef: string): Promise<{ id: string } | null> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) return null
+  if (await sameLink(tx, row.id, 'pull_request', ref)) return null
+  const [{ n }] = (await tx.named('specs.work_items.link_count_active')<{ n: number }>`
+    select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`) as [{ n: number }]
+  const max = limitsOf(c).linksPerItem
+  if (n >= max) {
+    limitReached(c, 'links_per_item', max)
+    return null
+  }
+  const id = Bun.randomUUIDv7()
+  const at = new Date(c.now())
+  const inserted = await tx.named('specs.work_items.link_insert')<{ id: string }>`
+    insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin, created_by, created_at)
+    values (${id}, ${tx.orgId}, ${row.projectId}, ${row.id}, 'pull_request', ${JSON.stringify(ref)}::text::jsonb, 'mention', null, ${at})
+    on conflict do nothing
+    returning id`
+  if (!inserted[0]) return null
+  const link: LinkRow = { id, itemId: row.id, kind: 'pull_request', ref, origin: 'mention', createdBy: null, createdAt: at }
+  await writeEvents(tx, row, 'github', null, [{ field: 'links', old: null, new: linkSummary(link) }], at, sourceRef)
+  await recordSpecsEvent(tx, c, {
+    projectId: row.projectId,
+    verb: 'specs.work_item.linked',
+    objectType: 'work_item',
+    objectId: row.id,
+    ...(row.specId ? { specId: row.specId } : {}),
+    source: 'github',
+    actorUserId: null,
+    sourceRef: sourceRef.slice(0, 200),
+    data: { item: keyOf(row), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
+  })
+  return { id }
+}
+
+/**
+ * Set the status the pull request rules gave (status-rules.ts): one history event of source `github` with the pull
+ * request as `source_ref` (no actor), the activity and audit row, a new version, and the task line's checkbox written
+ * back like any status change. Done only with a merged pull request linked, like any program; Blocked and Canceled are
+ * never set or left. Answers the item after the change, or null when nothing changed.
+ */
+export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, itemId: string, to: WorkItemStatus, sourceRef: string): Promise<WorkItemRow | null> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row || row.status === to) return null
+  if (to === 'blocked' || to === 'canceled' || row.status === 'blocked' || row.status === 'canceled') return null
+  if (to === 'done' && !(await hasMergedPullRequest(tx, row.id))) return null
+  const at = new Date(c.now())
+  await tx.named('specs.work_items.from_github')`
+    update work_items set status = ${to}, version = version + 1, updated_at = ${at}
+    where id = ${row.id} and org_id = ${tx.orgId}`
+  if (row.taskRef) await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
+  await writeEvents(tx, row, 'github', null, [{ field: 'status', old: row.status, new: to }], at, sourceRef)
+  const after = (await readItem(tx, row.id)) as WorkItemRow
+  await recordSpecsEvent(tx, c, {
+    projectId: row.projectId,
+    verb: 'specs.work_item.updated',
+    objectType: 'work_item',
+    objectId: row.id,
+    ...(row.specId ? { specId: row.specId } : {}),
+    source: 'github',
+    actorUserId: null,
+    sourceRef: sourceRef.slice(0, 200),
+    data: { item: keyOf(after), fields: ['status'], statusFrom: row.status, statusTo: to },
+  })
   await touchProject(tx, row.projectId, at)
   return after
 }

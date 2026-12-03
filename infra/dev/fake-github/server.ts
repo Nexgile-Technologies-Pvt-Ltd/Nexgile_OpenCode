@@ -24,10 +24,11 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { devPullsRoute, issueCommentsRoute } from './dev-pulls.ts'
+import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
-import { ensureFixtureRepos } from './repos.ts'
+import { ensureFixtureRepos, git } from './repos.ts'
 import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
@@ -532,7 +533,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const br = state.branches(fullName).find(x => x.name === name)
         if (!br) return json({ message: 'Branch not found', documentation_url: 'https://docs.github.com/rest' }, 404)
         const c = state.commits(fullName, br.sha, 1)[0]
-        return json({ name: br.name, protected: false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer } : null } })
+        const tree = git(['rev-parse', `${br.sha}^{tree}`], { cwd: state.gitDir(fullName) }).stdout.trim()
+        return json({ name: br.name, protected: false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer, tree: { sha: tree, url: `${b.api}/repos/${repo.fullName}/git/trees/${tree}` } } : null } })
       }
       if (rest[0] === 'pulls' && rest.length === 1) {
         if (method === 'GET') {
@@ -558,6 +560,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
         return p ? json(pullJson(state, p, b)) : notFound()
       }
+      if (method === 'PATCH' && rest[0] === 'pulls' && rest.length === 2) {
+        // SPC-13: an export's next commit updates its pull request's description
+        const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
+        if (!p) return notFound()
+        const denied = write('pull_requests')
+        if (denied) return denied
+        const body = await req.json().catch(() => ({})) as { title?: string; body?: string; base?: string; state?: 'open' | 'closed' }
+        return json(pullJson(state, state.updatePull(p, { title: body.title, body: body.body, base: body.base, state: body.state }), b))
+      }
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))
         if (!p) return notFound()
@@ -565,6 +576,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       }
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
       if (comments) return comments
+      const gitData = await gitDataRoute(state, actor, req, repo.fullName, rest, b, url)
+      if (gitData) return gitData
       if (rest[0] === 'check-runs') {
         if (method === 'POST' && rest.length === 1) {
           const denied = write('checks')

@@ -206,7 +206,7 @@ describe('host hooks', () => {
       'captureException', 'keepThreadsAwake', 'notifyThreads', 'onSessionStarted', 'onSessionStopped', 'setArtifactRenderChecker',
       'setArtifactThumbnailer', 'setArtifactVisualExporter', 'setArtifactWebHost', 'setBrowserPaneFnsOverride', 'setBrowserPaneManager',
       'setChromeBrowserBridge', 'setComputerUseHost', 'setDevServerHost', 'setOsSecretProtector', 'setPageThumbnailer', 'setProjectFolderResolver',
-      'threadsFocus', 'updateBadgeCount',
+      'threadsFocus', 'updateBadgeCount', 'workItemThreadChanged',
     ])
     for (const h of RUNNER_HOSTS) expect(h.runner).toMatch(/^(installed|not installed|RUN-\d{2})$/)
   })

@@ -12,7 +12,11 @@
  *   read-only with a link to the document.
  * - Descriptions and comments are Markdown drawn as elements by SPC-05's reader (`CommentMarkdown`), never as HTML:
  *   an `img` tag shows as text and a `javascript:` link as its text alone.
- * - The page reads the item again when SPC-02's project event stream says something changed (`work_item.changed`).
+ * - The page reads the item again when SPC-02's project event stream says something changed (`work_item.changed`),
+ *   and every 10 s while the tab is visible and a linked pull request is open, a draft or not read yet (checks and
+ *   reviews change a link without an activity event).
+ * - Pull requests (SPC-12): `prs/PullRequestList.tsx`, with Unlink for people who may change the item; a change GitHub
+ *   made names its pull request in the history (`GitHub · owner/repo#12`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +34,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { githubSourceRef, pullRequestLinks } from '../prs/model'
+import { PullRequestList } from '../prs/PullRequestList'
 import { specPath, workItemPath, workItemsPath } from '../paths'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import {
@@ -42,7 +48,6 @@ import {
   PRIORITY_KEYS,
   reapply,
   SOURCE_KEYS,
-  PR_STATE_KEYS,
   STATUS_KEYS,
   taskOwned,
   type ItemChange,
@@ -76,6 +81,8 @@ export interface WorkItemViewProps {
   onAddDependency(key: string): void
   onRemoveDependency(key: string): void
   onAddLink(url: string): void
+  /** Unlink a pull request (SPC-10's link route); its mentions never link it again. */
+  onUnlink(linkId: string): void
   onComment(body: string): void
 }
 
@@ -182,20 +189,9 @@ function Section({ id, title, value, rights, saving, onSave, lines = false }: { 
   )
 }
 
-function LinkRow({ link }: { link: WorkItemLink }) {
+/** A linked cloud thread (pull requests are `PullRequestList`'s). */
+function ThreadRow({ link }: { link: Extract<WorkItemLink, { kind: 'thread' }> }) {
   const { t } = useTranslation()
-  if (link.kind === 'pull_request') {
-    const ref = link.ref
-    const safe = /^https:\/\/github\.com\//.test(ref.url)
-    const text = `${ref.repo}#${ref.number}`
-    return (
-      <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="pull_request">
-        {safe ? <a href={ref.url} target="_blank" rel="noopener noreferrer nofollow" className="font-mono underline-offset-2 hover:underline">{text}</a> : <span className="font-mono">{text}</span>}
-        {ref.title && <span className="min-w-0 break-words" {...nameProps(ref.title, 120)} />}
-        {ref.state && <span className="text-foreground/70" data-item-pr-state={ref.state}>{t(PR_STATE_KEYS[ref.state])}</span>}
-      </li>
-    )
-  }
   return (
     <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="thread">
       <span>{t('specs.workItems.page.thread')}</span>
@@ -223,6 +219,7 @@ export function WorkItemView(props: WorkItemViewProps) {
   const person = useCallback((userId: string) => names.get(userId) ?? null, [names])
   const assigneeName = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
   const id = (name: string) => `${uid}-${name}`
+  const threads = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'thread' }> => l.kind === 'thread')
 
   const setStatus = (status: WorkItemStatus) => {
     if (status === item.status) return
@@ -418,7 +415,12 @@ export function WorkItemView(props: WorkItemViewProps) {
 
       <section aria-labelledby={id('links-h')} className="flex flex-col gap-2" data-item-links="">
         <h2 id={id('links-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.links')}</h2>
-        {item.links.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : <ul className="flex flex-col gap-1">{item.links.map(link => <LinkRow key={link.id} link={link} />)}</ul>}
+        {item.links.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : (
+          <>
+            <PullRequestList links={pullRequestLinks(item.links)} status={item.status} canUnlink={edit} busy={saving} now={now} onUnlink={link => props.onUnlink(link.id)} />
+            {threads.length > 0 && <ul className="flex flex-col gap-1">{threads.map(link => <ThreadRow key={link.id} link={link} />)}</ul>}
+          </>
+        )}
         {edit && (
           <form
             className="flex flex-wrap items-end gap-2"
@@ -473,7 +475,8 @@ export function WorkItemView(props: WorkItemViewProps) {
         <ol className="flex flex-col gap-1 text-label-sm">
           {events.map(event => {
             const words = historyWords(event, t, person)
-            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : t(SOURCE_KEYS[event.source])
+            const pr = githubSourceRef(event)
+            const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : pr ? t('specs.prs.historySource', { pr }) : t(SOURCE_KEYS[event.source])
             return (
               <li key={event.id} className="flex flex-wrap items-baseline gap-x-2" data-item-event={event.field} data-item-event-source={event.source}>
                 <span className="font-medium" {...nameProps(who)} />
@@ -488,6 +491,9 @@ export function WorkItemView(props: WorkItemViewProps) {
     </article>
   )
 }
+
+/** How often an open item page reads the item again while a linked pull request is open (SPC-12). */
+export const PR_FOLLOW_MS = 10_000
 
 interface ItemState {
   status: 'loading' | 'ready' | 'notFound' | 'error'
@@ -534,6 +540,15 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     void commentList.refresh()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
+  // checks and reviews of a linked pull request change it without an activity event: read again while one is open
+  const following = state.item?.links.some(l => l.kind === 'pull_request' && (l.ref.state === null || l.ref.state === 'open' || l.ref.state === 'draft')) ?? false
+  useEffect(() => {
+    if (!following) return
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') void load()
+    }, PR_FOLLOW_MS)
+    return () => clearInterval(timer)
+  }, [following, load])
 
   const run = async (op: () => Promise<WorkItemDetail | unknown>, change: ItemChange | null = null) => {
     setSaving(true)
@@ -595,6 +610,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           onRemoveDependency={key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))}
           onAddLink={url => void run(async () => {
             await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
+            return load()
+          })}
+          onUnlink={linkId => void run(async () => {
+            await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
             return load()
           })}
           onComment={body => void run(async () => {

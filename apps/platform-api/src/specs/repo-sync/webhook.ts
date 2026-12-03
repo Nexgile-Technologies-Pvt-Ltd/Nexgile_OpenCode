@@ -1,0 +1,104 @@
+/**
+ * The webhook follow-up of SPC-13 (step 8): a `GitEventBus` subscriber (`specs.repo-sync`, GitHub `pull_request`
+ * events) for the export pull requests this service opened. A `closed` event for a pull request whose head branch and
+ * number are an export's: merged, each exported file's sync state becomes what the export committed (the `export`
+ * version's text, its blob and the merge commit), so the next export and import start from it, and the exports are
+ * `merged`; closed without merging, they are `closed`. A pull request of any other branch changes nothing.
+ *
+ * Idempotent by delivery: only exports still `opened` or `updated` are changed, and a sync state is set to the same
+ * values again on a redelivery.
+ */
+import type { Db } from '@nexgile/db'
+import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { exportedText, exportsOfPullRequest, putSyncState, updateExport } from './store.ts'
+
+export const REPO_SYNC_SUBSCRIBER = 'specs.repo-sync'
+
+export interface RepoSyncWebhookOptions {
+  bus: GitEventBus
+  db: Db
+  logger: Pick<Logger, 'info' | 'warn'>
+}
+
+interface PullRequestClosed {
+  number: number
+  branch: string
+  merged: boolean
+  mergeCommitSha: string | null
+}
+
+/** The closed pull request of a `pull_request` delivery, or null for any other action or shape. */
+export function closedPullRequest(e: Pick<GitEvent, 'event' | 'action' | 'payload'>): PullRequestClosed | null {
+  if (e.event !== 'pull_request' || e.action !== 'closed') return null
+  const p = e.payload as { number?: unknown; pull_request?: { number?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown } } } | null
+  const pr = p?.pull_request
+  const number = typeof p?.number === 'number' ? p.number : typeof pr?.number === 'number' ? pr.number : null
+  const branch = typeof pr?.head?.ref === 'string' ? pr.head.ref : null
+  if (number === null || branch === null) return null
+  const sha = typeof pr?.merge_commit_sha === 'string' && /^[0-9a-f]{40,64}$/.test(pr.merge_commit_sha) ? pr.merge_commit_sha : null
+  return { number, branch, merged: pr?.merged === true, mergeCommitSha: sha }
+}
+
+/** Handles one delivery (see the file comment); returns the exports it changed. */
+export async function followPullRequest(o: Pick<RepoSyncWebhookOptions, 'db' | 'logger'>, e: GitEvent): Promise<number> {
+  const pr = closedPullRequest(e)
+  if (!pr || !e.repositoryId || !pr.branch.startsWith('nexgile/specs/')) return 0
+  const gitRepositoryId = e.repositoryId
+  return o.db.withOrg(
+    e.orgId,
+    async (tx) => {
+      const exports = await exportsOfPullRequest(tx, gitRepositoryId, pr.branch, pr.number)
+      if (exports.length === 0) return 0
+      let states = 0
+      if (pr.merged && pr.mergeCommitSha) {
+        // the pull request holds the last export's file at each path
+        const files = new Map<string, { documentId: string; revision: number | null; blobSha: string; repositoryId: string }>()
+        for (const ex of exports) for (const f of ex.files) if (f.documentId) files.set(f.path, { documentId: f.documentId, revision: f.revision, blobSha: f.blobSha, repositoryId: ex.repositoryId })
+        for (const [path, f] of files) {
+          const text = await exportedText(tx, f.documentId, f.revision, f.blobSha)
+          if (text === null) continue // its version was pruned: the next sync finds the base again
+          const live = await tx.named('specs.repo_sync.webhook.document')<{ id: string }>`
+            select id from spec_documents where org_id = ${tx.orgId} and id = ${f.documentId} and deleted_at is null`
+          if (live.length === 0) continue
+          await putSyncState(tx, f.repositoryId, { documentId: f.documentId, path, baseMarkdown: text, baseBlobSha: f.blobSha, baseCommitSha: pr.mergeCommitSha })
+          states += 1
+        }
+      }
+      for (const ex of exports) await updateExport(tx, ex.id, { status: pr.merged ? 'merged' : 'closed' })
+      o.logger.info(pr.merged ? 'An export pull request was merged' : 'An export pull request was closed', {
+        event: pr.merged ? 'specs.repo.export_merged' : 'specs.repo.export_closed',
+        org_id: e.orgId,
+        pr_number: pr.number,
+        exports: exports.length,
+        sync_states: states,
+        delivery_id: e.deliveryId,
+      })
+      return exports.length
+    },
+    { name: 'specs.repo_sync.webhook' },
+  )
+}
+
+const registered = new WeakMap<GitEventBus, () => void>()
+
+/**
+ * Subscribes the follow-up to the bus (worker role, where the `github.webhook` job runs). Registering again on the
+ * same bus replaces the earlier subscription (a test that starts platform-api twice). Returns the function that
+ * removes it.
+ */
+export function registerRepoSyncPullRequests(o: RepoSyncWebhookOptions): () => void {
+  registered.get(o.bus)?.()
+  const off = o.bus.subscribe(REPO_SYNC_SUBSCRIBER, { provider: 'github', events: ['pull_request'] }, async (e) => {
+    await followPullRequest(o, e)
+  })
+  let removed = false
+  const remove = () => {
+    if (removed) return
+    removed = true
+    off()
+    if (registered.get(o.bus) === remove) registered.delete(o.bus)
+  }
+  registered.set(o.bus, remove)
+  return remove
+}

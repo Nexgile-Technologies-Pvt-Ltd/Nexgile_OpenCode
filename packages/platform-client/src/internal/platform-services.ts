@@ -9,7 +9,7 @@
  * Each issue that needs a platform call adds or extends its own entry in its own change:
  * `specs-agent` (SAG-01, SAG-08, SAG-09), `skills` (SAG-03), `code-index` (SAG-07), `handoff`
  * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). `test`, `source-oauth` and `privacy-export` ship
- * now.
+ * now; `specs-agent`, `code-index` and `handoff` came with their issues.
  *
  * Browser-safe: no Node imports.
  */
@@ -46,6 +46,13 @@ export const PLATFORM_SERVICES = {
    * agent jobs. Nothing is pushed back.
    */
   'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
+  /**
+   * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
+   * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an
+   * answer was lost. No channel here merges a pull request (`threads:prAction` is not in it): a person merges on
+   * GitHub. The thread's changes come back as the runner event `work_item_thread.changed`, not as pushes.
+   */
+  handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

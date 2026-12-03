@@ -72,7 +72,9 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
 export const UpdateApprovalPolicyBody = ApprovalPolicy.partial().refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
 export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 
-export const APPROVAL_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
+/** `import`: read from the repository's `workflow.json` by an import (SPC-13), as the person who imported it. */
+// `import` in backticks: the browser-safety guard reads a quoted import word followed by a quote as an import statement
+export const APPROVAL_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', `import`] as const
 export const WITHDRAW_REASONS = ['withdrawn', 'reopened', 'approver_removed'] as const
 export type WithdrawReason = (typeof WITHDRAW_REASONS)[number]
 

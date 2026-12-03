@@ -53,5 +53,5 @@ export function workItem(overrides: Partial<WorkItemDetail> = {}): WorkItemDetai
 }
 
 export function event(overrides: Partial<WorkItemEvent> = {}): WorkItemEvent {
-  return { id: id(), field: 'status', old: 'ready', new: 'done', source: 'person', actorUserId: ME, actorName: 'Dana Owner', at: T0, ...overrides }
+  return { id: id(), field: 'status', old: 'ready', new: 'done', source: 'person', actorUserId: ME, actorName: 'Dana Owner', sourceRef: null, at: T0, ...overrides }
 }

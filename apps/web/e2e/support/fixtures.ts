@@ -64,6 +64,10 @@ export interface FakeGithubHelpers {
   branches(repo: string): Promise<string[]>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
+  /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
+  /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close', body?: Record<string, unknown>): Promise<void>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
   /**
@@ -220,9 +224,16 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async pullRequests(repo) {
       return get(repo, '/pulls?state=all&per_page=100')
     },
+    async openPullRequest(repo, pr) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pr) })
+      return (await json<{ number: number }>(r, `POST /_dev/pulls/${repo}`)).number
+    },
+    async changePullRequest(repo, number, change, body = {}) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/${change}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      await json(r, `POST /_dev/pulls/${repo}/${number}/${change}`)
+    },
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
-      if (r.status === 404) throw new Error('the fake GitHub has no POST /_dev/pulls/:owner/:repo/:number/merge yet (SPC-12 step 9 adds it)')
       await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
     },
     async pushCommit(repo, files, message) {

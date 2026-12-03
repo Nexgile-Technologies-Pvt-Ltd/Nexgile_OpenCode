@@ -1,0 +1,63 @@
+/**
+ * The per-grant limits of the Specs MCP endpoint (HND-01 step 7), counted in PLT-01's rate-limit store: every
+ * `tools/call` message counts against `MCP_CALLS_PER_HOUR_PER_GRANT` (600), and a call of a write tool also against
+ * `MCP_WRITES_PER_HOUR_PER_GRANT` (60). The person's own limit across clients (`MCP_CALLS_PER_HOUR_PER_USER`) is the
+ * route's rule (route.ts), and the per-address rule is the gate's (gate.ts). Over a limit the whole request answers
+ * 429 `rate_limited` with `Retry-After`, and no tool runs.
+ */
+import type { McpConfig } from '../config.ts'
+import { ApiError } from '../http/errors.ts'
+import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { messagesOf, writeToolsCalled } from './route.ts'
+
+export const MCP_GRANT_WINDOW_SECONDS = 3600
+
+/** What one request counts against its grant: its `tools/call` messages, and those of a write tool. */
+export interface GrantCharge {
+  calls: number
+  writes: number
+}
+
+/** The charge of a body: every `tools/call` message is a call; a write tool the client may call is also a write. */
+export function chargeOf(body: unknown, clientId: string): GrantCharge {
+  let calls = 0
+  for (const m of messagesOf(body)) if (typeof m === 'object' && m !== null && (m as { method?: unknown }).method === 'tools/call') calls++
+  return { calls, writes: writeToolsCalled(body, clientId).length }
+}
+
+/** Which per-grant limit refused a request (the log's `reason`). */
+export type GrantLimit = 'grant_calls' | 'grant_writes'
+
+/**
+ * Counts `charge` against the grant's hourly limits; the refusal (429 with `Retry-After`) and the limit it hit, or
+ * null when the request may go on. Calls are counted before writes, one hit per message.
+ */
+export async function chargeGrant(
+  store: Pick<RateLimitStore, 'hit'>,
+  limits: Pick<McpConfig, 'callsPerHourPerGrant' | 'writesPerHourPerGrant'>,
+  grantId: string,
+  charge: GrantCharge,
+  now: number,
+): Promise<{ error: ApiError; limit: GrantLimit; retryAfter: number } | null> {
+  const rules: Array<[GrantLimit, string, number, number]> = [
+    ['grant_calls', `mcp|grant:${grantId}|calls`, limits.callsPerHourPerGrant, charge.calls],
+    ['grant_writes', `mcp|grant:${grantId}|writes`, limits.writesPerHourPerGrant, charge.writes],
+  ]
+  for (const [limit, key, max, count] of rules) {
+    for (let i = 0; i < count; i++) {
+      const hit = await store.hit(key, max, MCP_GRANT_WINDOW_SECONDS)
+      if (hit.allowed) continue
+      const retryAfter = Math.max(1, Math.ceil((hit.resetAt - now) / 1000))
+      const what = limit === 'grant_calls' ? `${max} tool calls an hour` : `${max} changes an hour`
+      return {
+        limit,
+        retryAfter,
+        error: new ApiError('rate_limited', `This app made ${what}, the most it may. Try again in ${retryAfter} s.`, {
+          headers: { 'Retry-After': String(retryAfter) },
+          details: { retryAfterSeconds: retryAfter, limit },
+        }),
+      }
+    }
+  }
+  return null
+}

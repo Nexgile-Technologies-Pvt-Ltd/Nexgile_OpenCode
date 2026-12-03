@@ -587,6 +587,12 @@ export const threadRecordSchema = z.object({
   /** THR-07: what **What went wrong?** found, kept so its pane shows it again. */
   insights: threadInsightsSchema.optional().catch(undefined),
   /**
+   * HND-02: the work item this thread works on, and the run that started it (**Run in cloud**, or HND-03 on the
+   * desktop). Its PR body names the item; its state changes are sent to the platform as `work_item_thread.changed`.
+   * One that cannot be read is dropped.
+   */
+  workItem: z.object({ id: nonEmpty, key: nonEmpty, url: z.string().url(), runId: nonEmpty }).optional().catch(undefined),
+  /**
    * THR-20: a run of one of the project's scheduled tasks started this thread: the task (its
    * automation id and name when the run started) and what started it (its time, the person's
    * **Run now**, a script's wake link). One that cannot be read is dropped.
@@ -980,7 +986,7 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run',
     ]),
     folder: z.string().optional(),
     detail: z.string().optional(),
@@ -1013,6 +1019,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     wantedPort: z.number().int().positive().optional(),
     /** THR-17 `attempt_kept`: the other attempts resolved (`detail`: the titles of those that could not be). */
     others: z.number().int().min(0).optional(),
+    /** HND-02 `work_item_run`: the work item the thread (`threadId`) was started from, and who asked for the run. */
+    workItemKey: z.string().optional(),
+    workItemUrl: z.string().optional(),
+    requestedBy: z.string().optional(),
   }),
 ])
 export type ProjectChatEntry = z.infer<typeof projectChatEntrySchema>

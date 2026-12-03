@@ -21,7 +21,7 @@
  * DELETE /api/v1/orgs/:orgId/specs/:specId                                  specs.specs.delete          specs.spec.delete (restorable 30 days)
  * POST   /api/v1/orgs/:orgId/specs/:specId/restore                          specs.specs.restore         specs.spec.delete
  * GET    /api/v1/orgs/:orgId/documents/:documentId                          specs.document.get          specs.document.read
- * GET    /api/v1/orgs/:orgId/documents/:documentId/markdown                 specs.document.markdown     specs.document.read (text/markdown, ETag)
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/markdown                 specs.document.markdown     specs.document.read (text/markdown, ETag; ?download=1 as a file)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/activity              specs.activity.list         specs.project.view
  *
  * A project the caller cannot see, or one of another organisation, answers 404 like one that does not exist. Names,
@@ -326,6 +326,7 @@ const OrgParams = z.strictObject({ orgId: Id })
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const DocumentMarkdownQuery = z.strictObject({ download: z.enum(['0', '1']).optional() })
 
 export const SPECS_ROUTES = {
   'specs.projects.list': defineRoute({
@@ -533,6 +534,8 @@ export const SPECS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/documents/:documentId/markdown',
     params: DocumentParams,
+    /** `download=1` (SPC-13) answers with `Content-Disposition: attachment` and the file name the document has in a repository. */
+    query: DocumentMarkdownQuery,
     response: { kind: 'stream', contentTypes: [SPEC_MARKDOWN_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',

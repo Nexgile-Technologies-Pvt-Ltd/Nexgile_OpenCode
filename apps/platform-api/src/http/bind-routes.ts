@@ -133,6 +133,8 @@ export interface StreamOutput {
   contentType: string
   /** Suggested file name for a download (sent as Content-Disposition: attachment). */
   fileName?: string
+  /** A status other than the route's: HND-01's `/mcp` passes on its transport's 202 and JSON-RPC errors (400, 404, 406). */
+  status?: number
 }
 
 export interface SseOutput {
@@ -663,7 +665,7 @@ function buildResponse(
       }
       headers.set('Content-Type', o.contentType)
       if (o.fileName) headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(o.fileName)}`)
-      return new Response(o.body, { status: route.status ?? 200, headers })
+      return new Response(o.body, { status: o.status ?? route.status ?? 200, headers })
     }
     case 'sse': {
       const o = out as SseOutput

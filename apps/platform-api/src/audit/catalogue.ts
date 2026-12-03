@@ -37,6 +37,7 @@ import {
   ORG_ROLES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
+  SPEC_EXPORT_STEPS,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   WORK_ITEM_FIELDS,
@@ -1174,6 +1175,19 @@ export const AUDIT_ACTIONS = {
     description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
     sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
   },
+  // SPC-12: pull requests that follow work items (links and status moves are SPC-10's verbs, with source github).
+  'specs.pr_sync.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, changed: z.array(z.enum(['moveItems', 'doneOnMerge', 'commentOnPr'])).min(1).max(3), moveItems: z.boolean(), doneOnMerge: z.boolean(), commentOnPr: z.boolean() }),
+    description: "A project's pull request settings changed: which switches, and all three as they are now.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['commentOnPr'], moveItems: true, doneOnMerge: true, commentOnPr: true },
+  },
+  'specs.pr_sync.rescanned': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: "Someone asked for a connected repository's open and recently merged pull requests to be read again (Re-scan).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {
     targetType: 'workspace',
@@ -1285,6 +1299,58 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ deleted: Count, states_dropped: Count, bytes_freed: Bytes, versions: Count, version_bytes: Bytes }),
     description: "The hourly retention job deleted unnamed automatic versions of the organisation's documents and dropped the editing state of old ones; what the versions hold after it.",
     sample: { deleted: 120, states_dropped: 40, bytes_freed: 1_048_576, versions: 5_000, version_bytes: 52_428_800 },
+  },
+
+  // SPC-13: exports to a repository, imports from it and downloads in its layout (ids, statuses, codes, counts and bytes;
+  // never a path's text).
+  'specs.repo.exported': {
+    targetType: 'spec_export',
+    details: z.strictObject({
+      repository_id: Uuid,
+      status: z.enum(['opened', 'updated']),
+      files: Count,
+      specs: Count,
+      pr_number: z.number().int().min(1).max(1_000_000_000),
+      findings: Count,
+    }),
+    description: "Specs were exported to a connected repository: a pull request was opened, or the commit was added to the project's open export pull request (`updated`).",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', status: 'opened', files: 8, specs: 2, pr_number: 42, findings: 1 },
+  },
+  'specs.repo.export_failed': {
+    targetType: 'spec_export',
+    details: z.strictObject({
+      repository_id: Uuid,
+      step: z.enum(SPEC_EXPORT_STEPS),
+      error: Code,
+      github_status: z.number().int().min(100).max(599).nullable(),
+      paths: Count,
+    }),
+    description: "An export stopped before its pull request: the step it reached, the error code (`repository_changed`, `secret_in_export`, `feature_disabled`, …), GitHub's status, and how many paths the error names.",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', step: 'checked', error: 'repository_changed', github_status: null, paths: 1 },
+  },
+  'specs.repo.import_previewed': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, files: Count, conflicts: Count, refused: Count }),
+    description: 'A branch or commit of a connected repository was read and an import planned: how many files, how many conflict and how many were refused. Nothing changed yet.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 6, conflicts: 1, refused: 0 },
+  },
+  'specs.repo.imported': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, files: Count, specs_created: Count, approvals: Count }),
+    description: "An import was applied: the files applied, the specs it made and the phases approved from the repository's workflow.json (as the importing person, source import).",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 6, specs_created: 1, approvals: 2 },
+  },
+  'specs.repo.import_failed': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, error: Code, applied: Count }),
+    description: 'Applying an import stopped at a file: the error code (`stale_revision`, `document_locked`, `unresolved_conflicts`, a GitHub refusal, …) and how many files were applied before it (they stay; applying again continues).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', error: 'stale_revision', applied: 3 },
+  },
+  'specs.repo.downloaded': {
+    targetType: null,
+    details: z.strictObject({ what: z.enum(['spec', 'project']), files: Count, bytes: Bytes }),
+    description: "A spec's or a whole project's files were downloaded as a zip in the repository layout (the target is the spec or the project).",
+    sample: { what: 'spec', files: 4, bytes: 12_288 },
   },
 
   // PLT-10: the audit log itself.

@@ -238,8 +238,23 @@ export async function linksOf(tx: OrgTx, itemId: string): Promise<LinkRow[]> {
 export function linkJson(l: LinkRow): WorkItemLink {
   const base = { id: l.id, origin: l.origin, createdBy: l.createdBy, createdAt: l.createdAt.toISOString() }
   if (l.kind === 'pull_request') {
-    const r = l.ref as { repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null }
-    return { ...base, kind: 'pull_request', ref: { repo: r.repo, number: r.number, url: r.url, title: r.title ?? null, state: (r.state ?? null) as never, checks: (r.checks ?? null) as never, review: (r.review ?? null) as never } }
+    const r = l.ref as { repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null; headRef?: string | null; author?: string | null; updatedAt?: string | null; mergedAt?: string | null; staleSince?: string | null }
+    // SPC-12's fields once the pull request has been read (absent on a link never read)
+    const read = r.headRef !== undefined || r.staleSince !== undefined
+    return {
+      ...base,
+      kind: 'pull_request',
+      ref: {
+        repo: r.repo,
+        number: r.number,
+        url: r.url,
+        title: r.title ?? null,
+        state: (r.state ?? null) as never,
+        checks: (r.checks ?? null) as never,
+        review: (r.review ?? null) as never,
+        ...(read ? { headRef: r.headRef ?? null, author: r.author ?? null, updatedAt: r.updatedAt ?? null, mergedAt: r.mergedAt ?? null, staleSince: r.staleSince ?? null } : {}),
+      },
+    }
   }
   const r = l.ref as { workspaceId: string; threadId: string; url?: string | null }
   return { ...base, kind: 'thread', ref: { workspaceId: r.workspaceId, threadId: r.threadId, url: r.url ?? null } }
@@ -345,6 +360,7 @@ export interface EventRow {
   source: string
   actorUserId: string | null
   actorName: string | null
+  sourceRef: string | null
   at: Date
 }
 
@@ -352,7 +368,7 @@ export interface EventRow {
 export async function listEvents(tx: OrgTx, itemId: string, page: { limit: number; cursor?: string }): Promise<{ items: EventRow[]; nextCursor: string | null }> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.work_items.events')<EventRow & { us: string }>`
-    select e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.at,
+    select e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at,
            (extract(epoch from e.at) * 1000000)::bigint::text as us
     from work_item_events e left join users u on u.id = e.actor_user_id
     where e.org_id = ${tx.orgId} and e.item_id = ${itemId}
@@ -398,7 +414,7 @@ export function commentJson(c: CommentRow) {
 }
 
 export function eventJson(e: EventRow) {
-  return { id: e.id, field: e.field, old: e.old ?? null, new: e.new ?? null, source: e.source as never, actorUserId: e.actorUserId, actorName: e.actorName ? e.actorName.slice(0, 200) : null, at: e.at.toISOString() }
+  return { id: e.id, field: e.field, old: e.old ?? null, new: e.new ?? null, source: e.source as never, actorUserId: e.actorUserId, actorName: e.actorName ? e.actorName.slice(0, 200) : null, sourceRef: e.sourceRef ?? null, at: e.at.toISOString() }
 }
 
 /** Items by id with their keys (for messages naming a loop of dependencies). */

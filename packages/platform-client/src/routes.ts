@@ -18,6 +18,7 @@ import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
+import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
@@ -39,6 +40,8 @@ import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
+import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
+import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -83,9 +86,12 @@ export const ROUTES = {
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_WORK_ITEM_ROUTES,
   ...SPECS_VERSIONS_ROUTES,
+  ...SPECS_REPO_ROUTES,
+  ...SPECS_PRS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,
+  ...MCP_ROUTES,
   ...LEGAL_ROUTES,
   ...AI_SETTINGS_ROUTES,
 } as const

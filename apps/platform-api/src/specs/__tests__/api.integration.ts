@@ -447,6 +447,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
   // SPC-10 M2: the scene's tasks.md has no task lines, so a generation makes nothing (the cases with lines: work-items.integration.ts)
   'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
+  // SPC-12 pull requests (the rest of their cases: src/specs/github/__tests__/pr-sync.integration.ts)
+  'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
+  'specs.projects.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/settings`) },
+  'specs.projects.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/settings`, { prSync: { commentOnPr: true } }) },
+  // each scene has its own repository, so no re-scan waits for another's 10 minutes
+  'specs.repositories.rescan': { action: 'repositories.manage', ok: 202, fresh: { repository: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}/rescan`) },
   // SPC-06 versions (the rest of their cases: src/specs/versions/__tests__/versions.integration.ts)
   'specs.versions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/versions`) },
   'specs.versions.create': { action: 'version.name', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/versions`, { name: 'Before review' }) },
@@ -469,6 +475,34 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/restore-to`, { at: new Date(w.clock.now).toISOString(), revisions: {} }),
   },
+  // SPC-13 (the export itself: src/specs/repo-sync/__tests__/export.integration.ts). This world has no GitHub App, so a
+  // caller the matrix allows passes authorize() and gets 503 github_app_not_configured; nothing is written.
+  'specs.exports.create': { action: 'repo.export', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/exports`, { repositoryId: crypto.randomUUID() }) },
+  'specs.exports.get': { action: 'project.view', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-exports/${await anExport(s)}`) },
+  'specs.archives.spec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/archive.zip`) },
+  'specs.archives.project': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/archive.zip`) },
+  // the import (src/specs/repo-sync/__tests__/apply.integration.ts): preview and apply answer 503 here too
+  'specs.imports.create': { action: 'repo.import', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/imports`, { repositoryId: crypto.randomUUID() }) },
+  'specs.imports.get': { action: 'document.read', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-imports/${await anImport(s)}`) },
+  'specs.imports.apply': { action: 'repo.import', ok: 503, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/spec-imports/${await anImport(s)}/apply`, {}) },
+  'specs.imports.discard': { action: 'repo.import', ok: 204, fresh: { repository: true }, call: async (s, who) => api(who, 'DELETE', `${org()}/spec-imports/${await anImport(s)}`) },
+  'specs.repoStatus.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/repo-status`) },
+}
+
+/** A previewed import of the scene's repository with nothing to apply (SPC-13). */
+async function anImport(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_imports (id, org_id, project_id, repository_id, ref, commit_sha, created_by)
+    values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', ${'a'.repeat(40)}, ${P.owner.userId})`
+  return id
+}
+
+/** A failed export of the scene's project to its repository (SPC-13), as the export writes it. */
+async function anExport(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, base_branch, status, error, finished_at, created_by)
+    values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', 'failed', 'repository_changed', now(), ${P.owner.userId})`
+  return id
 }
 
 /** The document's current revision (a restore names the one the person saw). */

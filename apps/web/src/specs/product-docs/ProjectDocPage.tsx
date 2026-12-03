@@ -32,6 +32,8 @@ import '../checks'
 import '../agent'
 // SPC-06: the History tab
 import '../versions'
+// SPC-13: Download in the document toolbar
+import '../repo'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',

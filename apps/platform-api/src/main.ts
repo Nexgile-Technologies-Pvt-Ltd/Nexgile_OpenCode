@@ -65,6 +65,7 @@ import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
+import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
@@ -98,6 +99,10 @@ import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
+import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
+import { exportEnv } from './specs/repo-sync/routes.ts'
+import { registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
+import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
@@ -243,6 +248,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerWorkItemResolver()
   // SPC-06: a document version resolves to its document's project (idempotent)
   registerVersionResolver()
+  // SPC-13: an export resolves to its project (idempotent)
+  registerExportResolver()
+  registerImportResolver()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -369,6 +377,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
+    // SPC-12: links made on an item and repositories connected start reads (both roles enqueue them); GitHub deliveries
+    // are taken where the github.webhook job runs (worker)
+    const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('specs.pr_sync', async () => stopPrSync())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -409,6 +421,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
     registerWorkItemJobs(registry)
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
+    // SPC-12: reads of pull requests, the reconciliation, the backfill and the PR comment
+    registerPrSyncJobs(registry)
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
@@ -459,6 +473,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCollabJobs(registry)
     // SPC-06: the hourly retention of document versions
     registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
+    // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
+    registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
+    const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
+    deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

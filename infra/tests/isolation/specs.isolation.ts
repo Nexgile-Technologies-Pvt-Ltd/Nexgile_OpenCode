@@ -31,6 +31,9 @@
  *   to a point in time, exactly as for ones that do not exist, and no answer holds Acme's text; Globex's owner comparing
  *   Globex's own document with Acme's version is answered as for an unknown version. Acme's named version (kept between
  *   runs), its named versions and its document's revision read the same afterwards.
+ * - Pull requests (SPC-12): Globex's people, under Acme's organisation and their own, read Acme's item's pull request
+ *   links (by key and by id), and read, change and re-scan Acme's project's pull request settings, exactly as for ones
+ *   that do not exist; Acme's settings, repositories and links read the same afterwards.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
  * it gets written): search SPC-14, attachments SPC-17, knowledge
@@ -55,6 +58,7 @@ import {
   SPECS_COLLAB_CLOSE_CODES,
   SpecRestoreBody,
   UpdateApprovalPolicyBody,
+  UpdateProjectSettingsBody,
   UpdateWorkItemBody,
   WorkItemStateBody,
 } from '@nexgile/platform-client'
@@ -618,6 +622,53 @@ it("Globex cannot read, compare or restore Acme's versions", async () => {
     `POST ${SPEC_RESTORE_TO}`,
   ])
 }, 180_000)
+
+const PROJECT_SETTINGS = '/api/v1/orgs/:orgId/spec-projects/:projectId/settings'
+const RESCAN = '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/rescan'
+
+it("Globex cannot read Acme's pull request links or read, change or re-scan Acme's pull request settings", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${PROJECT_SETTINGS}`)) waitsFor('SPC-12', 'pull requests that follow work items')
+  const { item } = await acmeItems(w)
+  const settingsOf = (orgId: string, projectId: string) => fill(PROJECT_SETTINGS, { orgId, projectId })
+  const own = async () => {
+    const settings = await callOk<{ prSync: unknown; pullRequests: { repositories: Array<{ id: string }> } }>(w.target, w.acme.owner, 'GET', settingsOf(w.acme.id, w.acme.project.id))
+    const prs = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `${fill(ITEM, { orgId: w.acme.id, key: item.key })}/pull-requests`)
+    return JSON.stringify({ prSync: settings.prSync, repositories: settings.pullRequests.repositories.map((r) => r.id), links: prs.items.map((l) => l.id) })
+  }
+  const before = await own()
+  const acmeConnection = (JSON.parse(before) as { repositories: string[] }).repositories[0] ?? unknownId()
+  const secrets = [...secretsOf(w.acme), ITEM_TITLE]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // A body the route accepts (SPC-12's own schema), so only the refusal can answer
+  const change = UpdateProjectSettingsBody.parse({ prSync: { commentOnPr: true, moveItems: false } })
+  const unknownKey = `${w.acme.project.key}-99999999`
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+        const at = (key: string) => `${fill(ITEM, { orgId, key })}/pull-requests`
+        await compare(`pull requests ${ref === item.key ? 'by key' : 'by id'} (${org})`, who, 'GET', at(ref), at(unknownRef))
+      }
+      await compare(`read the settings (${org})`, who, 'GET', settingsOf(orgId, w.acme.project.id), settingsOf(orgId, unknownId()))
+      await compare(`change the settings (${org})`, who, 'PATCH', settingsOf(orgId, w.acme.project.id), settingsOf(orgId, unknownId()), change)
+      await compare(`re-scan (${org})`, who, 'POST', fill(RESCAN, { orgId, projectId: w.acme.project.id, repositoryId: acmeConnection }), fill(RESCAN, { orgId, projectId: unknownId(), repositoryId: unknownId() }))
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same settings, repositories and links as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [`GET ${ITEM}/pull-requests`, `GET ${PROJECT_SETTINGS}`, `PATCH ${PROJECT_SETTINGS}`, `POST ${RESCAN}`])
+}, 180_000)
+
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
 // is there too, and the case must be written once both are

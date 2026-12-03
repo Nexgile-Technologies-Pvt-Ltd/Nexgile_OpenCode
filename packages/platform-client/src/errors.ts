@@ -154,11 +154,27 @@ export const ERROR_CODES = {
   repository_not_connected: { status: 422, i18nKey: 'specs.workItems.errors.repositoryNotConnected' },
   /** An item with pull requests or threads linked cannot be deleted (`details.links`): unlink them or cancel it. */
   work_item_linked: { status: 409, i18nKey: 'specs.workItems.errors.workItemLinked' },
+  // SPC-12: pull requests that follow work items.
+  /** The repository was re-scanned less than 10 minutes ago (`Retry-After`, `details.retryAfterSeconds`). */
+  rescan_too_soon: { status: 429, i18nKey: 'specs.prs.errors.rescanTooSoon' },
   // SPC-06: versions.
   /** The two versions of a compare belong to different documents. */
   different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },
   /** The restore did not give the version's text byte for byte: it was undone (SPC-15's codec has a defect). */
   restore_mismatch: { status: 500, i18nKey: 'specs.versions.errors.restoreMismatch' },
+  // SPC-13: export to and import from the repository.
+  /** An export of the project to that repository is running (`details.exportId`, `details.startedBy`: who started it). */
+  export_running: { status: 409, i18nKey: 'specs.repo.errors.exportRunning' },
+  /** Files changed in the repository since the last sync (`details.paths`); import first, or export with `overwriteRepositoryChanges`. */
+  repository_changed: { status: 409, i18nKey: 'specs.repo.errors.repositoryChanged' },
+  /** A file holds what looks like a credential (`details.path`, `details.line`, `details.kind`; never the value). */
+  secret_in_export: { status: 422, i18nKey: 'specs.repo.errors.secretInExport' },
+  /** A path an export may not write: outside the spec and steering folders, under `.github/`, or not a safe relative path (`details.path`). */
+  path_not_allowed: { status: 422, i18nKey: 'specs.repo.errors.pathNotAllowed' },
+  /** An import's apply left a conflicting file without a usable resolution (`details.paths`, `details.reason`: missing, markers, regions, changed). */
+  unresolved_conflicts: { status: 422, i18nKey: 'specs.repo.errors.unresolvedConflicts' },
+  /** An import would read more than 2,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
+  import_too_large: { status: 422, i18nKey: 'specs.repo.errors.importTooLarge' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */
