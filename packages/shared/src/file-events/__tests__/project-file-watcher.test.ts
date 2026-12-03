@@ -20,7 +20,7 @@ afterEach(() => {
   for (const fn of cleanups.splice(0)) fn();
 });
 
-function setup(opts: { isIgnored?: (rel: string) => boolean } = {}) {
+function setup(opts: { isIgnored?: (rel: string) => boolean; debounceMs?: number } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'nexgile-watch-'));
   mkdirSync(join(root, 'src'));
   mkdirSync(join(root, 'node_modules'));
@@ -59,10 +59,11 @@ describe('ProjectFileWatcher (KR-86)', () => {
 
   it('treats an atomic rename-over save as a save, and debounces bursts', async () => {
     // Bun before 1.4.0 now and then reports nothing from a subfolder of a recursive watch (docs/ci.md), about one
-    // run in twenty here: such a watcher is replaced by a new one, at most twice
+    // run in twenty here: such a watcher is replaced by a new one, at most twice. The app's own 300 ms debounce: a
+    // busy macOS runner once reported this burst in two parts more than 50 ms apart (DSK-12)
     let events: ProjectFileEvent[] = [];
     for (let attempt = 0; ; attempt++) {
-      const run = setup();
+      const run = setup({ debounceMs: 300 });
       events = run.events;
       writeFileSync(join(run.root, 'src', 'existing.ts.tmp~'), 'c');
       renameSync(join(run.root, 'src', 'existing.ts.tmp~'), join(run.root, 'src', 'existing.ts'));
