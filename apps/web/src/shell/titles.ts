@@ -44,6 +44,8 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   feedbackForm: 'web.titles.feedback',
   // OPS-14's own title
   legal: null,
+  // The page's own: confirm or unsubscribe (SubprocessorListPage)
+  subprocessorList: null,
   // Development only
   devRunner: null,
   devRunnerCreation: null,

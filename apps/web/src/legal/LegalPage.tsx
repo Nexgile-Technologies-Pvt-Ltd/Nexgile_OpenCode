@@ -3,7 +3,8 @@
  * data processing agreement and notices, without signing in. The texts are `src/legal/*.md`, read and checked by the
  * build (build/legal-documents.ts). Each page says the date of its version, that it is in English only, and, until
  * counsel signs the version off, "Draft, not yet reviewed". The notices page also shows LICENSE, NOTICE and TRADEMARK as
- * the build wrote them, and links the third-party list. An unknown document is the not-found page.
+ * the build wrote them, and links the third-party list; the subprocessors page ends with the sign-up of the email list of
+ * its changes (SubprocessorListForm). An unknown document is the not-found page.
  */
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +18,7 @@ import { formatLegalDate } from './dates'
 import type { LegalPageData, NoticeText } from './documents'
 import { LegalLinks } from './LegalLinks'
 import { LegalMarkdown } from './LegalMarkdown'
+import { SubprocessorListForm } from './SubprocessorListForm'
 
 const TITLE_ID = 'legal-title'
 
@@ -54,6 +56,7 @@ function LegalDocumentPage({ page }: { page: LegalPageData }) {
         </header>
         <LegalMarkdown blocks={page.blocks} labelledBy={TITLE_ID} />
         {page.document === 'notices' && <NoticeFiles notices={legal.notices} />}
+        {page.document === 'subprocessors' && <SubprocessorListForm />}
       </article>
       <footer className="mt-8 border-t border-border pt-4">
         <LegalLinks current={page.document} />

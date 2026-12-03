@@ -8,11 +8,22 @@
  * `requiresReacceptance`), every other route they call answers 403 `legal_not_accepted` with `details.required`
  * (`LegalNotAcceptedDetails`), except sign-out. These two routes are what the web app's acceptance screen calls; the
  * required list carries the CSRF token too, because `GET /api/v1/me` is refused until then.
+ *
+ * The email list of subprocessor changes (the owner's decision on #475: people join it from the subprocessors page and
+ * get an email at least 30 days before a new subprocessor is used), public routes:
+ *
+ * POST /api/v1/legal/subprocessors/subscribe    legal.subprocessors.subscribe    `{ email }`: 202 `{ status: 'received' }`
+ *      whatever the address (new, waiting for its confirmation, or already on the list), so it reveals nobody
+ * POST /api/v1/legal/subprocessors/confirm      legal.subprocessors.confirm      `{ t }` of the confirmation email
+ * POST /api/v1/legal/subprocessors/unsubscribe  legal.subprocessors.unsubscribe  `?t=` (RFC 8058 one-click, as a mail
+ *      client posts it) or `{ t }` as JSON (the page); 200 `{ ok: true }`, also when the address had already left
+ *
+ * A bad or expired token answers 400 `validation_failed` and changes nothing.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ACCEPTED_DOCUMENTS, LEGAL_VERSION_PATTERN } from '../legal.ts'
-import { Timestamp } from './common.ts'
+import { Email, Timestamp } from './common.ts'
 
 export const AcceptedDocumentSchema = z.enum(ACCEPTED_DOCUMENTS)
 export const LegalVersionSchema = z.string().regex(LEGAL_VERSION_PATTERN, 'a version is a date, YYYY-MM-DD')
@@ -59,6 +70,14 @@ export const LegalAcceptResponse = z.strictObject({
   required: z.array(LegalRequirementSchema).max(ACCEPTED_DOCUMENTS.length),
 })
 
+/** The token of a link in an email of the subprocessor list (confirm or unsubscribe). */
+export const SubprocessorListToken = z.string().min(1).max(600)
+
+export const SubprocessorSubscribeBody = z.strictObject({ email: Email })
+
+/** The same answer for every address. */
+export const SubprocessorSubscribeResponse = z.strictObject({ status: z.literal('received') })
+
 export type LegalRequirement = z.infer<typeof LegalRequirementSchema>
 export type LegalRequired = z.infer<typeof LegalRequiredResponse>
 export type LegalAccept = z.infer<typeof LegalAcceptResponse>
@@ -80,5 +99,38 @@ export const LEGAL_ROUTES = {
     response: LegalAcceptResponse,
     auth: 'session',
     scope: 'user',
+  }),
+  'legal.subprocessors.subscribe': defineRoute({
+    id: 'legal.subprocessors.subscribe',
+    method: 'POST',
+    path: '/api/v1/legal/subprocessors/subscribe',
+    body: SubprocessorSubscribeBody,
+    response: SubprocessorSubscribeResponse,
+    status: 202,
+    auth: 'public',
+    scope: 'none',
+    idempotency: { refuse: 'a public route has no caller to keep a stored answer for; the same address sent again gets the same 202' },
+    maxBodyBytes: 4096,
+  }),
+  'legal.subprocessors.confirm': defineRoute({
+    id: 'legal.subprocessors.confirm',
+    method: 'POST',
+    path: '/api/v1/legal/subprocessors/confirm',
+    body: z.strictObject({ t: SubprocessorListToken }),
+    response: z.strictObject({ ok: z.literal(true) }),
+    auth: 'public',
+    scope: 'none',
+    maxBodyBytes: 4096,
+  }),
+  'legal.subprocessors.unsubscribe': defineRoute({
+    id: 'legal.subprocessors.unsubscribe',
+    method: 'POST',
+    path: '/api/v1/legal/subprocessors/unsubscribe',
+    query: z.strictObject({ t: SubprocessorListToken.optional() }),
+    rawBody: { contentTypes: ['multipart/form-data', 'application/x-www-form-urlencoded', 'application/json'], timeoutSeconds: 10 },
+    maxBodyBytes: 4096,
+    response: z.strictObject({ ok: z.literal(true) }),
+    auth: 'public',
+    scope: 'none',
   }),
 } as const
