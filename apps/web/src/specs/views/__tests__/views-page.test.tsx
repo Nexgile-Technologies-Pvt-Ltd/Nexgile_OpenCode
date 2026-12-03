@@ -15,7 +15,7 @@ import { columnsOfLayout, DEFAULT_COLUMNS, MY_WORK_COLUMNS } from '../model/colu
 import { builtInState, MY_WORK_DEFAULT } from '../model/query-url'
 import { hasOwnQuery, layoutOf, openSaved, viewChanged, viewGroups } from '../model/saved-views'
 import { emptySection, memberOf, rowsOf, withPage, withProjectRows } from '../model/sections'
-import { TableStore, type TableClient } from '../model/table-store'
+import { TableStore, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
 import { TableView } from '../TableView'
 import { initialViewState, ViewsWorkspace } from '../ViewsWorkspace'
 
@@ -210,7 +210,7 @@ describe('the workspace', () => {
       return { items: [item(1)], nextCursor: null }
     })
     await store.edit(item(1).id, { priority: 'high' }, { priority: 'high' })
-    const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} store={store} search="" initialRect={RECT} />)
+    const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)
     expect(html).toContain('data-views-bar=""')
     expect(html).toContain('data-views-filters=""')
     expect(html).toContain('data-filter="status"')
@@ -227,17 +227,114 @@ describe('the workspace', () => {
   test('a Viewer reads only; the empty table says so; "My work" has no group rows, bulk bar or sharing', async () => {
     const viewer = project({ myRole: 'viewer', allowed: ['project.view'] as never })
     const { client, store } = await ready(() => ({ items: [item(1)], nextCursor: null }))
-    const html = render(<ViewsWorkspace org={org} project={viewer} client={client} lookups={NO_LOOKUPS} store={store} search="" initialRect={RECT} />)
+    const html = render(<ViewsWorkspace org={org} project={viewer} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" initialRect={RECT} />)
     expect(html).not.toContain('data-select-row')
     expect(html).not.toContain('data-cell-edit')
     const empty = await ready(() => ({ items: [], nextCursor: null }))
-    expect(textOf(render(<ViewsWorkspace org={org} project={project()} client={empty.client} lookups={NO_LOOKUPS} store={empty.store} search="" />))).toContain(en('specs.workItems.list.empty'))
+    expect(textOf(render(<ViewsWorkspace org={org} project={project()} client={empty.client} lookups={NO_LOOKUPS} stores={{ main: empty.store, unscheduled: null }} search="" />))).toContain(en('specs.workItems.list.empty'))
     const mine = await ready(() => ({ items: [], nextCursor: null }), null)
-    const myHtml = render(<ViewsWorkspace org={org} project={null} client={mine.client} lookups={NO_LOOKUPS} store={mine.store} search="" />)
+    const myHtml = render(<ViewsWorkspace org={org} project={null} client={mine.client} lookups={NO_LOOKUPS} stores={{ main: mine.store, unscheduled: null }} search="" />)
     expect(textOf(myHtml)).toContain(en('specs.views.myWork.empty'))
     expect(myHtml).not.toContain('data-group-by')
     expect(myHtml).not.toContain('data-filter="assignee"')
     expect(textOf(myHtml)).toContain(en('specs.views.builtIns.open'))
+  })
+})
+
+describe('the board and the roadmap', () => {
+  const PHASES = [
+    { id: '00000000-0000-4000-8000-0000000000a7', projectId: PROJECT_ID, name: 'Sprint 1', position: 0, startDate: '2026-12-01', targetDate: '2026-12-14', itemCount: 2, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' },
+  ]
+  /** A store that read its sections from a fake client, as the page sets it up. */
+  async function boardStore(groups: Array<{ value: string | null; name: string | null; count: number }>, items: WorkItemListItem[], query: Partial<TableQuery> = {}, opts: TableStoreOptions = {}) {
+    const client = {
+      call: (id: string, input: { query?: Record<string, unknown> }) => {
+        if (id === 'specs.workItems.groups') return Promise.resolve({ groupBy: 'status', total: items.length, truncated: false, groups })
+        const status = (input.query?.status as string[] | undefined)?.[0]
+        return Promise.resolve({ items: status ? items.filter((i) => i.status === status) : items, nextCursor: null })
+      },
+    } as unknown as TableClient
+    const store = new TableStore(client, { orgId: ORG_ID, projectId: PROJECT_ID }, opts)
+    store.setQuery({ filters: {}, sort: ['order'], group: 'status', fields: ['title', 'status'], ...query }, new Set(['done', 'canceled']))
+    for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0))
+    return { client, store }
+  }
+
+  test('the board: seven status columns with their counts, Done and Canceled folded, cards with Move to…, the kind tabs', async () => {
+    const cards = [item(1, { status: 'ready', priority: 'high', assigneeName: 'Dana Owner', assigneeId: ME, waitsFor: [{ key: 'NEX-9', status: 'in_progress', dueDate: null }] }), item(2, { status: 'blocked', blockedReason: 'Waiting for the API key' })]
+    const { client, store } = await boardStore([{ value: 'ready', name: null, count: 1 }, { value: 'blocked', name: null, count: 1 }, { value: 'done', name: null, count: 4 }], cards)
+    const html = render(<ViewsWorkspace org={org} project={project()} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" kind="board" />)
+    expect(html).toContain('data-views-kind="board"')
+    expect(html).toContain('data-board-region=""')
+    expect(html.match(/data-board-column="/g)?.length).toBe(7)
+    expect(html).toContain('data-board-column="done" data-folded=""')
+    expect(html).toContain('data-board-card="NEX-1"')
+    expect(html).toContain('data-move-to="NEX-1"')
+    expect(textOf(html)).toContain(en('specs.views.board.moveTo'))
+    expect(textOf(html)).toContain('Waiting for the API key')
+    expect(textOf(html)).toContain(en('specs.workItems.priority.high'))
+    expect(html).toContain('data-card-waits="1"')
+    expect(html).toContain('data-board-column="canceled" data-folded=""')
+    expect(html).toContain('data-column-count="4"')
+    expect(html).toContain('data-board-field=""')
+    expect(html).toContain('data-board-lanes=""')
+    // the table's own controls are not on the board
+    expect(html).not.toContain('data-group-by')
+    expect(html).not.toContain('data-columns-menu')
+    for (const k of ['table', 'board', 'roadmap']) expect(html).toContain(`data-view-kind="${k}"`)
+    expect(textOf(html)).toContain(en('specs.views.builtIns.board'))
+    // a Viewer sees the cards but cannot move them
+    const viewer = project({ myRole: 'viewer', allowed: ['project.view'] as never })
+    expect(render(<ViewsWorkspace org={org} project={viewer} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" kind="board" />)).not.toContain('data-move-to=')
+  })
+
+  test('the roadmap: phase lanes with their dates, bars, late dependency lines, today, Unscheduled and the phases button', async () => {
+    const dated = [
+      item(1, { startDate: '2026-12-01', dueDate: '2026-12-05', phaseId: PHASES[0]!.id }),
+      item(2, { startDate: '2026-12-03', dueDate: '2026-12-09', phaseId: PHASES[0]!.id, waitsFor: [{ key: 'NEX-1', status: 'in_progress', dueDate: '2026-12-05' }] }),
+    ]
+    const main = await boardStore([], dated, { group: null, sort: ['start_date'] }, { readAll: true })
+    const side = await boardStore([], [item(3)], { group: null, sort: [] })
+    const html = render(<ViewsWorkspace org={org} project={project()} client={main.client} lookups={{ ...NO_LOOKUPS, phases: PHASES }} phases={PHASES} stores={{ main: main.store, unscheduled: side.store }} search="" kind="roadmap" today="2026-12-03" initialRect={RECT} />)
+    expect(html).toContain('data-views-kind="roadmap"')
+    expect(html).toContain(`data-roadmap-lane="${PHASES[0]!.id}"`)
+    expect(html).toContain('data-phase-dates=""')
+    expect(html).toContain('data-roadmap-bar="NEX-1"')
+    expect(html).toContain('data-start="2026-12-01" data-end="2026-12-05"')
+    expect(html).toContain('data-dependency="NEX-1&gt;NEX-2"')
+    expect(html).toContain('data-late="true"')
+    expect(html).toContain('data-roadmap-today-line="2026-12-03"')
+    expect(html).toContain('data-unscheduled="NEX-3"')
+    expect(html).toContain('data-schedule="NEX-3"')
+    expect(html).toContain('data-roadmap-phases=""')
+    expect(textOf(html)).toContain(en('specs.views.roadmap.unscheduled'))
+    expect(html).toContain('aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight"')
+    const label = en('specs.views.roadmap.barLabel').replace('{{key}}', 'NEX-1').replace('{{title}}', 'Item 1').replace('{{status}}', en('specs.workItems.status.ready')).replace('{{start}}', '2026-12-01').replace('{{end}}', '2026-12-05')
+    expect(html).toContain(`aria-label="${label}"`)
+  })
+
+  test('views and addresses: lanes and zoom round-trip; a built-in of another page opens this page\'s own; layouts per kind', () => {
+    expect(initialViewState('?view=board', false, 'table').state).toEqual(builtInState('all'))
+    expect(initialViewState('?view=board', false, 'board').state).toEqual(builtInState('board'))
+    expect(initialViewState('?lanes=phase&zoom=quarter', false, 'roadmap').state).toMatchObject({ lanes: 'phase', zoom: 'quarter' })
+    expect(initialViewState('?lanes=nope', false, 'board').refused).toEqual(['lanes'])
+    expect(layoutOf({ group: 'priority', lanes: 'assignee' }, [], ['low'], 'board')).toEqual({ groupBy: 'priority', swimlanes: 'assignee', collapsed: ['low'] })
+    expect(layoutOf({ group: null, lanes: 'spec', zoom: 'week' }, [], [], 'roadmap')).toEqual({ swimlanes: 'spec', zoom: 'week' })
+    const roadmap = view({ kind: 'roadmap', query: {}, layout: { swimlanes: 'assignee', zoom: 'quarter' } })
+    const opened = openSaved(roadmap, builtInState('roadmap'), DEFAULT_COLUMNS)
+    expect(opened.state).toMatchObject({ lanes: 'assignee', zoom: 'quarter' })
+    expect(viewChanged(roadmap, opened.state, [], DEFAULT_COLUMNS)).toBe(false)
+    expect(viewChanged(roadmap, { ...opened.state, zoom: 'month' }, [], DEFAULT_COLUMNS)).toBe(true)
+    expect(hasOwnQuery('?view=x&zoom=week')).toBe(true)
+  })
+
+  test('the table is a grid with one Tab stop, and its controls are reached from their cell', () => {
+    const rows = rowsOf([withPage(emptySection('', null, null, 2), [item(1), item(2)], null)], false)
+    const html = table(rows, { actions: actions(new Set(['status', 'priority'])) })
+    // the header's resize handles are Tab stops of their own; of the cells, only one
+    expect(html.match(/tabindex="0" data-grid-cell="[^"]+"/g)).toEqual(['tabindex="0" data-grid-cell="0:0"'])
+    expect(html.match(/tabindex="-1" data-grid-cell="/g)?.length).toBeGreaterThan(10)
+    expect(html).toMatch(/<select tabindex="-1"[^>]*data-cell-edit="status"/)
   })
 })
 

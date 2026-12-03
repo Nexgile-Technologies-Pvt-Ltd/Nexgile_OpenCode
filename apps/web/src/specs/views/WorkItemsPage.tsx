@@ -1,23 +1,24 @@
 /**
- * A project's work items, `/o/:orgSlug/specs/:projectKey/items` (SPC-11 step 3, in SPC-10's list's place): the table
- * with its views, filters, groups, inline and bulk edits and live updates (`ViewsWorkspace`). The people of the project
- * (assignee choices), its phases (read again when one changes) and its specs (the Spec column) are read here.
+ * A project's work items, `/o/:orgSlug/specs/:projectKey/items` (SPC-11 step 3, in SPC-10's list's place), `/items/board`
+ * and `/items/roadmap` (steps 4 and 5): the table, board or roadmap with its views, filters, edits and live updates
+ * (`ViewsWorkspace`). The people of the project (assignee choices), its phases (read again when one changes: the
+ * roadmap's lanes and bands, the board's phase columns) and its specs (the Spec column, spec swimlanes) are read here.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { SpecProjectDetail, WorkItemPhase } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import type { TableLookups } from './cells'
+import type { ViewKind } from './model/query-url'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
 export const PEOPLE_PAGES_MAX = 5
 
 type Person = TableLookups['people'][number]
-type Phase = TableLookups['phases'][number]
 
 /** The project's people, by name (the assignee choices). */
 export function useProjectPeople(client: SpecsClient, orgId: string, projectId: string): readonly Person[] {
@@ -47,11 +48,11 @@ export function useProjectPeople(client: SpecsClient, orgId: string, projectId: 
 }
 
 /** The project's phases in their order; `reload` reads them again (a phase changed). */
-export function usePhases(client: SpecsClient, orgId: string, projectId: string): [readonly Phase[], () => void] {
-  const [phases, setPhases] = useState<readonly Phase[]>([])
+export function usePhases(client: SpecsClient, orgId: string, projectId: string): [readonly WorkItemPhase[], () => void] {
+  const [phases, setPhases] = useState<readonly WorkItemPhase[]>([])
   const reload = useCallback(() => {
     void client.call('specs.phases.list', { params: { orgId, projectId } }).then(
-      (answer) => setPhases(answer.items.map((p) => ({ id: p.id, name: p.name }))),
+      (answer) => setPhases([...answer.items].sort((a, b) => a.position - b.position)),
       () => {},
     )
   }, [client, orgId, projectId])
@@ -59,7 +60,7 @@ export function usePhases(client: SpecsClient, orgId: string, projectId: string)
   return [phases, reload]
 }
 
-function ItemsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+function ItemsController({ org, project, client, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; kind: ViewKind }) {
   const people = useProjectPeople(client, org.orgId, project.id)
   const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
@@ -68,12 +69,12 @@ function ItemsController({ org, project, client }: { org: CurrentOrg; project: S
     [people, phases, specs.items],
   )
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="items">
-      <ViewsWorkspace org={org} project={project} client={client} lookups={lookups} onPhasesChanged={reloadPhases} />
+    <ProjectFrame orgSlug={org.slug} project={project} current="items" full={kind !== 'table'}>
+      <ViewsWorkspace org={org} project={project} client={client} lookups={lookups} onPhasesChanged={reloadPhases} kind={kind} phases={phases} />
     </ProjectFrame>
   )
 }
 
-export default function WorkItemsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+export default function WorkItemsPage({ projectKey, client = platform, kind = 'table' }: { projectKey: string; client?: SpecsClient; kind?: ViewKind }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}:${kind}`} org={org} project={project} client={client} kind={kind} />} />
 }

@@ -1,0 +1,113 @@
+/**
+ * A card of the board (SPC-11 step 4): the item's key (a link to its page), title, priority, assignee, labels, its pull
+ * requests' state, a "waits for 2" badge and, when Blocked, the reason. Every colour comes with its words. A pointer
+ * drags the card (`@dnd-kit/core`); the keyboard moves it with **Move to…**, so no change needs a drag.
+ */
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { useTranslation } from 'react-i18next'
+import type { WorkItemListItem } from '@nexgile/platform-client'
+import { nameProps } from '../../shell/display'
+import { ShellLink } from '../components/parts'
+import { PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { workItemPath } from '../paths'
+import { projectKeyOf } from './cells'
+import { prStateOf, waitingOn } from './model/board-model'
+
+export interface BoardCardProps {
+  item: WorkItemListItem
+  orgSlug: string
+  /** The person may move cards. */
+  movable: boolean
+  saving: boolean
+  /** The card being dragged (drawn faded; its copy follows the pointer). */
+  dragging: boolean
+  onMoveTo(item: WorkItemListItem): void
+}
+
+const PRIORITY_MARK: Record<string, string> = { urgent: '!!', high: '!', medium: '–', low: '·', none: '' }
+
+/** The card's face, also drawn under the pointer while it is dragged. */
+export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: string }) {
+  const { t } = useTranslation()
+  const waits = waitingOn(item)
+  const pr = prStateOf(item)
+  return (
+    <>
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <ShellLink href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} className="shrink-0 font-mono text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-card-link="">
+          {item.key}
+        </ShellLink>
+        {item.priority && item.priority !== 'none' && (
+          <span className="shrink-0 rounded-sm border border-border px-1.5 text-caption" data-card-priority={item.priority}>
+            <span aria-hidden="true">{PRIORITY_MARK[item.priority]} </span>
+            {t(PRIORITY_KEYS[item.priority])}
+          </span>
+        )}
+      </div>
+      <p className="line-clamp-3 break-words text-label-sm font-medium" {...nameProps(item.title ?? '')} />
+      {item.status === 'blocked' && item.blockedReason && (
+        <p className="break-words rounded-sm bg-destructive-tint px-1.5 py-0.5 text-caption text-destructive" data-card-blocked-reason="">
+          {t('specs.views.board.blockedBecause', { reason: item.blockedReason })}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5 text-caption text-foreground/70">
+        {item.assigneeName ? <span data-card-assignee="" {...nameProps(item.assigneeName)} /> : <span>{t('specs.workItems.unassigned')}</span>}
+        {(item.labels ?? []).map((l) => (
+          <span key={l.name} className="rounded-sm bg-foreground/5 px-1.5" data-card-label="">
+            {l.name}
+          </span>
+        ))}
+        {pr && (
+          <span className="rounded-sm border border-border px-1.5" data-card-pr={pr}>
+            {t('specs.views.board.pullRequest', { state: t(PR_STATE_KEYS[pr]) })}
+          </span>
+        )}
+        {waits > 0 && (
+          <span className="rounded-sm border border-warning px-1.5 text-warning" data-card-waits={waits}>
+            {t('specs.views.board.waitsFor', { count: waits })}
+          </span>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo }: BoardCardProps) {
+  const { t } = useTranslation()
+  const drag = useDraggable({ id: `card:${item.id}`, data: { itemId: item.id }, disabled: !movable || saving })
+  const drop = useDroppable({ id: `over:${item.id}`, data: { itemId: item.id }, disabled: !movable })
+  return (
+    <article
+      ref={(el) => {
+        drag.setNodeRef(el)
+        drop.setNodeRef(el)
+      }}
+      // the pointer's drag only: the keyboard uses Move to…, so the card itself is not a control (it holds a link and a button)
+      {...(movable ? drag.listeners : {})}
+      aria-label={t('specs.views.board.cardLabel', { key: item.key, status: item.status ? t(STATUS_KEYS[item.status]) : '' })}
+      aria-busy={saving || undefined}
+      className={`flex touch-none flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 shadow-elev-1 ${movable ? 'cursor-grab' : ''} ${dragging ? 'opacity-40' : ''}`}
+      data-board-card={item.key}
+      data-status={item.status}
+      data-version={item.version}
+    >
+      <CardFace item={item} orgSlug={orgSlug} />
+      {movable && (
+        <button
+          type="button"
+          // kept focusable while the card is saved, so the focus can follow a card moved with the keyboard
+          onClick={() => {
+            if (!saving) onMoveTo(item)
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          aria-disabled={saving || undefined}
+          aria-label={t('specs.views.board.moveToLabel', { key: item.key })}
+          className={`self-start rounded-sm px-1 text-caption text-foreground/70 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${saving ? 'opacity-50' : ''}`}
+          data-move-to={item.key}
+        >
+          {t('specs.views.board.moveTo')}
+        </button>
+      )}
+    </article>
+  )
+}

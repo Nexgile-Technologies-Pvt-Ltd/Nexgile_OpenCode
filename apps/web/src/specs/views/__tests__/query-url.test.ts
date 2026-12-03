@@ -33,8 +33,21 @@ describe('the address of a view', () => {
     expect(readViewSearch('?q=' + 'x'.repeat(201)).refused).toEqual(['q'])
   })
 
+  test("the board's swimlanes and the roadmap's zoom are in the address too; values the pages do not know are refused", () => {
+    const state: ViewState = { view: 'board', filters: { status: ['ready'] }, sort: [], group: 'priority', lanes: 'assignee', zoom: 'quarter' }
+    const search = viewSearch(state)
+    expect(search).toBe('?view=board&status=ready&group=priority&lanes=assignee&zoom=quarter')
+    expect(readViewSearch(search)).toEqual({ state, refused: [] })
+    const bad = readViewSearch('?lanes=label&zoom=day')
+    expect(bad.refused).toEqual(['lanes', 'zoom'])
+    expect(bad.state.lanes).toBeUndefined()
+    expect(bad.state.zoom).toBeUndefined()
+  })
+
   test('the built-in views', () => {
     expect(builtInState('all').filters).toEqual({})
+    expect(builtInState('board')).toEqual({ view: 'board', filters: {}, sort: [], group: null })
+    expect(builtInState('roadmap')).toEqual({ view: 'roadmap', filters: {}, sort: [], group: null })
     expect(builtInState('mine').filters).toEqual({ assignee: ['me'] })
     expect(builtInState('blocked').filters).toEqual({ blocked: true })
   })

@@ -173,6 +173,8 @@ describe('the query', () => {
       ['status=ready,in_progress', `w.status in ('ready', 'in_progress')`, []],
       ['labeled=true', `exists (select 1 from work_item_label_links ll where ll.item_id = w.id)`, []],
       ['labeled=false&status=ready', `not exists (select 1 from work_item_label_links ll where ll.item_id = w.id) and w.status = 'ready'`, []],
+      ['dated=false', `w.start_date is null and w.due_date is null`, []],
+      ['dated=true&priority=high', `(w.start_date is not null or w.due_date is not null) and w.priority = 'high'`, []],
       [`id=${i3!.id},${i6!.id.toUpperCase()}`, `w.number in (3, 6)`, []],
       ['priority=high&priority=urgent', `w.priority in ('high', 'urgent')`, []],
       ['assignee=me', `w.assignee_user_id = $2`, [P.editor.userId]],

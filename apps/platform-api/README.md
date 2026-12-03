@@ -744,7 +744,7 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&phase=none\|<id>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|<id>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
 | `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
@@ -760,7 +760,8 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
   answers 400 `validation_failed` naming the field, before any transaction opens. Each filter and sort key picks a
   fragment written in `query.ts`, and every value is a bound parameter. Values of one filter are or-ed, filters and-ed;
   `blocked=true` is the Blocked status or waiting for an item that is not Done or Canceled; `labeled=false` keeps items
-  without a label (the table's "No label" group) and `id=` the items named (the web views read again, with their own
+  without a label (the table's "No label" group), `dated=false` the items with neither date (the roadmap's
+  Unscheduled list) and `id=` the items named (the web views read again, with their own
   filters, the items an event of the project stream named). One or two sort keys (`-`
   reverses one); the item's key ends every sort, and nulls come last both ways. `fields` returns those columns and
   `id`, `key`, `number`, `projectId`, `version`, `updatedAt` (`pullRequests` and `waitsFor` are only there when asked).

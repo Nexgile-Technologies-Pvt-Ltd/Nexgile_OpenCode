@@ -1,12 +1,15 @@
 /**
  * The views' query in the page's address (SPC-11 step 2): `?view=<id>&status=ready,in_progress&assignee=me&group=priority
  * &sort=priority,-due_date`. The filters and sort are `WorkItemViewQuery`'s, so the URL, a saved view and the API share
- * one shape; `view` names the saved view or built-in view that is open, and `group` the field the table groups by.
+ * one shape; `view` names the saved view or built-in view that is open, `group` the field the table groups by (the
+ * board's columns), `lanes` the board's swimlanes or the roadmap's lanes, and `zoom` the roadmap's scale.
  *
  * Reading never fails: a filter the schema refuses (an old link, a typo) is dropped and named in `refused`, and the rest
  * is kept. A copied link opens the same items for anyone who may see them.
  */
 import {
+  BOARD_SWIMLANES,
+  ROADMAP_ZOOMS,
   WORK_ITEM_GROUP_FIELDS,
   WorkItemViewQuery,
   type BuiltInView,
@@ -45,9 +48,18 @@ export interface ViewState {
   filters: ViewFilters
   /** Sort terms (`priority`, `-due_date`); empty is the list's own order, by key. */
   sort: string[]
-  /** The table's group rows; null when not grouped. */
+  /** The table's group rows (null: not grouped); the board's columns (null: by status). */
   group: WorkItemGroupField | null
+  /** The board's swimlanes (null or absent: none); the roadmap's lanes (absent: by phase). */
+  lanes?: Lanes | null
+  /** The roadmap's scale (absent: month). */
+  zoom?: Zoom
 }
+
+export type Lanes = (typeof BOARD_SWIMLANES)[number]
+export type Zoom = (typeof ROADMAP_ZOOMS)[number]
+/** The three pages of a project's items. */
+export type ViewKind = 'table' | 'board' | 'roadmap'
 
 export const EMPTY_VIEW_STATE: ViewState = { view: null, filters: {}, sort: [], group: null }
 
@@ -59,8 +71,21 @@ export function isTableBuiltIn(view: string | null): view is TableBuiltInView {
   return view !== null && (TABLE_BUILT_IN_VIEWS as readonly string[]).includes(view)
 }
 
-/** What a built-in view shows: All items, My items (assigned to me) and Blocked (blocked or waiting). */
-export function builtInState(view: TableBuiltInView): ViewState {
+/** Every built-in view of a project, and the page each opens on. */
+export const BUILT_IN_KINDS: Readonly<Record<BuiltInView, ViewKind>> = { all: 'table', board: 'board', roadmap: 'roadmap', mine: 'table', blocked: 'table' }
+
+export function isBuiltIn(view: string | null): view is BuiltInView {
+  return view !== null && Object.hasOwn(BUILT_IN_KINDS, view)
+}
+
+/** The built-in view a page opens with when the address names none. */
+export const DEFAULT_BUILT_IN: Readonly<Record<ViewKind, BuiltInView>> = { table: 'all', board: 'board', roadmap: 'roadmap' }
+
+/**
+ * What a built-in view shows: All items, My items (assigned to me) and Blocked (blocked or waiting) in the table; the
+ * board by status; the roadmap by phase, a month at a time.
+ */
+export function builtInState(view: BuiltInView): ViewState {
   switch (view) {
     case 'all':
       return { view: 'all', filters: {}, sort: [], group: null }
@@ -68,6 +93,11 @@ export function builtInState(view: TableBuiltInView): ViewState {
       return { view: 'mine', filters: { assignee: ['me'] }, sort: [], group: null }
     case 'blocked':
       return { view: 'blocked', filters: { blocked: true }, sort: [], group: null }
+    // their defaults are the pages' own (columns by status, no swimlanes; lanes by phase, a month at a time)
+    case 'board':
+      return { view: 'board', filters: {}, sort: [], group: null }
+    case 'roadmap':
+      return { view: 'roadmap', filters: {}, sort: [], group: null }
   }
 }
 
@@ -111,8 +141,17 @@ export function readViewSearch(search: string): { state: ViewState; refused: str
   const groupValue = params.get('group')
   const group = groupValue && (WORK_ITEM_GROUP_FIELDS as readonly string[]).includes(groupValue) ? (groupValue as WorkItemGroupField) : null
   if (groupValue && !group) refused.push('group')
+  const lanesValue = params.get('lanes')
+  const lanes = lanesValue && (BOARD_SWIMLANES as readonly string[]).includes(lanesValue) ? (lanesValue as Lanes) : null
+  if (lanesValue && !lanes) refused.push('lanes')
+  const zoomValue = params.get('zoom')
+  const zoom = zoomValue && (ROADMAP_ZOOMS as readonly string[]).includes(zoomValue) ? (zoomValue as Zoom) : null
+  if (zoomValue && !zoom) refused.push('zoom')
   const view = params.get('view')?.trim() || null
-  return { state: { view: view && view.length <= 64 ? view : null, filters: filtersOf(query), sort: query.sort ?? [], group }, refused: refused.sort() }
+  const state: ViewState = { view: view && view.length <= 64 ? view : null, filters: filtersOf(query), sort: query.sort ?? [], group }
+  if (lanes) state.lanes = lanes
+  if (zoom) state.zoom = zoom
+  return { state, refused: refused.sort() }
 }
 
 /** The filters of a parsed query (its sort, columns and ids left out). */
@@ -136,6 +175,8 @@ export function viewSearch(state: ViewState): string {
   }
   if (state.sort.length > 0) p.set('sort', state.sort.join(','))
   if (state.group) p.set('group', state.group)
+  if (state.lanes) p.set('lanes', state.lanes)
+  if (state.zoom) p.set('zoom', state.zoom)
   const text = p.toString().replace(/%2C/gi, ',')
   return text ? `?${text}` : ''
 }

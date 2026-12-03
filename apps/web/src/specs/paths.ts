@@ -13,6 +13,7 @@
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
+ *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
@@ -44,7 +45,8 @@ export type SpecsRoute =
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
-  | { page: 'items'; key: string }
+  /** `view`: SPC-11's board or roadmap (absent: the table). */
+  | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
   /** The project's timeline of versions (SPC-06). */
   | { page: 'history'; key: string }
@@ -108,6 +110,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
+    if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
   }
@@ -172,9 +175,9 @@ export function projectOfPath(pathname: string): { orgSlug: string; key: string 
   return isProjectKey(key) ? { orgSlug, key } : null
 }
 
-/** The project's work items (SPC-11's table, in SPC-10's list's place). */
-export function workItemsPath(orgSlug: string, key: string): string {
-  return `${projectPath(orgSlug, key)}/items`
+/** The project's work items: SPC-11's table (in SPC-10's list's place), board or roadmap. */
+export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'board' | 'roadmap' = 'table'): string {
+  return `${projectPath(orgSlug, key)}/items${view === 'table' ? '' : `/${view}`}`
 }
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {

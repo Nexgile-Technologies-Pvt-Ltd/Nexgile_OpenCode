@@ -1,16 +1,18 @@
 /**
  * The views' filters (SPC-11 step 3): status, priority, type, assignee, phase and labels as lists to tick, due date,
- * blocked, words of the title or a key, the group rows and the columns shown. Each change writes the address
+ * blocked, words of the title or a key, the group rows and the columns shown (the board: its columns' field and its
+ * swimlanes). Each change writes the address
  * (`viewSearch`), so a copied link shows the same rows. The lists open in place (`<details>`): on a narrow screen they
  * open below the bar rather than over the page's edge.
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WORK_ITEM_GROUP_FIELDS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TYPES, type WorkItemGroupField } from '@nexgile/platform-client'
+import { BOARD_SWIMLANES, WORK_ITEM_GROUP_FIELDS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TYPES, type WorkItemGroupField } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { BOARD_FIELDS, boardField, LANE_KEYS, type BoardField } from './model/board-model'
 import { COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
-import { withFilter, type ViewFilters, type ViewState } from './model/query-url'
+import { withFilter, type Lanes, type ViewFilters, type ViewKind, type ViewState } from './model/query-url'
 
 const GROUP_KEYS: Readonly<Record<WorkItemGroupField, string>> = {
   status: 'specs.workItems.field.status',
@@ -116,9 +118,11 @@ export interface FiltersBarProps {
   /** The columns the person may show. */
   choices: readonly TableColumnId[]
   onToggleColumn(id: TableColumnId): void
+  /** The page: the table groups rows and chooses columns; the board chooses its columns' field and swimlanes. */
+  kind?: ViewKind
 }
 
-export function FiltersBar({ state, onChange, myWork, people, phases, columns, choices, onToggleColumn }: FiltersBarProps) {
+export function FiltersBar({ state, onChange, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table' }: FiltersBarProps) {
   const { t } = useTranslation()
   const f = state.filters
   const set = <K extends keyof ViewFilters>(key: K, value: ViewFilters[K] | undefined) => onChange({ ...withFilter(state, key, value), view: state.view })
@@ -162,7 +166,22 @@ export function FiltersBar({ state, onChange, myWork, people, phases, columns, c
         <TextFilter name="q" type="search" label={t('specs.views.filters.search')} value={f.q ?? ''} onCommit={(v) => set('q', v || undefined)} />
         {any && <SecondaryButton className="!px-3 !py-1" onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      {kind === 'board' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Labelled label={t('specs.views.board.columnsBy')}>
+            <select className={SELECT} value={boardField(state.group)} onChange={(e) => onChange({ ...state, group: e.target.value as BoardField })} data-board-field="">
+              {BOARD_FIELDS.map((g) => <option key={g} value={g}>{t(GROUP_KEYS[g])}</option>)}
+            </select>
+          </Labelled>
+          <Labelled label={t('specs.views.board.swimlanes')}>
+            <select className={SELECT} value={state.lanes ?? ''} onChange={(e) => onChange({ ...state, lanes: (e.target.value || null) as Lanes | null })} data-board-lanes="">
+              <option value="">{t('specs.views.board.noSwimlanes')}</option>
+              {BOARD_SWIMLANES.map((l) => <option key={l} value={l}>{t(LANE_KEYS[l])}</option>)}
+            </select>
+          </Labelled>
+        </div>
+      )}
+      {kind === 'table' && <div className="flex flex-wrap items-center gap-2">
         {!myWork && (
           <Labelled label={t('specs.views.groupBy')}>
             <select className={SELECT} value={state.group ?? ''} onChange={(e) => onChange({ ...state, group: (e.target.value || null) as WorkItemGroupField | null })} data-group-by="">
@@ -183,7 +202,7 @@ export function FiltersBar({ state, onChange, myWork, people, phases, columns, c
             ))}
           </fieldset>
         </details>
-      </div>
+      </div>}
     </div>
   )
 }
