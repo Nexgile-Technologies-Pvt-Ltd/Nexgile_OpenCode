@@ -9,7 +9,7 @@ Runner hosts, workspace volumes and the runner egress path are OPS-11; deploy pi
 | Milestone | What | State |
 |---|---|---|
 | M1 | Module contracts with `tofu test` on stubs, no cloud account | Done |
-| M2 | Provider folders for AWS, GCP, Azure and OCI (D2, [ADR 0002](../../docs/adr/0002-runner-hosting.md)), `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | In progress. Part 1 is done: `aws` folders for `network`, `kms`, `secrets`, `registry`, `object-storage`, `postgres` and `dns-tls`, and `envs/ops`, all tested on a mocked provider. Next: part 2, `aws` for the other modules and `envs/staging`; parts 3 to 5, the `gcp`, `azure` and `oci` folders. Applying waits on Aryan's AWS accounts (#378) |
+| M2 | Provider folders for AWS, GCP, Azure and OCI (D2, [ADR 0002](../../docs/adr/0002-runner-hosting.md)), `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | In progress. Part 1 is done: `aws` folders for `network`, `kms`, `secrets`, `registry`, `object-storage`, `postgres` and `dns-tls`, and `envs/ops`, all tested on a mocked provider. Part 2a is done: `aws` for `budgets` and `ci-access`. Next: part 2b, `aws` for `cdn-static-site`, `api-service` and `runner-hosts`, and `envs/staging`; parts 3 to 5, the `gcp`, `azure` and `oci` folders. Applying waits on Aryan's AWS accounts (#378) |
 | M3 | `api-service` and `cdn-static-site` applied on staging | Waits on M2, PLT-01's image and WEB-01's build |
 | M4 | `envs/production`, `ci-access`, budgets, `docs/cloud/infrastructure.md` | Waits on M3 |
 | OPS-11 M1 | The `runner-hosts` contract and the runner subnets of `network` ([runner-hosting.md](../../docs/cloud/runner-hosting.md)) | Done; its provider folder waits on D2 like the others |
