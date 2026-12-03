@@ -69,7 +69,10 @@ export async function setup(options: { scopes?: string[]; clientId?: string; leg
       store.reads++
       return store.recorded.at(-1) ?? null
     },
-    async recordClientInfo(_userId: string, _grantId: string, info: McpClientInfo) {
+    async tokenDetails() {
+      return { name: 'Test token', client: store.recorded.at(-1) ?? null }
+    },
+    async recordClientInfo(_principal: unknown, info: McpClientInfo) {
       store.recorded.push(info)
     },
     async whoami() {
