@@ -11,7 +11,7 @@
  *   running, the user with control and the call the agent waits to make). Touching the window
  *   takes the session over, as Take over does.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -98,8 +98,12 @@ async function pointerOn(app: ElectronApplication, window: Page, target: Locator
   const host = await app.browserWindow(window)
   const { x, y, zoom } = await host.evaluate((win: Electron.BrowserWindow) => ({ ...win.getContentBounds(), zoom: win.webContents.getZoomFactor() }))
   const at = [x + (box.x + box.width / 2) * zoom, y + (box.y + box.height / 2) * zoom].map(n => String(Math.round(n)))
+  // Not `mousemove --sync`: it can wait forever (it once timed out here when a repeat of the test found the pointer
+  // already there). Move, then wait until X reports the pointer at the spot.
+  const where = () => execFileSync('xdotool', ['getmouselocation', '--shell'], { encoding: 'utf8', timeout: 5_000 })
   try {
-    execFileSync('xdotool', ['mousemove', '--sync', ...at], { timeout: 10_000 })
+    execFileSync('xdotool', ['mousemove', ...at], { timeout: 5_000 })
+    await expect.poll(() => /X=(\d+)\s+Y=(\d+)/.exec(where())?.slice(1, 3), { timeout: 5_000 }).toEqual(at)
   } catch (error) {
     throw new Error(`xdotool could not move the pointer (this test needs it on Linux with X11): ${String(error)}`)
   }
@@ -458,8 +462,21 @@ test('with the inline Browser panel off, a session the agent opens shows in its 
   expect(pageErrors).toEqual([])
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the opened browser window never reports maximized. Owner: #564; remove .fixme with the fix.
-test.fixme("Open window: maximized, restored or resized, the window's toolbar and page fill it (BRW-13)", async ({ launch }) => {
+/**
+ * Linux with no window manager running (xvfb alone, as the CI job runs it). On X11 the window manager is what
+ * maximizes a window: without one `maximize()` changes nothing and `isMaximized()` stays false. A real Linux desktop
+ * always runs one.
+ */
+function linuxWithoutWindowManager(): boolean {
+  if (process.platform !== 'linux') return false
+  const check = spawnSync('xprop', ['-root', '_NET_SUPPORTING_WM_CHECK'], { encoding: 'utf8' })
+  return check.status !== 0 || !/window id/.test(check.stdout ?? '')
+}
+
+test("Open window: maximized, restored or resized, the window's toolbar and page fill it (BRW-13)", async ({ launch }) => {
+  // Quarantined on Linux without a window manager (FND-02 #392, agreed with Dubey on 2 Dec 2026): it runs once the
+  // Linux job starts one (openbox under xvfb), and passes there and on Windows. Owner: #564.
+  test.fixme(linuxWithoutWindowManager(), 'maximizing needs a window manager on Linux (#564)')
   test.setTimeout(180_000)
   fake = await startFakeLlmServer({ reply: 'ok' })
   const { app, window, pageErrors } = await launch()
