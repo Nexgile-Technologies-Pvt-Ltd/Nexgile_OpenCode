@@ -6,9 +6,10 @@
 # security-relevant folder, it adds its line here in the same pull request.
 #
 # A pattern with no owner after it has no code owner, so GitHub requires no
-# review for it yet. When Aryan names the security owners, add them after each
-# pattern (for example a team such as @Nexgile-Technologies-Pvt-Ltd/security)
-# and remove the comment below.
+# review for it yet. The security owner is Aryan (D12, decided on #481): add
+# his GitHub account, or a team he names (for example
+# @Nexgile-Technologies-Pvt-Ltd/security), after each pattern, and remove the
+# comment below. A required review also needs the paid GitHub plan (#436).
 
 # owners: waiting for Aryan
 /apps/platform-api/src/auth/**

@@ -31,6 +31,7 @@ import { DOWNLOAD_PAGE_CSS, downloadPageHtml, expectedManifest, rootIndexHtml } 
 import { SEMVER, type ManifestLike } from './nexgile-site/download-picker.ts'
 import { RELEASE_KEY_FINGERPRINT, RELEASE_KEY_NOT_MADE, formatFingerprint } from './release/release-key.ts'
 import { DEFAULT_NEXGILE_SITE_URL } from '@nexgile/shared/nexgile-services'
+import { checkSecurityTxt, securityContactOf, securityTxtText } from './build/security-txt'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
 export const DEFAULT_DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
@@ -158,64 +159,12 @@ export const POLICY_PAGES = [
   { page: 'security', source: 'SECURITY.md', placeholder: '<security contact>' },
 ] as const
 
-/** RFC 9116: Expires is at most a year ahead; the site is rebuilt well before it passes. */
-export const SECURITY_TXT_VALID_DAYS = 360
-/** A security.txt whose Expires is closer than this fails the check, so the site is rebuilt in time. */
-export const SECURITY_TXT_MIN_DAYS_LEFT = 30
-const DAY_MS = 24 * 60 * 60 * 1000
+export { SECURITY_TXT_MIN_DAYS_LEFT, SECURITY_TXT_VALID_DAYS, checkSecurityTxt, securityContactOf } from './build/security-txt'
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/
-
-/**
- * The address people report vulnerabilities to: the first email address in SECURITY.md's
- * "How to Report" section, or undefined while it holds only the `<security contact>` placeholder.
- */
-export function securityContactOf(securityMarkdown: string): string | undefined {
-  const section = /^#{2,4}\s+How to Report\s*$([\s\S]*?)(?=^#{1,4}\s)/m.exec(`${securityMarkdown}\n# end`)?.[1] ?? ''
-  return EMAIL.exec(section)?.[0]
-}
-
-/** The `.well-known/security.txt` of the site (RFC 9116). */
+/** The `.well-known/security.txt` of the site (RFC 9116), with the site's own Canonical. */
 export function securityTxt(options: { contact: string; now: Date; siteUrl?: string }): string {
   const site = (options.siteUrl ?? DEFAULT_NEXGILE_SITE_URL).replace(/\/+$/, '')
-  const expires = new Date(options.now.getTime() + SECURITY_TXT_VALID_DAYS * DAY_MS)
-  return [
-    `Contact: mailto:${options.contact}`,
-    `Expires: ${expires.toISOString()}`,
-    `Policy: ${site}/security`,
-    'Preferred-Languages: en',
-    `Canonical: ${site}/.well-known/security.txt`,
-    '',
-  ].join('\n')
-}
-
-/**
- * Problems of a security.txt: a missing Contact, Expires, Policy or Preferred-Languages field, an
- * Expires that is not a date, under 30 days away, or more than a year ahead.
- */
-export function checkSecurityTxt(text: string, now: Date): string[] {
-  const fields = new Map<string, string>()
-  for (const line of text.split(/\r?\n/)) {
-    const match = /^([A-Za-z-]+):\s*(.+)$/.exec(line.trim())
-    if (match && !fields.has(match[1]!.toLowerCase())) fields.set(match[1]!.toLowerCase(), match[2]!.trim())
-  }
-  const problems: string[] = []
-  for (const field of ['Contact', 'Expires', 'Policy', 'Preferred-Languages']) {
-    if (!fields.get(field.toLowerCase())) problems.push(`security.txt has no ${field} field`)
-  }
-  const contact = fields.get('contact')
-  if (contact && !/^(?:mailto:|https:\/\/)/.test(contact)) problems.push(`security.txt Contact must start with mailto: or https://, not "${contact}"`)
-  const expires = fields.get('expires')
-  if (expires) {
-    const at = Date.parse(expires)
-    if (Number.isNaN(at)) problems.push(`security.txt Expires is not a date: "${expires}"`)
-    else {
-      const daysLeft = Math.floor((at - now.getTime()) / DAY_MS)
-      if (daysLeft < SECURITY_TXT_MIN_DAYS_LEFT) problems.push(`security.txt expires in ${daysLeft} days (${expires}): rebuild and publish the site`)
-      if (at - now.getTime() > 365 * DAY_MS) problems.push(`security.txt Expires is more than a year ahead (${expires})`)
-    }
-  }
-  return problems
+  return securityTxtText({ contact: options.contact, now: options.now, policy: `${site}/security`, canonical: `${site}/.well-known/security.txt` })
 }
 
 const RELAY_PAGE_ENTRY = join(import.meta.dir, 'nexgile-site', 'oauth-relay-page.ts')

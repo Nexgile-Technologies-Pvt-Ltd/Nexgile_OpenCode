@@ -14,7 +14,7 @@ A security incident is at least **SEV2**. It is **SEV1** when data of many custo
 | Role | Who | Does |
 |---|---|---|
 | Incident lead | The on-call engineer who declares, until a security owner takes over | Runs the incident, decides containment, keeps the timeline |
-| Security owner | Aryan, until the security owners in `.github/CODEOWNERS` are named | Leads the security steps below, decides on customer and legal notice with OPS-07's breach procedure ([data-breach.md](data-breach.md)) |
+| Security owner | Aryan (D12, decided on #481), until he names someone else on #378 | Leads the security steps below, decides on customer and legal notice with OPS-07's breach procedure ([data-breach.md](data-breach.md)) |
 | Scribe | Anyone in the channel the lead names | Writes every action and its time in the timeline |
 
 Rules for everyone:
