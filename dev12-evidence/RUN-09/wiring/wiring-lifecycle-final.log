@@ -1,0 +1,120 @@
+PASS running: running after 0.0 s
+PASS stop accepted: http 200
+PASS the workspace stops: stopped after 2.0 s
+PASS the gateway stays while the workspace is stopped: 5546a8886a7c11accd635177d69875e2a6b889330c93d24f9f221f2843dedfe0 true
+PASS start accepted: http 200
+PASS the workspace runs again: running after 5.1 s
+PASS the same gateway container serves it: 5546a8886a7c11accd635177d69875e2a6b889330c93d24f9f221f2843dedfe0 true
+PASS one running runner, on the gateway's network only: nexgile-runner-01a23ca7-5737-7000-89c9-6f1697d8c743 on nexgile-egress-01a23ca7-327f-7000-9a0d-9f58fb822a96 (first runner nexgile-runner-01a23ca7-32ae-7000-906f-515162b0618b)
+PASS platform-api restarted: 2 restarts in 3.5 s
+PASS after the restart the runner still answers through the gateway: http 200 on 127.0.0.1:32810
+PASS after the restart the workspace still reads running: running after 0.1 s
+PASS after the restart, stop works: http 200, stopped after 4.1 s
+PASS after the restart, start works through the same gateway: running after 5.1 s, gateway same
+PASS the organisation's egress hosts change: http 200: {"allowedHosts":["run09-50845.example.org"]}
+PASS after the change the workspace runs again: stopped after 2.0 s; running after 6.1 s
+PASS a new gateway with the new host, on the same internal network: f36e7b2ee22c…, list has run09-50845.example.org
+PASS the new runner is on the new gateway's network only and answers: nexgile-runner-01a23ca7-b315-7000-95ce-2e78fdaecf28
+PASS delete accepted: http 202
+PASS after the delete no gateway, network or runner is left: 1.2 s
+{
+  "workspace": "01a23ca7-327f-7000-9a0d-9f58fb822a96",
+  "results": [
+    {
+      "check": "running",
+      "ok": true,
+      "detail": "running after 0.0 s"
+    },
+    {
+      "check": "stop accepted",
+      "ok": true,
+      "detail": "http 200"
+    },
+    {
+      "check": "the workspace stops",
+      "ok": true,
+      "detail": "stopped after 2.0 s"
+    },
+    {
+      "check": "the gateway stays while the workspace is stopped",
+      "ok": true,
+      "detail": "5546a8886a7c11accd635177d69875e2a6b889330c93d24f9f221f2843dedfe0 true"
+    },
+    {
+      "check": "start accepted",
+      "ok": true,
+      "detail": "http 200"
+    },
+    {
+      "check": "the workspace runs again",
+      "ok": true,
+      "detail": "running after 5.1 s"
+    },
+    {
+      "check": "the same gateway container serves it",
+      "ok": true,
+      "detail": "5546a8886a7c11accd635177d69875e2a6b889330c93d24f9f221f2843dedfe0 true"
+    },
+    {
+      "check": "one running runner, on the gateway's network only",
+      "ok": true,
+      "detail": "nexgile-runner-01a23ca7-5737-7000-89c9-6f1697d8c743 on nexgile-egress-01a23ca7-327f-7000-9a0d-9f58fb822a96 (first runner nexgile-runner-01a23ca7-32ae-7000-906f-515162b0618b)"
+    },
+    {
+      "check": "platform-api restarted",
+      "ok": true,
+      "detail": "2 restarts in 3.5 s"
+    },
+    {
+      "check": "after the restart the runner still answers through the gateway",
+      "ok": true,
+      "detail": "http 200 on 127.0.0.1:32810"
+    },
+    {
+      "check": "after the restart the workspace still reads running",
+      "ok": true,
+      "detail": "running after 0.1 s"
+    },
+    {
+      "check": "after the restart, stop works",
+      "ok": true,
+      "detail": "http 200, stopped after 4.1 s"
+    },
+    {
+      "check": "after the restart, start works through the same gateway",
+      "ok": true,
+      "detail": "running after 5.1 s, gateway same"
+    },
+    {
+      "check": "the organisation's egress hosts change",
+      "ok": true,
+      "detail": "http 200: {\"allowedHosts\":[\"run09-50845.example.org\"]}"
+    },
+    {
+      "check": "after the change the workspace runs again",
+      "ok": true,
+      "detail": "stopped after 2.0 s; running after 6.1 s"
+    },
+    {
+      "check": "a new gateway with the new host, on the same internal network",
+      "ok": true,
+      "detail": "f36e7b2ee22c…, list has run09-50845.example.org"
+    },
+    {
+      "check": "the new runner is on the new gateway's network only and answers",
+      "ok": true,
+      "detail": "nexgile-runner-01a23ca7-b315-7000-95ce-2e78fdaecf28"
+    },
+    {
+      "check": "delete accepted",
+      "ok": true,
+      "detail": "http 202"
+    },
+    {
+      "check": "after the delete no gateway, network or runner is left",
+      "ok": true,
+      "detail": "1.2 s"
+    }
+  ]
+}
+19 of 19 passed

@@ -1,0 +1,40 @@
+$ playwright test --config apps/web/e2e/playwright.config.ts "browser-panel.e2e.ts" "--project=chromium" --trace off "--reporter=line"
+
+Running 11 tests using 1 worker
+
+[1/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:278:3 › the Browser panel's live view in the web app (WEB-08) › the runner's page within 2 s; watch-only until Take over; click, keys, é, an input method and the wheel reach the page in order; Give back; hidden, no frames; axe
+[chromium] › apps/web/e2e/browser-panel.e2e.ts:278:3 › the Browser panel's live view in the web app (WEB-08) › the runner's page within 2 s; watch-only until Take over; click, keys, é, an input method and the wheel reach the page in order; Give back; hidden, no frames; axe
+[web-08] the panel's first picture (chromium): 1732 ms on the first opening, 230 ms opened again
+
+[web-08] watch and unwatch calls before hiding (chromium): unwatch@36611 unwatch@36612 unwatch@36612 watch@36654 watch@36660 unwatch@38155 unwatch@38271 unwatch@38273 unwatch@38273 watch@38313 watch@38315 watch@38488 unwatch@42250 unwatch@42258 unwatch@42259 unwatch@42292 watch@42433 watch@42525 watch@42573 unwatch@43065 unwatch@43091 unwatch@43093 unwatch@43123 watch@43311 watch@43339 watch@43376
+
+[web-08] a frame 110 ms after the tab showed again (chromium)
+
+[2/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:382:3 › the Browser panel's live view in the web app (WEB-08) › 60 s of moving the mouse and typing: at most 30 input calls in any second, and no 4105 close
+[chromium] › apps/web/e2e/browser-panel.e2e.ts:382:3 › the Browser panel's live view in the web app (WEB-08) › 60 s of moving the mouse and typing: at most 30 input calls in any second, and no 4105 close
+[web-08] 60 s of input (chromium): 3568 mouse moves and 892 keys in, 1460 input calls carrying 3559 events, at most 27 in any second; gateway closes: [1005,1000,1000,1000,1000]
+
+[3/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:416:5 › the Browser panel's live view in the web app (WEB-08) › in Chromium › a paste of 10,001 characters is refused here and sends nothing; a refused clipboard says so; frames and bandwidth of a page that scrolls itself
+[chromium] › apps/web/e2e/browser-panel.e2e.ts:416:5 › the Browser panel's live view in the web app (WEB-08) › in Chromium › a paste of 10,001 characters is refused here and sends nothing; a refused clipboard says so; frames and bandwidth of a page that scrolls itself
+[web-08] a scrolling page at 1280x800 (chromium): 9.5 frames a second, 0.11 MB a second (base64 JPEG in the socket's messages)
+
+[4/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:469:5 › the Browser panel's live view in the web app (WEB-08) › in Chromium › @nightly the page's JavaScript heap stays within 20 MB over 10 minutes of streaming
+[chromium] › apps/web/e2e/browser-panel.e2e.ts:469:5 › the Browser panel's live view in the web app (WEB-08) › in Chromium › @nightly the page's JavaScript heap stays within 20 MB over 10 minutes of streaming
+[web-08] JavaScript heap over 10 minutes of streaming: 80.5 MB to 79.4 MB (-1.1 MB), 5903 frames drawn
+
+[5/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:519:3 › who may do what in the Browser panel and the terminal (WEB-08) › a viewer watches the Browser panel and reads the terminal, with no Take over, input, New tab or Restart; a terminal:write and a browser-pane:input sent by hand answer FORBIDDEN_ROLE, the page says so once and stays usable
+[6/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:598:3 › who may do what in the Browser panel and the terminal (WEB-08) › member A has the browser: member B (an editor) sees A's name and View only, sends nothing and has no Take over; the workspace's owner takes it from A
+[7/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:649:3 › who may do what in the Browser panel and the terminal (WEB-08) › the agent drives its browser: the view follows and input is ignored; after Take over the person's typing reaches the page and the agent waits; after Give back it goes on. Its sign-in request taken by one member: the other sees who signs in and no picture, and pictures again within 2 s of Done
+[chromium] › apps/web/e2e/browser-panel.e2e.ts:649:3 › who may do what in the Browser panel and the terminal (WEB-08) › the agent drives its browser: the view follows and input is ignored; after Take over the person's typing reaches the page and the agent waits; after Give back it goes on. Its sign-in request taken by one member: the other sees who signs in and no picture, and pictures again within 2 s of Done
+[web-08] B's first frame 214 ms after Done
+
+[8/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:748:3 › what the web app leaves out, and the kill switches (WEB-08) › the panel's own menu: reload, copy link, and a new tab only for a public address; a separate window, cookie import and your own Chrome appear nowhere, also not in Settings > Browser
+[9/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:812:3 › what the web app leaves out, and the kill switches (WEB-08) › the panel's tools in the web app: Select element picks with a click in the live view without taking over, and Escape cancels it; Annotate sends a marked picture; the issues go to the chat; a GIF recorded from the toolbar opens from its notice and from the step rail, and downloads; a page's confirm() is a card answered in the panel
+[10/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:939:3 › what the web app leaves out, and the kill switches (WEB-08) › kill switches: with cloud.terminal off the terminal says it is turned off for now and its toggle opens nothing; the same with cloud.browser_tool for the Browser panel; on again, both come back without a reload
+[11/11] [chromium] › apps/web/e2e/browser-panel.e2e.ts:1021:3 › with a real model @nightly › the person asks the agent in words to use its browser: the Browser panel shows the page it made
+[web-e2e] owner@acme.test: 11 organisations made by this run, 0 named "E2E …" still listed
+[web-e2e] every one of the run's 11 organisations is deleted
+  Slow test file: [chromium] › apps/web/e2e/browser-panel.e2e.ts (20.7m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  11 passed (20.7m)
+exit=0

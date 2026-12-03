@@ -1,0 +1,117 @@
+workspace 01a23ca7-09af-7000-bb53-1060c902a0d7 created (acme-dev/hello-world)
+PASS the workspace reaches running: running after 7.1 s
+PASS one runner container for the workspace: nexgile-runner-01a23ca7-09d8-7000-9699-96d1b1ab4bd4
+PASS the runner is attached only to its gateway's network: nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7
+PASS the runner publishes no port: none
+PASS the runner has the gateway as its proxy: NO_PROXY= http_proxy=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128 https_proxy=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128 HTTP_PROXY=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128 no_proxy= HTTPS_PROXY=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128
+PASS the gateway container runs: true
+PASS the gateway is on nexgile-runners and its own network: nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7, nexgile-runners
+PASS the gateway's network is internal
+PASS the gateway publishes the runner's 9100 and 9101 on 127.0.0.1 only: 9100/tcp -> 127.0.0.1:32807; 9101/tcp -> 127.0.0.1:32808
+PASS the runner's health answers through the gateway: http 200
+PASS the runner reaches the fake GitHub through the gateway: 200 exit=0
+PASS the gateway refuses a host that is not on the list: 403 exit=0
+PASS the runner reaches the stack's model address through the gateway: 200 exit=0
+PASS the runner has no route around the gateway: 000 exit=7
+PASS the gateway logs its decisions: 14 decision lines
+PASS the runner's browser has a network through the gateway: the allow-list through the gateway; dev servers through the port router
+PASS the delete is accepted: http 202
+PASS after the delete neither the gateway, its network nor the runner remains: docker ps -a: none; docker network ls: none (1.3 s)
+{
+  "label": "final3",
+  "workspace": "01a23ca7-09af-7000-bb53-1060c902a0d7",
+  "runningSeconds": 7.1,
+  "results": [
+    {
+      "check": "the workspace reaches running",
+      "ok": true,
+      "detail": "running after 7.1 s"
+    },
+    {
+      "check": "one runner container for the workspace",
+      "ok": true,
+      "detail": "nexgile-runner-01a23ca7-09d8-7000-9699-96d1b1ab4bd4"
+    },
+    {
+      "check": "the runner is attached only to its gateway's network",
+      "ok": true,
+      "detail": "nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7"
+    },
+    {
+      "check": "the runner publishes no port",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "check": "the runner has the gateway as its proxy",
+      "ok": true,
+      "detail": "NO_PROXY= http_proxy=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128 https_proxy=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128 HTTP_PROXY=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128 no_proxy= HTTPS_PROXY=http://nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7:3128"
+    },
+    {
+      "check": "the gateway container runs",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "check": "the gateway is on nexgile-runners and its own network",
+      "ok": true,
+      "detail": "nexgile-egress-01a23ca7-09af-7000-bb53-1060c902a0d7, nexgile-runners"
+    },
+    {
+      "check": "the gateway's network is internal",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "the gateway publishes the runner's 9100 and 9101 on 127.0.0.1 only",
+      "ok": true,
+      "detail": "9100/tcp -> 127.0.0.1:32807; 9101/tcp -> 127.0.0.1:32808"
+    },
+    {
+      "check": "the runner's health answers through the gateway",
+      "ok": true,
+      "detail": "http 200"
+    },
+    {
+      "check": "the runner reaches the fake GitHub through the gateway",
+      "ok": true,
+      "detail": "200 exit=0"
+    },
+    {
+      "check": "the gateway refuses a host that is not on the list",
+      "ok": true,
+      "detail": "403 exit=0"
+    },
+    {
+      "check": "the runner reaches the stack's model address through the gateway",
+      "ok": true,
+      "detail": "200 exit=0"
+    },
+    {
+      "check": "the runner has no route around the gateway",
+      "ok": true,
+      "detail": "000 exit=7"
+    },
+    {
+      "check": "the gateway logs its decisions",
+      "ok": true,
+      "detail": "14 decision lines"
+    },
+    {
+      "check": "the runner's browser has a network through the gateway",
+      "ok": true,
+      "detail": "the allow-list through the gateway; dev servers through the port router"
+    },
+    {
+      "check": "the delete is accepted",
+      "ok": true,
+      "detail": "http 202"
+    },
+    {
+      "check": "after the delete neither the gateway, its network nor the runner remains",
+      "ok": true,
+      "detail": "docker ps -a: none; docker network ls: none (1.3 s)"
+    }
+  ]
+}
+18 of 18 passed

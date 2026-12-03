@@ -1,0 +1,12 @@
+decoy=nexgile-ws-decoy-run09-8123
+ 12 pass
+ 0 fail
+--- run 1
+ 12 pass
+ 0 fail
+--- run 2
+ 12 pass
+ 0 fail
+--- run 3
+decoy kept: yes
+volumes unchanged

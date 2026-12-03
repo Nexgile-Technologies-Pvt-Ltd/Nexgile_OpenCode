@@ -1,0 +1,14 @@
+bun test v1.3.10 (30e609e0)
+
+infra/runner/security/__tests__/docker-profile.test.ts:
+docker-profile: skipping the container checks: RUNNER_SECURITY_IMAGE is not set
+
+infra/runner/security/__tests__/docker-egress.test.ts:
+docker-egress: skipping the gateway checks: neither RUNNER_IMAGE nor RUNNER_SECURITY_IMAGE is set
+
+ --seed=603
+ 117 pass
+ 22 skip
+ 0 fail
+ 1646 expect() calls
+Ran 139 tests across 6 files. [8.25s]
