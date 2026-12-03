@@ -115,6 +115,13 @@ Runners run in their own subnets: the network module gives each zone a runner su
 (`runner_subnet_ids`, `runner_subnet_cidrs`), apart from the private subnets of the database and platform-api, and the
 composition lets only those subnets reach the internal listener (`internal_allowed_subnet_ids`).
 
+On Google Cloud a pod's address comes from a secondary range, not from its node's subnet. So each runner subnet also
+holds its runners' pod range (`runner-pods`, one /20 of the shared address space `100.64.0.0/10` per zone, outside the
+network's own range), and the cluster attaches the runner subnets with those ranges (`cluster`'s `runner_subnet_ids`):
+a GKE node pool may use only a subnet its cluster has
+([Add subnets to clusters](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/multi-subnet-cluster)). A
+runner's address is then in its runner subnet's ranges, as on the other clouds.
+
 ## Capacity
 
 Hosts scale out on pending runners and scale in only hosts with no running runner, between `min_hosts` (at least two

@@ -16,6 +16,13 @@ data "google_compute_subnetwork" "private" {
   self_link = var.subnet_ids[count.index]
 }
 
+# The runner subnets and their pod ranges (network/gcp's runner-pods), which the
+# cluster attaches so that runner-hosts' node pool may use them.
+data "google_compute_subnetwork" "runner" {
+  count     = length(var.runner_subnet_ids)
+  self_link = var.runner_subnet_ids[count.index]
+}
+
 locals {
   project = data.google_client_config.current.project
   region  = data.google_client_config.current.region
@@ -85,10 +92,20 @@ resource "google_container_cluster" "this" {
   }
 
   # GKE picks the pods' and services' ranges from the network's free space.
+  # The runner subnets join as additional subnets, each with its own pod
+  # ranges, so the runners' node pool and its pods live in them alone.
   ip_allocation_policy {
     cluster_ipv4_cidr_block  = "/17"
     services_ipv4_cidr_block = "/22"
     stack_type               = "IPV4"
+
+    dynamic "additional_ip_ranges_config" {
+      for_each = data.google_compute_subnetwork.runner
+      content {
+        subnetwork           = additional_ip_ranges_config.value.self_link
+        pod_ipv4_range_names = [for r in additional_ip_ranges_config.value.secondary_ip_range : r.range_name]
+      }
+    }
   }
 
   private_cluster_config {

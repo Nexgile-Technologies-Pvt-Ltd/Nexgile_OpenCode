@@ -247,6 +247,54 @@ run "a_key_that_is_not_a_cloud_kms_key_is_refused" {
   expect_failures = [google_container_cluster.this]
 }
 
+run "no_runner_subnet_attaches_nothing" {
+  command = plan
+
+  assert {
+    condition     = length(one(google_container_cluster.this.ip_allocation_policy).additional_ip_ranges_config) == 0
+    error_message = "Without runner subnets the cluster has its default subnet alone."
+  }
+}
+
+run "the_runner_subnets_join_the_cluster_with_their_pod_ranges" {
+  command = plan
+  variables {
+    runner_subnet_ids = ["projects/nexgile-staging/regions/us-central1/subnetworks/nexgile-staging-runner-us-central1-a", "projects/nexgile-staging/regions/us-central1/subnetworks/nexgile-staging-runner-us-central1-b"]
+  }
+  override_data {
+    target = data.google_compute_subnetwork.runner[0]
+    values = {
+      secondary_ip_range = [{ range_name = "runner-pods", ip_cidr_range = "100.64.0.0/20", reserved_internal_range = "" }]
+    }
+  }
+  override_data {
+    target = data.google_compute_subnetwork.runner[1]
+    values = {
+      secondary_ip_range = [{ range_name = "runner-pods", ip_cidr_range = "100.64.16.0/20", reserved_internal_range = "" }]
+    }
+  }
+
+  assert {
+    condition = [for c in one(google_container_cluster.this.ip_allocation_policy).additional_ip_ranges_config : "${c.subnetwork} ${join(",", c.pod_ipv4_range_names)}"] == [
+      "projects/nexgile-staging/regions/us-central1/subnetworks/nexgile-staging-runner-us-central1-a runner-pods",
+      "projects/nexgile-staging/regions/us-central1/subnetworks/nexgile-staging-runner-us-central1-b runner-pods",
+    ]
+    error_message = "Each runner subnet joins the cluster with its own pod ranges, so the runners' node pool can use it (OPS-17 step 2)."
+  }
+  assert {
+    condition     = google_container_cluster.this.subnetwork == var.subnet_ids[0]
+    error_message = "The cluster's default subnet stays the first private one."
+  }
+}
+
+run "a_runner_subnet_named_twice_is_refused" {
+  command = plan
+  variables {
+    runner_subnet_ids = ["projects/p/regions/r/subnetworks/a", "projects/p/regions/r/subnetworks/a"]
+  }
+  expect_failures = [var.runner_subnet_ids]
+}
+
 run "outputs_after_apply" {
   command = apply
 

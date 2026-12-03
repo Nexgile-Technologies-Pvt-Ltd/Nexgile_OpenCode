@@ -89,6 +89,7 @@ module "cluster" {
   env                 = local.env
   kubernetes_version  = "1.37"
   subnet_ids          = module.network.private_subnet_ids
+  runner_subnet_ids   = module.network.runner_subnet_ids
   kms_key_id          = module.kms.key_ids["data"]
   admin_identities    = var.admin_identities
   deployer_identities = []

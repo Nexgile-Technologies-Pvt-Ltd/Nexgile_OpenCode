@@ -93,7 +93,7 @@ function blocks(text: string): { kind: string; name: string; body: string }[] {
 }
 
 // The modules an OPS-17 conformance environment is built from (envs/conformance-<cloud>): their env also takes conf<run>.
-const CONFORMANCE_MODULES = ['budgets', 'cluster', 'kms', 'network', 'object-storage', 'postgres', 'registry', 'secrets']
+const CONFORMANCE_MODULES = ['budgets', 'cluster', 'kms', 'network', 'object-storage', 'postgres', 'registry', 'runner-hosts', 'secrets']
 
 const moduleNames = existsSync(MODULES_DIR) ? readdirSync(MODULES_DIR).filter(n => statSync(join(MODULES_DIR, n)).isDirectory()).sort() : []
 
