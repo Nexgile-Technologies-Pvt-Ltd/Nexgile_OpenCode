@@ -116,8 +116,11 @@ describe('CloudSecretProtector', () => {
       enc += b - a
     }
     console.log(`[secret-protector] 1 MB store: encrypt ${(enc / runs).toFixed(2)} ms, decrypt ${(dec / runs).toFixed(2)} ms (mean of ${runs})`)
-    expect(enc / runs).toBeLessThan(10)
-    expect(dec / runs).toBeLessThan(10)
+    // The budget is the cloud runner's, on Linux (about 1 ms there). The hosted macOS runner shares its machine: the same
+    // code measured 1 to 14.7 ms there from one run to the next (DSK-12), so it gets three times the budget
+    const budget = 10 * (process.platform === 'darwin' ? 3 : 1)
+    expect(enc / runs).toBeLessThan(budget)
+    expect(dec / runs).toBeLessThan(budget)
   })
 })
 
