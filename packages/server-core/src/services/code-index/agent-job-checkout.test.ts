@@ -120,7 +120,8 @@ describe('prepareAgentJobCheckout', () => {
     const prepared = await prepareAgentJobCheckout(d, 'job-1', { repositoryPath: f.clone, ref: 'refs/heads/main' })
     expect(prepared).toEqual({ ok: true, path: join(f.root, AGENT_JOB_CHECKOUT_FOLDER, 'job-1'), repositoryPath: f.clone, commit: pushed })
     if (!prepared.ok) return
-    expect(readFileSync(join(prepared.path, 'src', 'mail', 'welcome.ts'), 'utf-8')).toBe('export const welcome = 1\n')
+    // Git for Windows checks files out with CRLF (core.autocrlf)
+    expect(readFileSync(join(prepared.path, 'src', 'mail', 'welcome.ts'), 'utf-8').replace(/\r\n/g, '\n')).toBe('export const welcome = 1\n')
     expect(existsSync(join(prepared.path, 'notes', 'draft.md'))).toBe(false)
     expect(git(prepared.path, 'rev-parse', 'HEAD')).toBe(pushed)
     // Detached: no branch made, none moved
