@@ -101,7 +101,7 @@ function cutAt(text: string, from: number, max: number): number {
 }
 
 /** The last `overlap` characters of `piece`, from a word start when there is one. */
-function tailOf(piece: string, overlap: number): string {
+export function tailOf(piece: string, overlap: number): string {
   if (overlap <= 0 || piece.length === 0) return ''
   if (piece.length <= overlap) return piece
   const tail = piece.slice(piece.length - overlap)

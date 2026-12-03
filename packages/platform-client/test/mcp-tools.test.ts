@@ -26,6 +26,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_work_item: { item: ITEM },
   list_spec_documents: { project: 'NEX' },
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
+  search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
+  read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
   link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
   add_comment: { item: ITEM, body: 'Which branch?' },
@@ -33,7 +35,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test('ten tools, snake_case, each read or write, with a title and a description', () => {
+  test("twelve tools (HND-01's ten and SAG-02's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -41,6 +43,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_work_item',
       'list_spec_documents',
       'read_spec_document',
+      'search_knowledge',
+      'read_knowledge_file',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',

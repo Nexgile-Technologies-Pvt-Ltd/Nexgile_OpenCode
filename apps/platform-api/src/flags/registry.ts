@@ -237,14 +237,24 @@ export const FLAGS = [
   {
     key: 'specs.knowledge',
     description:
-      "Knowledge files (SAG-02): while off, uploads, notes and retries answer 403 and files that finished uploading wait in processing (the ingest job looks again every 10 minutes); list, search, download and delete keep working. Turning it on again processes the waiting files.",
+      "Knowledge files (SAG-02): while off, uploads, notes, retries and new links answer 403, files that finished uploading wait in processing (the ingest job looks again every 10 minutes), and the MCP tools and agent jobs find no knowledge; list, search, download and delete keep working. Turning it on again processes the waiting files.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-03',
-    // Upload, notes and retry answer 403 feature_disabled; list, search, download and delete keep working.
-    gates: { routes: ['specs.knowledge.org.upload', 'specs.knowledge.project.upload', 'specs.knowledge.org.createNote', 'specs.knowledge.project.createNote', 'specs.knowledge.retry'] },
-    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again)',
+    // Upload, notes, retry and new links answer 403 feature_disabled; list, search, download and delete keep working.
+    gates: {
+      routes: [
+        'specs.knowledge.org.upload',
+        'specs.knowledge.project.upload',
+        'specs.knowledge.org.createNote',
+        'specs.knowledge.project.createNote',
+        'specs.knowledge.retry',
+        'specs.knowledge.links.workItem.create',
+        'specs.knowledge.links.document.create',
+      ],
+    },
+    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets) and the MCP tools search_knowledge and read_knowledge_file (nothing found)',
   },
   {
     key: 'specs.drift_checks',

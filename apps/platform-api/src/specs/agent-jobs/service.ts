@@ -20,9 +20,10 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
@@ -76,6 +77,11 @@ export interface AgentJobsEnv {
    * without snippets). Without it no job searches.
    */
   searchCode?: (input: { orgId: string; workspaceId: string; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
+  /**
+   * SAG-02's knowledge search (knowledge/agent-context.ts) in a transaction of the job's organisation as the person who
+   * asked; it finds nothing while `specs.knowledge` is off. Without it no job searches knowledge.
+   */
+  searchKnowledge?: AgentKnowledgeSearch
   /** PLT-07's project agent workspace. */
   runners: Pick<RunnerServices, 'createAgentWorkspace'>
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
@@ -147,6 +153,14 @@ export interface AgentJobRequestPlan {
    * hits. The dispatcher searches once the agent workspace runs, outside the transaction; no hit keeps `prompt`.
    */
   codeSearch?: { query: string; render(snippets: SpecAgentCodeSnippet[]): string }
+  /**
+   * SAG-02: a draft or refine job's knowledge search (the spec's name, the document's title, the introduction and the
+   * instruction). The dispatcher searches after the dispatch transaction, as the person who asked, keeps the file
+   * versions it quoted in `agent_jobs.knowledge_used`, and builds the prompt with `render`.
+   */
+  knowledgeSearch?: AgentKnowledgeInput
+  /** The prompt with what the searches found (SAG-02's knowledge, SAG-07's code); without it, `codeSearch.render`. */
+  render?(found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }): string
   /**
    * SAG-08: the turn reads a detached checkout of this repository at this ref (the runner's `checkout`), not the
    * checkouts folder; the commit it read is kept in `agent_jobs.base_commit`. SAG-06 adds `diffBase` and `maxFiles`:

@@ -77,6 +77,12 @@ function captureWarn() {
   return { lines, logger: { warn: (msg: string, fields?: Record<string, unknown>) => void lines.push({ msg, fields: fields ?? {} }) } }
 }
 
+/**
+ * The warnings about this file's own sections. A test that builds the app registers other modules' sections for the
+ * whole process (SAG-02's `reference-files`), and those read the database, which this file's `tx` is not.
+ */
+const ours = (lines: ReturnType<typeof captureWarn>['lines']) => lines.filter((l) => String(l.fields.section_id ?? '').startsWith('test.'))
+
 const registered: string[] = []
 const register = (id: string, build: Parameters<typeof registerBriefSection>[1]) => {
   registerBriefSection(id, build)
@@ -135,7 +141,7 @@ describe('registered sections', () => {
     expect(md.indexOf('## Waits for')).toBeLessThan(md.indexOf('## Second'))
     expect(md.indexOf('## Second')).toBeLessThan(md.indexOf('## Third'))
     expect(md).toContain(`NEX-3 for ${VIEWER}`)
-    expect(lines).toEqual([])
+    expect(ours(lines)).toEqual([])
     expect(briefSectionIds()).toEqual(expect.arrayContaining(['test.second', 'test.nothing', 'test.third']))
   })
 
@@ -148,7 +154,7 @@ describe('registered sections', () => {
     const md = await buildBrief(tx, input(), VIEWER, { logger })
     expect(md).toContain('## After')
     expect(md).not.toContain('the index is gone')
-    expect(lines).toEqual([{ msg: 'A work item brief section failed', fields: { event: 'specs.work_items.brief_section_failed', section_id: 'test.broken', item_id: anItem().id, reason: 'error', error_name: 'TypeError' } }])
+    expect(ours(lines)).toEqual([{ msg: 'A work item brief section failed', fields: { event: 'specs.work_items.brief_section_failed', section_id: 'test.broken', item_id: anItem().id, reason: 'error', error_name: 'TypeError' } }])
   })
 
   test('one that runs past its time is left out and logged', async () => {
@@ -158,7 +164,7 @@ describe('registered sections', () => {
     const md = await buildBrief(tx, input(), VIEWER, { logger, timeoutMs: 50 })
     expect(Date.now() - started).toBeLessThan(400)
     expect(md).not.toContain('## Slow')
-    expect(lines[0]?.fields).toMatchObject({ event: 'specs.work_items.brief_section_failed', section_id: 'test.slow', reason: 'timeout' })
+    expect(ours(lines)[0]?.fields).toMatchObject({ event: 'specs.work_items.brief_section_failed', section_id: 'test.slow', reason: 'timeout' })
   })
 
   test('a second registration of an id throws, and so does a malformed id', () => {

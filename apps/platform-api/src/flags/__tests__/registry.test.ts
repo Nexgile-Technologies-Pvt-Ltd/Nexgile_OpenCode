@@ -51,6 +51,8 @@ describe('the registry', () => {
       'specs.knowledge.org.createNote': 'specs.knowledge',
       'specs.knowledge.project.createNote': 'specs.knowledge',
       'specs.knowledge.retry': 'specs.knowledge',
+      'specs.knowledge.links.workItem.create': 'specs.knowledge',
+      'specs.knowledge.links.document.create': 'specs.knowledge',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

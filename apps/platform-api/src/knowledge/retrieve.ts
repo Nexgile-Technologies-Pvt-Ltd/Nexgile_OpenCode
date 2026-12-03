@@ -7,7 +7,9 @@
  *   viewer with neither gets no hits. `tx` is PLT-02's `withOrg` transaction, so row-level security keeps every row
  *   in the organisation as well.
  * - PostgreSQL full-text search: `websearch_to_tsquery('english', query)` against the chunks' generated `tsv`,
- *   ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first.
+ *   ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first. A person's query needs
+ *   every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's name, titles and text)
+ *   needs one of its words, since a passage rarely holds them all, and the rank puts the closest first.
  * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
  *   guard after the ingest's secret check.
  *
@@ -34,6 +36,8 @@ export interface KnowledgeSearchInput {
   maxChars?: number
   /** Files linked to the target (step 8): their hits come first. */
   preferFileIds?: readonly string[]
+  /** `all` (default): every word of the query, as `websearch_to_tsquery` reads it; `any`: one of them (agent snippets). */
+  match?: 'all' | 'any'
 }
 
 export interface KnowledgeRetriever {
@@ -90,7 +94,11 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
         if (!scopes.org && !scopes.projectId) return []
         const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
         const rows = await tx.named('knowledge.search')<HitRow>`
-          with q as (select websearch_to_tsquery('english', ${query}) as query),
+          with q as (
+            select case when ${input.match === 'any'}
+              then nullif(replace(plainto_tsquery('english', ${query})::text, ' & ', ' | '), '')::tsquery
+              else websearch_to_tsquery('english', ${query}) end as query
+          ),
           ranked as (
             select c.file_id, c.version, c.heading_path, c.text, ts_rank_cd(c.tsv, q.query) as score,
               row_number() over (partition by c.file_id order by ts_rank_cd(c.tsv, q.query) desc, c.ordinal) as n

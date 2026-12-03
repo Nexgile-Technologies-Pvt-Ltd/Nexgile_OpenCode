@@ -16,6 +16,17 @@
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download  specs.knowledge.download            knowledge.read (302 to a 5-minute link, as an attachment)
  *
+ * Links (step 8): a file linked to a work item or a spec document comes first in that document's agent snippets and is
+ * named in the item's brief ("Reference files"). Listing needs read access to the target; adding and removing need
+ * `specs.workItem.write` or `specs.document.edit` on it, and `knowledge.read` on the file. A link to a file the
+ * caller cannot read is left out of the list.
+ *
+ * GET    /api/v1/orgs/:orgId/work-items/:key/knowledge-links              specs.knowledge.links.workItem.list
+ * POST   /api/v1/orgs/:orgId/work-items/:key/knowledge-links              specs.knowledge.links.workItem.create  (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/knowledge-links        specs.knowledge.links.document.list
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/knowledge-links        specs.knowledge.links.document.create  (201; Idempotency-Key)
+ * DELETE /api/v1/orgs/:orgId/knowledge-links/:linkId                      specs.knowledge.links.delete           (204)
+ *
  * An upload names each file (`name`, `contentType`, `sizeBytes`, `sha256`); the answer has one signed upload per file.
  * The browser `PUT`s the bytes there and calls PLT-17's `objects.complete` with the upload's `objectId`; once
  * PLT-17 has checked the object, the file moves from `uploading` to `processing`, then to `ready` (or `refused` when
@@ -25,6 +36,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { WorkItemRef } from './specs-work-items.ts'
 
 /** The content types a knowledge file may have (PLT-17's `knowledge` object class; anything else is 415). */
 export const KNOWLEDGE_CONTENT_TYPES = [
@@ -199,9 +211,39 @@ export type KnowledgeHit = z.infer<typeof KnowledgeHit>
 export const KnowledgeSearchResult = z.strictObject({ hits: z.array(KnowledgeHit).max(KNOWLEDGE_SEARCH_MAX_HITS) })
 export type KnowledgeSearchResult = z.infer<typeof KnowledgeSearchResult>
 
+/** What a knowledge file can be linked to (step 8). */
+export const KNOWLEDGE_LINK_TARGET_TYPES = ['work_item', 'document'] as const
+export type KnowledgeLinkTargetType = (typeof KNOWLEDGE_LINK_TARGET_TYPES)[number]
+/** Links of one work item or document (`limit_reached`, `details.limit`: `knowledge_links`). */
+export const KNOWLEDGE_LINKS_PER_TARGET = 50
+
+export const KnowledgeLink = z.strictObject({
+  id: Id,
+  fileId: Id,
+  /** The file's name and state now. */
+  name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  status: z.enum(KNOWLEDGE_FILE_STATUSES),
+  /** The file's project; null for an organisation file. */
+  projectId: Id.nullable(),
+  targetType: z.enum(KNOWLEDGE_LINK_TARGET_TYPES),
+  targetId: Id,
+  createdAt: Timestamp,
+})
+export type KnowledgeLink = z.infer<typeof KnowledgeLink>
+
+export const KnowledgeLinkBody = z.strictObject({ fileId: Id })
+export type KnowledgeLinkBody = z.infer<typeof KnowledgeLinkBody>
+
+export const KnowledgeLinkResult = z.strictObject({ link: KnowledgeLink })
+export const KnowledgeLinkList = z.strictObject({ links: z.array(KnowledgeLink).max(KNOWLEDGE_LINKS_PER_TARGET) })
+export type KnowledgeLinkList = z.infer<typeof KnowledgeLinkList>
+
 const OrgParams = z.strictObject({ orgId: Id })
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
+const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
+const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
+const LinkParams = z.strictObject({ orgId: Id, linkId: Id })
 const VersionParams = z.strictObject({ orgId: Id, fileId: Id, version: z.coerce.number().int().min(1).max(1_000_000) })
 
 export const SPECS_KNOWLEDGE_ROUTES = {
@@ -331,6 +373,58 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download',
     params: VersionParams,
     response: { kind: 'redirect' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.links.workItem.list': defineRoute({
+    id: 'specs.knowledge.links.workItem.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/knowledge-links',
+    params: ItemLinkParams,
+    response: KnowledgeLinkList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.links.workItem.create': defineRoute({
+    id: 'specs.knowledge.links.workItem.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/knowledge-links',
+    params: ItemLinkParams,
+    body: KnowledgeLinkBody,
+    response: KnowledgeLinkResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.links.document.list': defineRoute({
+    id: 'specs.knowledge.links.document.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/knowledge-links',
+    params: DocumentLinkParams,
+    response: KnowledgeLinkList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.links.document.create': defineRoute({
+    id: 'specs.knowledge.links.document.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/knowledge-links',
+    params: DocumentLinkParams,
+    body: KnowledgeLinkBody,
+    response: KnowledgeLinkResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.links.delete': defineRoute({
+    id: 'specs.knowledge.links.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/knowledge-links/:linkId',
+    params: LinkParams,
+    response: z.undefined(),
+    status: 204,
     auth: 'session',
     scope: 'org',
   }),

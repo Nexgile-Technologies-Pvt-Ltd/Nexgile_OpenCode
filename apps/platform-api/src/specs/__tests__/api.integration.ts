@@ -125,6 +125,8 @@ interface Scene {
   itemFileId: string | null
   /** SAG-02: a Markdown note of the project, the owner's, stored (its conversion never runs here), when asked for one. */
   knowledgeFileId: string | null
+  /** SAG-02 M3: that note linked to the design document, when asked for one. */
+  knowledgeLinkId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -137,7 +139,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -192,6 +194,7 @@ async function scene(
         imageId: null as string | null,
         itemFileId: null as string | null,
         knowledgeFileId: null as string | null,
+        knowledgeLinkId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -221,6 +224,11 @@ async function scene(
     }
   }
   if (opts.knowledge) result = { ...result, knowledgeFileId: await knowledgeNote(made.projectId, opts.knowledge === 'failed') }
+  if (opts.knowledge === 'linked') {
+    const linkId = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id, created_by) values (${linkId}, ${A}, ${result.knowledgeFileId}, 'document', ${made.designId}, ${P.owner.userId})`
+    result = { ...result, knowledgeLinkId: linkId }
+  }
   return result
 }
 
@@ -329,7 +337,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -634,6 +642,23 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.knowledge.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: true }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge/${s.knowledgeFileId}`) },
   'specs.knowledge.retry': { action: 'workItem.write', ok: 202, fresh: { knowledge: 'failed' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/retry`, {}) },
   'specs.knowledge.download': { action: 'project.view', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/download`) },
+  // SAG-02 M3's links (src/knowledge/__tests__/knowledge-links.integration.ts): reading a target's links takes reading
+  // the target; adding or removing one takes writing it (an item's workItem.write, a document's document.edit).
+  'specs.knowledge.links.workItem.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/knowledge-links`) },
+  'specs.knowledge.links.workItem.create': {
+    action: 'workItem.write',
+    ok: 201,
+    fresh: { workItems: true, knowledge: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/knowledge-links`, { fileId: s.knowledgeFileId }),
+  },
+  'specs.knowledge.links.document.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/knowledge-links`) },
+  'specs.knowledge.links.document.create': {
+    action: 'document.edit',
+    ok: 201,
+    fresh: { knowledge: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/knowledge-links`, { fileId: s.knowledgeFileId }),
+  },
+  'specs.knowledge.links.delete': { action: 'document.edit', ok: 204, fresh: { knowledge: 'linked' }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-links/${s.knowledgeLinkId}`) },
 }
 
 const runs = new Map<string, Promise<string>>()

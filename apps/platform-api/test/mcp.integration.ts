@@ -13,6 +13,10 @@
  * claim race), links, comments with the secret check, a suggestion, the per-grant write limit, a 250,000-character
  * document in pages, two instances, the agent client's allow-list, the kill switch, the legal check, requestId
  * replay, input limits, and the desktop's `CraftMcpClient`. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ *
+ * SAG-02 M3: `search_knowledge` and `read_knowledge_file` on notes of NEX and of organisation A converted by the
+ * ingest job: hits with the organisation, a whole file, one section and pages; not_found for Erin; the agent client's
+ * token reads them; nothing while the kill switch `specs.knowledge` is off.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -24,6 +28,10 @@ import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
 import { FlagService } from '../src/flags/flags.ts'
 import { changeFlag, dbFlagSource } from '../src/flags/store.ts'
 import { generateApiToken } from '../src/auth/api-token-format.ts'
+import { createNote } from '../src/knowledge/files.ts'
+import { processExtractor } from '../src/knowledge/extractor.ts'
+import { createIngestHandler } from '../src/knowledge/ingest.ts'
+import { INGEST_JOB } from '../src/knowledge/queue.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -228,7 +236,7 @@ async function withClient<T>(client: Client, fn: (c: Client) => Promise<T>): Pro
 }
 
 describe('reading work items', () => {
-  test("the client lists the ten tools; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
+  test("the client lists the twelve tools; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
     await withClient(await clientOf(P.dana), async (c) => {
       expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
       const mine = await call(c, 'list_work_items')
@@ -566,6 +574,118 @@ describe('clients and instances', () => {
     expect((await itemNow(K[1]!)).status).toBe('in_progress')
   })
 
+})
+
+// ---- SAG-02 M3: the knowledge tools ----------------------------------------------------------------------------------
+
+describe('knowledge (SAG-02)', () => {
+  /** A word no other test file writes, so organisation A's other notes never match. */
+  const WORD = `quokkaflume${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6)}`
+  const ingest = createIngestHandler(() => ({
+    objects: w.deps.objects,
+    extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
+    config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 },
+    enabled: () => true,
+    auditSink: w.deps.auditSink,
+  }))
+  let handbook = ''
+  let orgNote = ''
+  let long = ''
+
+  /** A note of NEX (or of the organisation), converted by the ingest job. */
+  async function note(projectId: string | null, name: string, markdown: string): Promise<string> {
+    const file = await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, { orgId: f.orgA.id, projectId, name, markdown })
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${file.id}`) as Array<{ id: string; payload: Record<string, unknown> }>
+    for (const j of jobs) {
+      await ingest(j.payload, { orgId: f.orgA.id, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
+      await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
+    }
+    return file.id
+  }
+
+  beforeAll(async () => {
+    handbook = await note(f.project.id, 'Release handbook.md', `# Release handbook\n\n## Trains\n\nThe ${WORD} release train leaves on Thursdays.\n\n## Freezes\n\nNo merges during a freeze.\n`)
+    orgNote = await note(null, 'Company glossary.md', `# Glossary\n\nA ${WORD} is the company's word for a release train.\n`)
+    const paragraph = `${'Every release note names its owner and its date. '.repeat(20).trim()}\n\n`
+    long = await note(f.project.id, 'Long history.md', `# History\n\n${paragraph.repeat(75)}`)
+  }, 120_000)
+
+  test('search_knowledge finds the NEX note in the project and the organisation\'s note without one; read_knowledge_file reads it whole and one section', async () => {
+    await withClient(await clientOf(P.dana), async (c) => {
+      const inProject = await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })
+      expect(inProject.isError).toBeUndefined()
+      const ids = inProject.structuredContent.hits.map((h: { fileId: string }) => h.fileId)
+      expect(ids).toContain(handbook)
+      expect(ids).toContain(orgNote)
+      expect(inProject.structuredContent.hits.find((h: { fileId: string }) => h.fileId === handbook)).toMatchObject({ organisation: f.orgA.slug, name: 'Release handbook.md', headingPath: ['Release handbook', 'Trains'] })
+      expect(inProject.content[0]?.text).toContain(`(file ${handbook})`)
+      // without a project, the organisation's own files only
+      const orgOnly = await call(c, 'search_knowledge', { organisation: f.orgA.slug, query: WORD })
+      expect(orgOnly.structuredContent.hits.map((h: { fileId: string }) => h.fileId)).toEqual([orgNote])
+      const none = await call(c, 'search_knowledge', { project: f.project.key, query: 'xylophonequartz' })
+      expect(none.structuredContent.hits).toEqual([])
+      expect(none.content[0]?.text).toContain('No knowledge file matches')
+
+      const whole = await call(c, 'read_knowledge_file', { fileId: handbook })
+      expect(whole.isError).toBeUndefined()
+      expect(whole.structuredContent).toMatchObject({ fileId: handbook, name: 'Release handbook.md', version: 1, status: 'ready', next: null })
+      expect(whole.structuredContent.text).toContain('## Trains')
+      expect(whole.structuredContent.text).toContain('No merges during a freeze.')
+      const section = await call(c, 'read_knowledge_file', { fileId: handbook, section: 'Freezes' })
+      expect(section.structuredContent.text).toContain('No merges during a freeze.')
+      expect(section.structuredContent.text).not.toContain('Thursdays')
+      const missing = await call(c, 'read_knowledge_file', { fileId: handbook, section: 'Hotfixes' })
+      expect(missing.structuredContent.text).toBe('')
+      expect(missing.content[0]?.text).toContain('No text of Release handbook.md is under a heading "Hotfixes"')
+    })
+  })
+
+  test('read_knowledge_file pages a long note with a cursor; the pages join to the whole text', async () => {
+    await withClient(await clientOf(P.viktor, 'Viktor agent'), async (c) => {
+      const first = await call(c, 'read_knowledge_file', { fileId: long })
+      expect(first.isError).toBeUndefined()
+      const total = first.structuredContent.total as number
+      expect(total).toBeGreaterThan(50_000)
+      expect(first.structuredContent.text.length).toBeLessThanOrEqual(50_000)
+      expect(first.structuredContent.next).toBe(String(first.structuredContent.text.length))
+      expect(first.content[0]?.text).toContain(`call again with cursor ${first.structuredContent.next}`)
+      const second = await call(c, 'read_knowledge_file', { fileId: long, cursor: first.structuredContent.next })
+      expect(second.structuredContent.next).toBeNull()
+      expect((first.structuredContent.text + second.structuredContent.text).length).toBe(total)
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: long, cursor: '-1' }))).toBe('invalid_input')
+    })
+  })
+
+  test('Erin, of organisation B only, finds nothing and gets not_found for the file; the agent client\'s token searches and reads', async () => {
+    await withClient(await clientOf(P.erin, 'Erin agent'), async (c) => {
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: handbook }))).toBe('not_found')
+      expect(codeOf(await call(c, 'read_knowledge_file', { fileId: Bun.randomUUIDv7() }))).toBe('not_found')
+      expect((await call(c, 'search_knowledge', { query: WORD })).structuredContent.hits).toEqual([])
+      expect(codeOf(await call(c, 'search_knowledge', { project: f.project.key, query: WORD }))).toBe('not_found')
+    })
+    await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
+      const hits = await call(c, 'search_knowledge', { project: f.project.key, query: WORD })
+      expect(hits.structuredContent.hits.map((h: { fileId: string }) => h.fileId)).toContain(handbook)
+      expect((await call(c, 'read_knowledge_file', { fileId: handbook })).structuredContent.name).toBe('Release handbook.md')
+    })
+  })
+
+  test('with specs.knowledge off the tools find nothing within 30 s; on again, they find the note', async () => {
+    const audit = createAuditSink({ db: w.t.db, env: 'test' })
+    await withClient(await clientOf(P.dana), async (c) => {
+      const found = async () => (await call(c, 'search_knowledge', { project: f.project.key, query: WORD })).structuredContent.hits.length > 0
+      expect(await found()).toBe(true)
+      await changeFlag(w.t.db, 'specs.knowledge', () => ({ enabled: false }), { audit, operator: OPERATOR, reason: 'SAG-02 integration test' })
+      try {
+        await within(30_000, async () => !(await found()))
+        expect(codeOf(await call(c, 'read_knowledge_file', { fileId: handbook }))).toBe('not_found')
+      } finally {
+        await changeFlag(w.t.db, 'specs.knowledge', () => ({ enabled: true }), { audit, operator: OPERATOR, reason: 'SAG-02 integration test done' })
+      }
+      await within(30_000, found)
+      expect((await call(c, 'read_knowledge_file', { fileId: handbook })).isError).toBeUndefined()
+    })
+  })
 })
 
 // ---- M3: the audit event, the logs and the metrics ----------------------------------------------------------------

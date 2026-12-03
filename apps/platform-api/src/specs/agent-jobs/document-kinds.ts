@@ -18,8 +18,10 @@ import {
   gateBlockReason,
   isPhaseApproved,
   parseWorkflowState,
+  type SpecAgentCodeSnippet,
   type SpecAgentDocument,
   type SpecAgentJobKind,
+  type SpecAgentKnowledgeSnippet,
   type SpecAgentJobPromptInput,
   type SpecDocKind,
   type SpecType,
@@ -202,10 +204,17 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
+      const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
+        buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
+      // SAG-02: the project's knowledge, as the person who asked (the spec's introduction is its first document)
+      const knowledgeSearch = job.requestedBy
+        ? { projectId: job.projectId, viewerId: job.requestedBy, specName: input.specName, title: doc.title, intro: (steering ? doc : documents[0])?.markdown ?? '', ...(job.instruction ? { instruction: job.instruction } : {}), documentId: doc.id }
+        : undefined
+      const plan = { prompt, context, render, ...(knowledgeSearch ? { knowledgeSearch } : {}) }
       // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
-      if (job.target !== 'design' || !ctx.repositoryAvailable) return { prompt, context }
+      if (job.target !== 'design' || !ctx.repositoryAvailable) return plan
       const query = codeQueryOf(input.specName, documents)
-      return query ? { prompt, context, codeSearch: { query, render: (codeSnippets) => buildSpecAgentJobPrompt({ ...input, codeSnippets }) } } : { prompt, context }
+      return query ? { ...plan, codeSearch: { query, render: (codeSnippets) => render({ codeSnippets }) } } : plan
     },
 
     async onResult(env: AgentJobsEnv, job, result, raw) {

@@ -1,11 +1,15 @@
 /**
  * The knowledge routes (SAG-02 steps 3 and 14): permissions through PLT-04 (`knowledge.read`, `knowledge.manage` on
  * the project's files, the organisation's own files or one file; anyone without read access gets 404), the rate
- * limits and audit actions of step 14, and the kill switch `specs.knowledge` on upload, notes and retry (403
- * `feature_disabled`; list, search, download and delete keep working, so people can still remove a file).
+ * limits and audit actions of step 14, and the kill switch `specs.knowledge` on upload, notes, retry and adding a
+ * link (403 `feature_disabled`; list, search, download and delete keep working, so people can still remove a file).
  *
- * Uploads, notes and moves write their own audit rows (one per file, never a name); the others let the binder write
- * the route's action with the file's id as the target.
+ * Uploads, notes, moves and links write their own audit rows (one per file or link, never a name); the others let
+ * the binder write the route's action with the file's id as the target.
+ *
+ * Links (step 8, links.ts): the work item and document routes check the target as SPC-10's and SPC-01's own routes do
+ * (`specs.project.view` or `specs.document.read` to list, `specs.workItem.write` or `specs.document.edit` to add);
+ * removing a link checks `knowledge.read` on its file, then the write right on its target.
  */
 import type { SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -14,9 +18,12 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { actorOf, traceProject } from '../specs/http.ts'
-import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
+import { specsCheckOf } from '../specs/authz.ts'
+import { actorOf, documentResource, traceProject } from '../specs/http.ts'
+import { findItem, itemResource, requireItem } from '../specs/work-items/records.ts'
+import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_LINK_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
 import { createNote, createUploads, deleteFile, fileDetail, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
@@ -40,6 +47,7 @@ type FileParams = { params: { orgId: string; fileId: string } }
 const orgFiles = (i: OrgParams) => ({ type: KNOWLEDGE_ORG_RESOURCE, id: i.params.orgId, orgId: i.params.orgId })
 const projectFiles = (i: ProjectParams) => ({ type: KNOWLEDGE_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
 const oneFile = (i: FileParams) => ({ type: KNOWLEDGE_FILE_RESOURCE, id: i.params.fileId, orgId: i.params.orgId })
+const oneLink = (i: { params: { orgId: string; linkId: string } }) => ({ type: KNOWLEDGE_LINK_RESOURCE, id: i.params.linkId, orgId: i.params.orgId })
 
 function knowledgeActor(ctx: RequestContext): KnowledgeActor {
   const a = actorOf(ctx)
@@ -57,6 +65,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
   })
   const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds })
+  const checkSpecs = specsCheckOf(deps)
+  // SPC-10's brief names the files linked to an item ("Reference files").
+  registerKnowledgeBriefSection()
 
   const logAdded = (ctx: RequestContext, projectId: string | null, files: Array<{ id: string; currentVersion: number }>) => {
     for (const f of files) ctx.log.info('Knowledge file added', { event: 'knowledge.file_added', file_id: f.id, project_id: projectId, version: f.currentVersion })
@@ -211,6 +222,80 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
         ctx.audit.details = { version: params.version, size_bytes: sizeBytes }
         return { location: link.url, allowOrigin: new URL(link.url).origin }
+      },
+    },
+
+    'specs.knowledge.links.workItem.list': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const tx = orgScope(ctx).tx
+        const item = await requireItem(tx, params.key)
+        traceProject(ctx, item.projectId)
+        return { links: await listLinks(tx, knowledgeActor(ctx).userId, { type: 'work_item', id: item.id, projectId: item.projectId }) }
+      },
+    },
+
+    'specs.knowledge.links.workItem.create': {
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: itemResource },
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        const tx = orgScope(ctx).tx
+        const item = await requireItem(tx, params.key)
+        traceProject(ctx, item.projectId)
+        const { link } = await createLink(tx, context(ctx), knowledgeActor(ctx), { type: 'work_item', id: item.id, projectId: item.projectId }, body.fileId)
+        return { link }
+      },
+    },
+
+    'specs.knowledge.links.document.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const tx = orgScope(ctx).tx
+        const projectId = await documentProject(tx, params.documentId)
+        if (!projectId) throw new ApiError('not_found')
+        traceProject(ctx, projectId)
+        return { links: await listLinks(tx, knowledgeActor(ctx).userId, { type: 'document', id: params.documentId, projectId }) }
+      },
+    },
+
+    'specs.knowledge.links.document.create': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        const tx = orgScope(ctx).tx
+        const projectId = await documentProject(tx, params.documentId)
+        if (!projectId) throw new ApiError('not_found')
+        traceProject(ctx, projectId)
+        const { link } = await createLink(tx, context(ctx), knowledgeActor(ctx), { type: 'document', id: params.documentId, projectId }, body.fileId)
+        return { link }
+      },
+    },
+
+    'specs.knowledge.links.delete': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneLink },
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params }) {
+        const tx = orgScope(ctx).tx
+        const actor = actorOf(ctx)
+        await deleteLink(tx, context(ctx), knowledgeActor(ctx), params.linkId, async (target) => {
+          if (target.type === 'work_item') {
+            const item = await findItem(tx, target.id)
+            if (!item) throw new ApiError('not_found')
+            await checkSpecs(tx, actor, 'workItem.write', { projectId: item.projectId })
+            return
+          }
+          const projectId = await documentProject(tx, target.id)
+          if (!projectId) throw new ApiError('not_found')
+          await checkSpecs(tx, actor, 'document.edit', { projectId, documentId: target.id })
+        })
+        return undefined
       },
     },
   }

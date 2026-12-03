@@ -8,7 +8,9 @@
  * - the organisation's own files (`knowledge_org`, the organisation's id): read for every member, manage for owners
  *   and admins;
  * - one file (`knowledge_file`, the file's id): the rule of where it lives. A deleted file, or an id the organisation
- *   does not have, answers null (404).
+ *   does not have, answers null (404);
+ * - one link (`knowledge_link`, the link's id, step 8): the rule of its file (the right on its target is the route's
+ *   own check).
  *
  * A caller without a role there gets null (404), so a project's or a file's existence does not leak; API token and
  * OAuth scopes only narrow the actions.
@@ -27,6 +29,7 @@ export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
 export const KNOWLEDGE_FILE_RESOURCE = 'knowledge_file'
 export const KNOWLEDGE_PROJECT_RESOURCE = 'knowledge_project'
 export const KNOWLEDGE_ORG_RESOURCE = 'knowledge_org'
+export const KNOWLEDGE_LINK_RESOURCE = 'knowledge_link'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
@@ -124,6 +127,18 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
         const userId = memberIdOf(principal)
         if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
         const scope = await projectScope(tx, userId, ref.id)
+        return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
+      },
+    },
+    {
+      type: KNOWLEDGE_LINK_RESOURCE,
+      async resolve(tx, principal, ref) {
+        const userId = memberIdOf(principal)
+        if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+        const rows = await tx.named('knowledge.authz.link')<{ fileId: string }>`
+          select file_id as "fileId" from knowledge_links where id = ${ref.id} and org_id = ${tx.orgId}`
+        if (!rows[0]) return null
+        const scope = await knowledgeFileScope(tx, userId, rows[0].fileId)
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
       },
     },
