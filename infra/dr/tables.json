@@ -83,6 +83,18 @@
   "jobs": {
     "optional": false
   },
+  "knowledge_chunks": {
+    "optional": true
+  },
+  "knowledge_files": {
+    "optional": true
+  },
+  "knowledge_links": {
+    "optional": true
+  },
+  "knowledge_versions": {
+    "optional": true
+  },
   "legal_acceptances": {
     "optional": true
   },
