@@ -4,7 +4,8 @@
  * Settings pop-up.
  *
  * A reload of the project (any `projects:changed`) refreshes the fields the person has not
- * changed since they were shown; a field being edited keeps their text.
+ * changed since they were shown or saved; a field being edited keeps their text
+ * (project-general-fields.ts).
  */
 
 import * as React from 'react'
@@ -19,19 +20,7 @@ import { InlineColorPickerRow } from '@/components/ui/inline-color-picker-row'
 import { PROJECT_ICONS, ProjectIcon } from '@/components/projects/ProjectIcon'
 import { PROJECT_ICON_IDS } from '@nexgile/shared/projects/icons'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-
-type FieldKey = 'name' | 'description' | 'workingDirectory' | 'goal' | 'color' | 'icon'
-
-function fieldsOf(project: LoadedProject): Record<FieldKey, string> {
-  return {
-    name: project.config.name,
-    description: project.config.description ?? '',
-    workingDirectory: project.config.workingDirectory ?? '',
-    goal: project.config.goal ?? '',
-    color: project.config.color ?? '',
-    icon: project.config.icon ?? '',
-  }
-}
+import { fieldsOf, reloadedFields, savedFields, savePatch, type FieldKey } from './project-general-fields'
 
 export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -39,17 +28,11 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
   const [saving, setSaving] = React.useState(false)
   const shown = React.useRef(fieldsOf(project))
 
-  // A field the person is editing (changed from what was last shown) keeps their text.
+  // A field the person is editing (changed from what was last shown or saved) keeps their text.
   React.useEffect(() => {
     const next = fieldsOf(project)
     const before = shown.current
-    setEdit(current => {
-      const merged = { ...current }
-      for (const key of Object.keys(next) as FieldKey[]) {
-        if (current[key] === before[key]) merged[key] = next[key]
-      }
-      return merged
-    })
+    setEdit(current => reloadedFields(current, before, next))
     shown.current = next
   }, [project])
 
@@ -65,20 +48,18 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
   }
 
   const save = async () => {
+    const patch = savePatch(edit, project.config.name)
+    // The save's own reload may arrive after the person types again: it refreshes only the fields
+    // still as saved, so a field emptied right after Save stays empty
+    const before = shown.current
+    const saved = savedFields(patch)
+    shown.current = saved
     setSaving(true)
     try {
-      await window.electronAPI.updateProject(workspaceId, project.config.slug, {
-        name: edit.name.trim() || project.config.name,
-        // null clears what was saved before (an undefined field never reaches the app's main side)
-        description: edit.description.trim() || null,
-        goal: edit.goal.trim() || null,
-        workingDirectory: edit.workingDirectory.trim() || null,
-        // null clears a choice that was saved before (PRJ-11)
-        color: edit.color.trim() || null,
-        icon: edit.icon || null,
-      })
+      await window.electronAPI.updateProject(workspaceId, project.config.slug, patch)
       toast.success(t('projectInfo.saved'))
     } catch (err) {
+      if (shown.current === saved) shown.current = before
       console.error('[ProjectGeneralSettings] Save failed:', err)
       toast.error(t('projectInfo.saveFailed'))
     } finally {
