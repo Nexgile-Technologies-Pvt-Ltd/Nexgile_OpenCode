@@ -6,6 +6,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,6 +30,8 @@ import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
+import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
+import { png } from './attachment-fixtures.ts'
 
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -116,6 +119,9 @@ interface Scene {
   linkId: string | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
+  /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
+  imageId: string | null
+  itemFileId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -128,7 +134,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -180,6 +186,8 @@ async function scene(
         // SPC-11: a view shared by the owner and a phase
         viewId: opts.views ? (await createView(tx, wctx(), owner, project.id, { name: 'Team board', kind: 'board', query: {}, shared: true })).id : null,
         phaseId: opts.views ? (await createPhase(tx, wctx(), owner, project.id, { name: 'Beta' })).id : null,
+        imageId: null as string | null,
+        itemFileId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -200,7 +208,29 @@ async function scene(
   }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
   if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
+  if (opts.attachments) {
+    const item = result.itemKey ? ((await w.t.admin`select id from work_items where org_id = ${A} and project_id = ${made.projectId} and number = ${Number(result.itemKey.split('-').pop())}`) as Array<{ id: string }>)[0]!.id : null
+    result = {
+      ...result,
+      imageId: await readyAttachment(made.projectId, 'document', made.designId, 'image/png', png(64, 32)),
+      itemFileId: item ? await readyAttachment(made.projectId, 'work_item', item, 'text/plain', new TextEncoder().encode('build ok\n')) : null,
+    }
+  }
   return result
+}
+
+/** SPC-17: the owner's upload through the routes and the in-memory store, then the inspection the class queued. */
+async function readyAttachment(projectId: string, targetType: 'document' | 'work_item', targetId: string, contentType: string, body: Uint8Array): Promise<string> {
+  const sha256 = createHash('sha256').update(body).digest('hex')
+  const name = contentType === 'image/png' ? 'diagram.png' : 'build.log'
+  const created = await api(P.owner, 'POST', `${org()}/spec-projects/${projectId}/attachments`, { targetType, targetId, name, contentType, sizeBytes: body.length, sha256 })
+  expect(created.status).toBe(201)
+  expect((await w.fetch(created.body.upload.url, { method: 'PUT', headers: created.body.upload.headers, body })).status).toBe(200)
+  expect((await api(P.owner, 'POST', `${org()}/objects/${created.body.objectId}/complete`)).status).toBe(200)
+  expect(await w.deps.objects.verify(A, created.body.objectId)).toEqual({ state: 'ready' })
+  const env = { db: w.t.db, objects: w.deps.objects, auditSink: w.deps.auditSink, metrics: createAttachmentMetrics(w.deps.metrics.registry) }
+  expect(await inspectAttachmentJob(env, w.deps.logger, A, created.body.attachment.id)).toBe('ready')
+  return created.body.attachment.id as string
 }
 
 /**
@@ -273,7 +303,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -537,6 +567,18 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.imports.apply': { action: 'repo.import', ok: 503, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/spec-imports/${await anImport(s)}/apply`, {}) },
   'specs.imports.discard': { action: 'repo.import', ok: 204, fresh: { repository: true }, call: async (s, who) => api(who, 'DELETE', `${org()}/spec-imports/${await anImport(s)}`) },
   'specs.repoStatus.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/repo-status`) },
+  // SPC-17 (the uploads, refusals, limits and the sweep: attachments.integration.ts). An image of a document takes the
+  // right to suggest; a file of an item may be deleted by those who write items (and its uploader for 24 hours).
+  'specs.attachments.create': {
+    action: 'document.suggest',
+    ok: 201,
+    call: (s, who) =>
+      api(who, 'POST', `${org()}/spec-projects/${s.projectId}/attachments`, { targetType: 'document', targetId: s.designId, name: 'screenshot.png', contentType: 'image/png', sizeBytes: 64, sha256: 'a'.repeat(64) }),
+  },
+  'specs.attachments.read': { action: 'document.read', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.imageId}`) },
+  'specs.attachments.info': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.imageId}/info`) },
+  'specs.attachments.delete': { action: 'workItem.write', ok: 204, fresh: { workItems: true, attachments: true }, call: (s, who) => api(who, 'DELETE', `${org()}/attachments/${s.itemFileId}`) },
+  'specs.attachments.listForItem': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/attachments`) },
 }
 
 const runs = new Map<string, Promise<string>>()
@@ -628,7 +670,7 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true })
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
@@ -1200,7 +1242,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true })
+      const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)

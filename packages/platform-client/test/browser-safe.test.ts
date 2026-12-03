@@ -78,7 +78,12 @@
  *
  * SAG-08: the agent check reports and the status proposal routes, which the findings and proposals panels call, take
  * the own code past 200 KB minified (202,953 before them, 207,281 with them; gzip 51,297 and 52,361, past 51 KB). The
- * budgets are now 212 KB and 53 KB, room for SAG-06's drift checks.
+ * budgets were then 212 KB and 53 KB, room for SAG-06's drift checks, which left the own code at 212,539 bytes
+ * minified (gzip 53,342).
+ *
+ * SPC-17: the attachment routes and schemas, which the editor's image upload, the comment composer and the item's
+ * Attachments section call, take the own code past 212 KB minified (212,539 before them, 217,139 with them; gzip 53,342
+ * and 54,537, past 53 KB). The budgets are now 220 KB and 55 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -94,7 +99,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 212 * 1024, gzipBytes: 53 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 220 * 1024, gzipBytes: 55 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

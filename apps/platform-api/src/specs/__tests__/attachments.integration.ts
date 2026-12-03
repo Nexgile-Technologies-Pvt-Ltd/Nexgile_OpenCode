@@ -1,0 +1,814 @@
+/**
+ * SPC-17 on PostgreSQL through the app's routes, PLT-17's storage and its signed URLs, and SPC-02's co-editing service: an image from the create route to `ready` (the PUT, `objects.complete`, storage.verify, the inspection the
+ * class enqueues), reads by role and organisation, the refusals (another type in the bytes, SVG, 11 MB, a secret, a
+ * huge image header, the per-target limits, 60 uploads an hour), comment and work item attachments, delete and the
+ * 24-hour window, a restored version that still shows its deleted image, the route rules (401, 400, idempotency),
+ * thirty parallel uploads to one item, the quota and `cloud.uploads`, races, the retention sweep on a fake clock,
+ * activity, audit, metrics and logs, the personal export, and the timings of the issue. Run by
+ * `bun run test:platform` with TEST_DATABASE_URL.
+ *
+ * Storage: the local stack's S3-compatible server (OPS-01, `bun run cloud:dev`) when the `OBJECT_STORAGE_*` values are
+ * in the environment (`set -a; . infra/.env.local; set +a`) and it answers, in two scratch buckets this file creates
+ * and removes; otherwise PLT-17's in-memory store, with a printed line saying so. With S3 the signed URLs are the
+ * server's own (their 5 minutes are checked in the URL; the in-memory store's are also tried after the clock moved).
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { cpus } from 'node:os'
+import { CreateBucketCommand, DeleteBucketCommand, DeleteObjectsCommand, ListObjectVersionsCommand, PutBucketVersioningCommand, S3Client } from '@aws-sdk/client-s3'
+import { ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList } from '@nexgile/platform-client'
+import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../flags/store.ts'
+import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
+import { createS3Store } from '../../modules/storage/s3-store.ts'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import type { ExportPartContext } from '../../privacy/index.ts'
+import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
+import {
+  createAttachmentMetrics,
+  INSPECT_JOB,
+  inspectAttachmentJob,
+  registerAttachmentJobs,
+  SWEEP_JOB,
+  sweepAttachments,
+  type AttachmentJobsEnv,
+} from '../attachments.ts'
+import { attachmentsPart } from '../attachments-personal-export.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { createWorkItem } from '../work-items/service.ts'
+import { bytes, gif, jpeg, pad, png } from './attachment-fixtures.ts'
+
+setDefaultTimeout(60_000)
+
+const MiB = 1024 * 1024
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
+const j = (...parts: string[]) => parts.join('')
+/** A made-up AWS key (written in parts so the repository's own secret scan does not stop at it). */
+const AWS_KEY = j('AKIA', 'Z7QW3RTY', 'UIOP4ASD')
+
+// ---- storage: the local S3-compatible server when it answers ----
+
+const env = process.env
+const s3Endpoint = env.OBJECT_STORAGE_ENDPOINT ?? ''
+const s3PublicEndpoint = env.OBJECT_STORAGE_PUBLIC_ENDPOINT || s3Endpoint
+const s3Region = env.OBJECT_STORAGE_REGION ?? 'us-east-1'
+const s3Keys = { accessKeyId: env.OBJECT_STORAGE_ACCESS_KEY_ID ?? '', secretAccessKey: env.OBJECT_STORAGE_SECRET_ACCESS_KEY ?? '' }
+
+async function s3Unavailable(): Promise<string | null> {
+  if (!s3Endpoint || !s3Keys.accessKeyId || !s3Keys.secretAccessKey) return 'OBJECT_STORAGE_ENDPOINT and the access keys are not set'
+  try {
+    const res = await fetch(new URL('/healthz', s3Endpoint), { signal: AbortSignal.timeout(2000) })
+    await res.arrayBuffer()
+    return null
+  } catch {
+    return `the S3-compatible server at ${new URL(s3Endpoint).host} does not answer`
+  }
+}
+const s3Missing = await s3Unavailable()
+const USE_S3 = s3Missing === null
+console.log(USE_S3 ? `[attachments] storage: the S3-compatible server at ${new URL(s3Endpoint).host}` : `[attachments] storage: in memory (${s3Missing}; run \`set -a; . infra/.env.local; set +a\` with \`bun run cloud:dev\` up for S3)`)
+const scratch = { objects: `nexgile-test-att-objects-${Date.now().toString(36)}`, exports: `nexgile-test-att-exports-${Date.now().toString(36)}` }
+const s3Admin = USE_S3 ? new S3Client({ endpoint: s3Endpoint, region: s3Region, forcePathStyle: true, credentials: s3Keys }) : null
+
+let w: OrgsWorld
+/** The app every call goes through: the world's own (in-memory storage), or one on the S3 server. */
+let app: WorldApp
+let c: TwoOrgContext
+let collab: CollabService
+let A = ''
+let B = ''
+let projectId = ''
+let specId = ''
+let docs: Record<string, string> = {}
+let sctx: SpecsContext
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'racer' | 'limiter' | 'timer' | 'stranger' | 'outsider', Person>
+/** File names the tests upload: none may reach a log line. */
+const names = new Set<string>()
+const run = Date.now().toString(36)
+const log = createCapturingLogger({ env: 'test', version: 'test' })
+
+const jobsEnv = (): AttachmentJobsEnv => ({ db: w.t.db, objects: app.deps.objects, auditSink: app.deps.auditSink, metrics: createAttachmentMetrics(app.deps.metrics.registry) })
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  app = w
+  if (s3Admin) {
+    await s3Admin.send(new CreateBucketCommand({ Bucket: scratch.objects }))
+    await s3Admin.send(new PutBucketVersioningCommand({ Bucket: scratch.objects, VersioningConfiguration: { Status: 'Enabled' } }))
+    await s3Admin.send(new CreateBucketCommand({ Bucket: scratch.exports }))
+    const storage = { ...w.config.storage, driver: 's3' as const, endpoint: s3Endpoint, publicEndpoint: s3PublicEndpoint, region: s3Region, buckets: scratch, ...s3Keys, forcePathStyle: true }
+    app = w.app({ config: { storage }, deps: { objectStore: createS3Store({ endpoint: s3Endpoint, publicEndpoint: s3PublicEndpoint, region: s3Region, buckets: scratch, ...s3Keys, forcePathStyle: true }) } })
+  }
+  c = await twoOrgs(w, 'att')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.outsider = c.members.B.owner
+  // an organisation editor without a role on the project
+  P.stranger = c.members.A.editor
+  for (const who of ['editor', 'commenter', 'viewer', 'racer', 'limiter', 'timer'] as const) {
+    P[who] = await w.signIn(`att-${who}-${run}@a.test`)
+    await addMember(w, A, P[who], 'editor')
+  }
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name: 'Attachments', key: 'ATT', description: 'SPC-17', visibility: 'private' })
+      projectId = project.id
+      for (const who of ['editor', 'racer', 'limiter', 'timer'] as const) await putMember(tx, sctx, actor, project.id, P[who].userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
+      await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
+      const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Sign in', type: 'feature', description: 'Email sign-in' })
+      specId = spec.id
+      docs = Object.fromEntries(documents.map((d) => [d.kind, d.id]))
+    },
+    { userId: P.owner.userId },
+  )
+  // SPC-02's service, as main.ts starts it: versions are written and restored through it
+  collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+}, 120_000)
+
+afterAll(async () => {
+  await collab?.close()
+  // no file name and no secret value is ever written to a log line
+  const logs = [...(w?.lines ?? []), ...(app && app !== w ? app.lines : []), ...log.lines].join('\n')
+  for (const name of names) expect({ name, logged: logs.includes(name) }).toEqual({ name, logged: false })
+  expect(logs.includes(AWS_KEY)).toBe(false)
+  await w?.close()
+  if (s3Admin) {
+    // every version and delete marker of the scratch buckets, then the buckets
+    for (const bucket of Object.values(scratch)) {
+      for (;;) {
+        const page = await s3Admin.send(new ListObjectVersionsCommand({ Bucket: bucket, MaxKeys: 1000 })).catch(() => null)
+        const all = [...(page?.Versions ?? []), ...(page?.DeleteMarkers ?? [])].map((v) => ({ Key: v.Key as string, VersionId: v.VersionId as string }))
+        if (all.length === 0) break
+        await s3Admin.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: all, Quiet: true } }))
+      }
+      await s3Admin.send(new DeleteBucketCommand({ Bucket: bucket })).catch(() => undefined)
+    }
+  }
+}, 120_000)
+
+// ---- helpers ----
+
+const org = (id = A) => `/api/v1/orgs/${id}`
+const api = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>) => app.call(who, method, path, body, headers)
+/** A signed URL: the app's own development route (in-memory storage), or the S3 server. */
+const fetchUrl = (url: string, init?: RequestInit) => (new URL(url).origin === new URL(BASE).origin ? app.fetch(url, init as never) : fetch(url, init))
+/** Where the read route sends browsers. */
+const storageOrigin = () => new URL(USE_S3 ? s3PublicEndpoint : app.config.publicUrl).origin
+
+type Target = { type: 'document' | 'comment' | 'work_item'; id: string }
+interface FileIn {
+  name: string
+  type: string
+  body: Uint8Array
+  /** Declared instead of the body's length. */
+  size?: number
+}
+
+const file = (name: string, type: string, body: Uint8Array, size?: number): FileIn => {
+  names.add(name)
+  return { name, type, body, ...(size !== undefined ? { size } : {}) }
+}
+const image = (name = `screen-${run}.png`, width = 640, height = 480) => file(name, 'image/png', png(width, height))
+
+/** The create route as `who`. */
+const create = (who: Person | null, target: Target, f: FileIn, headers?: Record<string, string>, project = projectId) =>
+  api(who, 'POST', `${org()}/spec-projects/${project}/attachments`, { targetType: target.type, targetId: target.id, name: f.name, contentType: f.type, sizeBytes: f.size ?? f.body.length, sha256: sha(f.body) }, headers)
+
+const info = (who: Person | null, id: string) => api(who, 'GET', `${org()}/attachments/${id}/info`)
+const read = (who: Person | null, id: string, orgId = A) => api(who, 'GET', `${org(orgId)}/attachments/${id}`)
+const del = (who: Person | null, id: string) => api(who, 'DELETE', `${org()}/attachments/${id}`)
+const list = (who: Person | null, key: string) => api(who, 'GET', `${org()}/work-items/${key}/attachments`)
+
+interface Uploaded {
+  id: string
+  objectId: string
+  url: string
+  /** The inspection's outcome. */
+  outcome: string
+}
+
+/** Create, the browser's PUT, `objects.complete` and storage.verify: the attachment waits for its inspection. */
+async function uploadOnly(who: Person, target: Target, f: FileIn): Promise<{ id: string; objectId: string; url: string }> {
+  const created = await create(who, target, f)
+  expect([created.status, created.text.slice(0, 200)]).toEqual([201, expect.any(String)])
+  const r = CreateAttachmentResponse.parse(created.body)
+  expect((await fetchUrl(r.upload.url, { method: 'PUT', headers: r.upload.headers, body: f.body })).status).toBe(200)
+  expect((await api(who, 'POST', `${org()}/objects/${r.objectId}/complete`)).status).toBe(200)
+  expect(await app.deps.objects.verify(A, r.objectId)).toEqual({ state: 'ready' })
+  return { id: r.attachment.id, objectId: r.objectId, url: r.url }
+}
+
+/** The whole upload, then the inspection the class queued. */
+async function upload(who: Person, target: Target, f: FileIn): Promise<Uploaded> {
+  const u = await uploadOnly(who, target, f)
+  const outcome = await inspectAttachmentJob(jobsEnv(), log.logger, A, u.id)
+  return { ...u, outcome }
+}
+
+async function row(id: string) {
+  const [r] = (await w.t.admin`select status, refuse_reason, refuse_rule, width, height, deleted_at, object_id, created_at from spec_attachments where id = ${id}`) as Array<{
+    status: string
+    refuse_reason: string | null
+    refuse_rule: string | null
+    width: number | null
+    height: number | null
+    deleted_at: Date | null
+    object_id: string | null
+    created_at: Date
+  }>
+  return r ?? null
+}
+async function objectState(objectId: string): Promise<string | null> {
+  const [r] = (await w.t.admin`select state from objects where id = ${objectId}`) as Array<{ state: string }>
+  return r?.state ?? null
+}
+const errorOf = (a: Answer) => [a.status, a.body?.error?.code]
+
+/** A work item of the spec, made through the service. */
+async function newItem(title: string): Promise<{ id: string; key: string }> {
+  const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+  const item = await w.t.db.withOrg(A, (tx) => createWorkItem(tx, wctx, { userId: P.owner.userId, source: 'person' }, projectId, { title, specId }), { userId: P.owner.userId })
+  return { id: item.id, key: `ATT-${item.number}` }
+}
+
+/** A comment thread on a document, through the route. */
+async function newComment(who: Person, documentId: string, body: string): Promise<string> {
+  const t = await api(who, 'POST', `${org()}/documents/${documentId}/comment-threads`, { anchor: { type: 'document' }, body })
+  expect(t.status).toBe(201)
+  return t.body.comments[0].id as string
+}
+
+/** How long a signed URL is valid, in seconds: S3's `X-Amz-Expires`, or the development signer's token (base64url JSON, then its MAC). */
+function lifetimeOf(location: string): number {
+  const url = new URL(location)
+  if (USE_S3) return Number(url.searchParams.get('X-Amz-Expires'))
+  const token = url.pathname.split('/').pop()!
+  return ((JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8')) as { e: number }).e - w.clock.now) / 1000
+}
+
+async function within(limitMs: number, check: () => Promise<boolean>): Promise<number> {
+  const start = Date.now()
+  while (Date.now() - start < limitMs) {
+    if (await check()) return Date.now() - start
+    await Bun.sleep(100)
+  }
+  throw new Error(`not within ${limitMs} ms`)
+}
+
+const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * 0.95) - 1]!
+
+const markdownOf = async (documentId: string) => ((await w.t.admin`select markdown from spec_documents where id = ${documentId}`) as Array<{ markdown: string }>)[0]!.markdown
+
+/** Changes a document's text as a person's edit would, and waits for its Markdown. */
+async function edit(documentId: string, change: (markdown: string) => string): Promise<string> {
+  const text = change(await markdownOf(documentId))
+  await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, text, kind, 'api'))
+  await within(5000, async () => (await markdownOf(documentId)).includes(text.trim().split('\n').pop()!))
+  return markdownOf(documentId)
+}
+
+// ---- AC1, AC2, C12 ----
+
+describe('an image in a document', () => {
+  let shot: Uploaded
+  const bodyOf = png(640, 480)
+
+  test('AC1: one spec_attachment object from the create route to ready; the URL the Markdown carries; the inspection queued in the verify transaction', async () => {
+    const f = file(`login-screen-${run}.png`, 'image/png', bodyOf)
+    const created = await create(P.editor, { type: 'document', id: docs.requirements! }, f)
+    expect(created.status).toBe(201)
+    const r = CreateAttachmentResponse.parse(created.body)
+    expect(r.url).toBe(attachmentUrl(A, r.attachment.id))
+    expect(r.attachment).toMatchObject({ projectId, targetType: 'document', targetId: docs.requirements, documentId: docs.requirements, name: f.name, contentType: 'image/png', sizeBytes: bodyOf.length, status: 'uploading', width: null, height: null, createdBy: P.editor.userId })
+    expect(r.upload).toMatchObject({ method: 'PUT', headers: { 'Content-Type': 'image/png' } })
+    const [obj] = (await w.t.admin`select class, key, owner_ref, state from objects where id = ${r.objectId}`) as Array<{ class: string; key: string; owner_ref: string; state: string }>
+    expect(obj).toMatchObject({ class: 'spec_attachment', owner_ref: `spec_attachment:${r.attachment.id}`, state: 'pending' })
+    expect(obj!.key.startsWith(`orgs/${A}/spec_attachment/`)).toBe(true)
+
+    // until it is checked: the uploader sees it uploading, the read answers 409, anyone else 404
+    expect((await info(P.editor, r.attachment.id)).body.status).toBe('uploading')
+    expect((await info(P.viewer, r.attachment.id)).status).toBe(404)
+    const early = await read(P.editor, r.attachment.id)
+    expect([early.status, early.body.error?.code, early.body.error?.details]).toEqual([409, 'conflict', { reason: 'object_not_ready' }])
+
+    expect((await fetchUrl(r.upload.url, { method: 'PUT', headers: r.upload.headers, body: bodyOf })).status).toBe(200)
+    expect((await api(P.editor, 'POST', `${org()}/objects/${r.objectId}/complete`)).status).toBe(200)
+    expect(await app.deps.objects.verify(A, r.objectId)).toEqual({ state: 'ready' })
+    const jobs = (await w.t.admin`select org_id, payload, dedupe_key from jobs where kind = ${INSPECT_JOB} and dedupe_key = ${`specs-attachment-inspect:${r.attachment.id}`}`) as Array<{ org_id: string; payload: unknown }>
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]!.payload).toEqual({ orgId: A, attachmentId: r.attachment.id })
+    // still uploading until the inspection ran
+    expect((await row(r.attachment.id))!.status).toBe('uploading')
+
+    // the worker's kind, as main.ts registers it
+    const registry = new JobRegistry()
+    registerAttachmentJobs(registry, () => ({ objects: app.deps.objects, auditSink: app.deps.auditSink, metrics: createAttachmentMetrics(app.deps.metrics.registry) }))
+    await registry.get(INSPECT_JOB)!.handler({ orgId: A, attachmentId: r.attachment.id }, { db: w.t.db, log: log.logger, now: () => new Date(w.clock.now) } as unknown as JobContext)
+    const ready = AttachmentSummary.parse((await info(P.viewer, r.attachment.id)).body)
+    expect(ready).toMatchObject({ status: 'ready', width: 640, height: 480, url: r.url })
+    expect((await w.t.admin`select count(*)::int as n from objects where owner_ref = ${`spec_attachment:${r.attachment.id}`}`)[0]!.n).toBe(1)
+    shot = { id: r.attachment.id, objectId: r.objectId, url: r.url, outcome: 'ready' }
+  })
+
+  test('AC2, C12: a Viewer gets 302 to a 5-minute signed URL with private, no-store; the bytes are the upload; the link expires', async () => {
+    const r = await read(P.viewer, shot.id)
+    expect(r.status).toBe(302)
+    expect(r.headers.get('cache-control')).toBe('private, no-store')
+    const location = r.headers.get('location')!
+    // the storage's origin (the in-memory store answers on the app's own public URL)
+    expect(new URL(location).origin).toBe(storageOrigin())
+    expect(lifetimeOf(location)).toBe(300)
+    const got = await fetchUrl(location)
+    expect(got.status).toBe(200)
+    expect(got.headers.get('content-disposition')).toStartWith('attachment')
+    expect(sha(new Uint8Array(await got.arrayBuffer()))).toBe(sha(bodyOf))
+    w.clock.now += 301_000
+    // the development signer reads the world's clock; the S3 server its own (its 300 s are in the URL)
+    if (!USE_S3) expect((await fetchUrl(location)).status).toBe(403)
+    // a new read signs a new link
+    expect((await fetchUrl((await read(P.viewer, shot.id)).headers.get('location')!)).status).toBe(200)
+  })
+
+  test('AC2, C2: another organisation, a member without a project role and nobody: 404, 404 and 401 on every route', async () => {
+    for (const who of [P.outsider, P.stranger]) {
+      expect([await read(who, shot.id), await info(who, shot.id), await del(who, shot.id)].map((a) => a.status)).toEqual([404, 404, 404])
+    }
+    // B's owner asking under B's own organisation
+    expect((await read(P.outsider, shot.id, B)).status).toBe(404)
+    for (const a of [await read(null, shot.id), await info(null, shot.id), await del(null, shot.id), await list(null, 'ATT-1'), await create(null, { type: 'document', id: docs.requirements! }, image())]) {
+      expect(errorOf(a)).toEqual([401, 'unauthenticated'])
+    }
+    expect((await row(shot.id))!.deleted_at).toBeNull()
+  })
+
+  test('C2: the attachments of a deleted spec answer 404', async () => {
+    const other = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { name: 'Gone soon', type: 'feature' }), { userId: P.owner.userId })
+    const doc = other.documents.find((d) => d.kind === 'requirements')!.id
+    const u = await upload(P.editor, { type: 'document', id: doc }, image(`gone-${run}.png`))
+    expect((await read(P.viewer, u.id)).status).toBe(302)
+    expect((await api(P.owner, 'DELETE', `${org()}/specs/${other.spec.id}`)).status).toBe(204)
+    expect([(await read(P.editor, u.id)).status, (await info(P.editor, u.id)).status]).toEqual([404, 404])
+  })
+})
+
+// ---- AC3, AC12, C5 ----
+
+describe('refusals', () => {
+  test('AC3: HTML declared as image/png is refused after the upload with 422 type_not_allowed; its file is deleted', async () => {
+    const html = file(`totally-a-picture-${run}.png`, 'image/png', bytes('<!DOCTYPE html>\n<html><body><script>alert(1)</script></body></html>\n'))
+    const u = await upload(P.editor, { type: 'document', id: docs.design! }, html)
+    expect(u.outcome).toBe('refused')
+    const answer = await info(P.editor, u.id)
+    expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([422, 'type_not_allowed', { attachmentId: u.id }])
+    expect((await row(u.id))).toMatchObject({ status: 'refused', refuse_reason: 'type_not_allowed' })
+    expect(await objectState(u.objectId)).toBe('deleting')
+    expect((await read(P.editor, u.id)).status).toBe(404)
+    expect((await info(P.viewer, u.id)).status).toBe(404)
+  })
+
+  test('AC3: SVG is refused before the upload with 415, on a document and on a work item; nothing is written', async () => {
+    const item = await newItem('SVG check')
+    const before = (await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n
+    const svg = file(`logo-${run}.svg`, 'image/svg+xml', bytes('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'))
+    expect(errorOf(await create(P.editor, { type: 'document', id: docs.design! }, svg))).toEqual([415, 'unsupported_media_type'])
+    expect(errorOf(await create(P.editor, { type: 'work_item', id: item.id }, svg))).toEqual([415, 'unsupported_media_type'])
+    // a document takes images only
+    expect(errorOf(await create(P.editor, { type: 'document', id: docs.design! }, file(`notes-${run}.pdf`, 'application/pdf', bytes('%PDF-1.7\n'))))).toEqual([415, 'unsupported_media_type'])
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n).toBe(before)
+  })
+
+  test('AC3: 11 MB is refused before the upload with 413 and the limit', async () => {
+    const item = await newItem('Big file')
+    const big = await create(P.editor, { type: 'work_item', id: item.id }, file(`dump-${run}.log`, 'text/plain', bytes('x'), 11 * MiB))
+    expect([big.status, big.body.error.code, big.body.error.details]).toEqual([413, 'payload_too_large', { maxBytes: ATTACHMENT_LIMITS.maxBytes }])
+  })
+
+  test('AC3, C5: a .log with an AWS key is refused with 422 secret_in_attachment naming the rule; the key is in no answer, log or audit row', async () => {
+    const item = await newItem('Deploy log')
+    const u = await upload(P.editor, { type: 'work_item', id: item.id }, file(`deploy-${run}.log`, 'text/plain', bytes(`2026-12-03 10:15 deploy with ${AWS_KEY}\nok\n`)))
+    expect(u.outcome).toBe('refused')
+    const answer = await info(P.editor, u.id)
+    expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([422, 'secret_in_attachment', { attachmentId: u.id, rule: 'secret.aws-access-key' }])
+    expect(answer.text.includes(AWS_KEY)).toBe(false)
+    expect(await objectState(u.objectId)).toBe('deleting')
+    expect((await list(P.editor, item.key)).body.items).toEqual([])
+    const refusedLine = log.entries().find((l) => l.event === 'specs.attachment.refused' && l.attachment_id === u.id)
+    expect(refusedLine).toMatchObject({ org_id: A, project_id: projectId, reason: 'secret_in_attachment', rule: 'secret.aws-access-key', content_type: 'text/plain' })
+    const audit = (await w.t.admin`select details::text as d from audit_events where org_id = ${A}`) as Array<{ d: string }>
+    expect(audit.some((r) => r.d.includes(AWS_KEY))).toBe(false)
+  })
+
+  test('AC12: a 2 KB PNG whose header says 30,000 by 30,000 is refused with 422 image_too_large; nobody can load it', async () => {
+    const bomb = file(`bomb-${run}.png`, 'image/png', bytes(png(30_000, 30_000, 0), pad(2048 - 33)))
+    expect(bomb.body.length).toBe(2048)
+    const u = await upload(P.editor, { type: 'document', id: docs.design! }, bomb)
+    expect(u.outcome).toBe('refused')
+    const answer = await info(P.editor, u.id)
+    expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([422, 'image_too_large', { attachmentId: u.id, maxSide: 20_000, maxPixels: 100_000_000 }])
+    expect((await row(u.id))).toMatchObject({ status: 'refused', refuse_reason: 'image_too_large', width: null })
+    expect((await read(P.viewer, u.id)).status).toBe(404)
+    expect((await read(P.editor, u.id)).status).toBe(404)
+    expect(await objectState(u.objectId)).toBe('deleting')
+  })
+
+  test('another file than the one announced (another SHA-256) is rejected by storage.verify: the attachment is refused upload_rejected', async () => {
+    const f = image(`swapped-${run}.png`)
+    const created = await create(P.editor, { type: 'document', id: docs.design! }, f)
+    const r = CreateAttachmentResponse.parse(created.body)
+    const other = png(641, 480)
+    expect((await fetchUrl(r.upload.url, { method: 'PUT', headers: r.upload.headers, body: other })).status).toBe(200)
+    expect((await api(P.editor, 'POST', `${org()}/objects/${r.objectId}/complete`)).status).toBe(200)
+    expect((await app.deps.objects.verify(A, r.objectId)).state).toBe('rejected')
+    expect((await row(r.attachment.id))).toMatchObject({ status: 'refused', refuse_reason: 'upload_rejected' })
+    const answer = await info(P.editor, r.attachment.id)
+    expect([answer.status, answer.body.error.details.reason]).toEqual([409, 'upload_rejected'])
+  })
+
+  test('AC3: the 21st attachment of one work item is 422 limit_reached', async () => {
+    const item = await newItem('Twenty files')
+    for (let i = 0; i < ATTACHMENT_LIMITS.perWorkItem; i++) expect((await create(P.owner, { type: 'work_item', id: item.id }, file(`part-${i}-${run}.txt`, 'text/plain', bytes(`part ${i}\n`)))).status).toBe(201)
+    const over = await create(P.owner, { type: 'work_item', id: item.id }, file(`part-21-${run}.txt`, 'text/plain', bytes('part 21\n')))
+    expect([over.status, over.body.error.code, over.body.error.details]).toEqual([422, 'limit_reached', { limit: 'attachments_per_work_item', max: 20 }])
+  })
+})
+
+// ---- AC4, AC5, C1 ----
+
+describe('comments and work items', () => {
+  test('AC4, C1: a Commenter attaches two images to their own comment; everyone who reads the document sees them in the thread; not on another person comment', async () => {
+    const mine = await newComment(P.commenter, docs.requirements!, 'The button is cut off on mobile')
+    const a = await upload(P.commenter, { type: 'comment', id: mine }, image(`mobile-1-${run}.png`, 390, 844))
+    const b = await upload(P.commenter, { type: 'comment', id: mine }, file(`mobile-2-${run}.jpg`, 'image/jpeg', jpeg(1170, 2532)))
+    expect([a.outcome, b.outcome]).toEqual(['ready', 'ready'])
+    const threads = SpecCommentThreadList.parse((await api(P.viewer, 'GET', `${org()}/documents/${docs.requirements}/comment-threads`)).body)
+    const comment = threads.items.flatMap((t) => t.comments).find((x) => x.id === mine)!
+    expect(comment.attachments.map((x) => [x.id, x.contentType, x.width, x.height, x.url])).toEqual([
+      [a.id, 'image/png', 390, 844, attachmentUrl(A, a.id)],
+      [b.id, 'image/jpeg', 1170, 2532, attachmentUrl(A, b.id)],
+    ])
+    expect((await read(P.viewer, b.id)).status).toBe(302)
+
+    const theirs = await newComment(P.editor, docs.requirements!, 'Which phone?')
+    expect(errorOf(await create(P.commenter, { type: 'comment', id: theirs }, image()))).toEqual([403, 'forbidden'])
+    // a Commenter may not attach to a work item; a Viewer to nothing
+    const item = await newItem('Commenter check')
+    expect(errorOf(await create(P.commenter, { type: 'work_item', id: item.id }, file(`c-${run}.txt`, 'text/plain', bytes('c\n'))))).toEqual([403, 'forbidden'])
+    for (const target of [{ type: 'document' as const, id: docs.requirements! }, { type: 'comment' as const, id: theirs }, { type: 'work_item' as const, id: item.id }]) {
+      expect(errorOf(await create(P.viewer, target, image()))).toEqual([403, 'forbidden'])
+    }
+    // a Commenter's image on a document is a suggestion's
+    expect((await create(P.commenter, { type: 'document', id: docs.requirements! }, image(`suggested-${run}.png`))).status).toBe(201)
+    // someone else's target in another project: 404
+    expect(errorOf(await create(P.outsider, { type: 'comment', id: mine }, image()))).toEqual([404, 'not_found'])
+  })
+
+  test('C6: five attachments per comment', async () => {
+    const mine = await newComment(P.commenter, docs.design!, 'Five screenshots')
+    for (let i = 0; i < ATTACHMENT_LIMITS.perComment; i++) expect((await create(P.commenter, { type: 'comment', id: mine }, image(`five-${i}-${run}.png`))).status).toBe(201)
+    const sixth = await create(P.commenter, { type: 'comment', id: mine }, image(`six-${run}.png`))
+    expect([sixth.status, sixth.body.error.details]).toEqual([422, { limit: 'attachments_per_comment', max: 5 }])
+  })
+
+  test('AC5: an Editor attaches a log to an item; listed by key for a Viewer; the download has the same bytes', async () => {
+    const item = await newItem('Sign-in fails')
+    const logBody = bytes('2026-12-03T10:15:00Z sign-in failed: 502 from the identity provider\n'.repeat(200))
+    const u = await upload(P.editor, { type: 'work_item', id: item.id }, file(`signin-${run}.log`, 'text/plain', logBody))
+    expect(u.outcome).toBe('ready')
+    const listed = await list(P.viewer, item.key)
+    expect(listed.status).toBe(200)
+    expect(listed.body.items.map((x: AttachmentSummary) => [x.id, x.name, x.contentType, x.sizeBytes, x.createdByName !== undefined])).toEqual([[u.id, `signin-${run}.log`, 'text/plain', logBody.length, true]])
+    // by id too
+    expect((await list(P.viewer, item.id)).body.items).toHaveLength(1)
+    const got = await fetchUrl((await read(P.viewer, u.id)).headers.get('location')!)
+    expect(sha(new Uint8Array(await got.arrayBuffer()))).toBe(sha(logBody))
+    expect((await list(P.outsider, item.key)).status).toBe(404)
+  })
+})
+
+// ---- C9, AC7 ----
+
+describe('delete', () => {
+  test('C9: the uploader within 24 hours; after that 403 for them, 204 for the comment moderator; the read is 404 afterwards', async () => {
+    const mine = await newComment(P.commenter, docs.tasks!, 'Old screenshot')
+    const u = await upload(P.commenter, { type: 'comment', id: mine }, image(`old-${run}.png`))
+    const fresh = await upload(P.commenter, { type: 'comment', id: mine }, image(`new-${run}.png`))
+    // someone else (not a moderator) may not
+    expect(errorOf(await del(P.viewer, fresh.id))).toEqual([403, 'forbidden'])
+    expect((await del(P.commenter, fresh.id)).status).toBe(204)
+    expect((await read(P.viewer, fresh.id)).status).toBe(404)
+    // again: 204, and nothing more happens
+    expect((await del(P.commenter, fresh.id)).status).toBe(204)
+    expect((await w.t.admin`select count(*)::int as n from spec_activity where object_id = ${fresh.id} and verb = 'specs.attachment.deleted'`)[0]!.n).toBe(1)
+
+    await w.t.admin`update spec_attachments set created_at = created_at - interval '25 hours' where id = ${u.id}`
+    const late = await del(P.commenter, u.id)
+    expect([late.status, late.body.error.message]).toEqual([403, 'Your attachment is more than 24 hours old: ask someone who moderates it to delete it.'])
+    expect((await del(P.editor, u.id)).status).toBe(204)
+    expect((await row(u.id))!.deleted_at).not.toBeNull()
+    const events = (await w.t.admin`select verb, actor_user_id, data from spec_activity where org_id = ${A} and object_id = ${u.id} order by at`) as Array<{ verb: string; actor_user_id: string; data: Record<string, unknown> }>
+    expect(events.map((e) => [e.verb, e.actor_user_id])).toEqual([
+      ['specs.attachment.added', P.commenter.userId],
+      ['specs.attachment.deleted', P.editor.userId],
+    ])
+  })
+
+  test('C7: an upload deleted before its inspection: its file goes at once and the inspection does nothing', async () => {
+    const u = await uploadOnly(P.editor, { type: 'document', id: docs.design! }, image(`given-up-${run}.png`))
+    expect((await del(P.editor, u.id)).status).toBe(204)
+    expect(await objectState(u.objectId)).toBe('deleting')
+    expect(await inspectAttachmentJob(jobsEnv(), log.logger, A, u.id)).toBe('skipped')
+    expect((await row(u.id))!.status).toBe('uploading')
+  })
+
+  test('C7: the inspection twice: one activity row', async () => {
+    const u = await upload(P.editor, { type: 'document', id: docs.design! }, image(`twice-${run}.png`))
+    expect(await inspectAttachmentJob(jobsEnv(), log.logger, A, u.id)).toBe('skipped')
+    expect((await w.t.admin`select count(*)::int as n from spec_activity where object_id = ${u.id}`)[0]!.n).toBe(1)
+  })
+
+  test('AC7: an image removed and deleted still shows; the sweep keeps it while a version holds it; restoring that version shows it again', async () => {
+    const doc = docs.design!
+    const u = await upload(P.editor, { type: 'document', id: doc }, image(`architecture-${run}.png`, 1600, 900))
+    const line = `![Architecture](${u.url})`
+    expect(await edit(doc, (md) => `${md.trimEnd()}\n\n${line}\n`)).toContain(line)
+    const version = await api(P.editor, 'POST', `${org()}/documents/${doc}/versions`, { name: 'With the diagram' })
+    expect(version.status).toBe(201)
+    expect(await edit(doc, (md) => `${md.replace(line, '').trimEnd()}\n\nThe diagram is out of date.\n`)).not.toContain(u.url)
+    expect((await del(P.editor, u.id)).status).toBe(204)
+    // a document image stays readable after it was deleted, and its info too (the editor checks its project with it)
+    expect((await read(P.viewer, u.id)).status).toBe(302)
+    const after = await info(P.viewer, u.id)
+    expect(after.status).toBe(200)
+    expect(after.body).toMatchObject({ id: u.id, projectId, status: 'ready' })
+
+    const counts = await sweepAttachments({ db: w.t.db, objects: app.deps.objects }, w.clock.now + 31 * DAY)
+    expect(counts.kept).toBeGreaterThanOrEqual(1)
+    expect(await row(u.id)).not.toBeNull()
+    expect(await objectState(u.objectId)).toBe('ready')
+
+    const [{ revision }] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${doc}`) as Array<{ revision: number }>
+    const restored = await api(P.owner, 'POST', `${org()}/document-versions/${version.body.id}/restore`, { revision })
+    expect(restored.status).toBe(200)
+    await within(5000, async () => (await markdownOf(doc)).includes(u.url))
+    const r = await read(P.viewer, u.id)
+    expect(r.status).toBe(302)
+    expect((await fetchUrl(r.headers.get('location')!)).status).toBe(200)
+  })
+})
+
+// ---- AC9, AC10 ----
+
+describe('the route rules', () => {
+  test('AC9: an unknown field, a 201-character name and a name with a newline are 400; nothing is written', async () => {
+    const before = (await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n
+    const body = { targetType: 'document', targetId: docs.requirements, name: 'a.png', contentType: 'image/png', sizeBytes: 10, sha256: 'a'.repeat(64) }
+    for (const bad of [{ ...body, extra: true }, { ...body, name: `${'a'.repeat(197)}.png` }, { ...body, name: 'a\nb.png' }, { ...body, targetType: 'project' }, { ...body, sizeBytes: 0 }]) {
+      const a = await api(P.editor, 'POST', `${org()}/spec-projects/${projectId}/attachments`, bad)
+      expect({ bad, answer: errorOf(a) }).toEqual({ bad, answer: [400, 'validation_failed'] })
+    }
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n).toBe(before)
+    // a target of another project or kind: 404
+    expect(errorOf(await create(P.editor, { type: 'work_item', id: docs.requirements! }, file(`x-${run}.txt`, 'text/plain', bytes('x\n'))))).toEqual([404, 'not_found'])
+    expect(errorOf(await create(P.editor, { type: 'document', id: crypto.randomUUID() }, image()))).toEqual([404, 'not_found'])
+  })
+
+  test('AC9: the same create twice with one Idempotency-Key gives one row and one upload; another body with that key is 409', async () => {
+    const f = image(`idem-${run}.png`)
+    const key = `att-${run}-idem`
+    const first = await create(P.editor, { type: 'document', id: docs.tasks! }, f, { 'idempotency-key': key })
+    const second = await create(P.editor, { type: 'document', id: docs.tasks! }, f, { 'idempotency-key': key })
+    expect([first.status, second.status]).toEqual([201, 201])
+    expect(second.body.attachment.id).toBe(first.body.attachment.id)
+    expect(second.body.objectId).toBe(first.body.objectId)
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where name = ${f.name}`)[0]!.n).toBe(1)
+    expect((await w.t.admin`select count(*)::int as n from objects where file_name = ${f.name}`)[0]!.n).toBe(1)
+    const reused = await create(P.editor, { type: 'document', id: docs.tasks! }, image(`idem-other-${run}.png`), { 'idempotency-key': key })
+    expect([reused.status, reused.body.error.details?.reason]).toEqual([409, 'idempotency_key_reused'])
+  })
+
+  test('AC10, C7: thirty parallel uploads to one work item create exactly 20; the others are 422 limit_reached', async () => {
+    const item = await newItem('Race')
+    const answers = await Promise.all(Array.from({ length: 30 }, (_, i) => create(P.racer, { type: 'work_item', id: item.id }, file(`race-${i}-${run}.csv`, 'text/csv', bytes(`n\n${i}\n`)))))
+    const statuses = answers.map((a) => a.status).sort()
+    expect([statuses.filter((s) => s === 201).length, statuses.filter((s) => s === 422).length]).toEqual([20, 10])
+    for (const a of answers.filter((x) => x.status === 422)) expect(a.body.error.code).toBe('limit_reached')
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where target_id = ${item.id}`)[0]!.n).toBe(20)
+    expect((await w.t.admin`select count(*)::int as n from objects where owner_ref in (select 'spec_attachment:' || id from spec_attachments where target_id = ${item.id})`)[0]!.n).toBe(20)
+  })
+
+  test('C6: 60 uploads per person an hour; the 61st is 429 with Retry-After', async () => {
+    const statuses: number[] = []
+    for (let i = 0; i < ATTACHMENT_LIMITS.uploadsPerHour; i++) statuses.push((await create(P.limiter, { type: 'document', id: docs.tasks! }, image(`burst-${i}-${run}.png`))).status)
+    expect(new Set(statuses)).toEqual(new Set([201]))
+    const over = await create(P.limiter, { type: 'document', id: docs.tasks! }, image(`burst-61-${run}.png`))
+    expect(errorOf(over)).toEqual([429, 'rate_limited'])
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
+    // reads are not counted against it
+    const [mine] = (await w.t.admin`select id from spec_attachments where created_by = ${P.limiter.userId} limit 1`) as Array<{ id: string }>
+    expect((await info(P.limiter, mine!.id)).status).toBe(200)
+  })
+})
+
+// ---- AC11, C13 ----
+
+describe('the quota and the kill switches', () => {
+  let existing: Uploaded
+
+  test('AC11: storage above the plan limit: 402 quota_exceeded; images already there still show', async () => {
+    existing = await upload(P.editor, { type: 'document', id: docs.requirements! }, image(`before-quota-${run}.png`))
+    await w.t.admin`
+      insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${A}, 'default', ${{ 'storage.bytes.max': 1 }}::jsonb, 'spc-17 test')
+      on conflict (org_id) do update set overrides = excluded.overrides`
+    try {
+      await within(15_000, async () => (await create(P.editor, { type: 'document', id: docs.requirements! }, image(`over-quota-${run}.png`))).status === 402)
+      const refused = await create(P.editor, { type: 'document', id: docs.requirements! }, image(`over-quota-${run}.png`))
+      expect([refused.status, refused.body.error.code, refused.body.error.details.limitKey]).toEqual([402, 'quota_exceeded', 'storage.bytes.max'])
+      expect((await read(P.viewer, existing.id)).status).toBe(302)
+    } finally {
+      await w.t.admin`update org_plans set overrides = '{}'::jsonb where org_id = ${A}`
+    }
+    await within(15_000, async () => (await create(P.editor, { type: 'document', id: docs.requirements! }, image(`after-quota-${run}.png`))).status === 201)
+  })
+
+  test('AC11, C13: cloud.uploads off for the organisation: create is 403 feature_disabled, reads keep working; on again: uploads work', async () => {
+    const setUploads = (on: boolean) =>
+      changeFlag(
+        w.t.db,
+        'cloud.uploads',
+        (before) => {
+          const { denyOrgs, ...rest } = before ?? { enabled: true }
+          const deny = (denyOrgs ?? []).filter((id) => id !== A)
+          if (!on) deny.push(A)
+          return deny.length > 0 ? { ...rest, denyOrgs: deny } : rest
+        },
+        { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: on ? 'SPC-17 test: uploads on' : 'SPC-17 test: uploads off' },
+      )
+    await app.deps.flags.start()
+    await setUploads(false)
+    try {
+      await within(30_000, async () => (await create(P.editor, { type: 'document', id: docs.requirements! }, image(`paused-${run}.png`))).status === 403)
+      expect(errorOf(await create(P.editor, { type: 'document', id: docs.requirements! }, image(`paused-${run}.png`)))).toEqual([403, 'feature_disabled'])
+      expect((await read(P.viewer, existing.id)).status).toBe(302)
+      expect((await info(P.viewer, existing.id)).status).toBe(200)
+    } finally {
+      await setUploads(true)
+    }
+    await within(30_000, async () => (await create(P.editor, { type: 'document', id: docs.requirements! }, image(`resumed-${run}.png`))).status === 201)
+  })
+})
+
+// ---- C14, the personal export ----
+
+describe('activity, audit, metrics and the personal export', () => {
+  test('C14: activity and audit carry ids, type and size only; the metrics count uploads, refusals and inspection time', async () => {
+    const u = await upload(P.editor, { type: 'document', id: docs.tasks! }, file(`gif-${run}.gif`, 'image/gif', gif(32, 16)))
+    const [activity] = (await w.t.admin`select verb, object_type, spec_id, document_id, source, data from spec_activity where object_id = ${u.id}`) as Array<Record<string, unknown>>
+    expect(activity).toEqual({
+      verb: 'specs.attachment.added',
+      object_type: 'spec_attachment',
+      spec_id: specId,
+      document_id: docs.tasks,
+      source: 'person',
+      data: { project_id: projectId, attachment_id: u.id, target_type: 'document', target_id: docs.tasks, content_type: 'image/gif', size_bytes: gif(32, 16).length },
+    })
+    const audit = (await w.t.admin`select action, target_type, target_id, details from audit_events where org_id = ${A} and target_id = ${u.id}`) as Array<{ action: string; target_type: string; details: Record<string, unknown> }>
+    expect(audit.map((r) => [r.action, r.target_type])).toEqual([['specs.attachment.added', 'spec_attachment']])
+    expect(JSON.stringify(audit)).not.toContain(`gif-${run}`)
+
+    const metrics = app.deps.metrics.registry.render()
+    expect(metrics).toMatch(/specs_attachments_uploaded_total\{type="image\/gif"\} [1-9]/)
+    for (const reason of ['type_not_allowed', 'secret_in_attachment', 'image_too_large', 'limit_reached']) expect(metrics).toMatch(new RegExp(`specs_attachments_refused_total\\{reason="${reason}"\\} [1-9]`))
+    expect(metrics).toMatch(/specs_attachments_inspect_duration_seconds_count [1-9]/)
+  })
+
+  test('the personal export: the person ready attachments in attachments.json and their files with the same bytes', async () => {
+    const f = file(`export-me-${run}.json`, 'application/json', bytes('{"ok":true}\n'))
+    const item = await newItem('Export')
+    const u = await upload(P.timer, { type: 'work_item', id: item.id }, f)
+    const files: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    const notes: string[] = []
+    const ctx = {
+      db: w.t.db,
+      userId: P.timer.userId,
+      signal: new AbortController().signal,
+      deps: { objects: app.deps.objects },
+      archive: {
+        addRedactedJson: (path: string, value: unknown) => void (files[path] = value),
+        addStream: async (path: string, stream: ReadableStream<Uint8Array>) => {
+          files[path] = new Uint8Array(await new Response(stream).arrayBuffer())
+          return (files[path] as Uint8Array).length
+        },
+      },
+      count: (name: string, n: number) => void (counts[name] = (counts[name] ?? 0) + n),
+      note: (_name: string, text: string) => void notes.push(text),
+    } as unknown as ExportPartContext
+    await attachmentsPart(ctx)
+    const listed = files['attachments.json'] as Array<Record<string, unknown>>
+    expect(listed.map((x) => x.id)).toEqual([u.id])
+    expect(listed[0]).toMatchObject({ orgId: A, projectId, target: { type: 'work_item', id: item.id, documentId: null }, name: f.name, contentType: 'application/json', sizeBytes: f.body.length, sha256: sha(f.body), createdBy: P.timer.userId, deletedAt: null })
+    const path = `attachments/${u.id}-export-me-${run}.json`
+    expect(listed[0]!.file).toBe(path)
+    expect(sha(files[path] as Uint8Array)).toBe(sha(f.body))
+    expect(counts).toEqual({ attachments: 1, attachmentFiles: 1 })
+    expect(notes).toEqual([])
+  })
+})
+
+// ---- E4 ----
+
+describe('timings', () => {
+  test('E4: a 10 MB upload reaches ready in under 3 s at p95 of 10 runs; the image URL redirects in under 50 ms at p95 of 100 calls', async () => {
+    const big = bytes(png(4000, 3000, 0), new Uint8Array(10 * MiB - 33).fill(1))
+    expect(big.length).toBe(10 * MiB)
+    const upTimes: number[] = []
+    let last: Uploaded | null = null
+    for (let i = 0; i < 10; i++) {
+      const started = performance.now()
+      last = await upload(P.timer, { type: 'document', id: docs.tasks! }, file(`big-${i}-${run}.png`, 'image/png', big))
+      upTimes.push(performance.now() - started)
+      expect(last.outcome).toBe('ready')
+    }
+    const readTimes: number[] = []
+    for (let i = 0; i < 100; i++) {
+      const started = performance.now()
+      const r = await read(P.viewer, last!.id)
+      readTimes.push(performance.now() - started)
+      expect(r.status).toBe(302)
+    }
+    const cpu = cpus()
+    console.log(`[timing] machine: ${cpu.length} x ${cpu[0]?.model ?? 'unknown'}; 10 MB upload to ready p95 ${p95(upTimes).toFixed(0)} ms; redirect p95 ${p95(readTimes).toFixed(1)} ms`)
+    expect(p95(upTimes)).toBeLessThan(3000)
+    expect(p95(readTimes)).toBeLessThan(50)
+  }, 180_000)
+})
+
+// ---- AC15, C11: last, as each sweep runs on a clock days ahead ----
+
+describe('the retention sweep', () => {
+  test('AC15: an uploading attachment 25 hours old is gone with its object; one 23 hours old stays', async () => {
+    const item = await newItem('Abandoned')
+    const created = CreateAttachmentResponse.parse((await create(P.editor, { type: 'work_item', id: item.id }, file(`abandoned-${run}.txt`, 'text/plain', bytes('never sent\n')))).body)
+    const id = created.attachment.id
+    await sweepAttachments({ db: w.t.db, objects: app.deps.objects }, w.clock.now + 23 * HOUR)
+    expect((await row(id))!.status).toBe('uploading')
+    const counts = await sweepAttachments({ db: w.t.db, objects: app.deps.objects }, w.clock.now + 25 * HOUR)
+    expect(counts.abandoned).toBeGreaterThanOrEqual(1)
+    expect(await row(id)).toBeNull()
+    expect(await objectState(created.objectId)).toBe('deleting')
+  })
+
+  test('C11: deleted and unused, refused, orphaned (a deleted comment) and objects without a row go; a version keeps its image; batches resume', async () => {
+    const item = await newItem('Sweep')
+    const unused = await upload(P.editor, { type: 'work_item', id: item.id }, file(`unused-${run}.txt`, 'text/plain', bytes('unused\n')))
+    expect((await del(P.editor, unused.id)).status).toBe(204)
+    const recent = await upload(P.editor, { type: 'work_item', id: item.id }, file(`recent-${run}.txt`, 'text/plain', bytes('recent\n')))
+    expect((await del(P.editor, recent.id)).status).toBe(204)
+    // deleted 29 days before the sweep's clock
+    await w.t.admin`update spec_attachments set deleted_at = ${new Date(w.clock.now + 2 * DAY)} where id = ${recent.id}`
+    const live = await upload(P.editor, { type: 'work_item', id: item.id }, file(`live-${run}.txt`, 'text/plain', bytes('live\n')))
+    const refused = await upload(P.editor, { type: 'work_item', id: item.id }, file(`refused-${run}.json`, 'application/json', bytes('{not json')))
+    expect(refused.outcome).toBe('refused')
+    const comment = await newComment(P.commenter, docs.tasks!, 'Temporary')
+    const onComment = await upload(P.commenter, { type: 'comment', id: comment }, image(`on-comment-${run}.png`))
+    expect((await api(P.commenter, 'DELETE', `${org()}/comments/${comment}`)).status).toBe(200)
+    // a deleted comment's attachments are gone for readers at once
+    expect((await read(P.viewer, onComment.id)).status).toBe(404)
+    const rowless = await upload(P.editor, { type: 'work_item', id: item.id }, file(`rowless-${run}.txt`, 'text/plain', bytes('rowless\n')))
+    await w.t.admin`delete from spec_attachments where id = ${rowless.id}`
+    // more abandoned uploads than one batch holds
+    const abandoned: string[] = []
+    for (let i = 0; i < 5; i++) abandoned.push(CreateAttachmentResponse.parse((await create(P.editor, { type: 'work_item', id: (await newItem(`Batch ${i}`)).id }, file(`batch-${i}-${run}.txt`, 'text/plain', bytes('b\n')))).body).attachment.id)
+
+    // the worker's daily kind, on a clock 31 days ahead, in batches of 2
+    const registry = new JobRegistry()
+    registerAttachmentJobs(registry, () => ({ objects: app.deps.objects, auditSink: app.deps.auditSink, metrics: createAttachmentMetrics(app.deps.metrics.registry) }))
+    expect(registry.get(SWEEP_JOB)!.schedule).toEqual({ everySeconds: 86_400 })
+    const counts = await sweepAttachments({ db: w.t.db, objects: app.deps.objects }, w.clock.now + 31 * DAY, { batch: 2 })
+    expect(counts.abandoned).toBeGreaterThanOrEqual(5)
+    expect(counts.deleted).toBeGreaterThanOrEqual(1)
+    expect(counts.refused).toBeGreaterThanOrEqual(1)
+    expect(counts.orphaned).toBeGreaterThanOrEqual(1)
+    expect(counts.objects).toBeGreaterThanOrEqual(1)
+    expect(counts.kept).toBeGreaterThanOrEqual(1)
+    for (const id of [unused.id, refused.id, onComment.id, ...abandoned]) expect({ id, gone: (await row(id)) === null }).toEqual({ id, gone: true })
+    expect(await objectState(unused.objectId)).toBe('deleting')
+    expect(await objectState(onComment.objectId)).toBe('deleting')
+    expect(await objectState(rowless.objectId)).toBe('deleting')
+    expect((await row(recent.id))!.deleted_at).not.toBeNull()
+    expect((await row(live.id))!.status).toBe('ready')
+    expect(await objectState(live.objectId)).toBe('ready')
+
+    // the job's own run: nothing left, one log line of counts
+    await registry.get(SWEEP_JOB)!.handler({}, { db: w.t.db, log: log.logger, now: () => new Date(w.clock.now + 31 * DAY) } as unknown as JobContext)
+    const swept = log.entries().filter((l) => l.event === 'specs.attachments.swept')
+    expect(swept.at(-1)).toMatchObject({ abandoned: 0, refused: 0, deleted: 0, orphaned: 0, objects: 0 })
+  })
+})

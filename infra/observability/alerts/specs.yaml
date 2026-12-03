@@ -1,11 +1,13 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
 # apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks),
 # versions (SPC-06, apps/platform-api/src/specs/versions), work items (SPC-10, apps/platform-api/src/specs/work-items;
-# Proposed) and their views (SPC-11, the same folder; Proposed). Prometheus rule format, as slo-api.yaml; checked by
+# Proposed), their views (SPC-11, the same folder; Proposed) and attachments (SPC-17, apps/platform-api/src/specs/attachments.ts).
+# Prometheus rule format, as slo-api.yaml; checked by
 # scripts/__tests__/runbook-links.test.ts,
 # apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
-# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
-# and apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts (every metric a rule reads is registered).
+# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts,
+# apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts and apps/platform-api/src/specs/__tests__/attachment-alerts.test.ts
+# (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -168,3 +170,14 @@ groups:
           summary: A pull request read, backfill, PR comment, reconciliation or link job of the sync failed its last attempt in the last 15 minutes.
           description: '{{ $value | humanize }} jobs dead. A dead read leaves its links at their last state until the next reconciliation; a dead backfill leaves a newly connected repository''s pull requests unlinked until a re-scan; a dead comment leaves the PR comment out of date. The worker''s job_dead lines name the kind.'
           runbook_url: docs/runbooks/specs-pr-sync.md#jobs-dead
+  - name: specs-attachments
+    rules:
+      - alert: SpecsAttachmentJobsDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.attachments\\.(inspect|sweep)"}[15m])) > 0
+        labels: { severity: ticket, owner: SPC-17, service: nexgile-platform-api }
+        annotations:
+          title: Attachment jobs dead
+          summary: An attachment inspection or the daily attachment sweep failed its last attempt in the last 15 minutes.
+          description: '{{ $value | humanize }} jobs dead. A dead inspection leaves its attachment uploading: the uploader sees "Still checking this file" and nobody else sees it, until the sweep deletes it after 24 hours. A dead sweep keeps deleted, refused and abandoned files in storage, counting toward the organisation''s quota, until a run succeeds. The worker''s job_dead lines name the kind and the error.'
+          runbook_url: docs/runbooks/specs-attachment-jobs.md

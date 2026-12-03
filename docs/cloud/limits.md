@@ -158,6 +158,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.attachments.delete` (DELETE /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.attachments.info` (GET /api/v1/orgs/:orgId/attachments/:attachmentId/info) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.attachments.listForItem` (GET /api/v1/orgs/:orgId/work-items/:key/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.attachments.read` (GET /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
@@ -498,6 +504,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `knowledge` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-02 |
+| One object of class `spec_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SPC-17 |
 
 ## Notifications and email
 

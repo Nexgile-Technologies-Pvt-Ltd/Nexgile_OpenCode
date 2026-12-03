@@ -391,6 +391,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.work_item.linked` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo`, `linkId`, `linkKind`, `origin` |  | A pull request or a cloud thread was linked to a work item. |
 | `specs.work_item.unlinked` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo`, `linkId`, `linkKind`, `origin` |  | A pull request or a cloud thread was unlinked from a work item. |
 | `specs.work_item.commented` | `work_item` | `item`, `commentId`, `source`, `body_chars` |  | Someone wrote in a work item's discussion (the comment's id, source and length; never its text). |
+| `specs.attachment.added` | `spec_attachment` | `project_id`, `attachment_id`, `target_type`, `target_id`, `content_type`, `size_bytes` |  | An image or a file was attached to a spec document, a comment or a work item, and passed its checks (ids, type and size). |
+| `specs.attachment.deleted` | `spec_attachment` | `project_id`, `attachment_id`, `target_type`, `target_id`, `content_type`, `size_bytes` |  | An attachment was deleted; a document image a version still uses stays readable until no version uses it. |
 | `specs.work_items.bulk_updated` | `spec_project` | `count`, `changed`, `fields` |  | Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row. |
 | `specs.view.created` | `saved_view` | `viewId`, `kind`, `shared` |  | Someone saved a view of work items (table, board or roadmap), for themselves or shared with the project. |
 | `specs.view.shared` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was shared with the project (`shared: true`) or made personal again (`shared: false`). |

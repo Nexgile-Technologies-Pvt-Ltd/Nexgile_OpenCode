@@ -589,6 +589,29 @@ async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; c
   return { threadId: view.id, commentId, ids: [...p.ids, view.id, commentId, 'A secret comment'] }
 }
 
+/** SPC-17: a ready image of A's document (its row only; the file is not needed to be refused), with the project's ids. */
+async function anAttachment(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const id = Bun.randomUUIDv7()
+  const name = `a-secret-image-${++n}.png`
+  const documentId = p.documentIds[0] as string
+  await ctx.world.t.admin`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, status, width, height, created_by, ready_at)
+    values (${id}, ${ctx.orgA.id}, ${p.projectId}, 'document', ${documentId}, ${documentId}, ${name}, 'image/png', 1024, ${createHash('sha256').update(name).digest('hex')},
+            'ready', 10, 10, ${ctx.members.A.owner.userId}, now())`
+  return { id, ids: [...p.ids, id, name] }
+}
+
+/** A fixture of a route that names A's attachment in its path. */
+function attachmentFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAttachment(ctx)
+      return { input: { params: { orgId: A(ctx), attachmentId: a.id } }, ids: a.ids, mixed: { params: { orgId: B(ctx), attachmentId: a.id } } }
+    },
+  }
+}
+
 /** A fixture of a route that names A's comment thread, or one of its comments, in its path. */
 function commentFixture(make: (c: { threadId: string; commentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -1480,6 +1503,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.phases.create': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId }, body: { name: 'Added by B' } })),
   'specs.phases.update': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId }, body: { name: 'Renamed by B', position: 0 } })),
   'specs.phases.delete': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId } })),
+  // SPC-17: uploading to A's document, reading, inspecting and deleting A's attachment, and listing those of A's work
+  // item, by B's members: 404 (also under B's organisation with A's ids).
+  'specs.attachments.create': specFixture((p, ctx) => ({
+    params: { orgId: A(ctx), projectId: p.projectId },
+    body: { targetType: 'document', targetId: p.documentIds[0] as string, name: 'b.png', contentType: 'image/png', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') },
+  })),
+  'specs.attachments.read': attachmentFixture(),
+  'specs.attachments.info': attachmentFixture(),
+  'specs.attachments.delete': attachmentFixture(),
+  'specs.attachments.listForItem': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
   'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),

@@ -36,13 +36,15 @@ describe('the registry', () => {
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
     // SAG-01: creating an agent job is also behind its own kill switch; SPC-13: so is starting an export (downloads are
-    // not); HND-02: so is Run in cloud (reading and stopping runs are not)
+    // not); HND-02: so is Run in cloud (reading and stopping runs are not); SPC-17: an attachment upload is behind
+    // OPS-16's cloud.uploads (reading attachments is not)
     const own: Record<string, string> = {
       'specs.agentJobs.create': 'specs.agent_drafting',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',
       'specs.cloudRuns.create': 'specs.run_in_cloud',
+      'specs.attachments.create': 'cloud.uploads',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

@@ -32,6 +32,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [kill-switches.md](kill-switches.md) | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket |
 | [oauth.md](oauth.md) | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket |
 | [privacy-requests.md](privacy-requests.md) | `PrivacyDeletionOverdue`, `PrivacyDeletionStepFailing`, `PrivacyExportsFailing` (OPS-07); also requests that arrive by email: deleting an account, "what do you hold about me", content inside an organisation | ticket |
+| [specs-attachment-jobs.md](specs-attachment-jobs.md) | `SpecsAttachmentJobsDead` (SPC-17); also an attachment stuck in "Still checking this file" | ticket |
 | [specs-agent-jobs.md](specs-agent-jobs.md) | `SpecsAgentJobsFailing`, `SpecsAgentDailyCostReached` (SAG-01); also finding a job by id and ending stuck jobs | ticket |
 | [specs-checks-stopped.md](specs-checks-stopped.md) | `SpecsChecksStopped` (SPC-08) | ticket |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports | page, ticket |

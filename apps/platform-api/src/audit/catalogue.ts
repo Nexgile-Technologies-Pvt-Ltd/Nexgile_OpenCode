@@ -194,6 +194,15 @@ const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incompl
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 /** PLT-17: an object class (`knowledge`, `export`, …). */
 const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
+/** SPC-17: an attachment, what it belongs to, its type and size. */
+const AttachmentDetails = z.strictObject({
+  project_id: Uuid,
+  attachment_id: Uuid,
+  target_type: z.enum(['document', 'comment', 'work_item']),
+  target_id: Uuid,
+  content_type: z.string().max(100).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/),
+  size_bytes: Bytes,
+})
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -1238,6 +1247,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
     description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
     sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
+  },
+  // SPC-17: attachments of spec documents, comments and work items (ids, type and size; never a file name or bytes).
+  'specs.attachment.added': {
+    targetType: 'spec_attachment',
+    details: AttachmentDetails,
+    description: 'An image or a file was attached to a spec document, a comment or a work item, and passed its checks (ids, type and size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', attachment_id: '01a2273d-97a2-7000-9e62-918f72541c94', target_type: 'document', target_id: '01a2273d-97a2-7000-9e62-918f72541c91', content_type: 'image/png', size_bytes: 48213 },
+  },
+  'specs.attachment.deleted': {
+    targetType: 'spec_attachment',
+    details: AttachmentDetails,
+    description: 'An attachment was deleted; a document image a version still uses stays readable until no version uses it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', attachment_id: '01a2273d-97a2-7000-9e62-918f72541c94', target_type: 'work_item', target_id: '01a2273d-97a2-7000-9e62-918f72541c95', content_type: 'text/plain', size_bytes: 1204 },
   },
   // SPC-11: the views of work items (bulk edits, saved views, phases; ids, kinds, field names and counts, never a
   // view's name or query, a phase's name or an item's title).

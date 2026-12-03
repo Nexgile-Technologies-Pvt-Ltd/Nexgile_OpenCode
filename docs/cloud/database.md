@@ -299,6 +299,14 @@ The base tables:
   text, file paths or evidence). Rows go with their project, repository and organisation; the job is set to null when
   the job is deleted. `reported_at` marks when GitHub first showed the completed state (the audit row and metrics are
   written once). Expand only.
+- `0066_specs_attachments.sql` (SPC-17) adds `spec_attachments` on the tenant convention: one row per image or file
+  attached to a spec document, a comment or a work item (`target_type`, `target_id`, and `document_id` for a document
+  or a comment), with the person's file name (1 to 200 characters, no control character), type, size, SHA-256, the
+  `spec_attachment` object that holds the bytes (`object_id`, set to null when the object goes), its state
+  (`uploading`, `ready`, `refused` with a reason code and, for a secret, the rule's id), an image's width and height,
+  who uploaded it and when it was deleted. Rows go with their project and document; comment and work item rows follow
+  their target through the daily `specs.attachments.sweep` ([apps/platform-api/README.md](../../apps/platform-api/README.md#attachments)); the
+  uploader is set to null when the person is deleted.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

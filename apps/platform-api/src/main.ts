@@ -64,8 +64,10 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
-import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
+import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentResolver, specAttachmentHooks } from './specs/attachments.ts'
+import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
@@ -74,6 +76,7 @@ import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from '
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts'
+import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -273,6 +276,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
+  // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
+  registerAttachmentResolver()
+  registerSpecAttachmentHooks(specAttachmentHooks(specsCheckOf(deps)))
   // HND-02: a cloud run resolves to its item's project; SPC-10's claim check `handoff.run_active`; the runner's
   // `work_item_thread.changed` events move runs and their items (the sink needs `configureHandoff`, below)
   registerCloudRunResolver()
@@ -491,6 +497,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
         mode: config.knowledge.extractMode,
       })
     }
+    // SPC-17: each attachment's inspection, and the daily sweep of deleted, abandoned and refused attachments
+    registerAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createAttachmentMetrics(metrics.registry) }))
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
@@ -504,6 +512,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCommentsExportPart()
     // SPC-11: a person's saved views are part of their personal export
     registerSavedViewsExportPart()
+    // SPC-17: a person's attachments and their files are part of their personal export
+    registerAttachmentsExportPart()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

@@ -25,6 +25,9 @@
  *   wrote in the thread, `specs.comment.resolved` to the thread's author. One notification per person per thread per
  *   5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never about one's own comment.
  *
+ * - Attachments (SPC-17, attachments.ts): each comment lists its ready attachments; a deleted comment lists none, and the
+ *   daily attachments sweep deletes them.
+ *
  * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned`, with ids,
  * source and counts, never the text. The project event stream carries them as `comment.changed`.
  */
@@ -38,6 +41,7 @@ import {
   type CommentThreadStatus,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
+  type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
@@ -51,6 +55,7 @@ import { createSpecsNotifier, type SpecsNotifier } from '../notifications/produc
 import type { Logger } from '../observability/logger.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
+import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
@@ -144,6 +149,8 @@ export interface CommentRow {
   editedAt: Date | null
   deletedAt: Date | null
   createdAt: Date
+  /** Its ready attachments, oldest first (SPC-17); read with the comment. */
+  attachments?: AttachmentSummary[]
 }
 
 const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
@@ -168,7 +175,9 @@ async function readComment(tx: OrgTx, id: string): Promise<CommentRow | null> {
   const rows = await tx.named('specs.comments.comment')<CommentRow>`
     select ${COMMENT_COLUMNS(tx)} from spec_comments c left join users u on u.id = c.author_user_id
     where c.id = ${id} and c.org_id = ${tx.orgId}`
-  return rows[0] ?? null
+  const row = rows[0]
+  if (!row) return null
+  return { ...row, attachments: (await attachmentsOfComments(tx, [row.id])).get(row.id) ?? [] }
 }
 
 /** The comments of these threads, in the order they arrived. */
@@ -179,7 +188,11 @@ async function commentsOf(tx: OrgTx, threadIds: readonly string[]): Promise<Map<
     select ${COMMENT_COLUMNS(tx)} from spec_comments c left join users u on u.id = c.author_user_id
     where c.org_id = ${tx.orgId} and c.thread_id = any(${uuidArray(threadIds)}::uuid[])
     order by c.thread_id, c.seq`
-  for (const r of rows) out.set(r.threadId, [...(out.get(r.threadId) ?? []), r])
+  const attachments = await attachmentsOfComments(
+    tx,
+    rows.filter((r) => !r.deletedAt).map((r) => r.id),
+  )
+  for (const r of rows) out.set(r.threadId, [...(out.get(r.threadId) ?? []), { ...r, attachments: attachments.get(r.id) ?? [] }])
   return out
 }
 
@@ -211,6 +224,7 @@ export function commentJson(c: CommentRow) {
     editedAt: iso(c.editedAt),
     deletedAt: iso(c.deletedAt),
     createdAt: c.createdAt.toISOString(),
+    attachments: c.deletedAt ? [] : [...(c.attachments ?? [])],
   }
 }
 

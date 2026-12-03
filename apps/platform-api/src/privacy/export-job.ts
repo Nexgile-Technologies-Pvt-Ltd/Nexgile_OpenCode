@@ -397,7 +397,7 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('auditEvents', out.rows)
 }
 
-/** Objects of lasting classes (no `retentionDays`): none at launch; SAG-02's knowledge files and later classes. */
+/** Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes. */
 async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
     .filter(([, spec]) => spec.retentionDays === null && !spec.developmentOnly)

@@ -104,6 +104,7 @@ describe('bun run db:migrate', () => {
       'signing_keys',
       'source_sign_ins',
       'spec_activity',
+      'spec_attachments',
       'spec_collab_tickets',
       'spec_comment_reads',
       'spec_comment_threads',
@@ -489,5 +490,6 @@ describe('OPS-03: no-transaction files and the expand-and-contract rules', () =>
     const allowed = await migrateCli(['verify', '--dir', m.dir, '--base-dir', base.dir, '--production-releases', join(m.dir, 'production.json')], ADMIN_URL)
     expect(allowed.stdout).toContain(`verify passed (${fileCount + 2} migrations)`)
     expect(allowed.code).toBe(0)
-  })
+    // three verifies, each applying every migration in its scratch database (about 1.7 s each)
+  }, 30_000)
 })

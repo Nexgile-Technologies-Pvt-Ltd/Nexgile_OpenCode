@@ -197,6 +197,9 @@
   "spec_activity": {
     "optional": true
   },
+  "spec_attachments": {
+    "optional": true
+  },
   "spec_collab_tickets": {
     "optional": true
   },

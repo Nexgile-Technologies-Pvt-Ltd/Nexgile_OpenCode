@@ -193,6 +193,13 @@ export const ERROR_CODES = {
   unresolved_conflicts: { status: 422, i18nKey: 'specs.repo.errors.unresolvedConflicts' },
   /** An import would read more than 2,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
   import_too_large: { status: 422, i18nKey: 'specs.repo.errors.importTooLarge' },
+  // SPC-17: attachments of spec documents, comments and work items (their files are deleted).
+  /** The bytes are not of the declared type, or of no type attachments take (HTML declared as PNG, a ZIP declared as PDF, an empty file). */
+  type_not_allowed: { status: 422, i18nKey: 'specs.editor.attachments.typeNotAllowed' },
+  /** A text file holds what looks like a credential (`details.rule`, never the value). */
+  secret_in_attachment: { status: 422, i18nKey: 'specs.editor.attachments.secretFound' },
+  /** An image wider or taller than 20,000 pixels, or with more than 100 million (`details.width`, `details.height`). */
+  image_too_large: { status: 422, i18nKey: 'specs.editor.attachments.imageTooLarge' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */
