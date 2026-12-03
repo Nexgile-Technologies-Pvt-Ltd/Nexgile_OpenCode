@@ -30,6 +30,6 @@ Added with the follow-up (b0b3e10c), once RUN-09's gateway and RUN-22 let the ru
 | `19-dev-server-page.png` | A dev server's link from the terminal, opened in the Browser panel |
 | `20-panel-menu-localhost.png` | The panel's menu on a workspace address: "Open in a new tab" is off, with the reason |
 | `21-challenge-signing-in.png` | A security check the agent met, taken by the owner: the other member sees who signs in and no picture |
-| `22-sign-in-offer.png` | After giving the browser back: the offer to keep the sign-in for the staging environment |
-| `23-settings-saved-sign-in.png` | Settings > Browser listing the kept sign-in |
+| `22-sign-in-offer.png` | After giving the browser back: the offer to keep the sign-in for the staging environment, kept in the workspace for every member (75d2bb13) |
+| `23-settings-saved-sign-in.png` | Settings > Browser listing the kept sign-in, with the workspace wording (75d2bb13) |
 | `24-sign-in-restored.png` | A new chat's browser opening the site already signed in |
