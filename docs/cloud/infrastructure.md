@@ -11,7 +11,7 @@ clouds. The desktop app uses none of this.
 |---|---|
 | Module contracts, the four clouds' folders for the base modules, `envs/ops` | On `main`, tested on mocked providers ([infra/tofu/README.md](../../infra/tofu/README.md#status)) |
 | The cluster on all four clouds, the CDN on AWS and GCP | On `main`, tested on mocked providers |
-| `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
+| `api-service` and `runner-hosts` on AWS, `envs/staging` | On `main`, tested on mocked providers; their internet egress is exception 1 of the [exceptions](../security/vulnerability-management.md#exceptions) |
 | `api-service` on GCP, Azure and OCI; `cdn-static-site` on Azure and OCI | Being written (OPS-02 M2) |
 | OPS-17's conformance environments for GCP, Azure and OCI, their workflow and the clean-up job | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
