@@ -99,11 +99,11 @@ test.describe('creating a workspace', () => {
     await page.goto(`/o/${org.slug}/agents/new`)
     await choose(page, `${installed.account}/hello-world`)
     await expect(page.getByLabel(en('cloud.newWorkspace.name.label'))).toHaveValue('hello-world')
-    // The context runs in Asia/Kolkata; Chromium's ICU names it by its older IANA link, Asia/Calcutta. The preset is
-    // whatever name the browser resolves, and the platform takes either (isTimeZone).
+    // The context runs in Asia/Kolkata; Chromium's and WebKit's ICU name it by its older IANA link, Asia/Calcutta. The
+    // form presets the zone by its current name (WEB-12, `format.ts`), which the platform takes (isTimeZone).
     const browserZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
     expect(['Asia/Kolkata', 'Asia/Calcutta']).toContain(browserZone)
-    await expect(page.getByLabel(en('cloud.newWorkspace.timeZone.label'))).toHaveValue(browserZone)
+    await expect(page.getByLabel(en('cloud.newWorkspace.timeZone.label'))).toHaveValue('Asia/Kolkata')
     await expectNoSeriousViolations(page)
 
     await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).dblclick()
@@ -113,7 +113,7 @@ test.describe('creating a workspace', () => {
     await expect(page.locator('[data-startup]')).toBeVisible({ timeout: 30_000 })
     expect(creates).toHaveLength(1)
     const body = creates[0]!.postDataJSON() as { name: string; repositoryIds: string[]; timeZone: string }
-    expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: browserZone })
+    expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: 'Asia/Kolkata' })
     expect(creates[0]!.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
 
     await page.goto(`/o/${org.slug}/agents`)
