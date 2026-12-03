@@ -36,10 +36,19 @@ beforeEach(() => {
   mkdirSync(join(scratchDir, 'plans'), { recursive: true });
 });
 
-afterEach(() => {
+afterEach(async () => {
   for (const server of servers) server.stop();
   servers = [];
-  rmSync(scratchDir, { recursive: true, force: true });
+  // On Windows a stopped server process can hold a file in the folder for a moment (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(scratchDir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (attempt >= 30) throw error;
+      await Bun.sleep(100);
+    }
+  }
 });
 
 interface CredentialRequest {
