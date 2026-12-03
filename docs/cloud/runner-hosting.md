@@ -179,6 +179,47 @@ flagged):
   Disk volumes mounted into one, `seccompProfile`, `hostUsers` and the restricted Pod Security Standard, and pids
   limits inside the VM.
 
+**OCI, `runner-hosts/oci`** (written and tested on mocked providers, without Calico; held with the others: trivy
+rates the gateway's NetworkPolicy KUBE-0002, high):
+
+- **Runtime:** Oracle documents no sandboxed runtime for OKE, so the Kata project's own installer,
+  [kata-deploy](https://kata-containers.github.io/kata-containers/installation/) 4.4.0, puts Kata Containers on the pool's
+  hosts. It is a Helm chart (the only install it publishes, so `runner-hosts/oci` adds `hashicorp/helm` 3.3.0), from
+  `oci://ghcr.io/kata-containers/kata-deploy-charts`, chart manifest
+  `sha256:5c186201390f72178614062166b7d72d6c6527a05d581730fdfbb6dc68d087b9`, with its images pinned by digest. It runs
+  as a DaemonSet on the pool's hosts only (the chart's default, per-node Jobs, would miss a host added later), with one
+  shim, the chart's default `qemu-runtime-rs`; kata-deploy supports CRI-O, which OKE runs. The module makes the
+  RuntimeClass, `runtime.runtime_class` (`nexgile-runner` by default): kata-deploy's handler `kata-qemu-runtime-rs`, the
+  chart's overhead for it (320Mi, 250m), and scheduling onto the pool's hosts once kata-deploy has labelled them
+  `katacontainers.io/kata-runtime=true`. `runtime = { isolation = "microvm", user_namespaces = false }`.
+- **Hosts:** Kata needs `/dev/kvm`, and Oracle documents nested virtualization for none of the VM shapes OKE runs, so
+  the hosts are bare metal: `host_size` is `128-vcpu-1024-gb` (BM.Standard3.64), `256-vcpu-2048-gb`
+  (BM.Standard.E4.128) or `384-vcpu-2304-gb` (BM.Standard.E5.192), Oracle's sizes at two vCPUs an OCPU. 110 pods a host
+  at most. OKE node pools take no taints, so the kubelet registers the contract's taint, and the pids limit, through
+  Oracle's cloud-init example for kubelet flags. OKE scales a pool only through its Cluster Autoscaler add-on, which is
+  a cluster setting covering every pool: until `cluster/oci` has it, the pool keeps `min_hosts`.
+- **Network:** VCN-native pod networking puts the pool's pods in the runner subnets. Two network security groups of the
+  pool's own (hosts, pods) take Oracle's flows for that networking against `cluster/oci`'s three. Out of the network,
+  through the NAT gateway (the runner subnets' only route): the hosts on 443 (OKE, the registry, Oracle's services) and
+  the pods on 80 and 443. The NetworkPolicies are AWS's, and the gateway also never reaches the cluster's services.
+- **Volumes:** Block Volumes with the data key (`kms-key-id`), attached by iSCSI, the only kind bare metal takes. Boot
+  volumes use the data key too; Oracle turns in-transit encryption on where a bare-metal shape has it, and it cannot
+  be set.
+- **Not settled, decisions for Aryan on [#570](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/570):**
+  - **NetworkPolicy.** OKE enforces it for VCN-native pods only through Calico, and the folder does not install Calico
+    yet, so on OCI the runners' NetworkPolicies are not enforced. Oracle documents one route: Calico's policy-only
+    manifest, edited by hand, at 3.33.0, the version it tested on Kubernetes 1.37
+    ([Oracle's page](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengsettingupcalico.htm)). trivy
+    rates that manifest 2 critical (KSV-0046) and 14 high, the privileges of a node network agent, so it needs an
+    exception. Its images have to come from the environment's registry, since the system nodes have no internet egress.
+  - **Pulling private images** (the runner image and Calico's). Oracle documents only a pull secret made from a
+    user's auth token. Pulling as the nodes' own principal needs a credential provider that Oracle's
+    developer-relations team publishes, which the OKE documentation does not cover. `runner_identity` stays empty
+    until this is decided.
+- **Not documented, to confirm on the first run:** Kata on Oracle Linux 8 (kata-deploy names no distribution), and on
+  Kata pods: NetworkPolicy, Block Volumes, `seccompProfile`, `hostUsers`, the restricted Pod Security Standard and pids
+  limits inside the VM.
+
 ## Capacity
 
 Hosts scale out on pending runners and scale in only hosts with no running runner, between `min_hosts` (at least two
