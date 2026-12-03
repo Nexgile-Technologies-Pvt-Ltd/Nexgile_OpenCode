@@ -78,11 +78,50 @@ become document links, or code links again.
 **Backlinks.** A document's backlinks are the documents of the project whose links point at it, by its id or by its
 file's path, with each link as written.
 
-Checking code links against the repository's default branch (`ok`, `missing`) is the next part of SPC-09; until then
-they are `unchecked`.
+## Checking code links
+
+Code links are checked against the default branch of the repository they point into: a system design document's own
+repository, else the project's first connected one. The service reads the branch's file list (once per commit, kept
+10 minutes) and gives each of a document's first 500 code links a status:
+
+- **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
+- **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
+  at a folder.
+- **`unchecked`**: not checked yet; GitHub's file list stopped early (over 100,000 entries) and does not list it; the
+  anchor is on a file over 1 MB (never read); or the link is past the 500th.
+- **`outside_repo`**: set when the link is stored, and never sent to GitHub. Outside links are never opened.
+
+A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
+
+**When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
+so a document is checked at most once a minute. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
+can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
+minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
+commit, when it ran, and an error when the last try failed.
+
+**When GitHub fails.** The links keep their last status and the check records why: `github_unavailable` (an error or
+timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
+`installation_suspended` or `installation_removed` (the GitHub App was suspended or removed: no retry, nothing sent to
+GitHub), `repository_removed` (the repository or its default branch is gone), or `no_repository` (the project has none
+connected). The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
+
+**Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
+answer 403 `feature_disabled`, a queued check does nothing, the links keep their last status, and the links route says
+`paused`.
+
+## Finding a path
+
+`GET …/spec-projects/:projectId/repositories/:repositoryId/paths?q=…` searches the files and folders of one of the
+project's connected repositories at its default branch head, for anyone who can view the project. It answers the 50
+best matches, best first: a file or folder whose name starts with the last word of the query (`billing inv` finds
+`src/billing/invoice.ts` first), then the shorter name, then the app's fuzzy match. A query is 1 to 200 characters.
+The file list is the one the link checks read, and the branch head is asked at most every 30 seconds while someone
+types. Another project's repository answers 404.
 
 ## Limits
 
 - 200 system design documents a project (not counting deleted ones).
 - 256 KB of Markdown each, like product and steering documents.
 - 1,000 links a document; a link over 2,048 characters is not kept.
+- 500 code links checked a document; the rest stay `unchecked`.
+- 6 "Check again" requests and 60 path searches a minute per person (429 `rate_limited` with `Retry-After`).

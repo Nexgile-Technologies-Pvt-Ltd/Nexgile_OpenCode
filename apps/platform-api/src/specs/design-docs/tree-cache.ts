@@ -1,0 +1,124 @@
+/**
+ * The trees SPC-09's link checks and path picker read (step 5): the recursive tree of a connected repository's
+ * default branch head, read once per head commit and kept 10 minutes (`TREE_TTL_MS`), at most `MAX_TREES` trees an
+ * instance. A tree holds paths and blob shas only, never file text. The picker also keeps the branch head 30 seconds
+ * (`HEAD_TTL_MS`), so typing does not ask GitHub for the head on every key; a link check always asks for it.
+ *
+ * Line counts of files read for line anchors are kept by blob sha (a blob never changes), at most `MAX_LINE_COUNTS`.
+ */
+import type { GitTreeEntry } from '../repo-sync/git-host.ts'
+
+export const TREE_TTL_MS = 10 * 60_000
+export const HEAD_TTL_MS = 30_000
+export const MAX_TREES = 20
+export const MAX_LINE_COUNTS = 2000
+
+export interface TreeFile {
+  sha: string
+  /** Bytes, when the host said (blobs). */
+  size: number | null
+  /** `commit` is a submodule: it exists but has no lines. */
+  type: 'blob' | 'commit'
+}
+
+export interface RepositoryTree {
+  repositoryId: string
+  commitSha: string
+  files: Map<string, TreeFile>
+  /** Every folder of the tree: the host's tree entries and every parent of a listed path. */
+  folders: Set<string>
+  /** The host stopped early (GitHub's 100,000 entries or 7 MB): a path not listed may still be there. */
+  truncated: boolean
+}
+
+/** A tree from a host's listing. */
+export function treeOf(repositoryId: string, commitSha: string, listing: { entries: readonly GitTreeEntry[]; truncated: boolean }): RepositoryTree {
+  const files = new Map<string, TreeFile>()
+  const folders = new Set<string>()
+  for (const e of listing.entries) {
+    if (e.type === 'tree') folders.add(e.path)
+    else files.set(e.path, { sha: e.sha, size: typeof e.size === 'number' ? e.size : null, type: e.type })
+    for (let i = e.path.lastIndexOf('/'); i > 0; i = e.path.lastIndexOf('/', i - 1)) {
+      const parent = e.path.slice(0, i)
+      if (folders.has(parent)) break
+      folders.add(parent)
+    }
+  }
+  return { repositoryId, commitSha, files, folders, truncated: listing.truncated }
+}
+
+export interface PickerPath {
+  path: string
+  type: 'file' | 'folder'
+}
+
+export class TreeCache {
+  private readonly trees = new Map<string, { tree: RepositoryTree; at: number; picker?: PickerPath[] }>()
+  private readonly heads = new Map<string, { commitSha: string; treeSha: string; at: number }>()
+  private readonly lines = new Map<string, number>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** The tree of `commitSha`, when read in the last 10 minutes. */
+  tree(repositoryId: string, commitSha: string): RepositoryTree | null {
+    const key = `${repositoryId}:${commitSha}`
+    const hit = this.trees.get(key)
+    if (!hit) return null
+    if (this.now() - hit.at > TREE_TTL_MS) {
+      this.trees.delete(key)
+      return null
+    }
+    return hit.tree
+  }
+
+  putTree(tree: RepositoryTree): void {
+    const key = `${tree.repositoryId}:${tree.commitSha}`
+    this.trees.delete(key)
+    this.trees.set(key, { tree, at: this.now() })
+    while (this.trees.size > MAX_TREES) this.trees.delete(this.trees.keys().next().value!)
+  }
+
+  /** The tree's files and folders for the picker, made once per tree. */
+  pickerPaths(tree: RepositoryTree): PickerPath[] {
+    const hit = this.trees.get(`${tree.repositoryId}:${tree.commitSha}`)
+    if (hit?.picker) return hit.picker
+    const paths: PickerPath[] = [...tree.files.keys()].map((path) => ({ path, type: 'file' as const }))
+    for (const path of tree.folders) paths.push({ path, type: 'folder' })
+    paths.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    if (hit) hit.picker = paths
+    return paths
+  }
+
+  /** The default branch head the picker saw in the last 30 seconds. */
+  head(repositoryId: string): { commitSha: string; treeSha: string } | null {
+    const hit = this.heads.get(repositoryId)
+    return hit && this.now() - hit.at <= HEAD_TTL_MS ? { commitSha: hit.commitSha, treeSha: hit.treeSha } : null
+  }
+
+  putHead(repositoryId: string, head: { commitSha: string; treeSha: string }): void {
+    this.heads.set(repositoryId, { ...head, at: this.now() })
+  }
+
+  lineCount(blobSha: string): number | undefined {
+    return this.lines.get(blobSha)
+  }
+
+  putLineCount(blobSha: string, count: number): void {
+    this.lines.set(blobSha, count)
+    while (this.lines.size > MAX_LINE_COUNTS) this.lines.delete(this.lines.keys().next().value!)
+  }
+
+  clear(): void {
+    this.trees.clear()
+    this.heads.clear()
+    this.lines.clear()
+  }
+}
+
+/** Lines of a file's bytes as an editor numbers them: a final newline ends the last line, it does not start one. */
+export function countLines(bytes: Uint8Array): number {
+  if (bytes.byteLength === 0) return 0
+  let n = 0
+  for (let i = 0; i < bytes.byteLength; i++) if (bytes[i] === 10) n++
+  return bytes[bytes.byteLength - 1] === 10 ? n : n + 1
+}

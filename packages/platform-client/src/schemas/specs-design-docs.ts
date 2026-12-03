@@ -6,6 +6,15 @@
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents   specs.designDocs.list       specs.document.read
  * GET  /api/v1/orgs/:orgId/documents/:documentId/links                  specs.designDocs.links      specs.document.read
  * GET  /api/v1/orgs/:orgId/documents/:documentId/backlinks              specs.designDocs.backlinks  specs.document.read
+ * POST /api/v1/orgs/:orgId/documents/:documentId/links/check            specs.designDocs.check      specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths?q=
+ *                                                                        specs.designDocs.paths      specs.project.view
+ *
+ * The check asks for a check of the document's code links against its repository's default branch now (202: a job
+ * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
+ * characters) among the files and folders of a connected repository's default branch, for the link picker (60 a
+ * minute per person). Both read GitHub, so both are off while the `specs.repo_sync` kill switch is (403
+ * `feature_disabled`).
  *
  * A link is a plain relative Markdown link, as it works in the repository and on GitHub: relative to the document's
  * own file there (a system design document's export path; `<specs_root>/<slug>/<kind>.md` for a spec's documents;
@@ -40,6 +49,8 @@ export const DESIGN_DOC_LIMITS = {
   linksStored: 1000,
   /** Links checked against the repository per document; the rest stay `unchecked`. */
   linksChecked: 500,
+  /** "Check again" requests a minute per person. */
+  checksPerMinute: 6,
   /** Characters of a stored link (`href`); a longer one is not stored. */
   hrefChars: 2048,
   /** Links listed per document in one backlink. */
@@ -151,8 +162,47 @@ export const BacklinkList = z.strictObject({
 })
 export type BacklinkList = z.infer<typeof BacklinkList>
 
+/** The answer to "check again now": the check as it stands; the job's result shows in the links route. */
+export const LinkCheckStarted = z.strictObject({
+  check: LinkCheckState,
+})
+export type LinkCheckStarted = z.infer<typeof LinkCheckStarted>
+
+/** Limits of the path picker (the limits catalogue lists them). */
+export const REPOSITORY_PATH_LIMITS = {
+  /** Characters of a query. */
+  queryChars: 200,
+  /** Paths in one answer. */
+  results: 50,
+  /** Searches a minute per person. */
+  searchesPerMinute: 60,
+} as const
+
+export const RepositoryPathsQuery = z.strictObject({
+  q: z.string().min(1).max(REPOSITORY_PATH_LIMITS.queryChars),
+})
+
+export const REPOSITORY_PATH_TYPES = ['file', 'folder'] as const
+
+export const RepositoryPath = z.strictObject({
+  path: z.string().min(1).max(4096),
+  type: z.enum(REPOSITORY_PATH_TYPES),
+})
+export type RepositoryPath = z.infer<typeof RepositoryPath>
+
+export const RepositoryPathList = z.strictObject({
+  /** The best matches first. */
+  items: z.array(RepositoryPath).max(REPOSITORY_PATH_LIMITS.results),
+  /** The default branch commit searched. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/),
+  /** GitHub listed only part of the repository's files (over 100,000): some paths cannot be found. */
+  truncated: z.boolean(),
+})
+export type RepositoryPathList = z.infer<typeof RepositoryPathList>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const RepositoryParams = z.strictObject({ orgId: Id, projectId: Id, repositoryId: Id })
 
 export const SPECS_DESIGN_DOCS_ROUTES = {
   'specs.designDocs.list': defineRoute({
@@ -180,6 +230,27 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     path: '/api/v1/orgs/:orgId/documents/:documentId/backlinks',
     params: DocumentParams,
     response: BacklinkList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.check': defineRoute({
+    id: 'specs.designDocs.check',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/links/check',
+    params: DocumentParams,
+    response: LinkCheckStarted,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.designDocs.paths': defineRoute({
+    id: 'specs.designDocs.paths',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths',
+    params: RepositoryParams,
+    query: RepositoryPathsQuery,
+    response: RepositoryPathList,
     auth: 'session',
     scope: 'org',
   }),

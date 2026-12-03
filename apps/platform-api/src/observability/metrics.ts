@@ -396,6 +396,11 @@ export interface HttpMetrics {
   specsRepoImports: Counter
   specsRepoImportFiles: Counter
   specsRepoConflicts: Counter
+  /** SPC-09: link checks (seconds, by result), their GitHub calls, the tree cache, and the statuses they gave. */
+  specsLinkCheckSeconds: Histogram
+  specsLinkCheckGithubCalls: Counter
+  specsLinkTreeCache: Counter
+  specsLinkStatuses: Counter
   /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
   knowledgeIngest: Counter
   /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
@@ -574,6 +579,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoImports: registry.counter('specs_repo_imports_total', 'Imports of specs from a repository, by result (previewed, applied, failed; SPC-13).', ['result']),
     specsRepoImportFiles: registry.counter('specs_repo_import_files_total', 'Files of applied imports, by plan result (new, unchanged, fast_forward, tasks_status_only, merged, conflict, refused; SPC-13).', ['result']),
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
+    specsLinkCheckSeconds: registry.histogram('specs_link_check_duration_seconds', "Seconds to check one document's links against its repository, by result (ok, failed; SPC-09).", ['result'], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30]),
+    specsLinkCheckGithubCalls: registry.counter('specs_link_check_github_calls_total', 'GitHub calls of link checks and the path picker, by result (ok, error, rate_limited; SPC-09).', ['result']),
+    specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
+    specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),

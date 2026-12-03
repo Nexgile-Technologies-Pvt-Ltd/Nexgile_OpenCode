@@ -203,8 +203,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.designDocs.backlinks` (GET /api/v1/orgs/:orgId/documents/:documentId/backlinks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.check` (POST /api/v1/orgs/:orgId/documents/:documentId/links/check) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.links` (GET /api/v1/orgs/:orgId/documents/:documentId/links) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.paths` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

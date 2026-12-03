@@ -35,8 +35,13 @@ export interface GitHostClient {
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
   /** The commit's tree; null when the commit does not exist. */
   getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null>
-  /** Every entry of a tree, recursively. */
+  /** Every entry of a tree, recursively; a tree too large for one read fails. */
   readTree(repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]>
+  /**
+   * The entries of a tree, recursively, as far as one read goes: `truncated` when the host stopped early (GitHub's
+   * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks).
+   */
+  readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
   /** Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. */
   createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }>
@@ -108,15 +113,21 @@ export class GitHubHostClient implements GitHostClient {
   }
 
   async readTree(repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]> {
+    const t = await this.readTreeListing(repo, treeSha)
+    if (t.truncated) throw new GitHubRequestError('git.tree', 200, 'the tree is too large for one read (GitHub truncated it)', false)
+    return t.entries
+  }
+
+  async readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
       endpoint: 'git.tree',
       path: `/git/trees/${enc(treeSha)}`,
       query: { recursive: 1 },
     })
-    if (t.truncated === true) throw new GitHubRequestError('git.tree', 200, 'the tree is too large for one read (GitHub truncated it)', false)
-    return (t.tree ?? [])
+    const entries = (Array.isArray(t.tree) ? t.tree : [])
       .filter((e) => typeof e.path === 'string' && typeof e.sha === 'string' && (e.type === 'blob' || e.type === 'tree' || e.type === 'commit'))
       .map((e) => ({ path: e.path as string, mode: String(e.mode ?? ''), type: e.type as GitTreeEntry['type'], sha: e.sha as string, ...(typeof e.size === 'number' ? { size: e.size } : {}) }))
+    return { entries, truncated: t.truncated === true }
   }
 
   async readBlob(repo: RepoRef, sha: string): Promise<Uint8Array> {

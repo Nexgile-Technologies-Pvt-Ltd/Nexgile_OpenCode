@@ -1,19 +1,61 @@
 /**
- * The routes of SPC-09 step 3 that read system design documents and the links of any document (the create and patch
- * of a system design document are SPC-08's project document routes). Every one needs `specs.document.read` on the
- * project or document: a Viewer reads links and their status.
+ * The routes of SPC-09 step 3 that read system design documents, the links of any document and a connected
+ * repository's paths (the create and patch of a system design document are SPC-08's project document routes).
+ *
+ * - The list, links and backlinks need `specs.document.read` on the project or document: a Viewer reads links and
+ *   their status. The links route says `paused` while the `specs.repo_sync` kill switch is off for the organisation.
+ * - "Check again" (`specs.designDocs.check`, `specs.document.read`) queues a check now (jobs.ts) and answers 202 with
+ *   the check as it stands; 6 a minute per person.
+ * - The path picker (`specs.designDocs.paths`, `specs.project.view` on the project) searches the files and folders of
+ *   one of the project's connected repositories (404 for any other) at its default branch head; 60 searches a minute
+ *   per person (429 `rate_limited`).
+ *
+ * Both of the last two read GitHub (PLT-05's `spec_link_check` tokens: contents and metadata read), so the binder
+ * refuses them with 403 `feature_disabled` while `specs.repo_sync` is off, and they answer 503 when the GitHub App is
+ * not configured or GitHub does not answer (`githubUnavailable`).
  */
-import type { SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
+import { DESIGN_DOC_LIMITS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { GitHubNotFoundError } from '../../modules/git/github/client.ts'
+import { githubNotConfigured } from '../../modules/git/index.ts'
+import { githubUnavailable } from '../../modules/git/handlers.ts'
 import { documentResource, projectResource, READS } from '../http.ts'
+import { githubHost } from '../repo-sync/routes.ts'
+import { connectedRepository } from '../repo-sync/store.ts'
+import { enqueueLinkCheck } from './jobs.ts'
+import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
 import { backlinksOf, documentLinks, linkCheckOf, listDesignDocs } from './store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
 
-export function designDocHandlers(_deps: AppDeps): Handlers<R> {
+/**
+ * The picker searches as the person types: 60 a minute per person, below the read limit (600). One rule only: two
+ * rules with the same key and window share one bucket, so each search would count twice.
+ */
+const PATH_SEARCHES: readonly RateLimitRule[] = [{ key: 'user', limit: REPOSITORY_PATH_LIMITS.searchesPerMinute, windowSeconds: 60 }]
+
+/** "Check again": 6 a minute per person (a check is queued at most once a minute per document anyway). */
+const CHECKS_ON_REQUEST: readonly RateLimitRule[] = [{ key: 'user', limit: DESIGN_DOC_LIMITS.checksPerMinute, windowSeconds: 60 }]
+
+/** The link checks' environment: GitHub through PLT-05's `spec_link_check` tokens, the instance's trees, the metrics. */
+export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
+  const m = deps.metrics
+  return {
+    db: deps.db,
+    host: githubHost(deps, 'spec_link_check'),
+    trees: sharedTrees,
+    now: deps.now,
+    logger: deps.logger,
+    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
+  }
+}
+
+export function designDocHandlers(deps: AppDeps): Handlers<R> {
+  const paused = (orgId: string) => !deps.flags.isEnabled('specs.repo_sync', { orgId })
   return {
     'specs.designDocs.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
@@ -31,7 +73,7 @@ export function designDocHandlers(_deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const tx = orgScope(ctx).tx
         const [items, check] = [await documentLinks(tx, params.documentId), await linkCheckOf(tx, params.documentId)]
-        return { items, check: { ...check, paused: false } }
+        return { items, check: { ...check, paused: paused(params.orgId) } }
       },
     },
 
@@ -43,6 +85,38 @@ export function designDocHandlers(_deps: AppDeps): Handlers<R> {
         const items = await backlinksOf(orgScope(ctx).tx, params.documentId)
         if (!items) throw new ApiError('not_found')
         return { items }
+      },
+    },
+
+    'specs.designDocs.check': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: CHECKS_ON_REQUEST,
+      audit: { none: "a link check changes no document: it reads the repository and records the links' statuses" },
+      async handle(ctx, { params }) {
+        if (!deps.git.app) throw githubNotConfigured()
+        const tx = orgScope(ctx).tx
+        await enqueueLinkCheck(deps.db, tx, params.documentId, deps.now(), 'request')
+        return { check: { ...(await linkCheckOf(tx, params.documentId)), paused: false } }
+      },
+    },
+
+    'specs.designDocs.paths': {
+      // the tree is read from GitHub: the decision has its own transaction, and the repository row its own
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: PATH_SEARCHES,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        if (!deps.git.app) throw githubNotConfigured()
+        const repo = await deps.db.withOrg(params.orgId, (tx) => connectedRepository(tx, params.projectId, params.repositoryId), { name: 'specs.design_docs.paths.repository' })
+        if (repo.removed) throw new ApiError('not_found', 'The repository is not connected to this project.')
+        const env = linkCheckEnv(deps)
+        try {
+          const tree = await defaultBranchTree(env, env.host(params.orgId, repo), { orgId: params.orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true })
+          return searchPaths(env.trees, tree, query.q)
+        } catch (err) {
+          if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
+          githubUnavailable(err, deps.now())
+        }
       },
     },
   }

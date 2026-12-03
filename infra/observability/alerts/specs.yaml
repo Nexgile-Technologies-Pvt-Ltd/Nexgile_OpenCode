@@ -1,12 +1,15 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
 # apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks),
 # versions (SPC-06, apps/platform-api/src/specs/versions), work items (SPC-10, apps/platform-api/src/specs/work-items;
-# Proposed), their views (SPC-11, the same folder; Proposed) and attachments (SPC-17, apps/platform-api/src/specs/attachments.ts).
+# Proposed), their views (SPC-11, the same folder; Proposed), the pull request sync (SPC-12,
+# apps/platform-api/src/specs/github), attachments (SPC-17, apps/platform-api/src/specs/attachments.ts) and code link
+# checks (SPC-09, apps/platform-api/src/specs/design-docs; Proposed).
 # Prometheus rule format, as slo-api.yaml; checked by
 # scripts/__tests__/runbook-links.test.ts,
 # apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
 # apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts,
-# apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts and apps/platform-api/src/specs/__tests__/attachment-alerts.test.ts
+# apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts, apps/platform-api/src/specs/github/__tests__/alerts.test.ts,
+# apps/platform-api/src/specs/__tests__/attachment-alerts.test.ts and apps/platform-api/src/specs/design-docs/__tests__/alerts.test.ts
 # (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
@@ -181,3 +184,17 @@ groups:
           summary: An attachment inspection or the daily attachment sweep failed its last attempt in the last 15 minutes.
           description: '{{ $value | humanize }} jobs dead. A dead inspection leaves its attachment uploading: the uploader sees "Still checking this file" and nobody else sees it, until the sweep deletes it after 24 hours. A dead sweep keeps deleted, refused and abandoned files in storage, counting toward the organisation''s quota, until a run succeeds. The worker''s job_dead lines name the kind and the error.'
           runbook_url: docs/runbooks/specs-attachment-jobs.md
+  - name: specs-links
+    rules:
+      - alert: SpecsLinkChecksFailing
+        expr: |
+          sum(increase(specs_link_check_duration_seconds_count{job="nexgile-platform-api",result="failed"}[30m]))
+            / sum(increase(specs_link_check_duration_seconds_count{job="nexgile-platform-api"}[30m])) > 0.2
+          and sum(increase(specs_link_check_duration_seconds_count{job="nexgile-platform-api"}[30m])) > 10
+        for: 15m
+        labels: { severity: ticket, owner: SPC-09, service: nexgile-platform-api }
+        annotations:
+          title: Code link checks failing
+          summary: More than 20 % of the checks of documents' code links against their repositories failed for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of checks failed. The links keep their last status and their documents show when they were last checked; checks are retried with backoff (5 attempts) or at GitHub''s rate-limit reset. The specs.links.check_failed lines give the error and GitHub''s status code.'
+          runbook_url: docs/runbooks/specs-link-checks.md

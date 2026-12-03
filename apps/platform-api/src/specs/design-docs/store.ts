@@ -86,6 +86,8 @@ export interface RebuildResult {
   /** False when the stored links were already the document's. */
   changed: boolean
   links: number
+  /** Its code links (with a repository path): what a link check reads. */
+  codeLinks: number
 }
 
 /**
@@ -105,7 +107,9 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
            status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
     from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
   const storable = found.filter((l) => mayStore(l.href, l.referencePath))
-  if (!opts.force && storable.length === existing.length && storable.every((l, i) => l.href === existing[i]!.href)) return { changed: false, links: existing.length }
+  if (!opts.force && storable.length === existing.length && storable.every((l, i) => l.href === existing[i]!.href)) {
+    return { changed: false, links: existing.length, codeLinks: existing.filter((l) => l.kind === 'code' && l.targetPath !== null).length }
+  }
 
   const roots = await designRoots(tx, doc.projectId)
   const ownPath = documentFilePath(roots, doc) ?? `${DEFAULT_STEERING_ROOT}/${documentId}.md`
@@ -139,7 +143,7 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
       select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at
       from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz)`
   }
-  return { changed: true, links: rows.length }
+  return { changed: true, links: rows.length, codeLinks: rows.filter((r) => r.kind === 'code' && r.target_path !== null).length }
 }
 
 /** The project's links to `path` become document links to `documentId` (its file is now there). */

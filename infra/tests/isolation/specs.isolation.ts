@@ -870,6 +870,7 @@ it("Globex cannot read Acme's pull request links or read, change or re-scan Acme
 const PROJECT_DOCS = '/api/v1/orgs/:orgId/spec-projects/:projectId/documents'
 const DESIGN_DOCS = '/api/v1/orgs/:orgId/spec-projects/:projectId/design-documents'
 const DOC = '/api/v1/orgs/:orgId/documents/:documentId'
+const PATHS = '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths'
 
 const DESIGN_NAME = 'isolation-kept'
 const DESIGN_TITLE = 'isolation (OPS-12): a system design document kept on purpose'
@@ -883,7 +884,7 @@ async function acmeDesignDoc(w: World): Promise<string> {
   return (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(PROJECT_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }), body)).id
 }
 
-it("Globex cannot list, make, change or read the links of Acme's system design documents", async () => {
+it("Globex cannot list, make, change, read the links of or check Acme's system design documents, or search Acme's repository paths", async () => {
   const w = await world()
   if (!w.routes.has(`GET ${DESIGN_DOCS}`)) waitsFor('SPC-09', 'system design documents')
   const designId = await acmeDesignDoc(w)
@@ -893,6 +894,9 @@ it("Globex cannot list, make, change or read the links of Acme's system design d
     return JSON.stringify({ list, links })
   }
   const before = await own()
+  // the project's connected repository, when an earlier case connected one (its paths are the picker's)
+  const settings = await callOk<{ pullRequests?: { repositories?: Array<{ id: string }> } }>(w.target, w.acme.owner, 'GET', fill(PROJECT_SETTINGS, { orgId: w.acme.id, projectId: w.acme.project.id }))
+  const acmeConnection = settings.pullRequests?.repositories?.[0]?.id ?? unknownId()
   const secrets = [...secretsOf(w.acme), DESIGN_TITLE]
   const problems: string[] = []
   const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
@@ -916,12 +920,20 @@ it("Globex cannot list, make, change or read the links of Acme's system design d
       await compare(`change a design document (${org})`, who, 'PATCH', doc(designId), doc(unknownId()), change)
       await compare(`read its links (${org})`, who, 'GET', `${doc(designId)}/links`, `${doc(unknownId())}/links`)
       await compare(`read its backlinks (${org})`, who, 'GET', `${doc(designId)}/backlinks`, `${doc(unknownId())}/backlinks`)
+      await compare(`check its links (${org})`, who, 'POST', `${doc(designId)}/links/check`, `${doc(unknownId())}/links/check`)
+      await compare(
+        `search the repository's paths (${org})`,
+        who,
+        'GET',
+        `${fill(PATHS, { orgId, projectId: w.acme.project.id, repositoryId: acmeConnection })}?q=src`,
+        `${fill(PATHS, { orgId, projectId: unknownId(), repositoryId: unknownId() })}?q=src`,
+      )
     }
   }
   expect(problems).toEqual([])
   // Positive control: Acme's owner reads the same documents and links as before
   expect(await own()).toBe(before)
-  recordRoutes('specs', [`GET ${DESIGN_DOCS}`, `POST ${PROJECT_DOCS}`, `PATCH ${DOC}`, `GET ${DOC}/links`, `GET ${DOC}/backlinks`])
+  recordRoutes('specs', [`GET ${DESIGN_DOCS}`, `POST ${PROJECT_DOCS}`, `PATCH ${DOC}`, `GET ${DOC}/links`, `GET ${DOC}/backlinks`, `POST ${DOC}/links/check`, `GET ${PATHS}`])
 }, 180_000)
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)

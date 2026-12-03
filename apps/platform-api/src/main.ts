@@ -70,6 +70,8 @@ import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentReso
 import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
+import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
+import { linkCheckEnv } from './specs/design-docs/routes.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
@@ -450,7 +452,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const stopApprovals = startApprovals(approvalsEnv(deps))
     deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
-    const stopDesignDocs = startDesignDocs({ db, logger })
+    const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
@@ -617,6 +619,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
     // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // SPC-09: checks of documents' links against their repository, off with the same kill switch
+    registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
     deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())

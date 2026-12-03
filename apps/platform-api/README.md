@@ -429,6 +429,8 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, and its last check) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
+| `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
 
 - **Templates.** `scope` picks the starting text (`newDesignDocMarkdown` of `@nexgile/spec-model/project-docs`):
   overview, service or module, each with front matter `inclusion: manual`, `kind: system-design` and `scope:`, so the
@@ -439,7 +441,7 @@ all under `/api/v1/orgs/:orgId`):
   422 `path_not_allowed` with `details.path` and `details.reason`. Default `<steering_root>/design-<name>.md` of its
   repository (`.nexgile/steering` without one). Unique per repository among system design documents (deleted ones
   for their 30 days included, and one without a repository clashes with every repository) and against the files of
-  product and steering documents: 409 `export_path_taken` (also the unique index of `0067`, for a race). Once SPC-13 has
+  product and steering documents: 409 `export_path_taken` (also the unique index of `0071`, for a race). Once SPC-13 has
   exported the document, its export path and repository are 409 `export_path_locked` and its name 409 `name_locked`.
 - **Repository.** `repositoryId` is a repository connected to the project (404 for any other id, another
   organisation's included); default the project's first one, null when none is connected. An export to a repository
@@ -450,11 +452,32 @@ all under `/api/v1/orgs/:orgId`):
   document's own file, so `../../src/a.ts#L10-L20` from a spec's design is `src/a.ts` lines 10 to 20; a path that leaves
   the repository root is `outside_repo`; the file of another document of the project (spec documents, product,
   steering and system design documents) is a `document` link (`ok`); any other path is a `code` link, `unchecked`
-  until M2's check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
+  until a check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
   revision whose links are the same writes nothing, and a code link to the same path keeps its last status. When a
   document is made, moved or deleted, the links that point at its file become document or code links.
+- **Link checks** (`design-docs/link-check.ts`, `jobs.ts`, `tree-cache.ts`): the PLT-02 job `specs.links.check` (5
+  attempts) checks a document's first 500 code links against the default branch head of its repository (a system
+  design document's own, else the project's first), through SPC-13's `GitHostClient` with PLT-05's `spec_link_check`
+  tokens (contents and metadata read, narrowed to the repository; 10 s per GitHub call). It is queued for the end of
+  the minute after a revision whose links changed and hold a code link (dedupe `specs-links:<id>:m:<minute>`) and by
+  the check route (`…:r:<minute>`). The recursive tree is read once per head commit and kept 10 minutes per instance
+  (20 trees); a path in it is `ok`, else `missing`, or `unchecked` when GitHub truncated the tree; a line anchor reads
+  its file once per blob when at most 1 MB and keeps only the line count. Statuses are written by `href`, with the
+  commit; `spec_document_link_checks` keeps the last success and the last try. A failure keeps the statuses and
+  records `github_unavailable` (retried with backoff), `rate_limited` (retried at the reset), `installation_suspended`,
+  `installation_removed` or `repository_removed` (not retried) or `no_repository`. While `specs.repo_sync` is off for
+  the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
+  route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
+  `specs_link_tree_cache_total{result}`, `specs_links_status_total{status}`; logs `specs.links.checked` and
+  `specs.links.check_failed` (document id, counts, commit, GitHub status: never paths); alert `SpecsLinkChecksFailing`,
+  runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
+- **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
+  starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
+  most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the
+  project is 404; 503 when the GitHub App is not configured or GitHub does not answer.
 - **Limits.** 200 system design documents a project (422 `limit_reached`, `design_documents_per_project`); 256 KB of
-  Markdown each.
+  Markdown each; 500 code links checked a document; link checks on request 6 a minute and path searches 60 a minute
+  per person (one rate-limit rule each: two rules with the same key and window share one bucket).
 - **Audit.** `specs.design_document.created|updated|export_path_changed|deleted` (scope, repository, field names,
   never paths or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
   error name) and is made again at the next revision.
