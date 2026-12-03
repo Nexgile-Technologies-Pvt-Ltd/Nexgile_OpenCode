@@ -20,13 +20,20 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
 | Product and steering documents | `<steering folder>/<name>.md`, front matter included |
 | System design documents | `<steering folder>/design-<name>.md` |
+| The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
-file once someone accepts it. The spec's folder name is its slug, which never changes.
+file once someone accepts it. The spec's folder name is its slug, which never changes. The one change: an image of a
+spec's document, which the platform stores as `![…](/api/v1/orgs/<organisation>/attachments/<id>)`, is written as
+`![…](assets/<id>-<name>)` and its file is committed at that path beside the document, so the picture shows on GitHub
+and stays with the text. `<name>` is the file's name with every character outside `A-Z a-z 0-9 . _ -` turned into
+`-` (at most 80 characters), so `../../.github/workflows/x.yml.png` is written as
+`assets/<id>-github-workflows-x.yml.png` inside the spec's folder. An image of another organisation or another project,
+or one whose file is gone, keeps its address. Product, steering and system design documents keep their addresses too.
 
-An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, or anything
-outside the two folders is refused (`path_not_allowed`) before anything reaches the repository, whatever the folders
-were set to.
+An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, an `assets/`
+file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders is refused
+(`path_not_allowed`) before anything reaches the repository, whatever the folders were set to.
 
 ## Export
 
@@ -61,7 +68,8 @@ read them, and stay in its history after the pull request is closed.
 - One export at a time per project and repository: a second person pressing **Export** meanwhile is told who is
   exporting (`export_running`); while an import from that repository is applied, an export waits for it too. An export that has not moved for 15 minutes (its server stopped) is marked failed
   (`abandoned`) by the next export or within the hour, which frees the repository again.
-- 200 specs and 2,000 files per export or archive; archives up to 50 MB.
+- 200 specs and 2,000 files per export or archive (images included); the images of one export or archive add up to
+  100 MB at most (`limit_reached`); archives up to 50 MB.
 - Every limit is in [docs/cloud/limits.md](../cloud/limits.md).
 
 ### When GitHub says no
@@ -107,6 +115,17 @@ spec here (`type_changed`), or a document approved here that the import would ch
 phase first). `design-<name>.md` in the steering folder is the system design document `<name>` when the project has
 one, else a steering document of that name.
 
+**Images.** A spec folder's `assets/` files are never refused for being there; they are read only when a document the
+import changes links to one. A link `assets/<id>-<name>` to an image of a document of the project reads back as that
+image's address, so importing an export's commit gives the stored text byte for byte. Any other linked file of the
+folder is an image added in the repository: it is listed in the preview as `new`, or refused with its reason, after the
+same checks as an upload in the editor: PNG, JPEG, GIF or WebP by its name and its bytes (`asset_type_not_allowed`), at
+most 10 MB (`asset_too_large`, never read), 20,000 pixels a side and 100 million pixels (`image_too_large`), 200 images
+on its document, 200 images or 100 MB of images per import (`asset_limit_reached`). Applying stores each image as an
+attachment of the first document that shows it, counted toward the organisation's storage (past the quota it is left
+out with `quota_exceeded`, and the rest of the import is applied), and points the link at it. A refused image's link,
+and a link to a file the folder does not have, stays as written: the editor shows its alt text.
+
 **Applying.** Every conflict needs a resolution: "Keep ours" or "Take theirs" for the whole file, a side for each
 region, or the file's text edited by hand (without conflict markers). Each document changed gets an **Import** version
 before and after the change (see [versions](versions.md)); the change goes through the live document, so people
@@ -133,8 +152,8 @@ Anyone who can read a spec can download it, also while exports are turned off:
 - **Download project**: a zip of every spec and the product, steering and system design documents
   (`<project key>.zip`).
 
-A zip holds exactly the paths and bytes an export would commit, with the folders of the project's first connected
-repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
+A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
+folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
 project's activity and the audit log, with the number of files and bytes.
 
 ## In the web app

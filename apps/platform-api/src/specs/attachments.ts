@@ -352,6 +352,24 @@ async function recordAttachment(
   })
 }
 
+/**
+ * An image of a document that an import brought from the repository (SPC-17 step 8, repo-sync/import.ts): its bytes
+ * were checked as an upload's are and stored by the server, so it is `ready` at once (activity and audit
+ * `specs.attachment.added`).
+ */
+export async function addImportedImage(
+  tx: OrgTx,
+  audit: AuditSink,
+  a: { id: string; projectId: string; documentId: string; name: string; contentType: string; sizeBytes: number; sha256: string; objectId: string; width: number; height: number },
+  actor: { userId: string | null; source: SpecsEventSource },
+): Promise<void> {
+  await tx.named('specs.attachments.insert_imported')`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status, width, height, created_by, created_at, ready_at)
+    values (${a.id}, ${tx.orgId}, ${a.projectId}, 'document', ${a.documentId}, ${a.documentId}, ${a.name}, ${a.contentType}, ${a.sizeBytes}, ${a.sha256},
+            ${a.objectId}, 'ready', ${a.width}, ${a.height}, ${actor.userId}, now(), now())`
+  await recordAttachment(tx, audit, 'specs.attachment.added', (await readAttachment(tx, a.id))!, actor)
+}
+
 // ── the upload ──────────────────────────────────────────────────────────────
 
 interface LockedTarget {

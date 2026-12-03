@@ -24,8 +24,8 @@ storage. Only people who may read the document (or the comment's document, or th
   can hold 200. SVG is not accepted.
 - In Suggesting mode an image you add is a suggested insertion like typed text. Suggestions sent through the server
   (Commenters) cannot add images from the editor.
-- An image whose address is another organisation's attachment, or another project's, is not loaded: "This image is from
-  another project and isn't shown". Nothing is requested from it. An image whose file was removed shows "This image is no
+- An image whose address is another organisation's attachment, or another project's, is not loaded: "This image comes
+  from elsewhere and isn't shown here". Nothing is requested from it. An image whose file was removed shows "This image is no
   longer available"; one that failed to load shows "Image could not be loaded" with **Retry**.
 - Deleting an image from the text does not delete its file at once: an older version of the document may still show it,
   and restoring that version brings it back. Files no version uses are deleted 30 days after the image was deleted.
@@ -56,3 +56,16 @@ storage. Only people who may read the document (or the comment's document, or th
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
 | Your organisation's storage is full | The organisation reached its storage quota. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |
+
+## Exporting to the repository
+
+When a spec is exported to its repository ([repository.md](repository.md)), each image of its documents is committed
+to the spec's `assets/` folder as `assets/<id>-<name>`, and the Markdown in the commit points there, so the picture
+shows on GitHub next to the text. The document here keeps its own image addresses. `<name>` keeps only letters,
+digits, `.`, `_` and `-`, so a file name can never place the image outside the spec's folder. Importing the commit back
+gives the same document, byte for byte. A spec's download (zip) holds the images too.
+
+An image added in the repository (a file in the spec's `assets/` folder that a document links to, such as
+`![Diagram](assets/diagram.png)`) is checked as an upload is when the import is previewed: the preview lists it as new,
+or refused with the reason. Applying the import makes it an image of the document, counted toward the organisation's
+storage. One that is refused, or past the storage quota, is left out and its link stays as written.

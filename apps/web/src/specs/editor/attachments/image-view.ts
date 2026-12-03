@@ -3,7 +3,7 @@
  *
  * - A source SPC-15 does not take (`isSafeImageSrc`: not `https:` and not an attachment path) shows its alt text, as
  *   SPC-15's own `renderHTML` does; an `https:` image loads as before.
- * - An attachment of another organisation is never requested: "This image is from another project and isn't shown".
+ * - An attachment of another organisation is never requested: "This image comes from elsewhere and isn't shown here".
  * - An attachment of this organisation is loaded only once `…/info` said it belongs to this project (one answer per
  *   attachment is kept for the page). Another project's: the same placeholder, and no request to the image.
  *   No answer (404: deleted, or not readable by this person): "This image is no longer available".

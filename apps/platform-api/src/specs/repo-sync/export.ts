@@ -26,6 +26,11 @@
  * within the job; GitHub failures worth retrying (5xx, a longer rate limit) fail the attempt, and the last attempt
  * marks the export `failed` with GitHub's status. An export still `running` 15 minutes after its last step is
  * `abandoned` by the next request for that project and repository, or by the hourly sweep.
+ *
+ * SPC-17: the images of a spec's documents go with it (assets.ts): each link to a ready image of a document of the
+ * project becomes `assets/<id>-<name>` in the committed Markdown, and the image's stored bytes are committed at
+ * `<specs root>/<slug>/assets/<id>-<name>` (and recorded with the export's files). The stored documents keep their
+ * attachment addresses. Without the object store (`objects`), links are written as they are.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type CreateSpecExportBody, type SpecExportFile, type SpecExportFinding, type SpecExportStep } from '@nexgile/platform-client'
@@ -42,8 +47,12 @@ import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import { assetPath } from '../attachment-names.ts'
+import { ASSET_LIMITS, assetIdsIn, attachmentIdsIn, documentImages, toAssetLinks, type AssetAttachment } from './assets.ts'
 import { gitBlobSha, type GitHostClient, type RepoRef } from './git-host.ts'
-import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, type LayoutFile, type LayoutSpec } from './layout.ts'
+import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
+import { assertExportPath, type ExportRoots } from './paths.ts'
 import {
   abandonStaleExports,
   connectedRepository,
@@ -90,6 +99,8 @@ export interface ExportEnv {
   onVersionWritten?: (kind: 'export') => void
   /** Waits (tests pass a fake). */
   sleep?: (ms: number) => Promise<void>
+  /** PLT-17's objects, for the bytes of the documents' images (SPC-17); without it, image links are written as they are. */
+  objects?: Pick<ObjectsService, 'read'>
 }
 
 const STEP_ORDER: readonly SpecExportStep[] = ['queued', 'versions', 'checked', 'committed', 'branch', 'pull_request']
@@ -100,18 +111,75 @@ export const repoRefOf = (orgId: string, repo: ConnectedRepository): RepoRef => 
 
 // ── the checks every export makes ───────────────────────────────────────────
 
-/** The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path. */
-export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'>): LayoutFile[] {
+/** The images an export writes (SPC-17): the organisation, and the ready images of the project's documents by id. */
+export interface ExportImages<A extends Pick<AssetAttachment, 'name'> = AssetAttachment> {
+  orgId: string
+  known: ReadonlyMap<string, A>
+}
+
+
+const tooManyFiles = () => new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.filesPerTransfer} files.`, { details: { limit: 'files_per_export', max: REPO_SYNC_LIMITS.filesPerTransfer } })
+
+/**
+ * The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path.
+ * With `images`, each spec document's links to a known image point at its `assets/` file.
+ */
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
   try {
     const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs)
-    if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) {
-      throw new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.filesPerTransfer} files.`, { details: { limit: 'files_per_export', max: REPO_SYNC_LIMITS.filesPerTransfer } })
-    }
-    return files
+    if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
+    if (!images || images.known.size === 0) return files
+    return files.map((f) => (f.specId !== null && f.documentId !== null ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
   } catch (err) {
     if (err instanceof LayoutClashError) throw new ApiError('conflict', `Two documents would be written to ${err.path}: rename one.`, { details: { reason: 'path_taken', path: err.path } })
     throw err
   }
+}
+
+/** An image an export commits beside its spec's documents. */
+export interface AssetFile {
+  path: string
+  attachmentId: string
+  objectId: string
+  specId: string
+}
+
+/**
+ * The `assets/` files of the images the spec documents of `files` (as `exportFiles` wrote them) point at, sorted by
+ * path, each path checked (422 `path_not_allowed`); 422 `limit_reached` when they and `files` pass the files limit,
+ * or the images add up to more than 100 MB.
+ */
+export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], files: readonly LayoutFile[], images: ExportImages): AssetFile[] {
+  const out: AssetFile[] = []
+  for (const spec of specs) {
+    const ids = new Set<string>()
+    for (const f of files) if (f.specId === spec.id && f.documentId !== null) for (const id of assetIdsIn(f.content)) if (images.known.has(id)) ids.add(id)
+    for (const id of ids) {
+      const a = images.known.get(id)!
+      const path = specFilePath(roots, spec.slug, assetPath(id, a.name))
+      assertExportPath(path, roots)
+      out.push({ path, attachmentId: id, objectId: a.objectId, specId: spec.id })
+    }
+  }
+  if (files.length + out.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
+  const bytes = out.reduce((sum, a) => sum + (images.known.get(a.attachmentId)?.sizeBytes ?? 0), 0)
+  if (bytes > ASSET_LIMITS.exportBytes) {
+    throw new ApiError('limit_reached', 'The images of an export add up to at most 100 MB: export fewer specs at once.', { details: { limit: 'export_asset_bytes', max: ASSET_LIMITS.exportBytes } })
+  }
+  return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/** The ready images of the project's documents that the selected specs' documents link to. */
+export async function exportImages(tx: OrgTx, projectId: string, sel: Pick<Selection, 'specs'>): Promise<ExportImages> {
+  const ids = sel.specs.flatMap((s) => s.documents.flatMap((d) => attachmentIdsIn(d.markdown, tx.orgId)))
+  return { orgId: tx.orgId, known: await documentImages(tx, projectId, ids) }
+}
+
+/** The stored bytes of each asset, read one after the other (each at most an attachment's size). */
+export async function assetBytes(objects: Pick<ObjectsService, 'read'>, orgId: string, assets: readonly AssetFile[]): Promise<Uint8Array[]> {
+  const out: Uint8Array[] = []
+  for (const a of assets) out.push(new Uint8Array(await new Response(await objects.read(orgId, a.objectId)).arrayBuffer()))
+  return out
 }
 
 /** 422 `secret_in_export` for the first file holding something that looks like a credential: the file and line, never the value. */
@@ -239,14 +307,15 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
         createdBy: input.actor.userId,
         at: now,
       })
-      return { repo, sel, states: await syncStates(tx, repo.id) }
+      return { repo, sel, states: await syncStates(tx, repo.id), images: env.objects ? await exportImages(tx, input.projectId, sel) : undefined }
     },
     { userId: input.actor.userId, name: 'specs.repo_sync.export.start' },
   )
-  const { repo, sel, states } = prepared
+  const { repo, sel, states, images } = prepared
   const baseBranch = input.body.baseBranch ?? repo.defaultBranch ?? 'main'
   try {
-    const files = exportFiles(repo, sel)
+    const files = exportFiles(repo, sel, images)
+    if (images) assetFiles(repo, sel.specs, files, images)
     assertNoSecrets(files)
     const host = env.host(input.orgId, repo)
     const ref = repoRefOf(input.orgId, repo)
@@ -321,16 +390,18 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       step = 'versions'
     }
     // 2. checked: the files from the text the versions hold
-    const { repo, sel, files, findings, states, ours } = await env.db.withOrg(
+    const { repo, sel, files, assets, findings, states, ours } = await env.db.withOrg(
       orgId,
       async (tx) => {
         const repo = await connectedRepository(tx, started.projectId, started.repositoryId)
         const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments })
-        const files = exportFiles(repo, sel)
+        const images = env.objects ? await exportImages(tx, started.projectId, sel) : undefined
+        const files = exportFiles(repo, sel, images)
+        const assets = images ? assetFiles(repo, sel.specs, files, images) : []
         assertNoSecrets(files)
         const findings = lintFindings(files, sel.specs)
         if (!done(step, 'checked')) await updateExport(tx, exportId, { step: 'checked', findings, files: files.map(fileRecord) })
-        return { repo, sel, files, findings, states: await syncStates(tx, repo.id), ours: await exportedBlobs(tx, repo.id, files.map((f) => f.path)) }
+        return { repo, sel, files, assets, findings, states: await syncStates(tx, repo.id), ours: await exportedBlobs(tx, repo.id, files.map((f) => f.path)) }
       },
       { name: 'specs.repo_sync.export.check' },
     )
@@ -362,10 +433,12 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       }
       const names = sel.specs.map((s) => s.slug)
       const message = `Specs: update ${names.length > 0 ? names.join(', ') : 'project documents'} from Nexgile Specs (export ${row.id})`
-      const { commitSha } = await waitingOutRateLimits(env, () =>
-        host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: files.map((f) => ({ path: f.path, content: f.content })), message }),
-      )
-      await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { step: 'committed', branch, commitSha, parentSha: parent.commitSha, reusedBranch: reused, files: files.map(fileRecord) }), {
+      // the images' bytes (SPC-17), read once the repository check passed
+      const bytes = assets.length > 0 ? await assetBytes(env.objects!, orgId, assets) : []
+      const changes = [...files.map((f) => ({ path: f.path, content: f.content as string | Uint8Array })), ...assets.map((a, i) => ({ path: a.path, content: bytes[i]! }))]
+      const records = [...files.map(fileRecord), ...assets.map((a, i) => ({ path: a.path, blobSha: gitBlobSha(bytes[i]!), documentId: null, specId: a.specId, revision: null }))]
+      const { commitSha } = await waitingOutRateLimits(env, () => host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: changes, message }))
+      await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { step: 'committed', branch, commitSha, parentSha: parent.commitSha, reusedBranch: reused, files: records }), {
         name: 'specs.repo_sync.export.committed',
       })
       step = 'committed'

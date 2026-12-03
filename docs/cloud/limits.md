@@ -617,11 +617,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
 | One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
+| The images of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |
 | An export left running | export | 15 minutes after its last step | the next export, or the hourly sweep | `failed` with `error: abandoned`, which frees the project and repository | SPC-13 |
 | Import previews from a repository | spec project | 10 | 1 hour | 429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After` | SPC-13 |
 | Applying an import | spec project and repository | 1 | at once, and none while an export runs | 409 `export_running` (`details.reason`: `import_running` for another apply) | SPC-13 |
 | One import | import | 200 specs, 2,000 files, 50 MiB of text | — | 422 `import_too_large` (`details.limit`: `specs_per_import`, `files_per_import` or `import_text_bytes`) | SPC-13 |
 | One file of an import | file | 512 KiB | — | listed as `refused` (`too_large`) and never read | SPC-13 |
+| Images added in the repository, one import | import | 200 images and 100 MiB; each at most 10 MiB, 200 a document | — | listed as `refused` (`asset_limit_reached`, `asset_too_large`) and never read | SPC-17 |
 | Versions of a document | document | 5,000 (`SPECS_MAX_VERSIONS_PER_DOCUMENT`) | hourly retention job | the oldest unnamed automatic versions are deleted first; past 30 days one is kept per hour, past 90 days one per day | SPC-06 |
 | Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
 | Co-editing connections | person | 20 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |

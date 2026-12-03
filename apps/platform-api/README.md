@@ -1090,7 +1090,8 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   and a newline), product and steering documents at `<steering_root>/<name>.md` and system design documents at
   `<steering_root>/design-<name>.md`, sorted by path. Exports, archives and imports share it, so a download holds what
   an export commits. `paths.ts` checks every path before any call to the Git host (422 `path_not_allowed`: nothing
-  under `.github/`, no `..`, `.git`, backslash or control character, only `.md` and `workflow.json` in the folders).
+  under `.github/`, no `..`, `.git`, backslash or control character, only `.md` and `workflow.json` in the folders, and
+  in a spec's `assets/` folder only `<attachment id>-<name>` with a name of letters, digits, `.`, `_` and `-`).
 - **Git host** (`git-host.ts`): `GitHostClient`, with `GitHubHostClient` over PLT-05's client and an installation
   token of the `spec_export` set narrowed to the repository (asked per export, never stored; a 401 asks for a new one
   once). Text up to 256 KB goes inline in the tree, so most exports are one tree and one commit call. The ref moves with
@@ -1109,8 +1110,14 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   the open export pull request's branch while its head is still the commit made for it; otherwise on
   `nexgile/specs/<key>-<yyyymmdd-hhmm>[-n]`. A file in the repository counts as changed when it is neither the
   export's text, nor the sync state's base, nor a blob an earlier export of the repository committed.
+  Images (SPC-17, `assets.ts`): a spec document's links to ready images of its project become `assets/<id>-<name>` in
+  the exported text and their bytes are committed at `<specs_root>/<slug>/assets/<id>-<name>` (read through `objects`,
+  counted toward the 2,000 files, at most 100 MB of images an export, else `limit_reached` with
+  `limit: export_asset_bytes`); other documents and
+  images of other projects keep their links. Without `objects` the links are left as they are.
 - **Archives** (`archive.ts`): the same files as a zip (`fflate`, a fixed time on every entry, so the same documents
-  give the same bytes), at most 2,000 files and 50 MB, with the credential check.
+  give the same bytes), at most 2,000 files and 50 MB, with the credential check; the images an export would commit
+  are in it too.
 - **Jobs** (`jobs.ts`): the export job (a queued export fails with `feature_disabled` while `specs.repo_sync` is off),
   and the hourly `specs.repo_sync.sweep`, which finds exports left running through `Db.system('retention.sweep')` and
   abandons them in their organisation.
@@ -1129,7 +1136,12 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   in `spec_imports.plan` with the conflicting regions' text and no other text. Apply (`applyImport`) needs a
   resolution for each conflict (422 `unresolved_conflicts` with the paths), holds a transaction-level advisory lock
   per project and repository (a second apply, or an export running: 409 `export_running`), reads the blobs again and
-  applies in order: a new spec through `createSpec` with the repository's text and the approvals of its
+  applies in order (SPC-17: a spec folder's `assets/` files are listed and never refused; a link to an image the
+  project already holds becomes its URL again; a new image linked from a planned document is planned as `kind: 'asset'`
+  and refused for `asset_too_large` unread, `asset_type_not_allowed`, `image_too_large` or `asset_limit_reached`, 200 a
+  document and 200 files or 100 MB an import; at apply it is read, checked again, stored with `putFromServer` and added
+  as the document's attachment by `addImportedImage` in the document's transaction, and `quota_exceeded` leaves it
+  out): a new spec through `createSpec` with the repository's text and the approvals of its
   `workflow.json` (`recordImportedApproval`: source `import`, the importing person, completing the phase); an
   existing document with an `import` version, the plan made again against the current text, `applyServerChange`
   (source `import`, SPC-15's `applyMarkdown`) while the revision holds (3 tries, then 409 `stale_revision`), a second
@@ -1138,7 +1150,8 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   applying again carries on. GitHub is read with a `repository_read` token. `discardImport` drops a preview.
 - **Webhook follow-up** (`webhook.ts`): the `GitEventBus` subscriber `specs.repo-sync` (worker) reads `pull_request`
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
-  becomes the export version's text at the merge commit and the exports are `merged`; closed, they are `closed`. Any
+  becomes the export version's text at the merge commit (a blob equal to the text with its image links in the
+  `assets/` form counts as that text) and the exports are `merged`; closed, they are `closed`. Any
   other pull request changes nothing.
 - **Status** (`status.ts`): the spec page's line, from the database only (no GitHub call): for each repository
   connected to the spec's project, the newest sync state of its documents, how many equal their base, the newest
@@ -1259,11 +1272,16 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
 - **Privacy.** Attachments are in the organisation export (PLT-17's lasting objects) and in the uploader's personal
   export (part `attachments`: `attachments.json` and `attachments/<id>-<safe name>`); when the uploader deletes their
   account, the attachments stay with the organisation and `created_by` becomes null.
+- **Repository sync.** An export commits a spec's images under `<slug>/assets/` and an import adds the new images it
+  finds there (`addImportedImage`: a `ready` row of the document, with the object `putFromServer` stored and activity
+  and audit `specs.attachment.added`); the class is `uploadedBy: 'both'` for it. See "Repository sync" above.
 
 **Tests.** `src/specs/__tests__/attachments-type.test.ts` (every allowed and refused type, image headers, secrets),
-`attachment-names.test.ts` (`safeAssetName`, the export paths), `attachment-alerts.test.ts`, and
+`attachment-names.test.ts` (`safeAssetName`, the export paths), `attachment-alerts.test.ts`, `attachments-export.test.ts`
+(the `assets/` links both ways, folder names, the file checks), and
 `attachments.integration.ts` (PostgreSQL, the in-memory store and SPC-02's co-editing: an image to `ready`, reads by
 role and organisation, every refusal, comment and item attachments, delete, a restored version that still shows its
 deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, the quota and `cloud.uploads`, the
 sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
-`ready` and the redirect). The route matrix of `api.integration.ts` covers the five routes for every role.
+`ready` and the redirect; an export with its images, the import of the same files back, a new spec from them byte for
+byte, new images with each refusal, and a full quota). The route matrix of `api.integration.ts` covers the five routes for every role.

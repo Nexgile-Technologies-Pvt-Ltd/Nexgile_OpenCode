@@ -202,13 +202,14 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // SAG-02: the versions of knowledge files (from the browser) and notes (from the server), read by whoever may read
   // the file (src/knowledge/object-class.ts); kept until the file is deleted.
   knowledge: KNOWLEDGE_OBJECT_CLASS,
-  // SPC-17: an image or a file of a spec document, a comment or a work item, read by whoever may read its target.
+  // SPC-17: an image or a file of a spec document, a comment or a work item, read by whoever may read its target;
+  // uploaded by a browser, or by the server for an image an import brings from the repository.
   spec_attachment: {
     bucket: 'objects',
     owner: 'SPC-17',
     maxBytes: ATTACHMENT_LIMITS.maxBytes,
     contentTypes: ATTACHMENT_CONTENT_TYPES,
-    uploadedBy: 'browser',
+    uploadedBy: 'both',
     retentionDays: null,
     countsTowardQuota: true,
     canRead: async (ctx, object) => (specAttachmentHooks ? specAttachmentHooks.canRead(ctx, object) : false),

@@ -19,6 +19,7 @@ import {
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
   APPROVAL_LIMITS,
+  ATTACHMENT_LIMITS,
   COMMENT_LIMITS,
   EGRESS_MAX_HOSTS,
   IDLE_STOP_MINUTES_DEFAULT,
@@ -55,6 +56,7 @@ import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/module
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const LIMITS_DOC = join(ROOT, 'docs', 'cloud', 'limits.md')
@@ -697,6 +699,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-13',
       },
       { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      { what: 'The images of one export or archive', key: 'export', limit: `${bytes(ASSET_LIMITS.exportBytes)} in all (each image at most ${bytes(ATTACHMENT_LIMITS.maxBytes)})`, window: '—', over: reached('export_asset_bytes'), owner: 'SPC-17' },
       { what: 'An export left running', key: 'export', limit: `${num(REPO_SYNC_LIMITS.abandonedAfterMinutes)} minutes after its last step`, window: 'the next export, or the hourly sweep', over: '`failed` with `error: abandoned`, which frees the project and repository', owner: 'SPC-13' },
       { what: 'Import previews from a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.importsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
       { what: 'Applying an import', key: 'spec project and repository', limit: '1', window: 'at once, and none while an export runs', over: '409 `export_running` (`details.reason`: `import_running` for another apply)', owner: 'SPC-13' },
@@ -709,6 +712,14 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-13',
       },
       { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
+      {
+        what: 'Images added in the repository, one import',
+        key: 'import',
+        limit: `${num(ASSET_LIMITS.importFiles)} images and ${bytes(ASSET_LIMITS.importBytes)}; each at most ${bytes(ATTACHMENT_LIMITS.maxBytes)}, ${num(ATTACHMENT_LIMITS.imagesPerDocument)} a document`,
+        window: '—',
+        over: 'listed as `refused` (`asset_limit_reached`, `asset_too_large`) and never read',
+        owner: 'SPC-17',
+      },
       {
         what: 'Versions of a document',
         key: 'document',

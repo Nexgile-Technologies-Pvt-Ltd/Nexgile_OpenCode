@@ -24,6 +24,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { specsResolver } from '../authz.ts'
+import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { gitBlobSha } from './git-host.ts'
 import type { LayoutDocument, LayoutSpec } from './layout.ts'
 
@@ -367,13 +368,26 @@ export async function exportsOfPullRequest(tx: OrgTx, gitRepositoryId: string, b
     for update`
 }
 
-/** The text of an `export` version of a document at `revision` whose blob is `blobSha` (what an export committed). */
+/**
+ * The text of an `export` version of a document at `revision` whose blob is `blobSha` (what an export committed). A
+ * spec document's images were committed as `assets/` links (SPC-17), so a version is also compared as the export wrote
+ * it; the text returned is the stored one (the sync base keeps the attachment addresses).
+ */
 export async function exportedText(tx: OrgTx, documentId: string, revision: number | null, blobSha: string): Promise<string | null> {
-  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string }>`
-    select markdown from spec_document_versions
-    where org_id = ${tx.orgId} and document_id = ${documentId} and kind = 'export' and (${revision}::bigint is null or revision = ${revision}::bigint)
-    order by created_at desc, id desc limit 5`
-  return rows.find((r) => gitBlobSha(r.markdown) === blobSha)?.markdown ?? null
+  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string; projectId: string; specId: string | null }>`
+    select v.markdown, d.project_id as "projectId", d.spec_id as "specId" from spec_document_versions v
+    join spec_documents d on d.id = v.document_id and d.org_id = v.org_id
+    where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and v.kind = 'export' and (${revision}::bigint is null or v.revision = ${revision}::bigint)
+    order by v.created_at desc, v.id desc limit 5`
+  const same = rows.find((r) => gitBlobSha(r.markdown) === blobSha)
+  if (same) return same.markdown
+  for (const r of rows) {
+    const ids = r.specId ? attachmentIdsIn(r.markdown, tx.orgId) : []
+    if (ids.length === 0) continue
+    const known = await documentImages(tx, r.projectId, ids)
+    if (gitBlobSha(toAssetLinks(r.markdown, tx.orgId, known).markdown) === blobSha) return r.markdown
+  }
+  return null
 }
 
 // ── imports ─────────────────────────────────────────────────────────────────

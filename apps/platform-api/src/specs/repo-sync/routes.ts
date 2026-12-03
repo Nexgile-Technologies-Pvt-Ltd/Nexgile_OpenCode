@@ -58,6 +58,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     logger: deps.logger,
     metrics: { exports: m.specsRepoExports, duration: m.specsRepoExportSeconds },
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
+    objects: deps.objects,
   }
 }
 
@@ -76,11 +77,12 @@ export function importEnv(deps: AppDeps, ctx: RequestContext): ImportEnv {
     importFiles: m.specsRepoImportFiles,
     conflicts: m.specsRepoConflicts,
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
+    objects: deps.objects,
   }
 }
 
 export function archiveEnv(deps: AppDeps): ArchiveEnv {
-  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) } }
+  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, objects: deps.objects }
 }
 
 export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
