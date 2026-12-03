@@ -122,6 +122,37 @@ a GKE node pool may use only a subnet its cluster has
 ([Add subnets to clusters](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/multi-subnet-cluster)). A
 runner's address is then in its runner subnet's ranges, as on the other clouds.
 
+## GCP, Azure and OCI (OPS-17)
+
+Nexgile's own runners start on AWS; OPS-17 keeps the other three clouds' folders working with a conformance run each
+([infrastructure.md](infrastructure.md#conformance-runs)).
+
+**GCP, `runner-hosts/gcp`** (written and tested on mocked providers; held with `runner-hosts/aws` for the egress
+exception on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/416): trivy rates the hosts'
+80/443 rule to any address GCP-0035, critical, and the gateway's NetworkPolicy KUBE-0002, high, as on AWS):
+
+- **Runtime:** GKE Sandbox's microVM class, a Kata Containers microVM per pod under Cloud Hypervisor
+  ([GKE Sandbox](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/sandbox-pods)). `runtime = { isolation =
+  "microvm", runtime_class = "microvm", user_namespaces = false }`; the node pool sets `sandbox_config.type =
+  "MICROVM"` (one of `GVISOR` and `MICROVM` in google 8.12.0) and nested virtualization. GKE adds the class `microvm`,
+  the label and taint `sandbox.gke.io/runtime=microvm`, and gives a pod of that class the toleration. Nodes run GKE
+  1.37.0-gke.4713000 or later on Container-Optimized OS; GKE Standard only.
+- **Hosts:** N4, a series with nested virtualization: `host_size` becomes `n4-<highcpu|standard|highmem>-<vCPUs>` (2, 4
+  or 8 GB a vCPU), so `8-vcpu-32-gb` is `n4-standard-8`. 32 pods a host at most. Boot disks and workspace volumes are
+  Hyperdisk Balanced, which N4 takes, encrypted with the data key.
+- **Network:** the pool is in the first runner subnet (a Google Cloud subnet spans the region's zones) and its pod range.
+  Firewall rules target the hosts' own service account: in from the cluster's pods on the RPC and health ports only;
+  out to the control plane, the cluster's DNS, platform-api's internal listener, the collector and the gateway; out to
+  the internet on 80 and 443 only. The NetworkPolicies are AWS's, and the gateway also never reaches other runners'
+  pods or the cluster's own pods and services.
+- **Credentials:** the hosts' identity writes logs and metrics and reads the runner image's repository. Pods get
+  credentials only through workload identity (`GKE_METADATA`), and no runner has one.
+- **Not documented by Google for microVM pods, to confirm on the first run:** whether a pod's `seccompProfile` is
+  accepted (the page says "Linux kernel security modules such as seccomp, AppArmor, SELinux ... aren't supported in
+  sandboxed Pods"), `hostUsers`, the restricted Pod Security Standard, Hyperdisk volumes mounted into a microVM, and
+  secure boot with nested virtualization. The project's organization policy must not enforce "Disable VM nested
+  virtualization".
+
 ## Capacity
 
 Hosts scale out on pending runners and scale in only hosts with no running runner, between `min_hosts` (at least two
