@@ -561,6 +561,13 @@ describe('delete', () => {
     expect(r.status).toBe(302)
     expect((await fetchUrl(r.headers.get('location')!)).status).toBe(200)
   })
+
+  test('C10: an image whose file is gone: the read and its info are 410, so the editor says it is no longer available', async () => {
+    const u = await upload(P.editor, { type: 'document', id: docs.design! }, image(`lost-${run}.png`))
+    await w.t.admin`update spec_attachments set object_id = null where id = ${u.id}`
+    expect(errorOf(await read(P.viewer, u.id))).toEqual([410, 'gone'])
+    expect(errorOf(await info(P.viewer, u.id))).toEqual([410, 'gone'])
+  })
 })
 
 // ---- AC9, AC10 ----

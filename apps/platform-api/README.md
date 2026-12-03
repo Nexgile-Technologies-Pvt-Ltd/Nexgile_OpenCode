@@ -1240,7 +1240,8 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
 - **Read.** 302 with `Cache-Control: private, no-store` to PLT-17's signed URL (5 minutes, `Content-Disposition:
   attachment`); 409 `conflict` (`details.reason: object_not_ready`) while `uploading`, 404 once refused, 410 `gone`
   when the file is missing. `…/info` answers a refusal as 422 `type_not_allowed`, `secret_in_attachment`
-  (`details.rule`) or `image_too_large` (`details.maxSide`, `maxPixels`). A deleted comment or work item takes its
+  (`details.rule`) or `image_too_large` (`details.maxSide`, `maxPixels`), and a `ready` attachment whose file is gone
+  as 410 `gone` (the editor asks again when an image does not load, and shows "no longer available"). A deleted comment or work item takes its
   attachments with it at once (404). A deleted document image stays readable (and its `…/info` answers) while its file
   is there, so an old version or a restore still shows it; comment and item attachments are 404 once deleted.
 - **Delete** sets `deleted_at` (activity and audit `specs.attachment.deleted`); an upload deleted before it was

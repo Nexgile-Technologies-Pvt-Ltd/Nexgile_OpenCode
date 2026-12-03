@@ -39,6 +39,7 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
   A mode that is not offered is not in the picker; a mode change is announced to screen readers.
 - What Suggesting does, and how suggestions are accepted and rejected, is in [suggestions.md](suggestions.md).
 - Comment threads on the text (Ctrl+Alt+M, Cmd+Option+M on macOS, in any mode) are in [comments.md](comments.md).
+- Images in a document, and files on comments and work items, are in [attachments.md](attachments.md).
 - Work items made from a spec's tasks (the chip on each task line, the **Create work items** bar, and how ticks and statuses follow each other) are in [work-items.md](work-items.md).
 - Approving a phase, which makes its document read-only until it is reopened, is in [approvals.md](approvals.md).
 - An approved document shows "Approved on <date>. Changes are suggestions until someone reopens it." and offers
@@ -70,7 +71,8 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
 ### Pasting and limits
 
 A paste adds at most 256 KB, and a document holds at most 512 KB of Markdown; a larger paste is refused with "That
-paste is too large…" and nothing changes. Pasted images and files are dropped (a spec holds text), and links with a scheme
+paste is too large…" and nothing changes. Pasted and dropped images are uploaded and shown where they were put
+([attachments.md](attachments.md)); other pasted or dropped files are left out, and links with a scheme
 other than `http`, `https` or `mailto` (`javascript:` for one) are removed; relative links stay. Markdown the editor cannot show as formatted text (raw HTML, unusual
 blocks) is kept exactly as written, in a monospace box.
 

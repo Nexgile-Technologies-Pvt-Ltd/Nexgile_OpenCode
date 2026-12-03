@@ -781,6 +781,8 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         // check which project it belongs to before drawing it
         const a = await visibleAttachment(orgScope(ctx).tx, userOf(ctx), params.attachmentId, check, { readDeletedImage: true })
         if (a.status === 'refused') throw refusalError(a)
+        // the file went (the sweep, or the organisation's storage was emptied): as the image itself answers
+        if (a.status === 'ready' && !a.objectId) throw new ApiError('gone', 'This file is no longer available.')
         return attachmentJson(a)
       },
     },

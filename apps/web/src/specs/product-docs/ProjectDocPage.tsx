@@ -27,6 +27,8 @@ import '../suggestions'
 import './index'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+// SPC-17: Insert image
+import '../editor/attachments'
 // SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab on the steering documents (after the
 // Checks tab, as on a spec's page)
 import '../agent'

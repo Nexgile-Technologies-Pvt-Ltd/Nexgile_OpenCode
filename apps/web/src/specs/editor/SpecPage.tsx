@@ -39,6 +39,8 @@ import { SpecDocumentEditor } from './SpecDocumentEditor'
 import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+// SPC-17: Insert image
+import './attachments'
 // SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab
 import '../agent'
 // SPC-05: Comments
