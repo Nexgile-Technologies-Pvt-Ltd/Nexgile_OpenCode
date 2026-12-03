@@ -17,7 +17,7 @@ interface Step { name?: string; id?: string; if?: string; run?: string; shell?: 
 const workflow = yaml.load(text) as {
   on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
-  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> } }>
+  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> }; 'continue-on-error'?: string | boolean }>
 }
 const step = (job: string, name: string): Step => {
   const found = workflow.jobs[job]?.steps?.find(s => s.name === name)
@@ -57,6 +57,11 @@ describe('test.yml', () => {
     }
     // The unit job keeps macOS on every push and pull request
     expect(String(workflow.jobs.unit!.strategy!.matrix.os)).toContain(`'${allThree}'`)
+  })
+
+  test('a macOS unit failure fails the run like a Linux one; only Windows stays advisory (DSK-12, DSK-06)', () => {
+    // By image name, so the by-hand images count with their OS: macos-15-intel fails the run, windows-11-arm does not
+    expect(workflow.jobs.unit!['continue-on-error']).toBe("${{ startsWith(matrix.os, 'windows') }}")
   })
 
   test('the e2e build is packed and unpacked with --force-local on Windows only (GNU tar reads D: as a host)', () => {

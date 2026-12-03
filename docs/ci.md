@@ -77,9 +77,11 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   `fail-fast: false`): uv (for the Office export tools), then `bun run test`, which
   builds the Pi agent bundle, runs `bun test` and then
   `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
-  test ./<file>` process). The macOS and Windows jobs have
-  `continue-on-error: true` until DSK-12 (macOS) and DSK-06 (Windows) fix the
-  OS-specific failures. When the job fails it lists the failing test files in
+  test ./<file>` process). The Linux and macOS jobs fail the run (macOS since
+  3 Dec 2026, after three runs in a row passed, DSK-12); the Windows job has
+  `continue-on-error: true` until DSK-06 is done and CI runs a Bun newer than
+  1.3.10, which crashes there partway through the suite. When the job fails it
+  lists the failing test files in
   the job summary and uploads them (`unit-failures-<os>`, 14 days), using
   `scripts/ci/failing-test-files.ts` on the saved output. A run started by hand
   with the **unit-os** input (`macos-15-intel` for DSK-12's Intel run,
@@ -367,8 +369,8 @@ frame, the hung one too (#555). The app now starts with `SubframeProcessShutdown
 ## macOS (DSK-12)
 
 The `unit` job (every pull request and push) and the e2e shards (nightly on `main` and by hand, see
-[Tests](#tests-testyml)) run on `macos-latest` (Apple silicon); until DSK-12 is done the macOS unit job
-has `continue-on-error`. **Push or nightly** (DSK-12 step 8): macOS end-to-end runs nightly, because required
+[Tests](#tests-testyml)) run on `macos-latest` (Apple silicon); since 3 Dec 2026 a macOS unit failure fails
+the run as a Linux one does. **Push or nightly** (DSK-12 step 8): macOS end-to-end runs nightly, because required
 checks are not available on the current plan (see [Required checks](#required-checks)) and a run of the macOS
 shards costs about $22 against about $7 for everything else in a Tests run; a macOS regression in end-to-end
 shows up in Main health the morning after the push, and a pull request that touches macOS code can run it by

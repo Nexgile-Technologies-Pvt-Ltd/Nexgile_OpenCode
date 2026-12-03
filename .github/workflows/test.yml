@@ -50,8 +50,10 @@ jobs:
     # ~35 minutes for the whole suite on a 4-CPU machine. Windows is slower still: its first full list of failures
     # needs one run that ends (DSK-06, DSK-13)
     timeout-minutes: 60
-    # Until DSK-06 (Windows) and DSK-12 (macOS) fix the OS-specific failures, only Linux fails the run.
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    # macOS fails the run like Linux since three runs in a row passed (DSK-12: 47055776031, 47056042801,
+    # 47069073631 on 3 Dec 2026). Windows stays advisory: Bun 1.3.10 crashes there partway through the suite
+    # (DSK-06), so it waits for a newer Bun.
+    continue-on-error: ${{ startsWith(matrix.os, 'windows') }}
     strategy:
       fail-fast: false
       matrix:
