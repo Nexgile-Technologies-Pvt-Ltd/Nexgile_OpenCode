@@ -75,6 +75,10 @@
  *
  * HND-02: the cloud run routes and schemas, which the Run in cloud dialog and the run panel call, take the own code
  * from 197,477 to 202,903 bytes minified (gzip 49,997 to 51,284), inside those budgets.
+ *
+ * SAG-08: the agent check reports and the status proposal routes, which the findings and proposals panels call, take
+ * the own code past 200 KB minified (202,953 before them, 207,281 with them; gzip 51,297 and 52,361, past 51 KB). The
+ * budgets are now 212 KB and 53 KB, room for SAG-06's drift checks.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -90,7 +94,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 200 * 1024, gzipBytes: 51 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 212 * 1024, gzipBytes: 53 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

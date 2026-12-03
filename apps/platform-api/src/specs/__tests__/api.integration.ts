@@ -493,6 +493,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
   'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
+  // SAG-08 status proposals (the rest of their cases: src/specs/agent-jobs/__tests__/checks.integration.ts): a finished
+  // check of the scene's spec with one open done proposal on its first item; each allowed caller decides a fresh one
+  'specs.statusProposals.list': { action: 'project.view', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'GET', `${org()}/agent-jobs/${(await aProposal(s)).jobId}/status-proposals`) },
+  'specs.statusProposals.accept': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/status-proposals/${(await aProposal(s)).proposalId}/accept`) },
+  'specs.statusProposals.reject': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/status-proposals/${(await aProposal(s)).proposalId}/reject`) },
+  'specs.statusProposals.acceptAll': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/agent-jobs/${(await aProposal(s)).jobId}/status-proposals/accept-all`) },
   'specs.projects.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/settings`) },
   'specs.projects.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/settings`, { prSync: { commentOnPr: true } }) },
   // each scene has its own repository, so no re-scan waits for another's 10 minutes
@@ -557,6 +563,31 @@ function aRun(s: Scene): Promise<string> {
     runs.set(key, run)
   }
   return run
+}
+
+const proposals = new Map<string, Promise<{ jobId: string; proposalId: string }>>()
+/** SAG-08: a finished check of the scene's spec with an open done proposal on the scene's first item. */
+function aProposal(s: Scene): Promise<{ jobId: string; proposalId: string }> {
+  const key = s.itemKey!
+  let made = proposals.get(key)
+  if (!made) {
+    made = (async () => {
+      const jobId = Bun.randomUUIDv7()
+      const proposalId = Bun.randomUUIDv7()
+      const commit = 'b'.repeat(40)
+      const now = new Date(w.clock.now)
+      await w.t.admin`
+        insert into agent_jobs (id, org_id, project_id, spec_id, kind, source, requested_by, status, base_versions, max_cost_usd, base_commit, created_at, finished_at)
+        values (${jobId}, ${A}, ${s.projectId}, ${s.specId}, 'check_against_code', 'person', ${P.owner.userId}, 'succeeded', '[]'::jsonb, 1, ${commit}, ${now}, ${now})`
+      await w.t.admin`
+        insert into work_item_status_proposals (id, org_id, job_id, work_item_id, item_version, proposed_status, verdict, evidence, base_commit, created_at)
+        select ${proposalId}, ${A}, ${jobId}, i.id, i.version, 'done', 'done', 'The code implements it.', ${commit}, ${now}
+        from work_items i where i.org_id = ${A} and i.project_id = ${s.projectId} and i.number = ${Number(key.split('-').pop())}`
+      return { jobId, proposalId }
+    })()
+    proposals.set(key, made)
+  }
+  return made
 }
 
 /** A previewed import of the scene's repository with nothing to apply (SPC-13). */

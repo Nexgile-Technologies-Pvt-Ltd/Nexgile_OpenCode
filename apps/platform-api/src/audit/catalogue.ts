@@ -141,6 +141,16 @@ const AgentJobDetails = z.strictObject({
   skipped_count: Count.optional(),
   duration_ms: Count.optional(),
 })
+/** SAG-08: a status proposal decided (ids, the state, the commit; never the evidence). */
+const StatusProposalDetails = z.strictObject({
+  project_id: Uuid,
+  spec_id: Uuid.optional(),
+  job_id: Uuid,
+  proposal_id: Uuid,
+  work_item_id: Uuid,
+  state: z.enum(['accepted', 'rejected', 'stale']),
+  base_commit: z.string().max(64).regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+})
 /**
  * HND-02: what every cloud run event says about the run: its id, the item's key, status, source, codes and amounts
  * (`item`, not `itemKey`: a key named `…key…` is masked as a secret). Never the brief, the task or the thread's text.
@@ -1339,6 +1349,25 @@ export const AUDIT_ACTIONS = {
       skipped_count: 0,
       duration_ms: 42000,
     },
+  },
+  // SAG-08: status proposals of a check against code (ids, the state and the commit; never the evidence).
+  'specs.status_proposal.accepted': {
+    targetType: 'work_item_status_proposal',
+    details: StatusProposalDetails,
+    description: 'Someone accepted a status proposal of an agent check: its work item moved to Done.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', proposal_id: '01a2273d-97a2-7000-9e62-918f72541c94', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c95', state: 'accepted', base_commit: '0123456789abcdef0123456789abcdef01234567' },
+  },
+  'specs.status_proposal.rejected': {
+    targetType: 'work_item_status_proposal',
+    details: StatusProposalDetails,
+    description: 'Someone rejected a status proposal of an agent check; its work item did not change.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', proposal_id: '01a2273d-97a2-7000-9e62-918f72541c94', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c95', state: 'rejected', base_commit: '0123456789abcdef0123456789abcdef01234567' },
+  },
+  'specs.status_proposals.accepted_all': {
+    targetType: 'spec_agent_job',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid.optional(), job_id: Uuid, count: Count, base_commit: z.string().max(64).regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).optional() }),
+    description: "Someone accepted every open done proposal of an agent check at once (Accept all done); count is how many moved to Done.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', count: 2, base_commit: '0123456789abcdef0123456789abcdef01234567' },
   },
   // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
   'specs.version.named': {

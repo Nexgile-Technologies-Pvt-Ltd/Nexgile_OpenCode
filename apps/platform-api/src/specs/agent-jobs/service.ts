@@ -51,6 +51,8 @@ export interface AgentJobsMetrics {
   limitRefusals: Pick<Counter, 'inc'>
   /** Failed jobs by error code (the alert on runner_unavailable, turn_failed and lost). */
   failures: Pick<Counter, 'inc'>
+  /** SAG-08: `specs_status_proposals_total{state}` (open when made, then how each was decided). */
+  proposals?: Pick<Counter, 'inc'>
 }
 
 /** What the agent job functions need. main.ts sets it once per process (`configureAgentJobs`); tests set their own. */
@@ -116,6 +118,8 @@ export interface CreateAgentJobInput {
   requestedBy: string
   source: 'person' | 'automation'
   automationId?: string
+  /** SAG-08's `check_against_code`: work item ids or keys of the spec (its open items when absent). */
+  workItemIds?: string[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
   /** The request, for the audit row. */
@@ -128,6 +132,8 @@ export interface AgentJobTargetInfo {
   documentId: string | null
   target: AgentJobTarget | null
   baseVersions: AgentJobBaseVersion[]
+  /** SAG-08: the job's report as it starts (the deterministic findings of an analysis), stored with the row. */
+  result?: Record<string, unknown>
 }
 
 /** The runner request of one job, and what its `onResult` needs from the time it was built (kept in memory). */
@@ -139,6 +145,11 @@ export interface AgentJobRequestPlan {
    * hits. The dispatcher searches once the agent workspace runs, outside the transaction; no hit keeps `prompt`.
    */
   codeSearch?: { query: string; render(snippets: SpecAgentCodeSnippet[]): string }
+  /**
+   * SAG-08: the turn reads a detached checkout of this repository at this ref (the runner's `checkout`), not the
+   * checkouts folder; the commit it read is kept in `agent_jobs.base_commit`.
+   */
+  checkout?: { repositoryPath: string; ref: string }
 }
 
 export interface AgentJobBuildContext {
@@ -288,11 +299,11 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   try {
     await tx.named('specs.agent_jobs.insert')`
       insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, automation_id, status,
-                              instruction, selection, base_versions, max_cost_usd, created_at)
+                              instruction, selection, base_versions, max_cost_usd, created_at, result)
       values (${id}, ${tx.orgId}, ${input.projectId}, ${target.specId}, ${target.documentId}, ${kind.kind}, ${target.target}, ${input.source},
               ${input.requestedBy}, ${input.automationId ?? null}, 'queued', ${input.instruction ?? null},
               ${(input.selection ?? null) as Record<string, unknown> | null}::jsonb, ${target.baseVersions as unknown as Record<string, unknown>[]}::jsonb,
-              ${cap}, ${at})`
+              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb)`
   } catch (err) {
     // The unique index (one job not final per document). The organisation's lock above orders requests, so only a job
     // inserted outside this function can get here; the transaction is aborted, so the refusal names nobody.
