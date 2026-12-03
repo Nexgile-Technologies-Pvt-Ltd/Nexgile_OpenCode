@@ -2,7 +2,9 @@
  * The contract every `ObjectStore` driver passes (PLT-17 step 3): put, get (whole or a range), head, delete with every
  * version, prefix delete, list, signed PUT and GET with their limits, and multipart writes (WEB-14). `__tests__/store-contract.test.ts` runs it for `memory` and
  * `fs`; `test/object-storage.integration.ts` for `s3` against the local stack's S3-compatible server (OPS-01);
- * `test/gcs-store.test.ts` and `test/gcs-store.integration.ts` for `gcs` against stand-ins and fake-gcs-server (PLT-19).
+ * `test/gcs-store.test.ts` and `test/gcs-store.integration.ts` for `gcs` against stand-ins and fake-gcs-server, and
+ * `test/azure-blob-store.test.ts` and `test/azure-blob-store.integration.ts` for `azure-blob` against a stand-in and
+ * Azurite (PLT-19).
  *
  * A driver whose signed URLs point at this service (`memory`, `fs`: the development route) passes `perform`, which
  * answers a signed request in-process; for `s3` the requests go to the storage service with `fetch`.
@@ -22,7 +24,13 @@ export interface ContractTarget {
    * and length, and ignores `response-content-*`): the signed URL tests then check only that a URL works. The real
    * services run them whole (OPS-17's conformance runs). Default true.
    */
-  checksSignatures?: boolean
+  verifiesSignatures?: boolean
+  /**
+   * False for a service whose signed PUT cannot bind the body's length and type (`azure-blob`: a SAS signs no request
+   * header): the signed PUT test then checks only that the declared upload is stored; ObjectsService's `storage.verify`
+   * rejects the others for every driver (`test/azure-blob-store.integration.ts`). Default true.
+   */
+  bindsUploadLimits?: boolean
 }
 
 /** The media type of a Content-Type, lower case, without parameters. */
@@ -228,11 +236,11 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       const key = keyIn(orgPrefix())
       const body = text('signed upload body')
       const signed = await store.presignPut('objects', key, { expiresInSeconds: 60, contentType: 'text/plain', sizeBytes: body.length })
-      // The browser sends exactly these headers: the type, and whatever else the service binds the length with
-      // (`gcs`: x-goog-content-length-range), never a credential.
+      // The browser sends exactly these headers: the type, and whatever else the service needs (`gcs`: the length,
+      // x-goog-content-length-range; `azure-blob`: x-ms-blob-type), never a credential.
       expect(signed.headers).toMatchObject({ 'Content-Type': 'text/plain' })
       for (const name of Object.keys(signed.headers)) expect(name).toMatch(/^(Content-Type|x-goog-content-length-range|x-ms-blob-type)$/)
-      if (t.checksSignatures !== false) {
+      if (t.verifiesSignatures !== false && t.bindsUploadLimits !== false) {
         const longer = await perform(signed.url, { method: 'PUT', headers: signed.headers, body: text('signed upload body!') })
         expect(longer.status).toBeGreaterThanOrEqual(400)
         await longer.arrayBuffer()
@@ -242,7 +250,8 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       }
       expect(await store.head('objects', key)).toBeNull()
       const ok = await perform(signed.url, { method: 'PUT', headers: signed.headers, body })
-      expect(ok.status).toBe(200)
+      // 200 (S3, GCS, the development route) or 201 (Azure's Put Blob)
+      expect([200, 201]).toContain(ok.status)
       await ok.arrayBuffer()
       expect(await store.head('objects', key)).toMatchObject({ sizeBytes: body.length })
       await store.deleteObject('objects', key)
@@ -256,12 +265,12 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       const { url } = await store.presignGet('objects', key, { expiresInSeconds: 60, downloadName: 'résumé "final".txt', contentType: 'text/plain' })
       const res = await perform(url)
       expect(res.status).toBe(200)
-      if (t.checksSignatures !== false) {
+      if (t.verifiesSignatures !== false) {
         expect(res.headers.get('content-disposition')).toBe(`attachment; filename="r_sum_ _final_.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%22final%22.txt`)
         expect(res.headers.get('content-type')).toStartWith('text/plain')
       }
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
-      if (t.checksSignatures === false) {
+      if (t.verifiesSignatures === false) {
         await store.deleteObject('objects', key)
         return
       }
