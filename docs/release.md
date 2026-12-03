@@ -9,19 +9,19 @@ there.
 ## Cutting a release
 
 ```bash
-bun run release 0.16.0-rc.1     # sets the version in every package.json and bun.lock
-# write apps/electron/resources/release-notes/0.16.0.md from next.md (a release candidate uses
+bun run release 1.0.0-rc.1      # sets the version in every package.json and bun.lock
+# write apps/electron/resources/release-notes/1.0.0.md from next.md (a release candidate uses
 # the notes file of its version), with at least one bullet under a heading
-git commit -am "Release 0.16.0-rc.1"
+git commit -am "Release 1.0.0-rc.1"
 git push origin main            # then wait until Validate and Tests pass on this commit
-git tag v0.16.0-rc.1
-git push origin v0.16.0-rc.1    # starts the Release workflow
+git tag v1.0.0-rc.1
+git push origin v1.0.0-rc.1     # starts the Release workflow (only Aryan may create v* tags)
 ```
 
 The version follows [Versions](#versions). The **Release** workflow
 (`.github/workflows/release.yml`) then:
 
-1. **checks the version** (`prepare`, `bun run check-version --tag v0.16.0-rc.1`):
+1. **checks the version** (`prepare`, `bun run check-version --tag v1.0.0-rc.1`):
    the tag names the app version and is `v` plus `MAJOR.MINOR.PATCH`, optionally
    `-rc.N` or `-beta.N`; the version has its release notes file
    (`scripts/release/notes.ts`); and it is newer than every version of its line
@@ -116,9 +116,15 @@ its row, and the owner decides which of them the release waits for (DSK-16).
 ## Versions
 
 Nexgile Code numbers its releases with [Semantic Versioning 2.0.0](https://semver.org/)
-`MAJOR.MINOR.PATCH`, its own history from the first public version on (DSK-04; the
-owner records that number on issue #428, default `0.16.0`). Before that, the app's
-version was the number of the last merged upstream release.
+`MAJOR.MINOR.PATCH`, its own history from the first public version on (DSK-04). **The
+first public version is `1.0.0`**, with candidates `1.0.0-rc.N` (the owner's decision on
+[#428](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/428#issuecomment-7363074702),
+2 December 2026): `main` holds the merge of upstream Craft Agents 0.16.2, so a first
+Nexgile release called `0.16.0` would look older than the upstream code it contains,
+while `1.0.0` starts Nexgile's own line and is newer than every `0.x` number in
+`versions.json`. Before it, the app's version was the number of the last merged
+upstream release. The version policy below and the release gate are accepted as
+written.
 
 - **PATCH** for fixes only.
 - **MINOR** for new features, or an upstream merge that brings features.
@@ -131,13 +137,13 @@ version was the number of the last merged upstream release.
 - The app's version follows its own history, not upstream's: the merge commit of an
   upstream merge names the upstream tag instead (upstream's own `vX.Y.Z` tags are
   kept under `upstream-tags/`, FND-07, so they cannot start a release).
-- A **hotfix of an older line** is a PATCH of that line (`0.15.12` after `0.16.0`).
+- A **hotfix of an older line** is a PATCH of that line (`1.0.3` after `1.1.0`).
   It is published as usual; `releases/latest/` moves only for the newest stable
   version, so nobody is moved back.
 
 `bun run check-version --tag <tag>` (the `prepare` job) refuses a tag that is not `v`
-plus a version in this form (`v0.16`, `v0.16.0.1`, `release-0.16.0`,
-`v0.16.0-alpha.1` and `v0.16.0-rc.0` are refused), and a version that is not newer
+plus a version in this form (`v1.0`, `v1.0.0.1`, `release-1.0.0`,
+`v1.0.0-alpha.1` and `v1.0.0-rc.0` are refused), and a version that is not newer
 than every version of its line (`MAJOR.MINOR`) already in the edition's
 `versions.json`. A dry run only warns about the published versions;
 `bun run check-version --release --dry-run` runs the same checks on the app version
@@ -504,16 +510,20 @@ A real release stops without it, or when its public key is not in
 
 ### Publishing to code.nexgile.com
 
-The site is a static bucket behind `code.nexgile.com` (any S3-compatible store:
-Cloudflare R2, AWS S3, Backblaze B2).
+The site is an **S3 bucket behind CloudFront in the AWS account `nexgile-production`**
+(the owner's decision on #428; D2 puts Nexgile's own environments on AWS). The DNS
+records of `code.nexgile.com` and its certificate are in the same account. Creating
+them waits for the AWS accounts and the delegation of the `nexgile.com` records, which
+are Aryan's (#378, items 1 and 3). `publish.ts` writes to any S3-compatible store, so
+the names below also fit another host.
 
 | Name | Kind | What it is |
 |---|---|---|
 | `NEXGILE_RELEASES_S3_BUCKET` | secret | Bucket name |
 | `NEXGILE_RELEASES_S3_ACCESS_KEY_ID` | secret | Access key with read/write on the bucket |
 | `NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY` | secret | Its secret |
-| `NEXGILE_RELEASES_S3_ENDPOINT` | secret | Endpoint for non-AWS stores, e.g. `https://<account>.r2.cloudflarestorage.com` (leave empty for AWS) |
-| `NEXGILE_RELEASES_S3_REGION` | secret | Optional; defaults to `auto` with an endpoint, `us-east-1` without |
+| `NEXGILE_RELEASES_S3_ENDPOINT` | secret | Empty for AWS S3 (an endpoint is only for another S3-compatible store) |
+| `NEXGILE_RELEASES_S3_REGION` | secret | The bucket's region (`us-east-2`, where D2 starts Nexgile's environments); defaults to `us-east-1` when empty |
 | `NEXGILE_RELEASES_S3_PREFIX` | secret | Optional key prefix if the site is not at the bucket root |
 | `NEXGILE_SITE_URL` | variable | Optional; where the published release is checked, where `prepare` reads `versions.json`, and what manifest.json links use (default `https://code.nexgile.com`) |
 
@@ -537,15 +547,21 @@ Crash reports ([Crash reports and source maps](#crash-reports-and-source-maps), 
 ## Owner checklist
 
 What the owner (Aryan, or whoever runs Nexgile's hosting) sets up before the first
-real release (DSK-04 step 1). Record on issue #428, without values, what was set
+real release (DSK-04 step 1). The signing keys of DSK-01, DSK-02, DSK-03 and DSK-15
+are his too. Record on issue #428, without values, what was set
 and where.
 
-1. **Release host.** An S3-compatible bucket (Cloudflare R2, AWS S3, ...) served over
-   HTTPS at `https://code.nexgile.com` (DNS record and certificate). The public side:
+1. **Release host.** An S3 bucket in AWS `nexgile-production`, private (Block Public
+   Access on), served over HTTPS at `https://code.nexgile.com` by a CloudFront
+   distribution that reads it through Origin Access Control, with the DNS record (Route
+   53) and the ACM certificate (in `us-east-1`, where CloudFront takes certificates) in
+   the same account. The public side:
    - serves files only: no anonymous write and no bucket listing
      (`curl -s https://code.nexgile.com/releases/` has no `ListBucketResult`);
-   - redirects plain HTTP to HTTPS (`301` or `308`), or has no plain-HTTP service;
-   - passes on the `Cache-Control` `publish.ts` sets on each object unchanged:
+   - redirects plain HTTP to HTTPS (`301` or `308`; CloudFront's viewer protocol
+     policy "Redirect HTTP to HTTPS"), or has no plain-HTTP service;
+   - passes on the `Cache-Control` `publish.ts` sets on each object unchanged (on
+     CloudFront, the managed cache policy `UseOriginCacheControlHeaders`):
      `public, max-age=31536000, immutable` for files in a version folder, `no-cache`
      for `releases/latest/`, `releases/beta/` and `versions.json`, so a CDN never
      keeps an old feed;
@@ -565,15 +581,20 @@ and where.
    [How updates are checked](#how-updates-are-checked), with its public key committed
    first), the macOS and Windows signing secrets (DSK-01, DSK-02) and the
    ones [built into the app](#built-into-the-app) (the four Sentry names together, DSK-08).
-5. **Protection**, as the plan allows: limit the `release` environment to `v*` tags
-   (Settings > Environments > Deployment branches and tags), add a required reviewer,
-   and limit who can create `v*` tags with a tag ruleset. On GitHub Free a private
-   repository has no environments, environment secrets or rulesets (the rulesets
-   API answered 403 "Upgrade to GitHub Pro or make this repository public" on
-   2026-11-28): then the secrets are repository secrets and `environment: release`
-   in `release.yml` is confirmed or removed. The release gate (only commits of
-   `main` or `release/*` that passed Validate and Tests) holds on every plan.
-6. **The first public version number** (default `0.16.0`), recorded on #428.
+5. **Protection** (decided on #428; it needs GitHub Team, which Aryan buys, #436 and
+   #392): limit the `release` environment to `v*` tags (Settings > Environments >
+   release > Deployment branches and tags > Selected branches and tags, a tag rule
+   `v*`), and add a tag ruleset on `v*` that lets only Aryan create, update or delete
+   those tags. There are no environment reviewers, since a private repository needs
+   Enterprise for them. With that rule every job that uses the environment runs only
+   on a `v*` tag: run Rollout and Update end-to-end by hand with `--ref v<version>`
+   (Run workflow > Use workflow from > the tag), and a Release dry run from a tag too
+   (on `main` its `build` job stops at the environment). Until Team is bought,
+   GitHub Free gives a private repository no environment rules or rulesets (the
+   rulesets API answered 403 "Upgrade to GitHub Pro or make this repository public"
+   on 2026-11-28). The release gate (only commits of `main` or `release/*` that
+   passed Validate and Tests) holds on every plan.
+6. **The first public version number:** `1.0.0` (decided on #428).
 7. **Rollout** (DSK-05): the repository variable `NEXGILE_ROLLOUT_START_PERCENT`
    (the share a stable release starts at; 10 when unset), who decides to halt a release
    (the owner, Aryan, unless they name a release owner, [A bad release](#a-bad-release)),
@@ -617,8 +638,8 @@ downloaded, so it is only for a publish that stopped part-way.
 Check a published release:
 
 ```bash
-gh release view v0.16.0-rc.1 --json isPrerelease,assets
-gh release download v0.16.0-rc.1 -D /tmp/rc && cd /tmp/rc && gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --check SHA256SUMS
+gh release view v1.0.0-rc.1 --json isPrerelease,assets
+gh release download v1.0.0-rc.1 -D /tmp/rc && cd /tmp/rc && gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --check SHA256SUMS
 curl -fsS https://code.nexgile.com/releases/versions.json | head -20
 gh run view <run id> --log > run.log && grep -c "BEGIN PGP PRIVATE KEY" run.log   # 0
 ```
@@ -652,10 +673,10 @@ the field, so it is never held back.
 
 ```bash
 # On a folder laid out like the bucket (a publish.ts --dry-run output)
-bun run release:rollout 0.16.0 --percent 25 --dry-run dist/release-site
+bun run release:rollout 1.0.0 --percent 25 --dry-run dist/release-site
 grep -H stagingPercentage dist/release-site/releases/latest/*.yml
-# On the live feed, without a rebuild
-gh workflow run rollout.yml -f version=0.16.0 -f percent=25 -f channel=stable -f edition=standard
+# On the live feed, without a rebuild; on the release's tag, the only refs the release environment allows
+gh workflow run rollout.yml --ref v1.0.0 -f version=1.0.0 -f percent=25 -f channel=stable -f edition=standard
 ```
 
 The **Rollout** workflow (`.github/workflows/rollout.yml`) runs by hand only, in the
@@ -685,7 +706,7 @@ consent; proposed alert: more than 20 users in one hour); or user reports.
 1. **Halt** (target: under 10 minutes from the decision). Run Rollout with **percent** 0:
 
    ```bash
-   gh workflow run rollout.yml -f version=<bad> -f percent=0 -f channel=stable -f edition=standard
+   gh workflow run rollout.yml --ref v<bad> -f version=<bad> -f percent=0 -f channel=stable -f edition=standard
    ```
 
    The feeds are `no-cache`, so the next update check of every install sees the halt and is
@@ -722,7 +743,7 @@ and the `.deb`):
 1. install candidate 1 from `https://code.nexgile.com`, open Settings > App and switch to Beta;
 2. publish candidate 2 (Release, by hand from its tag, **rollout percent** 100) and check the
    app offers it after Check Now, installs it and restarts on it;
-3. `gh workflow run rollout.yml -f version=<rc2> -f percent=0 -f channel=beta`, timing it from
+3. `gh workflow run rollout.yml --ref v<rc2> -f version=<rc2> -f percent=0 -f channel=beta`, timing it from
    the decision, and check that a machine (or a fresh profile) still on candidate 1 reports
    "You're up to date" after Check Now.
 
@@ -737,7 +758,7 @@ the runners `release.yml` builds on. Each job:
 1. makes a throwaway update key that A and B trust (its public key in
    `apps/electron/resources/update-keys/`, [How updates are checked](#how-updates-are-checked)),
    builds version B, the checked-out source with the patch number raised and the prerelease
-   tag `rc.<run number>` (`0.16.0` gives `0.16.1-rc.42`, `scripts/release/update-e2e.ts`; set
+   tag `rc.<run number>` (`1.0.0` gives `1.0.1-rc.42`, `scripts/release/update-e2e.ts`; set
    with `bun run release <B>`, which commits nothing), with `--release`, and lays it out as
    `releases/latest/` with `publish.ts --dry-run`, which signs its `SHA256SUMS` with that key;
 2. builds version A, the checked-out version, and installs it: macOS unzips it into
