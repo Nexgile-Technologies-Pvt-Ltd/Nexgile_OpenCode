@@ -1,0 +1,282 @@
+# Cloud infrastructure
+
+The staging and production environments of Cloud and Specs: what they are made of, how they are built and changed,
+who may do what, how each secret is set and rotated, and the addresses customers allow-list (OPS-02, #416). The code
+is in [`infra/tofu`](../../infra/tofu/README.md); its README has every module's contract and the differences between
+clouds. The desktop app uses none of this.
+
+## Status
+
+| Part | State |
+|---|---|
+| Module contracts, the four clouds' folders for the base modules, `envs/ops` | On `main`, tested on mocked providers ([infra/tofu/README.md](../../infra/tofu/README.md#status)) |
+| The cluster on AWS and GCP, the CDN on AWS | On `main`, tested on mocked providers |
+| `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
+| The cluster on Azure and OCI; `api-service` and `cdn-static-site` on GCP, Azure and OCI | Being written (OPS-02 M2) |
+| Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
+| The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
+
+Sections marked **after apply** are filled in when staging, then production, is first applied. Anything marked
+**Proposed** stays so until Aryan confirms it on #416.
+
+## Where it runs
+
+D2 ([ADR 0002](../adr/0002-runner-hosting.md)) supports AWS, Google Cloud, Azure and Oracle Cloud; each environment's
+`terraform.tfvars` picks one with `cloud`. Nexgile's own environments run on **AWS in `us-east-2`**, with backups in
+`us-west-2` (OPS-06). GCP, Azure and OCI each keep a conformance environment that a workflow applies, tests and destroys
+(OPS-17).
+
+Each environment has its own account (AWS), project (GCP), subscription (Azure) or compartment (OCI):
+
+| Account | Holds |
+|---|---|
+| `ops` | OpenTofu state (`nexgile-ops-tofu-state`), the organisation's audit trail and its bucket (`nexgile-ops-audit-logs`, kept 400 days) |
+| `staging` | the staging environment |
+| `production` | the production environment |
+| `backup`, `dr` | OPS-06's copies and its disaster-recovery drills |
+
+## Components
+
+One environment, by module. Every resource is tagged `nexgile:env`, `nexgile:service`, `nexgile:owner` and
+`nexgile:cost-center` (OPS-08 reads costs by these tags).
+
+| Component | Module | On AWS |
+|---|---|---|
+| Network: per zone a private, a public and a runner subnet; NAT with fixed addresses; flow logs | `network` | VPC, NAT gateways with Elastic IPs |
+| Keys `data`, `workspace-secrets`, `backups`, rotated | `kms` | KMS, `alias/nexgile-<env>-<purpose>` |
+| Secret entries, never with a value | `secrets` | Secrets Manager, `nexgile/<env>/<NAME>` |
+| Image repositories `platform-api` and `cloud-runner`, immutable tags, scanned on push | `registry` | ECR, `nexgile-<env>/<image>` |
+| Buckets `objects`, `exports`, `web-static`, `web-frames`, `backups` | `object-storage` | S3, public access blocked, SSE-KMS |
+| PostgreSQL 16, point-in-time recovery, no public address | `postgres` | RDS; standby and deletion protection in production |
+| DNS zone, certificates, email records (SPF, DKIM, DMARC) | `dns-tls` | Route 53, ACM |
+| Kubernetes (D2): one cluster, a system pool only | `cluster` | EKS Auto Mode |
+| platform-api and the knowledge extract service | `api-service` | Pods on their own node pool, an internal load balancer |
+| Runner hosts: one microVM pod and one volume per workspace | `runner-hosts` (OPS-11) | Node pool with `isolated-sandbox` |
+| The web app and the frames site behind a CDN | `cdn-static-site` | CloudFront, AWS WAF |
+| Monthly budget and alerts | `budgets` | AWS Budgets |
+| GitHub Actions' deploy and launch-status roles, by OIDC | `ci-access` | IAM roles |
+
+```
+                      Browser
+                         |
+       HTTPS app.<domain>|                  HTTPS frames.<frames domain>
+                         v                              |
+        +------------------------------+                v
+        | CDN + WAF  (cdn-static-site) |     +---------------------+
+        | web-static bucket            |     | CDN: web-frames     |
+        +------------------------------+     +---------------------+
+              | /api/*, /mcp, /.well-known/*  (rate limit, body limit)
+              v  TLS, inside the network
+     +-------------------------------------------------- private subnets --+
+     |  internal load balancer  -->  platform-api pods (api-service)       |
+     |                               |  internal listener, TLS            |
+     |                               |  (runner API, /metrics, operators) |
+     |                               v                                    |
+     |  PostgreSQL 16 (postgres) <-- platform-api only                    |
+     |  knowledge extract service <-- platform-api only, no internet      |
+     +--------------------------------------------------------------------+
+     +--------------------------------------------------- runner subnets -+
+     |  runner pods, one microVM each (runner-hosts)                      |
+     |  reach only: the egress gateway, the internal listener, collector  |
+     +--------------------------------------------------------------------+
+              |                                      |
+              v                                      v
+     NAT, fixed addresses  --> internet      buckets objects/exports, secrets,
+     (egress IPs below)                      keys, registry (cloud services)
+```
+
+## Network rules
+
+- PostgreSQL accepts connections only from platform-api's identity; the runner subnets have no route to it.
+- platform-api's internal listener (`PLATFORM_INTERNAL_PORT`) is on a private address that only the runner subnets and
+  the collector reach. The public path never routes to it, and `/metrics` also needs `PLATFORM_METRICS_TOKEN`.
+- **The internal listener uses TLS on every cloud** (D2): `api-service`'s `internal_tls` mounts the certificate and key
+  that `PLATFORM_INTERNAL_TLS_CERT` and `PLATFORM_INTERNAL_TLS_KEY` name, and `api-service` refuses platform-api without
+  it. `PLATFORM_INTERNAL_PLAINTEXT_OK` is never set.
+- The API has no internet address: on AWS, CloudFront reaches its internal load balancer through a VPC origin, and
+  OPS-13's edge (1,200 requests per minute per address, 50 MB bodies) is in the CDN's web ACL.
+- Everything leaves the private and runner subnets through NAT, so every outbound connection comes from one of the
+  addresses under [Egress addresses](#egress-addresses).
+- Operators reach the database only through short-lived, logged sessions (the provider's session manager or an
+  identity-aware proxy), never through a public address.
+
+## Building an environment from nothing
+
+In this order. Steps 1 and 3 need Aryan; the rest is the engineer applying the environment, signed in through IAM
+Identity Center with MFA.
+
+1. **Accounts (Aryan, #378).** The `ops`, `staging` and `production` accounts in the AWS Organization; IAM Identity
+   Center with the engineers' permission set; the `nexgile-break-glass` role in each account; the `ops` account as
+   CloudTrail's delegated administrator (set from the management account, needed for the organisation trail).
+2. **`envs/ops`.** Its first apply has no state bucket yet, so it starts with local state:
+
+   ```bash
+   tofu -chdir=infra/tofu/envs/ops init -backend=false
+   tofu -chdir=infra/tofu/envs/ops apply
+   tofu -chdir=infra/tofu/envs/ops init -migrate-state
+   ```
+
+   The last command moves the local state into `nexgile-ops-tofu-state` (its `backend.tf`). Delete the local state
+   files (`terraform.tfstate*`) once `tofu -chdir=infra/tofu/envs/ops plan` shows no change.
+3. **`envs/<env>`'s values.** `terraform.tfvars` holds the account id, `cloud`, the region, the CIDR range, the zones,
+   `cluster.admin_identities` (the engineers' Identity Center role and `nexgile-break-glass`), `monthly_budget_usd` and
+   `alert_recipients` (Aryan: the ops email and the on-call channel), and the domain names.
+4. **First apply.** `kubernetes_manifest` reads the cluster when OpenTofu plans, so the cluster goes first:
+
+   ```bash
+   tofu -chdir=infra/tofu/envs/staging init
+   tofu -chdir=infra/tofu/envs/staging apply -target=module.cluster
+   tofu -chdir=infra/tofu/envs/staging apply
+   ```
+
+5. **DNS.** `tofu -chdir=infra/tofu/envs/<env> output` gives the zone's name servers; Aryan delegates `<domain>` to
+   them from `nexgile.com`. On GCP and OCI the zone is signed with DNSSEC (on Azure after the step below), so its DS
+   record goes to the parent as well; on AWS the zone is not signed. Certificates are issued once the delegation
+   resolves.
+6. **Secret values.** Set each entry as in [Secrets](#secrets). platform-api does not start until its secrets have
+   values.
+7. **Database roles.** Run [`infra/db/bootstrap-roles.sql`](../../infra/db/bootstrap-roles.sql) with the `postgres`
+   module's admin credentials (`admin_secret_ref`), then set the three passwords with psql's `\password`
+   ([infra/tofu/README.md](../../infra/tofu/README.md#database-roles)). Put the same passwords into `DATABASE_URL`,
+   `DATABASE_SYSTEM_URL` and `DATABASE_MIGRATOR_URL`.
+8. **Deploy** with OPS-03's `cloud-deploy.yml` ([deploy.md](deploy.md)), which migrates the database before it
+   deploys.
+9. **Record** the environment's egress addresses below, and the database role check under
+   [Records](#records).
+
+### One-time steps by cloud
+
+Steps that OpenTofu's providers cannot do, run once per environment by the engineer:
+
+| Cloud | Step |
+|---|---|
+| GCP | Before the first apply: `gcloud beta services identity create --service=sqladmin.googleapis.com`, which creates Cloud SQL's service agent; an instance with a customer-managed key needs it first. The modules turn on no API except Container Scanning, so turn on the ones they use: `gcloud services enable compute.googleapis.com container.googleapis.com sqladmin.googleapis.com servicenetworking.googleapis.com secretmanager.googleapis.com cloudkms.googleapis.com dns.googleapis.com artifactregistry.googleapis.com certificatemanager.googleapis.com storage.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com billingbudgets.googleapis.com monitoring.googleapis.com`. |
+| GCP | After the first apply: write the database admin password into the empty `admin_secret_ref` secret. |
+| Azure | After the first apply: sign the zone with `az network dns dnssec-config create --resource-group nexgile-<env> --zone-name <domain>`, then add its DS record at the parent (the azurerm provider cannot turn DNSSEC on). |
+| OCI | Certificates: OCI issues no public certificates, so `certificate_names` stays empty until #416 decides where they come from. |
+
+## Changing an environment
+
+Every change is a commit to `infra/tofu` on `main` with its plan reviewed, then:
+
+```bash
+tofu -chdir=infra/tofu/envs/<env> plan -out=plan.bin
+tofu -chdir=infra/tofu/envs/<env> apply plan.bin
+```
+
+Staging first, production after the same plan has been applied to staging. OPS-03's nightly workflow runs
+`tofu plan -detailed-exitcode` on each environment: exit 2 means the cloud no longer matches the code (drift), which
+is fixed by applying the code or by changing the code, never by leaving it. No secret value is ever an OpenTofu input,
+so state holds no secret.
+
+## Who has which role
+
+Every human is in IAM Identity Center with MFA. Nobody has long-lived cloud keys, and GitHub Actions has none either.
+
+| Role | Who | May | May not |
+|---|---|---|---|
+| Engineers (Identity Center permission set) | The engineers who apply environments, named by Aryan | Apply `envs/<env>`; cluster admin (`cluster.admin_identities`) | Read secret values (each secret denies everyone but its readers and break-glass) |
+| `nexgile-break-glass` | Aryan, for incidents only; every use is in the audit trail | Everything, including reading secrets and deleting audit logs | |
+| `nexgile-<env>-deploy` (`ci-access`) | GitHub Actions jobs in the GitHub environment `<env>` only, by OIDC | Push images, upload the web build, invalidate the CDN, change the services' namespaces in the cluster | Read secret values; change IAM or key policies; delete or change the database; delete a bucket or change its policy or lifecycle (an explicit deny) |
+| `nexgile-<env>-launch-status` (`ci-access`) | GitHub Actions jobs in `<env>-launch-status` | Start platform-api's `scripts/launch-status.ts` task and read its output (OPS-10) | Anything else |
+| platform-api's workload identity | platform-api's pods | Read its own secrets; read and write `objects` and `exports`; connect to the database | Reach other buckets, other secrets or the cloud's APIs beyond those |
+| Migration task (OPS-03) | The deploy workflow's migration job | Read `DATABASE_MIGRATOR_URL` | The service's other secrets |
+| Runners | Runner pods | Nothing: no cloud identity and no service account token | |
+| Operator (OPS-02 step 8) | **Proposed**, M4: on-call engineers | Start one-off tasks of the platform-api image (OPS-13 and OPS-16's `admin` commands, OPS-10's launch status) and run OPS-06's restores into new instances | Read secret values; change IAM |
+| Read-only support (OPS-02 step 8) | **Proposed**, M4 | Read resources, logs and metrics | Read secret values or data |
+
+The deploy role's trust names exactly `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:<env>`, so a
+staging job can never take the production role.
+
+**Cutting off the deploy role** (a compromised workflow, [security-incident.md](../runbooks/security-incident.md)):
+replace its trust policy with one that allows nobody, which stops new sessions, and revoke the sessions already issued
+(IAM's "Revoke active sessions" on the role, which denies tokens issued before now). OIDC has no stored secret to
+rotate. Once the cause is fixed, `tofu apply` restores the trust from the code.
+
+## Secrets
+
+`secrets` creates one empty entry per name, readable only by the identities listed for it, and platform-api reads each
+from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). Values are set by a person, never by OpenTofu:
+
+| Cloud | Entry | Set a value from a file |
+|---|---|---|
+| AWS | `nexgile/<env>/<NAME>` | `aws secretsmanager put-secret-value --secret-id nexgile/<env>/<NAME> --secret-string file://<file>` |
+| GCP | `nexgile-<env>-<NAME>` | `gcloud secrets versions add nexgile-<env>-<NAME> --data-file=<file>` |
+| Azure | `<name>` in lower case with `-` for `_`, in the environment's Key Vault | `az keyvault secret set --vault-name <vault> --name <name> --file <file>` |
+| OCI | `nexgile-<env>-<NAME>` in the environment's vault | A new secret version in the console |
+
+Write the value into a file only you can read (`umask 077`), never on the command line, where it would stay in the
+shell's history, and delete the file afterwards.
+
+| Secret | Set by | Value | Rotate |
+|---|---|---|---|
+| `DATABASE_URL`, `DATABASE_SYSTEM_URL` | Engineer | `postgres://nexgile_app:…@<endpoint>:5432/nexgile?sslmode=verify-full`, and the same for `nexgile_system` | [Database passwords](#database-passwords) |
+| `DATABASE_MIGRATOR_URL` | Engineer | The same for `nexgile_migrator`; only OPS-03's migration task reads it | [Database passwords](#database-passwords) |
+| `PLATFORM_MASTER_KEY` | Engineer | `openssl rand -base64 32` | [secrets-and-keys.md](secrets-and-keys.md#rotating-the-master-key) |
+| `PLATFORM_OIDC_CLIENT_SECRET` | Aryan, from the account server's owner | The account server's client secret for this environment | [Restart rotation](#a-restart-rotation), after the owner issues a new one; the owner revokes the old one afterwards |
+| `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_WEBHOOK_SECRET`, `GITHUB_APP_CLIENT_SECRET` | Engineer, from the App's settings page on GitHub | As GitHub gives them | [github-app.md](github-app.md#rotating-the-key-and-secrets) |
+| `PLATFORM_UNSUBSCRIBE_KEY` | Engineer | `openssl rand -base64 32` | Move the current key into `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS`, set a new one, restart; drop the old one 90 days later ([platform-api.md](platform-api.md)) |
+| `PLATFORM_SMTP_URL` | Engineer, from the email provider | `smtps://<user>:<password>@<host>:465` | New credentials at the provider, [restart rotation](#a-restart-rotation), then revoke the old ones there |
+| `PLATFORM_METRICS_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation); give the collector the new token in the same change |
+| `PLATFORM_OPERATOR_TOKEN` | Engineer | `openssl rand -hex 32` | [Restart rotation](#a-restart-rotation) |
+| `INTERNAL_TLS_CERT`, `INTERNAL_TLS_KEY` | Engineer | A certificate for the internal listener's name and its key, from the environment's internal CA (OPS-11) | Issue a new pair from the same CA, set both, [restart rotation](#a-restart-rotation). Runners trust the CA, not the certificate |
+| `KNOWLEDGE_EXTRACT_TOKEN` (once SAG-02's extract service is applied) | Engineer | `openssl rand -hex 32` | Set it, then restart the extract service and platform-api together; extractions between the two restarts fail |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | Not used where platform-api has a workload identity (every D2 cloud) | | |
+| Error-tracking DSN (OPS-04 M2) | Engineer | From the error-tracking project | [Restart rotation](#a-restart-rotation) |
+| The billing provider's key and webhook secret (PLT-16) | Aryan, when D9 picks a provider | | The provider's own procedure |
+
+### A restart rotation
+
+For a secret that platform-api reads only at start:
+
+1. Set the new value (the table above).
+2. Restart platform-api's deployment. It replaces one pod at a time and keeps the old pod until the new one is ready,
+   so `/healthz` never fails:
+
+   ```bash
+   kubectl -n nexgile-platform-api rollout restart deployment/platform-api
+   kubectl -n nexgile-platform-api rollout status deployment/platform-api
+   ```
+
+3. Revoke the old value where it was issued (a token: nothing to revoke once no pod has it).
+4. Write the time of step 3 in the incident or change record.
+
+While pods restart, old and new pods hold different values: an operator's request or a scrape that reaches an old pod
+with the new token gets 401, and succeeds once the restart is done.
+
+**Rotations with a previous value.** The master key, the webhook secret and the unsubscribe key are rotated with a
+second value that platform-api also accepts (`PLATFORM_MASTER_KEYS_PREVIOUS`, `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS`,
+`PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS`). An empty secret file stops platform-api, so these are not in the environment's
+list of secrets between rotations: the rotation adds the name to `secrets` and to `api-service`'s `secret_refs` in a
+reviewed change, sets its value, restarts, and a second change removes it when the old value is no longer accepted.
+
+### Database passwords
+
+PostgreSQL keeps one password per role, so a role's open connections stay up but a new connection needs the new
+password. Do this in a quiet hour, steps 2 to 4 within a minute:
+
+1. Make a new password (`openssl rand -hex 24`) and the URL that holds it.
+2. In psql as the admin user: `\password nexgile_app` (or `nexgile_system`, `nexgile_migrator`).
+3. Set the URL's secret.
+4. [Restart platform-api](#a-restart-rotation) (not needed for `nexgile_migrator`, which only the migration task uses).
+
+## Egress addresses
+
+**After apply.** Customers who allow-list Nexgile's addresses use these. They change only when an environment's
+`network` is rebuilt, which is announced first.
+
+| Environment | Addresses | Used by |
+|---|---|---|
+| production | after apply (`tofu -chdir=infra/tofu/envs/production output -json`, `nat_egress_ips`) | platform-api: webhooks, GitHub, email, AI providers |
+| production, runners | after apply (`runner-hosts`'s `egress_ips`) | workspaces: Git, packages, the internet through RUN-09's gateway |
+| staging | after apply | |
+
+## Records
+
+What OPS-02 asks to be written down here once known.
+
+- **Internal listener:** TLS on every cloud, not `PLATFORM_INTERNAL_PLAINTEXT_OK` (D2, [Network rules](#network-rules)).
+- **Database roles and `BYPASSRLS`:** no role needs `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)): the
+  migrator and the system role see every row through PLT-02's `platform_roles` policy. The admin user needs only
+  `CREATEROLE`, plus `CREATEDB` when the application database does not exist yet. **After apply:** the provider's
+  documented answer for its admin user and the output of `bootstrap-roles.sql` on staging.
