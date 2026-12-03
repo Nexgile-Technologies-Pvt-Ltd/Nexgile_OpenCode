@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { agentTurnRequests, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
@@ -45,8 +46,12 @@ test('a long model list uses the same single-line rows in the active connection 
   const chip = window.getByRole('button', { name: /^Model 0\b/i })
   const first = window.getByRole('menuitem', { name: /^Model 0\b/ })
   const last = window.getByRole('menuitem', { name: /^Model 49\b/ })
+  // The menu slides in as it opens: positions are read once that has ended
+  const opened = (item: Locator) => item.locator('xpath=ancestor::*[@role="menu"][1]')
+    .evaluate(menu => Promise.all(menu.getAnimations().map(animation => animation.finished.catch(() => undefined))))
   const checkList = async () => {
     await expect(first).toBeVisible()
+    await opened(first)
     await expect(first).toHaveText('Model 0')
     await expect(window.getByText('Provided by the test API connection')).toHaveCount(0)
     const second = window.getByRole('menuitem', { name: /^Model 1\b/ })
@@ -87,6 +92,7 @@ test('a long model list uses the same single-line rows in the active connection 
   await selectedChip.click()
   const heading = window.getByText('Using Second API key', { exact: true })
   await expect(heading).toBeVisible()
+  await opened(heading)
   const headingBox = (await heading.boundingBox())!
   await checkList()
   expect((await heading.boundingBox())!.y).toBeCloseTo(headingBox.y, 0)
