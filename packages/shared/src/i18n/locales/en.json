@@ -8948,6 +8948,8 @@
   "threads.chat.updateFromBase.refusedDirty": "Update from base refused: “{{title}}” has uncommitted changes to tracked files.",
   "threads.chat.updateFromBase.refusedMerging": "Update from base refused: a merge is already in progress in the worktree of “{{title}}”.",
   "threads.chat.updateFromBase.upToDate": "Update from base: “{{title}}” already has everything from {{base}}.",
+  "threads.chat.workItemRun": "Started from {{key}} for {{person}}.",
+  "threads.chat.workItemRunNoPerson": "Started from {{key}}.",
   "threads.chat.working": "The coordinator is working…",
   "threads.chat.you": "You",
   "threads.commands.alreadyPaused": "The workstream is already paused",

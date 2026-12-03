@@ -175,7 +175,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
       // THR-16: what the PR watcher saw goes under the thread's card too.
       // THR-17: Keep this one goes under the kept attempt's card.
       // THR-10: two threads that keep messaging each other: under the card of the one that wrote last. THR-24: a thread's idle notice goes under its card too.
-      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake' || entry.event === 'attempt_kept' || entry.event === 'folder_answer') && entry.threadId ? `card:${entry.threadId}` : undefined
+      // HND-02: "Started from NEX-12 for Dana" goes under the card of the thread a work item run started.
+      return (entry.event === 'insights_offer' || entry.event === 'pr_watch' || entry.event === 'messaging_loop' || entry.event === 'idle_wake' || entry.event === 'attempt_kept' || entry.event === 'folder_answer' || entry.event === 'work_item_run') && entry.threadId ? `card:${entry.threadId}` : undefined
     default:
       return undefined
   }

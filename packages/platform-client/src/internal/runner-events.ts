@@ -5,7 +5,7 @@
  * RUN-05 started the file with its three repository trust types; PLT-15 added the launch types (the thread notices,
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
- * `browser_project_file.*`). HND-02 adds its own.
+ * `browser_project_file.*`); HND-02 `work_item_thread.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -154,6 +154,33 @@ export const BrowserProjectFileChangedData = z.strictObject({
   contentHash: z.string().regex(/^[0-9a-f]{64}$/),
 })
 
+// --- HND-02 ---------------------------------------------------------------------------------------------------------
+
+/** A thread's state (`ThreadState` of `packages/shared/src/threads/state.ts`). */
+const ThreadStateName = z.enum(['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'])
+
+/** The most characters of a summary the event carries (HND-02's `WORK_ITEM_SYNC_TEXT_MAX`). */
+export const WORK_ITEM_EVENT_SUMMARY_MAX = 2_000
+
+/**
+ * HND-02: a work item thread (Run in cloud) changed: its state, its pull request, its branch or why it stopped, at most
+ * one every 2 seconds per thread (the latest wins). `runId` names the cloud run that started it; platform-api finds the
+ * run by it and checks the run's workspace against the runner's token, never this event's. `summary` is the thread's
+ * last report summary (model text, cut to 2,000 characters): platform-api masks secrets in it before an item stores it,
+ * as the blocked reason or a comment. Never the task, the brief or messages.
+ */
+export const WorkItemThreadChangedData = z.strictObject({
+  runId: z.string().min(1).max(200),
+  threadId: z.string().min(1).max(200),
+  state: ThreadStateName,
+  pr: z.strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']) }).optional(),
+  branch: z.string().min(1).max(300).optional(),
+  summary: z.string().max(WORK_ITEM_EVENT_SUMMARY_MAX).optional(),
+  stopReason: Code.optional(),
+  spentUsd: z.number().min(0).finite(),
+  at: iso,
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -176,6 +203,7 @@ export const RUNNER_EVENT_TYPES = {
   'browser_secret.deleted': BrowserSecretChangedData,
   'browser_project_file.approved': BrowserProjectFileChangedData,
   'browser_project_file.revoked': BrowserProjectFileChangedData,
+  'work_item_thread.changed': WorkItemThreadChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

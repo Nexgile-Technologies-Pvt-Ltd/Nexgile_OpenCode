@@ -36,8 +36,11 @@ export interface ThreadFirstMessageInput {
   doneWhen?: readonly string[]
   /** THR-06: the project verifies threads before review (and the thread has lines to check). */
   verify?: boolean
-  /** THR-15: the project's "How threads land their work", for a thread with a branch of its own. */
-  landing?: { landing: ThreadLanding; landingPrompt?: string }
+  /**
+   * THR-15: the project's "How threads land their work", for a thread with a branch of its own. HND-02: a work
+   * item thread's PR title starts with `titlePrefix` (`NEX-12: `).
+   */
+  landing?: { landing: ThreadLanding; landingPrompt?: string; titlePrefix?: string }
   /** THR-10: the threads it waited for, with their branches and last reports. */
   waitedFor?: readonly ThreadWaitPeer[]
   /** THR-10: the threads that wait for it. */

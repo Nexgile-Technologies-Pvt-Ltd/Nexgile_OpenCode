@@ -1231,6 +1231,38 @@ export class ProjectCoordinator {
     return this.createThread(workspaceId, project, fields)
   }
 
+  /**
+   * HND-02: a thread for a work item (**Run in cloud**, or HND-03 on the desktop): in a worktree of its own, with the
+   * item on its record. Its card is posted under no message, as a scheduled run's is, with "Started from NEX-12 for
+   * Dana" (`work_item_run`) under it. Throws as `createThread` does (`ThreadStartRefusal` for the Daily cap).
+   */
+  startWorkItemThread(
+    workspaceId: string,
+    project: LoadedProject,
+    fields: {
+      title: string; task: string; doneWhen: readonly string[]; budgetUsd?: number; mode?: 'code' | 'chat'
+      workItem: NonNullable<ThreadRecord['workItem']>
+      /** The display name of the person who asked for the run. */
+      requestedBy: string
+    },
+  ): StartThreadToolResult {
+    const { requestedBy, ...rest } = fields
+    const started = this.createThread(workspaceId, project, { ...rest, isolation: 'worktree' })
+    const { workspaceRootPath: root, config } = project
+    appendProjectChatEntry(root, config.slug, {
+      id: newThreadsId('msg'),
+      at: new Date().toISOString(),
+      kind: 'event',
+      event: 'work_item_run',
+      threadId: started.threadId,
+      workItemKey: fields.workItem.key,
+      workItemUrl: fields.workItem.url,
+      requestedBy: requestedBy.replace(/\s+/g, ' ').trim().slice(0, 100),
+    })
+    this.host.changed(workspaceId, config.id)
+    return started
+  }
+
   /** A new Queued thread and its card under `fromEntryId`; it runs as soon as it has a place. */
   private createThread(
     workspaceId: string,
@@ -1243,6 +1275,8 @@ export class ProjectCoordinator {
       repositories?: readonly string[]
       /** The thread that asked for it, and the person's words it passed on. */
       askedBy?: ThreadRecord['askedBy']
+      /** HND-02: the work item it works on. */
+      workItem?: ThreadRecord['workItem']
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1299,6 +1333,7 @@ export class ProjectCoordinator {
       ...(fields.profile && Object.keys(fields.profile).length ? { profile: fields.profile } : {}),
       ...(fields.attempt ? { attempt: fields.attempt } : {}),
       ...(fields.askedBy ? { askedBy: fields.askedBy } : {}),
+      ...(fields.workItem ? { workItem: fields.workItem } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)

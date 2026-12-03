@@ -1020,7 +1020,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'projects:getUsage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'projects:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
-  // threads (64): Project threads and the coordinator.
+  // threads (65): Project threads and the coordinator.
   'threads:getSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'threads:setSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'threads:settingsChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
@@ -1085,6 +1085,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:continueChat': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:compareThreads': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'threads:keepAttempt': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'threads:startWorkItemThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'HND-02: a work item\'s thread (Run in cloud), from platform-api\'s handoff service acting for the person who asked. Its folder only inside the checkouts folder (runner override).' },
 
   // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
