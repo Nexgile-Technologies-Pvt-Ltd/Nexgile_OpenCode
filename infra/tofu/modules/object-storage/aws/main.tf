@@ -1,12 +1,15 @@
 # AWS implementation of the object-storage module (OPS-02 M2): S3 buckets with
 # public access blocked, ACLs off, SSE-KMS with the given key, versioning,
 # lifecycle and CORS as the contract's bucket_settings say, and a policy that
-# refuses any request without TLS. A bucket that holds objects is never
+# refuses any request without TLS. web-static and web-frames are served only
+# through the CDN: CloudFront distributions of this account may read them
+# (cdn-static-site/aws's origin access control). A bucket that holds objects is never
 # force-deleted (force_destroy = false). platform-api reads and writes objects
 # and exports through an EKS Pod Identity role.
 
 data "aws_region" "current" {}
 data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
 
 locals {
   versioned  = { for k, b in var.buckets : k => b if b.versioning }
@@ -113,7 +116,7 @@ resource "aws_s3_bucket_cors_configuration" "this" {
   }
 }
 
-data "aws_iam_policy_document" "tls_only" {
+data "aws_iam_policy_document" "bucket" {
   for_each = var.buckets
   statement {
     sid       = "DenyWithoutTls"
@@ -130,12 +133,38 @@ data "aws_iam_policy_document" "tls_only" {
       values   = ["false"]
     }
   }
+
+  # The CDN reads the web buckets through its origin access control. Only this
+  # account's distributions may; ListBucket makes a missing file a 404, not a 403.
+  dynamic "statement" {
+    for_each = contains(["web-static", "web-frames"], each.key) ? [each.key] : []
+    content {
+      sid       = "CloudFrontReads"
+      effect    = "Allow"
+      actions   = ["s3:GetObject", "s3:ListBucket"]
+      resources = [aws_s3_bucket.this[each.key].arn, "${aws_s3_bucket.this[each.key].arn}/*"]
+      principals {
+        type        = "Service"
+        identifiers = ["cloudfront.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "AWS:SourceAccount"
+        values   = [data.aws_caller_identity.current.account_id]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "AWS:SourceArn"
+        values   = ["arn:${data.aws_partition.current.partition}:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/*"]
+      }
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "this" {
   for_each   = var.buckets
   bucket     = aws_s3_bucket.this[each.key].id
-  policy     = data.aws_iam_policy_document.tls_only[each.key].json
+  policy     = data.aws_iam_policy_document.bucket[each.key].json
   depends_on = [aws_s3_bucket_public_access_block.this]
 }
 

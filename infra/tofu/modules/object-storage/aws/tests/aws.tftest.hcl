@@ -22,6 +22,11 @@ mock_provider "aws" {
       partition = "aws"
     }
   }
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "111111111111"
+    }
+  }
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
@@ -136,5 +141,22 @@ run "no_platform_api_role_without_its_buckets" {
   assert {
     condition     = length(aws_iam_role.platform_api) == 0 && output.platform_api_identity == ""
     error_message = "A bucket set without objects or exports makes no platform-api role."
+  }
+}
+
+run "only_the_account_s_cdn_reads_the_web_buckets" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for b in ["web-static", "web-frames"] : one([for s in data.aws_iam_policy_document.bucket[b].statement : s if s.sid == "CloudFrontReads"]).principals == toset([{ type = "Service", identifiers = toset(["cloudfront.amazonaws.com"]) }])])
+    error_message = "CloudFront may read web-static and web-frames."
+  }
+  assert {
+    condition     = toset(flatten([for s in data.aws_iam_policy_document.bucket["web-static"].statement : [for c in s.condition : c.values] if s.sid == "CloudFrontReads"])) == toset(["111111111111", "arn:aws:cloudfront::111111111111:distribution/*"])
+    error_message = "Only this account's distributions read them."
+  }
+  assert {
+    condition     = alltrue([for b in ["objects", "exports", "backups"] : length([for s in data.aws_iam_policy_document.bucket[b].statement : s if s.sid == "CloudFrontReads"]) == 0])
+    error_message = "No other bucket is readable by the CDN."
   }
 }

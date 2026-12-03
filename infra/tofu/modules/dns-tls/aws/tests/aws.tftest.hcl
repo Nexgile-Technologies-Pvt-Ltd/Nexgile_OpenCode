@@ -20,6 +20,7 @@ mock_provider "aws" {
   }
 }
 
+
 variables {
   env               = "staging"
   zone_name         = "staging.example.com"
@@ -95,4 +96,52 @@ run "a_certificate_outside_the_zone_is_refused" {
     certificate_names = ["app.example.org"]
   }
   expect_failures = [var.certificate_names]
+}
+
+run "cdn_certificates_are_issued_in_us_east_1" {
+  command = apply
+
+  # The mocked provider answers every certificate the same way; the CDN's
+  # come back from us-east-1.
+  override_resource {
+    target = aws_acm_certificate.cdn
+    values = {
+      arn = "arn:aws:acm:us-east-1:111111111111:certificate/11111111-1111-1111-1111-111111111111"
+      domain_validation_options = [{
+        domain_name           = "app.staging.example.com"
+        resource_record_name  = "_cdn.app.staging.example.com."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_cdn.acm-validations.aws."
+      }]
+    }
+  }
+  variables {
+    certificate_names     = ["app.staging.example.com", "api.staging.example.com"]
+    cdn_certificate_names = ["app.staging.example.com"]
+  }
+
+  assert {
+    condition     = aws_acm_certificate.cdn["app.staging.example.com"].region == "us-east-1" && aws_acm_certificate_validation.cdn["app.staging.example.com"].region == "us-east-1"
+    error_message = "CloudFront's certificates are requested and validated in us-east-1."
+  }
+  assert {
+    condition     = keys(aws_acm_certificate.cdn) == ["app.staging.example.com"] && keys(aws_acm_certificate.this) == ["api.staging.example.com"]
+    error_message = "The CDN's names get us-east-1 certificates; the rest stay in the environment's region."
+  }
+  assert {
+    condition     = strcontains(output.certificate_ids["app.staging.example.com"], ":us-east-1:") && strcontains(output.certificate_ids["api.staging.example.com"], ":us-east-2:")
+    error_message = "certificate_ids maps each name to the validated certificate in the region its user needs."
+  }
+  assert {
+    condition     = aws_route53_record.validation["app.staging.example.com"].name == "_cdn.app.staging.example.com." && aws_route53_record.validation["app.staging.example.com"].zone_id == aws_route53_zone.this.zone_id
+    error_message = "A us-east-1 certificate is validated through this zone too."
+  }
+}
+
+run "a_cdn_name_outside_certificate_names_is_refused" {
+  command = plan
+  variables {
+    cdn_certificate_names = ["frames.staging.example.com"]
+  }
+  expect_failures = [var.cdn_certificate_names]
 }

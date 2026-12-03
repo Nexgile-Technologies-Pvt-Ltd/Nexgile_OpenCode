@@ -1,0 +1,21 @@
+{
+  "/frame.html": {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline' https://frames.staging.example-frames.com/kit/; style-src 'unsafe-inline' https://frames.staging.example-frames.com/kit/; font-src https://frames.staging.example-frames.com/kit/ data:; img-src data: blob:; media-src data: blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors https://app.staging.example.com",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()"
+  },
+  "/kit/*": {
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "public, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "cross-origin"
+  },
+  "/kit/artifact-kit.js": {
+    "Content-Type": "text/javascript; charset=utf-8"
+  }
+}

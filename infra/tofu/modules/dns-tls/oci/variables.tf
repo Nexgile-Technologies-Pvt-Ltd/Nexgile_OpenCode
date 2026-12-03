@@ -58,6 +58,16 @@ variable "certificate_names" {
   }
 }
 
+variable "cdn_certificate_names" {
+  description = "The certificate_names the CDN serves (the app and frames hosts). A cloud whose CDN takes certificates from one place issues these there: on AWS, CloudFront uses only us-east-1. Clouds whose CDN takes the usual certificates ignore it."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(setsubtract(toset(var.cdn_certificate_names), toset(var.certificate_names))) == 0
+    error_message = "Each CDN certificate name must also be in certificate_names."
+  }
+}
+
 variable "email" {
   description = "Email sending records for the sending domain (values from the email provider chosen under D9; PLT-12 sends the mail). Null until the provider is chosen."
   type = object({

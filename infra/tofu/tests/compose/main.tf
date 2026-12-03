@@ -120,21 +120,23 @@ module "postgres" {
 }
 
 module "dns" {
-  source            = "../../modules/dns-tls"
-  env               = var.env
-  zone_name         = var.domain
-  certificate_names = [local.app_host]
-  records           = [{ name = "app", type = "CNAME", values = [module.cdn_app.cdn_host_name] }]
-  tags              = local.tags
+  source                = "../../modules/dns-tls"
+  env                   = var.env
+  zone_name             = var.domain
+  certificate_names     = [local.app_host]
+  cdn_certificate_names = [local.app_host]
+  records               = [{ name = "app", type = "CNAME", values = [module.cdn_app.cdn_host_name] }]
+  tags                  = local.tags
 }
 
 module "dns_frames" {
-  source            = "../../modules/dns-tls"
-  env               = var.env
-  zone_name         = var.frames_domain
-  certificate_names = [local.frames_host]
-  records           = [{ name = "frames", type = "CNAME", values = [module.cdn_frames.cdn_host_name] }]
-  tags              = local.tags
+  source                = "../../modules/dns-tls"
+  env                   = var.env
+  zone_name             = var.frames_domain
+  certificate_names     = [local.frames_host]
+  cdn_certificate_names = [local.frames_host]
+  records               = [{ name = "frames", type = "CNAME", values = [module.cdn_frames.cdn_host_name] }]
+  tags                  = local.tags
 }
 
 module "cdn_app" {
