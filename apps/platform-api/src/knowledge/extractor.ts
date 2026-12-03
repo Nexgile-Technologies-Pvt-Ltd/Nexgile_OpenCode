@@ -159,6 +159,8 @@ export interface ServiceExtractorOptions {
   timeoutMs: number
   maxChars: number
   fetch?: typeof fetch
+  /** Each file's result (`knowledge_extract_requests_total{result}`): converted, refused with a reason, or no usable answer. */
+  onResult?: (result: 'ok' | 'refused' | 'error') => void
 }
 
 /** What the extract service answers. */
@@ -173,41 +175,56 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
   return {
     mode: 'service',
     async extract(bytes, contentType, opts = {}) {
-      // The service has its own timeout; this one also covers the transfer of the bytes and of the answer.
-      const signals = [AbortSignal.timeout(options.timeoutMs + 15_000), ...(opts.signal ? [opts.signal] : [])]
-      let res: Response
       try {
-        res = await doFetch(endpoint, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${options.token}`, 'content-type': contentType },
-          body: bytes,
-          signal: AbortSignal.any(signals),
-        })
+        const out = await call(bytes, contentType, opts.signal)
+        options.onResult?.('ok')
+        return out
       } catch (err) {
-        throw new ExtractUnavailable(`the extract service did not answer (${err instanceof Error ? err.name : 'error'})`)
+        options.onResult?.(err instanceof ExtractError ? 'refused' : 'error')
+        throw err
       }
-      if (res.status === 422) {
-        const body = (await res.json().catch(() => ({}))) as ExtractAnswer
-        if (body.reason && (EXTRACT_FAILURES as readonly string[]).includes(body.reason)) throw new ExtractError(body.reason)
-        throw new ExtractUnavailable('the extract service answered 422 without a reason')
-      }
-      if (res.status !== 200) {
-        await res.body?.cancel().catch(() => undefined)
-        throw new ExtractUnavailable(`the extract service answered ${res.status}`)
-      }
-      const body = (await res.json().catch(() => ({}))) as ExtractAnswer
-      if (typeof body.markdown !== 'string') throw new ExtractUnavailable('the extract service answered without Markdown')
-      if (body.markdown.length > options.maxChars) throw new ExtractError('too_large')
-      return { markdown: body.markdown }
     },
+  }
+
+  async function call(bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined): Promise<{ markdown: string }> {
+    // The service has its own timeout; this one also covers the transfer of the bytes and of the answer.
+    const signals = [AbortSignal.timeout(options.timeoutMs + 15_000), ...(signal ? [signal] : [])]
+    let res: Response
+    try {
+      res = await doFetch(endpoint, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${options.token}`, 'content-type': contentType },
+        body: bytes,
+        signal: AbortSignal.any(signals),
+      })
+    } catch (err) {
+      throw new ExtractUnavailable(`the extract service did not answer (${err instanceof Error ? err.name : 'error'})`)
+    }
+    if (res.status === 422) {
+      const body = (await res.json().catch(() => ({}))) as ExtractAnswer
+      if (body.reason && (EXTRACT_FAILURES as readonly string[]).includes(body.reason)) throw new ExtractError(body.reason)
+      throw new ExtractUnavailable('the extract service answered 422 without a reason')
+    }
+    if (res.status !== 200) {
+      await res.body?.cancel().catch(() => undefined)
+      throw new ExtractUnavailable(`the extract service answered ${res.status}`)
+    }
+    const body = (await res.json().catch(() => ({}))) as ExtractAnswer
+    if (typeof body.markdown !== 'string') throw new ExtractUnavailable('the extract service answered without Markdown')
+    // Past the character cap is the file's own limit, not the service's fault.
+    if (body.markdown.length > options.maxChars) throw new ExtractError('too_large')
+    return { markdown: body.markdown }
   }
 }
 
 /** The extractor of the configured mode. */
-export function extractorFor(config: Pick<KnowledgeConfig, 'extractMode' | 'extractUrl' | 'extractToken' | 'extractTimeoutMs' | 'extractMaxChars' | 'extractMaxRssMb'>): KnowledgeExtractor {
+export function extractorFor(
+  config: Pick<KnowledgeConfig, 'extractMode' | 'extractUrl' | 'extractToken' | 'extractTimeoutMs' | 'extractMaxChars' | 'extractMaxRssMb'>,
+  opts: Pick<ServiceExtractorOptions, 'onResult'> = {},
+): KnowledgeExtractor {
   if (config.extractMode === 'service') {
     if (!config.extractUrl || !config.extractToken) throw new Error('knowledge: service mode needs KNOWLEDGE_EXTRACT_URL and KNOWLEDGE_EXTRACT_TOKEN')
-    return serviceExtractor({ url: config.extractUrl, token: config.extractToken, timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars })
+    return serviceExtractor({ url: config.extractUrl, token: config.extractToken, timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars, ...opts })
   }
   return processExtractor({ timeoutMs: config.extractTimeoutMs, maxChars: config.extractMaxChars, maxRssMb: config.extractMaxRssMb })
 }

@@ -1,3 +1,8 @@
+---
+owner: SPC-02
+last_reviewed: 2026-11-30
+alerts: [SpecsCollabFanoutDisconnected, SpecsCollabMaterializeFailing, SpecsCollabSchemaRejections]
+---
 # Documents not syncing
 
 Status: Proposed with SPC-02 (#415). Alerts: `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`

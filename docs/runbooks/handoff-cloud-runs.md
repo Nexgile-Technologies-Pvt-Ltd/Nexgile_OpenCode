@@ -1,3 +1,8 @@
+---
+owner: HND-02
+last_reviewed: 2026-12-03
+alerts: [HandoffCloudRunsFailing, HandoffRunnerUnavailable]
+---
 # Cloud runs of work items failing
 
 Status: Proposed with HND-02 (#411). Alerts: `HandoffCloudRunsFailing` and `HandoffRunnerUnavailable` (both ticket), in

@@ -32,6 +32,7 @@ import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
 import { png } from './attachment-fixtures.ts'
+import { createNote } from '../../knowledge/files.ts'
 
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -122,6 +123,10 @@ interface Scene {
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
   imageId: string | null
   itemFileId: string | null
+  /** SAG-02: a Markdown note of the project, the owner's, stored (its conversion never runs here), when asked for one. */
+  knowledgeFileId: string | null
+  /** SAG-02 M3: that note linked to the design document, when asked for one. */
+  knowledgeLinkId: string | null
 }
 
 /** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
@@ -134,7 +139,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -188,6 +193,8 @@ async function scene(
         phaseId: opts.views ? (await createPhase(tx, wctx(), owner, project.id, { name: 'Beta' })).id : null,
         imageId: null as string | null,
         itemFileId: null as string | null,
+        knowledgeFileId: null as string | null,
+        knowledgeLinkId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -216,8 +223,32 @@ async function scene(
       itemFileId: item ? await readyAttachment(made.projectId, 'work_item', item, 'text/plain', new TextEncoder().encode('build ok\n')) : null,
     }
   }
+  if (opts.knowledge) result = { ...result, knowledgeFileId: await knowledgeNote(made.projectId, opts.knowledge === 'failed') }
+  if (opts.knowledge === 'linked') {
+    const linkId = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id, created_by) values (${linkId}, ${A}, ${result.knowledgeFileId}, 'document', ${made.designId}, ${P.owner.userId})`
+    result = { ...result, knowledgeLinkId: linkId }
+  }
   return result
 }
+
+/**
+ * SAG-02: the owner's note in the project, through the service (outside the routes' rate limit), stored as PLT-17's
+ * server upload; `failed` marks it as a failed conversion (what Retry takes).
+ */
+async function knowledgeNote(projectId: string, failed: boolean): Promise<string> {
+  const file = await createNote(w.t.db, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, {
+    orgId: A,
+    projectId,
+    name: `matrix-${nextKey()}.md`,
+    markdown: '# Matrix\n\nA note of the permission matrix.\n',
+  })
+  if (failed) await w.t.admin`update knowledge_files set status = 'failed', failed_reason = 'convert_error' where id = ${file.id}`
+  return file.id
+}
+
+/** SAG-02: an upload request for one small Markdown file with a new name. */
+const knowledgeUpload = () => ({ files: [{ name: `matrix-${nextKey()}.md`, contentType: 'text/markdown', sizeBytes: 64, sha256: 'b'.repeat(64) }] })
 
 /** SPC-17: the owner's upload through the routes and the in-memory store, then the inspection the class queued. */
 async function readyAttachment(projectId: string, targetType: 'document' | 'work_item', targetId: string, contentType: string, body: Uint8Array): Promise<string> {
@@ -299,11 +330,14 @@ type Caller = FixturePerson | 'anonymous'
 const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 interface RouteCase {
-  /** A project action (its matrix row), `org.read` (every member) or `project.create` (organisation writers). */
-  action: SpecsAction | 'org.read' | 'project.create'
+  /**
+   * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
+   * `org.manage` (the organisation's Owners and Admins: SAG-02's organisation files).
+   */
+  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -579,6 +613,52 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.attachments.info': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/attachments/${s.imageId}/info`) },
   'specs.attachments.delete': { action: 'workItem.write', ok: 204, fresh: { workItems: true, attachments: true }, call: (s, who) => api(who, 'DELETE', `${org()}/attachments/${s.itemFileId}`) },
   'specs.attachments.listForItem': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/attachments`) },
+  // SAG-06 (the checks themselves, their skips, limits and GitHub writes: drift.integration.ts). Everyone who can see the
+  // project reads its drift settings and checks; changing them and Retry are the project's Admins' and Owners'.
+  'specs.drift.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/drift/settings`) },
+  'specs.drift.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/drift/settings`, { comment: true }) },
+  'specs.drift.checks': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/drift/checks`) },
+  'specs.drift.retry': { action: 'project.manage', ok: 202, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/drift-checks/${await aStaleDriftCheck(s)}/retry`, {}) },
+  // SAG-02 (uploads, versions, search, limits and the specs.knowledge switch: src/knowledge/__tests__/knowledge-routes.integration.ts).
+  // A project's files are read by everyone with a role on the project and changed by its Editors and above (the
+  // workItem.write row); the organisation's own files are read by every member and changed by its Owners and Admins.
+  'specs.knowledge.org.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge`) },
+  'specs.knowledge.org.upload': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/knowledge`, knowledgeUpload()) },
+  'specs.knowledge.org.createNote': {
+    action: 'org.manage',
+    ok: 201,
+    call: (_s, who) => api(who, 'POST', `${org()}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Organisation note\n' }),
+  },
+  'specs.knowledge.project.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge`) },
+  'specs.knowledge.project.upload': { action: 'workItem.write', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge`, knowledgeUpload()) },
+  'specs.knowledge.project.createNote': {
+    action: 'workItem.write',
+    ok: 201,
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Project note\n' }),
+  },
+  'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
+  'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
+  'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },
+  'specs.knowledge.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: true }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge/${s.knowledgeFileId}`) },
+  'specs.knowledge.retry': { action: 'workItem.write', ok: 202, fresh: { knowledge: 'failed' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/retry`, {}) },
+  'specs.knowledge.download': { action: 'project.view', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/download`) },
+  // SAG-02 M3's links (src/knowledge/__tests__/knowledge-links.integration.ts): reading a target's links takes reading
+  // the target; adding or removing one takes writing it (an item's workItem.write, a document's document.edit).
+  'specs.knowledge.links.workItem.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/knowledge-links`) },
+  'specs.knowledge.links.workItem.create': {
+    action: 'workItem.write',
+    ok: 201,
+    fresh: { workItems: true, knowledge: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/knowledge-links`, { fileId: s.knowledgeFileId }),
+  },
+  'specs.knowledge.links.document.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/knowledge-links`) },
+  'specs.knowledge.links.document.create': {
+    action: 'document.edit',
+    ok: 201,
+    fresh: { knowledge: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/knowledge-links`, { fileId: s.knowledgeFileId }),
+  },
+  'specs.knowledge.links.delete': { action: 'document.edit', ok: 204, fresh: { knowledge: 'linked' }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-links/${s.knowledgeLinkId}`) },
 }
 
 const runs = new Map<string, Promise<string>>()
@@ -640,6 +720,17 @@ async function anImport(s: Scene): Promise<string> {
   return id
 }
 
+/** A completed drift check of the scene's repository whose GitHub write failed (SAG-06), as the write job leaves it; a new head each call. */
+async function aStaleDriftCheck(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const [link] = (await w.t.admin`select git_repository_id from spec_project_repositories where id = ${s.connectionId}`) as Array<{ git_repository_id: string }>
+  await w.t.admin`insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, stale_from, github_error, conclusion,
+      repository_private, requested_by, delivery_id, completed_at)
+    values (${id}, ${A}, ${s.projectId}, ${link!.git_repository_id}, 7, ${`${id.replaceAll('-', '')}${'b'.repeat(8)}`}, 'main', 'stale', 'completed', 'github_unavailable', 'success',
+      true, ${P.owner.userId}, ${`matrix-${id}`}, now())`
+  return id
+}
+
 /** A failed export of the scene's project to its repository (SPC-13), as the export writes it. */
 async function anExport(s: Scene): Promise<string> {
   const id = Bun.randomUUIDv7()
@@ -657,6 +748,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
   if (caller === 'outsider') return 404
   if (route.action === 'org.read') return route.ok
   if (route.action === 'project.create') return FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
+  if (route.action === 'org.manage') return FIXTURE_ROLES[caller].orgRole === 'owner' || FIXTURE_ROLES[caller].orgRole === 'admin' ? route.ok : 403
   const role = FIXTURE_EFFECTIVE_ROLES[caller]
   if (!role) return 404
   return roleAllowsSpecs(role, route.action) ? route.ok : 403
@@ -670,7 +762,7 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true })
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
@@ -1236,13 +1328,16 @@ async function specsRowsOfA(): Promise<Record<string, unknown>> {
   return row!
 }
 
+/** Who the kill switch test calls a route as: the project's owner, or for the organisation's knowledge files an organisation Admin. */
+const allowedOn = (route: RouteCase): FixturePerson => (route.action === 'org.manage' ? 'orgAdmin' : 'owner')
+
 describe('the specs.enabled kill switch (OPS-16)', () => {
   test('off for A: every specs route answers 403 feature_disabled within 30 s and changes nothing, B keeps working; back on: every route works within 30 s', async () => {
     // The world's flag service, started as main.ts starts it: LISTEN for changes, and a read every 10 s.
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true })
+      const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)
@@ -1255,7 +1350,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
       const before = await specsRowsOfA()
       const problems: string[] = []
       for (const [id, route] of Object.entries(MATRIX)) {
-        const answer = await route.call(scenes.get(id)!, P.owner)
+        const answer = await route.call(scenes.get(id)!, P[allowedOn(route)])
         if (answer.status !== 403 || answer.body?.error?.code !== 'feature_disabled' || answer.body?.error?.details?.flag !== 'specs.enabled') {
           problems.push(`${id}: ${answer.status} ${answer.text.slice(0, 160)}`)
         }
@@ -1272,8 +1367,8 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
       const onMs = await within(30_000, async () => (await listA()).status === 200)
       expect(Date.now() - onAt).toBeLessThan(30_000)
       for (const [id, route] of Object.entries(MATRIX)) {
-        const answer = await route.call(scenes.get(id)!, P.owner)
-        if (answer.status !== expectedStatus(route, 'owner')) problems.push(`${id} back on: ${answer.status} ${answer.text.slice(0, 160)}`)
+        const answer = await route.call(scenes.get(id)!, P[allowedOn(route)])
+        if (answer.status !== expectedStatus(route, allowedOn(route))) problems.push(`${id} back on: ${answer.status} ${answer.text.slice(0, 160)}`)
       }
       expect(problems).toEqual([])
       console.log(`specs.enabled: off took effect in ${offMs} ms, on again in ${onMs} ms`)

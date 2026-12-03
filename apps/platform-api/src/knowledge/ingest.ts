@@ -30,7 +30,8 @@ import { chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ExtractError, type ExtractFailure, type KnowledgeExtractor } from './extractor.ts'
 import { versionsToPrune } from './limits.ts'
-import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS } from './queue.ts'
+import { createPurgeHandler } from './purge.ts'
+import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
 export const SWITCH_OFF_WAIT_MS = 10 * 60_000
@@ -44,7 +45,7 @@ export interface IngestMetrics {
 }
 
 export interface IngestDeps {
-  objects: Pick<ObjectsService, 'read' | 'delete'>
+  objects: Pick<ObjectsService, 'read' | 'delete' | 'purge'>
   extractor: KnowledgeExtractor
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'versionsKept' | 'ingestConcurrency'>
   /** The kill switch `specs.knowledge` for the organisation. */
@@ -271,15 +272,26 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
   }
 }
 
-/** Registers `knowledge.ingest` with the worker (the purge job comes with the delete route). */
+/** Registers `knowledge.ingest` and `knowledge.purge` with the worker. */
 export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps)): void {
-  if (registry.has(INGEST_JOB)) return
-  const handler = createIngestHandler(deps)
-  registry.register(INGEST_JOB, {
-    samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
-    maxAttempts: INGEST_MAX_ATTEMPTS,
-    async handler(payload, ctx) {
-      await handler(payload, ctx)
-    },
-  })
+  if (!registry.has(INGEST_JOB)) {
+    const handler = createIngestHandler(deps)
+    registry.register(INGEST_JOB, {
+      samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
+      maxAttempts: INGEST_MAX_ATTEMPTS,
+      async handler(payload, ctx) {
+        await handler(payload, ctx)
+      },
+    })
+  }
+  if (!registry.has(PURGE_JOB)) {
+    const get = typeof deps === 'function' ? deps : () => deps
+    const purge = createPurgeHandler(() => ({ objects: get().objects }))
+    registry.register(PURGE_JOB, {
+      samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001' },
+      async handler(payload, ctx) {
+        await purge(payload, ctx)
+      },
+    })
+  }
 }

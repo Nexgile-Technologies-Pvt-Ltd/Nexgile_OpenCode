@@ -8,7 +8,9 @@
  * - the organisation's own files (`knowledge_org`, the organisation's id): read for every member, manage for owners
  *   and admins;
  * - one file (`knowledge_file`, the file's id): the rule of where it lives. A deleted file, or an id the organisation
- *   does not have, answers null (404).
+ *   does not have, answers null (404);
+ * - one link (`knowledge_link`, the link's id, step 8): the rule of its file (the right on its target is the route's
+ *   own check).
  *
  * A caller without a role there gets null (404), so a project's or a file's existence does not leak; API token and
  * OAuth scopes only narrow the actions.
@@ -27,6 +29,7 @@ export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
 export const KNOWLEDGE_FILE_RESOURCE = 'knowledge_file'
 export const KNOWLEDGE_PROJECT_RESOURCE = 'knowledge_project'
 export const KNOWLEDGE_ORG_RESOURCE = 'knowledge_org'
+export const KNOWLEDGE_LINK_RESOURCE = 'knowledge_link'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
@@ -74,6 +77,24 @@ export async function knowledgeFileScope(tx: OrgTx, userId: string, fileId: stri
   return file.projectId ? projectScope(tx, userId, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, userId) }
 }
 
+/** The knowledge actions of `userId` on a project's files (or, for null, the organisation's own); null (404) without access. */
+export async function knowledgeActionsAt(tx: OrgTx, userId: string, projectId: string | null): Promise<Set<KnowledgeAction> | null> {
+  if (projectId === null) return knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, userId) })
+  if (!UUID.test(projectId)) return null
+  const scope = await projectScope(tx, userId, projectId)
+  return scope ? knowledgeActionsIn(scope) : null
+}
+
+/**
+ * Whose files a search by `userId` may touch (step 6, checked before the query): the organisation's own files for a
+ * member, and `projectId`'s files for anyone with a role on that project (null otherwise).
+ */
+export async function knowledgeReadScopes(tx: OrgTx, userId: string, projectId?: string | null): Promise<{ org: boolean; projectId: string | null }> {
+  const org = Boolean(knowledgeActionsIn({ kind: 'org', orgRole: await orgRoleOf(tx, userId) })?.has('knowledge.read'))
+  const project = projectId ? await knowledgeActionsAt(tx, userId, projectId) : null
+  return { org, projectId: project?.has('knowledge.read') ? projectId! : null }
+}
+
 /** The actions a token's scopes (API token or OAuth scope names) leave of `actions`; all of them for a session. */
 function narrowed(principal: Principal, actions: Set<KnowledgeAction> | null): ReadonlySet<Action> | null {
   if (!actions) return null
@@ -106,6 +127,18 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
         const userId = memberIdOf(principal)
         if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
         const scope = await projectScope(tx, userId, ref.id)
+        return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
+      },
+    },
+    {
+      type: KNOWLEDGE_LINK_RESOURCE,
+      async resolve(tx, principal, ref) {
+        const userId = memberIdOf(principal)
+        if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+        const rows = await tx.named('knowledge.authz.link')<{ fileId: string }>`
+          select file_id as "fileId" from knowledge_links where id = ${ref.id} and org_id = ${tx.orgId}`
+        if (!rows[0]) return null
+        const scope = await knowledgeFileScope(tx, userId, rows[0].fileId)
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
       },
     },

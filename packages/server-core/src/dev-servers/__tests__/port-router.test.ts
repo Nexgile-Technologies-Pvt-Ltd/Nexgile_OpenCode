@@ -111,7 +111,11 @@ function read(stream: Duplex, until: string, ms = 2000): Promise<string> {
   })
 }
 
-describe('createPortRouter', () => {
+// The router runs only on the cloud runner (Linux), and since RUN-22 it connects only to a path that lstat() reports
+// as a socket. On Windows the fake bridges' Unix sockets are not reported as one, so every socket reads as gone
+const posixSockets = process.platform !== 'win32'
+
+describe.skipIf(!posixSockets)('createPortRouter', () => {
   it('tries the preferred owner\'s sockets first, then the others from newest to oldest', async () => {
     const a = await fakeBridge('a', { kind: 'serve', ports: [3000] })
     const b = await fakeBridge('b', { kind: 'serve', ports: [3000] })
@@ -307,7 +311,7 @@ describe('createPortRouter', () => {
   })
 })
 
-describe('connectThroughInbound (RUN-13: the debugger reaches one program\'s inspector)', () => {
+describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reaches one program\'s inspector)', () => {
   it('asks that one socket for the port and hands over its stream, bytes after OK included', async () => {
     const bridge = await fakeBridge('own', { kind: 'serve', ports: [9229], greeting: 'hello' })
     const other = await fakeBridge('other', { kind: 'serve', ports: [9229] })

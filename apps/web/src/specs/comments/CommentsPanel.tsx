@@ -14,7 +14,9 @@ import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/pl
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useSession } from '../../shell/session'
 import type { SpecDocumentContext } from '../editor/registries'
+import { attachmentFailureKey } from '../editor/attachments/upload'
 import { showThreadText } from './attach'
+import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { parseCommentInline } from './markdown'
 import { useMentionPeople } from './MentionPicker'
 import { COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, sessionDrafts, threadLink, type CommentFilter, type DraftStore, type MentionCandidate } from './model'
@@ -213,6 +215,20 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
 
   const withComment = (thread: SpecCommentThread, comment: SpecComment): SpecCommentThread => ({ ...thread, comments: thread.comments.map((c) => (c.id === comment.id ? comment : c)) })
 
+  // SPC-17: files picked for a reply are attached to it once it is posted; the ones that do not go through are offered
+  // again with Retry (the reply itself stays posted)
+  const attachFiles = async (threadId: string, commentId: string, files: readonly File[]): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    const { ready, failed } = await attachFilesToComment({ client }, { orgId: ctx.orgId, projectId: ctx.projectId, commentId }, files)
+    if (!alive.current) return
+    setBusy(false)
+    const thread = store.get(threadId)
+    if (thread && ready.length > 0) store.upsert(withAttachments(thread, commentId, ready))
+    const first = failed[0]
+    if (first) setError({ key: attachmentFailureKey(first.error.reason), retry: () => void attachFiles(threadId, commentId, failed.map((f) => f.file as File)) })
+  }
+
   const threadProps: ThreadViewProps | null = selected
     ? {
         thread: selected,
@@ -227,10 +243,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         error: error?.key ?? null,
         copied,
         mac: isMac,
-        onReply: async (body, reopen) => {
+        onReply: async (body, reopen, files) => {
           const next = await run(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, { idempotencyKey: crypto.randomUUID() }))
-          if (next) store.upsert(next)
-          return next !== null
+          if (!next) return false
+          store.upsert(next)
+          const commentId = files.length > 0 ? ownLastComment(next, userId) : null
+          if (commentId) await attachFiles(next.id, commentId, files)
+          return true
         },
         onEdit: async (commentId, body) => {
           const comment = await run(() => client.call('specs.comments.edit', { params: { ...params, commentId }, body: { body } }))

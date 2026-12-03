@@ -1,3 +1,8 @@
+---
+owner: OPS-04
+last_reviewed: 2026-11-30
+alerts: [ApiLatencyP95, ApiLatencyP99]
+---
 # API latency
 
 Status: Draft (OPS-04 M1, #463). Alerts: `ApiLatencyP95` (page) and `ApiLatencyP99` (ticket), in

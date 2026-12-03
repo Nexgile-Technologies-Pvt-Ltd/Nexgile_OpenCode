@@ -5,13 +5,15 @@
  * comments (edit for 7 days), delete for moderators, a reply box with mentions, Resolve and Reopen for the thread's
  * author and moderators, and **Copy link** (`…/<doc>?thread=<id>`).
  *
- * Bodies are drawn by `CommentMarkdown` (no raw HTML, links only to safe targets, no images).
+ * Bodies are drawn by `CommentMarkdown` (no raw HTML, links only to safe targets, no images). A comment's attachments
+ * (SPC-17) show under it as thumbnails and file links, and the reply box has **Attach** (`CommentAttachments.tsx`).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { CommentMarkdown } from './markdown'
 import { CommentComposer } from './MentionPicker'
 import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
@@ -33,7 +35,8 @@ export interface ThreadViewProps {
   error: string | null
   copied: boolean
   mac?: boolean
-  onReply(body: string, reopen: boolean): Promise<boolean>
+  /** Posts the reply, then attaches `files` to it (SPC-17). */
+  onReply(body: string, reopen: boolean, files: File[]): Promise<boolean>
   onEdit(commentId: string, body: string): Promise<boolean>
   onDelete(commentId: string): void
   onResolve(): void
@@ -96,7 +99,10 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
           onCancel={() => onEditing(false)}
         />
       ) : (
-        <CommentMarkdown body={comment.body} mentionLabel={(name) => t('specs.comments.thread.mention', { name })} />
+        <>
+          <CommentMarkdown body={comment.body} mentionLabel={(name) => t('specs.comments.thread.mention', { name })} />
+          <CommentAttachmentList attachments={comment.attachments ?? []} />
+        </>
       )}
       {!deleted && !editing && (editable || deletable) && (
         <div className="flex gap-1.5">
@@ -121,6 +127,7 @@ export function ThreadView(props: ThreadViewProps) {
   const { thread } = props
   const [editing, setEditing] = useState<string | null>(null)
   const [reopen, setReopen] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
   const resolved = thread.status === 'resolved'
   const canStatus = props.canComment && (thread.createdBy === props.userId || props.canModerate)
   const quote = thread.anchor.type === 'range' ? thread.anchor.quote.exact : null
@@ -180,8 +187,13 @@ export function ThreadView(props: ThreadViewProps) {
             draftKey={draftKey(thread.documentId, thread.id)}
             busy={props.busy}
             mac={props.mac}
-            onSend={(body) => props.onReply(body, resolved && reopen)}
+            onSend={async (body) => {
+              const ok = await props.onReply(body, resolved && reopen, files)
+              if (ok) setFiles([])
+              return ok
+            }}
           />
+          <AttachPicker files={files} disabled={props.busy} onChange={setFiles} />
           {resolved && canStatus && (
             <label className="flex items-center gap-1.5 text-label-sm">
               <input type="checkbox" checked={reopen} onChange={(e) => setReopen(e.target.checked)} data-comment-reply-reopen="" />

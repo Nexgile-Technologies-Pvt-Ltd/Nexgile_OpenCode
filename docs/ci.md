@@ -20,6 +20,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
+| Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
 | Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`, DSK-15), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
 | Rollout | `rollout.yml` | by hand only (inputs `version`, `percent`, `point_latest_to`, `channel`, `edition`) | `rollout`: raises, halts (0) or takes back (`point_latest_to`) a release on the live feed with `scripts/release/rollout.ts`, in the `release` environment and concurrency group, within 10 minutes (DSK-05); see `docs/release.md` "Staged rollout" and "A bad release" |
 | Update end-to-end | `update-e2e.yml` | after each release candidate (started by Release), by hand (inputs `signed`, `wrong_publisher`, `only`) | `plan` (the runners, `scripts/release/update-e2e.ts`); `update` on `macos-15`, `macos-15-intel`, `windows-latest` and `windows-11-arm`: builds A and B (signed; B's `SHA256SUMS` signed with a throwaway update key A trusts, DSK-15), installs A and runs `installed-package.e2e.ts` to update it to B (DSK-05); see `docs/release.md` "Update tests on macOS and Windows" |
@@ -34,7 +35,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Cloud conformance clean-up | `cloud-conformance-clean-up.yml` | daily 06:17 UTC, by hand (inputs `cloud`, `dry_run`) | `clean-up`, one job per cloud in the `conformance` environment and in the conformance job's concurrency group: keeps the account's budget, then deletes what conformance runs left once their `nexgile:expires` has passed (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#the-clean-up-job) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
-`issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
+`issues: write` and `actions: read` instead; Flag expiry and Runbook review add `issues: write`; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
 and `update-e2e` has only `actions: write`, to start Update end-to-end; the jobs of Cloud conformance and its clean-up add `id-token: write`, the
 only jobs that ask for an OIDC token, to log in to the clouds without a stored key) and every job has a
@@ -309,7 +310,7 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
 | The cloud runner's Git credential socket (`credential-socket.test.ts`, the `Checkouts` tests of `checkouts.test.ts`) | A Unix socket that the runner's helper scripts reach by its path; the runner runs only in its Linux image |
-| `port-router.test.ts` "with the real bridge script"; the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp` |
+| `port-router.test.ts` (the router and `connectThroughInbound` against fake bridges, and "with the real bridge script"); the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp`. The router connects only to a path `lstat()` reports as a socket (RUN-22), which a Unix socket on Windows is not |
 | The Chromium tests that use `test-browser.ts` (in `packages/shared`, `packages/server-core`, `packages/ui` and the desktop app), `packages/ui`'s `browser-sandbox.ts` (its Markdown, SVG, icon and preview checks), `mount.browser.test.ts`, the web app's `crash-fallback.browser.test.ts`, browser-host's `browser-features.integration.test.ts` and the journeys' `run-journeys-sandbox.test.ts` | Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout; the launch now fails at once and those tests return early, as where no Chromium is installed. The app draws its pages in Electron's Chromium |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
@@ -430,10 +431,13 @@ on Linux):
 | The desktop part of `computer-use.e2e.ts` | Needs Accessibility and Screen Recording granted: by hand with `NEXGILE_E2E_COMPUTER_USE=1` |
 
 **The Intel Mac** (`unit-os=macos-15-intel`, DSK-12 step 7, #560) is about a third slower than the runners of
-every push. `hostile`, `raw-html-policy` and `doc-contents` double their time limit on macOS x64; `checks-timing`
+every push. `hostile` and `doc-contents` double their time limit on macOS x64; `checks-timing`
 (SPC-08's limit for the Linux runner) doubles it on every macOS runner, since the Apple silicon runner's p50 has
 been anywhere from 62 to 129 ms from one run to the next, and measures a round over the limit again, at most three
-rounds. The tests with heavy work (the Pi bundle build, reading the Claude CLI binary, the main
+rounds. The Apple silicon runner shares its machine too, so on every macOS runner `raw-html-policy` and SPC-06's
+512 KB compare double their limit (2.04 ms and 306 ms measured), the cloud secret protector's 1 MB store gets
+three times its 10 ms (1 to 14.7 ms from one run to the next), and `auto-resolve.test.ts` waits 30 s as on Windows
+(a test that takes 1 to 2 s once passed 5 s). The tests with heavy work (the Pi bundle build, reading the Claude CLI binary, the main
 process's imports, the codebase index's watcher) name a timeout past Bun's 5 s. The TLS tests with a private
 authority (`client-tls.test.ts`, `call-runner.test.ts`) make their certificates from a configuration file of
 their own: with the system's configuration and `-addext`, the Intel image's `openssl` (OpenSSL 1.1.1 in

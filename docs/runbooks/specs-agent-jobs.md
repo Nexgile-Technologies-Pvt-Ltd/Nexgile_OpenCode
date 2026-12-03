@@ -1,3 +1,8 @@
+---
+owner: SAG-01
+last_reviewed: 2026-12-02
+alerts: [SpecsAgentJobsFailing, SpecsAgentDailyCostReached]
+---
 # Agent jobs failing or at their cost limit
 
 Status: Proposed with SAG-01 (#393). Alerts: `SpecsAgentJobsFailing` and `SpecsAgentDailyCostReached` (both ticket),

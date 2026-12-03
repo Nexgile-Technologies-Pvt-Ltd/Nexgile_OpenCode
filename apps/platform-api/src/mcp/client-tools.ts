@@ -7,8 +7,8 @@
  *
  * At launch the list has one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues short-lived
  * `specs:read` tokens to. It reads only: text in documents is written by other people, so the chat agent proposes and
- * the person applies the change in the web app (SAG-09 step 5). SAG-02's read tools join this entry when they land;
- * SAG-05's `submit_feedback` does not.
+ * the person applies the change in the web app (SAG-09 step 5). SAG-02's two knowledge read tools are on it;
+ * SAG-05's `submit_feedback` will not be.
  */
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
@@ -16,7 +16,7 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 export const SPECS_AGENT_CLIENT_ID = 'nexgile-specs-agent'
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [SPECS_AGENT_CLIENT_ID]: Object.freeze(['whoami', 'list_projects', 'list_work_items', 'get_work_item', 'list_spec_documents', 'read_spec_document']),
+  [SPECS_AGENT_CLIENT_ID]: Object.freeze(['whoami', 'list_projects', 'list_work_items', 'get_work_item', 'list_spec_documents', 'read_spec_document', 'search_knowledge', 'read_knowledge_file']),
 })
 
 /** The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. */

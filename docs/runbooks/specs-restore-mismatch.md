@@ -1,3 +1,8 @@
+---
+owner: SPC-06
+last_reviewed: 2026-12-03
+alerts: [SpecsVersionRestoreMismatch]
+---
 # A restore did not give the version's text
 
 Status: Proposed with SPC-06 (#476). Alert: `SpecsVersionRestoreMismatch` (page), in

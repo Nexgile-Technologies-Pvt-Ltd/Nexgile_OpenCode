@@ -1,3 +1,8 @@
+---
+owner: OPS-16
+last_reviewed: 2026-12-03
+alerts: [KillSwitchChanged, FlagRulesUnreadable]
+---
 # Kill switches
 
 Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in
@@ -255,6 +260,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   checks complete `neutral` with `feature_disabled`.
 - **Command and back on**: `kill specs.drift_checks`, then `set specs.drift_checks --enabled true`; the next pull
   request event (or **Re-run** on GitHub) checks again. Runbook: [specs-drift-checks.md](specs-drift-checks.md).
+
+### specs.knowledge
+
+- **When**: project knowledge (SAG-02) misbehaves: the converter endangers the service, files show up in search that
+  should not, or a leak of file text is suspected.
+- **What people see**: adding a file or a note and Retry answer 403 `feature_disabled` ("This feature is turned off
+  for now."); files waiting for conversion stay Processing (the ingest job looks again every 10 minutes and logs
+  `knowledge.ingest_waiting`). **Keeps working**: the file lists, search over the files already ready, downloads,
+  renaming, moving and deleting, so people can still remove a file; deleted files are still purged.
+- **Command and back on**: `kill specs.knowledge`, then `set specs.knowledge --enabled true`; waiting files are
+  converted at the job's next look, within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### cloud.uploads, cloud.email
 

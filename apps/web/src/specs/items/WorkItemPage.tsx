@@ -19,6 +19,7 @@
  *   made names its pull request in the history (`GitHub · owner/repo#12`).
  * - Run in cloud (HND-02): the button beside the page's back link (`RunInCloudButton`; **View run** while a run is
  *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
+ * - Attachments (SPC-17): `ItemAttachments.tsx`, after the links.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -44,6 +45,7 @@ import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
 import { workItemProblem, type WorkItemProblem } from './errors'
+import { ItemAttachments } from './ItemAttachments'
 import {
   historyWords,
   ITEM_TYPE_KEYS,
@@ -90,6 +92,8 @@ export interface WorkItemViewProps {
   /** Unlink a pull request (SPC-10's link route); its mentions never link it again. */
   onUnlink(linkId: string): void
   onComment(body: string): void
+  /** SPC-17: the Attachments section, shown after the links. */
+  attachments?: ReactNode
 }
 
 const field = 'h-8 w-full rounded-md border border-border bg-background px-2 text-label-sm disabled:opacity-70'
@@ -444,6 +448,8 @@ export function WorkItemView(props: WorkItemViewProps) {
         )}
       </section>
 
+      {props.attachments}
+
       <section aria-labelledby={id('talk-h')} className="flex flex-col gap-3" data-item-discussion="">
         <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.discussion')}</h2>
         {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.noComments')}</p>}
@@ -692,6 +698,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           saving={saving}
           problem={problem}
           tasksHref={tasksHref}
+          attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />}
           onChange={change => void run(() => client.call('specs.workItems.update', { params, body: { ...change, version: item.version } }), change)}
           onRetry={() => failed && void run(failed, pending)}
           onReloadAndApply={() => {

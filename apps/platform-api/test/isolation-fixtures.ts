@@ -28,6 +28,8 @@ import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { AiSettingsService } from '../src/modules/ai-settings/service.ts'
+import { createUploads } from '../src/knowledge/files.ts'
+import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 export interface FixtureRequest {
@@ -808,6 +810,69 @@ function objectFixture(make: (objectId: string, orgId: string) => { params: Reco
   }
 }
 
+/**
+ * SAG-02: a knowledge file of A's project (through the upload service, so it is `uploading` with version 1), with the
+ * project's ids, the file's id and its name.
+ */
+async function aKnowledgeFile(ctx: TwoOrgContext): Promise<{ projectId: string; fileId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const name = `a-secret-knowledge-${++n}.md`
+  const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  const out = await ctx.world.t.db.withOrg(
+    A(ctx),
+    (tx) => createUploads(tx, kctx, ctx.world.deps.objects, { userId: owner }, p.projectId, [{ name, contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }]),
+    { userId: owner },
+  )
+  const fileId = out.files[0]!.id
+  return { projectId: p.projectId, fileId, ids: [...p.ids, fileId, name, out.uploads[0]!.objectId] }
+}
+
+/** A fixture of a route that names A's knowledge file in its path. */
+function knowledgeFixture(make: (f: { projectId: string; fileId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aKnowledgeFile(ctx)
+      return { input: make(f, A(ctx)), ids: f.ids, mixed: make(f, B(ctx)) }
+    },
+  }
+}
+
+/** SAG-02 step 8: a knowledge file of A's project linked to a work item and to a document of that project. */
+async function aKnowledgeLink(ctx: TwoOrgContext): Promise<{ key: string; documentId: string; fileId: string; itemLinkId: string; documentLinkId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const name = `a-secret-linked-${++n}.md`
+  const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  return ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      const out = await createUploads(tx, kctx, ctx.world.deps.objects, { userId: owner }, p.projectId, [{ name, contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }])
+      const fileId = out.files[0]!.id
+      const item = await createWorkItem(tx, wctx, { userId: owner, source: 'person' }, p.projectId, { title: 'A secret linked item' })
+      const documentId = p.documentIds[0] as string
+      const itemLink = await createLink(tx, kctx, { userId: owner }, { type: 'work_item', id: item.id, projectId: p.projectId }, fileId)
+      const documentLink = await createLink(tx, kctx, { userId: owner }, { type: 'document', id: documentId, projectId: p.projectId }, fileId)
+      const key = `${p.key}-${item.number}`
+      return { key, documentId, fileId, itemLinkId: itemLink.link.id, documentLinkId: documentLink.link.id, ids: [...p.ids, fileId, name, item.id, key, itemLink.link.id, documentLink.link.id] }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a link route: A's item, document, file and links. */
+function knowledgeLinkFixture(make: (l: { key: string; documentId: string; fileId: string; itemLinkId: string; documentLinkId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const l = await aKnowledgeLink(ctx)
+      return { input: make(l, A(ctx)), ids: l.ids, mixed: make(l, B(ctx)) }
+    },
+  }
+}
+
+const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
+
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'health.live': { exempt: 'public liveness check; no organisation data' },
   'health.ready': { exempt: 'public readiness check; no organisation data' },
@@ -1499,6 +1564,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'specs.views.update': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), viewId: v.viewId }, body: { name: 'Renamed by B', shared: false } })),
   'specs.views.delete': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), viewId: v.viewId } })),
+  // SAG-02: knowledge files of A's organisation and project; B's owner gets 404, never a file, and adds nothing
+  'specs.knowledge.org.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeFile(ctx)).ids }) },
+  'specs.knowledge.org.upload': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: KNOWLEDGE_UPLOAD_BODY }, ids: [] }) },
+  'specs.knowledge.org.createNote': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'note-by-b.md', markdown: '# Added by B' } }, ids: [] }) },
+  'specs.knowledge.project.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
+  'specs.knowledge.project.upload': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: KNOWLEDGE_UPLOAD_BODY })),
+  'specs.knowledge.project.createNote': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'note-by-b.md', markdown: '# Added by B' } })),
+  'specs.knowledge.search': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, query: { q: 'secret' } })),
+  'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),
+  'specs.knowledge.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
+  'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),
+  'specs.knowledge.links.workItem.create': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key }, body: { fileId: l.fileId } })),
+  'specs.knowledge.links.document.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, documentId: l.documentId } })),
+  'specs.knowledge.links.document.create': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, documentId: l.documentId }, body: { fileId: l.fileId } })),
+  'specs.knowledge.links.delete': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, linkId: l.itemLinkId } })),
   'specs.phases.list': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId } })),
   'specs.phases.create': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId }, body: { name: 'Added by B' } })),
   'specs.phases.update': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId }, body: { name: 'Renamed by B', position: 0 } })),

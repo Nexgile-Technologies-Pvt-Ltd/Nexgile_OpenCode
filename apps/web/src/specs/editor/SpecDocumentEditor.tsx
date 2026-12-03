@@ -410,6 +410,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         provider,
         user: { name: user.name, color: '#4b5563' },
         documentId: ctx.documentId,
+        // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's
+        attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: key => callbacks.current.onRefused(key) },
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? 'specs.productDocs.frontMatter.usePanel' : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
@@ -417,7 +419,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
           callbacks.current.onContentError()
         },
       }),
-    [doc, kind, provider, t, user.name, ctx.documentId],
+    [doc, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId],
   )
   const editor = useEditor({
     extensions,

@@ -98,6 +98,7 @@ import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
@@ -485,7 +486,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     registerKnowledgeJobs(registry, {
       objects: deps.objects,
-      extractor: extractorFor(config.knowledge),
+      extractor: extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) }),
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       auditSink: deps.auditSink,
@@ -499,6 +500,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
     // SPC-17: each attachment's inspection, and the daily sweep of deleted, abandoned and refused attachments
     registerAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createAttachmentMetrics(metrics.registry) }))
+    // SAG-02: knowledge_chunks every minute
+    startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse

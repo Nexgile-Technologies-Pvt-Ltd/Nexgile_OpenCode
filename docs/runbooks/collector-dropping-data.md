@@ -1,3 +1,8 @@
+---
+owner: OPS-04
+last_reviewed: 2026-11-30
+alerts: [CollectorDroppingData]
+---
 # Collector dropping data
 
 Status: Draft (OPS-04 M1, #463). Alert: `CollectorDroppingData` (ticket), in `infra/observability/alerts/slo-api.yaml`.

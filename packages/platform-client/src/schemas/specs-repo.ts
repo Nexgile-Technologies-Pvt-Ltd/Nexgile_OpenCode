@@ -161,8 +161,27 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
  * is not UTF-8 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec whose type in the
  * repository is not its type here (`type_changed`), or an approved document here that the repository changed
  * (`document_locked`: reopen the phase, then import again).
+ *
+ * SPC-17: an image of a spec folder's `assets/` that a document links to and that is not imported: over 10 MB
+ * (`asset_too_large`), not a PNG, JPEG, GIF or WebP by its name and bytes (`asset_type_not_allowed`), more than 20,000
+ * pixels a side or 100 million pixels (`image_too_large`), past 200 images on its document or past what one import
+ * brings (`asset_limit_reached`), or past the organisation's storage quota when it was applied (`quota_exceeded`).
  */
-export const SPEC_IMPORT_REFUSALS = ['too_large', 'invalid_name', 'not_a_file', 'unknown_file', 'invalid_text', 'invalid_workflow', 'type_changed', 'document_locked'] as const
+export const SPEC_IMPORT_REFUSALS = [
+  'too_large',
+  'invalid_name',
+  'not_a_file',
+  'unknown_file',
+  'invalid_text',
+  'invalid_workflow',
+  'type_changed',
+  'document_locked',
+  'asset_too_large',
+  'asset_type_not_allowed',
+  'image_too_large',
+  'asset_limit_reached',
+  'quota_exceeded',
+] as const
 export type SpecImportRefusal = (typeof SPEC_IMPORT_REFUSALS)[number]
 
 /** A part of a `conflict` file: text both sides agree on after the merge, or a region both changed differently. */
@@ -186,9 +205,12 @@ export const SpecImportFile = z.strictObject({
   reason: z.enum(SPEC_IMPORT_REFUSALS).nullable(),
   /** The spec folder (its slug) of a spec's file; null for a steering file. */
   spec: z.string().max(64).nullable(),
-  /** The document kind it holds, `workflow` for a spec's `workflow.json`; null for a refused file of no kind. */
-  kind: z.union([SpecDocumentKindSchema, z.literal('workflow')]).nullable(),
-  /** The document it is imported into; null for a new document and for `workflow.json`. */
+  /**
+   * The document kind it holds, `workflow` for a spec's `workflow.json`, `asset` for an image of the spec's `assets/`
+   * that a document links to (SPC-17); null for a refused file of no kind.
+   */
+  kind: z.union([SpecDocumentKindSchema, z.literal('workflow'), z.literal('asset')]).nullable(),
+  /** The document it is imported into (for an `asset`, the first document that links to it); null for a new document and for `workflow.json`. */
   documentId: Id.nullable(),
   /** The document's revision the plan was made against. */
   revision: z.number().int().min(0).nullable(),

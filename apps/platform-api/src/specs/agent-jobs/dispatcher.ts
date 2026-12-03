@@ -28,7 +28,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AgentJobErrorCode } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
+import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -241,13 +241,41 @@ const detailOf = (err: unknown): string => {
 }
 
 /**
- * SAG-07: a design target's prompt with passages of the project's code, searched in the agent workspace's index once
- * the workspace runs (at most 5 hits and 6,000 characters). No index to use, no hit, or a search that fails: the
- * prompt as built, and the job goes on.
+ * SAG-02: the knowledge snippets of a draft or refine job, searched as the person who asked in a transaction of its
+ * own (after the dispatch: a failed search must not undo it), and the file versions they quote kept in
+ * `agent_jobs.knowledge_used`. The kill switch off, no hit, or a search that fails: none, and the job goes on.
  */
-async function promptWithCode(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<string> {
+async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Promise<SpecAgentKnowledgeSnippet[]> {
+  const input = p.plan.knowledgeSearch
+  if (!input || !env.searchKnowledge) return []
+  const search = env.searchKnowledge
+  try {
+    return await env.db.withOrg(
+      job.orgId,
+      async (tx) => {
+        const found = await search(tx, input)
+        if (found.used.length > 0) {
+          // an array is bound inside an object: Bun's driver sends a bare array as a PostgreSQL array
+          await tx.named('specs.agent_jobs.knowledge_used')`update agent_jobs set knowledge_used = ${{ used: found.used }}::jsonb -> 'used' where id = ${job.id} and org_id = ${tx.orgId}`
+        }
+        return found.snippets
+      },
+      { userId: input.viewerId, name: 'specs.agent_jobs.knowledge' },
+    )
+  } catch (err) {
+    env.logger.warn('Agent job: the knowledge search failed, the job goes on without it', { event: 'specs.agent_job.knowledge_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    return []
+  }
+}
+
+/**
+ * SAG-07: passages of the project's code for a design target, searched in the agent workspace's index once the
+ * workspace runs (at most 5 hits and 6,000 characters). No index to use, no hit, or a search that fails: none, and
+ * the job goes on.
+ */
+async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<SpecAgentCodeSnippet[]> {
   const search = p.plan.codeSearch
-  if (!search || !env.searchCode || p.repositoryNames.length === 0) return p.plan.prompt
+  if (!search || !env.searchCode || p.repositoryNames.length === 0) return []
   try {
     const hits = await env.searchCode({
       orgId: job.orgId,
@@ -258,10 +286,10 @@ async function promptWithCode(env: AgentJobsEnv, job: AgentJobRow, workspaceId: 
       maxChars: SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS,
       actingFor,
     })
-    return hits && hits.length > 0 ? search.render(hits) : p.plan.prompt
+    return hits ?? []
   } catch (err) {
     env.logger.warn('Agent job: the code search failed, the job goes on without code', { event: 'specs.agent_job.code_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
-    return p.plan.prompt
+    return []
   }
 }
 
@@ -285,6 +313,15 @@ async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobR
     await requeue(env, job.orgId, job.id)
     throw err
   }
+}
+
+/** The prompt with what the searches found: the plan's own when they found nothing. */
+async function promptWithContext(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<string> {
+  const knowledge = await knowledgeOf(env, job, p)
+  const codeSnippets = await codeOf(env, job, workspaceId, p, actingFor)
+  if (knowledge.length === 0 && codeSnippets.length === 0) return p.plan.prompt
+  if (p.plan.render) return p.plan.render({ knowledge, codeSnippets })
+  return codeSnippets.length > 0 && p.plan.codeSearch ? p.plan.codeSearch.render(codeSnippets) : p.plan.prompt
 }
 
 async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
@@ -316,7 +353,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = prepared ?? (await promptWithCode(env, job, workspaceId, p, actingFor))
+  const prompt = prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))
   const request: SpecAgentJobRequest = {
     jobId: job.id,
     prompt,

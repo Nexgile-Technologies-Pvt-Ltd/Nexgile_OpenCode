@@ -1,3 +1,8 @@
+---
+owner: SPC-04
+last_reviewed: 2026-12-02
+alerts: [SpecsSuggestionsApplyFailing]
+---
 # Suggestions not applied
 
 Status: Proposed with SPC-04 (#446). Alert: `SpecsSuggestionsApplyFailing` (ticket), in

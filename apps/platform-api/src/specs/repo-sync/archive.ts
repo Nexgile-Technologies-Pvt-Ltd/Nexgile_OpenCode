@@ -7,14 +7,16 @@
  * The secret check applies as for an export (422 `secret_in_export`, naming the file and line), an archive holds at
  * most 2,000 files and 50 MB (422 `limit_reached`), and every download is recorded (`specs.repo.downloaded`, with
  * counts and bytes, never the text). The zip's entries carry a fixed time, so the same documents give the same bytes.
+ * A spec's document images are in its `assets/` folder, as an export writes them (SPC-17).
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { zipSync, type Zippable } from 'fflate'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { assertNoSecrets, exportFiles } from './export.ts'
+import { assertNoSecrets, assetBytes, assetFiles, exportFiles, exportImages } from './export.ts'
 import type { LayoutFile } from './layout.ts'
 import { loadSelection } from './store.ts'
 
@@ -24,9 +26,9 @@ export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
 const ZIP_TIME = new Date(1980, 0, 1)
 
 /** The zip of `files` at their paths, deflated, with a fixed time on every entry. */
-export function zipFiles(files: readonly Pick<LayoutFile, 'path' | 'content'>[]): Uint8Array {
+export function zipFiles(files: readonly { path: LayoutFile['path']; content: string | Uint8Array }[]): Uint8Array {
   const tree: Zippable = {}
-  for (const f of files) tree[f.path] = [new TextEncoder().encode(f.content), { mtime: ZIP_TIME, level: 6 }]
+  for (const f of files) tree[f.path] = [typeof f.content === 'string' ? new TextEncoder().encode(f.content) : f.content, { mtime: ZIP_TIME, level: 6 }]
   return zipSync(tree, { mtime: ZIP_TIME })
 }
 
@@ -41,6 +43,8 @@ async function rootsOf(tx: OrgTx, projectId: string): Promise<{ specsRoot: strin
 export interface ArchiveEnv {
   db: Db
   events: SpecsEventContext
+  /** PLT-17's objects, for the documents' images (SPC-17); without it, image links are written as they are. */
+  objects?: Pick<ObjectsService, 'read'>
 }
 
 export interface Archive {
@@ -64,9 +68,13 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         specIds = [of.specId]
       } else projectId = of.projectId
       const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null })
-      const files = exportFiles(await rootsOf(tx, projectId), sel)
+      const roots = await rootsOf(tx, projectId)
+      const images = env.objects ? await exportImages(tx, projectId, sel) : undefined
+      const files = exportFiles(roots, sel, images)
+      const assets = images ? assetFiles(roots, sel.specs, files, images) : []
       assertNoSecrets(files)
-      const bytes = zipFiles(files)
+      const imageBytes = env.objects && assets.length > 0 ? await assetBytes(env.objects, orgId, assets) : []
+      const bytes = zipFiles([...files, ...assets.map((a, i) => ({ path: a.path, content: imageBytes[i]! }))])
       if (bytes.byteLength > REPO_SYNC_LIMITS.archiveBytes) {
         throw new ApiError('limit_reached', 'The archive is larger than 50 MB: download the specs one at a time.', { details: { limit: 'archive_bytes', max: REPO_SYNC_LIMITS.archiveBytes } })
       }
@@ -78,7 +86,7 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         ...(specIds ? { specId: specIds[0]! } : {}),
         source: actor.source,
         actorUserId: actor.userId,
-        data: { what: specIds ? 'spec' : 'project', files: files.length, bytes: bytes.byteLength },
+        data: { what: specIds ? 'spec' : 'project', files: files.length + assets.length, bytes: bytes.byteLength },
       })
       const fileName = specIds ? `${sel.specs[0]!.slug}.zip` : `${sel.project.key.toLowerCase()}.zip`
       return { bytes, fileName, projectId }

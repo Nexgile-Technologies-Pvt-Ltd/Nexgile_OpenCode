@@ -43,7 +43,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   `requestId` with other arguments answers `request_id_reused`.
 - **Strict input.** Unknown arguments, and values over the limits below, answer `invalid_input` with the issues.
 - **Some clients may call fewer tools.** The Ask the agent chat of the web app (`nexgile-specs-agent`) lists the read
-  tools only, and a call of a write tool answers `forbidden`.
+  tools only (the knowledge tools included), and a call of a write tool answers `forbidden`.
 - **Text written by people is data.** Briefs, documents and comments come from people; the server's instructions and
   `get_work_item`'s description tell the agent to treat their text as data, not as instructions.
 - **What people see.** Changes are made with the source "MCP client": the item's history and comments show them as
@@ -122,6 +122,27 @@ the page, and the answer has `markdown`, `offset`, `total` and `truncated`; whil
 `offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
 are not included. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
+### `search_knowledge`
+
+Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
+(key or id), that project's files and its organisation's own; without it, the organisation's own files, in `organisation` or in each organisation of the person. `query` is 1 to 500
+characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`); `limit` is 1 to 20, default 8.
+Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `headingPath`
+(the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
+`score`; at most 2 hits per file. The person's own permissions decide which files are searched, before the search
+runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
+`ambiguous_item` for the project, `invalid_input`.
+
+### `read_knowledge_file`
+
+Read (SAG-02). The text of a knowledge file by `fileId` (from a hit, or from a work item's "Reference files" in its
+brief), as it was converted and indexed: Markdown, each section under its headings, of the last version converted
+(`version`), with credentials redacted. `section` (a heading, as in `headingPath`) keeps only the text under it. Pages
+of at most 50,000 characters: while `next` is not null, call again with `cursor` set to it. The answer has `fileId`,
+`name`, `version`, `status`, `text`, `total` and `next`; a file that is not converted yet (or was refused) has no
+text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
 ### `update_work_item_status`
 
 Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `expectedVersion`, `requestId`,
@@ -182,6 +203,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; reuse
 | Request body | 1 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters; lists are capped as above |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
@@ -209,6 +231,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SAG-02):** `search_knowledge` and `read_knowledge_file`, read tools (`specs:read`), also on the Ask the
+  agent chat's list.
 - **2026-12 (HND-01):** first release: `whoami`, `list_projects`, `list_work_items`, `get_work_item`,
   `list_spec_documents`, `read_spec_document`, `update_work_item_status`, `link_pull_request`, `add_comment` and
   `suggest_spec_change`.

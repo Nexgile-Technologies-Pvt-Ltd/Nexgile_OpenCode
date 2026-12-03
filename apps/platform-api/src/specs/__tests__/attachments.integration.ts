@@ -4,8 +4,9 @@
  * huge image header, the per-target limits, 60 uploads an hour), comment and work item attachments, delete and the
  * 24-hour window, a restored version that still shows its deleted image, the route rules (401, 400, idempotency),
  * thirty parallel uploads to one item, the quota and `cloud.uploads`, races, the retention sweep on a fake clock,
- * activity, audit, metrics and logs, the personal export, and the timings of the issue. Run by
- * `bun run test:platform` with TEST_DATABASE_URL.
+ * activity, audit, metrics and logs, the personal export, the timings of the issue, and the export of a spec's images to
+ * its repository and their import back (SPC-13's sync with the in-memory Git host). Run by `bun run test:platform` with
+ * TEST_DATABASE_URL.
  *
  * Storage: the local stack's S3-compatible server (OPS-01, `bun run cloud:dev`) when the `OBJECT_STORAGE_*` values are
  * in the environment (`set -a; . infra/.env.local; set +a`) and it answers, in two scratch buckets this file creates
@@ -16,13 +17,14 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createHash } from 'node:crypto'
 import { cpus } from 'node:os'
 import { CreateBucketCommand, DeleteBucketCommand, DeleteObjectsCommand, ListObjectVersionsCommand, PutBucketVersioningCommand, S3Client } from '@aws-sdk/client-s3'
-import { ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList } from '@nexgile/platform-client'
+import { ATTACHMENT_LIMITS, AttachmentSummary, attachmentUrl, CreateAttachmentResponse, SpecCommentThreadList, type SpecImport } from '@nexgile/platform-client'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createS3Store } from '../../modules/storage/s3-store.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
+import { approvalsEnv } from '../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
 import {
   createAttachmentMetrics,
@@ -34,7 +36,12 @@ import {
   type AttachmentJobsEnv,
 } from '../attachments.ts'
 import { attachmentsPart } from '../attachments-personal-export.ts'
-import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { InMemoryGitHostClient } from '../repo-sync/__tests__/memory-host.ts'
+import { runExport, startExport, type ExportEnv } from '../repo-sync/export.ts'
+import { gitBlobSha } from '../repo-sync/git-host.ts'
+import { applyImport, previewImport, type ImportEnv } from '../repo-sync/import.ts'
+import { followPullRequest } from '../repo-sync/webhook.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { createWorkItem } from '../work-items/service.ts'
 import { bytes, gif, jpeg, pad, png } from './attachment-fixtures.ts'
 
@@ -561,6 +568,13 @@ describe('delete', () => {
     expect(r.status).toBe(302)
     expect((await fetchUrl(r.headers.get('location')!)).status).toBe(200)
   })
+
+  test('C10: an image whose file is gone: the read and its info are 410, so the editor says it is no longer available', async () => {
+    const u = await upload(P.editor, { type: 'document', id: docs.design! }, image(`lost-${run}.png`))
+    await w.t.admin`update spec_attachments set object_id = null where id = ${u.id}`
+    expect(errorOf(await read(P.viewer, u.id))).toEqual([410, 'gone'])
+    expect(errorOf(await info(P.viewer, u.id))).toEqual([410, 'gone'])
+  })
 })
 
 // ---- AC9, AC10 ----
@@ -810,5 +824,217 @@ describe('the retention sweep', () => {
     await registry.get(SWEEP_JOB)!.handler({}, { db: w.t.db, log: log.logger, now: () => new Date(w.clock.now + 31 * DAY) } as unknown as JobContext)
     const swept = log.entries().filter((l) => l.event === 'specs.attachments.swept')
     expect(swept.at(-1)).toMatchObject({ abandoned: 0, refused: 0, deleted: 0, orphaned: 0, objects: 0 })
+  })
+})
+
+// ---- AC6, AC13, step 8: export to the repository and import back (SPC-13's sync, the in-memory Git host) ----
+
+describe('export and import', () => {
+  let host: InMemoryGitHostClient
+  let repositoryId = ''
+  let gitRepositoryId = ''
+  const spec = { id: '', slug: '', docs: {} as Record<string, string> }
+  const exportEnv = (): ExportEnv => ({
+    db: w.t.db,
+    events: { audit: w.deps.auditSink },
+    maxDocumentBytes: 524_288,
+    host: () => host,
+    publicUrl: 'https://app.nexgile.test',
+    now: () => w.clock.now,
+    logger: log.logger,
+    sleep: async () => {},
+    objects: app.deps.objects,
+  })
+  const importEnv = (): ImportEnv => ({
+    db: w.t.db,
+    specs: sctx,
+    approvals: { ...approvalsEnv(w.deps), now: () => w.clock.now },
+    host: () => host,
+    maxDocumentBytes: 524_288,
+    now: () => w.clock.now,
+    logger: log.logger,
+    objects: app.deps.objects,
+  })
+  const dir = () => `.nexgile/specs/${spec.slug}`
+  /** The bytes of `path` on `branch` of the host. */
+  const bytesAt = (branch: string, path: string) => {
+    const entry = host.trees.get(host.commits.get(host.branches.get(branch)!)!.treeSha)!.get(path)
+    return entry ? host.blobs.get(entry.sha) : undefined
+  }
+  const exportSpec = async () => {
+    const { exportId } = await startExport(exportEnv(), { orgId: A, projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId, specIds: [spec.id] } as never })
+    await runExport(exportEnv(), A, exportId)
+    return (await w.t.admin`select status, branch, pr_number as "prNumber", files, error from spec_exports where id = ${exportId}`)[0] as {
+      status: string
+      branch: string
+      prNumber: number
+      files: Array<{ path: string; blobSha: string; documentId: string | null; specId: string | null }>
+      error: string | null
+    }
+  }
+  const preview = () => previewImport(importEnv(), { orgId: A, projectId, actor: { userId: P.owner.userId, source: 'person' }, body: { repositoryId, ref: 'main' } as never })
+  const apply = (importId: string) => applyImport(importEnv(), { orgId: A, importId, actor: { userId: P.owner.userId, source: 'person' } })
+  const planOf = (files: SpecImport['files']) => Object.fromEntries(files.filter((f) => f.path.startsWith(`${dir()}/`)).map((f) => [f.path.slice(dir().length + 1), f.reason ? `${f.status}:${f.reason}` : f.status]))
+
+  beforeAll(async () => {
+    host = new InMemoryGitHostClient('main', { 'README.md': '# Specs\n' })
+    // a repository of the organisation's GitHub installation, as PLT-05's sync writes it
+    const now = new Date(w.clock.now)
+    const installationId = Bun.randomUUIDv7()
+    gitRepositoryId = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${installationId}, ${A}, 'github', ${`att-${run}`}, ${`att-${run}`}, 'organization', 'selected', ${{ contents: 'write', pull_requests: 'write' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${gitRepositoryId}, ${A}, ${installationId}, 'github', ${`att-repo-${run}`}, ${`att-${run}/specs`}, 'main', true, ${`https://github.test/att-${run}/specs`}, ${`https://github.test/att-${run}/specs.git`}, ${now}, ${now})`
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createSpec(tx, sctx, actor, projectId, { name: 'Export images', type: 'feature', description: 'SPC-17 step 8' })
+        Object.assign(spec, { id: made.spec.id, slug: made.spec.slug, docs: Object.fromEntries(made.documents.map((d) => [d.kind, d.id])) })
+        repositoryId = (await connectRepository(tx, sctx, actor, projectId, { gitRepositoryId })).id
+      },
+      { userId: P.owner.userId },
+    )
+  })
+
+  let source = ''
+  let login: Uploaded
+  let flow: Uploaded
+  let committed = ''
+
+  test('AC6, AC13: the Markdown with assets/ paths and both images; nothing outside the spec folder; the stored text keeps its addresses', async () => {
+    login = await upload(P.editor, { type: 'document', id: spec.docs.requirements! }, image(`Login screen ${run}.png`, 800, 600))
+    flow = await upload(P.editor, { type: 'document', id: spec.docs.requirements! }, image(`../../.github/workflows/x-${run}.yml.png`, 320, 200))
+    const elsewhere = `/api/v1/orgs/${B}/attachments/${crypto.randomUUID()}`
+    source = await edit(spec.docs.requirements!, (md) => `${md.trimEnd()}\n\nThe login page ![Login](${login.url}) and the flow ![](${flow.url} "Flow").\n\nElsewhere ![](${elsewhere}) and on the web ![](https://example.com/x.png).\n`)
+
+    const ex = await exportSpec()
+    expect([ex.status, ex.error]).toEqual(['opened', null])
+    const loginFile = `assets/${login.id}-Login-screen-${run}.png`
+    const flowFile = `assets/${flow.id}-github-workflows-x-${run}.yml.png`
+    committed = host.fileAt(ex.branch, `${dir()}/requirements.md`)!
+    expect(committed).toContain(`The login page ![Login](${loginFile}) and the flow ![](${flowFile} "Flow").`)
+    expect(committed).toContain(`Elsewhere ![](${elsewhere}) and on the web ![](https://example.com/x.png).`)
+    expect(committed).not.toContain('/attachments/' + login.id)
+    // both files with the stored bytes, under the spec's folder only (AC13: the name cannot leave it)
+    expect(bytesAt(ex.branch, `${dir()}/${loginFile}`)).toEqual(png(800, 600))
+    expect(bytesAt(ex.branch, `${dir()}/${flowFile}`)).toEqual(png(320, 200))
+    expect(host.pathsAt(ex.branch).filter((p) => p !== 'README.md' && !p.startsWith(`${dir()}/`))).toEqual([])
+    expect(host.pathsAt(ex.branch).filter((p) => p.includes('.github'))).toEqual([])
+    // the export records the images with their blobs; the document keeps the attachment addresses
+    expect(ex.files.filter((f) => f.path.includes('/assets/')).map((f) => [f.path, f.blobSha, f.documentId, f.specId])).toEqual([
+      [`${dir()}/${loginFile}`, gitBlobSha(png(800, 600)), null, spec.id],
+      [`${dir()}/${flowFile}`, gitBlobSha(png(320, 200)), null, spec.id],
+    ].sort((a, b) => (a[0]! < b[0]! ? -1 : 1)))
+    expect(await markdownOf(spec.docs.requirements!)).toBe(source)
+
+    // merged: the sync base is the stored text, with the committed blob (the webhook compares the text as the export wrote it)
+    const mergeSha = host.merge(ex.prNumber)
+    const changed = await followPullRequest(
+      { db: w.t.db, logger: log.logger },
+      { provider: 'github', orgId: A, repositoryId: gitRepositoryId, event: 'pull_request', action: 'closed', deliveryId: Bun.randomUUIDv7(), payload: { number: ex.prNumber, pull_request: { number: ex.prNumber, merged: true, merge_commit_sha: mergeSha, head: { ref: ex.branch } } } },
+    )
+    expect(changed).toBe(1)
+    const [state] = (await w.t.admin`select base_markdown as "baseMarkdown", base_blob_sha as "baseBlobSha" from spec_sync_states where document_id = ${spec.docs.requirements!}`) as Array<{ baseMarkdown: string; baseBlobSha: string }>
+    expect(state).toEqual({ baseMarkdown: source, baseBlobSha: gitBlobSha(new TextEncoder().encode(committed)) })
+  })
+
+  test('AC6: importing that commit back changes nothing; as a new spec its Markdown is byte-identical to the source', async () => {
+    const back = await preview()
+    expect(Object.values(planOf(back.files))).toEqual(['unchanged', 'unchanged', 'unchanged', 'unchanged'])
+    // the same folder as a new spec: its requirements are the stored source, byte for byte, with no new attachment
+    const copy = `${spec.slug}-copy`
+    const files: Record<string, Uint8Array> = {}
+    for (const path of host.pathsAt('main').filter((p) => p.startsWith(`${dir()}/`))) files[path.replace(`${dir()}/`, `.nexgile/specs/${copy}/`)] = bytesAt('main', path)!
+    host.push('main', files, 'a copy of the spec')
+    const before = (await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n
+    const imp = await preview()
+    expect(imp.files.filter((f) => f.path.startsWith(`.nexgile/specs/${copy}/`)).map((f) => [f.path.split('/').pop(), f.status])).toEqual([
+      ['design.md', 'new'],
+      ['requirements.md', 'new'],
+      ['tasks.md', 'new'],
+      ['workflow.json', 'new'],
+    ])
+    expect((await apply(imp.id)).status).toBe('applied')
+    const [made] = (await w.t.admin`select d.markdown from spec_documents d join specs s on s.id = d.spec_id where s.project_id = ${projectId} and s.slug = ${copy} and d.kind = 'requirements'`) as Array<{ markdown: string }>
+    expect(made!.markdown).toBe(source)
+    expect((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A}`)[0]!.n).toBe(before)
+  })
+
+  test('step 8: an image added in the repository becomes an attachment of the document; files that fail are named and left out', async () => {
+    const path = `${dir()}/requirements.md`
+    const big = png(640, 480, 11 * MiB)
+    const fake = new TextEncoder().encode('<html><script>alert(1)</script></html>')
+    host.push('main', {
+      [`${dir()}/assets/diagram ${run}.png`]: png(200, 100),
+      [`${dir()}/assets/logo.svg`]: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      [`${dir()}/assets/fake.png`]: fake,
+      [`${dir()}/assets/huge.png`]: png(30_000, 30_000),
+      [`${dir()}/assets/big.png`]: big,
+      [`${dir()}/assets/notes.txt`]: 'not linked\n',
+      [path]: `${committed.trimEnd()}\n\nAdded: ![Diagram](assets/diagram%20${run}.png) ![](assets/logo.svg) ![](assets/fake.png) ![](assets/huge.png) ![](assets/big.png) ![](assets/missing.png)\n`,
+    })
+    const imp = await preview()
+    expect(planOf(imp.files)).toEqual({
+      'assets/big.png': 'refused:asset_too_large',
+      [`assets/diagram ${run}.png`]: 'new',
+      'assets/fake.png': 'refused:asset_type_not_allowed',
+      'assets/huge.png': 'refused:image_too_large',
+      'assets/logo.svg': 'refused:asset_type_not_allowed',
+      'design.md': 'unchanged',
+      'requirements.md': 'fast_forward',
+      'tasks.md': 'unchanged',
+      'workflow.json': 'unchanged',
+    })
+    expect(imp.files.find((f) => f.path.endsWith(`diagram ${run}.png`))).toMatchObject({ kind: 'asset', spec: spec.slug, documentId: spec.docs.requirements })
+    // the 11 MB file is never read
+    expect(host.blobReads).not.toContain(gitBlobSha(big))
+
+    expect((await apply(imp.id)).status).toBe('applied')
+    const md = await markdownOf(spec.docs.requirements!)
+    const added = (await w.t.admin`
+      select id, status, name, content_type as "contentType", width, height, created_by as "createdBy", object_id as "objectId", target_id as "targetId"
+      from spec_attachments where org_id = ${A} and name = ${`diagram ${run}.png`}`) as Array<{ id: string; status: string; name: string; contentType: string; width: number; height: number; createdBy: string; objectId: string; targetId: string }>
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ status: 'ready', contentType: 'image/png', width: 200, height: 100, createdBy: P.owner.userId, targetId: spec.docs.requirements })
+    expect(md).toContain(`Added: ![Diagram](${attachmentUrl(A, added[0]!.id)}) ![](assets/logo.svg) ![](assets/fake.png) ![](assets/huge.png) ![](assets/big.png) ![](assets/missing.png)`)
+    // the earlier images read back as their addresses
+    expect(md).toContain(`![Login](${login.url})`)
+    // a PLT-17 object of the class, counted toward the quota, readable by a Viewer with the same bytes
+    const [obj] = (await w.t.admin`select class, state, owner_ref as "ownerRef" from objects where id = ${added[0]!.objectId}`) as Array<{ class: string; state: string; ownerRef: string }>
+    expect(obj).toEqual({ class: 'spec_attachment', state: 'ready', ownerRef: `spec_attachment:${added[0]!.id}` })
+    const r = await read(P.viewer, added[0]!.id)
+    expect(r.status).toBe(302)
+    expect(new Uint8Array(await (await fetchUrl(r.headers.get('location')!)).arrayBuffer()) as Uint8Array).toEqual(png(200, 100))
+    const [event] = (await w.t.admin`select verb, actor_user_id as "actorUserId" from spec_activity where object_id = ${added[0]!.id}`) as Array<{ verb: string; actorUserId: string }>
+    expect(event).toEqual({ verb: 'specs.attachment.added', actorUserId: P.owner.userId })
+    // the next export writes it as its own assets/ file
+    const ex = await exportSpec()
+    expect(host.fileAt(ex.branch, path)).toContain(`![Diagram](assets/${added[0]!.id}-diagram-${run}.png)`)
+    expect(bytesAt(ex.branch, `${dir()}/assets/${added[0]!.id}-diagram-${run}.png`)).toEqual(png(200, 100))
+  })
+
+  test('step 8: past the storage quota the image is left out with quota_exceeded, and the rest of the import is applied', async () => {
+    const path = `${dir()}/requirements.md`
+    const text = host.fileAt('main', path)!
+    host.push('main', { [`${dir()}/assets/later-${run}.png`]: png(120, 90), [path]: `${text.trimEnd()}\n\nLater: ![](assets/later-${run}.png)\n` })
+    const imp = await preview()
+    expect(planOf(imp.files)[`assets/later-${run}.png`]).toBe('new')
+    await w.t.admin`
+      insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${A}, 'default', ${{ 'storage.bytes.max': 1 }}::jsonb, 'spc-17 test')
+      on conflict (org_id) do update set overrides = excluded.overrides`
+    try {
+      await within(15_000, async () => (await create(P.editor, { type: 'document', id: docs.requirements! }, image(`import-quota-${run}.png`))).status === 402)
+      const done = await apply(imp.id)
+      expect(done.status).toBe('applied')
+      expect(planOf(done.files)[`assets/later-${run}.png`]).toBe('refused:quota_exceeded')
+      expect(await markdownOf(spec.docs.requirements!)).toContain(`Later: ![](assets/later-${run}.png)`)
+      expect((await w.t.admin`select count(*)::int as n from spec_attachments where org_id = ${A} and name = ${`later-${run}.png`}`)[0]!.n).toBe(0)
+    } finally {
+      await w.t.admin`update org_plans set overrides = '{}'::jsonb where org_id = ${A}`
+    }
   })
 })

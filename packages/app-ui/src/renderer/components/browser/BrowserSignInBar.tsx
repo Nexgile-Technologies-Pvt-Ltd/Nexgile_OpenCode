@@ -5,12 +5,16 @@
  * moved on, or the user signed in during a takeover), the bar asks "Remember this sign-in for
  * {environment}?" with Save (Replace when one is kept already) and Not now. A kept sign-in shows
  * when it was saved, or that this session opened with it, until when it is kept, and Forget.
+ *
+ * In the web app (WEB-08 step 4) the runner keeps the sign-in in the workspace's credential store, shared by every
+ * member's browser sessions there, so the hints say that instead of the person's keychain.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound } from 'lucide-react'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
+import { useHostCapabilities } from '@/host'
 
 interface BrowserSignInBarProps {
   signIn: BrowserSignInInfo
@@ -25,6 +29,7 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
   const [busy, setBusy] = React.useState(false)
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage)
   const ofSession = signIn.session !== 'main'
+  const inWorkspace = useHostCapabilities().kind === 'web'
   const run = (action: 'save' | 'dismiss' | 'forget') => {
     setBusy(true)
     void onAction(action).finally(() => setBusy(false))
@@ -44,7 +49,11 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
         <KeyRound className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="font-medium text-foreground">{title}</div>
-          <div className="text-secondary">{replace ? t('browser.signIn.offerReplaceHint') : t('browser.signIn.offerHint')}</div>
+          <div className="text-secondary">
+            {inWorkspace
+              ? (replace ? t('cloud.browser.signInOfferReplaceHint') : t('cloud.browser.signInOfferHint'))
+              : (replace ? t('browser.signIn.offerReplaceHint') : t('browser.signIn.offerHint'))}
+          </div>
         </div>
         <button type="button" className={BUTTON} disabled={busy} onClick={() => run('dismiss')}>{t('browser.signIn.notNow')}</button>
         <button type="button" className={PRIMARY} disabled={busy} onClick={() => run('save')}>
@@ -65,7 +74,7 @@ export function BrowserSignInBar({ signIn, onAction }: BrowserSignInBarProps) {
         {label}
         <span className="text-secondary"> · {t('browser.signIn.keptUntil', { date: date(signIn.saved.expiresAt) })}</span>
       </span>
-      <button type="button" className={BUTTON} disabled={busy} title={t('browser.signIn.forgetHint')} onClick={() => run('forget')}>
+      <button type="button" className={BUTTON} disabled={busy} title={inWorkspace ? t('cloud.browser.signInForgetHint') : t('browser.signIn.forgetHint')} onClick={() => run('forget')}>
         {t('browser.signIn.forget')}
       </button>
     </div>

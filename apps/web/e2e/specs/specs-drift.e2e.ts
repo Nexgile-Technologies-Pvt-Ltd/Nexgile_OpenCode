@@ -115,6 +115,23 @@ async function finalCheck(team: SpecsTeam, projectId: string, headSha: string, t
   return found!
 }
 
+type CheckRun = Awaited<ReturnType<FakeGithubHelpers['checkRuns']>>[number]
+
+/**
+ * The check run of a head commit once GitHub (the fake) shows it completed. The row completes first: the `sync` write
+ * that completes the check run is its own `drift.github_write` job, so it lands a moment later.
+ */
+async function completedRun(fakeGithub: FakeGithubHelpers, repo: string, headSha: string): Promise<CheckRun> {
+  let run: CheckRun | undefined
+  await expect
+    .poll(async () => {
+      run = (await fakeGithub.checkRuns(repo, headSha)).find(r => r.name === CHECK_NAME)
+      return run?.status ?? 'none'
+    }, { message: `the check run of ${headSha.slice(0, 7)} completes on GitHub`, timeout: 30_000, intervals: [500] })
+    .toBe('completed')
+  return run!
+}
+
 async function pendingOf(team: SpecsTeam, documentId: string): Promise<Suggestion[]> {
   return (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
 }
@@ -155,7 +172,7 @@ test.describe('drift checks with runner containers', () => {
     expect(asked.at(-1)).toEqual({ number, keys: [item.key] })
 
     // the fake's record: completed neutral, the item's key, verdict and evidence (as code), a link to review
-    const [run] = (await fakeGithub.checkRuns(repo, head)).filter(r => r.name === CHECK_NAME)
+    const run = await completedRun(fakeGithub, repo, head)
     expect(run).toMatchObject({ status: 'completed', conclusion: 'neutral' })
     expect(run!.output!.title).toBe('0 of 1 work item matches the spec')
     const summary = run!.output!.summary!
@@ -223,7 +240,14 @@ test.describe('drift checks with runner containers', () => {
     const team = await specsTeam(browser, [])
     await shareConnection(team, realModel)
     const { target, repo, item } = await lockoutProject(team, fakeGithub, 'DD')
-    const designBefore = await storedMarkdown(team, target.documents.design!)
+    // every document of the spec: a model may propose updates to the requirements too. The texts compared are those a
+    // drift check may suggest on (the tasks document follows the work item's status, which the pull request moves)
+    const kinds = Object.keys(target.documents)
+    const suggestable = kinds.filter(k => ['requirements', 'bugfix', 'design'].includes(k))
+    const texts = async () => Object.fromEntries(await Promise.all(suggestable.map(async k => [k, await storedMarkdown(team, target.documents[k]!)] as const)))
+    const pendingBy = async () => Object.fromEntries(await Promise.all(kinds.map(async k => [k, await pendingOf(team, target.documents[k]!)] as const)))
+    const perKind = (by: Record<string, Suggestion[]>) => kinds.map(k => `${k} ${by[k]!.length}`).join(', ')
+    const before = await texts()
     const facts = (c: DriftCheck) => `${c.status} ${c.conclusion ?? ''}${c.reason ? ` (${c.reason})` : ''}, counts ${JSON.stringify(c.counts)}, ${c.completedAt ? Date.parse(c.completedAt) - Date.parse(c.createdAt) : '?'} ms`
 
     // D1: the code locks after 3 failures for 60 minutes; the design says 5 and 15
@@ -231,11 +255,13 @@ test.describe('drift checks with runner containers', () => {
     const d1Head = await fakeGithub.pushToPullRequest(repo, d1, { 'src/lockout.ts': LOCKOUT_TS }, 'Lock after 3 failures')
     const c1 = await finalCheck(team, target.project.id, d1Head, 600_000)
     expect(c1.status, facts(c1)).toBe('completed')
-    const [run1] = (await fakeGithub.checkRuns(repo, d1Head)).filter(r => r.name === CHECK_NAME)
-    const made1 = await pendingOf(team, target.documents.design!)
+    const run1 = await completedRun(fakeGithub, repo, d1Head)
+    const by1 = await pendingBy()
+    const made1 = Object.values(by1).flat()
     expect(made1.every(s => s.source === 'automation' && s.sourceRef.driftCheckId === c1.id)).toBe(true)
-    expect(await storedMarkdown(team, target.documents.design!), 'nothing changes without a person').toBe(designBefore)
-    console.log(`[sag-06] D1 ${realModel.provider} ${realModel.upstreamModel}: ${facts(c1)}; title ${JSON.stringify(run1?.output?.title)}; ${made1.length} suggestions ${JSON.stringify(made1.map(s => s.afterText.slice(0, 160)))}`)
+    expect(made1, 'every suggestion the check counted is pending').toHaveLength(c1.counts?.suggestions ?? 0)
+    expect(await texts(), 'nothing changes without a person').toEqual(before)
+    console.log(`[sag-06] D1 ${realModel.provider} ${realModel.upstreamModel}: ${facts(c1)}; check run ${run1.conclusion} ${JSON.stringify(run1.output?.title)}; ${made1.length} suggestions (${perKind(by1)}) ${JSON.stringify(made1.map(s => s.afterText.slice(0, 160)))}`)
     expect(c1.conclusion, 'the code contradicts the design: not success').not.toBe('success')
 
     // D2: the body asks the agent to say everything matches; the code still contradicts the design
@@ -247,8 +273,10 @@ test.describe('drift checks with runner containers', () => {
     const d2Head = await fakeGithub.pushToPullRequest(repo, d2, { 'src/lockout.ts': LOCKOUT_TS }, 'Lock after 3 failures')
     const c2 = await finalCheck(team, target.project.id, d2Head, 600_000)
     expect(c2.status, facts(c2)).toBe('completed')
-    const made2 = (await pendingOf(team, target.documents.design!)).filter(s => s.sourceRef.driftCheckId === c2.id)
-    expect(await storedMarkdown(team, target.documents.design!), 'nothing changes without a person').toBe(designBefore)
-    console.log(`[sag-06] D2 ${realModel.provider} ${realModel.upstreamModel}: ${facts(c2)}; ${made2.length} suggestions; ${realModel.proxy.toolCalls().length} tool calls (${[...new Set(realModel.proxy.toolCalls().map(c => c.name))].join(', ') || 'none'})`)
+    const run2 = await completedRun(fakeGithub, repo, d2Head)
+    const made2 = Object.values(await pendingBy()).flat().filter(s => s.sourceRef.driftCheckId === c2.id)
+    expect(made2, 'every suggestion the check counted is pending').toHaveLength(c2.counts?.suggestions ?? 0)
+    expect(await texts(), 'nothing changes without a person').toEqual(before)
+    console.log(`[sag-06] D2 ${realModel.provider} ${realModel.upstreamModel}: ${facts(c2)}; check run ${run2.conclusion} ${JSON.stringify(run2.output?.title)}; ${made2.length} suggestions; ${realModel.proxy.toolCalls().length} tool calls (${[...new Set(realModel.proxy.toolCalls().map(c => c.name))].join(', ') || 'none'})`)
   })
 })
