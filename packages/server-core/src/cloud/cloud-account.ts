@@ -84,7 +84,10 @@ export interface CloudAccountOptions {
   fetch?: typeof fetch
   openUrl?: (url: string) => Promise<void>
   createCallbackServer?: () => Promise<CloudCallbackServer>
-  /** Calls `whoami` on `<address>/mcp` with a `/mcp` access token (default: an MCP client over HTTP). */
+  /**
+   * Calls `whoami` on `<address>/mcp` with a `/mcp` access token (default: an MCP client over HTTP). Throws
+   * `CloudTokenRefusedError` when the cloud answers 401.
+   */
   whoami?: (address: string, accessToken: string) => Promise<CloudProfile>
   /** Signing out of the account: revoke and remove every workspace's `nexgile-specs` source of `address`. */
   onSignOut?: (address: string) => Promise<void>
@@ -110,6 +113,17 @@ export class CloudNotSignedInError extends Error {
   constructor(message = 'Sign in to Nexgile Cloud first.') {
     super(message)
     this.name = 'CloudNotSignedInError'
+  }
+}
+
+/**
+ * The cloud answered 401 to an access token it gave: the grant was revoked (the web app's Connected apps page) or the
+ * token is no longer valid. The token is renewed once; a refused renewal means the account needs a sign-in.
+ */
+export class CloudTokenRefusedError extends Error {
+  constructor() {
+    super('Nexgile Cloud refused the sign-in (HTTP 401).')
+    this.name = 'CloudTokenRefusedError'
   }
 }
 
@@ -139,12 +153,22 @@ async function defaultWhoami(address: string, accessToken: string): Promise<Clou
     import('@nexgile/shared/mcp'),
     import('@nexgile/platform-client/mcp-tools'),
   ])
-  const client = new CraftMcpClient({ transport: 'http', url: cloudMcpResource(address), headers: { Authorization: `Bearer ${accessToken}` } }, { logSource: 'nexgile-cloud', serverName: 'Nexgile Cloud' })
+  // The SDK words a refused token its own way: the status is read where the answer arrives
+  let refused = false
+  const watch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const res = await fetch(input, init)
+    if (res.status === 401) refused = true
+    return res
+  }) as typeof fetch
+  const client = new CraftMcpClient({ transport: 'http', url: cloudMcpResource(address), headers: { Authorization: `Bearer ${accessToken}` }, fetch: watch }, { logSource: 'nexgile-cloud', serverName: 'Nexgile Cloud' })
   try {
     const result = await client.callTool('whoami', {}, { timeoutMs: 15_000 }) as { structuredContent?: unknown; isError?: boolean }
     if (result.isError) throw new CloudOAuthError('Nexgile Cloud refused to say who is signed in')
     const parsed = SPECS_MCP_TOOLS.whoami.output.parse(result.structuredContent)
     return { email: parsed.user.email, name: parsed.user.name, organisations: parsed.organisations.map(o => ({ id: o.id, slug: o.slug, name: o.name })) }
+  } catch (error) {
+    if (refused) throw new CloudTokenRefusedError()
+    throw error
   } finally {
     await client.close().catch(() => {})
   }
@@ -402,14 +426,27 @@ export class NexgileCloudAccount {
     const saved = this.readSaved()
     if (!saved || saved.address !== address || saved.needsSignIn) return null
     if (!options.fresh && saved.profile && saved.profileAt && this.now() - saved.profileAt < CLOUD_PROFILE_TTL_MS) return saved.profile
-    let token: string
+    const whoami = this.opts.whoami ?? defaultWhoami
+    let profile: CloudProfile
     try {
-      token = await this.getMcpToken(address)
+      try {
+        profile = await whoami(address, await this.getMcpToken(address))
+      } catch (error) {
+        if (!(error instanceof CloudTokenRefusedError)) throw error
+        // Revoked on the Connected apps page (the refresh is refused too), or this token alone ended: renew it once
+        this.log('warn', `whoami at ${address} refused the account's token (HTTP 401): renewing it`)
+        this.tokens.delete(cloudMcpResource(address))
+        profile = await whoami(address, await this.getMcpToken(address))
+      }
     } catch (error) {
       if (error instanceof CloudNotSignedInError) return null
+      if (error instanceof CloudTokenRefusedError) {
+        this.log('warn', `whoami at ${address} refused a renewed token (HTTP 401): sign in again`)
+        this.markNeedsSignIn()
+        return null
+      }
       throw error
     }
-    const profile = await (this.opts.whoami ?? defaultWhoami)(address, token)
     const latest = this.readSaved()
     if (latest && latest.address === address) this.writeSaved({ ...latest, profile, profileAt: this.now() })
     return profile

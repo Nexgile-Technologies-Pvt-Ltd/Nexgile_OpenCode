@@ -127,7 +127,10 @@ export class CloudSpecsService {
     if (refusal) status.blocked = refusal
     if (address && accountStatus.signedIn && accountStatus.address === address) {
       try {
-        const me = await this.account.getProfile(address)
+        // The workspace's source is on but refused (its last call got 401): ask whether the account was refused too,
+        // as when the grant was revoked on the Connected apps page, instead of showing the profile kept 10 minutes
+        const fresh = status.source?.enabled === true && status.source.state === 'needs_sign_in'
+        const me = await this.account.getProfile(address, { fresh })
         if (me) status.me = me
       } catch (error) {
         if (!isCloudUnreachable(error)) throw error

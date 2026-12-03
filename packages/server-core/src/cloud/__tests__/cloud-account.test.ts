@@ -6,7 +6,9 @@
  * - A callback with another `state` or `iss` ends `cancelled`, exchanges no code (counted) and stores nothing.
  * - One access token per resource; refreshes run one at a time, each with the rotated refresh token (the fake refuses a
  *   used one, as HND-06 does).
- * - A refused refresh marks the account Needs sign-in.
+ * - A refused refresh marks the account Needs sign-in, and so does a grant revoked on the Connected apps page: `whoami`
+ *   refuses the token (401), its renewal is refused, and the status reads the account fresh once the workspace's
+ *   source was refused.
  * - Through `CloudSpecsService`: sign-in makes the workspace's `nexgile-specs` source (none when the allow-list
  *   refuses it), and the account's sign-out revokes its own family and every workspace source's family of that
  *   address, deletes their credentials and turns the sources off.
@@ -18,7 +20,7 @@ import { join } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
-import { CLOUD_SIGN_IN_MISMATCH, CloudNotSignedInError, NexgileCloudAccount, type CloudCallbackServer } from '../cloud-account'
+import { CLOUD_SIGN_IN_MISMATCH, CloudNotSignedInError, CloudTokenRefusedError, NexgileCloudAccount, type CloudCallbackServer, type CloudProfile } from '../cloud-account'
 import { CloudSpecsService } from '../cloud-specs-source'
 
 // ---------------------------------------------------------------- the fake cloud
@@ -109,6 +111,11 @@ let changes: number
 /** What the simulated browser sends back to the callback for an authorize address. */
 let browser: (authorize: URL) => Record<string, string>
 
+const EDITH: CloudProfile = { email: 'editor@acme.test', name: 'Edith', organisations: [{ id: 'org_1', slug: 'acme-dev', name: 'Acme Dev' }] }
+/** The tokens `whoami` was called with; it refuses those in `refusedTokens` (401), as HND-06 does after a revoke. */
+let whoamiTokens: string[]
+let refusedTokens: (token: string) => boolean
+
 function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileCloudAccount {
   let answer!: (value: { query: Record<string, string> }) => void
   return new NexgileCloudAccount({
@@ -128,7 +135,11 @@ function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileClo
       cloud.authorizes.push(authorize)
       answer({ query: browser(authorize) })
     },
-    whoami: async () => ({ email: 'editor@acme.test', name: 'Edith', organisations: [{ id: 'org_1', slug: 'acme-dev', name: 'Acme Dev' }] }),
+    whoami: async (_address, token) => {
+      whoamiTokens.push(token)
+      if (refusedTokens(token)) throw new CloudTokenRefusedError()
+      return EDITH
+    },
     now: () => clock,
     onSignOut,
     onChanged: () => { changes += 1 },
@@ -143,6 +154,8 @@ beforeEach(() => {
   callbacksClosed = 0
   changes = 0
   browser = (authorize) => ({ code: 'ngac_1', state: authorize.searchParams.get('state')!, iss: base })
+  whoamiTokens = []
+  refusedTokens = () => false
 })
 
 describe('signing in', () => {
@@ -271,6 +284,37 @@ describe('tokens', () => {
     expect(cloud.refreshes.map(form => form.get('resource'))).toEqual([`${base}/mcp`])
     expect(account.status().profile).toEqual(me!)
   })
+
+  it('renews a token whoami refuses, and needs a sign-in when the grant was revoked', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    expect(await account.getProfile(base)).toEqual(EDITH)
+
+    // This token alone ended: renewed once, then read with the new one
+    refusedTokens = token => token === 'ngat_mcp_2'
+    expect(await account.getProfile(base, { fresh: true })).toEqual(EDITH)
+    expect(whoamiTokens).toEqual(['ngat_mcp_2', 'ngat_mcp_2', 'ngat_mcp_3'])
+    expect(account.status()).toMatchObject({ signedIn: true, needsSignIn: false })
+
+    // Revoked on the Connected apps page: every token of the grant and its refresh token are refused
+    refusedTokens = () => true
+    cloud.refuseRefresh = true
+    changes = 0
+    // The profile kept 10 minutes still answers; a fresh read finds out
+    expect(await account.getProfile(base)).toEqual(EDITH)
+    expect(await account.getProfile(base, { fresh: true })).toBeNull()
+    expect(account.status()).toMatchObject({ address: base, signedIn: false, needsSignIn: true })
+    expect(changes).toBe(1)
+  })
+
+  it('needs a sign-in when a renewed token is refused too', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    refusedTokens = () => true
+    expect(await account.getProfile(base)).toBeNull()
+    expect(whoamiTokens).toEqual(['ngat_mcp_2', 'ngat_mcp_3'])
+    expect(account.status()).toMatchObject({ signedIn: false, needsSignIn: true })
+  })
 })
 
 // ---------------------------------------------------------------- workspaces
@@ -396,10 +440,30 @@ describe('the workspaces of the account', () => {
 
     const status = await specs.signOut('ws-a')
     expect(cloud.revoked.map(form => form.get('token'))).toEqual(['src-rt-a'])
+    // A workspace signed out was not refused: the profile kept 10 minutes answers
+    expect(whoamiTokens).toHaveLength(1)
     expect(status).toMatchObject({ account: { signedIn: true }, source: { state: 'needs_sign_in', enabled: false } })
     expect(status.workspaces).toEqual([
       { id: 'ws-a', name: 'Alpha', signedIn: false, current: true },
       { id: 'ws-b', name: 'Beta', signedIn: true, current: false },
     ])
+  })
+
+  it('the status reads the account again once the cloud refused the workspace source (grant revoked on the web)', async () => {
+    const account = makeAccount()
+    const specs = service(account)
+    await specs.signIn('ws-a', base)
+    await sourceSignedIn(roots.a, 'src-rt-a')
+    expect(await specs.getStatus('ws-a')).toMatchObject({ account: { signedIn: true }, source: { state: 'signed_in' }, me: { email: 'editor@acme.test' } })
+    expect(whoamiTokens).toHaveLength(1)
+
+    // Revoked on the Connected apps page; the Work items view's next call got 401 and marked the source
+    refusedTokens = () => true
+    cloud.refuseRefresh = true
+    getSourceCredentialManager().markSourceNeedsReauth(loadSource(roots.a, 'nexgile-specs')!, 'Nexgile Cloud refused the sign-in. Sign in again.')
+
+    const status = await specs.getStatus('ws-a')
+    expect(status).toMatchObject({ account: { address: base, signedIn: false, needsSignIn: true }, source: { state: 'needs_sign_in', enabled: true } })
+    expect(status.me).toBeUndefined()
   })
 })
