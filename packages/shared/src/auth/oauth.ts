@@ -9,6 +9,13 @@ import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from
 export interface OAuthConfig {
   mcpUrl: string; // Full MCP URL including path (e.g., https://mcp.craft.do/my/mcp)
   scopes?: string[]; // Sent as `scope` on authorize when non-empty
+  /**
+   * A client id the server already knows (a first-party client, HND-03): used as a public client and no client is
+   * registered. Unset: register when the server offers `registration_endpoint`, else `nexgile-code`.
+   */
+  clientId?: string;
+  /** Opens the authorize URL (tests); default `openUrl`, the system browser. */
+  openBrowser?: (url: string) => Promise<void>;
 }
 
 export interface OAuthTokens {
@@ -254,9 +261,12 @@ export class CraftOAuth {
       throw error;
     }
 
-    // 4. Register client if endpoint available — now has the bound port
+    // 4. Register client if endpoint available — now has the bound port. A known client id skips it.
     let clientId: string;
-    if (metadata.registration_endpoint) {
+    if (this.config.clientId) {
+      clientId = this.config.clientId;
+      this.callbacks.onStatus(`Using the known client ID: ${clientId}`);
+    } else if (metadata.registration_endpoint) {
       this.callbacks.onStatus(`Registering client at ${metadata.registration_endpoint}...`);
       try {
         const client = await this.registerClient(metadata.registration_endpoint, port);
@@ -300,7 +310,7 @@ export class CraftOAuth {
 
     // 6. Open browser for authorization
     this.callbacks.onStatus('Opening browser for authorization...');
-    await openUrl(authUrl.toString());
+    await (this.config.openBrowser ?? openUrl)(authUrl.toString());
 
     // 7. Wait for the authorization code
     this.callbacks.onStatus('Waiting for you to authorize in browser...');
@@ -571,7 +581,13 @@ async function exchangeMcpCodeForTokens(
  */
 export async function prepareMcpOAuth(
   mcpUrl: string,
-  options: { callbackPort?: number; callbackUrl?: string; scopes?: string[] },
+  options: {
+    callbackPort?: number;
+    callbackUrl?: string;
+    scopes?: string[];
+    /** A client id the server already knows (HND-03's first-party client): no client is registered. */
+    clientId?: string;
+  },
 ): Promise<PreparedOAuthFlow> {
   const metadata = await discoverOAuthMetadata(mcpUrl);
   if (!metadata) {
@@ -585,7 +601,10 @@ export async function prepareMcpOAuth(
 
   let clientId: string;
   let clientSecret: string | undefined;
-  if (metadata.registration_endpoint) {
+  if (options.clientId) {
+    // A known public client: no registration, no secret
+    clientId = options.clientId;
+  } else if (metadata.registration_endpoint) {
     try {
       const client = await registerMcpOAuthClient(metadata.registration_endpoint, redirectUri);
       clientId = client.client_id;

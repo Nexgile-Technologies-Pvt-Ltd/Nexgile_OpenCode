@@ -541,7 +541,13 @@ export class SourceCredentialManager {
         if (!source.config.mcp?.url) {
           throw new Error('MCP URL not configured');
         }
-        prepared = await prepareMcpOAuth(source.config.mcp.url, { callbackPort, callbackUrl: providerCallbackUrl, scopes: source.config.mcp.scopes });
+        prepared = await prepareMcpOAuth(source.config.mcp.url, {
+          callbackPort,
+          callbackUrl: providerCallbackUrl,
+          scopes: source.config.mcp.scopes,
+          // HND-03: a server's known client (Nexgile Cloud's first-party one) is used as it is, with no registration
+          ...(source.config.mcp.oauthClientId ? { clientId: source.config.mcp.oauthClientId } : {}),
+        });
         break;
       }
     }
@@ -669,7 +675,11 @@ export class SourceCredentialManager {
 
     try {
       const oauth = new CraftOAuth(
-        { mcpUrl: source.config.mcp.url, scopes: source.config.mcp.scopes },
+        {
+          mcpUrl: source.config.mcp.url,
+          scopes: source.config.mcp.scopes,
+          ...(source.config.mcp.oauthClientId ? { clientId: source.config.mcp.oauthClientId } : {}),
+        },
         callbacks,
         sessionContext
       );
