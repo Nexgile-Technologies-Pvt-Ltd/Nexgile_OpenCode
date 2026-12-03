@@ -228,6 +228,19 @@ The local server (OPS-01) has no encryption key and may refuse lifecycle rules. 
 `encryption` and `lifecycle` problems are therefore warnings; in every other environment every problem is an error.
 Against a fresh local stack the check prints `ok` for the other settings, a warning for encryption, and exits 0.
 
+With `OBJECT_STORAGE_DRIVER=gcs` (PLT-19) the same rows are read from each bucket's Cloud Storage metadata, with the
+service's token:
+
+| Setting | `objects` | `exports` |
+|---|---|---|
+| `exists` | the bucket's metadata answers | the same |
+| `versioning` | `versioning.enabled` | off |
+| `public_access_block` | public access prevention `enforced`, uniform bucket-level access on | the same |
+| `anonymous_access` | an anonymous listing and read get 401 or 403 | the same |
+| `encryption` | a default Cloud KMS key (`encryption.defaultKmsKeyName`) | the same |
+| `lifecycle` | `Delete` at age 1 under `.uploads/` (what multipart uploads left); `Delete` 35 days after an object becomes non-current | `Delete` at age 1 under `.uploads/`; `Delete` at age 8 |
+| `cors` | `PUT`, and nothing else, from `PLATFORM_PUBLIC_URL`'s origin; `responseHeader` with `content-type` and `x-goog-content-length-range` | `PUT` and `GET` from that origin |
+
 ## Scanning uploads
 
 `ObjectScanner` (`scan(object, body)` returning `clean`, `infected` or `unknown`) is called by `storage.verify` for an
@@ -266,12 +279,13 @@ On call, a person's report is followed by object id: the `objects` row (state, c
 ## Drivers
 
 `OBJECT_STORAGE_DRIVER` picks one implementation of `ObjectStore`
-(`apps/platform-api/src/modules/storage/object-store.ts`). All three pass the same contract tests
+(`apps/platform-api/src/modules/storage/object-store.ts`). All four pass the same contract tests
 (`store-contract.ts`).
 
 | Driver | Where | Keeps objects in | Signed URLs |
 |---|---|---|---|
-| `s3` | The local stack (SeaweedFS, OPS-01), staging, production. The default, and the only one `staging` and `production` accept | The two buckets | Signed by the S3 service's own scheme (SigV4) |
+| `s3` | The local stack (SeaweedFS, OPS-01), staging, production on AWS and OCI. The default | The two buckets | Signed by the S3 service's own scheme (SigV4) |
+| `gcs` | Staging and production on Google Cloud (`NEXGILE_CLOUD=gcp`'s default, PLT-19) | The two buckets | V4 signed URLs, signed by the service account through IAM `signBlob` |
 | `fs` | Default when `NEXGILE_ENV=test`; development without the local stack | `OBJECT_STORAGE_FS_DIR/<bucket role>/<key>` (default `apps/platform-api/.data/objects`, ignored by git) | The development route below |
 | `memory` | Unit tests and the test processes of `test/helpers/process.ts` | The process's memory; versions in the `objects` role | The development route below |
 
@@ -319,10 +333,46 @@ Checked on Bun 1.3.10 against SeaweedFS 4.55 (the probe is on #455):
 The presigning client uses `requestChecksumCalculation: 'WHEN_REQUIRED'`, so no checksum of an empty body lands in an
 upload URL. Signed URLs use `OBJECT_STORAGE_PUBLIC_ENDPOINT`; every other call uses `OBJECT_STORAGE_ENDPOINT`.
 
+### The `gcs` driver (PLT-19)
+
+`apps/platform-api/src/modules/storage/gcs-store.ts` speaks Cloud Storage's JSON API with Bun's `fetch`; there is no
+static key.
+
+- **Credentials.** An access token from the GKE metadata server (the Kubernetes service account's Google service
+  account, workload identity), kept until five minutes before it expires; concurrent calls share one token request.
+  Signed URLs are signed by that service account with the IAM Credentials `signBlob` call, as Google's libraries do on
+  GKE. `OBJECT_STORAGE_GCS_SERVICE_ACCOUNT` names another signing account, `OBJECT_STORAGE_GCS_IAM_ENDPOINT` moves
+  `signBlob` (Private Service Connect), and `GCE_METADATA_HOST` moves the metadata server (tests).
+- **Roles** (OPS-02 grants them): `roles/storage.objectUser` on both buckets; `roles/iam.serviceAccountTokenCreator`
+  on the signing account (for `signBlob`); and `storage.buckets.get` on both buckets for `storage.ts check` (for
+  example `roles/storage.legacyBucketReader`).
+
+| Operation | How |
+|---|---|
+| `put` | An array in one media upload. A stream as a resumable upload in chunks of 8 MiB (`UPLOAD_CHUNK_BYTES`, a multiple of 256 KiB as GCS wants), so about one chunk is held; what the service did not keep of a chunk is sent again. The session URL must be on `OBJECT_STORAGE_ENDPOINT`'s origin, and a failure cancels it. `versionId` is the object's generation |
+| `get` | `alt=media`: a range in one request; a whole object as ranges of 2 MiB, every range after the first pinned to the first one's generation (`generation=`), so an object written again during the read ends it with `changed` |
+| `head`, `list` | The object's metadata; a listing of current objects |
+| `deleteObject`, `deleteKeys`, `deletePrefix` | Every generation is listed (`versions=true`) and deleted by its generation, which deletes it for good in a versioned bucket (a delete without one only makes the object non-current) |
+| Multipart | GCS's JSON API has no S3-style parts, and a resumable upload takes its bytes in order only, while parts come in any order and may be written again. Each part is an object `.uploads/<upload id>/p<n>`, next to the upload's `meta` object (its key and type, so an upload id works for its own key only); `completeMultipart` checks the parts, joins them with `compose` (32 at a time, as a tree when there are more) and deletes the folder. The buckets' lifecycle rule deletes what an upload left under `.uploads/` after a day |
+| `presignPut`, `presignGet` | V4 signed URLs on the XML API (`gcs-sign.ts`, checked against Google's conformance vectors). See "Signed URLs" |
+| `check` | The marker's metadata; a 404 is told apart from a missing bucket by a listing |
+
+Errors carry a GCS error reason (`backendError`, `status_503` …) or a short code (`credentials_metadata_token_status_403`,
+`session_elsewhere`), never a URL, a session id, a token or a signature.
+
+**Tests.** `test/gcs-store.test.ts` runs the whole contract against stand-ins for the metadata server, `signBlob` and a
+versioned Cloud Storage that checks signatures (`test/helpers/gcp-standin.ts`), and what a real service is not made to
+do (expiring and refused tokens, a chunk kept short, a session on another origin, a compose tree).
+`test/gcs-store.integration.ts` runs the contract and `storage.ts check` against fake-gcs-server
+(`TEST_GCS_EMULATOR_URL`; CI starts it). fake-gcs-server 1.52 takes any signature, expiry, content type and length, and
+deletes the live object whatever generation is named, so there the contract runs with `checksSignatures: false` and
+both buckets are without versions. OPS-17's conformance runs take the whole contract to real Cloud Storage.
+
 ## Signed URLs
 
-- **Upload (`presignPut`)** signs the content type and the exact length (`X-Amz-SignedHeaders=content-length;content-type;host`).
-  The browser sends the returned headers with the body. A different type, a longer or shorter body, or a use after
+- **Upload (`presignPut`)** signs the content type and the exact length (`s3`:
+  `X-Amz-SignedHeaders=content-length;content-type;host`; `gcs`: `content-type` and
+  `x-goog-content-length-range: <n>,<n>`). The browser sends the returned headers with the body. A different type, a longer or shorter body, or a use after
   the expiry is refused by the storage service with 403. A URL used again within its lifetime overwrites the object
   (S3 allows this), so a download always pins the version that was checked after the upload ("Downloading").
 - **Download (`presignGet`)** always answers as an attachment with the given name and type
@@ -356,7 +406,8 @@ The route exists only when the store is `fs` or `memory`. Building the app with 
 The variables are in the configuration table of [platform-api.md](platform-api.md) (`OBJECT_STORAGE_*` and
 `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`). The rules startup applies:
 
-- `staging` and `production` accept only `s3`, and only `https` endpoints.
+- `staging` and `production` accept `s3` and `gcs`, and only `https` endpoints.
+- `gcs` takes no static key and no replica bucket (workload identity; a dual-region bucket keeps the second copy).
 - `OBJECT_STORAGE_ACCESS_KEY_ID` and `OBJECT_STORAGE_SECRET_ACCESS_KEY` come together or not at all. Neither means the
   provider's default credentials (workload identity, OPS-02). Both can come from `_FILE` variables, and neither is
   ever logged: the startup line shows only `object_storage_access: static` or `provider_default`.

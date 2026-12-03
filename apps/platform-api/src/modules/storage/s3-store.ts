@@ -52,7 +52,6 @@ import {
   MULTIPART_MIN_PART_BYTES,
   MultipartIncompleteError,
   ObjectStoreUnavailableError,
-  PartLengthError,
   STORE_CALL_TIMEOUT_MS,
   STORE_STREAM_IDLE_MS,
   type BucketName,
@@ -60,6 +59,9 @@ import {
   type ObjectStore,
   type PutResult,
 } from './object-store.ts'
+import { GET_RANGE_BYTES, fetchReasonOf, guardedBody, emptyStream, partBytes, readWhole, readWithin } from './store-http.ts'
+
+export { GET_RANGE_BYTES } from './store-http.ts'
 
 export interface S3StoreConfig {
   /** Server-side endpoint; null for the provider's default. */
@@ -109,98 +111,14 @@ function reasonOf(err: unknown): string {
   return /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error'
 }
 
-/** A part's bytes in one array: exactly `sizeBytes`, or `PartLengthError` (a longer stream is cut off as it passes). */
-async function partBytes(body: ReadableStream<Uint8Array> | Uint8Array, sizeBytes: number): Promise<Uint8Array> {
-  if (body instanceof Uint8Array) {
-    if (body.byteLength !== sizeBytes) throw new PartLengthError(sizeBytes)
-    return body
-  }
-  const bytes = new Uint8Array(sizeBytes)
-  const reader = body.getReader()
-  let seen = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (seen + value.byteLength > sizeBytes) {
-      await reader.cancel().catch(() => undefined)
-      throw new PartLengthError(sizeBytes)
-    }
-    bytes.set(value, seen)
-    seen += value.byteLength
-  }
-  if (seen !== sizeBytes) throw new PartLengthError(sizeBytes)
-  return bytes
-}
-
 /** How long the signed URL of a GET or a part holds; it is used at once, inside this process. */
 const SIGNED_CALL_SECONDS = 60
-
-/**
- * A whole object is read as ranges of this size, the next one asked for while the reader takes the current one. Bun
- * 1.3.10 reads a response body off the socket as fast as it comes whatever its reader takes (`fetch` and `node:http`
- * alike: one GET of a 300 MB object, held after its first chunk, grew the process by 320 MB in a second), so a range
- * is the most a read holds: about two of them at a time.
- */
-export const GET_RANGE_BYTES = 2 * 1024 * 1024
-
-/** `Content-Range: bytes <first>-<last>/<size>` of a 206 answer. */
-function contentRangeOf(res: Response): { first: number; last: number; size: number } | null {
-  const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('content-range') ?? '')
-  return m ? { first: Number(m[1]), last: Number(m[2]), size: Number(m[3]) } : null
-}
-
-/** A fetch failure's code (Bun: `ConnectionRefused`, `ECONNRESET` …), never its message or URL. */
-function fetchReasonOf(err: unknown): string {
-  const e = err as { name?: string; code?: unknown }
-  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout'
-  const code = typeof e?.code === 'string' ? e.code : (e?.name ?? 'error')
-  return /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error'
-}
 
 /** The S3 error code of a failed answer (`<Code>…</Code>` in its XML body), else `status_<n>`. */
 async function errorCodeOf(res: Response): Promise<string> {
   const text = await res.text().catch(() => '')
   const code = /<Code>([A-Za-z0-9_.-]{1,64})<\/Code>/.exec(text.slice(0, 4096))?.[1]
   return code ?? `status_${res.status}`
-}
-
-function emptyStream(): ReadableStream<Uint8Array> {
-  return new Response(new Uint8Array(0)).body as ReadableStream<Uint8Array>
-}
-
-/**
- * A GET body handed on only as its reader asks (`highWaterMark: 0`; Bun still reads the socket ahead, hence ranges),
- * that fails with `stream_idle` when the storage service sends nothing for `idleMs`, and lets go of the connection
- * when the reader cancels.
- */
-function guardedBody(body: ReadableStream<Uint8Array>, bucket: BucketName, idleMs: number): ReadableStream<Uint8Array> {
-  const reader = body.getReader()
-  return new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        let timer: ReturnType<typeof setTimeout> | undefined
-        try {
-          const chunk = await Promise.race([
-            reader.read(),
-            new Promise<never>((_, reject) => {
-              timer = setTimeout(() => reject(new ObjectStoreUnavailableError('get', bucket, 'stream_idle')), idleMs)
-            }),
-          ])
-          if (chunk.done) controller.close()
-          else controller.enqueue(chunk.value)
-        } catch (err) {
-          await reader.cancel().catch(() => undefined)
-          controller.error(err instanceof ObjectStoreUnavailableError ? err : new ObjectStoreUnavailableError('get', bucket, fetchReasonOf(err)))
-        } finally {
-          clearTimeout(timer)
-        }
-      },
-      cancel(reason) {
-        return reader.cancel(reason).catch(() => undefined)
-      },
-    },
-    { highWaterMark: 0 },
-  )
 }
 
 export function createS3Store(config: S3StoreConfig): ObjectStore {
@@ -281,82 +199,15 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
    * with `changed` instead of mixing two versions; a range that comes short ends it with `short_read`.
    */
   async function getWhole(bucket: BucketName, key: string, versionId: string | undefined): Promise<ReadableStream<Uint8Array> | null> {
-    const ask = (offset: number, ifMatch?: string) => {
-      const p = fetchObject('get', bucket, key, { versionId, range: { offset, length: rangeBytes }, ...(ifMatch ? { ifMatch } : {}) })
-      p.catch(() => undefined) // awaited later, or dropped when the reader cancels first
-      return p
-    }
-    const first = await ask(0)
-    if (first.status === 404) {
-      await first.body?.cancel().catch(() => undefined)
-      return null
-    }
-    // An empty object has no byte 0.
-    if (first.status === 416) {
-      await first.body?.cancel().catch(() => undefined)
-      return emptyStream()
-    }
-    if (first.status === 200) return first.body ? guardedBody(first.body, bucket, idleMs) : emptyStream()
-    if (first.status !== 206) throw new ObjectStoreUnavailableError('get', bucket, await errorCodeOf(first))
-    const firstRange = contentRangeOf(first)
-    if (!firstRange || firstRange.first !== 0) {
-      await first.body?.cancel().catch(() => undefined)
-      throw new ObjectStoreUnavailableError('get', bucket, 'bad_range')
-    }
-    const etag = first.headers.get('etag') ?? undefined
-    const size = firstRange.size
-    let reader = guardedBody(first.body ?? emptyStream(), bucket, idleMs).getReader()
-    let expected = firstRange.last + 1 // bytes read once the current range is done
-    let read = 0
-    let next = expected < size ? ask(expected, etag) : null
-    return new ReadableStream<Uint8Array>(
-      {
-        async pull(controller) {
-          try {
-            for (;;) {
-              const chunk = await reader.read()
-              if (!chunk.done) {
-                read += chunk.value.byteLength
-                if (read > expected) throw new ObjectStoreUnavailableError('get', bucket, 'long_read')
-                controller.enqueue(chunk.value)
-                return
-              }
-              if (read !== expected) throw new ObjectStoreUnavailableError('get', bucket, 'short_read')
-              if (!next) {
-                controller.close()
-                return
-              }
-              const res = await next
-              next = null
-              if (res.status !== 206) {
-                const code = res.status === 412 ? 'changed' : await errorCodeOf(res)
-                await res.body?.cancel().catch(() => undefined)
-                throw new ObjectStoreUnavailableError('get', bucket, code)
-              }
-              const range = contentRangeOf(res)
-              if (!range || range.first !== expected || range.size !== size || (etag && res.headers.get('etag') !== etag)) {
-                await res.body?.cancel().catch(() => undefined)
-                throw new ObjectStoreUnavailableError('get', bucket, 'changed')
-              }
-              reader = guardedBody(res.body ?? emptyStream(), bucket, idleMs).getReader()
-              expected = range.last + 1
-              if (expected < size) next = ask(expected, etag)
-            }
-          } catch (err) {
-            await reader.cancel().catch(() => undefined)
-            void next?.then((r) => r.body?.cancel()).catch(() => undefined)
-            next = null
-            controller.error(err instanceof ObjectStoreUnavailableError ? err : new ObjectStoreUnavailableError('get', bucket, fetchReasonOf(err)))
-          }
-        },
-        async cancel(reason) {
-          void next?.then((r) => r.body?.cancel()).catch(() => undefined)
-          next = null
-          await reader.cancel(reason).catch(() => undefined)
-        },
-      },
-      { highWaterMark: 0 },
-    )
+    return readWhole({
+      bucket,
+      idleMs,
+      rangeBytes,
+      ask: (offset, length, etag) => fetchObject('get', bucket, key, { versionId, range: { offset, length }, ...(etag ? { ifMatch: etag } : {}) }),
+      pinOf: (res) => res.headers.get('etag') ?? undefined,
+      changedStatuses: [412],
+      errorCodeOf,
+    })
   }
 
   /** Every version and delete marker of keys under `prefix` (exactly `key` when `exact`), page by page. */
@@ -403,13 +254,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
         } else {
           const reader = body.getReader()
           for (;;) {
-            let timer: ReturnType<typeof setTimeout> | undefined
-            const chunk = await Promise.race([
-              reader.read(),
-              new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new ObjectStoreUnavailableError('put', bucket, 'stream_idle')), idleMs)
-              }),
-            ]).finally(() => clearTimeout(timer))
+            const chunk = await readWithin(reader, 'put', bucket, idleMs)
             if (chunk.done) break
             hash.update(chunk.value)
             size += chunk.value.byteLength

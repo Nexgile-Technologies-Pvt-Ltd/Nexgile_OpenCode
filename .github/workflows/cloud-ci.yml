@@ -136,6 +136,16 @@ jobs:
       - name: Test settings from infra/.env.local
         run: bun scripts/ci/stack-env.ts --github-env "$GITHUB_ENV"
 
+      # PLT-19: fake-gcs-server for the gcs driver's store contract and bucket check
+      # (apps/platform-api/test/gcs-store.integration.ts, which fails rather than skips once this variable is set).
+      - name: Start the storage emulators
+        run: |
+          docker run -d --name nexgile-fake-gcs -p 127.0.0.1:4443:4443 \
+            fsouza/fake-gcs-server:1.52.2@sha256:d47b4cf8b87006cab8fbbecfa5f06a2a3c5722e464abddc0d107729663d40ec4 \
+            -scheme http -port 4443 -public-host 127.0.0.1:4443 -external-url http://127.0.0.1:4443 -backend memory
+          for i in $(seq 1 30); do curl -fsS -o /dev/null "http://127.0.0.1:4443/storage/v1/b?project=ci" && break; sleep 1; done
+          echo "TEST_GCS_EMULATOR_URL=http://127.0.0.1:4443" >> "$GITHUB_ENV"
+
       - name: Platform integration tests
         run: bun run test:platform
 

@@ -69,7 +69,6 @@ export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {
   'gcp-kms': 'PLT-20 #569',
   'azure-key-vault': 'PLT-20 #569',
   'oci-vault': 'PLT-20 #569',
-  gcs: 'PLT-19 #568',
   'azure-blob': 'PLT-19 #568',
 }
 
@@ -655,7 +654,10 @@ export interface GatewayConfig {
 }
 /** Object storage (PLT-17 step 2): where objects live and how platform-api reaches them. */
 export interface StorageConfig {
-  /** OBJECT_STORAGE_DRIVER: `s3` (default; the only one in staging and production), `fs` (default in test) or `memory`. */
+  /**
+   * OBJECT_STORAGE_DRIVER: `s3` (default), `gcs` (Google Cloud Storage, PLT-19; NEXGILE_CLOUD=gcp's default), `fs`
+   * (default in test) or `memory`. Staging and production take `s3` or `gcs`.
+   */
   driver: StorageDriver
   /** OBJECT_STORAGE_ENDPOINT: the server-side endpoint; null for the provider's default. https outside development and test. */
   endpoint: string | null
@@ -674,11 +676,18 @@ export interface StorageConfig {
   fsDir: string
   /** OBJECT_STORAGE_REPLICA_*: OPS-06's replica of the objects bucket, where deletions are repeated; null when unset. */
   replica: { bucket: string; endpoint: string | null; region: string } | null
+  /**
+   * The `gcs` driver (workload identity, no static key): OBJECT_STORAGE_GCS_SERVICE_ACCOUNT, the account that signs URLs
+   * (default: the metadata server's); OBJECT_STORAGE_GCS_IAM_ENDPOINT, where `signBlob` is called (default
+   * https://iamcredentials.googleapis.com; a Private Service Connect endpoint, or a stand-in in development); and
+   * GCE_METADATA_HOST, where the metadata server is (Google's own variable; default metadata.google.internal).
+   */
+  gcs: { serviceAccount: string | null; iamEndpoint: string | null; metadataHost: string | null }
   /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX: bytes one organisation may store until PLT-11's plan limits (default 10 GiB). */
   defaultBytesMax: number
 }
 
-export const STORAGE_DRIVERS = ['s3', 'fs', 'memory'] as const
+export const STORAGE_DRIVERS = ['s3', 'gcs', 'fs', 'memory'] as const
 export type StorageDriver = (typeof STORAGE_DRIVERS)[number]
 
 /** Every `OBJECT_STORAGE_*` variable this service reads. Anything else starting with `OBJECT_STORAGE_` stops startup. */
@@ -698,6 +707,8 @@ export const KNOWN_STORAGE_VARIABLES: readonly string[] = [
   'OBJECT_STORAGE_REPLICA_BUCKET',
   'OBJECT_STORAGE_REPLICA_ENDPOINT',
   'OBJECT_STORAGE_REPLICA_REGION',
+  'OBJECT_STORAGE_GCS_SERVICE_ACCOUNT',
+  'OBJECT_STORAGE_GCS_IAM_ENDPOINT',
 ]
 
 /** Live co-editing of spec documents (SPC-02, `src/specs/collab`). */
@@ -957,6 +968,9 @@ const EnvSchema = z.object({
   OBJECT_STORAGE_REPLICA_BUCKET: bucketName.optional(),
   OBJECT_STORAGE_REPLICA_ENDPOINT: z.string().max(2048).optional(),
   OBJECT_STORAGE_REPLICA_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').optional(),
+  OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}@[a-z0-9][a-z0-9.-]{0,199}$/, 'must be a service account email').optional(),
+  OBJECT_STORAGE_GCS_IAM_ENDPOINT: z.string().max(2048).optional(),
+  GCE_METADATA_HOST: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:\d{1,5})?$/, 'must be a host or host:port').optional(),
   PLATFORM_DEFAULT_STORAGE_BYTES_MAX: int(1, Number.MAX_SAFE_INTEGER).default(10_737_418_240),
   GOOGLE_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
@@ -1301,13 +1315,14 @@ export const DEFAULT_BUCKETS = { objects: 'nexgile-dev-objects', exports: 'nexgi
 export const TEST_BUCKETS = { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } as const
 
 /**
- * The object storage section (PLT-17 step 2). Staging and production accept only the `s3` driver and https endpoints;
- * the access key id and secret come together or not at all (the provider's default credential chain).
+ * The object storage section (PLT-17 step 2). Staging and production accept the `s3` and `gcs` drivers and https
+ * endpoints only; the access key id and secret come together or not at all (the provider's default credential chain).
+ * `gcs` (PLT-19) takes no static key and no replica bucket.
  */
 function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): StorageConfig {
   const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
   const driver: StorageDriver = e.OBJECT_STORAGE_DRIVER ?? (e.NEXGILE_ENV === 'test' ? 'fs' : 's3')
-  if (strict && driver !== 's3') problems.push(`OBJECT_STORAGE_DRIVER: must be s3 in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
+  if (strict && driver !== 's3' && driver !== 'gcs') problems.push(`OBJECT_STORAGE_DRIVER: must be s3 or gcs in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
   const endpointOf = (name: string, value: string | undefined): string | null => {
     if (value === undefined) return null
     let url: URL
@@ -1326,9 +1341,20 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
   const publicEndpoint = endpointOf('OBJECT_STORAGE_PUBLIC_ENDPOINT', e.OBJECT_STORAGE_PUBLIC_ENDPOINT) ?? endpoint
   const accessKeyId = e.OBJECT_STORAGE_ACCESS_KEY_ID ?? null
   const secretAccessKey = e.OBJECT_STORAGE_SECRET_ACCESS_KEY ?? null
-  if ((accessKeyId === null) !== (secretAccessKey === null)) {
-    problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+  if (driver === 'gcs') {
+    if (accessKeyId !== null || secretAccessKey !== null) {
+      problems.push("OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the gcs driver uses workload identity (the metadata server's token), never a static key; unset them")
+    }
+    if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: the gcs driver has no replica bucket (a dual-region bucket keeps the second copy); unset it')
+  } else {
+    if ((accessKeyId === null) !== (secretAccessKey === null)) {
+      problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+    }
+    for (const name of ['OBJECT_STORAGE_GCS_SERVICE_ACCOUNT', 'OBJECT_STORAGE_GCS_IAM_ENDPOINT'] as const) {
+      if (e[name] !== undefined) problems.push(`${name}: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is ${driver})`)
+    }
   }
+  const iamEndpoint = driver === 'gcs' ? endpointOf('OBJECT_STORAGE_GCS_IAM_ENDPOINT', e.OBJECT_STORAGE_GCS_IAM_ENDPOINT) : null
   // In test the defaults are other names: the local database password (`nexgile-dev`) must never show in test output.
   const defaults = e.NEXGILE_ENV === 'test' ? TEST_BUCKETS : DEFAULT_BUCKETS
   const buckets = { objects: e.OBJECT_STORAGE_BUCKET ?? defaults.objects, exports: e.OBJECT_STORAGE_EXPORTS_BUCKET ?? defaults.exports }
@@ -1355,6 +1381,7 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
     forcePathStyle: e.OBJECT_STORAGE_FORCE_PATH_STYLE ?? endpoint !== null,
     fsDir: e.OBJECT_STORAGE_FS_DIR,
     replica,
+    gcs: { serviceAccount: e.OBJECT_STORAGE_GCS_SERVICE_ACCOUNT ?? null, iamEndpoint, metadataHost: e.GCE_METADATA_HOST ?? null },
     defaultBytesMax: e.PLATFORM_DEFAULT_STORAGE_BYTES_MAX,
   }
 }
@@ -2114,7 +2141,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     object_storage_region: config.storage.region,
     object_storage_buckets: [config.storage.buckets.objects, config.storage.buckets.exports],
     // Not a key name the log redaction matches ("key", "auth", "credential"): a value, never a credential.
-    object_storage_access: config.storage.accessKeyId !== null ? 'static' : 'provider_default',
+    object_storage_access: config.storage.driver === 'gcs' ? 'workload_identity' : config.storage.accessKeyId !== null ? 'static' : 'provider_default',
     object_storage_path_style: config.storage.forcePathStyle,
     object_storage_replica_bucket: config.storage.replica?.bucket ?? null,
     default_storage_bytes_max: config.storage.defaultBytesMax,
