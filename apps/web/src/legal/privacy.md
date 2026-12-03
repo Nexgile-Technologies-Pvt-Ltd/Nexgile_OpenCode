@@ -5,7 +5,7 @@ requiresReacceptance: true
 draft: true
 ---
 <!-- OPS-14 (#475): written from docs/privacy/data-inventory.md and docs/privacy/subprocessors.md (OPS-07); change it with them. -->
-<!-- Counsel signs off each version on #475 before draft becomes false (docs/legal/publishing.md). The retention periods are Proposed until Aryan confirms them on #383. -->
+<!-- Counsel signs off each version on #475 before draft becomes false (docs/legal/publishing.md). The retention periods were confirmed on #383 on 2026-12-03. -->
 
 This notice explains what personal data **Nexgile Technologies Pvt Ltd** ("Nexgile", "we") holds when you use its hosted
 products, Cloud and Specs (the "Service"), why, for how long, where, and what you can do about it. The desktop app has its
@@ -65,7 +65,7 @@ other services you connect.
 | Invitations | 7 days after they expire, are revoked or accepted |
 | Notifications | 90 days |
 | Sent emails (the record of them) | 30 days |
-| Audit log | 400 days, or until the organisation is deleted |
+| Audit log | 400 days (about 13 months), or until the organisation is deleted |
 | Activity | 90 days |
 | Exports | the archive 7 days, its record 30 days |
 | Application logs | 30 days |
