@@ -55,6 +55,16 @@ describe('doc links', () => {
     }
   })
 
+  it('has a Learn more entry for each Cloud screen (OPS-09), on that screen\'s own Cloud page', () => {
+    const cloud: DocFeature[] = ['cloud-getting-started', 'cloud-workspaces', 'cloud-repositories', 'cloud-ai-connections', 'cloud-admin', 'cloud-notifications', 'cloud-billing', 'cloud-sso', 'cloud-api', 'cloud-help']
+    for (const feature of cloud) {
+      expect({ feature, file: getDocTarget(feature).file }).toEqual({ feature, file: `${feature}.md` })
+      expect(getDocUrl(feature).startsWith(`${getNexgileDocsUrl()}/${feature}`)).toBe(true)
+      expect({ feature, sentences: DOCS[feature].summary.split(/(?<=\.) /).length <= 2 }).toEqual({ feature, sentences: true })
+    }
+    expect(getDocTarget('cloud-notifications')).toEqual({ file: 'cloud-notifications.md', anchor: 'choosing-what-reaches-you' })
+  })
+
   it('every relative link between bundled docs points at an existing page and heading', () => {
     for (const file of readdirSync(BUNDLED_DOCS).filter(f => f.endsWith('.md'))) {
       const markdown = readFileSync(join(BUNDLED_DOCS, file), 'utf-8')

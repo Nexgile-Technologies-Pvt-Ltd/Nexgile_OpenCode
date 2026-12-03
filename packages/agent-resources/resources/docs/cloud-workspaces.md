@@ -1,0 +1,99 @@
+# Cloud workspaces
+
+This page is for Nexgile Cloud. It says what a workspace is, when it stops and wakes, what it keeps, its limits, and
+when an unused workspace is deleted.
+
+**Screens on this page:** Agents, the workspace's start-up view, the workspace menu, and **Delete this workspace?**
+
+## What a workspace is
+
+A workspace is a computer in the cloud that works for you: up to 5 of your organisation's repositories are checked out
+on it, and the agent works there. You use it from your browser with the same screens as the desktop app.
+
+| Where | What it holds |
+|---|---|
+| **The workspace** | The repositories' files and everything the agent writes, chats, workstreams and threads with their branches, the Tasks board, scheduled tasks, settings, and the AI key. |
+| **GitHub** | What the agent pushes: branches and pull requests. They stay on GitHub when the workspace is deleted. |
+| **Your browser** | Only the screens. Closing the tab loses nothing. |
+
+Each workspace has an owner (the person who made it) and can be shared with other members of the organisation as
+**editors**, who work in it, or **viewers**, who only read it. [Organisations](./cloud-admin.md) explains the roles.
+
+## Its states
+
+The **Agents** page shows each workspace's state:
+
+| State | What it means |
+|---|---|
+| Queued, Preparing, Starting | The workspace is on its way up. Its start-up view shows the steps. |
+| Running | Ready to use. |
+| Stopping, Stopped | It stops, or has stopped. Its files and chats are kept. Opening it starts it again. |
+| Failed | It could not start, or kept stopping by itself. The row says why. Press **Start** to try again. |
+| Deleting | It is being deleted. |
+
+A stopped workspace's row says why it stopped: after a while without activity, because a limit of the plan was
+reached, because one of its repositories was removed from the GitHub App, because its owner left the organisation, or
+because it was suspended.
+
+## Stopping when idle, and waking
+
+A workspace that nobody has open, and whose agents are not working, stops after 30 minutes. This saves your
+organisation's running time. Nothing is lost: the files, chats, threads and branches stay on the workspace.
+
+Opening it again wakes it. "Waking the workspace" shows for a moment, then the app opens where you were. A thread that
+was working when the workspace stopped carries on by itself.
+
+A workspace also wakes by itself:
+
+- at the time of one of its **scheduled tasks**, which run with nobody connected, in the workspace's time zone;
+- for a GitHub event its agents watch, such as a review on a pull request they opened.
+
+## Opening it in several tabs, or with other people
+
+Open a workspace in as many tabs as you like, on one computer or several. Each tab can send, and each shows what the
+others send within a moment. Other people added to the workspace work in it at the same time, each with their role.
+
+If the connection drops, the page reconnects by itself. What you typed stays in the message box.
+
+## Limits
+
+These are the limits of the default plan. Your organisation's plan may differ; its **Settings > Usage and plan** page shows the
+limits that apply and how much is used.
+
+| What | Limit |
+|---|---|
+| Workspaces in an organisation | 20 |
+| Workspaces running at once in an organisation | 3 |
+| Repositories in one workspace | 5 |
+| A workspace's computer (the default size) | 1 CPU, 2 GiB of memory, 10 GiB of disk |
+| One turn of the agent | 4 hours; send a message to continue from where it stopped |
+| One file you upload to a workspace | 480 MiB |
+| Tabs open at once, for one person | 10 |
+
+When a limit is reached, the page names it. A limit of the plan is raised with a plan change
+([Billing](./cloud-billing.md)). When Cloud as a whole is full, starting says "Nexgile Cloud is at capacity. Try again
+in a minute."
+
+## Deleting a workspace
+
+On **Agents**, the workspace's menu has **Delete** (for its owner, and for owners and admins of the organisation). Type
+the workspace's name to confirm. This deletes the workspace's files, chats and any work that was not pushed. Branches
+and pull requests already pushed to GitHub stay on GitHub.
+
+## Workspaces nobody opens
+
+A workspace that nobody has opened for **90 days** is deleted, with its files. Its owner gets a warning in the app and
+by email at 60 days and again at 83 days, with the date. Opening the workspace once is enough to keep it. The
+repositories on GitHub are not touched.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "The workspace could not start because a limit of this organisation's plan was reached." | Stop another workspace (only 3 run at once on the default plan), or ask an owner to change the plan. |
+| "Nexgile Cloud is at capacity. Try again in a minute." | Wait a minute and open it again. |
+| "This workspace is suspended, so it can't start." | Write to support ([Get help with Cloud](./cloud-help.md)). |
+| The state is **Failed** | Read the reason on its row, then press **Start**. If it fails again, write to support with the workspace's name and the time. |
+| "This cloud workspace is out of disk space." | Delete files you no longer need, such as build output, then try again. |
+| "That workspace no longer exists." | Someone deleted it, perhaps in another tab. |
+| A turn stopped at its time limit | Send a message in the same chat: the agent continues from where it stopped. |

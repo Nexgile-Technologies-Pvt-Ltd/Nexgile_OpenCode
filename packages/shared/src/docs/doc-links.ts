@@ -27,6 +27,17 @@ export type DocFeature =
   | 'preferences'
   | 'automations'
   | 'sharing'
+  // Nexgile Cloud's screens (OPS-09): the web app opens these on the docs site
+  | 'cloud-getting-started'
+  | 'cloud-workspaces'
+  | 'cloud-repositories'
+  | 'cloud-ai-connections'
+  | 'cloud-admin'
+  | 'cloud-notifications'
+  | 'cloud-billing'
+  | 'cloud-sso'
+  | 'cloud-api'
+  | 'cloud-help'
 
 export interface DocInfo {
   /** Page path relative to the docs root: `/<page>` or `/<page>#<anchor>`. `<page>.md` is the bundled file. */
@@ -121,6 +132,66 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     title: 'Sharing and export',
     summary:
       'Export a chat or a page to Markdown, HTML or PDF and send the file. Nexgile Code keeps your work on your computer and uploads nothing.',
+  },
+  'cloud-getting-started': {
+    path: '/cloud-getting-started',
+    title: 'Getting started with Cloud',
+    summary:
+      'From a new account to a first finished task: accept the terms, install the GitHub App, create a workspace, add your AI key and start a task.',
+  },
+  'cloud-workspaces': {
+    path: '/cloud-workspaces',
+    title: 'Cloud workspaces',
+    summary:
+      'A workspace is a computer in the cloud with your repositories checked out, where the agent works. It stops when nobody uses it and wakes when you open it.',
+  },
+  'cloud-repositories': {
+    path: '/cloud-repositories',
+    title: 'Repositories in Cloud',
+    summary:
+      'Workspaces reach your GitHub repositories through the Nexgile GitHub App. A repository is trusted before the agent runs anything from it.',
+  },
+  'cloud-ai-connections': {
+    path: '/cloud-ai-connections',
+    title: 'AI connections in Cloud',
+    summary:
+      'Each workspace calls an AI provider with its own key, kept encrypted on the workspace. Owners and admins can also share the organisation\'s keys.',
+  },
+  'cloud-admin': {
+    path: '/cloud-admin',
+    title: 'Running an organisation',
+    summary:
+      'Roles, invitations, secrets for workspaces, usage, the audit log, and exporting or deleting the organisation\'s data.',
+  },
+  'cloud-notifications': {
+    path: '/cloud-notifications#choosing-what-reaches-you',
+    title: 'Notifications',
+    summary:
+      'Choose which events reach you in the app and by email, for all your organisations or one of them, and turn on browser notifications.',
+  },
+  'cloud-billing': {
+    path: '/cloud-billing',
+    title: 'Plans and billing',
+    summary:
+      'Your plan sets the organisation\'s limits, shown on Usage and plan. Once billing is turned on, owners change the plan and see invoices on Billing.',
+  },
+  'cloud-sso': {
+    path: '/cloud-sso',
+    title: 'Single sign-on',
+    summary:
+      'Let your company\'s people sign in with your own identity provider: verify your domain, add the provider, then require it.',
+  },
+  'cloud-api': {
+    path: '/cloud-api',
+    title: 'The Cloud API',
+    summary:
+      'Scripts and CI jobs call the Nexgile API with a personal or service token. A token belongs to one organisation, has scopes and always expires.',
+  },
+  'cloud-help': {
+    path: '/cloud-help',
+    title: 'Get help with Cloud',
+    summary:
+      'How to reach support, when we answer, where the service status is, and what to send so we can help quickly.',
   },
 }
 

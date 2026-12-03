@@ -6,7 +6,9 @@
  * - the cloud runner enforces it on every call (`apps/cloud-runner/src/channel-guard.ts`);
  * - the web app reads it to hide or replace what is not offered (WEB-02, FND-03's capability values);
  * - platform-api's gateway refuses early with the same table (PLT-08), never with a list of its own;
- * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`).
+ * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`);
+ * - so is the help page `cloud-differences.md`, what Cloud does not do yet (`render-docs.ts --user`, OPS-09), with the
+ *   words for people in `scripts/cloud-availability/user-differences.ts`.
  *
  * Every channel of `RPC_CHANNELS` has exactly one entry, written out by name (no prefix rules), so a
  * reviewer sees each decision. `packages/protocol/src/__tests__/cloud-availability.test.ts`
