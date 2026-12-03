@@ -52,3 +52,48 @@ export function mergeSessionOptions(
   }
 }
 
+
+/** The server's report of a session's permission level (its event, or a reconcile's read) */
+export interface ReportedPermissionMode {
+  permissionMode: PermissionMode
+  previousPermissionMode?: PermissionMode
+  modeVersion: number
+}
+
+/**
+ * A session's options once the server reports its permission level (COW-05). `pending` is the
+ * level this window asked for that the server has not answered yet. A report of another level is
+ * older than that change: an earlier change's echo, or a reconcile that read the level before the
+ * change reached the server. The level asked for stays and only the version moves on, or the next
+ * Shift+Tab would cycle on from the old level and the press would be lost. Once the last change is
+ * answered (nothing pending), the server's state wins. Returns `current` itself when nothing changes.
+ */
+export function withReportedPermissionMode(
+  current: SessionOptions,
+  state: ReportedPermissionMode,
+  pending: PermissionMode | undefined,
+  log?: (message: string, data: Record<string, unknown>) => void,
+): SessionOptions {
+  const currentVersion = current.permissionModeVersion ?? -1
+  if (pending !== undefined && pending !== state.permissionMode) {
+    if (state.modeVersion <= currentVersion) return current
+    return { ...current, permissionModeVersion: state.modeVersion }
+  }
+  if (state.modeVersion < currentVersion) {
+    log?.('[ModeSync] Ignoring stale permission mode update', { incoming: state.modeVersion, current: currentVersion })
+    return current
+  }
+  if (state.modeVersion === currentVersion && current.permissionMode !== state.permissionMode) {
+    log?.('[ModeSync] Equal modeVersion with differing mode detected, applying and requesting reconciliation', {
+      modeVersion: state.modeVersion,
+      currentMode: current.permissionMode,
+      incomingMode: state.permissionMode,
+    })
+  }
+  return {
+    ...current,
+    permissionMode: state.permissionMode,
+    permissionModeVersion: state.modeVersion,
+    previousPermissionMode: state.previousPermissionMode,
+  }
+}
