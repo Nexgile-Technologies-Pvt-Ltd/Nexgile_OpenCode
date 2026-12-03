@@ -132,6 +132,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     'artifacts.export.addedToLibrary_many', 'artifacts.export.addedToLibrary_other',
     // ART-40: comments on a project chat's artifact go to that project chat
     'artifacts.comments.sentTo.coordinator',
+    // HND-03: the OpenCode Project on this computer that a work item runs in (its folder is the repository's checkout)
+    'specs.workItems.desktop.noTarget', 'specs.workItems.desktop.refusal.noTarget', 'specs.workItems.desktop.refusal.severalTargets',
   ]);
   // The web app's Specs area (SPC-01, SPC-16): a spec project is that product's own word for an organisation's
   // shared set of specs, members and repositories (`/o/<org>/specs/<KEY>`), never an OpenCode Project; SPC-13's

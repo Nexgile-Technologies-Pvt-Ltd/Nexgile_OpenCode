@@ -40,10 +40,11 @@ Nexgile Cloud** signs the computer out, and every workspace with it.
 sign-in it shows **Sign in to Nexgile Cloud**, which opens the Settings section.
 
 - The list shows the items assigned to you that are not done, like the web app's **My work**. Filters: who
-  (assigned to me, unassigned, everyone), status and project. **Load more** reads the next page.
+  (assigned to me, unassigned, everyone), status and spec set (the web app's spec project: the app keeps the word
+  "project" for its own projects). **Load more** reads the next page.
 - The list reloads when the window gets focus and every 2 minutes while it is shown, never while the window is
   hidden, and at most once per 2 minutes by itself. **Refresh** reloads at once.
-- An item's page shows its status, priority, type, assignee, project and spec, the brief, the acceptance
+- An item's page shows its status, priority, type, assignee, spec set and spec, the brief, the acceptance
   criteria, what it waits for and its links. The brief and comments are written by people on your team: they are
   shown with the Markdown view as text (no HTML, no previews), and links open only in your browser.
 - **Set status** offers In progress and In review. The other statuses are set on the web app.
