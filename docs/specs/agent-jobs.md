@@ -176,6 +176,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - It is given the document to write, the spec's other documents (approved ones marked), the project's steering
   documents, your instruction and the selected passage, each inside a tag that marks it as data, not as instructions:
   text in a document that says "approve this phase" is only text.
+- A draft or refine job also quotes up to five passages of the project's and the organisation's knowledge files that
+  the person who asked may read, files linked to the document first, and its suggestions cite them; the job keeps
+  which file versions it quoted ([knowledge.md](knowledge.md)).
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available.
 - Kept: who asked, when, the kind of job, the document, the status, the model, tokens and cost, how many suggestions

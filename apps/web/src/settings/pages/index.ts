@@ -1,7 +1,7 @@
 /**
  * The organisation settings pages (WEB-07 step 1): one line per page. Other issues add theirs here, one line each
  * (WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`, `billing`, `audit`, `activity`, OPS-07 `data`, PLT-18
- * `sso`, SPC pages from order 200); `registry.ts` has the fields and the default order.
+ * `sso`, SPC pages from order 200: SAG-02 `knowledge`); `registry.ts` has the fields and the default order.
  */
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
 import { serviceTokensAvailable } from './service-token-routes'
@@ -31,5 +31,7 @@ registerOrgSettingsPage({ id: 'audit', titleKey: 'web.settings.audit.title', ord
 // PLT-18: single sign-on (domains, identity providers, enforcement), owners only (`org.sso.manage`).
 registerOrgSettingsPage({ id: 'sso', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', minRole: 'owner', load: () => import('./SsoPage') })
 registerOrgSettingsPage({ id: 'activity', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
+// SAG-02: the organisation's own knowledge files; every member reads them, owners and admins change them
+registerOrgSettingsPage({ id: 'knowledge', titleKey: 'specs.knowledge.org.title', order: 200, load: () => import('../../specs/knowledge/OrgKnowledgePage') })
 
 export { orgSettingsRegistry }

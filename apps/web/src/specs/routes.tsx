@@ -15,6 +15,7 @@ import FeedbackInboxPage from './feedback/FeedbackInboxPage'
 import FeedbackItemPage from './feedback/FeedbackItemPage'
 import ThemePage from './feedback/ThemePage'
 import ThemesPage from './feedback/ThemesPage'
+import KnowledgePage from './knowledge/KnowledgePage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -52,6 +53,8 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <ProjectDocPage key={`${route.key}/product/${route.name}`} projectKey={route.key} name={route.name} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
+    case 'knowledge':
+      return <KnowledgePage key={route.key} projectKey={route.key} />
     case 'items':
       return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':

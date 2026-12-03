@@ -1357,3 +1357,73 @@ deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, 
 sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
 `ready` and the redirect; an export with its images, the import of the same files back, a new spec from them byte for
 byte, new images with each refusal, and a full quota). The route matrix of `api.integration.ts` covers the five routes for every role.
+
+## Knowledge files
+
+`src/knowledge/` is the files and Markdown notes a team keeps for its agents (SAG-02), in a spec project or once for
+the organisation. The bytes are PLT-17 objects of the class `knowledge` (`object-class.ts`: the types below, counted
+toward the storage quota, kept until deleted); `knowledge_files`, `knowledge_versions`, `knowledge_chunks` and
+`knowledge_links` (migration `0063_knowledge.sql`) hold each file's status, its versions, its converted text in chunks
+with their heading path, and its links to work items and documents. People read about it in
+[docs/specs/knowledge.md](../../docs/specs/knowledge.md).
+
+**Endpoints** (route ids, schemas and the permission of each in
+`packages/platform-client/src/schemas/specs-knowledge.ts`): the organisation's files under `/knowledge`, a project's
+under `/spec-projects/:projectId/knowledge` (list, upload, notes and search), one file under `/knowledge/:fileId` (read
+with its versions, rename or move, delete, retry, and the download of a version: a 302 to PLT-17's 5-minute link), and
+links under `/work-items/:key/knowledge-links`, `/documents/:documentId/knowledge-links` and `/knowledge-links/:linkId`.
+Reading needs `knowledge.read` (anyone with a role on the project, every member for the organisation's files),
+changing needs `knowledge.manage` (a project's Editors and above, the organisation's Owners and Admins; `authz.ts`);
+anyone else gets 404, signed out 401.
+
+- **Upload** (`files.ts`). One request names up to 20 files with their type, size and SHA-256 and answers a signed PUT
+  for each; a name the scope already has adds a version (the oldest past `KNOWLEDGE_VERSIONS_KEPT` go, never version 1
+  or the current one). The browser PUTs the bytes and calls `objects.complete`; when storage.verify makes the object
+  `ready`, the class's `onReady` moves the file to `processing` and queues `knowledge.ingest` in the same transaction.
+  Notes are stored by the server (PLT-17's server upload). Limits: 422 `limit_reached` (`details.limit`
+  `knowledge_project_files` or `knowledge_org_bytes`), PLT-17's 413, 415 and 402.
+- **Ingest** (`ingest.ts`, `knowledge.ingest`, 3 attempts, `KNOWLEDGE_INGEST_CONCURRENCY` per instance). The converter
+  (`ingest-worker.ts`) runs as a child process with only `PATH` and `TMPDIR` (`KNOWLEDGE_EXTRACT_MODE=process`) or in
+  the extract service (`extract-service.ts`, `service` mode, at `KNOWLEDGE_EXTRACT_URL` with
+  `KNOWLEDGE_EXTRACT_TOKEN`), killed after `KNOWLEDGE_EXTRACT_TIMEOUT_MS` or above `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, and
+  read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. The Markdown is checked with `findSecretsInContent` (`refused` with the
+  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
+  one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
+  `processing` and looks again in 10 minutes.
+- **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
+  may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
+  the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the
+  `knowledge_search` function (migration `0072_knowledge_search.sql`), `security definer`, because under row-level
+  security PostgreSQL cannot use the GIN index for `@@` (it is not leakproof) and reads every chunk of the
+  organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
+  `scripts/knowledge-bench.ts` over 50,000 chunks: p50 9 ms, p95 87 ms on 4 cores (about 130 ms p50 without it).
+- **Agents.** SAG-01's draft and refine jobs quote up to 5 passages (`agent-context.ts`, files linked to the document
+  first) and keep the versions in `agent_jobs.knowledge_used`; the MCP tools `search_knowledge` and
+  `read_knowledge_file` (`text.ts`) read as the token's person; a work item's brief lists its linked files under
+  "Reference files" (`links.ts`).
+- **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
+- **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
+  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
+  `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
+  characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
+- **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
+  `knowledge_search_seconds{route}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated` and
+  `knowledge.purge_finished`, with ids only (never a file name or text); alerts in
+  `infra/observability/alerts/specs-knowledge.yaml` ([runbook](../../docs/runbooks/specs-knowledge.md)).
+- **Scripts.** `scripts/knowledge-bench.ts` measures the search over a seeded throwaway organisation (p50, p95,
+  with `--explain` the plan of one query). `scripts/knowledge-rollback.ts` counts the knowledge objects of every
+  organisation, and with `--apply` deletes each with PLT-17's `delete` and purges it (`src/knowledge/rollback.ts`,
+  `db.system('knowledge.rollback')`). Migrations are forward only (docs/cloud/database.md), so `0063_knowledge.sql`
+  has no down file: withdrawing the feature is `specs.knowledge` off, this script, then a contract migration that drops
+  the four tables and `agent_jobs.knowledge_used`.
+
+**Tests.** `src/knowledge/__tests__/`: `chunker.test.ts`, `limits.test.ts`, `ingest-worker.test.ts` (each fixture
+type, the timeout, the memory cap, the child's environment), `extract-service.test.ts`, `knowledge-class.test.ts`,
+`alerts.test.ts`, and against PostgreSQL `knowledge.integration.ts` (ingest, versions, refusals, purge),
+`knowledge-routes.integration.ts` (routes, permissions, search, limits, the kill switch),
+`knowledge-links.integration.ts` and `knowledge-rollback.integration.ts`; the MCP tools in `test/mcp.integration.ts`, the agent snippets in
+`src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.

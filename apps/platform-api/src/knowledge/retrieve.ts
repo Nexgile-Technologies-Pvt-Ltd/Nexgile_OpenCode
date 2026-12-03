@@ -4,8 +4,10 @@
  *
  * - Permissions first, never after: the viewer's `knowledge.read` decides which files the query may touch (the
  *   organisation's own files for every member, the project's files for anyone with a role on it) before it runs; a
- *   viewer with neither gets no hits. `tx` is PLT-02's `withOrg` transaction, so row-level security keeps every row
- *   in the organisation as well.
+ *   viewer with neither gets no hits. `tx` is PLT-02's `withOrg` transaction; the query runs in the
+ *   `knowledge_search` function (migration 0072), which reads only rows whose `org_id` is that transaction's
+ *   `app.org_id`, the org_isolation policy's own condition, so the GIN index can serve `@@` (under row-level security
+ *   it cannot: `@@` is not leakproof).
  * - PostgreSQL full-text search: `websearch_to_tsquery('english', query)` against the chunks' generated `tsv`,
  *   ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first. A person's query needs
  *   every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's name, titles and text)
@@ -93,24 +95,16 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
         const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
         if (!scopes.org && !scopes.projectId) return []
         const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
+        // SAG-02's knowledge_search function (migration 0072): the same query, run so the GIN index serves `@@`; it
+        // reads only rows of this transaction's organisation (app.org_id), and the scopes above say which files.
         const rows = await tx.named('knowledge.search')<HitRow>`
-          with q as (
-            select case when ${input.match === 'any'}
+          select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
+          from knowledge_search(
+            (select case when ${input.match === 'any'}
               then nullif(replace(plainto_tsquery('english', ${query})::text, ' & ', ' | '), '')::tsquery
-              else websearch_to_tsquery('english', ${query}) end as query
-          ),
-          ranked as (
-            select c.file_id, c.version, c.heading_path, c.text, ts_rank_cd(c.tsv, q.query) as score,
-              row_number() over (partition by c.file_id order by ts_rank_cd(c.tsv, q.query) desc, c.ordinal) as n
-            from knowledge_chunks c, q
-            where c.org_id = ${tx.orgId} and c.tsv @@ q.query
-              and ((${scopes.org} and c.project_id is null) or (c.project_id = ${scopes.projectId}::uuid))
-          )
-          select r.file_id as "fileId", f.name, r.version, f.project_id as "projectId", r.heading_path as "headingPath", r.text, r.score::float8 as score
-          from ranked r join knowledge_files f on f.id = r.file_id and f.org_id = ${tx.orgId}
-          where r.n <= ${HITS_PER_FILE} and f.status in ('ready', 'uploading', 'processing')
-          order by (r.file_id = any(${textArray(prefer)}::uuid[])) desc, r.score desc, r.file_id, r.n
-          limit ${limit}`
+              else websearch_to_tsquery('english', ${query}) end),
+            ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}
+          ) k`
         const each = Math.max(1, Math.floor(maxChars / limit))
         return rows.map((r) => ({
           fileId: r.fileId,
