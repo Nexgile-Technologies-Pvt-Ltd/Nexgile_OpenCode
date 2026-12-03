@@ -21,6 +21,7 @@ import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestion
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
+import { createPhase, createView } from '../src/specs/work-items/views.ts'
 import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
 import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
@@ -416,7 +417,7 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
 }
 
 /** SPC-10: two work items of A's project (the second waits for the first) and a thread link on the first. */
-async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: string; linkId: string; ids: string[] }> {
+async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: string; linkId: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
@@ -430,19 +431,48 @@ async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: s
       const { link } = await addLink(tx, wctx, actor, first.id, { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() })
       const key = `${p.key}-${first.number}`
       const otherKey = `${p.key}-${second.number}`
-      return { key, otherKey, linkId: link.id, ids: [...p.ids, first.id, second.id, key, otherKey, link.id, 'A secret work item', 'A secret purpose'] }
+      return { key, otherKey, linkId: link.id, projectId: p.projectId, ids: [...p.ids, first.id, second.id, key, otherKey, link.id, 'A secret work item', 'A secret purpose'] }
     },
     { userId: owner },
   )
 }
 
 /** A fixture of a route that names A's work item (by key) in its path. */
-function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const i = await aWorkItem(ctx)
       const input = make(i, ctx)
       return { input, ids: i.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-11: a phase and a shared view of A's project, and a "My work" view of A's owner. */
+async function aViewAndPhase(ctx: TwoOrgContext): Promise<{ projectId: string; phaseId: string; viewId: string; myWorkViewId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  const actor = { userId: owner, source: 'person' as const }
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const phase = await createPhase(tx, wctx, actor, p.projectId, { name: 'A secret phase' })
+      const view = await createView(tx, wctx, actor, p.projectId, { name: 'A secret view', kind: 'board', query: { label: ['a-secret-label'] }, shared: true })
+      const mine = await createView(tx, wctx, actor, null, { name: 'A secret my work view', kind: 'table', query: {} })
+      return { projectId: p.projectId, phaseId: phase.id, viewId: view.id, myWorkViewId: mine.id, ids: [...p.ids, phase.id, view.id, mine.id, 'A secret phase', 'A secret view', 'a-secret-label', 'A secret my work view'] }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route that names A's phase or view in its path. */
+function viewFixture(make: (v: { projectId: string; phaseId: string; viewId: string; myWorkViewId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const v = await aViewAndPhase(ctx)
+      const input = make(v, ctx)
+      return { input, ids: v.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1322,6 +1352,34 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   // SPC-12: pull requests that follow work items
   'specs.workItems.pullRequests': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  // SPC-11. The query routes name A's project (or only A's organisation: "My work" and its views); the others A's
+  // item, phase or view.
+  'specs.workItems.groups': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { groupBy: 'status' } })),
+  'specs.workItems.bulk': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { items: [{ key: i.key, version: 1 }], set: { priority: 'urgent' } } })),
+  'specs.workItems.move': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, after: i.otherKey, status: 'in_review' } })),
+  'specs.workItems.myWork': {
+    setup: async (ctx) => {
+      const i = await aWorkItem(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { assignee: 'none', limit: '100' } }, ids: i.ids }
+    },
+  },
+  'specs.views.list': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId } })),
+  'specs.views.create': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId }, body: { name: 'Saved by B', kind: 'table', query: {}, shared: true } })),
+  'specs.views.myWorkList': {
+    setup: async (ctx) => {
+      const v = await aViewAndPhase(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: v.ids }
+    },
+  },
+  'specs.views.myWorkCreate': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Saved by B', kind: 'table', query: {} } }, ids: [] }),
+  },
+  'specs.views.update': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), viewId: v.viewId }, body: { name: 'Renamed by B', shared: false } })),
+  'specs.views.delete': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), viewId: v.viewId } })),
+  'specs.phases.list': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId } })),
+  'specs.phases.create': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId }, body: { name: 'Added by B' } })),
+  'specs.phases.update': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId }, body: { name: 'Renamed by B', position: 0 } })),
+  'specs.phases.delete': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
   'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),

@@ -179,9 +179,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.phases.approve` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.phases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.phases.delete` (DELETE /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.finish` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/finish) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.phases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.reopen` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/reopen) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.requestReview` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/review-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.phases.update` (PATCH /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.withdrawApproval` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approvals/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.projectDocs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-08 |
@@ -230,8 +234,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.versions.restoreTo` (POST /api/v1/orgs/:orgId/specs/:specId/restore-to) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.restoreToPreview` (GET /api/v1/orgs/:orgId/specs/:specId/restore-to) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.timeline` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
+| `specs.views.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.views.delete` (DELETE /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.views.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.addDependency` (POST /api/v1/orgs/:orgId/work-items/:key/dependencies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.addLink` (POST /api/v1/orgs/:orgId/work-items/:key/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.bulk` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/bulk) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.cancel` (POST /api/v1/orgs/:orgId/work-items/:key/cancel) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.comment` (POST /api/v1/orgs/:orgId/work-items/:key/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.comments` (GET /api/v1/orgs/:orgId/work-items/:key/comments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -240,7 +251,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.events` (GET /api/v1/orgs/:orgId/work-items/:key/events) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.generate` (POST /api/v1/orgs/:orgId/specs/:specId/work-items/generate) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.get` (GET /api/v1/orgs/:orgId/work-items/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.groups` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/groups) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.pullRequests` (GET /api/v1/orgs/:orgId/work-items/:key/pull-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.workItems.removeDependency` (DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.removeLink` (DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
@@ -520,6 +534,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Work item labels | spec project | 500 | — | 422 `limit_reached` (`details.limit`: `labels_per_project`) | SPC-10 |
 | One work item | work item | title 300 characters, each description section 16 KiB, 100 acceptance lines, 20 labels, Blocked reason 2,000 characters | — | 400 `validation_failed` | SPC-10 |
 | Work item comments | work item | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_item`) | SPC-10 |
+| One work item query (list, groups, "My work") | request | 200 items a page (25 by default), 50 values a filter, 2 sort keys, a cursor of 2,048 characters | — | 400 `validation_failed` | SPC-11 |
+| Groups one count answers | request | 1,000 people, phases or labels (the largest) | — | `truncated: true` | SPC-11 |
+| Items one bulk edit changes | request | 200 | — | 400 `validation_failed` | SPC-11 |
+| Personal saved views | person and spec project (or "My work") | 100 | — | 422 `limit_reached` (`details.limit`: `saved_views_per_person`) | SPC-11 |
+| Shared saved views | spec project | 50 | — | 422 `limit_reached` (`details.limit`: `shared_views_per_project`) | SPC-11 |
+| Phases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `phases_per_project`) | SPC-11 |
+| A saved view or a phase | view or phase | name 100 characters; a view's query and layout 16 KB each, 30 columns | — | 400 `validation_failed` | SPC-11 |
 | Work item comments written | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | Work item brief (`?include=brief`) | work item | 64 KiB; 2 s per added section | — | the text is cut with a note; a slower or failing section is left out and logged | SPC-10 |
 | Version names (naming the current state, naming or renaming a version) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |

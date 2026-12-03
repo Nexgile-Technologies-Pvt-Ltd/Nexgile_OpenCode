@@ -107,6 +107,8 @@ const WorkItemDetails = z.strictObject({
   statusFrom: WorkItemStatus.optional(),
   statusTo: WorkItemStatus.optional(),
 })
+const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
+const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
 const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
@@ -1174,6 +1176,54 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
     description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
     sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
+  },
+  // SPC-11: the views of work items (bulk edits, saved views, phases; ids, kinds, field names and counts, never a
+  // view's name or query, a phase's name or an item's title).
+  'specs.work_items.bulk_updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      count: Count,
+      changed: Count,
+      fields: z.array(z.enum(['status', 'blockedReason', 'assignee', 'priority', 'phase', 'labelsAdd', 'labelsRemove', 'dueDate'])).max(8),
+    }),
+    description: 'Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row.',
+    sample: { count: 150, changed: 148, fields: ['assignee', 'priority'] },
+  },
+  'specs.view.created': {
+    targetType: 'saved_view',
+    details: SavedViewDetails,
+    description: 'Someone saved a view of work items (table, board or roadmap), for themselves or shared with the project.',
+    sample: { viewId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'board', shared: false },
+  },
+  'specs.view.shared': {
+    targetType: 'saved_view',
+    details: SavedViewDetails,
+    description: 'A saved view was shared with the project (`shared: true`) or made personal again (`shared: false`).',
+    sample: { viewId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'table', shared: true },
+  },
+  'specs.view.deleted': {
+    targetType: 'saved_view',
+    details: SavedViewDetails,
+    description: 'A saved view was deleted (by its owner, or a shared one by an admin).',
+    sample: { viewId: '01a2273d-97a2-7000-9e62-918f72541cb0', kind: 'roadmap', shared: true },
+  },
+  'specs.phase.created': {
+    targetType: 'phase',
+    details: PhaseDetails,
+    description: "Someone added a phase to a project's work items (which fields were set; never its name).",
+    sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', fields: ['name', 'position', 'startDate', 'targetDate'] },
+  },
+  'specs.phase.updated': {
+    targetType: 'phase',
+    details: PhaseDetails,
+    description: 'A phase was renamed, moved among the others or given other dates (which fields).',
+    sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', fields: ['targetDate'] },
+  },
+  'specs.phase.deleted': {
+    targetType: 'phase',
+    details: z.strictObject({ phaseId: Uuid, items: Count }),
+    description: 'A phase was deleted; `items` work items moved to "No phase".',
+    sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', items: 12 },
   },
   // SPC-12: pull requests that follow work items (links and status moves are SPC-10's verbs, with source github).
   'specs.pr_sync.settings_changed': {

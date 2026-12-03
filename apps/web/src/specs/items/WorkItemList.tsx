@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail, WorkItem, WorkItemStatus } from '@nexgile/platform-client'
+import { fullWorkItems, type SpecProjectDetail, type WorkItem, type WorkItemStatus } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -110,10 +110,13 @@ function ItemsController({ org, project, client }: { org: CurrentOrg; project: S
   const [status, setStatus] = useState<WorkItemStatus | 'any'>('any')
   const [assignee, setAssignee] = useState<AssigneeFilter>('any')
   const [snapshot, list] = usePagedList<WorkItem>(`work-items:${org.orgId}:${project.id}:${status}:${assignee}`, cursor =>
-    client.call('specs.workItems.list', {
-      params: { orgId: org.orgId, projectId: project.id },
-      query: { limit: 50, ...(status !== 'any' ? { status } : {}), ...(assignee !== 'any' ? { assignee } : {}), ...(cursor ? { cursor } : {}) },
-    }),
+    client
+      .call('specs.workItems.list', {
+        params: { orgId: org.orgId, projectId: project.id },
+        query: { limit: 50, ...(status !== 'any' ? { status } : {}), ...(assignee !== 'any' ? { assignee } : {}), ...(cursor ? { cursor } : {}) },
+      })
+      // asked without `fields`: every column is there
+      .then(page => ({ ...page, items: fullWorkItems(page.items) })),
   )
   useProjectEvents(org.orgId, project.id, () => void list.refresh())
   usePeriodicRefresh(() => void list.refresh(), ITEMS_REFRESH_MS)

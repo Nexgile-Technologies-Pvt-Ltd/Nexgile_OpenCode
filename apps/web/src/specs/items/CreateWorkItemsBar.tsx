@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { readSpecTasks } from '@nexgile/spec-editor'
-import type { WorkItem } from '@nexgile/platform-client'
+import { fullWorkItems, type WorkItem } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
@@ -65,7 +65,8 @@ async function readItems(client: SpecsClient, orgId: string, projectId: string, 
   let cursor: string | undefined
   do {
     const page = await client.call('specs.workItems.list', { params: { orgId, projectId }, query: { specId, limit: 100, ...(cursor ? { cursor } : {}) } })
-    out.push(...page.items)
+    // asked without `fields`: every column is there
+    out.push(...fullWorkItems(page.items))
     cursor = page.nextCursor ?? undefined
   } while (cursor && out.length < DOCUMENT_ITEMS_MAX)
   return out

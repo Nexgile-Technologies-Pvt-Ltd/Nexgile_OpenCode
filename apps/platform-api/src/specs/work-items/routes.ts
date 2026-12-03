@@ -1,5 +1,5 @@
 /**
- * The work item routes (SPC-10 step 6): list and create in a project, then by key (`NEX-12`) or id: read (with the
+ * The work item routes (SPC-10 step 6): list (SPC-11's query, view-routes.ts) and create in a project, then by key (`NEX-12`) or id: read (with the
  * brief on `?include=brief`), change, cancel, restore, delete, "waits for", links, history and discussion; and
  * generation from a spec's `tasks.md` ("Create work items"), which opens its own transactions (generate.ts), so its
  * route decides in one (`transaction: 'authz-only'`).
@@ -23,6 +23,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext,
 import { buildBrief } from './brief.ts'
 import { generateWorkItems } from './generate.ts'
 import { workItemsEnv } from './live.ts'
+import { workItemViewHandlers } from './view-routes.ts'
 import {
   childrenOf,
   commentJson,
@@ -35,7 +36,6 @@ import {
   linksOf,
   listComments,
   listEvents,
-  listItems,
   readItem,
   requireItem,
   specInfo,
@@ -108,25 +108,7 @@ const view = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: 
 
 export function workItemHandlers(deps: AppDeps): Handlers<R> {
   return {
-    'specs.workItems.list': {
-      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
-      rateLimit: READS,
-      audit: null,
-      async handle(ctx, { params, query }) {
-        const actor = actorOf(ctx)
-        const page = await listItems(orgScope(ctx).tx, params.projectId, {
-          ...(query.status ? { status: query.status } : {}),
-          ...(query.assignee ? { assignee: query.assignee === 'me' ? actor.userId : query.assignee } : {}),
-          ...(query.specId ? { specId: query.specId } : {}),
-          ...(query.label ? { label: query.label } : {}),
-          ...(query.phase ? { phase: query.phase } : {}),
-          ...(query.q ? { q: query.q } : {}),
-          limit: query.limit,
-          ...(query.cursor ? { cursor: query.cursor } : {}),
-        })
-        return { items: page.items.map(itemJson), nextCursor: page.nextCursor }
-      },
-    },
+    ...workItemViewHandlers(deps),
 
     'specs.workItems.create': {
       authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: projectResource },

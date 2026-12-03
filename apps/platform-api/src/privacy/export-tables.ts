@@ -378,6 +378,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_comments: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at'],
     spec_comment_threads: ['id', 'project_id', 'document_id'],
     spec_comment_reads: ['org_id', 'thread_id', 'user_id', 'last_read_at'],
+    // saved-views.json (SPC-11's part, specs/work-items/views-export.ts): the views the person owns
+    spec_saved_views: ['id', 'org_id', 'project_id', 'owner_user_id', 'name', 'kind', 'query', 'layout', 'shared', 'position', 'created_at', 'updated_at'],
   },
 }
 

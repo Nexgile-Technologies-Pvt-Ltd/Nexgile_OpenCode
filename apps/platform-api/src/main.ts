@@ -63,11 +63,13 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
+import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
+import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -244,8 +246,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerAgentJobResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
   registerCommentResolvers()
-  // SPC-10: a work item (by key or id) resolves to its project (idempotent)
+  // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
   registerWorkItemResolver()
+  // SPC-11: a person who leaves the organisation loses their personal saved views (idempotent)
+  registerSavedViewHooks()
   // SPC-06: a document version resolves to its document's project (idempotent)
   registerVersionResolver()
   // SPC-13: an export resolves to its project (idempotent)
@@ -449,6 +453,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOAuthDeletionStep()
     // SPC-05: a person's comments and read markers are part of their personal export
     registerCommentsExportPart()
+    // SPC-11: a person's saved views are part of their personal export
+    registerSavedViewsExportPart()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

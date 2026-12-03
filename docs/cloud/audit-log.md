@@ -387,6 +387,13 @@ audit rows until retention or OPS-07 removes them.
 | `specs.work_item.linked` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo`, `linkId`, `linkKind`, `origin` |  | A pull request or a cloud thread was linked to a work item. |
 | `specs.work_item.unlinked` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo`, `linkId`, `linkKind`, `origin` |  | A pull request or a cloud thread was unlinked from a work item. |
 | `specs.work_item.commented` | `work_item` | `item`, `commentId`, `source`, `body_chars` |  | Someone wrote in a work item's discussion (the comment's id, source and length; never its text). |
+| `specs.work_items.bulk_updated` | `spec_project` | `count`, `changed`, `fields` |  | Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row. |
+| `specs.view.created` | `saved_view` | `viewId`, `kind`, `shared` |  | Someone saved a view of work items (table, board or roadmap), for themselves or shared with the project. |
+| `specs.view.shared` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was shared with the project (`shared: true`) or made personal again (`shared: false`). |
+| `specs.view.deleted` | `saved_view` | `viewId`, `kind`, `shared` |  | A saved view was deleted (by its owner, or a shared one by an admin). |
+| `specs.phase.created` | `phase` | `phaseId`, `fields` |  | Someone added a phase to a project's work items (which fields were set; never its name). |
+| `specs.phase.updated` | `phase` | `phaseId`, `fields` |  | A phase was renamed, moved among the others or given other dates (which fields). |
+| `specs.phase.deleted` | `phase` | `phaseId`, `items` |  | A phase was deleted; `items` work items moved to "No phase". |
 | `specs.pr_sync.settings_changed` | `spec_project` | `project_id`, `changed`, `moveItems`, `doneOnMerge`, `commentOnPr` |  | A project's pull request settings changed: which switches, and all three as they are now. |
 | `specs.pr_sync.rescanned` | `spec_project_repository` | `project_id`, `git_repository_id` |  | Someone asked for a connected repository's open and recently merged pull requests to be read again (Re-scan). |
 | `code_index.rebuild_requested` | `workspace` | `workspace_id`, `repository_id` |  | Someone asked a workspace's runner to read every file of a repository's code index again (Rebuild index). |

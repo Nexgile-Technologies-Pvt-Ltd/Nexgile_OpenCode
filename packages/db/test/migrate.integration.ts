@@ -122,6 +122,7 @@ describe('bun run db:migrate', () => {
       'spec_project_repositories',
       'spec_projects',
       'spec_review_requests',
+      'spec_saved_views',
       'spec_suggestions',
       'spec_sync_states',
       'specs',

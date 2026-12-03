@@ -40,6 +40,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket |
 | [specs-versions-prune.md](specs-versions-prune.md) | `SpecsVersionsPruneDead` (SPC-06) | ticket |
 | [specs-work-items-generate.md](specs-work-items-generate.md) | `SpecsWorkItemsGenerateDead`, `SpecsWorkItemsSyncFailing` (SPC-10); also generating the items of one spec by hand | ticket |
+| [specs-work-items-list-slow.md](specs-work-items-list-slow.md) | `SpecsWorkItemsListSlow` (SPC-11); also finding a slow view's filters and plan | ticket |
 | [specs-pr-sync.md](specs-pr-sync.md) | `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors`, `SpecsPrSyncJobsDead` (SPC-12) | ticket |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
 | [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
