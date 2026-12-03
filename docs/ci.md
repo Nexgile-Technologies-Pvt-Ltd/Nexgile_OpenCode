@@ -6,12 +6,11 @@ required, and what only the repository owner can change. Issue FND-02 (#392)
 set this up. The accessibility and performance budgets the jobs check are in
 [`docs/quality.md`](quality.md); releases are in [`docs/release.md`](release.md).
 
-> **Status (2026-11-29).** GitHub Actions does not start any job in this
-> repository: every run ends in about 2 seconds with "The job was not started
-> because recent account payments have failed or your spending limit needs to be
-> increased". Until the owner fixes billing (see [Owner actions](#owner-actions)),
-> the numbers marked *pending* below have not been measured on GitHub, and the
-> local runs described here are the only gate.
+> **Status (2026-12-03).** GitHub Actions runs again since 30 November (the owner
+> fixed billing). The numbers still marked *pending* below have not been measured on
+> GitHub yet. The organisation's plan is **GitHub Team** (the owner's decision of
+> 2 December on FND-02, #392); until Aryan buys it, nothing is required (see
+> [Required checks](#required-checks)).
 
 ## Workflows at a glance
 
@@ -659,14 +658,25 @@ for one day; to merge them yourself, download them into one folder and run
 Required status checks on a private repository need GitHub Team or Enterprise
 Cloud for this organisation (the branch-protection and rulesets APIs answer 403
 "Upgrade to GitHub Pro or make this repository public to enable this feature").
-**Today nothing is required**; Main health is the signal instead.
+**The plan is GitHub Team** (the owner's decision on
+[FND-02](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/392#issuecomment-7363074082),
+2 December 2026); buying it is Aryan's. **Until then nothing is required**, and
+Main health is the signal.
 
-If the owner enables them, require these on `main` once DSK-11 has made them
-pass (pick them by the names GitHub lists in the branch rule):
+Once Team is on, Aryan adds a branch ruleset on `main` (Settings → Rules →
+Rulesets → New branch ruleset, target `main`, "Require status checks to pass")
+that requires these checks, picked by the names GitHub lists:
 
 - `Validate / validate` and `Validate / lint`
 - `Tests / Unit tests (ubuntu-latest)`
 - `Tests / End-to-end (ubuntu-latest, shard 1/8)` to `shard 8/8`
+
+Team also gives the two other rulesets this plan relies on: the promotion pull
+request of OPS-03 (`deploy/promotions/**` needs Aryan's review, see
+[`docs/cloud/deploy.md`](cloud/deploy.md)) and the `v*` tag ruleset of the
+`release` environment (DSK-04, see [`docs/release.md`](release.md#owner-checklist)).
+Environment required reviewers on a private repository need Enterprise, which is
+not bought, so no workflow relies on them.
 
 The Windows and macOS jobs become required when DSK-06 and DSK-12 are done; on macOS that is the unit job
 only, since macOS end-to-end runs nightly, not on pull requests (DSK-12 step 8).
@@ -682,13 +692,12 @@ the web app, the API image and the runner image against
 These need the organisation's billing or admin rights (Aryan or a billing
 manager):
 
-1. **Let Actions start.** Organisation settings → Billing and plans: fix the
-   failed payment or raise the Actions spending limit. Then
-   `gh workflow run validate.yml --ref main` and check that the job lists its
-   steps and runs for more than a minute.
-2. **Choose the plan for required checks:** upgrade to GitHub Team or
-   Enterprise Cloud, make the repository public, or accept no enforcement.
-   Record the choice on FND-02 (#392).
+1. **Keep Actions running.** Organisation settings → Billing and plans: keep the
+   payment and the Actions spending limit current (in November a failed payment
+   stopped every job; **Cost** below is what a run uses).
+2. **Buy GitHub Team** for the organisation (chosen on FND-02, #392), then add
+   the ruleset of [Required checks](#required-checks) and record on #392 that it
+   is on.
 3. **Security (OPS-05, #481):** say which licences the organisation has.
    With GitHub Secret Protection, turn on secret scanning and push protection
    (Settings → Advanced Security); gitleaks runs either way. With GitHub Code
