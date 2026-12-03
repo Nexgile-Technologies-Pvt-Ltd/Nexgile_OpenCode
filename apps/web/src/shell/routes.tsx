@@ -41,6 +41,7 @@ export type ShellRouteName =
   | 'oauthError'
   | 'feedbackForm'
   | 'legal'
+  | 'subprocessorList'
   | 'devRunner'
   | 'devRunnerCreation'
 
@@ -130,5 +131,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   placeholder('feedbackForm', '/f/:orgId/:token', 'SAG-05', false, 'shell'),
   // OPS-14: the terms, acceptable use policy, privacy notice, subprocessors, cookies, DPA and notices, without signing in
   { name: 'legal', pattern: '/legal/:document', page: lazy(() => import('../legal/LegalPage')), signIn: false, area: 'shell' },
+  // OPS-14: the links of the subprocessor-change list's emails (#t=…): work signed out, change nothing until pressed
+  { name: 'subprocessorList', pattern: '/legal/subprocessors/:action', page: lazy(() => import('../legal/SubprocessorListPage')), signIn: false, area: 'shell' },
   ...DEV_ROUTES,
 ]

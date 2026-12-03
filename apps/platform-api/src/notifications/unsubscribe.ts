@@ -96,7 +96,7 @@ export async function applyUnsubscribe(deps: UnsubscribeDeps, c: UnsubscribeClai
 }
 
 /** `t` of the request: the query (mail clients), or `{ t }` in a JSON body (the page). */
-async function tokenOf(ctx: RequestContext, query: { t?: string }, body: ReadableStream<Uint8Array> | undefined): Promise<{ t: unknown; via: 'one_click' | 'page' }> {
+export async function tokenOf(ctx: RequestContext, query: { t?: string }, body: ReadableStream<Uint8Array> | undefined): Promise<{ t: unknown; via: 'one_click' | 'page' }> {
   const type = (ctx.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
   const bytes = body ? new Uint8Array(await new Response(body).arrayBuffer()) : new Uint8Array()
   if (type === 'application/json') {

@@ -44,9 +44,9 @@ needs to run, about no one in particular).
 ## Changes to this list
 
 We give at least 30 days' notice before a new subprocessor starts processing customer data: it is listed here, with the
-date it is added, and organisations that asked to be told get an email. To be told about changes, [TBD: how to subscribe
-to changes, an email list to be set up with the email provider]. A provider that is replaced stays on this page, with
-the date it was removed, until that notice period has passed.
+date it is added, and everyone who asked to be told gets an email. To be told about changes, enter your email address in
+the form at the end of this page: we send a link to confirm it, and each email about a change has a link to stop them.
+A provider that is replaced stays on this page, with the date it was removed, until that notice period has passed.
 
 If you object to a new subprocessor, tell us at [privacy@nexgile.com](mailto:privacy@nexgile.com) within the notice
 period. Organisations with a [data processing agreement](/legal/dpa) have the rights it gives them.

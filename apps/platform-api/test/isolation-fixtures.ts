@@ -1317,6 +1317,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'flags.org': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'flags.me': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'waitlist.join': { exempt: 'public waitlist form; takes no organisation and answers the same 202 to everyone' },
+  'legal.subprocessors.subscribe': { exempt: 'public form of the subprocessor-change list; takes no organisation and answers the same 202 to everyone' },
+  'legal.subprocessors.confirm': { exempt: 'public: confirms only the list entry its signed token names (src/legal/__tests__/subprocessor-list.integration.ts)' },
+  'legal.subprocessors.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: deletes only the list entry its signed token names (src/legal/__tests__/subprocessor-list.integration.ts)' },
   'me.notifications.stream': {
     exempt: "an open Server-Sent Events stream (never ends); test/notification-stream.integration.ts checks that person B's stream never carries organisation A's notifications",
   },
