@@ -28,11 +28,6 @@ mock_provider "azurerm" {
       address_prefixes = ["10.20.0.0/20"]
     }
   }
-  mock_data "azurerm_container_registry" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/nexgile-staging/providers/Microsoft.ContainerRegistry/registries/nexgilestaging1a2b3"
-    }
-  }
 }
 
 mock_provider "kubernetes" {}
@@ -110,15 +105,6 @@ run "eight_gb_a_vcpu_takes_the_memory_series" {
   assert {
     condition     = azurerm_kubernetes_cluster_node_pool.runners[0].vm_size == "Standard_E16ds_v5"
     error_message = "16-vcpu-128-gb is a Standard_E16ds_v5."
-  }
-}
-
-run "the_hosts_pull_the_runner_image_and_nothing_else" {
-  command = plan
-
-  assert {
-    condition     = azurerm_role_assignment.pull.role_definition_name == "AcrPull" && azurerm_role_assignment.pull.scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/nexgile-staging/providers/Microsoft.ContainerRegistry/registries/nexgilestaging1a2b3" && azurerm_role_assignment.pull.principal_id == "11111111-1111-1111-1111-111111111111"
-    error_message = "The cluster's kubelet identity may pull from the environment's registry, and is granted nothing else here."
   }
 }
 
@@ -236,7 +222,7 @@ run "a_runtime_other_than_pod_sandboxing_is_refused" {
   variables {
     runtime = { isolation = "sandboxed-runtime", runtime_class = "gvisor", user_namespaces = true }
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "a_microvm_class_aks_does_not_have_is_refused" {
@@ -244,7 +230,7 @@ run "a_microvm_class_aks_does_not_have_is_refused" {
   variables {
     runtime = { isolation = "microvm", runtime_class = "microvm", user_namespaces = false }
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "the_largest_general_purpose_size_is_accepted" {
@@ -264,7 +250,7 @@ run "a_host_size_that_is_not_a_v5_size_is_refused" {
   variables {
     host_size = "6-vcpu-24-gb"
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "a_host_size_with_an_odd_memory_ratio_is_refused" {
@@ -272,7 +258,7 @@ run "a_host_size_with_an_odd_memory_ratio_is_refused" {
   variables {
     host_size = "8-vcpu-20-gb"
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "a_memory_size_edsv5_does_not_come_in_is_refused" {
@@ -280,7 +266,7 @@ run "a_memory_size_edsv5_does_not_come_in_is_refused" {
   variables {
     host_size = "96-vcpu-768-gb"
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "an_image_outside_azure_container_registry_is_refused" {
@@ -288,7 +274,7 @@ run "an_image_outside_azure_container_registry_is_refused" {
   variables {
     image_repository = "ghcr.io/nexgile/cloud-runner"
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "a_subnet_not_named_after_its_zone_is_refused" {
@@ -296,7 +282,7 @@ run "a_subnet_not_named_after_its_zone_is_refused" {
   variables {
     subnet_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/nexgile-staging/providers/Microsoft.Network/virtualNetworks/nexgile-staging/subnets/runners", "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/nexgile-staging/providers/Microsoft.Network/virtualNetworks/nexgile-staging/subnets/nexgile-staging-runner-2"]
   }
-  expect_failures = [azurerm_role_assignment.pull]
+  expect_failures = [azurerm_kubernetes_cluster_node_pool.runners]
 }
 
 run "ids_known_only_after_apply_still_plan" {
