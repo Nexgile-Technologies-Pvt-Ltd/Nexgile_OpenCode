@@ -873,12 +873,12 @@ describe('object storage settings (PLT-17)', () => {
   })
 
   test('production refuses the fs and memory drivers and an http: endpoint, naming the variable', () => {
-    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
-    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 or gcs in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 or gcs in production')
     expect(problems({ ...prod, OBJECT_STORAGE_ENDPOINT: 'http://s3.internal:9000' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
     expect(problems({ ...prod, OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://s3.example.com' }).join('\n')).toContain('OBJECT_STORAGE_PUBLIC_ENDPOINT: must be https in production')
     expect(problems({ ...prod, OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica', OBJECT_STORAGE_REPLICA_ENDPOINT: 'http://replica.internal' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_ENDPOINT: must be https in production')
-    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in staging')
+    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 or gcs in staging')
     // s3 over https is accepted in production (with the rest of a production configuration).
     let left: string[] = []
     try {
@@ -914,6 +914,31 @@ describe('object storage settings (PLT-17)', () => {
     expect(shown).toContain('"object_storage_access":"static"')
     expect(shown).not.toContain('secret-from-file-value')
     expect(shown).not.toContain('AKIDFROMFILE')
+  })
+
+  test('gcs (PLT-19): accepted in production; workload identity only (no static key, no replica); its own settings', () => {
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, NEXGILE_CLOUD: 'gcp', OBJECT_STORAGE_BUCKET: 'acme-objects', OBJECT_STORAGE_EXPORTS_BUCKET: 'acme-exports', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme-prod.iam.gserviceaccount.com' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toContain('OBJECT_STORAGE')
+    const c = loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme.iam.gserviceaccount.com', GCE_METADATA_HOST: '169.254.169.254:80' })
+    expect(c.storage).toMatchObject({ driver: 'gcs', endpoint: null, gcs: { serviceAccount: 'platform-api@acme.iam.gserviceaccount.com', iamEndpoint: null, metadataHost: '169.254.169.254:80' } })
+    expect(loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs' }).storage.gcs).toEqual({ serviceAccount: null, iamEndpoint: null, metadataHost: null })
+    expect(loadConfig({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'http://127.0.0.1:8085/' }).storage.gcs.iamEndpoint).toBe('http://127.0.0.1:8085')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'http://iam.internal' }).join('\n')).toContain('OBJECT_STORAGE_GCS_IAM_ENDPOINT: must be https in production')
+    expect(problems({ OBJECT_STORAGE_GCS_IAM_ENDPOINT: 'https://iamcredentials.googleapis.com' })).toEqual(['OBJECT_STORAGE_GCS_IAM_ENDPOINT: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(redactedConfig(c)).toMatchObject({ object_storage_driver: 'gcs', object_storage_access: 'workload_identity' })
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_ACCESS_KEY_ID: 'GOOG1EXAMPLE', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'hmac-value' })).toEqual([
+      "OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: the gcs driver uses workload identity (the metadata server's token), never a static key; unset them",
+    ])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_REPLICA_BUCKET: 'acme-replica' })).toEqual(['OBJECT_STORAGE_REPLICA_BUCKET: the gcs driver has no replica bucket (a dual-region bucket keeps the second copy); unset it'])
+    expect(problems({ OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'platform-api@acme.iam.gserviceaccount.com' })).toEqual(['OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: only the gcs driver reads it (OBJECT_STORAGE_DRIVER is s3)'])
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: 'not an email' }).join('\n')).toContain('OBJECT_STORAGE_GCS_SERVICE_ACCOUNT: must be a service account email')
+    expect(problems({ OBJECT_STORAGE_DRIVER: 'gcs', GCE_METADATA_HOST: 'http://metadata' }).join('\n')).toContain('GCE_METADATA_HOST: must be a host or host:port')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'gcs', OBJECT_STORAGE_ENDPOINT: 'http://gcs.internal' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
   })
 })
 
@@ -1057,7 +1082,7 @@ describe('NEXGILE_CLOUD (PLT-19)', () => {
   // provider stops startup naming the issue that builds it.
   const TABLE = {
     aws: { runner: { pending: 'kubernetes' }, runtime: 'isolated-sandbox', storage: 's3', keys: { pending: 'aws-kms', issue: 'PLT-20 #569' } },
-    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: { pending: 'gcs', issue: 'PLT-19 #568' }, keys: { pending: 'gcp-kms', issue: 'PLT-20 #569' } },
+    gcp: { runner: { pending: 'kubernetes' }, runtime: 'microvm', storage: 'gcs', keys: { pending: 'gcp-kms', issue: 'PLT-20 #569' } },
     azure: { runner: { pending: 'kubernetes' }, runtime: 'kata-vm-isolation', storage: { pending: 'azure-blob', issue: 'PLT-19 #568' }, keys: { pending: 'azure-key-vault', issue: 'PLT-20 #569' } },
     oci: { runner: { pending: 'kubernetes' }, runtime: 'kata', storage: 's3', keys: { pending: 'oci-vault', issue: 'PLT-20 #569' } },
     local: { runner: 'docker', runtime: null, storage: 's3', keys: 'local' },

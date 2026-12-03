@@ -1,7 +1,8 @@
 /**
  * The contract every `ObjectStore` driver passes (PLT-17 step 3): put, get (whole or a range), head, delete with every
  * version, prefix delete, list, signed PUT and GET with their limits, and multipart writes (WEB-14). `__tests__/store-contract.test.ts` runs it for `memory` and
- * `fs`; `test/object-storage.integration.ts` for `s3` against the local stack's S3-compatible server (OPS-01).
+ * `fs`; `test/object-storage.integration.ts` for `s3` against the local stack's S3-compatible server (OPS-01);
+ * `test/gcs-store.test.ts` and `test/gcs-store.integration.ts` for `gcs` against stand-ins and fake-gcs-server (PLT-19).
  *
  * A driver whose signed URLs point at this service (`memory`, `fs`: the development route) passes `perform`, which
  * answers a signed request in-process; for `s3` the requests go to the storage service with `fetch`.
@@ -16,6 +17,12 @@ export interface ContractTarget {
   perform?: (url: string, init?: RequestInit) => Promise<Response>
   /** True when the `objects` bucket keeps versions (every driver but a plain filesystem one). */
   versioned: boolean
+  /**
+   * False for an emulator that does not check signed URLs (fake-gcs-server takes any signature, expiry, content type
+   * and length, and ignores `response-content-*`): the signed URL tests then check only that a URL works. The real
+   * services run them whole (OPS-17's conformance runs). Default true.
+   */
+  checksSignatures?: boolean
 }
 
 /** The media type of a Content-Type, lower case, without parameters. */
@@ -221,13 +228,18 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       const key = keyIn(orgPrefix())
       const body = text('signed upload body')
       const signed = await store.presignPut('objects', key, { expiresInSeconds: 60, contentType: 'text/plain', sizeBytes: body.length })
-      expect(signed.headers).toEqual({ 'Content-Type': 'text/plain' })
-      const longer = await perform(signed.url, { method: 'PUT', headers: signed.headers, body: text('signed upload body!') })
-      expect(longer.status).toBeGreaterThanOrEqual(400)
-      await longer.arrayBuffer()
-      const otherType = await perform(signed.url, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body })
-      expect(otherType.status).toBeGreaterThanOrEqual(400)
-      await otherType.arrayBuffer()
+      // The browser sends exactly these headers: the type, and whatever else the service binds the length with
+      // (`gcs`: x-goog-content-length-range), never a credential.
+      expect(signed.headers).toMatchObject({ 'Content-Type': 'text/plain' })
+      for (const name of Object.keys(signed.headers)) expect(name).toMatch(/^(Content-Type|x-goog-content-length-range|x-ms-blob-type)$/)
+      if (t.checksSignatures !== false) {
+        const longer = await perform(signed.url, { method: 'PUT', headers: signed.headers, body: text('signed upload body!') })
+        expect(longer.status).toBeGreaterThanOrEqual(400)
+        await longer.arrayBuffer()
+        const otherType = await perform(signed.url, { method: 'PUT', headers: { ...signed.headers, 'Content-Type': 'text/html' }, body })
+        expect(otherType.status).toBeGreaterThanOrEqual(400)
+        await otherType.arrayBuffer()
+      }
       expect(await store.head('objects', key)).toBeNull()
       const ok = await perform(signed.url, { method: 'PUT', headers: signed.headers, body })
       expect(ok.status).toBe(200)
@@ -244,9 +256,15 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       const { url } = await store.presignGet('objects', key, { expiresInSeconds: 60, downloadName: 'résumé "final".txt', contentType: 'text/plain' })
       const res = await perform(url)
       expect(res.status).toBe(200)
-      expect(res.headers.get('content-disposition')).toBe(`attachment; filename="r_sum_ _final_.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%22final%22.txt`)
-      expect(res.headers.get('content-type')).toStartWith('text/plain')
+      if (t.checksSignatures !== false) {
+        expect(res.headers.get('content-disposition')).toBe(`attachment; filename="r_sum_ _final_.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%22final%22.txt`)
+        expect(res.headers.get('content-type')).toStartWith('text/plain')
+      }
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
+      if (t.checksSignatures === false) {
+        await store.deleteObject('objects', key)
+        return
+      }
       const short = await store.presignGet('objects', key, { expiresInSeconds: 1, downloadName: 'x.txt', contentType: 'text/plain' })
       await Bun.sleep(2100)
       const late = await perform(short.url)

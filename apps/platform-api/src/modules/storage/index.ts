@@ -1,6 +1,7 @@
 /**
  * Object storage (PLT-17): the store this service uses, from the configuration (`config.storage`, step 2).
  * - `s3`: the S3-compatible service (`s3-store.ts`);
+ * - `gcs`: Google Cloud Storage with workload identity (`gcs-store.ts`, PLT-19);
  * - `fs`: files under OBJECT_STORAGE_FS_DIR, resolved from the folder platform-api runs in (`apps/platform-api`);
  * - `memory`: unit tests.
  * `fs` and `memory` sign URLs to the development route of `baseUrl` (PLATFORM_PUBLIC_URL); the config refuses both
@@ -8,6 +9,7 @@
  */
 import { resolve } from 'node:path'
 import type { StorageConfig } from '../../config.ts'
+import { createGcsStore, metadataCredentials } from './gcs-store.ts'
 import { createFsStore, createMemoryStore } from './local-stores.ts'
 import type { ReadinessRegistry } from '../health/readiness.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from './object-store.ts'
@@ -28,11 +30,27 @@ export function createObjectStore(config: StorageConfig, options: { baseUrl: str
         secretAccessKey: config.secretAccessKey,
         forcePathStyle: config.forcePathStyle,
       })
+    case 'gcs':
+      return createGcsStore({
+        endpoint: config.endpoint,
+        publicEndpoint: config.publicEndpoint,
+        buckets: config.buckets,
+        credentials: gcsCredentials(config),
+      })
     case 'fs':
       return createFsStore(resolve(options.cwd ?? process.cwd(), config.fsDir), { baseUrl: options.baseUrl, ...(options.now ? { now: options.now } : {}) })
     case 'memory':
       return createMemoryStore({ baseUrl: options.baseUrl, ...(options.now ? { now: options.now } : {}) })
   }
+}
+
+/** The `gcs` driver's credentials: the metadata server (GCE_METADATA_HOST, else metadata.google.internal) and IAM `signBlob`. */
+export function gcsCredentials(config: StorageConfig) {
+  return metadataCredentials({
+    ...(config.gcs.metadataHost ? { metadataOrigin: `http://${config.gcs.metadataHost}` } : {}),
+    ...(config.gcs.iamEndpoint ? { iamEndpoint: config.gcs.iamEndpoint } : {}),
+    serviceAccount: config.gcs.serviceAccount,
+  })
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
- * Object storage (PLT-17 step 3): one interface over the S3-compatible service (`s3`), a folder (`fs`, development and
- * test) and memory (`memory`, unit tests). Every other module goes through `ObjectsService` (M2), never through a store.
+ * Object storage (PLT-17 step 3): one interface over the S3-compatible service (`s3`), Google Cloud Storage (`gcs`,
+ * PLT-19), a folder (`fs`, development and test) and memory (`memory`, unit tests). Every other module goes through
+ * `ObjectsService` (M2), never through a store.
  *
  * - Two buckets by role: `objects` (lasting objects, versioned) and `exports` (short-lived objects, not versioned).
  * - `put` computes the SHA-256 while it streams; `deleteObject` and `deletePrefix` remove every version, so a delete is
@@ -30,7 +31,7 @@ export interface PutResult {
 }
 
 export interface ObjectStore {
-  readonly driver: 's3' | 'fs' | 'memory'
+  readonly driver: 's3' | 'gcs' | 'fs' | 'memory'
   put(bucket: BucketName, key: string, body: ReadableStream<Uint8Array> | Uint8Array, meta: { contentType: string; sizeBytes?: number }): Promise<PutResult>
   /**
    * The current version's bytes, or null when the key does not exist. `versionId` reads that version; `range` reads
