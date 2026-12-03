@@ -223,6 +223,11 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
 | `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
 | `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
+| `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` | `5` | Above 0 and at most 10000 USD, at most `HND_CLOUD_RUN_MAX_BUDGET_USD`: a cloud run's budget when Run in cloud names none (HND-02); the runner stops the thread at it and the run ends `stopped` / `budget_reached` |
+| `HND_CLOUD_RUN_MAX_BUDGET_USD` | `50` | Above 0 and at most 10000 USD: the largest budget of one cloud run; above it the request answers 422 `budget_invalid` |
+| `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR` | `20` | 1–10000 cloud runs one person starts in an hour; the next answers 429 `rate_limited` with `Retry-After` |
+| `HND_CLOUD_RUNS_ACTIVE_PER_ORG` | `20` | 1–10000 cloud runs of one organisation not final at once; the next answers 402 `quota_exceeded` (`details.limitKey: 'handoff.cloud_run.active_runs'`) |
+| `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` | `200` | Above 0 and at most 1000000 USD (Proposed): what one organisation's cloud runs may spend in a UTC day (what finished runs spent plus the budget of each run not final); the next answers 402 `quota_exceeded` (`details.limitKey: 'handoff.cloud_run.daily_budget'`) |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,

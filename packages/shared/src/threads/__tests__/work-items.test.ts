@@ -174,6 +174,16 @@ describe('workItemThreadTask', () => {
     expect(task).toContain('(The item has no brief.)')
     expect(task.startsWith('A person asked for this run')).toBe(true)
   })
+
+  it('says when the person started it although items it waits for are not done (force)', () => {
+    const task = workItemThreadTask(input({ forcedWaits: ['NEX-3', 'NEX-4'] }))
+    expect(task).toContain('Dana Smith started this run although items NEX-12 waits for are not done yet: NEX-3, NEX-4.')
+    // outside the brief's data block: it is Nexgile's own sentence
+    expect(task.indexOf('started this run although')).toBeGreaterThan(task.indexOf('</work_item_brief>'))
+    expect(workItemThreadTask(input())).not.toContain('started this run although')
+    // a request from elsewhere with a value that is not a list of keys is read as none
+    expect(workItemThreadTask(input({ forcedWaits: 'NEX-3' as unknown as string[] }))).not.toContain('started this run although')
+  })
 })
 
 describe('workItemSyncFor (the status table, row by row)', () => {

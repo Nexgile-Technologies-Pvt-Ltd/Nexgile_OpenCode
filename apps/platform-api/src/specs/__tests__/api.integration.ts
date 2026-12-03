@@ -480,6 +480,19 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.phases.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/phases`, { name: 'Launch' }) },
   'specs.phases.update': { action: 'workItem.write', ok: 200, fresh: { views: true }, call: (s, who) => api(who, 'PATCH', `${org()}/phases/${s.phaseId}`, { name: 'Beta 2' }) },
   'specs.phases.delete': { action: 'workItem.write', ok: 204, fresh: { views: true }, call: (s, who) => api(who, 'DELETE', `${org()}/phases/${s.phaseId}`) },
+  // HND-02 cloud runs (the rest of their cases: test/handoff.integration.ts). The create's budget is above the maximum,
+  // so a caller the matrix allows passes authorize() and gets 422 budget_invalid; nothing is written. A run is stopped
+  // by the person who started it (the owner here), the workspace's owner or a project Admin: the Admin row. They stay
+  // among the work item rows, so the kill switch test's last scene before the switch is not one with work items.
+  'specs.cloudRuns.options': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-run-options`) },
+  'specs.cloudRuns.create': {
+    action: 'workItem.write',
+    ok: 422,
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/cloud-runs`, { workspaceId: crypto.randomUUID(), repositoryId: crypto.randomUUID(), budgetUsd: 1_000_000 }),
+  },
+  'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
+  'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
+  'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
   'specs.projects.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/settings`) },
   'specs.projects.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/settings`, { prSync: { commentOnPr: true } }) },
   // each scene has its own repository, so no re-scan waits for another's 10 minutes
@@ -518,6 +531,32 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.imports.apply': { action: 'repo.import', ok: 503, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/spec-imports/${await anImport(s)}/apply`, {}) },
   'specs.imports.discard': { action: 'repo.import', ok: 204, fresh: { repository: true }, call: async (s, who) => api(who, 'DELETE', `${org()}/spec-imports/${await anImport(s)}`) },
   'specs.repoStatus.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/repo-status`) },
+}
+
+const runs = new Map<string, Promise<string>>()
+/** A queued cloud run of the scene's first item (HND-02), started by the owner in a workspace of theirs: one per item. */
+function aRun(s: Scene): Promise<string> {
+  const key = s.itemKey!
+  let run = runs.get(key)
+  if (!run) {
+    run = (async () => {
+      const repo = await aRepository()
+      const ws = Bun.randomUUIDv7()
+      const id = Bun.randomUUIDv7()
+      const now = new Date(w.clock.now)
+      await w.t.admin`
+        insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+        values (${ws}, ${A}, ${`spc-run-${id.slice(-8)}`}, ${P.owner.userId}, 'interactive', 'running', 'running', ${now}, 'fake', ${now})`
+      await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${ws}, ${A}, ${P.owner.userId}, 'owner', ${P.owner.userId}, ${now})`
+      await w.t.admin`
+        insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, created_at, updated_at)
+        select ${id}, ${A}, ${s.projectId}, i.id, ${ws}, ${repo.id}, ${P.owner.userId}, 5, 'queued', ${now}, ${now}
+        from work_items i where i.org_id = ${A} and i.project_id = ${s.projectId} and i.number = ${Number(key.split('-').pop())}`
+      return id
+    })()
+    runs.set(key, run)
+  }
+  return run
 }
 
 /** A previewed import of the scene's repository with nothing to apply (SPC-13). */

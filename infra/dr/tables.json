@@ -311,6 +311,9 @@
   "work_item_links": {
     "optional": true
   },
+  "work_item_runs": {
+    "optional": true
+  },
   "work_items": {
     "optional": true
   },

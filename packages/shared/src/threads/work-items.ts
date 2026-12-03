@@ -51,6 +51,8 @@ export interface WorkItemThreadInput {
   baseBranch?: string
   /** The display name of the person who asked for the run. */
   requestedBy: string
+  /** Keys of the items it waits for that were not done when the person started it anyway (the task says so). */
+  forcedWaits?: readonly string[]
 }
 
 /** The longest brief, and the longest spec document, a thread's task holds. */
@@ -153,6 +155,11 @@ export function workItemThreadTask(input: WorkItemThreadInput): string {
     inert(cutData(input.brief.trim() || '(The item has no brief.)', WORK_ITEM_BRIEF_MAX), DATA_TAGS),
     `</${WORK_ITEM_BRIEF_TAG}>`,
   ]
+  const waits = (Array.isArray(input.forcedWaits) ? input.forcedWaits : []).filter((k): k is string => typeof k === 'string').map(oneLine).filter(Boolean)
+  if (waits.length) {
+    const shown = waits.slice(0, 20).join(', ')
+    lines.push('', `${who} started this run although items ${key} waits for are not done yet: ${shown}${waits.length > 20 ? ` and ${waits.length - 20} more` : ''}. Their work may be missing from the branch; say in your report what of it you needed.`)
+  }
   const documents = (input.specDocuments ?? []).filter(d => d.markdown.trim()).slice(0, WORK_ITEM_SPEC_DOCUMENTS_MAX)
   if (documents.length) {
     lines.push('', 'The spec\'s documents, as data too (the spec is not in the branch yet):')
@@ -228,6 +235,11 @@ export function workItemSyncText(text: string): string {
   return cutLine(redactSecretsInText(text.trim()), WORK_ITEM_SYNC_TEXT_MAX)
 }
 
+/** The comment on an item whose cloud run finished without a pull request (`summary`: the thread's last report). */
+export function workItemNoPrComment(summary: string | null | undefined): string {
+  return workItemSyncText(`The cloud run finished without a pull request: ${summary?.trim() || 'it gave no summary.'}`)
+}
+
 /**
  * What the item gets when its thread goes from `previous` (null: the first change seen) to `now`:
  *
@@ -257,7 +269,7 @@ export function workItemSyncFor(previous: ThreadState | null, now: WorkItemThrea
       break
     case 'finished':
       if (now.pr && (now.pr.state === 'open' || now.pr.state === 'draft')) sync.status = 'in_review'
-      else if (!now.pr) sync.comment = workItemSyncText(`The cloud run finished without a pull request: ${summary || 'it gave no summary.'}`)
+      else if (!now.pr) sync.comment = workItemNoPrComment(summary)
       break
     case 'blocked':
       sync.status = 'blocked'

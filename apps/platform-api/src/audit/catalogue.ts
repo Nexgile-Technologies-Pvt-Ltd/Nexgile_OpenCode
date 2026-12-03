@@ -26,6 +26,8 @@ import {
   AI_PROVIDER_TYPES,
   AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
+  CLOUD_RUN_MODES,
+  CLOUD_RUN_STATUSES,
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
@@ -138,6 +140,25 @@ const AgentJobDetails = z.strictObject({
   suggestion_count: Count.optional(),
   skipped_count: Count.optional(),
   duration_ms: Count.optional(),
+})
+/**
+ * HND-02: what every cloud run event says about the run: its id, the item's key, status, source, codes and amounts
+ * (`item`, not `itemKey`: a key named `…key…` is masked as a secret). Never the brief, the task or the thread's text.
+ */
+const CloudRunDetails = z.strictObject({
+  runId: Uuid,
+  item: WorkItemDetails.shape.item,
+  status: z.enum(CLOUD_RUN_STATUSES),
+  source: z.enum(['person', 'automation']),
+  workspaceId: Uuid.optional(),
+  repositoryId: Uuid.optional(),
+  budgetUsd: z.number().min(0).max(1_000_000).optional(),
+  mode: z.enum(CLOUD_RUN_MODES).optional(),
+  /** How many items it waits for were not done when the person started it anyway. */
+  forcedWaits: Count.optional(),
+  errorCode: Code.optional(),
+  spentUsd: z.number().min(0).max(1_000_000).optional(),
+  durationMs: Count.optional(),
 })
 /** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
 const VersionNameDetails = z.strictObject({
@@ -1237,6 +1258,46 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
     description: "Someone asked for a connected repository's open and recently merged pull requests to be read again (Re-scan).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  // HND-02: Run in cloud (ids, the item's key, status, codes and amounts; never the brief, task or thread text).
+  'work_item.cloud_run_requested': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'Someone asked for a cloud run of a work item (Run in cloud, or an automation): its workspace, repository, budget and mode.',
+    sample: {
+      runId: '01a2273d-97a2-7000-9e62-918f72541cb1',
+      item: 'NEX-12',
+      status: 'queued',
+      source: 'person',
+      workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2',
+      repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3',
+      budgetUsd: 5,
+      mode: 'code',
+    },
+  },
+  'work_item.cloud_run_started': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: "A cloud run's thread started on the workspace's runner (durationMs: from the request).",
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'running', source: 'person', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', durationMs: 4200 },
+  },
+  'work_item.cloud_run_finished': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'A cloud run ended: finished, failed, stopped, or refused (by the runner, the kill switch or the plan), with its error code and what it spent.',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'finished', source: 'person', spentUsd: 1.2345, durationMs: 1260000 },
+  },
+  'work_item.cloud_run_stopped': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'Someone stopped a cloud run (the person who asked, the workspace owner or a project Admin); its thread is told to stop.',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'stopped', source: 'person', errorCode: 'stopped_by_person', spentUsd: 0.42 },
+  },
+  'work_item.cloud_run_taken_over': {
+    targetType: 'work_item',
+    details: z.strictObject({ runId: Uuid, item: WorkItemDetails.shape.item, previousAssigneeId: Uuid }),
+    description: 'A cloud run took over a work item assigned to someone else, who was told.',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-4', previousAssigneeId: '01a2273d-97a2-7000-9e62-918f72541cb4' },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {

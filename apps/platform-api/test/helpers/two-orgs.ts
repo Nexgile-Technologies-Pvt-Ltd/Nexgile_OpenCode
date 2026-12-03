@@ -26,6 +26,7 @@ import { registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
+import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
 import { registerVersionResolver } from '../../src/specs/versions/store.ts'
 import { registerExportResolver, registerImportResolver } from '../../src/specs/repo-sync/store.ts'
@@ -121,6 +122,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
   registerImportResolver(workspaces.grants)
+  // HND-02: the work_item_run resolver
+  registerCloudRunResolver(workspaces.grants)
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
   const answers: string[] = []

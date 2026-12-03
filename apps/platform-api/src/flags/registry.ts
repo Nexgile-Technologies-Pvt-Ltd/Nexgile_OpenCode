@@ -186,12 +186,14 @@ export const FLAGS = [
   },
   {
     key: 'specs.run_in_cloud',
-    description: '"Run in cloud" from a work item (HND-02).',
+    description:
+      '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'HND-02 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.cloudRuns.create'] },
+    enforcedIn: 'handoff/ (createCloudRun for people and automations, and the dispatcher before the runner call)',
   },
   {
     key: 'specs.automations',

@@ -227,6 +227,9 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | `work_item_events` | `actor_user_id` | Who made each change (or the person an agent or MCP client acted for) | personal | instructions | as the item | job, org, person (set to null) | no |
 | `work_item_comments` | `id`, `org_id`, `project_id`, `item_id`, `source`, `created_at`, `updated_at` | The discussion of an item | customer-content | instructions | as the item | job, org | no |
 | `work_item_comments` | `author_user_id`, `body` | Who wrote each comment and what it says (refused when it looks like a credential) | personal, `body` customer-content | instructions | as the item | job, org, person (`author_user_id` set to null) | no |
+| `work_item_runs` | `id`, `org_id`, `project_id`, `work_item_id`, `workspace_id`, `repository_id`, `base_branch`, `source`, `automation_run_id`, `budget_usd`, `mode`, `open_pull_request`, `forced_waits`, `status`, `status_sync`, `thread_id`, `runner_project_id`, `branch`, `pr_url`, `spent_usd`, `thread_state`, `last_event_at`, `sync_key`, `error_code`, `created_at`, `started_at`, `finished_at`, `updated_at` | Cloud runs of work items (HND-02): the workspace, repository and thread, the budget and what the thread spent, its state, its pull request address and error codes; never the brief, the task or the thread's replies | customer-content | instructions | as the item | job, org, workspace | no |
+| `work_item_runs` | `requested_by` | Who started the run (or the person an automation runs as) | personal | instructions | as the item | job, org, workspace, person (set to null) | no |
+| `work_item_runs` | `error_message` | Why a run ended: the runner's message, or the thread's summary or stop reason masked for secret shapes and cut to 2,000 characters | customer-content | instructions | as the item | job, org, workspace | no |
 <!-- postgres:end -->
 
 ## Object storage (PLT-17)

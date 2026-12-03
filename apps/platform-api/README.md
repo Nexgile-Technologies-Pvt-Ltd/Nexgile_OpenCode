@@ -823,6 +823,61 @@ Tests: `src/specs/github/__tests__/{mentions,status-rules,queries,comment,webhoo
 requests and send their webhooks, and the routes); the web views in `apps/web/src/specs/prs/__tests__/`; the journey in
 `apps/web/e2e/specs/specs-prs.e2e.ts`; Globex against Acme's routes in `infra/tests/isolation/specs.isolation.ts`.
 
+## Cloud runs of work items
+
+`src/handoff/` is HND-02's Run in cloud: a work item runs as a thread in one of the person's cloud workspaces, on one
+repository of that workspace, and the item follows the thread. One row of `work_item_runs` (migration 0059) per run.
+
+- `handlers.ts`: `specs.cloudRuns.options` (the person's workspaces as owner or editor that hold a repository connected
+  to the item's project, the default one, the budgets, the open items it waits for, the active run), `.create` (202,
+  `Idempotency-Key`), `.list`, `.get` and `.stop` (the person who asked, the workspace's owner or a project Admin), and
+  the `work_item_run` resolver (a run's project).
+- `service.ts`: `createCloudRun` in the route's transaction: the item (not done or canceled), the budget (cents, above 0,
+  at most the maximum: 422 `budget_invalid`), the workspace (404 deleted or unknown, 403 without owner or editor), the
+  repository (held by the workspace and connected to the project), the items it waits for (409 `waits_for_open` unless
+  `force`), then under `pg_advisory_xact_lock(hashtext('handoff:' || org_id))` one active run per item (409
+  `run_active`), the claim rule (409 `assigned_to_other` unless `takeOver`, which reassigns the item and tells the
+  previous assignee), the person's hour (429), the organisation's active runs and the day's budget (402
+  `quota_exceeded`). It assigns the item, inserts the run and enqueues `handoff.dispatch` and `handoff.watchdog`.
+  `stopCloudRun`, `stopRunnerThread`, and SPC-10's claim check `handoff.run_active` (a claim by anyone else while a run
+  is active answers 409 `run_active`).
+- `dispatcher.ts`: PLT-02's jobs. `handoff.dispatch` (3 attempts) checks the kill switch, the person, the workspace and
+  the repository again, builds the brief and criteria as the person (SPC-10), adds the spec's documents unless a merged
+  SPC-13 export of the spec is on the base branch, and calls `threads:startWorkItemThread` (PLT-15, service `handoff`,
+  acting for the person; it wakes a stopped runner). A refusal ends the run `refused` with the runner's code; a runner
+  that does not answer is tried again by PLT-02's backoff (the runner answers the first thread of a run again), then
+  ends `failed` / `runner_unavailable`. `handoff.watchdog` fails a run still not started after
+  `RUNNER_START_TIMEOUT_SECONDS` and a minute; `handoff.resync` reads a quiet run's thread again every 10 minutes
+  (`threads:getProject`, without waking the runner) for 7 days.
+- `sync.ts`: the runner event sink `work_item_thread.changed` (PLT-15 gives the organisation and workspace of the
+  runner's credential): an event of another workspace or an unknown run is ignored, a repeated one changes nothing.
+  The run follows the thread's state; the item follows it with `workItemSyncFor` (In progress, Blocked with the
+  summary, In review with the pull request linked, one comment when it fails or stops), as the person with source
+  `agent`, until a person changes its status during the run (status sync off). A done or canceled item is never
+  changed, and a run never sets Done (SPC-12 does, on a merge). Thread text is masked and cut to 2,000 characters.
+  The runner reports Finished before the branch's pull request: an open or draft pull request reported after Finished
+  is the move to In review, and "finished without a pull request" is commented only by `handoff.resync` with `noPr`,
+  `NO_PR_GRACE_MS` (a minute) later, when the run still has none. A pull request whose address names the run's
+  repository is linked by its github.com address (`prLinkUrl`).
+- `store.ts` (rows, `runJson`), `limits.ts` (the counts under the lock), `env.ts` (the environment from the app's
+  dependencies; `main.ts` configures it, registers the jobs, the sink, the resolver and the claim check).
+
+**Limits** (env, [platform-api.md](../../docs/cloud/platform-api.md)): `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5),
+`HND_CLOUD_RUN_MAX_BUDGET_USD` (50), `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR` (20), `HND_CLOUD_RUNS_ACTIVE_PER_ORG` (20) and
+`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` (200). Route rules: create 20 an hour, stop 60 a minute, reads 120 a minute per
+person. OPS-16's kill switch `specs.run_in_cloud` gates the create route and queued runs.
+
+Audit: `work_item.cloud_run_requested`, `_started`, `_finished`, `_stopped` and `_taken_over` (ids, the key, status,
+codes and amounts; never brief or thread text). Metrics: `handoff_cloud_runs_total{outcome,source,error_code}`,
+`handoff_cloud_run_start_seconds`, `handoff_sync_events_total{result}`, `handoff_budget_refusals_total{limit}`. Logs:
+`handoff.*` (run id, the item's key as `item`, workspace and thread ids). Alerts and the runbook:
+`infra/observability/alerts/handoff.yaml`, [handoff-cloud-runs.md](../../docs/runbooks/handoff-cloud-runs.md).
+
+Tests: `src/handoff/__tests__/*.test.ts` and `test/handoff.integration.ts` (the routes, jobs and runner events on
+PostgreSQL with PLT-15's fake runner calls; it also prints the p95 from Run in cloud to the thread record over 20
+runs, under 5 seconds). `bench/handoff-sync.ts --events 6000` replays a thread's recorded events through PLT-15's event
+intake at 100 a second for a minute and fails when the hook ends 2 seconds or more behind.
+
 ## Code index
 
 `src/code-index/` is SAG-07's platform side of the hosted code index ([docs/cloud/code-index.md](../../docs/cloud/code-index.md)).

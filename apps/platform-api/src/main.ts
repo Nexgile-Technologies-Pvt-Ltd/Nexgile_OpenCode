@@ -78,6 +78,11 @@ import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
+import { handoffEnvOf } from './handoff/env.ts'
+import { registerHandoffJobs } from './handoff/dispatcher.ts'
+import { registerCloudRunResolver } from './handoff/handlers.ts'
+import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
+import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
@@ -255,6 +260,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
+  // HND-02: a cloud run resolves to its item's project; SPC-10's claim check `handoff.run_active`; the runner's
+  // `work_item_thread.changed` events move runs and their items (the sink needs `configureHandoff`, below)
+  registerCloudRunResolver()
+  registerHandoffClaimCheck()
+  const removeHandoffSink = registerHandoffEventSink()
+  deps.lifecycle.onShutdown('handoff.event_sink', async () => removeHandoffSink())
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -371,6 +382,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
+    // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)
+    configureHandoff(handoffEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
     const stopComments = startComments(commentsEnv(deps))
     deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
@@ -429,6 +442,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPrSyncJobs(registry)
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
+    // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
+    registerHandoffJobs(registry)
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })

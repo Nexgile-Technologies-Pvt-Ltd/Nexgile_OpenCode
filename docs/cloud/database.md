@@ -268,6 +268,12 @@ The base tables:
   `0058_specs_work_items_view_indexes.sql` builds, concurrently, the indexes of the views' filters and sorts on
   `work_items`: priority, phase, due date, last change (newest first) and the board's manual order (`order_key collate
   "C"`), each per project and ending with the item's number ([../specs/work-item-views.md](../specs/work-item-views.md)).
+- `0059_work_item_runs.sql` (HND-02) adds, on the tenant convention with the key `(org_id, id)`, `work_item_runs`: one
+  row per cloud run of a work item (workspace, repository, base branch, who asked or the automation run, budget, mode,
+  status, the thread's id, state, branch and pull request address, what it spent, an error code and a masked message of
+  at most 2,000 characters; never brief, task or reply text). The partial unique index `work_item_runs_one_active` keeps
+  one run that is not final per item (409 `run_active`). Rows go with their item, project, workspace and organisation;
+  the person who asked is set to null when the person is deleted.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

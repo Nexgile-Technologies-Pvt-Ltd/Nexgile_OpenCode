@@ -72,6 +72,9 @@
  * SPC-11: the query of the work item views (`WorkItemQuery`, its cursor, groups, bulk edit, move, "My work") and the
  * saved view and phase routes, which the table, board and roadmap call, take the own code past 184 KB minified
  * (183,987 before them, 197,477 with them; gzip 46,453 and 49,997, past 47 KB). The budgets are now 200 KB and 51 KB.
+ *
+ * HND-02: the cloud run routes and schemas, which the Run in cloud dialog and the run panel call, take the own code
+ * from 197,477 to 202,903 bytes minified (gzip 49,997 to 51,284), inside those budgets.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
