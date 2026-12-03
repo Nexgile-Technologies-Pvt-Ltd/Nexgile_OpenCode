@@ -3,7 +3,7 @@
  * fixed order: each streamed chat request gets the next scripted tool call (to the first offered
  * tool whose name matches the step's pattern); once the script is done, requests get
  * `finalReply`. A `{ reply }` step ends the turn with that text instead, so the next steps run in
- * the next turn. A tool step's `before` is awaited first, so the test can act in the app mid-turn.
+ * the next turn; only a request that offers tools (the agent's turn) takes it. A tool step's `before` is awaited first, so the test can act in the app mid-turn.
  * Every request is recorded, so a test can read the tool results the app sent back.
  *
  * (support/fake-llm-server.ts only ever replies with text.)
@@ -19,7 +19,7 @@ export type ScriptedToolCall = {
   /** Awaited before the call is sent, so a test can act in the app while the turn is running. */
   before?: () => Promise<void>
 } | {
-  /** Ends the turn with this reply; the script goes on with the user's next message. */
+  /** Ends the turn with this reply; the script goes on with the user's next message. Requests without tools skip it. */
   reply: string
 }
 
@@ -86,8 +86,12 @@ export async function startScriptedLlmServer(options: {
       const offered: string[] = (Array.isArray(body?.tools) ? body.tools : [])
         .map((t: any) => t?.function?.name)
         .filter((name: unknown): name is string => typeof name === 'string')
+      // A reply step is for the agent's turn, whose requests carry its tools. The requests made beside the turn
+      // (the chat's title, the agent's emoji reaction once the prompt has passed the hooks) offer none: they get
+      // the final reply and leave the step to the turn, whichever reaches this server first
       const step = options.script[nextStep]
       const tool = step && 'toolPattern' in step ? offered.find(name => step.toolPattern.test(name)) : undefined
+      const reply = step && 'reply' in step && offered.length > 0 ? step.reply : undefined
       if (step && 'toolPattern' in step && tool && step.before) await step.before()
 
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
@@ -99,11 +103,11 @@ export async function startScriptedLlmServer(options: {
         })}\n\n`)
       }
       send({ role: 'assistant', content: '' }, null)
-      if (step && 'reply' in step) {
-        send({ content: step.reply }, null)
+      if (reply !== undefined) {
+        send({ content: reply }, null)
         send({}, 'stop', { usage })
         nextStep++
-      } else if (step && tool) {
+      } else if (step && 'toolPattern' in step && tool) {
         send({
           tool_calls: [{ index: 0, id: callId(nextStep), type: 'function', function: { name: tool, arguments: JSON.stringify(step.arguments) } }],
         }, null)
