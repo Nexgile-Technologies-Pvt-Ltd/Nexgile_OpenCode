@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { bulkBody, bulkLabel, bulkOutcome, changedIds, decidedWords, filterOptions, inDocumentOrder, keptFilter, matches, NO_FILTER, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { bulkBody, bulkLabel, bulkOutcome, changedIds, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -281,5 +281,49 @@ describe('errors and the Decided list', () => {
     expect(text).toContain('Outdated: its text was changed or removed yesterday')
     expect(markup).toContain('data-suggestion-status="outdated"')
     expect(markup).not.toContain('data-suggestion-accept')
+  })
+})
+
+describe('a drift check\'s suggestions (SAG-06)', () => {
+  const DRIFT = '01a2273d-97a2-7000-9e62-0000000000d1'
+  const OTHER = '01a2273d-97a2-7000-9e62-0000000000d2'
+  const drift = (n: number, check = DRIFT, pr = '12') =>
+    record(n, { source: 'automation', authorUserId: ANN, authorName: 'Ann Owner', sourceRef: { automationName: 'Drift check', agentRunId: 'job_1', driftCheckId: check, prRepository: 'acme-dev/specs-demo', prNumber: pr, headSha: 'a'.repeat(40) } })
+  const pending = [record(1), drift(6), drift(7), drift(8, OTHER, '13'), EVERY_SOURCE[2]!]
+
+  test('the badge and the name say "Drift check on #<n>"; another automation keeps its own name', () => {
+    expect(sourceBadge(drift(6), t)).toEqual({ source: 'automation', label: 'Automation', name: 'Drift check on #12' })
+    expect(driftCheckName(drift(6), t)).toBe('Drift check on #12')
+    expect(driftCheckName(EVERY_SOURCE[2]!, t)).toBeNull()
+    expect(sourceBadge(EVERY_SOURCE[2]!, t).name).toBe('Nightly')
+    // a person's suggestion that copied the fields is not a drift check's
+    expect(driftCheckName(record(9, { sourceRef: { driftCheckId: DRIFT, prNumber: '12' } }), t)).toBeNull()
+  })
+
+  test('?drift=<id> keeps that check\'s suggestions only, and its bulk decision names their ids', () => {
+    expect(pending.filter((r) => ofDriftCheck(r, DRIFT)).map((r) => r.id)).toEqual([id(6), id(7)])
+    expect(pending.filter((r) => ofDriftCheck(r, null))).toHaveLength(pending.length)
+    expect(idsBulkBody([id(6), id(7)], 'accept')).toEqual({ decision: 'accept', ids: [id(6), id(7)] })
+    expect(idsBulkBody(Array.from({ length: 600 }, (_, i) => id(i + 1)), 'reject').ids).toHaveLength(500)
+  })
+
+  test('the panel shows the filter, Show all, and counts the check\'s suggestions in the bulk buttons', () => {
+    const view = (confirming: 'accept' | null) => render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t), confirming, drift: { id: DRIFT, name: 'Drift check on #12' }, onClearDrift: () => undefined })} />)
+    const markup = view(null)
+    expect([...items(markup).keys()]).toEqual([id(6), id(7)])
+    expect(textOf(markup)).toContain('Showing the suggestions of Drift check on #12 only.')
+    expect(textOf(markup)).toContain('Accept all from Drift check on #12 (2) Reject all from Drift check on #12 (2)')
+    expect(markup).toContain(`data-suggestions-drift="${DRIFT}"`)
+    expect(markup).toContain('data-suggestions-drift-clear')
+    expect(textOf(view('accept'))).toContain('Accept these 2 suggestions?')
+    // without the drift filter every pending suggestion is listed again
+    expect([...items(render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t) })} />)).keys()]).toHaveLength(pending.length)
+  })
+
+  test('a check whose suggestions are all decided says so, without a name', () => {
+    const markup = render(<SuggestionsPanelView {...props({ pending: [record(1)], options: filterOptions([record(1)], t), drift: { id: DRIFT, name: null } })} />)
+    expect([...items(markup).keys()]).toEqual([])
+    expect(textOf(markup)).toContain('Showing the suggestions of this drift check only.')
+    expect(markup).not.toContain('data-suggestions-bulk=')
   })
 })

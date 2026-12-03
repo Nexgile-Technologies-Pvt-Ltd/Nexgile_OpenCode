@@ -15,7 +15,7 @@ import { specsCheckOf, type SpecsCheck } from '../specs/authz.ts'
 export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20
 
 export interface DriftMetrics {
-  /** `drift_checks_total{conclusion}`. */
+  /** `drift_checks_total{conclusion,outcome}` (`outcomeOf` in `output.ts`). */
   checks: Pick<Counter, 'inc'>
   /** `drift_check_seconds`: queued to completed. */
   seconds: Pick<Histogram, 'observe'>

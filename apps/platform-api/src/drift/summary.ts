@@ -122,8 +122,12 @@ export function commentBody(output: CheckOutput): string {
   return `${COMMENT_MARKER}\n### Nexgile drift check: ${output.title}\n\n${output.summary}`
 }
 
-/** The links of a check's output: the organisation's slug, the project's key and the spec's slug, as Nexgile's web app has them. */
-export async function outputLinks(env: Pick<DriftEnv, 'publicUrl'>, tx: OrgTx, row: Pick<DriftCheckRow, 'id' | 'projectId'>, specId: string | null): Promise<{ itemUrl(key: string): string; reviewUrl: string | null }> {
+/**
+ * The links of a check's output: the organisation's slug, the project's key and the spec's slug, as Nexgile's web app
+ * has them. The review link opens the first document with a spec update (`/s/<slug>/<document>`), whose Suggestions
+ * tab shows this check's suggestions only (`?drift=<id>`).
+ */
+export async function outputLinks(env: Pick<DriftEnv, 'publicUrl'>, tx: OrgTx, row: Pick<DriftCheckRow, 'id' | 'projectId'>, specId: string | null, document: string | null = null): Promise<{ itemUrl(key: string): string; reviewUrl: string | null }> {
   const rows = await tx.named('drift.output_links')<{ slug: string; key: string; specSlug: string | null }>`
     select o.slug, p.key, (select s.slug from specs s where s.org_id = p.org_id and s.project_id = p.id and s.id = ${specId} and s.deleted_at is null) as "specSlug"
     from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
@@ -133,7 +137,7 @@ export async function outputLinks(env: Pick<DriftEnv, 'publicUrl'>, tx: OrgTx, r
   const project = `${base}/o/${encodeURIComponent(found.slug)}/specs/${encodeURIComponent(found.key)}`
   return {
     itemUrl: (key) => `${project}/items/${encodeURIComponent(key)}`,
-    reviewUrl: found.specSlug ? `${project}/s/${encodeURIComponent(found.specSlug)}?drift=${row.id}` : null,
+    reviewUrl: found.specSlug ? `${project}/s/${encodeURIComponent(found.specSlug)}${document ? `/${encodeURIComponent(document)}` : ''}?drift=${row.id}` : null,
   }
 }
 
@@ -150,6 +154,8 @@ export async function driftReportOf(tx: OrgTx, jobId: string | null): Promise<{ 
 export async function driftVerdictOutput(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<CheckOutput> {
   const found = await driftReportOf(tx, row.jobId)
   const counts = row.counts ?? { items: 0, matches: 0, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }
-  const links = await outputLinks(env, tx, row, found?.specId ?? null)
-  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict: found?.report.cleared ? null : (found?.report.verdict ?? null), detailsUrl, ...links })
+  const verdict = found?.report.cleared ? null : (found?.report.verdict ?? null)
+  const updated = verdict?.specUpdates.find((u) => u.suggestions > 0)?.document ?? null
+  const links = await outputLinks(env, tx, row, found?.specId ?? null, updated)
+  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict, detailsUrl, ...links })
 }

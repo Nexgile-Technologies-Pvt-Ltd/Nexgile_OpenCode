@@ -17,6 +17,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/members', { page: 'settings', key: 'NEX', tab: 'members' }],
     ['NEX/settings/repositories', { page: 'settings', key: 'NEX', tab: 'repositories' }],
     ['NEX/settings/pull-requests', { page: 'settings', key: 'NEX', tab: 'pull-requests' }],
+    ['NEX/settings/drift-checks', { page: 'settings', key: 'NEX', tab: 'drift-checks' }],
     ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],

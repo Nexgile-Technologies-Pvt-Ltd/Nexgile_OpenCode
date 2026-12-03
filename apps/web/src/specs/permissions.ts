@@ -5,7 +5,8 @@
  *
  * - New project: organisation owners, admins and editors (`specs.project.create`); never the view-only role.
  * - Settings tabs: Members for everyone who can see the project (without controls unless `members.manage`); General
- *   with `project.manage`; Repositories with `repositories.manage`. A tab the person may not see is the not-found
+ *   with `project.manage`; Repositories with `repositories.manage`; Drift checks (SAG-06) for everyone who can see the
+ *   project (its settings without controls unless `project.manage`). A tab the person may not see is the not-found
  *   page, as WEB-01's for anything else.
  * - Member rows: role and Remove with `members.manage`; the owner role (giving it, or changing an owner) only for a
  *   project owner (SPC-01's `owner_role_needs_owner`). The last owner is left to the server (409 `last_owner`).
@@ -37,6 +38,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'>)
   if (projectAllows(project, 'repositories.manage')) tabs.push('repositories')
   // SPC-12: the switches need project.manage, Re-scan repositories.manage
   if (projectAllows(project, 'project.manage') || projectAllows(project, 'repositories.manage')) tabs.push('pull-requests')
+  // SAG-06: the list reads with project.view, the settings and Retry need project.manage
+  if (projectAllows(project, 'project.view')) tabs.push('drift-checks')
   return tabs
 }
 

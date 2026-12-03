@@ -30,7 +30,8 @@ export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentC
 export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)
-  const [chosen, setChosen] = useState<string | null>(null)
+  // the tab the address asks for (`openOnLoad`), else the first one
+  const [chosen, setChosen] = useState<string | null>(() => (typeof window === 'undefined' ? null : (panels.find(panel => panel.openOnLoad?.(window.location.search))?.id ?? null)))
   // `showSpecSidePanel`: requests made after this panel was drawn open their tab
   const request = useSpecSidePanelRequest()
   const seen = useRef(request?.seq ?? 0)

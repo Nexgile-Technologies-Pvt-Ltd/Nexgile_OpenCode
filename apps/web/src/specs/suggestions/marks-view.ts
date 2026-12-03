@@ -26,12 +26,14 @@ export function suggestionColour(key: string): string {
   return COLOURS[h % COLOURS.length] as string
 }
 
-/** Who a suggestion is from, in words: the person, "the spec agent", the automation, MCP client or API token. */
+/** Who a suggestion is from, in words: the person, "the spec agent", the automation (a drift check names its pull request), MCP client or API token. */
 export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourceRef' | 'authorName'>, t: Translate): string {
   switch (record.source) {
     case 'agent':
       return t('specs.suggestions.source.agent')
     case 'automation':
+      // SAG-06: "the drift check on #12"
+      if (record.sourceRef.driftCheckId && record.sourceRef.prNumber) return t('specs.suggestions.source.driftCheck', { number: record.sourceRef.prNumber })
       return record.sourceRef.automationName ? t('specs.suggestions.source.automationNamed', { name: record.sourceRef.automationName }) : t('specs.suggestions.source.automation')
     case 'mcp':
       return record.sourceRef.clientName ? t('specs.suggestions.source.mcpNamed', { name: record.sourceRef.clientName }) : t('specs.suggestions.source.mcp')

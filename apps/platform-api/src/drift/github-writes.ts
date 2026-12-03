@@ -23,7 +23,7 @@ import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
 import type { DriftEnv } from './env.ts'
-import { cancelledOutput, reasonOutput, type CheckOutput } from './output.ts'
+import { cancelledOutput, outcomeOf, reasonOutput, type CheckOutput } from './output.ts'
 import { readCheck, shownStatus, type DriftCheckRow } from './store.ts'
 
 export const CHECK_NAME = 'Nexgile drift check'
@@ -183,7 +183,7 @@ async function onCompletedWrite(env: DriftEnv, tx: OrgTx, row: DriftCheckRow): P
     source: 'system',
     data: { driftCheckId: row.id, repositoryId: row.repositoryId, prNumber: row.prNumber, conclusion, itemCount: row.counts?.items ?? 0 },
   })
-  env.metrics?.checks.inc({ conclusion })
+  env.metrics?.checks.inc({ conclusion, outcome: outcomeOf(row.reason, conclusion === 'cancelled') })
   env.metrics?.seconds.observe(undefined, Math.max(0, (env.now() - row.createdAt.getTime()) / 1000))
   env.logger.info('A drift check completed', { event: 'drift.check_completed', org_id: tx.orgId, drift_check_id: row.id, conclusion, duration_ms: Math.max(0, env.now() - row.createdAt.getTime()) })
   await afterCompleted(env, tx, row)

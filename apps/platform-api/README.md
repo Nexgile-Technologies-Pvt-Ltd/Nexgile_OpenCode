@@ -505,6 +505,42 @@ refusals, idempotency, two requests at once, Ask agent, the runner's failures an
 requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
 usage, and no instruction or answer text in a log, an audit row or a job payload).
 
+## Drift checks
+
+`src/drift/` is SAG-06: a pull request on a connected repository that names a project's work items gets the GitHub
+check run "Nexgile drift check" on its head commit; an agent job of the kind `drift_check` compares the pull request
+with the items and their spec; the check run completes with a summary, and proposed spec changes become SPC-04
+suggestions with `source: 'automation'` (`sourceRef.driftCheckId`, `prNumber`), attributed to the project's responsible
+person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-checks.md); operators:
+[docs/runbooks/specs-drift-checks.md](../../docs/runbooks/specs-drift-checks.md).
+
+**Endpoints** (`packages/platform-client/src/schemas/specs-drift.ts`, under `/api/v1/orgs/:orgId`):
+
+| Route | Id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/drift/settings` | `specs.drift.settings` | `specs.project.view` |
+| `PATCH /spec-projects/:projectId/drift/settings` `{ checks?, conclusionOnDifference?, comment?, forkPullRequests? }` | `specs.drift.updateSettings` (the caller becomes the responsible person) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/drift/checks?limit=&cursor=` | `specs.drift.checks` | `specs.project.view` |
+| `POST /drift-checks/:driftCheckId/retry` | `specs.drift.retry` (202, a `stale` check's GitHub writes enqueued again) | `specs.project.manage` |
+
+- **Webhooks** (`webhooks.ts`, worker role): PLT-05's Git event bus, `pull_request` (`opened`, `synchronize`,
+  `reopened`, `ready_for_review`) and `check_run` `rerequested` of our check. The subscriber only enqueues the PLT-02 job
+  `drift.pull_request` (ids, dedupe key per delivery).
+- **`drift.pull_request`** (`pull-request-job.ts`): the skip rules (kill switch `specs.drift_checks`, no App, closed,
+  draft, head moved, no linked item, setting off, fork), the project with the most named items, one `drift_checks` row
+  per head commit, the hourly cap per repository (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`, 20), and the cancel of older
+  heads' checks.
+- **The agent job** (`drift-check-kind.ts`): SAG-08's detached checkout of `refs/pull/<n>/head` with `diffBase` and
+  `maxFiles` 300; the prompt (`buildDriftCheckPrompt`, `packages/spec-model/src/agent-jobs-drift.ts`) is made after the
+  dispatch transaction (`prepare`), from the pull request's title and body read with the `drift_check` token and never
+  stored. `onResult` parses the verdict, masks secrets, writes suggestions per section (`sections.ts`), and completes
+  the row (`conclusion.ts`).
+- **GitHub writes** (`github-writes.ts`, `summary.ts`, `comment.ts`): `drift.github_write` jobs (4 attempts; `stale`
+  with `github_access_lost` or `github_unavailable`), the public-repository cut (counts only), the optional marker
+  comment on private repositories.
+- **Metrics**: `drift_checks_total{conclusion,outcome}`, `drift_check_seconds`, `drift_github_requests_total{op,status}`;
+  alerts in `infra/observability/alerts/specs-drift.yaml`.
+
 ## Comments
 
 `src/specs/comments.ts` is threaded comments on spec documents (SPC-05). Comments are stored outside the co-edited

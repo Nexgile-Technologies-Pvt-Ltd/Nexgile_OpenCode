@@ -22,6 +22,22 @@ export const REASON_TITLES: Readonly<Record<string, string>> = {
 
 const COULD_NOT_RUN = 'The drift check could not run'
 
+/**
+ * What a completed check did, for `drift_checks_total{outcome}` and the "could not run" alert
+ * (`infra/observability/alerts/specs-drift.yaml`): `verdict` (an agent compared), `could_not_run` (the job failed or
+ * agent drafting is off), `limited` (the hourly, cost or jobs limit), `off` (the kill switch, or nobody to attribute
+ * it to), `cancelled` (a newer commit).
+ */
+export type DriftOutcome = 'verdict' | 'could_not_run' | 'limited' | 'off' | 'cancelled'
+
+export function outcomeOf(reason: string | null, cancelled: boolean): DriftOutcome {
+  if (cancelled) return 'cancelled'
+  if (reason === null) return 'verdict'
+  if (reason === 'hourly_limit' || reason === 'cost_limit' || reason === 'jobs_limit') return 'limited'
+  if (reason === 'turned_off' || reason === 'responsible_missing') return 'off'
+  return 'could_not_run'
+}
+
 /** `could_not_run:<code>` → `<code>`; other reasons are their own code. */
 export const reasonCode = (reason: string): string => (reason.startsWith('could_not_run:') ? reason.slice('could_not_run:'.length) : reason)
 

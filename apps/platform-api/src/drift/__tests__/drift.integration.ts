@@ -811,7 +811,7 @@ describe('the agent job and its verdict (M2)', () => {
     // the check run says how many sections and links to them; never the spec's text
     const summary = runsOf(REPO.alpha, headOf(REPO.alpha, n))[0]!.output!.summary!
     expect(summary).toContain('**Spec updates:** requirements.md (1 section)')
-    expect(summary).toContain(`[Review the suggested spec changes](${BASE}/o/${c.orgA.slug}/specs/NEX/s/${lockout.slug}?drift=${row!.id})`)
+    expect(summary).toContain(`[Review the suggested spec changes](${BASE}/o/${c.orgA.slug}/specs/NEX/s/${lockout.slug}/requirements?drift=${row!.id})`)
     expect(summary).not.toContain('Requirement 1')
     expect(summary).not.toContain('three sign-ins')
     expect((await agentJob(row!.jobId!)).result.verdict.specUpdates).toEqual([{ document: 'requirements', heading: 'Requirement 1: Lockout', reason: 'The code locks after three failures', suggestions: made.length }])

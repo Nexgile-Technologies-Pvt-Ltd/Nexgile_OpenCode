@@ -46,6 +46,8 @@ export interface SpecSidePanel {
   order?: number
   component: (props: { ctx: SpecDocumentContext }) => unknown
   visible(ctx: SpecDocumentContext): boolean
+  /** Whether the page's address asks for this tab when the page opens (`location.search`; SAG-06's `?drift=<id>`). */
+  openOnLoad?(search: string): boolean
 }
 
 export interface SpecDocumentAction {

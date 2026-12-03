@@ -36,6 +36,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-checks-stopped.md](specs-checks-stopped.md) | `SpecsChecksStopped` (SPC-08) | ticket |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports | page, ticket |
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page |
+| [specs-drift-checks.md](specs-drift-checks.md) | `SpecsDriftChecksCouldNotRun`, `SpecsDriftGitHubErrors` (SAG-06); also finding a pull request's checks and retrying stale ones | ticket |
 | [specs-restore-mismatch.md](specs-restore-mismatch.md) | `SpecsVersionRestoreMismatch` (SPC-06) | page |
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket |
 | [specs-versions-prune.md](specs-versions-prune.md) | `SpecsVersionsPruneDead` (SPC-06) | ticket |
