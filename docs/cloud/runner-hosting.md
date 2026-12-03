@@ -153,6 +153,32 @@ exception on [#416](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_Open
   secure boot with nested virtualization. The project's organization policy must not enforce "Disable VM nested
   virtualization".
 
+**Azure, `runner-hosts/azure`** (written and tested on mocked providers; held with the others for the same exception:
+trivy rates the gateway's NetworkPolicy KUBE-0002, high; the security group's rule to the `Internet` tag is not
+flagged):
+
+- **Runtime:** AKS Pod Sandboxing, a Kata Containers VM with its own kernel per pod
+  ([Pod Sandboxing](https://learn.microsoft.com/en-us/azure/aks/use-pod-sandboxing)). `runtime = { isolation =
+  "microvm", runtime_class = "kata-vm-isolation", user_namespaces = false }`; each node pool sets `workload_runtime =
+  "KataVmIsolation"` and `os_sku = "AzureLinux"`, and AKS adds the class `kata-vm-isolation`. Microsoft lists no FIPS,
+  Trusted Launch, Arm64 or host network for these pools.
+- **Hosts:** a generation 2 size with nested virtualization and a local temporary disk: `host_size` becomes
+  `Standard_D<vCPUs>ds_v5` (4 GB a vCPU) or `Standard_E<vCPUs>ds_v5` (8 GB a vCPU, up to 64 vCPUs), so `8-vcpu-32-gb`
+  is `Standard_D8ds_v5`. One pool per runner subnet (`runners1`, `runners2`, ...), in that subnet's zone, each scaling
+  its share of `min_hosts` to `max_hosts`; 32 pods a host at most. Workspace volumes are Azure Disks encrypted with the
+  data key through the cluster's disk encryption set.
+- **Network:** pods have addresses of the cluster's pod range (Azure CNI Overlay), which the subnets' security groups
+  see, so the rules follow Microsoft's list for Overlay inside the cluster: every port between the runner and private
+  subnets, from them to the pod range, and within the pod range. Out of the cluster: the API server on 443 and 4443 (and
+  it to the kubelets on 10250), and the internet on TCP 80 and 443 only, through the zone's NAT gateway. AKS's own
+  images come from its registry cache. The NetworkPolicies (Cilium) are AWS's, and the gateway also never reaches any
+  pod or the cluster's services.
+- **Credentials:** the cluster's kubelet identity may pull from the environment's registry (`AcrPull` on it; AKS has
+  one kubelet identity a cluster, so the scope is the registry, not the repository). Runner pods get no Azure identity.
+- **Not documented by Microsoft for Kata pods, to confirm on the first run:** Cilium NetworkPolicy on a Kata pod, Azure
+  Disk volumes mounted into one, `seccompProfile`, `hostUsers` and the restricted Pod Security Standard, and pids
+  limits inside the VM.
+
 ## Capacity
 
 Hosts scale out on pending runners and scale in only hosts with no running runner, between `min_hosts` (at least two
