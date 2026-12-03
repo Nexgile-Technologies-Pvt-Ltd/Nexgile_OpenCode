@@ -446,16 +446,16 @@ describe('trivy waivers under infra/ (OPS-05 step 2 scan, exceptions in docs/sec
   const rows = exceptionRows()
   const waivers = inlineWaivers()
 
-  it('writes each inline waiver as #trivy:ignore:<check>:exp:<date>, under a reason line naming its owner and exceptions row', () => {
+  it('writes each inline waiver as #trivy:ignore:<check>[<attribute>=<value>]:exp:<date> (the attribute optional), under a reason line naming its owner and exceptions row', () => {
     for (const w of waivers) {
-      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}:exp:\d{4}-\d{2}-\d{2}$/) })
+      expect({ at: `${w.file}:${w.line}`, text: w.text }).toEqual({ at: `${w.file}:${w.line}`, text: expect.stringMatching(/^#trivy:ignore:[A-Z]+-\d{4}(\[[a-z_]+=[^\]]+\])?:exp:\d{4}-\d{2}-\d{2}$/) })
       expect({ at: `${w.file}:${w.line}`, reason: w.reason }).toEqual({ at: `${w.file}:${w.line}`, reason: expect.stringMatching(/Reason: .+\. Owner: \S+\. Exception row: \d+\./) })
     }
   })
 
   it('names, in that row, the check and the expiry of each inline waiver, with an owner and an approval', () => {
     for (const w of waivers) {
-      const [, check, expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4}):exp:(\d{4}-\d{2}-\d{2})$/) ?? []
+      const [, check, , expires] = w.text.match(/^#trivy:ignore:([A-Z]+-\d{4})(\[[a-z_]+=[^\]]+\])?:exp:(\d{4}-\d{2}-\d{2})$/) ?? []
       const number = Number(w.reason.match(/Exception row: (\d+)\./)?.[1])
       const row = rows.get(number)
       expect({ at: `${w.file}:${w.line}`, row: number, exists: row !== undefined }).toEqual({ at: `${w.file}:${w.line}`, row: number, exists: true })

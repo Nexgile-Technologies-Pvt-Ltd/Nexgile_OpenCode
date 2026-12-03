@@ -15,6 +15,9 @@
 #   # Reason: <why>. Owner: <person>. Exception row: <number>.
 #   #trivy:ignore:AWS-0000:exp:2027-02-28
 #
+# On a resource with for_each, [<attribute>=<value>] after the check id limits it to the instances
+# with that value: #trivy:ignore:AZU-0000[destination_address_prefix=Internet]:exp:2027-02-28.
+#
 # scripts/__tests__/tofu-modules.test.ts checks that each inline waiver has its exceptions row, with the
 # same check and expiry.
 #
