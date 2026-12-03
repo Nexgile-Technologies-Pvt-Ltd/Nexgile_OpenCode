@@ -48,5 +48,5 @@ date it is added, and organisations that asked to be told get an email. To be to
 to changes, an email list to be set up with the email provider]. A provider that is replaced stays on this page, with
 the date it was removed, until that notice period has passed.
 
-If you object to a new subprocessor, tell us at [TBD: privacy contact] within the notice period. Organisations with a
-[data processing agreement](/legal/dpa) have the rights it gives them.
+If you object to a new subprocessor, tell us at [privacy@nexgile.com](mailto:privacy@nexgile.com) within the notice
+period. Organisations with a [data processing agreement](/legal/dpa) have the rights it gives them.

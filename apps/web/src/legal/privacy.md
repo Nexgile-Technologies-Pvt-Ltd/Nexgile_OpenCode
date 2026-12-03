@@ -114,8 +114,8 @@ The web app uses only the cookies it needs to sign you in, and no advertising or
 
 Depending on where you live, you can ask to see the data we hold about you, to correct it, to delete it, to receive it
 in a portable form, or to object to or restrict how we use it. Most of this you can do yourself in the app (the account
-page, export, deletion). For anything else, write to [TBD: privacy contact]. We answer within 30 days. You can also
-complain to your data protection authority.
+page, export, deletion). For anything else, write to [privacy@nexgile.com](mailto:privacy@nexgile.com). We answer within
+30 days. You can also complain to your data protection authority.
 
 If you are a member of an organisation and want content inside it deleted, ask its owners first: it is their
 organisation's content.
@@ -131,4 +131,5 @@ asks you to accept the new version before you use the Service again; other chang
 
 ## Contact
 
-Nexgile Technologies Pvt Ltd, [TBD: registered office address]. Privacy questions and requests: [TBD: privacy contact].
+Nexgile Technologies Pvt Ltd, [TBD: registered office address]. Privacy questions and requests:
+[privacy@nexgile.com](mailto:privacy@nexgile.com).
