@@ -59,8 +59,8 @@ run "subnets_follow_the_contract_plan" {
     error_message = "No subnet gets Azure's implicit outbound access."
   }
   assert {
-    condition     = alltrue([for s in azurerm_subnet.private : s.private_endpoint_network_policies == "Enabled"])
-    error_message = "Network rules apply to private endpoints in private subnets."
+    condition     = alltrue([for s in azurerm_subnet.private : s.private_endpoint_network_policies == "Enabled" && !s.private_link_service_network_policies_enabled])
+    error_message = "Network rules apply to private endpoints in private subnets, and a Private Link Service (the API's) may take NAT addresses there."
   }
   assert {
     condition     = alltrue([for s in azurerm_subnet.private : [for e in s.service_endpoint : e.service] == ["Microsoft.KeyVault"]]) && alltrue([for s in concat(azurerm_subnet.public, azurerm_subnet.runner) : length(s.service_endpoint) == 0])
