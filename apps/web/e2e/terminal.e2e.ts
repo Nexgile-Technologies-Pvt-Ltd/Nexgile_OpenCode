@@ -9,9 +9,8 @@
  *   terminal has the keyboard asks first (the browser keeps Ctrl+W); axe at 1280 and 390 px;
  * - a loopback address printed in the shell opens in the chat's Browser panel; a dev server the agent starts (its own
  *   terminal) prints `http://localhost:3000`: clicking it asks the runner's browser for the address, whose page is the
- *   dev server's (the runner's browser lists it with the page's title, RUN-17). That last check skips while the
- *   runner's browser has no network on the local stack (RUN-09's gateway wiring, #501). `@nightly` runs the same
- *   with a real model (`realModel`, skipped without `NEXGILE_E2E_MODEL_API_KEY`), asked in words;
+ *   dev server's (the runner's browser lists it with the page's title, RUN-17, through RUN-09's egress gateway).
+ *   `@nightly` runs the same with a real model (`realModel`, skipped without `NEXGILE_E2E_MODEL_API_KEY`), asked in words;
  * - the connection drops the way WEB-05's reconnect test drops it (every socket closed with 4108 for 20 s) while the
  *   terminal prints: once back, the screen shows each line once, none missing; then the workspace is deleted while
  *   the terminal has the keyboard, and the app's own page load to the list leaves without "Leave site?";
@@ -271,8 +270,11 @@ test.describe('the terminal in the web app (WEB-08)', () => {
       void dialog.dismiss()
     })
     await page.locator('[data-terminal-view]').first().click()
-    await deleteWorkspaces(org)
+    // The page leaves while the delete finishes (deleteWorkspaces waits for it), and the list then takes its notice
+    // out of the address
+    const deleted = deleteWorkspaces(org)
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents\\?notice=`), { timeout: 60_000 })
+    await deleted
     expect(dialogs).toEqual([])
   })
 
@@ -336,8 +338,7 @@ const DEV_SERVER_COMMAND = `bun -e "Bun.serve({ port: 3000, fetch() { return new
 /**
  * Sends `message` in a new chat of a new workspace, whose agent starts `DEV_SERVER_COMMAND` as a dev server: its own
  * terminal ("Nexgile: <command>") opens and shows the address; a click on it opens the Browser panel (no new tab) and
- * asks the runner's browser for it, whose page is the dev server's. That last check skips while the runner's browser
- * has no network (#501).
+ * asks the runner's browser for it, whose page is the dev server's.
  */
 async function devServerLinkOpensInBrowserPanel(
   page: Page,
@@ -378,11 +379,8 @@ async function devServerLinkOpensInBrowserPanel(
   await expect.poll(() => answers.has(navigate.id), { timeout: 30_000, message: 'the runner answers the navigation' }).toBe(true)
   await shot(page, `${options.shots}-link-in-browser-panel`)
 
-  // The page itself needs the runner's browser to have a network: on OPS-01's stack that is RUN-09's egress gateway,
-  // which platform-api does not start for runner containers yet (#501, "Wiring")
-  const refusal = answers.get(navigate.id)?.error?.message ?? ''
-  test.skip(refusal === 'The browser has no network gateway in this workspace.', `the runner's browser has no network on this stack ("${refusal}"): the dev server's page waits on RUN-09's gateway wiring (#501)`)
-  expect(refusal).toBe('')
+  // The page itself: the runner's browser reaches the dev server through RUN-09's egress gateway and RUN-17's router
+  expect(answers.get(navigate.id)?.error?.message ?? '').toBe('')
   await expect.poll(async () => {
     const listed = await runnerCall(page, { orgId: org.id, workspaceId: workspace.id }, 'browser-pane:list')
     return listed.kind === 'result' ? (listed.result as Array<{ url: string; title: string }>).map(i => `${i.url} ${i.title}`) : []

@@ -2,13 +2,16 @@
  * WEB-08: the Browser panel in the web app shows the runner's browser as RUN-14's live view, on the local stack with
  * runner containers (`NEXGILE_DEV_RUNNERS=provider`; the tests skip without them).
  *
- * The test page is built in the runner's browser by `browser-pane:evaluate` on `about:blank` (the runner's browser
- * has no network on this stack until RUN-09's gateway wiring, #501, so no page served inside the runner loads yet): a
- * button, a text field and a 3,000 px tall scrolling area, which record their `click`, `keydown`, `input` (with
- * `data` and `isComposing`), `compositionend` and `scroll` events in the page; the test reads that log the same way.
+ * The test page: a button, a text field and a 3,000 px tall scrolling area, which record their `click`, `keydown`,
+ * `input` (with `data` and `isComposing`), `compositionend` and `scroll` events in the page; the test reads that log
+ * with `browser-pane:evaluate`. The first test serves it inside the runner, from a server started in the chat's
+ * terminal, and opens it with the panel's address bar (the runner's browser reaches the shell's port through RUN-17's
+ * router, behind RUN-09's egress gateway). The other tests write the same page into `about:blank` with
+ * `browser-pane:evaluate`, which is quicker.
  *
  * - The panel shows the runner's page (a frame drawn) within 2 s of opening it again; the first opening, which
- *   starts the session's browser, is measured and logged.
+ *   starts the session's browser, is measured and logged. The address bar opens the test page served inside the
+ *   runner, and the panel shows it.
  * - The agent's session is watch-only until Take over: keys and clicks send no `browser-pane:input`. After Take over
  *   a click on the button, typing (with `é`, and in Chromium a Japanese input method's text through the DevTools
  *   protocol's IME commands) and the wheel over the scrolling area reach the page, in order. After Give back nothing
@@ -21,11 +24,16 @@
  * - Chromium: a paste of 10,001 characters says `cloud.browser.inputTooLarge` and sends nothing; without the
  *   clipboard permission a paste says `cloud.browser.pasteDenied` and sends nothing. Frames per second and bandwidth
  *   over 10 s of a page that scrolls itself; `@nightly`, the page's JavaScript heap over 10 minutes of streaming.
+ * - Sign-in privacy: the agent's sign-in request, and a security check it meets on a page served inside the runner
+ *   (a `challenge` request), taken by the workspace's owner: another member sees "<name> is signing in" and gets no
+ *   frame, with no stalled-stream restart, until Done; then a frame within 2 s.
  * - What the web app leaves out: the panel's own menu (reload, copy link, a new tab only for a public address), and
  *   no separate window, cookie import or the person's own Chrome, also not in Settings > Browser. The panel's tools
  *   used by a member who watches: Select element, Annotate, the issues, a GIF and the step rail; a page's confirm()
- *   as a card the panel answers. OPS-16's kill switches for the terminal and the browser, and both back without a
- *   reload.
+ *   as a card the panel answers. A kept sign-in: the owner approves the project's `.nexgile/browser.json` in
+ *   Settings > Browser, signs in to its staging site served inside the runner, gives the browser back and saves the
+ *   sign-in from the bar; Settings > Browser lists it and a new chat's browser opens the site signed in. OPS-16's kill
+ *   switches for the terminal and the browser, and both back without a reload.
  */
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -141,6 +149,61 @@ const TEST_PAGE = `(() => {
 
 const pageLog = (page: Page, target: Target, id: string) => inPage<string[]>(page, target, id, 'window.__events || []')
 
+/** The test page as the server inside the runner sends it: `TEST_PAGE` builds it as it loads. */
+const TEST_PAGE_HTML = `<!doctype html><meta charset="utf-8"><title>live-view-test</title><body><script>${TEST_PAGE}</script></body>`
+
+/** A page as Cloudflare's check shows it ("Just a moment...", its stage): the runner's challenge detection reads it as one. */
+const CHALLENGE_PAGE_HTML = '<!doctype html><meta charset="utf-8"><title>Just a moment...</title><body><h1>Checking your browser</h1><div id="challenge-stage" style="width:300px;height:65px"></div></body>'
+
+/** The password the test types into the shop's sign-in page (a test page's, made up here). */
+const SHOP_PASSWORD = `shop-${randomBytes(4).toString('hex')}`
+
+/**
+ * The shop's staging site, for a kept sign-in: a sign-in form (a user name and a password field) that posts to
+ * `/login`, which sets a session cookie for a day and goes back to `/`; with the cookie, `/` is "signed-in" and has no
+ * password field. The password is the run's own, so the script is built at run time.
+ */
+const shopSite = (password: string) => [
+  'const page = (title, body) => new Response("<!doctype html><meta charset=\\"utf-8\\"><title>" + title + "</title><body>" + body + "</body>", { headers: { "content-type": "text/html" } })',
+  'Bun.serve({ port: 3000, async fetch(request) {',
+  '  const url = new URL(request.url)',
+  '  if (request.method === "POST" && url.pathname === "/login") {',
+  `    if ((await request.formData()).get("password") !== ${JSON.stringify(password)}) return page("sign-in", "<p>Wrong password</p>")`,
+  '    return new Response(null, { status: 303, headers: { location: "/", "set-cookie": "shop_session=signed-in; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax" } })',
+  '  }',
+  '  if ((request.headers.get("cookie") || "").includes("shop_session=signed-in")) return page("signed-in", "<h1>Signed in to the shop</h1>")',
+  '  return page("sign-in", "<form method=\\"post\\" action=\\"/login\\"><p><input id=\\"user\\" name=\\"user\\" autocomplete=\\"username\\"></p><p><input id=\\"password\\" type=\\"password\\" name=\\"password\\" autocomplete=\\"current-password\\"></p><p><button id=\\"go\\" type=\\"submit\\">Sign in</button></p></form>")',
+  '} })',
+  'console.log("Serving the test page")',
+].join('\n')
+
+/** The project's `.nexgile/browser.json`: a staging environment at the shop's address inside the workspace. */
+const SHOP_PROJECT_FILE = JSON.stringify({ environments: { staging: { kind: 'staging', url: 'http://localhost:3000' } } }, null, 2)
+
+/** Serves `html` inside the runner on port 3000 (see `serveInRunner`). Resolves with the page's address. */
+const servePage = (page: Page, html: string) => serveInRunner(page, `Bun.serve({ port: 3000, fetch() { return new Response(${JSON.stringify(html)}, { headers: { 'content-type': 'text/html' } }) } }); console.log('Serving the test page')`)
+
+/**
+ * Runs `script` (a Bun server on port 3000 that prints "Serving the test page" once it listens) inside the runner,
+ * from the chat's terminal as a member starts a server: the shell's sandbox has an inbound socket of its own (RUN-22),
+ * so the runner's browser reaches its port through RUN-17's router. The script goes base64-encoded, so the shell sees
+ * no quote or `$` of it, and the command goes as one paste. The terminal is hidden again; the server keeps running in
+ * its shell. Resolves with the server's address.
+ */
+async function serveInRunner(page: Page, script: string): Promise<string> {
+  const command = `bun -e "eval(atob('${Buffer.from(script).toString('base64')}'))"`
+  await terminalToggle(page).click()
+  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
+  await expect.poll(() => terminalLines(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toContainEqual(expect.stringMatching(/\$$/))
+  await page.locator('[data-terminal-view]').first().click()
+  await page.keyboard.insertText(command)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalLines(page), { timeout: 30_000, message: 'the server in the terminal is listening' }).toContain('Serving the test page')
+  await terminalToggle(page).click()
+  await expect(page.locator('[data-terminal]')).toHaveCount(0)
+  return 'http://localhost:3000/'
+}
+
 /**
  * Where an element of the runner's page is drawn in the web page: the frame is the page's viewport, fitted into the
  * live view with its shape kept and centred.
@@ -160,6 +223,16 @@ async function drawnAt(page: Page, at: PagePoint): Promise<{ x: number; y: numbe
   const box = (await liveView(page).boundingBox())!
   const scale = Math.min(box.width / at.w, box.height / at.h)
   return { x: box.x + (box.width - at.w * scale) / 2 + at.x * scale, y: box.y + (box.height - at.h * scale) / 2 + at.y * scale }
+}
+
+/** Types `url` into the panel's address bar and presses Enter; the runner's browser then shows the page titled `title`. */
+async function openWithAddressBar(page: Page, target: Target, id: string, url: string, title: string): Promise<void> {
+  const address = page.getByRole('textbox', { name: en('browser.urlPlaceholder'), exact: true })
+  await address.fill(url)
+  await address.press('Enter')
+  await expect.poll(() => inPage<string>(page, target, id, 'location.href + " " + document.title'), { timeout: 30_000, message: `the runner's browser shows ${url}` })
+    .toBe(`${url} ${title}`)
+  await expect(address).toHaveValue(new RegExp(new URL(url).host.replace(/[.]/g, '\\.')))
 }
 
 /** Takes the session's browser over with the session bar's button, and waits for the page to be laid out for the panel. */
@@ -297,11 +370,15 @@ test.describe('the Browser panel\'s live view in the web app (WEB-08)', () => {
     await holds(() => calls(log, 'browser-pane:input').length, inputsBefore, 1_000, 'input calls while watching')
     expect(inputsBefore).toBe(0)
 
-    // Take over: the page is laid out for the panel; the test page is written into it
+    // The test page, served inside the runner from the chat's terminal
+    const served = await servePage(page, TEST_PAGE_HTML)
+
+    // Take over: the page is laid out for the panel; the address bar opens the served test page, and the panel shows it
     await takeOver(page, target, id)
-    expect(await inPage<string>(page, target, id, TEST_PAGE)).toBe('ok')
     const framesBefore = log.frames.length
-    await expect.poll(() => log.frames.length, { timeout: 5_000, message: 'the changed page sends a new frame' }).toBeGreaterThan(framesBefore)
+    await openWithAddressBar(page, target, id, served, 'live-view-test')
+    expect(await inPage<boolean>(page, target, id, 'Array.isArray(window.__events)'), 'the page\'s own script ran').toBe(true)
+    await expect.poll(() => log.frames.length, { timeout: 5_000, message: 'the served page sends a new frame' }).toBeGreaterThan(framesBefore)
     await shot(page, 'browser-panel-taken-over')
 
     // A click on the button, then typing into the field (é goes as text), then the wheel over the scrolling area
@@ -734,6 +811,72 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
       await leave([b])
     }
   })
+
+  test('a security check the agent meets on a page served in the workspace (a `challenge` request), taken by one member: the other sees who signs in and no picture, and pictures again within 2 s of Done', async ({ page, browser, org, fakeGithub, scriptedModel, addMember, signInAs }) => {
+    test.setTimeout(420_000)
+    await page.setViewportSize(WIDE)
+    const cue = `Open the shop for check ${randomBytes(3).toString('hex')}`
+    const results: string[] = []
+    let served = ''
+    const model = await scriptedModel((body) => {
+      const who = askedBy(body)
+      if (who === 'reviewer') return { content: autoModeVerdict('allow') }
+      if (who === 'coordinator') return { content: 'NO_REPLY' }
+      if (who !== 'chat' || !hasTools(body) || !lastUserText(body).includes(cue)) return undefined
+      const browserTool = offeredToolName(body, /(^|_)browser_tool$/)!
+      const all = toolResults(body, [browserTool])
+      // The guide comes first (the prerequisite check names its path); then the page
+      const refusal = all.at(-1)?.startsWith(GUIDE_REFUSAL) ? all.at(-1)! : null
+      const readTool = offeredToolName(body, /^read$/i)
+      const guide = refusal ? /Read (\S+) first/.exec(refusal)?.[1] : undefined
+      if (guide && readTool && toolResults(body, [readTool]).length === 0) return { toolCalls: [{ name: readTool, arguments: { path: guide } }] }
+      const done = all.filter(text => !text.startsWith(GUIDE_REFUSAL))
+      results.splice(0, results.length, ...done)
+      if (done.length === 0) return { toolCalls: [{ name: browserTool, arguments: { command: ['navigate', served] } }] }
+      return { content: 'Waiting for the security check.' }
+    }, { reply: 'OK.' })
+    const { target, id, route } = await readyPanel(page, org, { fakeGithub, model })
+    // The shop's page shows Cloudflare's check, served inside the runner from the chat's terminal
+    served = await servePage(page, CHALLENGE_PAGE_HTML)
+    const b = await joinAs(browser, org, target, route, 'member@acme.test', 'editor', { addMember, signInAs })
+    try {
+      await openPanel(b.page)
+      await page.locator('[contenteditable="true"]').first().click()
+      await page.keyboard.type(cue)
+      await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+
+      // The agent opens it: the runner's browser sees the check and hands the page to the members (`challenge`)
+      await expect.poll(() => results.length, { timeout: 120_000, message: 'the agent opened the page' }).toBe(1)
+      expect(results[0]).toContain('Security verification detected (cloudflare)')
+      const banner = page.locator('[data-browser-takeover]')
+      await expect(banner.locator('[data-takeover-reason]')).toHaveText('Complete the security check (cloudflare) on this page, then press Done.', { timeout: 60_000 })
+      await expect(b.page.locator('[data-browser-takeover] [data-takeover-take]')).toBeVisible()
+
+      // The owner takes it: B sees who signs in on a cleared view, gets no picture, and its stream is not restarted
+      await banner.locator('[data-takeover-take]').click()
+      await expect.poll(async () => (await holderOf(page, target, id))?.name ?? '', { message: 'the owner has the browser' }).not.toBe('')
+      const owner = await holderOf(page, target, id)
+      await expect(liveView(b.page)).toHaveAttribute('data-live-state', 'withheld', { timeout: 15_000 })
+      await expect(b.page.locator('[data-live-line="signingIn"]')).toHaveText(en('cloud.browser.signingIn', { name: owner!.name }))
+      await expect(b.page.locator('[data-browser-takeover]')).toHaveCount(0)
+      const withheldFrames = b.log.frames.length
+      const withheldWatches = b.log.requests.filter(r => r.channel === 'browser-pane:watch' || r.channel === 'browser-pane:unwatch').length
+      await holds(() => b.log.frames.length, withheldFrames, 5_500, 'frames to B while the owner passes the check')
+      expect(b.log.requests.filter(r => r.channel === 'browser-pane:watch' || r.channel === 'browser-pane:unwatch').length, 'no stalled-stream restart').toBe(withheldWatches)
+      await expect(liveView(b.page)).toHaveAttribute('data-live-state', 'withheld')
+      await shot(b.page, 'browser-panel-challenge-signing-in')
+
+      // Done: B's pictures come back within 2 s
+      const doneAt = Date.now()
+      await banner.getByRole('button', { name: en('browser.takeover.done') }).click()
+      await expect.poll(() => b.log.frames.length, { timeout: 2_000, message: 'a frame to B after Done' }).toBeGreaterThan(withheldFrames)
+      console.log(`[web-08] after the security check, B's first frame ${Date.now() - doneAt} ms after Done`)
+      await expect(liveView(b.page)).toHaveAttribute('data-live-state', 'live')
+      await expect(page.getByText('Waiting for the security check.').first()).toBeVisible({ timeout: 60_000 })
+    } finally {
+      await leave([b])
+    }
+  })
 })
 
 test.describe('what the web app leaves out, and the kill switches (WEB-08)', () => {
@@ -777,24 +920,18 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await expect.poll(() => reload.answered, { message: 'the runner answers the reload' }).toBe(true)
     expect(reload.error).toBeNull()
 
-    // An address inside the workspace (a dev server's): the menu says it opens only in this panel. The page needs the
-    // runner's browser to have a network, which RUN-09's gateway gives it, and platform-api does not start the gateway
-    // for runner containers on this stack yet (#501): until then the item's words are checked by panel-menu.test.ts
+    // An address inside the workspace (a dev server's port, where nothing listens here): the menu says it opens only
+    // in this panel
     const navigated = await runnerCall(page, target, 'browser-pane:navigate', [id, 'http://localhost:3999/'])
-    expect(navigated.kind, JSON.stringify(navigated)).not.toBe('timeout')
-    const noGateway = navigated.kind === 'error' && navigated.message === 'The browser has no network gateway in this workspace.'
-    if (noGateway) {
-      test.info().annotations.push({ type: 'waits on #501', description: 'no network for the runner\'s browser on this stack: the menu on a localhost page is not reached' })
-    } else {
-      await expect(page.getByRole('textbox', { name: en('browser.urlPlaceholder'), exact: true })).toHaveValue(/localhost:3999/, { timeout: 30_000 })
-      await menuButton.click()
-      await expect(item('copyLink')).not.toHaveAttribute('data-disabled', '')
-      await expect(item('openExternal')).toContainText(en('cloud.browser.openInNewTabInside'))
-      await expect(item('openExternal')).toHaveAttribute('data-disabled', '')
-      await shot(page, 'browser-panel-menu-inside')
-      await page.keyboard.press('Escape')
-      await expect(menu).toHaveCount(0)
-    }
+    expect(navigated.kind, JSON.stringify(navigated)).toBe('result')
+    await expect(page.getByRole('textbox', { name: en('browser.urlPlaceholder'), exact: true })).toHaveValue(/localhost:3999/, { timeout: 30_000 })
+    await menuButton.click()
+    await expect(item('copyLink')).not.toHaveAttribute('data-disabled', '')
+    await expect(item('openExternal')).toContainText(en('cloud.browser.openInNewTabInside'))
+    await expect(item('openExternal')).toHaveAttribute('data-disabled', '')
+    await shot(page, 'browser-panel-menu-inside')
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
     await giveBack(page)
 
     // Settings > Browser: the runner's settings, without your own Chrome, cookie import or the separate window
@@ -934,6 +1071,70 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await card.getByRole('button', { name: en('browser.pageCard.ok'), exact: true }).click()
     await expect(card).toHaveCount(0, { timeout: 15_000 })
     expect(await inPage<string>(page, target, id, 'String(window.__confirmed)')).toBe('true')
+  })
+
+  test('kept sign-ins: the workspace\'s owner approves the project\'s site list in Settings > Browser, signs in to its staging site in the Browser panel and gives the browser back; the sign-in bar\'s Save keeps it in the workspace, Settings > Browser lists it, and a new chat\'s browser opens the site signed in', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(480_000)
+    await page.setViewportSize(WIDE)
+    const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { '.nexgile/browser.json': SHOP_PROJECT_FILE } })
+    const target = { orgId: org.id, workspaceId: workspace.id }
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
+    const staging = en('settings.browser.signIns.environment', { name: 'staging', kind: en('settings.browser.sites.kind.staging') })
+
+    // Settings > Browser: the owner reviews the project's file and approves it
+    await page.goto(workspaceAddress(org, workspace.id, 'settings/browser'))
+    const fileState = settings.getByRole('status', { name: en('settings.browser.sites.projectFile') })
+    await expect(fileState).toHaveText(en('settings.browser.sites.fileState.untrusted'), { timeout: 60_000 })
+    await settings.getByRole('button', { name: en('settings.browser.sites.review'), exact: true }).click()
+    await settings.getByRole('button', { name: en('settings.browser.sites.approve'), exact: true }).click()
+    await expect(fileState).toHaveText(en('settings.browser.sites.fileState.trusted'))
+    await expect(settings.getByText(staging, { exact: true })).toHaveCount(0)
+
+    // A chat's browser; the shop's sign-in page, served inside the runner from the chat's terminal
+    await page.goto(workspaceAddress(org, workspace.id, route))
+    const first = await newChat(page)
+    await openPanel(page)
+    const id = await sessionBrowserId(page, target, first)
+    const served = await serveInRunner(page, shopSite(SHOP_PASSWORD))
+    await takeOver(page, target, id)
+    await openWithAddressBar(page, target, id, served, 'sign-in')
+
+    // The owner signs in with their own hands, then gives the browser back: the bar offers to keep the sign-in
+    for (const [selector, text] of [['#user', 'dana'], ['#password', SHOP_PASSWORD]] as const) {
+      const at = await screenPointOf(page, target, id, selector)
+      await page.mouse.click(at.x, at.y)
+      await page.keyboard.type(text)
+    }
+    const go = await screenPointOf(page, target, id, '#go')
+    await page.mouse.click(go.x, go.y)
+    await expect.poll(() => inPage<string>(page, target, id, 'document.title'), { timeout: 30_000, message: 'the shop says signed in' }).toBe('signed-in')
+    await giveBack(page)
+    const bar = page.locator('[data-browser-sign-in]')
+    await expect(bar).toHaveAttribute('data-browser-sign-in', 'offer', { timeout: 30_000 })
+    await expect(bar).toContainText(en('browser.signIn.offerTitle', { environment: 'staging' }))
+    await expectNoSeriousViolations(page, { include: '[data-browser-panel]' })
+    await shot(page, 'browser-panel-sign-in-offer')
+    await bar.getByRole('button', { name: en('browser.signIn.save'), exact: true }).click()
+    await expect(bar).toHaveAttribute('data-browser-sign-in', 'saved', { timeout: 30_000 })
+
+    // Settings > Browser lists it under the workspace's saved sign-ins
+    await page.goto(workspaceAddress(org, workspace.id, 'settings/browser'))
+    await expect(settings.getByText(staging, { exact: true })).toBeVisible({ timeout: 60_000 })
+    await shot(page, 'settings-browser-saved-sign-in')
+
+    // A new chat's browser opens the shop signed in: the sign-in lives in the workspace, not in the person's browser
+    await page.goto(workspaceAddress(org, workspace.id, route))
+    const second = await newChat(page)
+    expect(second).not.toBe(first)
+    await openPanel(page)
+    const other = await sessionBrowserId(page, target, second)
+    expect(other).not.toBe(id)
+    await takeOver(page, target, other)
+    await openWithAddressBar(page, target, other, served, 'signed-in')
+    await expect(bar).toHaveAttribute('data-browser-sign-in', 'saved', { timeout: 30_000 })
+    await expect(bar).toContainText(en('browser.signIn.restored', { environment: 'staging', date: '' }).trim())
+    await shot(page, 'browser-panel-sign-in-restored')
+    expect((await page.context().cookies()).filter(cookie => cookie.name === 'shop_session'), 'no shop cookie in the person\'s own browser').toEqual([])
   })
 
   test('kill switches: with cloud.terminal off the terminal says it is turned off for now and its toggle opens nothing; the same with cloud.browser_tool for the Browser panel; on again, both come back without a reload', async ({ page, org, fakeGithub, fakeModel }) => {
