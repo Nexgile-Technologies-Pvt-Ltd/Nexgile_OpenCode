@@ -191,4 +191,38 @@ describe.skipIf(launchProblem !== null)('the error summary in a browser', () => 
       await page.close()
     }
   }, 60_000)
+
+  test('an error typed back right after the last one was fixed does not bring the summary back', async () => {
+    const page = await browser!.newPage()
+    try {
+      await page.goto(`${origin}/touched`)
+      const save = page.getByRole('button', { name: 'Save' })
+      await save.waitFor({ timeout: 30_000 })
+      await save.click()
+      await summary(page).waitFor()
+
+      // Fixed and emptied again before the summary's reset after that render could land: a busy macOS runner typed
+      // that fast, and the summary came back without a submit
+      const shownAfter = await page.evaluate(async () => {
+        const code = document.getElementById('code') as HTMLInputElement
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        const type = (value: string) => {
+          setValue.call(code, value)
+          code.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        const rendered = () => new Promise(resolve => queueMicrotask(() => resolve(undefined)))
+        type('411001')
+        await rendered()
+        const goneWhenFixed = document.querySelector('[data-error-summary]') === null
+        type('')
+        await rendered()
+        return { goneWhenFixed, back: document.querySelector('[data-error-summary]') !== null }
+      })
+      expect(shownAfter).toEqual({ goneWhenFixed: true, back: false })
+      expect(await page.locator('#code').getAttribute('aria-invalid')).toBe('true')
+      expect(await summary(page).count()).toBe(0)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
 })
