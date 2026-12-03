@@ -221,6 +221,9 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_github_deliveries": {
+    "optional": true
+  },
   "spec_phase_approvals": {
     "optional": true
   },

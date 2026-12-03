@@ -437,6 +437,10 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /api/graphql`, `POST /graphql` | GraphQL, served by graphql-js from `infra/dev/fake-github/schema.graphql`: what `gh pr list`, `pr create`, `pr view`, `pr edit` and `pr merge`, `repo view` and the PR watcher's queries select. A stale `expectedHeadOid` fails with "Head branch was modified. Review and try the merge again." A field the schema does not have fails validation with its name, recorded with the request. |
 | `/<owner>/<repo>.git/*`, `/git/<owner>/<repo>.git/*` | Git smart HTTP through `git http-backend`, Basic auth `x-access-token:<token>`; push needs `contents: write`. |
 | `POST /_dev/webhooks/:event` | Sends a webhook to platform-api's `/api/v1/webhooks/github` (see below). |
+| `GET`, `POST /repos/:owner/:repo/issues/:n/comments`, `PATCH .../issues/comments/:id` | A pull request's issue comments (SPC-12's PR comment), kept in memory: list with `per_page` and `page`, create and edit. Writing needs `pull_requests: write`, as GitHub accepts for a pull request's comments. |
+| `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft? }` | No auth (SPC-12). Opens a pull request (`base` defaults to the default branch; a missing head branch is made from the base with one empty commit) and sends `pull_request` `opened`. Answers `{ number, delivery, status, response }`: the delivery id and platform-api's answer (502 when the webhook was refused, with the change made). |
+| `POST /_dev/pulls/:owner/:repo/:n/edit` `{ title?, body? }`, `.../ready`, `.../close`, `.../merge` | No auth (SPC-12). Edits it, marks a draft ready, closes it without merge or merges it, and sends `pull_request` `edited`, `ready_for_review` or `closed` (`merged: false` or `true`). |
+| `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
@@ -520,9 +524,10 @@ await github.stop() // frees the ports and deletes its temporary data folder
 PLT-05 added, for tests: `callbackUrl` (where the install page sends the person), `lazyRepos`
 (each fixture repository's bare repository is built on its first use, API or Git, instead of at
 start: tests with hundreds of repositories), the fixtures' `statelessTokens`, and
-`fault({ method?, path, status, headers?, body?, times? })`, which answers matching requests with
+`fault({ method?, path, status, headers?, body?, times?, delayMs? })`, which answers matching requests with
 that status (a token endpoint answering 500, GitHub's rate limit with `x-ratelimit-remaining: 0`)
-and returns a function that removes it. `apps/platform-api/test/helpers/github-world.ts` wraps the
+and returns a function that removes it; `delayMs` waits first, and with `status: 0` the request is then answered as
+usual (SPC-12: a GraphQL read that times out). `apps/platform-api/test/helpers/github-world.ts` wraps the
 fake with a database, a worker and an organisation of every role. WEB-04 added `setFault({ kind:
 'git', repository, status })` and `clearFaults()` (the `/_dev/faults` switch; `clearFaults()` also
 removes the faults of `fault()`), and `state.installOnAccount(account, repositories)`, what the
@@ -531,7 +536,7 @@ install page's Install does.
 **Later issues add their routes here**, in their own pull requests, and a line to this list:
 PLT-05 (install page, installation `1003`, stateless tokens, narrowed permissions, faults: done,
 above), WEB-04 (HTML install page,
-`/_dev/faults`, `setFault()` and `clearFaults()`: done, above), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
+`/_dev/faults`, `setFault()` and `clearFaults()`: done, above), SPC-12 (`/_dev/pulls/...`, issue comments, `delayMs`: done, above), SPC-13 (Git Data routes; the merge
 route then moves the base branch, which it does not do yet), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 (`DELETE /app/installations/:id`: done, above) and OPS-12 (the isolation
 fixtures).
