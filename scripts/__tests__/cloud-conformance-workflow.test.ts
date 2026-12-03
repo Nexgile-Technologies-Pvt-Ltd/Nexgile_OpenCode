@@ -73,6 +73,11 @@ const step = (name: string) => {
   return found
 }
 
+/** Only its owner may read the file. Windows keeps no POSIX permission bits (each file reads 0o666), and the workflow runs on ubuntu-latest (DSK-06). */
+function expectOwnerOnly(file: string): void {
+  if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
+}
+
 // A workspace of fixtures: RUNNER_TEMP, GITHUB_ENV, GITHUB_STEP_SUMMARY and a home for ~/.oci.
 const dirs: string[] = []
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
@@ -281,7 +286,7 @@ describe('the variables', () => {
     const run = runName(GOOD.GITHUB_RUN_ID!, '1')
     const file = join(ws.dir, 'conformance', 'oci.tfvars.json')
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(tfvars('oci', GOOD, run, '2026-12-04T09:00:00Z'))
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expectOwnerOnly(file)
     expect(readFileSync(ws.githubEnv, 'utf8')).toBe(
       `NEXGILE_CONFORMANCE_RUN=${run}\nNEXGILE_CONFORMANCE_ENV=conf${run}\nNEXGILE_CONFORMANCE_EXPIRES=2026-12-04T09:00:00Z\nNEXGILE_CONFORMANCE_TFVARS=${file}\n`,
     )
@@ -324,7 +329,7 @@ describe('logins', () => {
     expect(await main(['login', 'gcp'], f.deps)).toBe(0)
     const file = join(ws.dir, 'conformance', 'credentials', 'gcp.json')
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(credentials)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expectOwnerOnly(file)
     expect(f.printed[0]).toBe('::add-mask::request-token-for-tests')
     expect(readFileSync(ws.githubEnv, 'utf8')).toBe(`GOOGLE_APPLICATION_CREDENTIALS=${file}\nCLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=${file}\nCLOUDSDK_CORE_PROJECT=nexgile-conformance\n`)
   })
@@ -378,8 +383,10 @@ describe('logins', () => {
       subject_token_type: 'jwt',
       public_key: 'PUBLICKEY',
     })
-    expect(ociProfile(GOOD, '/home/runner/.oci/conformance')).toBe(
-      '[conformance]\ntenancy=ocid1.tenancy.oc1..aaaaaaaatenancy\nregion=us-ashburn-1\nkey_file=/home/runner/.oci/conformance/key.pem\nsecurity_token_file=/home/runner/.oci/conformance/token\n',
+    // The host's separators: the workflow runs on ubuntu-latest, where this is /home/runner/.oci/conformance/key.pem
+    const home = '/home/runner/.oci/conformance'
+    expect(ociProfile(GOOD, home)).toBe(
+      `[conformance]\ntenancy=ocid1.tenancy.oc1..aaaaaaaatenancy\nregion=us-ashburn-1\nkey_file=${join(home, 'key.pem')}\nsecurity_token_file=${join(home, 'token')}\n`,
     )
 
     const ws = workspace()
@@ -392,7 +399,7 @@ describe('logins', () => {
     expect(f.printed.slice(0, 3)).toEqual(['::add-mask::client-secret-for-tests', '::add-mask::github-jwt', '::add-mask::oci-upst'])
     const dir = join(ws.home, '.oci', 'conformance')
     expect(readFileSync(join(dir, 'token'), 'utf8')).toBe('oci-upst')
-    expect(statSync(join(dir, 'key.pem')).mode & 0o777).toBe(0o600)
+    expectOwnerOnly(join(dir, 'key.pem'))
     expect(readFileSync(join(ws.home, '.oci', 'config'), 'utf8')).toBe(ociProfile(GOOD, dir))
 
     const refused = fake({ ...GOOD, RUNNER_TEMP: ws.dir, HOME_FOR_TESTS: join(ws.dir, 'other-home') }, { responses: [Response.json({ value: 'github-jwt' }), new Response('{"error":"invalid_client"}', { status: 401 })] })
