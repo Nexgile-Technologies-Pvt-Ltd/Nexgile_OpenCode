@@ -21,3 +21,15 @@ Screenshots from the end-to-end tests of the Browser panel and the terminal in t
 | `15-page-card.png` | A page's `confirm()` as a card in the panel |
 | `16-terminal-switched-off.png` | `cloud.terminal` off: "The terminal is turned off for now" |
 | `17-browser-switched-off.png` | `cloud.browser_tool` off: "The browser is turned off for now" |
+
+Added with the follow-up (b0b3e10c), once RUN-09's gateway and RUN-22 let the runner's browser reach pages served inside the workspace:
+
+| File | What it shows |
+|---|---|
+| `18-served-page.png` | The test page served from the chat's terminal, opened with the panel's address bar after Take over |
+| `19-dev-server-page.png` | A dev server's link from the terminal, opened in the Browser panel |
+| `20-panel-menu-localhost.png` | The panel's menu on a workspace address: "Open in a new tab" is off, with the reason |
+| `21-challenge-signing-in.png` | A security check the agent met, taken by the owner: the other member sees who signs in and no picture |
+| `22-sign-in-offer.png` | After giving the browser back: the offer to keep the sign-in for the staging environment |
+| `23-settings-saved-sign-in.png` | Settings > Browser listing the kept sign-in |
+| `24-sign-in-restored.png` | A new chat's browser opening the site already signed in |
