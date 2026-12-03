@@ -245,6 +245,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again)',
   },
   {
+    key: 'specs.drift_checks',
+    description:
+      "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

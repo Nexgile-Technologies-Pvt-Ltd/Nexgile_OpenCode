@@ -416,6 +416,32 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
   }
 }
 
+/** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
+async function aDriftCheck(ctx: TwoOrgContext): Promise<{ projectId: string; id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx, { repository: true })
+  const id = crypto.randomUUID()
+  const headSha = 'd'.repeat(40)
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.drift_check')`
+      insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, stale_from, github_error, repository_private, delivery_id)
+      values (${id}, ${tx.orgId}, ${p.projectId}, ${p.repoId}, 7, ${headSha}, 'main', 'stale', 'queued', 'github_unavailable', true, 'delivery-a')`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { projectId: p.projectId, id, ids: [...p.ids, id, headSha] }
+}
+
+/** A fixture of a route that names A's drift check (or its project). */
+function driftCheckFixture(make: (d: { projectId: string; id: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const d = await aDriftCheck(ctx)
+      const input = make(d, ctx)
+      return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SAG-08: a check against code of A's spec with one status proposal (its evidence a secret of A's). */
 async function aStatusProposal(ctx: TwoOrgContext): Promise<{ jobId: string; proposalId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -1457,6 +1483,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
   'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  // SAG-06: A's drift settings and checks; B's owner gets 404, no check or setting of A, nothing changed or written again
+  'specs.drift.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.drift.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { comment: true } })),
+  'specs.drift.checks': driftCheckFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId }, query: { limit: '20' } })),
+  'specs.drift.retry': driftCheckFixture((d, ctx) => ({ params: { orgId: A(ctx), driftCheckId: d.id } })),
   // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
   'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
   'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),

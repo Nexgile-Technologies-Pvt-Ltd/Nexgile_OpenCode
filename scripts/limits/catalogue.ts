@@ -150,6 +150,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projects.updateSettings', 'SPC-12'],
   ['specs.repositories.rescan', 'SPC-12'],
   ['specs.cloudRuns.*', 'HND-02'],
+  ['specs.drift.*', 'SAG-06'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -794,6 +795,17 @@ function agentRows(c: PlatformConfig): Limit[] {
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },
+    // SAG-06's drift checks on pull requests
+    {
+      what: 'Drift checks a repository starts (a re-run on GitHub does not count again)',
+      key: 'repository',
+      limit: withVariable(num(c.drift.perRepositoryPerHour), 'DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'),
+      window: '1 h',
+      over: 'the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts',
+      owner: 'SAG-06',
+      variables: ['DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'],
+    },
+    { what: 'Drift checks', key: 'pull request head commit', limit: '1', window: '—', over: 'a second delivery for the same commit adds nothing; a newer commit cancels the older check', owner: 'SAG-06' },
   ]
 }
 

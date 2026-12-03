@@ -1,0 +1,143 @@
+/**
+ * Drift checks on pull requests (SAG-06): a project's drift settings, its "Drift checks" list, and Retry of a check
+ * whose GitHub writes failed.
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings    specs.drift.settings        specs.project.view
+ * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings    specs.drift.updateSettings  specs.project.manage
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks      specs.drift.checks          specs.project.view
+ * POST   /api/v1/orgs/:orgId/drift-checks/:driftCheckId/retry           specs.drift.retry           specs.project.manage
+ *
+ * When a pull request on a repository connected to the project names one of its work items (SPC-12's mentions and
+ * links), platform-api creates the GitHub check run "Nexgile drift check" on its head commit, an agent reads the pull
+ * request against the items and their spec, and the check run completes with a summary; proposed spec changes become
+ * suggestions a person accepts (docs/specs/drift-checks.md). The person who last changed the settings is the one drift
+ * jobs and suggestions are attributed to (the project's creator until then).
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, PageQuery, Timestamp } from './common.ts'
+
+export const DRIFT_CHECKS_SETTINGS = ['off', 'linked_prs'] as const
+export const DRIFT_CONCLUSIONS_ON_DIFFERENCE = ['neutral', 'failure'] as const
+export const DRIFT_CHECK_STATUSES = ['queued', 'running', 'completed', 'canceled', 'skipped', 'stale'] as const
+export const DRIFT_CHECK_CONCLUSIONS = ['success', 'neutral', 'failure', 'cancelled', 'skipped'] as const
+
+/** The settings of a new project. */
+export const DRIFT_SETTING_DEFAULTS = { checks: 'linked_prs', conclusionOnDifference: 'neutral', comment: false, forkPullRequests: false } as const
+
+/** A project's drift switches. */
+export const DriftSettingValues = z.strictObject({
+  /** `off`, or `linked_prs`: pull requests that name the project's work items get a check run. */
+  checks: z.enum(DRIFT_CHECKS_SETTINGS),
+  /** The conclusion when the code and the spec differ; a check that could not run is always `neutral`. */
+  conclusionOnDifference: z.enum(DRIFT_CONCLUSIONS_ON_DIFFERENCE),
+  /** One pull request comment with the summary, updated in place (never on a public repository). */
+  comment: z.boolean(),
+  /** Pull requests from forks are checked too. */
+  forkPullRequests: z.boolean(),
+})
+export type DriftSettingValues = z.infer<typeof DriftSettingValues>
+
+export const DriftSettings = DriftSettingValues.extend({
+  /**
+   * The person drift jobs and suggestions are attributed to: who last changed these settings, else the project's
+   * creator. `canSuggest` false: the person is no longer a project member who may suggest, and checks complete
+   * `neutral` without running until someone saves the settings.
+   */
+  responsible: z
+    .strictObject({
+      userId: Id,
+      displayName: z.string().max(200).nullable(),
+      canSuggest: z.boolean(),
+    })
+    .nullable(),
+})
+export type DriftSettings = z.infer<typeof DriftSettings>
+
+/** The switches to change (the others keep their value). Saving makes the caller the responsible person. */
+export const UpdateDriftSettingsBody = DriftSettingValues.partial().refine((s) => Object.keys(s).length > 0, { message: 'must name at least one setting' })
+export type UpdateDriftSettingsBody = z.infer<typeof UpdateDriftSettingsBody>
+
+/** What a check found, in numbers (never the evidence, which stays in the check run and the agent job). */
+export const DriftCounts = z.strictObject({
+  items: z.number().int().min(0),
+  matches: z.number().int().min(0),
+  partial: z.number().int().min(0),
+  differs: z.number().int().min(0),
+  notAddressed: z.number().int().min(0),
+  specUpdates: z.number().int().min(0),
+  unexpected: z.number().int().min(0),
+  suggestions: z.number().int().min(0),
+})
+export type DriftCounts = z.infer<typeof DriftCounts>
+
+export const DriftCheck = z.strictObject({
+  id: Id,
+  repository: z.strictObject({ id: Id, fullName: z.string().max(512) }),
+  pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().max(2048) }),
+  headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+  status: z.enum(DRIFT_CHECK_STATUSES),
+  conclusion: z.enum(DRIFT_CHECK_CONCLUSIONS).nullable(),
+  /** Why nothing was compared, or why the row is stale (`hourly_limit`, `github_access_lost`, `could_not_run:timeout` …). */
+  reason: z.string().max(80).nullable(),
+  counts: DriftCounts.nullable(),
+  /** The check run on GitHub, once GitHub answered its creation. */
+  checkRunUrl: z.string().max(2048).nullable(),
+  /** The agent job that read the pull request. */
+  jobId: Id.nullable(),
+  /** `stale` rows can be retried: their GitHub writes are enqueued again. */
+  retryable: z.boolean(),
+  createdAt: Timestamp,
+  completedAt: Timestamp.nullable(),
+})
+export type DriftCheck = z.infer<typeof DriftCheck>
+
+export const DriftChecksPage = Page(DriftCheck)
+export type DriftChecksPage = z.infer<typeof DriftChecksPage>
+
+export const DriftCheckAnswer = z.strictObject({ check: DriftCheck })
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+
+export const SPECS_DRIFT_ROUTES = {
+  'specs.drift.settings': defineRoute({
+    id: 'specs.drift.settings',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings',
+    params: ProjectParams,
+    response: DriftSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.drift.updateSettings': defineRoute({
+    id: 'specs.drift.updateSettings',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/drift/settings',
+    params: ProjectParams,
+    body: UpdateDriftSettingsBody,
+    response: DriftSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.drift.checks': defineRoute({
+    id: 'specs.drift.checks',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks',
+    params: ProjectParams,
+    query: PageQuery,
+    response: DriftChecksPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.drift.retry': defineRoute({
+    id: 'specs.drift.retry',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/drift-checks/:driftCheckId/retry',
+    params: z.strictObject({ orgId: Id, driftCheckId: Id }),
+    response: DriftCheckAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+} as const

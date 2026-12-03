@@ -1400,6 +1400,42 @@ export const AUDIT_ACTIONS = {
     description: "Someone accepted every open done proposal of an agent check at once (Accept all done); count is how many moved to Done.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', count: 2, base_commit: '0123456789abcdef0123456789abcdef01234567' },
   },
+  // SAG-06: drift checks on pull requests (ids, settings, numbers and codes; never pull request text, paths or evidence).
+  'specs.drift.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      changes: z
+        .strictObject({
+          checks: z.strictObject({ from: z.enum(['off', 'linked_prs']), to: z.enum(['off', 'linked_prs']) }).optional(),
+          conclusionOnDifference: z.strictObject({ from: z.enum(['neutral', 'failure']), to: z.enum(['neutral', 'failure']) }).optional(),
+          comment: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          forkPullRequests: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          responsible: z.strictObject({ from: Uuid.nullable(), to: Uuid }).optional(),
+        })
+        .refine((c) => Object.keys(c).length > 0, 'at least one change'),
+    }),
+    description: "A project's drift check settings changed: each changed setting from and to, including the person drift checks are attributed to (who saved them).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changes: { conclusionOnDifference: { from: 'neutral', to: 'failure' }, responsible: { from: null, to: '01a2273d-97a2-7000-9e62-918f72541c96' } } },
+  },
+  'specs.drift.retry_requested': {
+    targetType: 'drift_check',
+    details: z.strictObject({ project_id: Uuid, drift_check_id: Uuid, repository_id: Uuid, pr_number: z.number().int().min(1) }),
+    description: "Someone asked for a stale drift check's GitHub writes again (Retry).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', drift_check_id: '01a2273d-97a2-7000-9e62-918f72541c97', repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', pr_number: 12 },
+  },
+  'specs.drift.check_completed': {
+    targetType: 'drift_check',
+    details: z.strictObject({
+      driftCheckId: Uuid,
+      repositoryId: Uuid,
+      prNumber: z.number().int().min(1),
+      conclusion: z.enum(['success', 'neutral', 'failure', 'cancelled', 'skipped']),
+      itemCount: Count,
+    }),
+    description: 'A drift check of a pull request completed on GitHub (actor system): its conclusion and how many work items it read.',
+    sample: { driftCheckId: '01a2273d-97a2-7000-9e62-918f72541c97', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c91', prNumber: 12, conclusion: 'neutral', itemCount: 3 },
+  },
   // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
   'specs.version.named': {
     targetType: 'spec_document_version',

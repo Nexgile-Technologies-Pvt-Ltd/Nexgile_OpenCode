@@ -244,6 +244,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
 
+### specs.drift_checks
+
+- **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes
+  fail in bulk, the agent part costs too much, or what reaches GitHub has to stop at once.
+- **What people see**: a new pull request event creates no check run (no "Nexgile drift check" on GitHub), and a check
+  already queued completes `neutral` with "Drift checks are turned off for now" without its agent job. **Keeps
+  working**: the project's drift settings and its "Drift checks" list, suggestions already made (a person still
+  accepts or rejects them), and SPC-12's pull request links. `specs.agent_drafting` off stops the agent part only:
+  checks complete `neutral` with `feature_disabled`.
+- **Command and back on**: `kill specs.drift_checks`, then `set specs.drift_checks --enabled true`; the next pull
+  request event (or **Re-run** on GitHub) checks again. Runbook: [specs-drift-checks.md](specs-drift-checks.md).
+
 ### cloud.uploads, cloud.email
 
 - **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in
