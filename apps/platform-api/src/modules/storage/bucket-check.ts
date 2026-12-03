@@ -13,6 +13,13 @@
  *
  * The local S3-compatible server (OPS-01) has no encryption key and may refuse lifecycle rules, so in `development`
  * those two are warnings; everywhere else every problem is an error. The check reads settings only.
+ *
+ * `checkGcsBuckets` (PLT-19) reads the same rows of a Google Cloud Storage bucket from its JSON API metadata:
+ * `public_access_block` is public access prevention `enforced` with uniform bucket-level access; `encryption` a default
+ * Cloud KMS key; `lifecycle` the `gcs` driver's rule for what multipart uploads leave under `.uploads/` (Delete at age
+ * 1), with non-current versions deleted after 35 days (`objects`) or every object at age 8 (`exports`); `cors` also
+ * allows the `x-goog-content-length-range` header the driver's signed PUT carries. Reading bucket metadata needs
+ * `storage.buckets.get` on both buckets (docs/cloud/object-storage.md).
  */
 import {
   GetBucketCorsCommand,
@@ -147,6 +154,113 @@ export async function checkBuckets(opts: BucketCheckOptions): Promise<CheckLine[
     } catch (err) {
       add('cors', 'error', `no CORS rules (${codeOf(err)})`)
     }
+  }
+  return lines
+}
+
+export interface GcsBucketCheckOptions {
+  buckets: Readonly<Record<BucketName, string>>
+  /** The JSON API origin (default https://storage.googleapis.com). */
+  endpoint: string | null
+  /** The origin anonymous requests go to (the public one browsers reach; default `endpoint`). */
+  publicEndpoint: string | null
+  /** PLATFORM_PUBLIC_URL's origin. */
+  publicOrigin: string
+  env: NexgileEnv
+  /** The service's own access token (the `gcs` driver's credentials). */
+  token(): Promise<string>
+  fetch?: typeof fetch
+}
+
+/** The fields of a bucket resource the check reads. */
+interface GcsBucketResource {
+  versioning?: { enabled?: boolean }
+  iamConfiguration?: { publicAccessPrevention?: string; uniformBucketLevelAccess?: { enabled?: boolean } }
+  encryption?: { defaultKmsKeyName?: string }
+  lifecycle?: { rule?: Array<{ action?: { type?: string }; condition?: { age?: number; daysSinceNoncurrentTime?: number; matchesPrefix?: string[]; matchesSuffix?: string[] } }> }
+  cors?: Array<{ origin?: string[]; method?: string[]; responseHeader?: string[] }>
+}
+
+export async function checkGcsBuckets(opts: GcsBucketCheckOptions): Promise<CheckLine[]> {
+  const f = opts.fetch ?? fetch
+  const endpoint = (opts.endpoint ?? 'https://storage.googleapis.com').replace(/\/+$/, '')
+  const anonymousBase = (opts.publicEndpoint ?? endpoint).replace(/\/+$/, '')
+  const lenient = opts.env === 'development'
+  const lines: CheckLine[] = []
+  for (const role of ['objects', 'exports'] as const) {
+    const bucket = opts.buckets[role]
+    const add = (setting: CheckLine['setting'], level: CheckLevel, detail: string) => lines.push({ level, bucket, setting, detail })
+    const devSoft: CheckLevel = lenient ? 'warning' : 'error'
+
+    let b: GcsBucketResource
+    try {
+      const res = await f(`${endpoint}/storage/v1/b/${encodeURIComponent(bucket)}`, { headers: { authorization: `Bearer ${await opts.token()}` }, signal: AbortSignal.timeout(10_000) })
+      if (res.status !== 200) {
+        await res.arrayBuffer().catch(() => undefined)
+        add('exists', 'error', `the ${role} bucket does not answer (status_${res.status})`)
+        continue
+      }
+      b = (await res.json()) as GcsBucketResource
+      add('exists', 'ok', `the ${role} bucket answers`)
+    } catch (err) {
+      const reason = (err as { reason?: unknown })?.reason
+      add('exists', 'error', `the ${role} bucket does not answer (${typeof reason === 'string' ? reason.replace(/[^A-Za-z0-9_]/g, '').slice(0, 60) : codeOf(err)})`)
+      continue
+    }
+
+    const on = b.versioning?.enabled === true
+    if (role === 'objects') add('versioning', on ? 'ok' : 'error', on ? 'Enabled' : 'must be Enabled (is off)')
+    else add('versioning', on ? 'error' : 'ok', on ? 'must be off for short-lived objects (is Enabled)' : 'off')
+
+    const prevention = b.iamConfiguration?.publicAccessPrevention ?? 'not set'
+    const uniform = b.iamConfiguration?.uniformBucketLevelAccess?.enabled === true
+    const publicProblems = [
+      ...(prevention === 'enforced' ? [] : [`public access prevention must be enforced (is ${prevention})`]),
+      ...(uniform ? [] : ['uniform bucket-level access must be on (no object ACLs)']),
+    ]
+    add('public_access_block', publicProblems.length === 0 ? 'ok' : 'error', publicProblems.length === 0 ? 'public access prevention enforced, uniform bucket-level access on' : publicProblems.join('; '))
+
+    const statuses: number[] = []
+    for (const url of [`${anonymousBase}/${bucket}`, `${anonymousBase}/${bucket}/.nexgile-marker`]) {
+      try {
+        const res = await f(url, { signal: AbortSignal.timeout(10_000) })
+        await res.arrayBuffer().catch(() => undefined)
+        statuses.push(res.status)
+      } catch {
+        statuses.push(0)
+      }
+    }
+    // GCS answers an anonymous caller 401 or 403; anything else means it was let in (a 404 included).
+    const open = statuses.filter((s) => s !== 401 && s !== 403)
+    add('anonymous_access', open.length === 0 ? 'ok' : 'error', open.length === 0 ? 'anonymous listing and read are refused' : `anonymous requests got ${statuses.join(' and ')}, expected 401 or 403`)
+
+    const kms = b.encryption?.defaultKmsKeyName
+    add('encryption', kms ? 'ok' : devSoft, kms ? `default key ${kms}` : 'no default Cloud KMS key')
+
+    const deletes = (b.lifecycle?.rule ?? []).filter((r) => r.action?.type === 'Delete')
+    const everywhere = (r: (typeof deletes)[number]) => (r.condition?.matchesPrefix ?? []).length === 0 && (r.condition?.matchesSuffix ?? []).length === 0
+    const missing: string[] = []
+    if (!deletes.some((r) => (r.condition?.age ?? Infinity) <= 1 && ((r.condition?.matchesPrefix ?? []).includes('.uploads/') || everywhere(r)))) missing.push('delete what multipart uploads left under .uploads/ after 1 day')
+    if (role === 'objects' && !deletes.some((r) => (r.condition?.daysSinceNoncurrentTime ?? Infinity) <= 35 && everywhere(r))) missing.push('delete non-current versions after 35 days')
+    if (role === 'exports' && !deletes.some((r) => (r.condition?.age ?? Infinity) <= 8 && everywhere(r))) missing.push('delete objects after 8 days')
+    add('lifecycle', missing.length === 0 ? 'ok' : devSoft, missing.length === 0 ? `${deletes.length} delete rules` : `missing: ${missing.join('; ')}`)
+
+    const cors = b.cors ?? []
+    if (cors.length === 0) {
+      add('cors', 'error', 'no CORS rules')
+      continue
+    }
+    const forOrigin = cors.filter((r) => (r.origin ?? []).includes(opts.publicOrigin))
+    const others = cors.filter((r) => (r.origin ?? []).some((o) => o !== opts.publicOrigin))
+    const methods = new Set(forOrigin.flatMap((r) => (r.method ?? []).map((m) => m.toUpperCase())))
+    const headers = new Set(forOrigin.flatMap((r) => (r.responseHeader ?? []).map((h) => h.toLowerCase())))
+    const want = role === 'objects' ? ['PUT'] : ['PUT', 'GET']
+    const problems: string[] = []
+    for (const m of want) if (!methods.has(m)) problems.push(`${m} from ${opts.publicOrigin} is not allowed`)
+    for (const m of methods) if (!want.includes(m)) problems.push(`${m} must not be allowed from browsers`)
+    for (const h of ['content-type', 'x-goog-content-length-range']) if (!headers.has(h) && !headers.has('*')) problems.push(`the ${h} header is not allowed`)
+    if (others.length > 0) problems.push(`other origins are allowed (${[...new Set(others.flatMap((r) => r.origin ?? []))].filter((o) => o !== opts.publicOrigin).join(', ')})`)
+    add('cors', problems.length === 0 ? 'ok' : 'error', problems.length === 0 ? `${want.join(' and ')} from ${opts.publicOrigin}` : problems.join('; '))
   }
   return lines
 }
