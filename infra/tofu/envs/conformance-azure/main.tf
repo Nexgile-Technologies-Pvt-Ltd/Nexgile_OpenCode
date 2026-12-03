@@ -52,8 +52,12 @@ module "kms" {
   # Key Vault's shortest retention: a run's vault name is free a week after
   # its destroy.
   deletion_window_days = 7
-  tags                 = local.tags
-  depends_on           = [azurerm_resource_group.env]
+  # The vault's firewall admits the job, which creates the keys and secret
+  # entries, and the private subnets, where pods mount secrets.
+  allowed_cidrs = var.deployer_cidrs
+  subnet_ids    = module.network.private_subnet_ids
+  tags          = local.tags
+  depends_on    = [azurerm_resource_group.env]
 }
 
 module "network" {

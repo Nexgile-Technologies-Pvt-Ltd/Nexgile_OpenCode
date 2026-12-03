@@ -61,3 +61,10 @@ run "key_ids_are_key_ocids" {
     error_message = "key_ids are key OCIDs."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

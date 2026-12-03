@@ -100,3 +100,10 @@ run "the_account_keeps_its_keys_and_cloudfront_decrypts_only_with_the_data_key" 
     error_message = "No other key lets CloudFront in."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

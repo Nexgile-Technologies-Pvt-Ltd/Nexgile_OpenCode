@@ -59,6 +59,12 @@ resource "azurerm_subnet" "private" {
   default_outbound_access_enabled = false
   # Private endpoints (the database's) sit here, and the tier's rules apply to them.
   private_endpoint_network_policies = "Enabled"
+  # Key Vault's firewall (kms/azure) admits these subnets through the service
+  # endpoint, so AKS can mount secrets in pods here; each service's own
+  # security rule opens the way out to it.
+  service_endpoint {
+    service = "Microsoft.KeyVault"
+  }
 
   # Whatever is given private_subnet_ids (the cluster) finds the API server's
   # subnet already there.

@@ -14,6 +14,7 @@ import { checkWorkflow, loadWorkflows } from '../ci/workflow-rules.ts'
 import {
   AZURE_AUDIENCE,
   CLOUDS,
+  OWN_ADDRESS_URL,
   type Cloud,
   type Deps,
   type Env,
@@ -31,6 +32,7 @@ import {
   ociDynamicGroupsCommand,
   ociDynamicGroupsLeft,
   ociProfile,
+  ownAddress,
   parseLeftovers,
   runName,
   tfvars,
@@ -292,6 +294,36 @@ describe('the variables', () => {
     )
     expect(ok.printed.join('\n')).not.toContain('client-secret-for-tests')
     expect(await main(['prepare', 'aws'], ok.deps)).toBe(2)
+  })
+
+  test("on Azure, prepare records the job's own address, which the run's Key Vault firewall admits, or stops", async () => {
+    const ws = workspace()
+    const ok = fake({ ...GOOD, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv }, { responses: [new Response('203.0.113.7\n')] })
+    expect(await main(['prepare', 'azure'], ok.deps)).toBe(0)
+    expect(ok.fetched.map((f) => f.url)).toEqual([OWN_ADDRESS_URL])
+    const run = runName(GOOD.GITHUB_RUN_ID!, '1')
+    const written = JSON.parse(readFileSync(join(ws.dir, 'conformance', 'azure.tfvars.json'), 'utf8'))
+    expect(written).toEqual(tfvars('azure', GOOD, run, '2026-12-04T09:00:00Z', ['203.0.113.7/32']))
+    expect(written.deployer_cidrs).toEqual(['203.0.113.7/32'])
+
+    for (const response of [new Response('down', { status: 503 }), new Response('<html>blocked</html>'), new Response('203.0.113.999')]) {
+      const failed = fake({ ...GOOD, RUNNER_TEMP: join(ws.dir, 'failed'), GITHUB_ENV: ws.githubEnv }, { responses: [response] })
+      expect(await main(['prepare', 'azure'], failed.deps)).toBe(1)
+      expect(failed.printed.at(-1)).toStartWith("::error title=Conformance variables::The job's own address, which the run's Key Vault firewall admits, is unknown:")
+      expect(existsSync(join(ws.dir, 'failed', 'conformance', 'azure.tfvars.json'))).toBe(false)
+    }
+
+    const gcp = fake({ ...GOOD, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv })
+    expect(await main(['prepare', 'gcp'], gcp.deps)).toBe(0)
+    expect(gcp.fetched).toEqual([])
+  })
+
+  test('the own address is one IPv4 address, as a /32', async () => {
+    const answer = (text: string, status = 200) => (async () => new Response(text, { status })) as unknown as typeof fetch
+    expect(await ownAddress(answer(' 198.51.100.20\n'))).toBe('198.51.100.20/32')
+    await expect(ownAddress(answer('2001:db8::1'))).rejects.toThrow('did not answer with an IPv4 address')
+    await expect(ownAddress(answer('198.51.100.20, 203.0.113.7'))).rejects.toThrow('did not answer with an IPv4 address')
+    await expect(ownAddress(answer('', 500))).rejects.toThrow(`${OWN_ADDRESS_URL} answered 500`)
   })
 
   test("prepare runs without the OCI client's secret, which only the login steps get, and the login names it", async () => {

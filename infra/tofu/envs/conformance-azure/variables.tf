@@ -71,6 +71,15 @@ variable "api_allowed_cidrs" {
   }
 }
 
+variable "deployer_cidrs" {
+  description = "The workflow job's own address (one /32), which the run's Key Vault firewall admits: creating the run's keys and secret entries, writing the database's admin password and deleting them again are calls to the vault itself. The workflow finds it before the apply."
+  type        = list(string)
+  validation {
+    condition     = length(var.deployer_cidrs) == 1 && alltrue([for c in var.deployer_cidrs : can(regex("^[0-9.]+/32$", c)) && can(cidrhost(c, 0))])
+    error_message = "deployer_cidrs must hold the workflow job's own IPv4 address as one /32: the run's vault admits that job and nothing else."
+  }
+}
+
 variable "monthly_budget_usd" {
   description = "The conformance subscription's monthly budget (OPS-17 step 4)."
   type        = number
