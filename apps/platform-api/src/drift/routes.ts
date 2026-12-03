@@ -7,8 +7,8 @@
  *   switches named; whoever saves becomes the responsible person. Each change writes one `specs.drift.settings_changed`
  *   (`{ from, to }` of each changed setting, by its name) with the change.
  * - `specs.drift.checks` (`specs.project.view`; 120 a minute): the project's checks, newest first.
- * - `specs.drift.retry` (`specs.project.manage`; 30 an hour): a `stale` check's GitHub writes enqueued again, with
- *   `specs.drift.retry_requested`.
+ * - `specs.drift.retry` (`specs.project.manage`; 30 an hour): a `stale` check's GitHub writes enqueued again (the
+ *   check run, and the comment when the check has one), with `specs.drift.retry_requested`.
  */
 import type { DriftCheck, SPECS_DRIFT_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
@@ -21,6 +21,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import { specsCheckOf, specsResolver } from '../specs/authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../specs/http.ts'
+import { wantsComment } from './comment.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
 import { checkJson, readCheck, listChecks, type DriftCheckRow } from './store.ts'
 import { driftSettingsJson, readDriftSettings, responsibleOf } from './settings.ts'
@@ -132,6 +133,10 @@ export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES
           returning id`
         if (updated.length === 0) throw new ApiError('not_found')
         await enqueueGitHubWrite(tx, row.id, 'sync', `retry:${deps.now()}`)
+        // the comment too (it is updated in place), when the check has one: its write may be the one that failed
+        const settings = await readDriftSettings(tx, row.projectId)
+        const again = await readCheck(tx, row.id)
+        if (again && settings && wantsComment(again, settings.comment)) await enqueueGitHubWrite(tx, row.id, 'comment', `retry:${deps.now()}`)
         await recordSpecsEvent(tx, specsContext(deps, ctx), {
           projectId: row.projectId,
           verb: 'specs.drift.retry_requested',

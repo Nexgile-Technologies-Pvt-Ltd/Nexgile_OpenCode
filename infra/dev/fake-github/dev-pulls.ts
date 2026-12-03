@@ -18,7 +18,7 @@
  * webhooks' `repository.private` follows (SAG-06).
  *
  * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
- * (an installation token with pull requests write, as GitHub accepts for a pull request's comments) are
+ * (an installation token with pull requests or issues write, as GitHub accepts for a pull request's comments) are
  * `GET` and `POST /repos/:owner/:repo/issues/:number/comments` and `PATCH /repos/:owner/:repo/issues/comments/:id`.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -269,7 +269,8 @@ function issueCommentJson(s: FakeState, p: Pull, c: { id: number; author: string
  */
 export async function issueCommentsRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
   if (rest[0] !== 'issues') return null
-  const canWrite = () => s.canWrite(actor, fullName, 'pull_requests')
+  // GitHub takes Issues or Pull requests write for a pull request's comments (SAG-06's `drift_check` token has issues write)
+  const canWrite = () => s.canWrite(actor, fullName, 'pull_requests') || s.canWrite(actor, fullName, 'issues')
   const forbidden = () => json({ message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest' }, 403)
   if (rest.length === 3 && rest[2] === 'comments' && /^[1-9]\d*$/.test(rest[1]!)) {
     const p = s.pull(fullName, Number(rest[1]))

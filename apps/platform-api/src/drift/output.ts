@@ -16,7 +16,8 @@ export const REASON_TITLES: Readonly<Record<string, string>> = {
   turned_off: 'Drift checks are turned off for now',
   responsible_missing: 'Set who drift checks are attributed to in the project settings',
   feature_disabled: 'The drift check could not run',
-  cost_limit: 'The drift check could not run',
+  cost_limit: "Daily cost limit for the organisation's agent jobs reached",
+  jobs_limit: "Daily limit of the organisation's agent jobs reached",
 }
 
 const COULD_NOT_RUN = 'The drift check could not run'
@@ -35,6 +36,10 @@ export function reasonOutput(reason: string, detailsUrl: string, limit?: number)
       break
     case 'turned_off':
       lines.push('Drift checks are paused for this organisation. Nothing was compared.')
+      break
+    case 'cost_limit':
+    case 'jobs_limit':
+      lines.push(`The organisation's agent jobs reached a daily limit (\`${code}\`), so this check was skipped and no agent read the pull request.`, 'Use Re-run on this check once the limit resets.')
       break
     case 'responsible_missing':
       lines.push(

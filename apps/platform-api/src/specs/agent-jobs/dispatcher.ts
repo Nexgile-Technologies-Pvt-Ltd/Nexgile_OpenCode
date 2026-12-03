@@ -265,8 +265,33 @@ async function promptWithCode(env: AgentJobsEnv, job: AgentJobRow, workspaceId: 
   }
 }
 
+/**
+ * SAG-06: the plan's `prepare` (the prompt made outside the transaction). Null when the job ended or was put back (then
+ * the PLT-02 job is failed, to be tried again).
+ */
+async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string>): Promise<string | null> {
+  try {
+    return await prepare()
+  } catch (err) {
+    if (err instanceof AgentJobTargetGone) {
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: err.code, errorDetail: err.detail })
+      return null
+    }
+    if (ctx.attempt >= ctx.maxAttempts) {
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: `prepare:${detailOf(err)}` })
+      ctx.log.warn('Agent job: its prompt could not be made', { event: 'specs.agent_job.prepare_failed', job_id: job.id, org_id: job.orgId, attempt: ctx.attempt, detail: detailOf(err) })
+      return null
+    }
+    await requeue(env, job.orgId, job.id)
+    throw err
+  }
+}
+
 async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
   const { job } = p
+  // SAG-06: before any runner is woken (a pull request that is gone ends the job here)
+  const prepared = p.plan.prepare ? await preparedPrompt(env, ctx, job, p.plan.prepare) : undefined
+  if (prepared === null) return
   // The project's agent workspace, made on its first job (owned by the project's owner, with its repositories).
   let workspaceId = p.workspaceId
   if (!workspaceId) {
@@ -291,7 +316,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = await promptWithCode(env, job, workspaceId, p, actingFor)
+  const prompt = prepared ?? (await promptWithCode(env, job, workspaceId, p, actingFor))
   const request: SpecAgentJobRequest = {
     jobId: job.id,
     prompt,

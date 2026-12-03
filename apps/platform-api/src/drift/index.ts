@@ -3,13 +3,17 @@
  * (served with the specs routes), the resolver `spec_drift_check` too.
  *
  * - `drift.pull_request`: one pull request head commit (`pull-request-job.ts`).
- * - `drift.github_write`: one GitHub write of a check, `sync` or `comment` (`github-writes.ts`).
+ * - `drift.github_write`: one GitHub write of a check, `sync` or `comment` (`github-writes.ts`, `comment.ts`).
+ * - the `drift_check` agent job kind (`drift-check-kind.ts`), on SAG-01's jobs.
  */
 import type { GitEventBus } from '../modules/git/event-bus.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { DriftEnv } from './env.ts'
-import { GITHUB_WRITE_JOB, GITHUB_WRITE_MAX_ATTEMPTS, writeToGitHub, type WriteOp } from './github-writes.ts'
-import { PULL_REQUEST_JOB, registerPullRequestJob } from './pull-request-job.ts'
+import { afterDriftCompleted, writeDriftComment } from './comment.ts'
+import { cancelDriftJob, startDriftAgent, startDriftJob } from './drift-check-kind.ts'
+import { GITHUB_WRITE_JOB, GITHUB_WRITE_MAX_ATTEMPTS, setAfterCompleted, setCommentWriter, setVerdictOutput, writeToGitHub, type WriteOp } from './github-writes.ts'
+import { PULL_REQUEST_JOB, registerPullRequestJob, setCheckStarter, setJobCanceller } from './pull-request-job.ts'
+import { driftVerdictOutput } from './summary.ts'
 import { subscribeDriftDeliveries } from './webhooks.ts'
 
 export { driftEnv } from './env.ts'
@@ -34,7 +38,21 @@ export function registerDriftJobs(registry: JobRegistry, envOf: () => DriftEnv |
   })
 }
 
-/** The Git event subscriber (worker role, where the `github.webhook` job runs). Returns the function that stops it. */
+/**
+ * Starts drift checks in this process (API and worker roles): the `drift_check` agent job kind with its
+ * `specs.agent_job.finished` subscriber, the hooks of the pull request job and the GitHub writes, and with `bus`
+ * (worker role, where the `github.webhook` job runs) the Git event subscriber. Returns the function that stops it.
+ */
 export function startDrift(envOf: () => DriftEnv, bus: GitEventBus | null): () => void {
-  return bus ? subscribeDriftDeliveries(bus, envOf) : () => {}
+  setCheckStarter(startDriftJob)
+  setJobCanceller(cancelDriftJob)
+  setVerdictOutput(driftVerdictOutput)
+  setAfterCompleted(afterDriftCompleted)
+  setCommentWriter(writeDriftComment)
+  const offAgent = startDriftAgent(envOf)
+  const offBus = bus ? subscribeDriftDeliveries(bus, envOf) : () => {}
+  return () => {
+    offBus()
+    offAgent()
+  }
 }

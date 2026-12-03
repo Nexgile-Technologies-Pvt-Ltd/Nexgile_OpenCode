@@ -214,7 +214,7 @@ export class FakeState {
     return this.reposOf(actor).some(r => r.fullName.toLowerCase() === fullName.toLowerCase())
   }
 
-  canWrite(actor: Actor, fullName: string, permission: 'contents' | 'pull_requests' | 'checks' | 'statuses' = 'contents'): boolean {
+  canWrite(actor: Actor, fullName: string, permission: 'contents' | 'pull_requests' | 'issues' | 'checks' | 'statuses' = 'contents'): boolean {
     if (!this.canRead(actor, fullName)) return false
     if (actor.kind === 'user') return true
     const p = actor.token.permissions[permission]
