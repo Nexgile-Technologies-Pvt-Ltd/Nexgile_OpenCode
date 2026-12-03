@@ -505,6 +505,42 @@ refusals, idempotency, two requests at once, Ask agent, the runner's failures an
 requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
 usage, and no instruction or answer text in a log, an audit row or a job payload).
 
+## Drift checks
+
+`src/drift/` is SAG-06: a pull request on a connected repository that names a project's work items gets the GitHub
+check run "Nexgile drift check" on its head commit; an agent job of the kind `drift_check` compares the pull request
+with the items and their spec; the check run completes with a summary, and proposed spec changes become SPC-04
+suggestions with `source: 'automation'` (`sourceRef.driftCheckId`, `prNumber`), attributed to the project's responsible
+person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-checks.md); operators:
+[docs/runbooks/specs-drift-checks.md](../../docs/runbooks/specs-drift-checks.md).
+
+**Endpoints** (`packages/platform-client/src/schemas/specs-drift.ts`, under `/api/v1/orgs/:orgId`):
+
+| Route | Id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/drift/settings` | `specs.drift.settings` | `specs.project.view` |
+| `PATCH /spec-projects/:projectId/drift/settings` `{ checks?, conclusionOnDifference?, comment?, forkPullRequests? }` | `specs.drift.updateSettings` (the caller becomes the responsible person) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/drift/checks?limit=&cursor=` | `specs.drift.checks` | `specs.project.view` |
+| `POST /drift-checks/:driftCheckId/retry` | `specs.drift.retry` (202, a `stale` check's GitHub writes enqueued again) | `specs.project.manage` |
+
+- **Webhooks** (`webhooks.ts`, worker role): PLT-05's Git event bus, `pull_request` (`opened`, `synchronize`,
+  `reopened`, `ready_for_review`) and `check_run` `rerequested` of our check. The subscriber only enqueues the PLT-02 job
+  `drift.pull_request` (ids, dedupe key per delivery).
+- **`drift.pull_request`** (`pull-request-job.ts`): the skip rules (kill switch `specs.drift_checks`, no App, closed,
+  draft, head moved, no linked item, setting off, fork), the project with the most named items, one `drift_checks` row
+  per head commit, the hourly cap per repository (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`, 20), and the cancel of older
+  heads' checks.
+- **The agent job** (`drift-check-kind.ts`): SAG-08's detached checkout of `refs/pull/<n>/head` with `diffBase` and
+  `maxFiles` 300; the prompt (`buildDriftCheckPrompt`, `packages/spec-model/src/agent-jobs-drift.ts`) is made after the
+  dispatch transaction (`prepare`), from the pull request's title and body read with the `drift_check` token and never
+  stored. `onResult` parses the verdict, masks secrets, writes suggestions per section (`sections.ts`), and completes
+  the row (`conclusion.ts`).
+- **GitHub writes** (`github-writes.ts`, `summary.ts`, `comment.ts`): `drift.github_write` jobs (4 attempts; `stale`
+  with `github_access_lost` or `github_unavailable`), the public-repository cut (counts only), the optional marker
+  comment on private repositories.
+- **Metrics**: `drift_checks_total{conclusion,outcome}`, `drift_check_seconds`, `drift_github_requests_total{op,status}`;
+  alerts in `infra/observability/alerts/specs-drift.yaml`.
+
 ## Comments
 
 `src/specs/comments.ts` is threaded comments on spec documents (SPC-05). Comments are stored outside the co-edited
@@ -744,7 +780,7 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&phase=none\|<id>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|<id>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
 | `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
@@ -760,7 +796,8 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
   answers 400 `validation_failed` naming the field, before any transaction opens. Each filter and sort key picks a
   fragment written in `query.ts`, and every value is a bound parameter. Values of one filter are or-ed, filters and-ed;
   `blocked=true` is the Blocked status or waiting for an item that is not Done or Canceled; `labeled=false` keeps items
-  without a label (the table's "No label" group) and `id=` the items named (the web views read again, with their own
+  without a label (the table's "No label" group), `dated=false` the items with neither date (the roadmap's
+  Unscheduled list) and `id=` the items named (the web views read again, with their own
   filters, the items an event of the project stream named). One or two sort keys (`-`
   reverses one); the item's key ends every sort, and nulls come last both ways. `fields` returns those columns and
   `id`, `key`, `number`, `projectId`, `version`, `updatedAt` (`pullRequests` and `waitsFor` are only there when asked).
@@ -1157,3 +1194,75 @@ files byte for byte, a second export on it, the `_dev` merge and its webhook, a 
 the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
+
+## Attachments
+
+`src/specs/attachments.ts` is images in spec documents and files on comments and work items (SPC-17). The bytes are
+PLT-17 objects of the class `spec_attachment` (10 MB, the types below, counted toward the storage quota, kept until
+deleted); `spec_attachments` (migration `0066_specs_attachments.sql`) says what each one belongs to (`target_type`
+`document`, `comment` or `work_item`, `target_id`, and `document_id` for the first two), its state (`uploading`,
+`ready`, `refused` with `refuse_reason` and, for a secret, `refuse_rule`), an image's `width` and `height`, who added it
+and when it was deleted. People read about it in [docs/specs/attachments.md](../../docs/specs/attachments.md).
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-attachments.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `POST /spec-projects/:projectId/attachments` `{ targetType, targetId, name, contentType, sizeBytes, sha256 }` | `specs.attachments.create` (201, `Idempotency-Key`) | a document: `specs.document.suggest` (images only); a comment: `specs.document.comment` and the caller's own comment; a work item: `specs.workItem.write` |
+| `GET /attachments/:attachmentId` | `specs.attachments.read` (302) | `specs.document.read` (document and comment targets) or `specs.project.view` (work items) |
+| `GET /attachments/:attachmentId/info` | `specs.attachments.info` | the same; an attachment not yet `ready` only to its uploader |
+| `DELETE /attachments/:attachmentId` | `specs.attachments.delete` (204) | the uploader within 24 hours; after that `specs.comment.moderate` (a comment's) or `specs.workItem.write` (a work item's) |
+| `GET /work-items/:key/attachments` | `specs.attachments.listForItem` | `specs.project.view` |
+
+Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Each comment of
+SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
+
+- **Upload.** In one transaction the create route locks the target's row, counts what it holds (20 per work item, 5
+  per comment, 200 images per document, not counting deleted or refused ones: 422 `limit_reached` with
+  `details.limit` `attachments_per_work_item`, `attachments_per_comment` or `images_per_document`), and calls PLT-17's
+  `createUpload`, whose 413 `payload_too_large`, 415 `unsupported_media_type` (SVG among them) and 402
+  `quota_exceeded` pass through; OPS-16's `cloud.uploads` off is 403 `feature_disabled`. It writes the row
+  `uploading` and answers the signed `PUT` (`upload`), `objectId` and the attachment's `url`
+  (`/api/v1/orgs/<orgId>/attachments/<id>`, what a document's Markdown holds: `![alt](url)`). The browser PUTs the
+  bytes, calls `objects.complete` and polls `…/info` until the attachment is `ready` or the route answers its refusal.
+  60 uploads per person an hour (429 `rate_limited`).
+- **Inspection** (`specs.attachments.inspect`, `attachment-inspect.ts`). When storage.verify makes the object `ready`,
+  the class's `onReady` queues the inspection in the same transaction (dedupe `specs-attachment-inspect:<id>`, 8
+  attempts). It reads the bytes outside any transaction and checks them against the declared type: an image's
+  signature (PNG, JPEG, GIF, WebP) and its width and height from the header only (no pixel is decoded; wider or taller
+  than 20,000 pixels, or more than 100,000,000 pixels, is `image_too_large`), `%PDF-` for a PDF, and for plain text,
+  Markdown, CSV, JSON and `.log` files UTF-8 text without NUL bytes, not a UTF-16 file, not starting like a binary or
+  an HTML, SVG or XML document, and JSON that parses (else `type_not_allowed`); text is searched with
+  `findSecretsInContent` (`secret_in_attachment` naming the rule, never the value). Then, in one transaction, the
+  attachment becomes `ready` (activity and audit `specs.attachment.added`) or `refused`, and a refused file is deleted.
+  An object PLT-17 rejected (another size, type or SHA-256) makes the attachment `refused` (`upload_rejected`).
+- **Read.** 302 with `Cache-Control: private, no-store` to PLT-17's signed URL (5 minutes, `Content-Disposition:
+  attachment`); 409 `conflict` (`details.reason: object_not_ready`) while `uploading`, 404 once refused, 410 `gone`
+  when the file is missing. `…/info` answers a refusal as 422 `type_not_allowed`, `secret_in_attachment`
+  (`details.rule`) or `image_too_large` (`details.maxSide`, `maxPixels`). A deleted comment or work item takes its
+  attachments with it at once (404). A deleted document image stays readable (and its `…/info` answers) while its file
+  is there, so an old version or a restore still shows it; comment and item attachments are 404 once deleted.
+- **Delete** sets `deleted_at` (activity and audit `specs.attachment.deleted`); an upload deleted before it was
+  inspected has its file deleted at once.
+- **Retention** (`specs.attachments.sweep`, daily, batches of 500, resumable; the `retention.sweep` system task finds
+  due rows): deleted more than 30 days ago and used by no version and not by the document's current text: file and row
+  deleted (`kept` otherwise); `uploading` after 24 hours and `refused` after a day: deleted; the attachments of a
+  deleted comment or a gone work item: deleted; `spec_attachment` objects without a row (a hard-deleted project's
+  cascade), an hour after they were made: deleted.
+- **Observability.** `specs_attachments_uploaded_total{type}`, `specs_attachments_refused_total{reason}` (the three
+  checks and `limit_reached`), `specs_attachments_inspect_duration_seconds`; log events `specs.attachment.refused`
+  (ids, reason, rule, type, size) and `specs.attachments.swept` (counts). Logs, metrics, activity and audit rows carry
+  ids, type and size, never a file name or bytes. Alert `SpecsAttachmentJobsDead`
+  ([runbook](../../docs/runbooks/specs-attachment-jobs.md)).
+- **Privacy.** Attachments are in the organisation export (PLT-17's lasting objects) and in the uploader's personal
+  export (part `attachments`: `attachments.json` and `attachments/<id>-<safe name>`); when the uploader deletes their
+  account, the attachments stay with the organisation and `created_by` becomes null.
+
+**Tests.** `src/specs/__tests__/attachments-type.test.ts` (every allowed and refused type, image headers, secrets),
+`attachment-names.test.ts` (`safeAssetName`, the export paths), `attachment-alerts.test.ts`, and
+`attachments.integration.ts` (PostgreSQL, the in-memory store and SPC-02's co-editing: an image to `ready`, reads by
+role and organisation, every refusal, comment and item attachments, delete, a restored version that still shows its
+deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, the quota and `cloud.uploads`, the
+sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
+`ready` and the redirect). The route matrix of `api.integration.ts` covers the five routes for every role.

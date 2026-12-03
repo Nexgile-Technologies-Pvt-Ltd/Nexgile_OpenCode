@@ -246,10 +246,40 @@ export const CheckReport = z.object({
 })
 export type CheckReport = z.infer<typeof CheckReport>
 
+/** SAG-06: a drift check's verdict on one work item. */
+export const DRIFT_ITEM_VERDICTS = ['matches', 'partial', 'differs', 'not_addressed'] as const
+
+/**
+ * SAG-06's `drift_check` report: the pull request, the linked items it compared, and after the agent pass each item's
+ * verdict with its evidence (masked, at most 500 characters), the changes no item covers, and the spec sections it
+ * proposed to update (by heading, with the suggestions they became). Members of the project read it; GitHub gets
+ * less (a public repository only the counts).
+ */
+export const DriftReport = z.object({
+  kind: z.literal('drift_check'),
+  driftCheckId: Id,
+  pullRequest: z.object({ repository: z.string().max(512), number: z.number().int().min(1), headSha: z.string().max(64) }),
+  /** The linked work items, by key and by id (at most 50). */
+  items: z.array(z.string().max(64)).max(50),
+  itemIds: z.array(Id).max(50),
+  verdict: z
+    .object({
+      items: z.array(z.object({ key: z.string().max(64), verdict: z.enum(DRIFT_ITEM_VERDICTS), evidence: z.string().max(500) })).max(50),
+      unexpected: z.array(z.object({ path: z.string().max(300), why: z.string().max(500) })).max(50),
+      specUpdates: z
+        .array(z.object({ document: z.enum(['requirements', 'bugfix', 'design']), heading: z.string().max(300), reason: z.string().max(500), suggestions: z.number().int().min(0) }))
+        .max(20),
+    })
+    .optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type DriftReport = z.infer<typeof DriftReport>
+
 /** A cleared report keeps only its kind and counts. */
 export const ClearedReport = z.object({ kind: z.string().max(40), counts: z.record(z.string(), z.number().int().min(0)), cleared: z.literal(true) })
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, ClearedReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

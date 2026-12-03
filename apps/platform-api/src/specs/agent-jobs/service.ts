@@ -20,7 +20,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCodeSnippet, SpecAgentJobResult } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -118,8 +118,10 @@ export interface CreateAgentJobInput {
   requestedBy: string
   source: 'person' | 'automation'
   automationId?: string
-  /** SAG-08's `check_against_code`: work item ids or keys of the spec (its open items when absent). */
+  /** SAG-08's `check_against_code`: work item ids or keys of the spec (its open items when absent). SAG-06: the linked items. */
   workItemIds?: string[]
+  /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
+  driftCheckId?: string
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
   /** The request, for the audit row. */
@@ -147,9 +149,17 @@ export interface AgentJobRequestPlan {
   codeSearch?: { query: string; render(snippets: SpecAgentCodeSnippet[]): string }
   /**
    * SAG-08: the turn reads a detached checkout of this repository at this ref (the runner's `checkout`), not the
-   * checkouts folder; the commit it read is kept in `agent_jobs.base_commit`.
+   * checkouts folder; the commit it read is kept in `agent_jobs.base_commit`. SAG-06 adds `diffBase` and `maxFiles`:
+   * the runner lists the changed files since the merge base where the prompt holds `{{DIFF_STAT}}`.
    */
-  checkout?: { repositoryPath: string; ref: string }
+  checkout?: SpecAgentCheckoutRequest
+  /**
+   * SAG-06: the prompt is made once the dispatch transaction committed, before the runner is reached (a drift check
+   * reads the pull request's title and body from GitHub there: never stored, and no network call holds the
+   * organisation's lock). Throwing `AgentJobTargetGone` ends the job with its code; any other error puts the job back
+   * (its dispatch is tried again) until the last attempt, which ends it `turn_failed`.
+   */
+  prepare?: () => Promise<string>
 }
 
 export interface AgentJobBuildContext {

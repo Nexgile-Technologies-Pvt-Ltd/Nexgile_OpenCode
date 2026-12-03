@@ -18,6 +18,7 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
+import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
   ACCEPTED_DOCUMENTS,
   AI_PERMISSION_MODES,
@@ -193,6 +194,15 @@ const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incompl
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 /** PLT-17: an object class (`knowledge`, `export`, …). */
 const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
+/** SPC-17: an attachment, what it belongs to, its type and size. */
+const AttachmentDetails = z.strictObject({
+  project_id: Uuid,
+  attachment_id: Uuid,
+  target_type: z.enum(['document', 'comment', 'work_item']),
+  target_id: Uuid,
+  content_type: z.string().max(100).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/),
+  size_bytes: Bytes,
+})
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -277,6 +287,35 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ document: z.enum(ACCEPTED_DOCUMENTS), version: z.string().max(10).regex(LEGAL_VERSION_PATTERN) }),
     description: 'A person accepted a version of the terms of service, the acceptable use policy or the privacy notice; one event per document (OPS-14).',
     sample: { document: 'terms', version: '2026-12-02' },
+  },
+  // OPS-14: the email list of subprocessor changes (legal/subprocessor-list.ts). Addresses appear only as their hash.
+  'legal.subprocessor_list_requested': {
+    targetType: null,
+    details: z.strictObject({}),
+    description:
+      "Someone sent the subprocessors page's form to join the email list of subprocessor changes (OPS-14). Every address is answered the same way; a new or unconfirmed one is sent a confirmation email, at most one an hour.",
+    sample: {},
+  },
+  'legal.subprocessor_list_confirmed': {
+    targetType: 'email_address',
+    details: z.strictObject({}),
+    description:
+      'An address on the email list of subprocessor changes was confirmed through the link of its confirmation email (OPS-14), so it gets the notices from now on. The target id is the SHA-256 of the lower-cased address, never the address.',
+    sample: {},
+  },
+  'legal.subprocessor_list_unsubscribed': {
+    targetType: 'email_address',
+    details: z.strictObject({ via: z.enum(['one_click', 'page']) }),
+    description:
+      "An address left the email list of subprocessor changes (OPS-14) through an unsubscribe link: a mail client's RFC 8058 one-click request or the unsubscribe page. Its entry is deleted. The target id is the SHA-256 of the address.",
+    sample: { via: 'page' },
+  },
+  'legal.subprocessor_notice_sent': {
+    targetType: 'subprocessor_notice',
+    details: z.strictObject({ provider: z.string().max(200), starts_on: z.string().max(10).regex(/^\d{4}-\d{2}-\d{2}$/), recipients: Count }),
+    description:
+      'An operator sent the notice of a new subprocessor to every confirmed address of the list (`bun run admin subprocessors notify`, OPS-14), at least 30 days before the date it starts processing customer data. The emails go out through the `legal.subprocessor_email` job.',
+    sample: { provider: 'Example Mail Ltd', starts_on: '2027-01-15', recipients: 12 },
   },
   'auth.session.revoked': {
     targetType: 'session',
@@ -1209,6 +1248,19 @@ export const AUDIT_ACTIONS = {
     description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
     sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
   },
+  // SPC-17: attachments of spec documents, comments and work items (ids, type and size; never a file name or bytes).
+  'specs.attachment.added': {
+    targetType: 'spec_attachment',
+    details: AttachmentDetails,
+    description: 'An image or a file was attached to a spec document, a comment or a work item, and passed its checks (ids, type and size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', attachment_id: '01a2273d-97a2-7000-9e62-918f72541c94', target_type: 'document', target_id: '01a2273d-97a2-7000-9e62-918f72541c91', content_type: 'image/png', size_bytes: 48213 },
+  },
+  'specs.attachment.deleted': {
+    targetType: 'spec_attachment',
+    details: AttachmentDetails,
+    description: 'An attachment was deleted; a document image a version still uses stays readable until no version uses it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', attachment_id: '01a2273d-97a2-7000-9e62-918f72541c94', target_type: 'work_item', target_id: '01a2273d-97a2-7000-9e62-918f72541c95', content_type: 'text/plain', size_bytes: 1204 },
+  },
   // SPC-11: the views of work items (bulk edits, saved views, phases; ids, kinds, field names and counts, never a
   // view's name or query, a phase's name or an item's title).
   'specs.work_items.bulk_updated': {
@@ -1370,6 +1422,42 @@ export const AUDIT_ACTIONS = {
     description: "Someone accepted every open done proposal of an agent check at once (Accept all done); count is how many moved to Done.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c93', count: 2, base_commit: '0123456789abcdef0123456789abcdef01234567' },
   },
+  // SAG-06: drift checks on pull requests (ids, settings, numbers and codes; never pull request text, paths or evidence).
+  'specs.drift.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      changes: z
+        .strictObject({
+          checks: z.strictObject({ from: z.enum(['off', 'linked_prs']), to: z.enum(['off', 'linked_prs']) }).optional(),
+          conclusionOnDifference: z.strictObject({ from: z.enum(['neutral', 'failure']), to: z.enum(['neutral', 'failure']) }).optional(),
+          comment: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          forkPullRequests: z.strictObject({ from: z.boolean(), to: z.boolean() }).optional(),
+          responsible: z.strictObject({ from: Uuid.nullable(), to: Uuid }).optional(),
+        })
+        .refine((c) => Object.keys(c).length > 0, 'at least one change'),
+    }),
+    description: "A project's drift check settings changed: each changed setting from and to, including the person drift checks are attributed to (who saved them).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changes: { conclusionOnDifference: { from: 'neutral', to: 'failure' }, responsible: { from: null, to: '01a2273d-97a2-7000-9e62-918f72541c96' } } },
+  },
+  'specs.drift.retry_requested': {
+    targetType: 'drift_check',
+    details: z.strictObject({ project_id: Uuid, drift_check_id: Uuid, repository_id: Uuid, pr_number: z.number().int().min(1) }),
+    description: "Someone asked for a stale drift check's GitHub writes again (Retry).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', drift_check_id: '01a2273d-97a2-7000-9e62-918f72541c97', repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', pr_number: 12 },
+  },
+  'specs.drift.check_completed': {
+    targetType: 'drift_check',
+    details: z.strictObject({
+      driftCheckId: Uuid,
+      repositoryId: Uuid,
+      prNumber: z.number().int().min(1),
+      conclusion: z.enum(['success', 'neutral', 'failure', 'cancelled', 'skipped']),
+      itemCount: Count,
+    }),
+    description: 'A drift check of a pull request completed on GitHub (actor system): its conclusion and how many work items it read.',
+    sample: { driftCheckId: '01a2273d-97a2-7000-9e62-918f72541c97', repositoryId: '01a2273d-97a2-7000-9e62-918f72541c91', prNumber: 12, conclusion: 'neutral', itemCount: 3 },
+  },
   // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
   'specs.version.named': {
     targetType: 'spec_document_version',
@@ -1492,6 +1580,69 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ what: z.enum(['spec', 'project']), files: Count, bytes: Bytes }),
     description: "A spec's or a whole project's files were downloaded as a zip in the repository layout (the target is the spec or the project).",
     sample: { what: 'spec', files: 4, bytes: 12_288 },
+  },
+
+  // SAG-02: knowledge files of a project or of the organisation (ids, versions, sizes, types and reason codes; never a
+  // file name, a note's text or a chunk's text, which can hold personal data).
+  'specs.knowledge.file_added': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
+    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
+  },
+  'specs.knowledge.file_renamed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'A knowledge file was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.file_moved': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),
+    description: "A knowledge file was moved between a project and the organisation's own files (null: the organisation).",
+    sample: { from_project_id: '01a2273d-97a2-7000-9e62-918f72541c90', to_project_id: null },
+  },
+  'specs.knowledge.file_deleted': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), versions: Count }),
+    description: 'A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
+  'specs.knowledge.ingest_retried': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count }),
+    description: 'A person asked to convert a failed knowledge file again.',
+    sample: { version: 2 },
+  },
+  'specs.knowledge.file_downloaded': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, size_bytes: Bytes }),
+    description: 'A download link of one version of a knowledge file was handed out (5 minutes, as an attachment).',
+    sample: { version: 1, size_bytes: 3_145_728 },
+  },
+  'specs.knowledge.file_refused': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, rule: Code, line: Count }),
+    description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
+    sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  'specs.knowledge.file_failed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error']) }),
+    description: 'The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable.',
+    sample: { version: 1, reason: 'timeout' },
+  },
+  'specs.knowledge.link_added': {
+    targetType: 'knowledge_link',
+    details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),
+    description: "A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets.",
+    sample: { file_id: '01a2273d-97a2-7000-9e62-918f72541c90', target_type: 'work_item', target_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.knowledge.link_removed': {
+    targetType: 'knowledge_link',
+    details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),
+    description: 'A link between a knowledge file and a work item or a spec document was removed.',
+    sample: { file_id: '01a2273d-97a2-7000-9e62-918f72541c90', target_type: 'document', target_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
 
   // PLT-10: the audit log itself.

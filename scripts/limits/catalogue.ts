@@ -150,6 +150,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projects.updateSettings', 'SPC-12'],
   ['specs.repositories.rescan', 'SPC-12'],
   ['specs.cloudRuns.*', 'HND-02'],
+  ['specs.drift.*', 'SAG-06'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -188,7 +189,6 @@ export function routeOwner(id: string): string | null {
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
-  { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
   { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
 ]
 
@@ -591,7 +591,7 @@ function specsArea(c: PlatformConfig): LimitArea {
     title: 'Specs',
     intro:
       'SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of ' +
-      '`specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01) and cloud runs of work items (HND-02); later SPC ' +
+      '`specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01), cloud runs of work items (HND-02) and knowledge files (SAG-02); later SPC ' +
       'and SAG issues add theirs (see the last table).',
     limits: [
       row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
@@ -633,6 +633,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...agentRows(c),
       ...mcpRows(c),
       ...cloudRunRows(c),
+      ...knowledgeRows(c),
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
@@ -761,6 +762,24 @@ function cloudRunRows(c: PlatformConfig): Limit[] {
   ]
 }
 
+/** SAG-02's knowledge files: the limits of an upload, of the converter, and of what is kept. */
+function knowledgeRows(c: PlatformConfig): Limit[] {
+  const k = c.knowledge
+  const failed = (reason: string) => `the file ends \`failed\` / ${code(reason)} (it stays downloadable)`
+  const reachedAt = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-02', variables: [variable] })
+  return [
+    row('One knowledge file', 'file', bytes(k.fileMaxBytes), 'KNOWLEDGE_FILE_MAX_BYTES', '—', '413 `payload_too_large`'),
+    row('Knowledge files not deleted', 'project (and the organisation\'s own files)', num(k.projectMaxFiles), 'KNOWLEDGE_PROJECT_MAX_FILES', '—', reachedAt('knowledge_project_files')),
+    row('Bytes of knowledge files, every version', 'organisation', bytes(k.orgMaxBytes), 'KNOWLEDGE_ORG_MAX_BYTES', '—', reachedAt('knowledge_org_bytes')),
+    row('Versions kept of one knowledge file', 'file', num(k.versionsKept), 'KNOWLEDGE_VERSIONS_KEPT', '—', 'the oldest go first, never version 1 or the current one'),
+    row('Converting one knowledge file', 'file', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', failed('timeout')),
+    row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
+    row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
+    row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+  ]
+}
+
 /** SAG-01's agent jobs: each refusal is counted in `specs_agent_limit_refusals_total{limit}`. */
 function agentRows(c: PlatformConfig): Limit[] {
   const a = c.specsAgent
@@ -776,6 +795,17 @@ function agentRows(c: PlatformConfig): Limit[] {
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },
+    // SAG-06's drift checks on pull requests
+    {
+      what: 'Drift checks a repository starts (a re-run on GitHub does not count again)',
+      key: 'repository',
+      limit: withVariable(num(c.drift.perRepositoryPerHour), 'DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'),
+      window: '1 h',
+      over: 'the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts',
+      owner: 'SAG-06',
+      variables: ['DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR'],
+    },
+    { what: 'Drift checks', key: 'pull request head commit', limit: '1', window: '—', over: 'a second delivery for the same commit adds nothing; a newer commit cancels the older check', owner: 'SAG-06' },
   ]
 }
 

@@ -65,8 +65,15 @@ export const SPECS_RESOURCE_ACTION_NAMES = [
   'specs.repo.import',
 ] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones). */
-export const RESOURCE_ONLY_ACTION_NAMES = ['workspace.connect', 'workspace.secret.manage', ...SPECS_RESOURCE_ACTION_NAMES] as const
+/**
+ * Knowledge files (SAG-02): reading a project's or the organisation's files, and adding, renaming, moving and
+ * deleting them. Only the `knowledge_file`, `knowledge_project` and `knowledge_org` resolvers (src/knowledge/authz.ts)
+ * give them: a project's files follow the person's project role, the organisation's files their organisation role.
+ */
+export const KNOWLEDGE_RESOURCE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage'] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones). */
+export const RESOURCE_ONLY_ACTION_NAMES = ['workspace.connect', 'workspace.secret.manage', ...SPECS_RESOURCE_ACTION_NAMES, ...KNOWLEDGE_RESOURCE_ACTION_NAMES] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const
 

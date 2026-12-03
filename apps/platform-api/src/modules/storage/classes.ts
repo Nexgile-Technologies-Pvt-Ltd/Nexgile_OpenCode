@@ -15,10 +15,12 @@
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS } from '@nexgile/platform-client'
 import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
 import { markUploadRejected, markUploadStored } from '../file-transfers/store.ts'
+import { KNOWLEDGE_OBJECT_CLASS } from '../../knowledge/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -35,7 +37,7 @@ export type ObjectState = (typeof OBJECT_STATES)[number]
 export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout', 'infected'] as const
 export type RejectReason = (typeof REJECT_REASONS)[number]
 
-export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download'] as const
+export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download', 'knowledge', 'spec_attachment'] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
 /** A row of `objects` (migration 0016). */
@@ -75,7 +77,8 @@ export interface ObjectClassSpec {
   maxBytes: number
   /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */
   contentTypes: readonly string[] | 'any'
-  uploadedBy: 'browser' | 'server'
+  /** `both`: a browser through `createUpload` and the server through `putFromServer` (SAG-02's files and notes). */
+  uploadedBy: 'browser' | 'server' | 'both'
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
   retentionDays: number | null
   countsTowardQuota: boolean
@@ -106,6 +109,30 @@ export const creatorOnly = async (ctx: Pick<RequestContext, 'principal'>, object
 export const ownerOnly = async (ctx: Pick<RequestContext, 'principal'>, object: ObjectRow): Promise<boolean> => {
   const me = callerUserId(ctx)
   return me !== null && object.ownerUserId === me
+}
+
+/**
+ * SPC-17's rules for `spec_attachment` objects: who may read one (the rule of the attachment's target), and what
+ * happens when storage.verify makes one `ready` (the inspection job is queued) or rejects it (the attachment is
+ * refused). The specs module registers them at startup (`registerSpecAttachmentHooks`, apps/platform-api/src/specs/
+ * attachments.ts), so this registry does not import the specs module. Until then nobody reads one, and verify fails
+ * the attempt (it runs again with PLT-02's backoff) rather than make an object ready that nothing inspects.
+ */
+export interface SpecAttachmentHooks {
+  canRead(ctx: RequestContext, object: ObjectRow): Promise<boolean>
+  onReady(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
+  onRejected(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
+}
+
+let specAttachmentHooks: SpecAttachmentHooks | null = null
+
+export function registerSpecAttachmentHooks(hooks: SpecAttachmentHooks): void {
+  specAttachmentHooks = hooks
+}
+
+const attachmentHooks = (): SpecAttachmentHooks => {
+  if (!specAttachmentHooks) throw new Error('objects: the spec_attachment hooks are not registered (registerSpecAttachmentHooks)')
+  return specAttachmentHooks
 }
 
 export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
@@ -171,6 +198,22 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     retentionDays: 1,
     countsTowardQuota: false,
     canRead: creatorOnly,
+  },
+  // SAG-02: the versions of knowledge files (from the browser) and notes (from the server), read by whoever may read
+  // the file (src/knowledge/object-class.ts); kept until the file is deleted.
+  knowledge: KNOWLEDGE_OBJECT_CLASS,
+  // SPC-17: an image or a file of a spec document, a comment or a work item, read by whoever may read its target.
+  spec_attachment: {
+    bucket: 'objects',
+    owner: 'SPC-17',
+    maxBytes: ATTACHMENT_LIMITS.maxBytes,
+    contentTypes: ATTACHMENT_CONTENT_TYPES,
+    uploadedBy: 'browser',
+    retentionDays: null,
+    countsTowardQuota: true,
+    canRead: async (ctx, object) => (specAttachmentHooks ? specAttachmentHooks.canRead(ctx, object) : false),
+    onReady: (tx, object) => attachmentHooks().onReady(tx, object),
+    onRejected: (tx, object) => attachmentHooks().onRejected(tx, object),
   },
 }
 

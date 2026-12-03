@@ -1,0 +1,251 @@
+/**
+ * Images and files attached to spec documents, comments and work items (SPC-17).
+ *
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/attachments   specs.attachments.create        by target (below); 201, Idempotency-Key
+ * GET    /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.read          302 to a download link of 5 minutes
+ * GET    /api/v1/orgs/:orgId/attachments/:attachmentId/info         specs.attachments.info          the attachment's state (the uploader polls it)
+ * DELETE /api/v1/orgs/:orgId/attachments/:attachmentId              specs.attachments.delete        the uploader within 24 hours, or the target's moderators (204)
+ * GET    /api/v1/orgs/:orgId/work-items/:key/attachments            specs.attachments.listForItem   specs.project.view
+ *
+ * Rights by target: a document needs `specs.document.edit` or `specs.document.suggest` (a suggestion may add an image),
+ * a comment `specs.document.comment` on its document and must be the uploader's own, a work item
+ * `specs.workItem.write`. Reading needs `specs.document.read` (document and comment targets) or `specs.project.view`
+ * (work items). Anyone else, and anyone outside the organisation, gets 404.
+ *
+ * An upload: the create route checks the right and the limits and answers PLT-17's signed `PUT`; the browser uploads
+ * the bytes, calls `objects.complete`, then polls `specs.attachments.info` (every second, at most
+ * `ATTACHMENT_LIMITS.pollSeconds`) until the attachment is `ready`, or the route answers the refusal: 422
+ * `type_not_allowed` (the bytes are not the declared type), `secret_in_attachment` (`details.rule`, never the value)
+ * or `image_too_large` (`details.width`, `details.height`). The file of a refused attachment is deleted. PLT-17's own
+ * answers pass through the create route: 413 `payload_too_large`, 415 `unsupported_media_type` (SVG among them), 402
+ * `quota_exceeded`, and 403 `feature_disabled` while OPS-16's `cloud.uploads` is off.
+ *
+ * The read route answers 302 with `Cache-Control: private, no-store` to a signed URL of the storage service; 409
+ * `conflict` (`details.reason: 'object_not_ready'`) until the attachment is ready, 410 `gone` when its file is missing.
+ * A document image is written into the Markdown as `![alt](/api/v1/orgs/<orgId>/attachments/<attachmentId>)`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { Sha256Hex } from './file-transfers.ts'
+
+const MiB = 1024 * 1024
+
+/** Limits of SPC-17 step 4. */
+export const ATTACHMENT_LIMITS = {
+  /** `SPECS_ATTACHMENT_MAX_BYTES`: 10 MB per file. */
+  maxBytes: 10 * MiB,
+  /** Attachments (not deleted, not refused) per work item, per comment, and images per document. */
+  perWorkItem: 20,
+  perComment: 5,
+  imagesPerDocument: 200,
+  /** Uploads one person may start in an hour (429 `rate_limited` beyond). */
+  uploadsPerHour: 60,
+  nameChars: 200,
+  /** An image wider or taller than this, or with more pixels than `maxImagePixels`, is refused (`image_too_large`). */
+  maxImageSide: 20_000,
+  maxImagePixels: 100_000_000,
+  /** The uploader may delete their attachment this long after uploading it. */
+  deleteWindowHours: 24,
+  /** How long the browser waits for the inspection before it says "Still checking this file". */
+  pollSeconds: 30,
+} as const
+
+export const ATTACHMENT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
+export const ATTACHMENT_FILE_TYPES = ['application/pdf', 'text/plain', 'text/markdown', 'text/csv', 'application/json'] as const
+/** Every type the `spec_attachment` class takes (SVG never: it can carry scripts; `.log` files are sent as `text/plain`). */
+export const ATTACHMENT_CONTENT_TYPES = [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_FILE_TYPES] as const
+export type AttachmentContentType = (typeof ATTACHMENT_CONTENT_TYPES)[number]
+
+export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item'] as const
+export type AttachmentTargetType = (typeof ATTACHMENT_TARGET_TYPES)[number]
+
+/** `uploading` until the inspection has read the bytes; `ready`; `refused` (its file deleted). */
+export const ATTACHMENT_STATUSES = ['uploading', 'ready', 'refused'] as const
+export type AttachmentStatus = (typeof ATTACHMENT_STATUSES)[number]
+
+/** Why an attachment was refused: the three checks of the inspection, or PLT-17's verification (another size, type or hash). */
+export const ATTACHMENT_REFUSALS = ['type_not_allowed', 'secret_in_attachment', 'image_too_large', 'upload_rejected'] as const
+export type AttachmentRefusal = (typeof ATTACHMENT_REFUSALS)[number]
+
+export function isAttachmentImageType(type: string): boolean {
+  return (ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(type)
+}
+
+const EXTENSION_TYPES: Readonly<Record<string, AttachmentContentType>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  log: 'text/plain',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+}
+
+/**
+ * The content type the browser declares for a picked or pasted file: the browser's own type when the class takes it
+ * (lower case, without parameters), else the one of the file's extension (`.log` and `.txt` as `text/plain`, `.md` as
+ * `text/markdown`, which browsers often leave empty), else the browser's type as it is, so the server refuses it with
+ * 415 (an SVG) instead of the browser guessing.
+ */
+export function attachmentContentType(fileName: string, browserType: string): string {
+  const declared = browserType.split(';')[0]!.trim().toLowerCase()
+  if ((ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(declared)) return declared
+  const ext = /\.([A-Za-z0-9]{1,10})$/.exec(fileName)?.[1]?.toLowerCase()
+  const byExtension = ext ? EXTENSION_TYPES[ext] : undefined
+  if (byExtension && (declared === '' || declared === 'application/octet-stream' || declared.startsWith('text/'))) return byExtension
+  return declared || 'application/octet-stream'
+}
+
+/** The URL of an attachment, as a document's Markdown and the API's answers write it. */
+export function attachmentUrl(orgId: string, attachmentId: string): string {
+  return `/api/v1/orgs/${orgId}/attachments/${attachmentId}`
+}
+
+/** An attachment URL (`attachmentUrl`), with the organisation's id and the attachment's id as groups 1 and 2. */
+export const ATTACHMENT_URL_PATTERN = /^\/api\/v1\/orgs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+
+/** The ids of an attachment URL, or null. */
+export function parseAttachmentUrl(src: string): { orgId: string; attachmentId: string } | null {
+  const m = ATTACHMENT_URL_PATTERN.exec(src)
+  return m ? { orgId: m[1]!, attachmentId: m[2]! } : null
+}
+
+/** 1 to 200 characters, no control character (C0, DEL, C1, line and paragraph separators). Shown as text only. */
+export const AttachmentName = z
+  .string()
+  .min(1)
+  .max(ATTACHMENT_LIMITS.nameChars)
+  .regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, 'must not contain control characters or line breaks')
+
+/** A lower-case media type without parameters; the class decides whether it is taken (415 otherwise). */
+export const AttachmentMediaType = z
+  .string()
+  .max(100)
+  .regex(/^[a-z0-9][a-z0-9!#$&^_.+-]{0,62}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,62}$/, 'must be a lower-case media type without parameters')
+
+export const CreateAttachmentRequest = z.strictObject({
+  targetType: z.enum(ATTACHMENT_TARGET_TYPES),
+  /** The document, the comment (the caller's own), or the work item. */
+  targetId: Id,
+  name: AttachmentName,
+  contentType: AttachmentMediaType,
+  /** At most `ATTACHMENT_LIMITS.maxBytes`; a larger size is refused with 413 `payload_too_large` (`details.maxBytes`). */
+  sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  sha256: Sha256Hex,
+})
+export type CreateAttachmentRequest = z.infer<typeof CreateAttachmentRequest>
+
+export const AttachmentSummary = z.strictObject({
+  id: Id,
+  projectId: Id,
+  targetType: z.enum(ATTACHMENT_TARGET_TYPES),
+  targetId: Id,
+  /** The document of a document or comment target; null for a work item. */
+  documentId: Id.nullable(),
+  name: AttachmentName,
+  contentType: z.string().max(100),
+  sizeBytes: z.number().int().min(1),
+  status: z.enum(ATTACHMENT_STATUSES),
+  /** From an image's header; null for other files and until the attachment is ready. */
+  width: z.number().int().min(1).nullable(),
+  height: z.number().int().min(1).nullable(),
+  /** `attachmentUrl(orgId, id)`. */
+  url: z.string().max(200),
+  createdBy: Id.nullable(),
+  createdByName: z.string().max(200).nullable(),
+  createdAt: Timestamp,
+})
+export type AttachmentSummary = z.infer<typeof AttachmentSummary>
+
+export const CreateAttachmentResponse = z.strictObject({
+  attachment: AttachmentSummary,
+  upload: z.strictObject({
+    /** A signed URL of the storage service, valid 15 minutes, bound to the size and type. */
+    url: z.string().max(8192),
+    method: z.literal('PUT'),
+    /** Headers the PUT must send as they are (`Content-Type`); the browser sets `Content-Length` itself. */
+    headers: z.record(z.string().max(64), z.string().max(1024)),
+    expiresAt: Timestamp,
+  }),
+  /** PLT-17's object, for `objects.complete` after the PUT. */
+  objectId: Id,
+  /** `attachmentUrl(orgId, id)`: what an image's `src` is once the attachment is ready. */
+  url: z.string().max(200),
+})
+export type CreateAttachmentResponse = z.infer<typeof CreateAttachmentResponse>
+
+export const AttachmentList = z.strictObject({
+  /** Ready attachments, oldest first. */
+  items: z.array(AttachmentSummary).max(ATTACHMENT_LIMITS.perWorkItem),
+})
+export type AttachmentList = z.infer<typeof AttachmentList>
+
+const AttachmentParams = z.strictObject({ orgId: Id, attachmentId: Id })
+
+/**
+ * A work item's key or id: `WORK_ITEM_REF_PATTERN` of specs-work-items.ts, written out here because that file imports
+ * specs-comments.ts, which imports this one.
+ */
+const ItemRef = z
+  .string()
+  .max(36)
+  .regex(/^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/, { message: 'is not a work item key or id' })
+
+export const SPECS_ATTACHMENT_ROUTES = {
+  'specs.attachments.create': defineRoute({
+    id: 'specs.attachments.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/attachments',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    body: CreateAttachmentRequest,
+    response: CreateAttachmentResponse,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.attachments.read': defineRoute({
+    id: 'specs.attachments.read',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/attachments/:attachmentId',
+    params: AttachmentParams,
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.attachments.info': defineRoute({
+    id: 'specs.attachments.info',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/attachments/:attachmentId/info',
+    params: AttachmentParams,
+    response: AttachmentSummary,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.attachments.delete': defineRoute({
+    id: 'specs.attachments.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/attachments/:attachmentId',
+    params: AttachmentParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.attachments.listForItem': defineRoute({
+    id: 'specs.attachments.listForItem',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/attachments',
+    params: z.strictObject({ orgId: Id, key: ItemRef }),
+    response: AttachmentList,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

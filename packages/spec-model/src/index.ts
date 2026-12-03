@@ -183,5 +183,24 @@ export {
   type AnalyzeRewriteDropped,
   type CheckItem,
 } from './agent-jobs-checks.ts';
+export {
+  DRIFT_DOCUMENTS,
+  DRIFT_EVIDENCE_MAX_CHARS,
+  DRIFT_ITEM_VERDICTS,
+  DRIFT_MAX_ITEMS,
+  DRIFT_MAX_SPEC_UPDATES,
+  DRIFT_MAX_UNEXPECTED,
+  DRIFT_PR_BODY_MAX_CHARS,
+  DRIFT_REASON_MAX_CHARS,
+  DRIFT_REPLY_SHAPE,
+  DRIFT_SECTION_MAX_CHARS,
+  buildDriftCheckPrompt,
+  driftHeadingKey,
+  parseDriftCheckReply,
+  type DriftDocument,
+  type DriftItem,
+  type DriftItemVerdict,
+  type DriftVerdict,
+} from './agent-jobs-drift.ts';
 export { specMetaFromWorkflowState, specFlowFromMeta } from './spec-meta.ts';
 export { ORDER_KEY_DIGITS, ORDER_KEY_MAX_CHARS, isOrderKey, keyBetween, spreadKeys } from './order-key.ts';

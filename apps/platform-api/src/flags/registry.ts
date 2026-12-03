@@ -235,6 +235,26 @@ export const FLAGS = [
     enforcedIn: 'code-index/push-events.ts (the push subscriber), code-index/refresh-job.ts (a queued refresh) and code-index/search.ts (searchCode)',
   },
   {
+    key: 'specs.knowledge',
+    description:
+      "Knowledge files (SAG-02): while off, files that finished uploading wait in processing (the ingest job looks again every 10 minutes) and nothing new is converted. Turning it on again processes the waiting files.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again)',
+  },
+  {
+    key: 'specs.drift_checks',
+    description:
+      "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,
@@ -242,8 +262,8 @@ export const FLAGS = [
     defaultOn: true,
     created: CREATED,
     // WEB-14's create route is the first route that starts a browser upload; SAG-02 and SPC-17 add theirs here.
-    gates: { routes: ['fileTransfers.create'] },
-    enforcedIn: "WEB-14's file transfer create route (the web app shows web.flags.disabled; downloads keep working)",
+    gates: { routes: ['fileTransfers.create', 'specs.attachments.create'] },
+    enforcedIn: "WEB-14's file transfer create route (the web app shows web.flags.disabled) and SPC-17's attachment upload (the editor shows specs.editor.attachments.uploadsPaused); downloads keep working",
   },
   {
     key: 'cloud.email',

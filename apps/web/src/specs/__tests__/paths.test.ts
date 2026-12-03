@@ -17,11 +17,14 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/members', { page: 'settings', key: 'NEX', tab: 'members' }],
     ['NEX/settings/repositories', { page: 'settings', key: 'NEX', tab: 'repositories' }],
     ['NEX/settings/pull-requests', { page: 'settings', key: 'NEX', tab: 'pull-requests' }],
+    ['NEX/settings/drift-checks', { page: 'settings', key: 'NEX', tab: 'drift-checks' }],
     ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
     ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
     ['NEX/items', { page: 'items', key: 'NEX' }],
+    ['NEX/items/board', { page: 'items', key: 'NEX', view: 'board' }],
+    ['NEX/items/roadmap', { page: 'items', key: 'NEX', view: 'roadmap' }],
     ['NEX/items/NEX-12', { page: 'item', key: 'NEX', itemKey: 'NEX-12' }],
     // SPC-08: product and steering documents by name
     ['NEX/product', { page: 'product', key: 'NEX' }],
@@ -61,6 +64,8 @@ describe('paths', () => {
     expect(specPath('acme-dev', 'NEX', 'demo', 'design', 'th_1')).toBe('/o/acme-dev/specs/NEX/s/demo/design?thread=th_1')
     expect(workItemPath('acme-dev', 'NEX', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
     expect(workItemsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/items')
+    expect(workItemsPath('acme-dev', 'NEX', 'board')).toBe('/o/acme-dev/specs/NEX/items/board')
+    expect(workItemsPath('acme-dev', 'NEX', 'roadmap')).toBe('/o/acme-dev/specs/NEX/items/roadmap')
     expect(projectDocPath('acme-dev', 'NEX', 'tech')).toBe('/o/acme-dev/specs/NEX/product/tech')
     expect(productPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/product')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')

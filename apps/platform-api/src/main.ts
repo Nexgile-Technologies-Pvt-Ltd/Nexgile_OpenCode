@@ -64,15 +64,19 @@ import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
-import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
+import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentResolver, specAttachmentHooks } from './specs/attachments.ts'
+import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
 import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts'
+import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -90,6 +94,10 @@ import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { registerKnowledgeResolvers } from './knowledge/authz.ts'
+import { extractUnisolated } from './knowledge/config.ts'
+import { extractorFor } from './knowledge/extractor.ts'
+import { registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
@@ -98,6 +106,7 @@ import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
+import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerSsoHooks } from './modules/sso/hooks.ts'
@@ -252,6 +261,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSuggestionResolver()
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver()
+  // SAG-06: a drift check resolves to its project (idempotent)
+  registerDriftResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
   registerCommentResolvers()
   // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
@@ -260,9 +271,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSavedViewHooks()
   // SPC-06: a document version resolves to its document's project (idempotent)
   registerVersionResolver()
+  // SAG-02: knowledge files, a project's files and the organisation's files resolve to knowledge.read and knowledge.manage
+  registerKnowledgeResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
+  // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
+  registerAttachmentResolver()
+  registerSpecAttachmentHooks(specAttachmentHooks(specsCheckOf(deps)))
   // HND-02: a cloud run resolves to its item's project; SPC-10's claim check `handoff.run_active`; the runner's
   // `work_item_thread.changed` events move runs and their items (the sink needs `configureHandoff`, below)
   registerCloudRunResolver()
@@ -401,6 +417,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // are taken where the github.webhook job runs (worker)
     const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.pr_sync', async () => stopPrSync())
+    // SAG-06: pull request deliveries and re-runs of our check start drift checks (where the github.webhook job runs)
+    const drift = driftEnv(deps)
+    const stopDrift = startDrift(() => drift, config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('specs.drift', async () => stopDrift())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -443,6 +463,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
     // SPC-12: reads of pull requests, the reconciliation, the backfill and the PR comment
     registerPrSyncJobs(registry)
+    // SAG-06: drift.pull_request (one pull request head) and drift.github_write (one check run or comment write)
+    registerDriftJobs(registry, () => driftEnv(deps))
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
@@ -460,6 +482,23 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // WEB-14: unfinished transfers expire after a day; rows go after 30 days
     registerFileTransferJobs(registry, deps.objects)
+    // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
+    registerKnowledgeJobs(registry, {
+      objects: deps.objects,
+      extractor: extractorFor(config.knowledge),
+      config: config.knowledge,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      auditSink: deps.auditSink,
+      metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds },
+    })
+    if (extractUnisolated(config.knowledge, config.env)) {
+      logger.warn('Knowledge files are converted in a child process of platform-api, which shares its network: set KNOWLEDGE_EXTRACT_MODE=service with the extract service', {
+        event: 'knowledge.extract_unisolated',
+        mode: config.knowledge.extractMode,
+      })
+    }
+    // SPC-17: each attachment's inspection, and the daily sweep of deleted, abandoned and refused attachments
+    registerAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createAttachmentMetrics(metrics.registry) }))
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
@@ -473,6 +512,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCommentsExportPart()
     // SPC-11: a person's saved views are part of their personal export
     registerSavedViewsExportPart()
+    // SPC-17: a person's attachments and their files are part of their personal export
+    registerAttachmentsExportPart()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
@@ -489,6 +530,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       unsubscribeKey: config.notifications.unsubscribeKey,
     })
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
+    // OPS-14: the emails of the subprocessor-change list, and the daily deletion of entries left unconfirmed
+    registerSubprocessorListJobs(registry, {
+      provider: deps.emailProvider,
+      auditSink: deps.auditSink,
+      from: config.email.from,
+      replyTo: config.email.replyTo,
+      publicUrl: config.publicUrl,
+      unsubscribeKey: config.notifications.unsubscribeKey,
+    })
     // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
     registerUsageJobs(registry, deps.usage, deps.runners)
     // PLT-14: expiry notices and api_token.expired rows (hourly), ended tokens deleted after 30 days (daily)

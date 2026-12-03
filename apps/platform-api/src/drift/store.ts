@@ -1,0 +1,115 @@
+/**
+ * `drift_checks` rows (SAG-06 step 3): reads, the list's pages and the answer shape. Ids, states and counts only:
+ * the evidence stays in the agent job's report and on GitHub.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { DriftCheck, DriftCounts } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { ApiError } from '../http/errors.ts'
+
+export type DriftStatus = 'queued' | 'running' | 'completed' | 'canceled' | 'skipped' | 'stale'
+export type DriftConclusion = 'success' | 'neutral' | 'failure' | 'cancelled' | 'skipped'
+
+export interface DriftCheckRow {
+  id: string
+  orgId: string
+  projectId: string
+  repositoryId: string
+  /** `owner/name` of the repository now. */
+  fullName: string
+  prNumber: number
+  headSha: string
+  baseRef: string
+  checkRunId: number | null
+  jobId: string | null
+  status: DriftStatus
+  staleFrom: Exclude<DriftStatus, 'stale'> | null
+  githubError: 'github_access_lost' | 'github_unavailable' | null
+  conclusion: DriftConclusion | null
+  reason: string | null
+  repositoryPrivate: boolean
+  counts: DriftCounts | null
+  requestedBy: string | null
+  deliveryId: string
+  createdAt: Date
+  updatedAt: Date
+  completedAt: Date | null
+}
+
+/** The state GitHub should show: the row's own, or the one it had when its writes failed. */
+export const shownStatus = (row: Pick<DriftCheckRow, 'status' | 'staleFrom'>): Exclude<DriftStatus, 'stale'> =>
+  row.status === 'stale' ? (row.staleFrom ?? 'queued') : row.status
+
+export async function readCheck(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<DriftCheckRow | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
+  const rows = opts.lock
+    ? await tx.named('drift.check_lock')<DriftCheckRow>`
+        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName",
+          d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
+          d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
+          d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
+        from drift_checks d join repositories r on r.org_id = d.org_id and r.id = d.repository_id
+        where d.org_id = ${tx.orgId} and d.id = ${id}
+        for update of d`
+    : await tx.named('drift.check')<DriftCheckRow>`
+        select d.id, d.org_id as "orgId", d.project_id as "projectId", d.repository_id as "repositoryId", r.full_name as "fullName",
+          d.pr_number as "prNumber", d.head_sha as "headSha", d.base_ref as "baseRef", d.check_run_id::float8 as "checkRunId", d.job_id as "jobId",
+          d.status, d.stale_from as "staleFrom", d.github_error as "githubError", d.conclusion, d.reason, d.repository_private as "repositoryPrivate",
+          d.counts, d.requested_by as "requestedBy", d.delivery_id as "deliveryId", d.created_at as "createdAt", d.updated_at as "updatedAt", d.completed_at as "completedAt"
+        from drift_checks d join repositories r on r.org_id = d.org_id and r.id = d.repository_id
+        where d.org_id = ${tx.orgId} and d.id = ${id}`
+  return rows[0] ?? null
+}
+
+/** The drift check an agent job belongs to, locked. */
+export async function checkOfJob(tx: OrgTx, jobId: string): Promise<DriftCheckRow | null> {
+  const rows = await tx.named('drift.check_of_job')<{ id: string }>`select id from drift_checks where org_id = ${tx.orgId} and job_id = ${jobId}`
+  return rows[0] ? readCheck(tx, rows[0].id, { lock: true }) : null
+}
+
+const CURSOR = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|([0-9a-f-]{36})$/
+
+/** One page of a project's checks, newest first (`cursor`: the last row's `createdAt|id`). */
+export async function listChecks(tx: OrgTx, projectId: string, limit: number, cursor?: string): Promise<{ rows: DriftCheckRow[]; nextCursor: string | null }> {
+  let after: { at: Date; id: string } | null = null
+  if (cursor) {
+    const m = CURSOR.exec(Buffer.from(cursor, 'base64url').toString('utf8'))
+    if (!m) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+    after = { at: new Date(m[1]!), id: m[2]! }
+  }
+  const ids = after
+    ? await tx.named('drift.list_after')<{ id: string }>`
+        select id from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId} and (created_at, id) < (${after.at}, ${after.id})
+        order by created_at desc, id desc limit ${limit + 1}`
+    : await tx.named('drift.list')<{ id: string }>`
+        select id from drift_checks where org_id = ${tx.orgId} and project_id = ${projectId}
+        order by created_at desc, id desc limit ${limit + 1}`
+  const rows: DriftCheckRow[] = []
+  for (const r of ids.slice(0, limit)) {
+    const row = await readCheck(tx, r.id)
+    if (row) rows.push(row)
+  }
+  const last = rows.at(-1)
+  const nextCursor = ids.length > limit && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`, 'utf8').toString('base64url') : null
+  return { rows, nextCursor }
+}
+
+/** A row as the list and Retry answer it. */
+export function checkJson(row: DriftCheckRow, githubWebUrl: string): z.input<typeof DriftCheck> {
+  const web = githubWebUrl.replace(/\/+$/, '')
+  return {
+    id: row.id,
+    repository: { id: row.repositoryId, fullName: row.fullName },
+    pullRequest: { number: row.prNumber, url: `${web}/${row.fullName}/pull/${row.prNumber}` },
+    headSha: row.headSha,
+    status: row.status,
+    conclusion: row.conclusion,
+    reason: row.status === 'stale' ? row.githubError : row.reason,
+    counts: row.counts,
+    checkRunUrl: row.checkRunId ? `${web}/${row.fullName}/runs/${row.checkRunId}` : null,
+    jobId: row.jobId,
+    retryable: row.status === 'stale',
+    createdAt: row.createdAt.toISOString(),
+    completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+  }
+}

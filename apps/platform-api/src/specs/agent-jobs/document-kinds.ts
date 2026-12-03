@@ -231,6 +231,8 @@ export async function writeBlockSuggestions(
   result: Pick<SpecAgentJobResult, 'usage'>,
   documentId: string,
   plan: SuggestionPlan,
+  /** SAG-06: another actor than the agent's (a drift check's suggestions are the `automation` source's). */
+  as?: SuggestionActor,
 ): Promise<{ outcome: AgentJobOutcome; ids: Array<string | null> }> {
   const ids: Array<string | null> = plan.suggestions.map(() => null)
   if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids }
@@ -246,7 +248,7 @@ export async function writeBlockSuggestions(
     { name: 'specs.agent_jobs.pending_count' },
   )
   if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids }
-  const actor: SuggestionActor = {
+  const actor: SuggestionActor = as ?? {
     userId: job.requestedBy,
     source: 'agent',
     sourceRef: `agent-job:${job.id}`,

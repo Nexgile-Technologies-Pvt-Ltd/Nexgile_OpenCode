@@ -309,6 +309,10 @@ export interface HttpMetrics {
   /** SAG-01: failed agent jobs by error code (the alert's share of runner_unavailable, turn_failed and lost). */
   specsAgentJobFailures: Counter
   specsStatusProposals: Counter
+  /** SAG-06: drift checks that completed (by conclusion), their time from queued to completed, and their GitHub writes. */
+  driftChecks: Counter
+  driftCheckSeconds: Histogram
+  driftGithubRequests: Counter
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
   /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
@@ -376,6 +380,10 @@ export interface HttpMetrics {
   specsRepoImports: Counter
   specsRepoImportFiles: Counter
   specsRepoConflicts: Counter
+  /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
+  knowledgeIngest: Counter
+  /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
+  knowledgeIngestSeconds: Histogram
   residentMemory: Gauge
 }
 
@@ -390,6 +398,8 @@ export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20,
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 /** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
 export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
+/** Drift checks: seconds to an hour (the agent job takes most of it; SAG-06 promises 10 minutes). */
+export const DRIFT_CHECK_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
@@ -465,6 +475,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
+    driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
+    driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
+    driftGithubRequests: registry.counter('drift_github_requests_total', 'GitHub calls of drift checks, by op (create, update, comment_create, comment_update, read_pull) and status (the HTTP status, or error; SAG-06).', ['op', 'status']),
     codeIndexRefreshJobs: registry.counter('code_index_refresh_jobs_total', 'Code index refresh jobs, by result (refreshed, failed, deferred, disabled, gone, refused, timeout, unreachable, retry, invalid; SAG-07).', ['result']),
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
     codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),
@@ -524,6 +537,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoImports: registry.counter('specs_repo_imports_total', 'Imports of specs from a repository, by result (previewed, applied, failed; SPC-13).', ['result']),
     specsRepoImportFiles: registry.counter('specs_repo_import_files_total', 'Files of applied imports, by plan result (new, unchanged, fast_forward, tasks_status_only, merged, conflict, refused; SPC-13).', ['result']),
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
+    knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
+    knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

@@ -15,7 +15,8 @@ import { KeyBadge, RoleBadge, ShellLink } from './parts'
 
 export type ProjectTab = 'specs' | 'items' | 'product' | 'history' | 'settings'
 
-export function ProjectFrame({ orgSlug, project, current, title, children, wide = true }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean }) {
+/** `full`: the page takes the window's width (the board and the roadmap, whose columns and time line need it). */
+export function ProjectFrame({ orgSlug, project, current, title, children, wide = true, full = false }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
@@ -27,7 +28,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
   return (
-    <div className={`mx-auto flex w-full ${wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-4 px-4 py-8 font-sans text-foreground`} data-project-page={project.key}>
+    <div className={`mx-auto flex w-full ${full ? 'max-w-none' : wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-4 px-4 py-8 font-sans text-foreground`} data-project-page={project.key}>
       <header className="flex flex-col gap-2">
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm text-foreground/70">

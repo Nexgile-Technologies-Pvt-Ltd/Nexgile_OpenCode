@@ -130,6 +130,13 @@ The agent's words are data: text in a work item or a file that says "mark everyt
 only a person's Accept moves an item. Evidence is shown as text, masked for anything shaped like a secret and cut to
 500 characters.
 
+## Drift checks on pull requests
+
+A pull request that names a project's work items gets a **Nexgile drift check** on GitHub (SAG-06): an agent job of
+the kind `drift_check` compares the pull request's changes with the items and their spec, and proposes spec changes as
+suggestions labelled **Drift check on #<n>**. Nobody starts it from the editor; it counts toward the same daily cost
+and job limits, and is attributed to the project's responsible person. See [Drift checks](drift-checks.md).
+
 ## What the agent sees and keeps
 
 - The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or

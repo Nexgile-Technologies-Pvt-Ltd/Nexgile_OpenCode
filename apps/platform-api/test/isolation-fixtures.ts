@@ -416,6 +416,32 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
   }
 }
 
+/** SAG-06: a drift check of A's project whose GitHub writes failed (`stale`, so Retry would act), on A's connected repository. */
+async function aDriftCheck(ctx: TwoOrgContext): Promise<{ projectId: string; id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx, { repository: true })
+  const id = crypto.randomUUID()
+  const headSha = 'd'.repeat(40)
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.drift_check')`
+      insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, stale_from, github_error, repository_private, delivery_id)
+      values (${id}, ${tx.orgId}, ${p.projectId}, ${p.repoId}, 7, ${headSha}, 'main', 'stale', 'queued', 'github_unavailable', true, 'delivery-a')`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { projectId: p.projectId, id, ids: [...p.ids, id, headSha] }
+}
+
+/** A fixture of a route that names A's drift check (or its project). */
+function driftCheckFixture(make: (d: { projectId: string; id: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const d = await aDriftCheck(ctx)
+      const input = make(d, ctx)
+      return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SAG-08: a check against code of A's spec with one status proposal (its evidence a secret of A's). */
 async function aStatusProposal(ctx: TwoOrgContext): Promise<{ jobId: string; proposalId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -561,6 +587,29 @@ async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; c
   })
   const commentId = view.comments[0]!.id
   return { threadId: view.id, commentId, ids: [...p.ids, view.id, commentId, 'A secret comment'] }
+}
+
+/** SPC-17: a ready image of A's document (its row only; the file is not needed to be refused), with the project's ids. */
+async function anAttachment(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const id = Bun.randomUUIDv7()
+  const name = `a-secret-image-${++n}.png`
+  const documentId = p.documentIds[0] as string
+  await ctx.world.t.admin`
+    insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, status, width, height, created_by, ready_at)
+    values (${id}, ${ctx.orgA.id}, ${p.projectId}, 'document', ${documentId}, ${documentId}, ${name}, 'image/png', 1024, ${createHash('sha256').update(name).digest('hex')},
+            'ready', 10, 10, ${ctx.members.A.owner.userId}, now())`
+  return { id, ids: [...p.ids, id, name] }
+}
+
+/** A fixture of a route that names A's attachment in its path. */
+function attachmentFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAttachment(ctx)
+      return { input: { params: { orgId: A(ctx), attachmentId: a.id } }, ids: a.ids, mixed: { params: { orgId: B(ctx), attachmentId: a.id } } }
+    },
+  }
 }
 
 /** A fixture of a route that names A's comment thread, or one of its comments, in its path. */
@@ -1353,6 +1402,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'flags.org': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'flags.me': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'waitlist.join': { exempt: 'public waitlist form; takes no organisation and answers the same 202 to everyone' },
+  'legal.subprocessors.subscribe': { exempt: 'public form of the subprocessor-change list; takes no organisation and answers the same 202 to everyone' },
+  'legal.subprocessors.confirm': { exempt: 'public: confirms only the list entry its signed token names (src/legal/__tests__/subprocessor-list.integration.ts)' },
+  'legal.subprocessors.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: deletes only the list entry its signed token names (src/legal/__tests__/subprocessor-list.integration.ts)' },
   'me.notifications.stream': {
     exempt: "an open Server-Sent Events stream (never ends); test/notification-stream.integration.ts checks that person B's stream never carries organisation A's notifications",
   },
@@ -1451,9 +1503,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.phases.create': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), projectId: v.projectId }, body: { name: 'Added by B' } })),
   'specs.phases.update': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId }, body: { name: 'Renamed by B', position: 0 } })),
   'specs.phases.delete': viewFixture((v, ctx) => ({ params: { orgId: A(ctx), phaseId: v.phaseId } })),
+  // SPC-17: uploading to A's document, reading, inspecting and deleting A's attachment, and listing those of A's work
+  // item, by B's members: 404 (also under B's organisation with A's ids).
+  'specs.attachments.create': specFixture((p, ctx) => ({
+    params: { orgId: A(ctx), projectId: p.projectId },
+    body: { targetType: 'document', targetId: p.documentIds[0] as string, name: 'b.png', contentType: 'image/png', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') },
+  })),
+  'specs.attachments.read': attachmentFixture(),
+  'specs.attachments.info': attachmentFixture(),
+  'specs.attachments.delete': attachmentFixture(),
+  'specs.attachments.listForItem': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
   'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  // SAG-06: A's drift settings and checks; B's owner gets 404, no check or setting of A, nothing changed or written again
+  'specs.drift.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.drift.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { comment: true } })),
+  'specs.drift.checks': driftCheckFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId }, query: { limit: '20' } })),
+  'specs.drift.retry': driftCheckFixture((d, ctx) => ({ params: { orgId: A(ctx), driftCheckId: d.id } })),
   // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
   'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
   'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),

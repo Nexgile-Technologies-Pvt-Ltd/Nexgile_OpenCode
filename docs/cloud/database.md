@@ -285,6 +285,28 @@ The base tables:
   `task_prompt` is kept only until the thread has it (set to null once the run is running or final). Checks: a run has
   an item or a title, never both, and only a task's run has a prompt. `enabled_source_slugs` holds the only sources the
   thread's session may use (an automation's restrictions; null: the session's default). Expand only.
+- `0064_subprocessor_list.sql` (OPS-14) adds two global tables for the email list of subprocessor changes:
+  `subprocessor_subscribers` (an address, when it signed up, when its confirmation was sent and when it was confirmed;
+  an address not confirmed in 7 days is deleted) and `subprocessor_notices` (one row per new subprocessor announced:
+  who, what for, from which date, who sent it and to how many). Neither has a grant for `nexgile_app`: only
+  `Db.system('legal.subprocessor_list')` reaches them ([../legal/publishing.md](../legal/publishing.md)).
+- `0065_drift_checks.sql` (SAG-06) adds to `spec_projects` the project's drift settings (`drift_checks` off or
+  `linked_prs`, `drift_conclusion_on_difference` neutral or failure, `drift_comment`, `drift_fork_prs`, and
+  `drift_settings_updated_by`, the person drift jobs are attributed to, set to null when the person is deleted), and, on
+  the tenant convention with the key `(org_id, id)`, `drift_checks`: one row per pull request head commit checked
+  (unique by repository, number and commit: the GitHub check run's id, the agent job, status, conclusion, a reason
+  code, whether the repository was private, counts, who it is attributed to and the delivery id; never pull request
+  text, file paths or evidence). Rows go with their project, repository and organisation; the job is set to null when
+  the job is deleted. `reported_at` marks when GitHub first showed the completed state (the audit row and metrics are
+  written once). Expand only.
+- `0066_specs_attachments.sql` (SPC-17) adds `spec_attachments` on the tenant convention: one row per image or file
+  attached to a spec document, a comment or a work item (`target_type`, `target_id`, and `document_id` for a document
+  or a comment), with the person's file name (1 to 200 characters, no control character), type, size, SHA-256, the
+  `spec_attachment` object that holds the bytes (`object_id`, set to null when the object goes), its state
+  (`uploading`, `ready`, `refused` with a reason code and, for a secret, the rule's id), an image's width and height,
+  who uploaded it and when it was deleted. Rows go with their project and document; comment and work item rows follow
+  their target through the daily `specs.attachments.sweep` ([apps/platform-api/README.md](../../apps/platform-api/README.md#attachments)); the
+  uploader is set to null when the person is deleted.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

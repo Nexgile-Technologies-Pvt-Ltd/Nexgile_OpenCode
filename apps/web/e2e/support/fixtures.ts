@@ -70,6 +70,12 @@ export interface FakeGithubHelpers {
   changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close', body?: Record<string, unknown>): Promise<void>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
+  /** SAG-06's `POST /_dev/pulls/:owner/:repo/:number/push`: one commit on the head branch (null deletes a path), `synchronize` sent; resolves with the new head. */
+  pushToPullRequest(repo: string, number: number, files: Record<string, string | null>, message?: string): Promise<string>
+  /** The check runs the fake recorded on a commit (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
+  checkRuns(repo: string, ref: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; external_id?: string | null; details_url?: string | null; output?: { title?: string | null; summary?: string | null } | null }>>
+  /** A pull request's issue comments (`GET /repos/:owner/:repo/issues/:number/comments`). */
+  issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
   /**
    * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
    * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it.
@@ -235,6 +241,17 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
       await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
+    },
+    async pushToPullRequest(repo, number, files, message) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/push`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files, ...(message ? { message } : {}) }) })
+      await json(r, `POST /_dev/pulls/${repo}/${number}/push`)
+      return (await get<{ head: { sha: string } }>(repo, `/pulls/${number}`)).head.sha
+    },
+    async checkRuns(repo, ref) {
+      return (await get<{ check_runs: Awaited<ReturnType<FakeGithubHelpers['checkRuns']>> }>(repo, `/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`)).check_runs
+    },
+    async issueComments(repo, number) {
+      return get(repo, `/issues/${number}/comments?per_page=100`)
     },
     async pushCommit(repo, files, message) {
       const token = await tokenFor(repo)

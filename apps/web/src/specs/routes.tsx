@@ -49,7 +49,7 @@ export function SpecsArea({ params }: ShellPageProps) {
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'items':
-      return <WorkItemsPage key={route.key} projectKey={route.key} />
+      return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'notFound':

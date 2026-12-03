@@ -45,6 +45,7 @@ import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.
 import type { AuditMetrics, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { textArray } from '../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
@@ -396,7 +397,7 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('auditEvents', out.rows)
 }
 
-/** Objects of lasting classes (no `retentionDays`): none at launch; SAG-02's knowledge files and later classes. */
+/** Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes. */
 async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
     .filter(([, spec]) => spec.retentionDays === null && !spec.developmentOnly)
@@ -406,7 +407,7 @@ async function objectsPart(ctx: ExportPartContext): Promise<void> {
     const rows = await ctx.db.withOrg(
       ctx.orgId!,
       (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string }>`
-        select id, class, file_name from objects where org_id = ${tx.orgId} and state = 'ready' and class = any(${lasting}::text[])
+        select id, class, file_name from objects where org_id = ${tx.orgId} and state = 'ready' and class = any(${textArray(lasting)}::text[])
         order by class, created_at, id`,
       { name: 'privacy.export_objects' },
     )

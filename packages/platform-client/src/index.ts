@@ -23,7 +23,9 @@
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
  * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
+ * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
+ * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
@@ -75,6 +77,7 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-status-proposals.ts'
+export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-checks.ts'
 export * from './schemas/specs-comments.ts'
 export * from './schemas/specs-approvals.ts'
@@ -83,5 +86,6 @@ export * from './schemas/specs-versions.ts'
 export * from './schemas/specs-repo.ts'
 export * from './schemas/specs-prs.ts'
 export * from './schemas/specs-views.ts'
+export * from './schemas/specs-attachments.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

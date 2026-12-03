@@ -2,7 +2,7 @@
  * What the Suggestions panel shows (SPC-04 step 7), without React: the source badges, pending suggestions in document
  * order, the author and source filters, and the bodies and labels of "Accept all from…" and "Reject all from…".
  */
-import type { DecideSuggestionsBody, DecideSuggestionsResult, Suggestion, SuggestionSource } from '@nexgile/platform-client'
+import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
@@ -26,13 +26,14 @@ export interface SourceBadge {
 
 /**
  * "MCP" with "Test client 1.0", "API" with "CI token", "Automation" with "Nightly", "Spec agent" with the run's model
- * ("deepseek-chat", SAG-01); a person's has no name, nor an agent suggestion whose run reported no model.
+ * ("deepseek-chat", SAG-01), "Automation" with "Drift check on #12" (SAG-06); a person's has no name, nor an agent
+ * suggestion whose run reported no model.
  */
 export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t: Translate): SourceBadge {
   const ref = record.sourceRef
   let name: string | null = null
   if (record.source === 'agent') name = ref.model ?? null
-  else if (record.source === 'automation') name = ref.automationName ?? null
+  else if (record.source === 'automation') name = driftCheckName(record, t) ?? ref.automationName ?? null
   else if (record.source === 'mcp') name = ref.clientName ? [ref.clientName, ref.clientVersion].filter(Boolean).join(' ') : null
   else if (record.source === 'api') name = ref.tokenName ?? null
   return { source: record.source, label: t(SOURCE_BADGE_KEYS[record.source]), name }
@@ -87,6 +88,22 @@ export function filterOptions(records: readonly Suggestion[], t: Translate): Fil
 
 export function matches(record: Pick<Suggestion, 'authorUserId' | 'source'>, filter: PanelFilter): boolean {
   return (filter.author === null || record.authorUserId === filter.author) && (filter.source === null || record.source === filter.source)
+}
+
+/** "Drift check on #12" for a drift check's suggestion (SAG-06's `sourceRef`), else null. */
+export function driftCheckName(record: Pick<Suggestion, 'source' | 'sourceRef'>, t: Translate): string | null {
+  const ref = record.sourceRef
+  return record.source === 'automation' && ref.driftCheckId && ref.prNumber ? t('specs.suggestions.badge.driftCheck', { number: ref.prNumber }) : null
+}
+
+/** Whether a suggestion is one of the drift check the spec page's `?drift=<id>` names (every one without a check). */
+export function ofDriftCheck(record: Pick<Suggestion, 'source' | 'sourceRef'>, driftCheckId: string | null): boolean {
+  return driftCheckId === null || (record.source === 'automation' && record.sourceRef.driftCheckId === driftCheckId)
+}
+
+/** The body of a bulk decision on one drift check's suggestions: their ids (at most the bulk limit). */
+export function idsBulkBody(ids: readonly string[], decision: 'accept' | 'reject'): DecideSuggestionsBody {
+  return { decision, ids: ids.slice(0, SUGGESTION_LIMITS.bulkMax) }
 }
 
 /** A filter that names an author or source no pending suggestion has any more is dropped (that part of it). */

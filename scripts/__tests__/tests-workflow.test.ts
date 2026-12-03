@@ -13,11 +13,11 @@ import yaml from 'js-yaml'
 const ROOT = resolve(import.meta.dir, '../..')
 const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')
 
-interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; with?: { path?: string } }
+interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number; with?: { path?: string } }
 const workflow = yaml.load(text) as {
   on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
-  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> } }>
+  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> }; 'continue-on-error'?: string | boolean }>
 }
 const step = (job: string, name: string): Step => {
   const found = workflow.jobs[job]?.steps?.find(s => s.name === name)
@@ -35,6 +35,19 @@ describe('test.yml', () => {
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
   })
 
+  test('every job that installs gives bun install 10 minutes and a second try (a macOS e2e install hung 44 minutes)', () => {
+    for (const job of ['unit', 'e2e-build', 'e2e']) {
+      const first = step(job, 'Install dependencies')
+      const second = step(job, 'Install dependencies (second try)')
+      expect({ job, id: first.id, run: first.run, limit: first['timeout-minutes'], goesOn: first['continue-on-error'] })
+        .toEqual({ job, id: 'install', run: 'bun install --frozen-lockfile', limit: 10, goesOn: true })
+      expect({ job, if: second.if, run: second.run, limit: second['timeout-minutes'], goesOn: second['continue-on-error'] })
+        .toEqual({ job, if: "steps.install.outcome != 'success'", run: 'bun install --frozen-lockfile', limit: 10, goesOn: undefined })
+      const steps = workflow.jobs[job]!.steps!
+      expect(steps.indexOf(second)).toBe(steps.indexOf(first) + 1)
+    }
+  })
+
   test('macOS end-to-end runs nightly and by hand; pushes and pull requests run it on Linux and Windows (DSK-12 step 8)', () => {
     expect(workflow.on.schedule).toEqual([{ cron: '41 3 * * *' }])
     const allThree = '["ubuntu-latest", "macos-latest", "windows-latest"]'
@@ -44,6 +57,11 @@ describe('test.yml', () => {
     }
     // The unit job keeps macOS on every push and pull request
     expect(String(workflow.jobs.unit!.strategy!.matrix.os)).toContain(`'${allThree}'`)
+  })
+
+  test('a macOS unit failure fails the run like a Linux one; only Windows stays advisory (DSK-12, DSK-06)', () => {
+    // By image name, so the by-hand images count with their OS: macos-15-intel fails the run, windows-11-arm does not
+    expect(workflow.jobs.unit!['continue-on-error']).toBe("${{ startsWith(matrix.os, 'windows') }}")
   })
 
   test('the e2e build is packed and unpacked with --force-local on Windows only (GNU tar reads D: as a host)', () => {

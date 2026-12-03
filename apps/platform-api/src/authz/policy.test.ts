@@ -55,6 +55,8 @@ const MATRIX: Record<Action, string> = {
   'specs.workItem.delete': 'R R R R',
   'specs.repo.export': 'R R R R',
   'specs.repo.import': 'R R R R',
+  'knowledge.read': 'R R R R',
+  'knowledge.manage': 'R R R R',
 }
 
 describe('POLICY', () => {
