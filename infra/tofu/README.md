@@ -9,7 +9,7 @@ Runner hosts, workspace volumes and the runner egress path are OPS-11; deploy pi
 | Milestone | What | State |
 |---|---|---|
 | M1 | Module contracts with `tofu test` on stubs, no cloud account | Done |
-| M2 | Provider folders for AWS, GCP, Azure and OCI (D2, [ADR 0002](../../docs/adr/0002-runner-hosting.md)), `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | In progress. Part 1 is done: `aws` folders for `network`, `kms`, `secrets`, `registry`, `object-storage`, `postgres` and `dns-tls`, and `envs/ops`, all tested on a mocked provider. Part 2a is done: `aws` for `budgets` and `ci-access`. Next: part 2b, `aws` for `cdn-static-site`, `api-service` and `runner-hosts`, and `envs/staging`; parts 3 to 5, the `gcp`, `azure` and `oci` folders. Applying waits on Aryan's AWS accounts (#378) |
+| M2 | Provider folders for AWS, GCP, Azure and OCI (D2, [ADR 0002](../../docs/adr/0002-runner-hosting.md)), `envs/ops` and `envs/staging` base (the database role bootstrap below is ready) | In progress. Part 1 is done: `aws` folders for `network`, `kms`, `secrets`, `registry`, `object-storage`, `postgres` and `dns-tls`, and `envs/ops`, all tested on a mocked provider. Part 2a is done: `aws` for `budgets` and `ci-access`. Part 3 is done: `gcp` for the same nine modules. Next: part 2b, `aws` for `cdn-static-site`, `api-service` and `runner-hosts`, and `envs/staging`; parts 4 and 5, the `azure` and `oci` folders. Applying waits on Aryan's AWS accounts (#378) |
 | M3 | `api-service` and `cdn-static-site` applied on staging | Waits on M2, PLT-01's image and WEB-01's build |
 | M4 | `envs/production`, `ci-access`, budgets, `docs/cloud/infrastructure.md` | Waits on M3 |
 | OPS-11 M1 | The `runner-hosts` contract and the runner subnets of `network` ([runner-hosting.md](../../docs/cloud/runner-hosting.md)) | Done; its provider folder waits on D2 like the others |
@@ -35,6 +35,14 @@ infra/tofu/
 **The cloud is a setting (D2).** Each environment's `terraform.tfvars` sets `cloud = "aws" | "gcp" | "azure" | "oci"`, and every module call reads `source = "../../modules/<name>/${var.cloud}"` (OpenTofu evaluates variables in `source` early, since 1.8). A module with no folder for the chosen cloud fails `tofu init` with `Unreadable module directory` and its path. Nexgile's own environments run on AWS in `us-east-2`, with backups in `us-west-2`. An environment's `providers.tf` and `backend.tf` belong to its cloud: `envs/ops`, `envs/staging` and `envs/production` use the `aws` provider and an S3 backend.
 
 **Providers, pinned exactly in each folder's `versions.tf`:** `hashicorp/aws` 6.73.0, `hashicorp/google` 8.12.0, `hashicorp/azurerm` 5.14.0, `oracle/oci` 9.14.0.
+
+**Where the clouds differ inside a module**, beyond the contract:
+- **Key rotation:** Cloud KMS keys rotate every 90 days on GCP (the contract's floor is yearly; trivy GCP-0065 asks for 90). AWS keys rotate yearly.
+- **Database access on GCP:** Cloud SQL's private address sits in a peered network that VPC firewall rules do not filter. So `allowed_from` lists IAM members that get `cloudsql.client` and connect through the Cloud SQL connector.
+- **Database admin password:** on AWS, RDS manages it in Secrets Manager. On GCP, `admin_secret_ref` is an empty Secret Manager secret that the engineer fills after setting the password.
+- **Cloud SQL service agent:** it must exist before an instance with a customer-managed key is created, so the engineer runs `gcloud beta services identity create --service=sqladmin.googleapis.com` once per project.
+- **Secrets:** on AWS an entry's policy denies everyone but its readers and the break-glass role. On GCP, IAM grants only to named members, so each reader gets `secretAccessor` on its own secret alone.
+- **The deploy identity:** on AWS it is an IAM role with an explicit deny list. On GCP it is a service account, federated from GitHub through Workload Identity, and the same list is an IAM deny policy on the project.
 
 **State.** `envs/ops` creates `nexgile-ops-tofu-state` (versioned, encrypted with the ops data key, old versions kept a year). Every environment keeps its state there under `<env>/terraform.tfstate`, locked with S3's own lock file (`use_lockfile = true`, OpenTofu 1.10+), so no lock table is needed. The first apply of `envs/ops` runs with local state (`tofu init -backend=false`); `tofu init -migrate-state` then moves that state into the bucket it created.
 

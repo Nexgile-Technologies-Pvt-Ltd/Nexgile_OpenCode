@@ -1,0 +1,156 @@
+# Google Cloud implementation of the postgres module (OPS-02 M2): Cloud SQL for
+# PostgreSQL 16 with a private address only (private services access on the
+# environment's VPC), encrypted connections only, the data key (CMEK), point-in-
+# time recovery, a regional standby when ha is set, and deletion protection.
+#
+# Who may connect: Cloud SQL's private address sits in a peered network that VPC
+# firewall rules do not filter, so the identities in allowed_from (IAM members,
+# serviceAccount:...) get roles/cloudsql.client and connect through the Cloud SQL
+# connector with IAM; nothing else is granted (OPS-05 checks).
+#
+# Admin password: Cloud SQL does not manage one, so admin_secret_ref is an empty
+# Secret Manager secret; the engineer sets the postgres user's password with
+# gcloud and stores it there before running infra/db/bootstrap-roles.sql. No
+# password reaches OpenTofu's state.
+
+data "google_client_config" "current" {}
+data "google_project" "current" {}
+
+locals {
+  region      = data.google_client_config.current.region
+  subnet_name = element(split("/", var.subnet_ids[0]), length(split("/", var.subnet_ids[0])) - 1)
+  labels      = { for k, v in local.tags : replace(lower(k), "/[^a-z0-9_-]/", "_") => replace(lower(v), "/[^a-z0-9_-]/", "_") }
+}
+
+data "google_compute_subnetwork" "first" {
+  name   = local.subnet_name
+  region = local.region
+}
+
+resource "google_compute_global_address" "private_services" {
+  name          = "${local.identifier}-private-services"
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  prefix_length = 20
+  network       = data.google_compute_subnetwork.first.network
+}
+
+resource "google_service_networking_connection" "this" {
+  network                 = data.google_compute_subnetwork.first.network
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.private_services.name]
+}
+
+# Cloud SQL's service agent (service-<number>@gcp-sa-cloud-sql) must exist before
+# an instance with a customer-managed key is created; the engineer creates it once
+# per project (`gcloud beta services identity create --service=sqladmin.googleapis.com`,
+# docs/cloud/infrastructure.md), and this grant lets it use the data key.
+resource "google_kms_crypto_key_iam_member" "sql_agent" {
+  crypto_key_id = var.kms_key_id
+  role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-cloud-sql.iam.gserviceaccount.com"
+}
+
+resource "google_sql_database_instance" "this" {
+  name                = local.identifier
+  database_version    = "POSTGRES_${var.engine_version}"
+  region              = local.region
+  encryption_key_name = var.kms_key_id
+  deletion_protection = var.deletion_protection
+
+  settings {
+    tier                        = var.instance_size
+    availability_type           = var.ha ? "REGIONAL" : "ZONAL"
+    disk_type                   = "PD_SSD"
+    disk_size                   = var.storage_gb
+    disk_autoresize             = var.max_storage_gb != null
+    disk_autoresize_limit       = var.max_storage_gb == null ? 0 : var.max_storage_gb
+    deletion_protection_enabled = var.deletion_protection
+    user_labels                 = local.labels
+
+    ip_configuration {
+      ipv4_enabled                                  = local.publicly_accessible
+      private_network                               = data.google_compute_subnetwork.first.network
+      ssl_mode                                      = "ENCRYPTED_ONLY"
+      enable_private_path_for_google_cloud_services = true
+    }
+
+    backup_configuration {
+      enabled                        = true
+      point_in_time_recovery_enabled = var.pitr_enabled
+      start_time                     = "06:00"
+      transaction_log_retention_days = 7
+      backup_retention_settings {
+        retained_backups = var.env == "production" ? 35 : 14
+      }
+    }
+
+    maintenance_window {
+      day  = 7
+      hour = 7
+    }
+
+    insights_config {
+      query_insights_enabled = true
+    }
+
+    dynamic "database_flags" {
+      for_each = {
+        "cloudsql.iam_authentication" = "on"
+        "log_checkpoints"             = "on"
+        "log_connections"             = "on"
+        "log_disconnections"          = "on"
+        "log_lock_waits"              = "on"
+        "log_temp_files"              = "0"
+        "log_min_duration_statement"  = "-1"
+        "log_min_messages"            = "error"
+      }
+      content {
+        name  = database_flags.key
+        value = database_flags.value
+      }
+    }
+  }
+
+  depends_on = [google_service_networking_connection.this, google_kms_crypto_key_iam_member.sql_agent]
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for a in var.allowed_from : can(regex("^(serviceAccount|group|user):", a))])
+      error_message = "On Google Cloud, allowed_from lists IAM members (serviceAccount:...): the database admits identities, never address ranges."
+    }
+  }
+}
+
+resource "google_project_iam_member" "clients" {
+  # Only IAM members; anything else is refused by the instance's precondition.
+  for_each = toset([for a in var.allowed_from : a if can(regex("^(serviceAccount|group|user):", a))])
+  project  = data.google_client_config.current.project
+  role     = "roles/cloudsql.client"
+  member   = each.key
+}
+
+resource "google_secret_manager_secret" "admin" {
+  secret_id = "nexgile-${var.env}-POSTGRES_ADMIN"
+  labels    = local.labels
+  replication {
+    user_managed {
+      replicas {
+        location = local.region
+        customer_managed_encryption {
+          kms_key_name = var.kms_key_id
+        }
+      }
+    }
+  }
+}
+
+locals {
+  outputs = {
+    endpoint         = google_sql_database_instance.this.private_ip_address
+    port             = 5432
+    admin_secret_ref = google_secret_manager_secret.admin.id
+    # The server's CA certificate is public; the provider marks the block sensitive.
+    ca_bundle = nonsensitive(google_sql_database_instance.this.server_ca_cert[0].cert)
+  }
+}
