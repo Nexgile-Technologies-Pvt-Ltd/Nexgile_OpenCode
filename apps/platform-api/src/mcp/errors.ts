@@ -38,6 +38,8 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   assigned_to_other: 'The item is assigned to someone else: pass takeOver to take it over.',
   run_active: "Another person's cloud run is working on this item.",
   blocked_reason_required: 'Say what blocks the item: blocked needs a note.',
+  repository_not_connected: "The pull request's repository is not connected to the item's project: a project admin connects it in the web app.",
+  limit_reached: 'A limit of the project is reached.',
   request_id_reused: 'This requestId was already used with other arguments.',
   rate_limited: 'Too many calls: try again later.',
   timeout: 'The call took too long: try again.',
@@ -63,17 +65,34 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   rate_limited: 'rate_limited',
   suggestions_paused: 'rate_limited',
   unavailable: 'unavailable',
+  // SPC-10's work item codes
+  needs_person: 'needs_person',
+  assigned_to_other: 'assigned_to_other',
+  run_active: 'run_active',
+  blocked_reason_required: 'blocked_reason_required',
+  version_conflict: 'version_conflict',
+  repository_not_connected: 'repository_not_connected',
+  limit_reached: 'limit_reached',
+  // SPC-05's secret check, under the name the tools give it
+  secret_in_comment: 'secret_found',
+  // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
+  org_suspended: 'forbidden',
+  sso_required: 'forbidden',
 }
 
 /** A known failure as a tool error; null for anything else (the caller logs it and answers a JSON-RPC internal error). */
 export function toolErrorOf(err: unknown): CallToolResult | null {
   if (err instanceof McpToolFailure) return toolError(err.code, err.message, err.details)
   if (err instanceof ApiError) {
-    const details = (err.details && typeof err.details === 'object' ? err.details : {}) as Record<string, unknown>
+    // a validation error's details are the list of its issues
+    const details = (Array.isArray(err.details) ? { issues: err.details } : err.details && typeof err.details === 'object' ? err.details : {}) as Record<string, unknown>
     const reason = typeof details.reason === 'string' ? details.reason : null
-    // SPC routes name their refusals in `details.reason` under a generic code (409 conflict, 422 validation).
-    if (reason && (SPECS_MCP_ERROR_CODES as readonly string[]).includes(reason)) return toolError(reason as SpecsMcpErrorCode, err.message, details)
     const code = API_CODES[err.code]
+    // SPC routes name some refusals in `details.reason` under a generic code (409 conflict, 422 validation); a code of
+    // its own wins (SPC-04's anchor_not_found carries reason 'not_found').
+    if (reason && (code === undefined || code === 'invalid_input') && (SPECS_MCP_ERROR_CODES as readonly string[]).includes(reason)) {
+      return toolError(reason as SpecsMcpErrorCode, err.message, details)
+    }
     if (code === 'not_found') return toolError('not_found')
     if (code) return toolError(code, err.message, Object.keys(details).length > 0 ? details : undefined)
   }

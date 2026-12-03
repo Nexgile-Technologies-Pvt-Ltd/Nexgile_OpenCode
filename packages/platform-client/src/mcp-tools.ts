@@ -54,6 +54,8 @@ export const SPECS_MCP_LIMITS = {
   itemsPageMax: 100,
   /** `whoami`: the organisations listed. */
   organisations: 1000,
+  /** `list_spec_documents`: the specs listed. */
+  specs: 1000,
   /** `requestId` of write tools: `[A-Za-z0-9_-]`, 8 to 64 characters. */
   requestIdMin: 8,
   requestIdMax: 64,
@@ -78,6 +80,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'assigned_to_other',
   'run_active',
   'blocked_reason_required',
+  'repository_not_connected',
+  'limit_reached',
   'request_id_reused',
   'rate_limited',
   'timeout',
@@ -319,7 +323,7 @@ const ListSpecDocumentsOutput = z.strictObject({
           .max(10),
       }),
     )
-    .max(1000),
+    .max(SPECS_MCP_LIMITS.specs),
 })
 
 const ReadSpecDocumentOutput = z.strictObject({

@@ -6,10 +6,31 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { allowedToolsOf } from '../client-tools.ts'
+import { addCommentTool } from './add-comment.ts'
 import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { getWorkItemTool } from './get-work-item.ts'
+import { linkPullRequestTool } from './link-pull-request.ts'
+import { listProjectsTool } from './list-projects.ts'
+import { listSpecDocumentsTool } from './list-spec-documents.ts'
+import { listWorkItemsTool } from './list-work-items.ts'
+import { readSpecDocumentTool } from './read-spec-document.ts'
+import { suggestSpecChangeTool } from './suggest-spec-change.ts'
+import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { whoamiTool } from './whoami.ts'
 
-export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [whoamiTool]
+/** The ten tools of step 4, in the order `tools/list` names them. */
+export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
+  whoamiTool,
+  listProjectsTool,
+  listWorkItemsTool,
+  getWorkItemTool,
+  listSpecDocumentsTool,
+  readSpecDocumentTool,
+  updateWorkItemStatusTool,
+  linkPullRequestTool,
+  addCommentTool,
+  suggestSpecChangeTool,
+]
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   const allowed = allowedToolsOf(ctx.principal.clientId)

@@ -22,6 +22,7 @@ import type { OAuthPrincipal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken } from '../http/middleware/authenticate.ts'
+import { cut } from '../modules/identity/store.ts'
 import { issuerOf } from '../modules/oauth/metadata.ts'
 import { toMcpAuthInfo } from '../modules/oauth/verify.ts'
 import { clientInfoOf, specsActorOf, type McpClientInfo } from './actor.ts'
@@ -136,6 +137,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
           actor: specsActorOf(principal, client),
           client,
           requestId: ctx.requestId,
+          meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
           log: ctx.log,
           signal: ctx.signal,
         })

@@ -98,6 +98,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
         actor: { userId: 'u', source: 'mcp' },
         client: null,
         requestId: 'r',
+        meta: { requestId: 'r' },
         log: createCapturingLogger().logger,
         signal: new AbortController().signal,
       }

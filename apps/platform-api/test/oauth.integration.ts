@@ -1135,7 +1135,7 @@ describe('Connected apps, controls and deletion (M3)', () => {
  * server answers at `https://specs.nexgile.test` (the desktop's discovery fetches only https, non-private hosts), served
  * in process: the global fetch sends that host to the app and everything else (the fake identity provider, the
  * desktop's loopback callback server) to the network. HND-01's MCP endpoint answers at `/mcp` (its `whoami` tool names
- * the token's person); `openUrl` is replaced (mock.module) by the browser step of `approveConsentForTest`.
+ * the token's person, and the desktop's two sign-ins end with `list_work_items`); `openUrl` is replaced (mock.module) by the browser step of `approveConsentForTest`.
  */
 describe('clients signing in end to end (M2)', () => {
   const HOST = 'https://specs.nexgile.test'
@@ -1158,6 +1158,16 @@ describe('clients signing in end to end (M2)', () => {
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'whoami', arguments: {} } }),
     })
+  /** HND-01: the desktop's sign-in ends with `tools/call list_work_items`; a new person has no items. */
+  const listWorkItems = async (token: string) => {
+    const res = await desk.fetch(`${HOST}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_work_items', arguments: {} } }),
+    })
+    const body = (await res.json()) as { result?: { isError?: boolean; structuredContent?: unknown } }
+    return { status: res.status, isError: body.result?.isError ?? false, structuredContent: body.result?.structuredContent }
+  }
   const documents = new Map<string, unknown>()
   /** A person signed in through the main app (the fake identity provider answers only loopback redirect URIs), with the session under this host's cookie name. */
   const deskPerson = async (email: string) => {
@@ -1283,6 +1293,7 @@ describe('clients signing in end to end (M2)', () => {
     const p = await verifyDesk(tokens.accessToken)
     expect(p).toMatchObject({ clientId, clientName: 'Nexgile Code', resource: `${HOST}/mcp` })
     expect((await callMcp(tokens.accessToken)).status).toBe(200)
+    expect(await listWorkItems(tokens.accessToken)).toEqual({ status: 200, isError: false, structuredContent: { items: [], nextCursor: null } })
     const refreshed = await craft.refreshAccessToken(tokens.refreshToken!, clientId)
     expect(await verifyDesk(refreshed.accessToken)).toMatchObject({ clientId })
     expect(refreshed.refreshToken).not.toBe(tokens.refreshToken)
@@ -1299,6 +1310,7 @@ describe('clients signing in end to end (M2)', () => {
     const result = await shared.exchangeMcpOAuth({ ...flow, code: back.searchParams.get('code')! })
     expect(result.success).toBe(true)
     expect(await verifyDesk(result.accessToken!)).toMatchObject({ clientId: flow.clientId, clientName: 'Nexgile Code' })
+    expect(await listWorkItems(result.accessToken!)).toEqual({ status: 200, isError: false, structuredContent: { items: [], nextCursor: null } })
   })
 
   test("the manual check's probe (scripts/oauth-probe.ts) registers, signs in through the consent page and prints the token response masked", async () => {

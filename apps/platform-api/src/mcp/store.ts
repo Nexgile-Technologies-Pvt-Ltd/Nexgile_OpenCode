@@ -1,9 +1,10 @@
 /**
  * The few reads and writes of the MCP endpoint itself (HND-01), each as the token's person (`Db.withUser`): the MCP
- * client's name and version on the grant, and `whoami`. The tools' work items, projects and documents go through the
- * SPC services.
+ * client's name and version on the grant, `whoami`, and the person's organisations (where the tools look keys up).
+ * The tools' work items, projects and documents go through the SPC services.
  */
 import type { Db } from '@nexgile/db'
+import type { OrgRole } from '@nexgile/platform-client'
 import type { McpClientInfo } from './actor.ts'
 
 /** The key of `oauth_grants.last_client_info` that holds the MCP client's `{ name, version }` (HND-06 keeps `userAgent`). */
@@ -14,6 +15,14 @@ export interface WhoamiRow {
   organisations: Array<{ id: string; slug: string; name: string }>
 }
 
+/** One organisation of the person, with their role there (the tools look keys up in each). */
+export interface McpOrganisation {
+  id: string
+  slug: string
+  name: string
+  role: OrgRole
+}
+
 /** What the endpoint reads and writes besides the SPC services; tests pass their own. */
 export interface McpStore {
   /** The MCP client the grant's last `initialize` named, or null. */
@@ -22,6 +31,8 @@ export interface McpStore {
   recordClientInfo(userId: string, grantId: string, info: McpClientInfo): Promise<void>
   /** The person and their organisations (at most `limit`, by name), or null when the account is gone. */
   whoami(userId: string, limit: number): Promise<WhoamiRow | null>
+  /** The person's organisations that are not deleted (at most `limit`, by name), with their role in each. */
+  organisations(userId: string, limit: number): Promise<McpOrganisation[]>
 }
 
 export function dbMcpStore(db: Db): McpStore {
@@ -66,6 +77,19 @@ export function dbMcpStore(db: Db): McpStore {
         },
         { name: 'mcp.whoami' },
       )
+    },
+    async organisations(userId, limit) {
+      const rows = await db.withUser(
+        userId,
+        (tx) => tx.sql<McpOrganisation>`
+          select o.id, o.slug, o.name, m.role
+          from memberships m join organizations o on o.id = m.org_id
+          where m.user_id = ${userId} and o.deleted_at is null
+          order by o.name, o.id
+          limit ${limit}`,
+        { name: 'mcp.organisations' },
+      )
+      return rows.map((o) => ({ id: o.id, slug: o.slug, name: o.name, role: o.role }))
     },
   }
 }

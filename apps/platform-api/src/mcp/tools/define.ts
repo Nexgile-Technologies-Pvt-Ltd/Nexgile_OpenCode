@@ -19,9 +19,11 @@ import type { z } from 'zod'
 import type { OAuthPrincipal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
+import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import type { McpClientInfo } from '../actor.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
+import { withRequestId } from '../idempotency.ts'
 import type { McpStore } from '../store.ts'
 
 /** A call that takes longer answers the tool error `timeout` (step 7). */
@@ -40,6 +42,8 @@ export interface McpToolContext {
   /** The client as its last `initialize` named itself (kept on the grant), or null. */
   client: McpClientInfo | null
   requestId: string
+  /** The request's id, address and user agent, for the audit rows of the changes a tool makes. */
+  meta: SpecsRequestMeta
   log: Logger
   signal: AbortSignal
 }
@@ -71,12 +75,24 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
   return calls
 }
 
-/** A tool module of one of `SPECS_MCP_TOOLS`. */
+/**
+ * A tool module of one of `SPECS_MCP_TOOLS`. A write tool's call with a `requestId` runs once per grant and
+ * `requestId` (idempotency.ts): a retry gets the first answer.
+ */
 export function defineSpecsTool<N extends SpecsMcpToolName>(name: N, handler: ToolHandler<N>): SpecsMcpToolModule {
   return {
     name,
     register(server, deps, ctx) {
-      registerSpecsTool(server, name, (input) => handler(deps, input as SpecsMcpToolInput<N>, ctx), ctx)
+      const write = SPECS_MCP_TOOLS[name].access === 'write'
+      registerSpecsTool(
+        server,
+        name,
+        (input) => {
+          const run = () => handler(deps, input as SpecsMcpToolInput<N>, ctx)
+          return write ? withRequestId(deps.app.idempotency, ctx.principal.grantId, name, input as Record<string, unknown>, run) : run()
+        },
+        ctx,
+      )
     },
   }
 }

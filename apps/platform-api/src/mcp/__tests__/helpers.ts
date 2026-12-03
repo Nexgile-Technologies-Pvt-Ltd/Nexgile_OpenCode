@@ -76,6 +76,9 @@ export async function setup(options: { scopes?: string[]; clientId?: string; leg
       store.whoamiCalls++
       return { user: { id: USER, email: 'dana@acme.test', name: 'Dana' }, organisations: [{ id: ORG, slug: 'acme', name: 'Acme' }] }
     },
+    async organisations() {
+      return [{ id: ORG, slug: 'acme', name: 'Acme', role: 'editor' as const }]
+    },
   }
   const source = staticFlagSource()
   const { logger } = createCapturingLogger()

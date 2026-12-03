@@ -1,0 +1,207 @@
+/**
+ * Where a tool finds what its arguments name (HND-01 step 4). A work item key such as `NEX-12`, a project key, a spec
+ * slug or an id is looked up in the organisation the call names (`organisation`, a slug), or in every organisation of
+ * the person: found in none answers `not_found`, in more than one `ambiguous_item` with the organisations' slugs.
+ *
+ * Every read runs in a `withOrg` transaction of one organisation as the person, after the organisation's own gate:
+ * PLT-04's decision for the token (`decide`, as a route's), so a suspended organisation (OPS-13) or one that enforces
+ * single sign-on the grant did not come through (PLT-18; the principal key is `oauth:<grant id>`) refuses the call.
+ * Whether the person may see a match is SPC-01's `authorizeSpecs` with the person's role alone (an id of a project
+ * they cannot see is not found, never forbidden); what the tool then does is checked again with the token's scopes.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { decide, defaultResourceGrants } from '../../authz/authorize.ts'
+import { issuerOf } from '../../modules/oauth/metadata.ts'
+import { authorizeSpecs, findLiveProject, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
+import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
+import { getProject, getSpecRow } from '../../specs/store.ts'
+import { findItem, type ItemLocation } from '../../specs/work-items/records.ts'
+import { McpToolFailure } from '../errors.ts'
+import type { McpOrganisation } from '../store.ts'
+import type { McpToolContext, McpToolDeps } from './define.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The organisations a call looks in: the one `slug` names, or every one of the person's. */
+export async function organisationsOf(deps: McpToolDeps, ctx: McpToolContext, slug?: string): Promise<McpOrganisation[]> {
+  const all = await deps.store.organisations(ctx.principal.userId, SPECS_MCP_LIMITS.organisations)
+  if (slug === undefined) return all
+  const one = all.filter((o) => o.slug === slug)
+  if (one.length === 0) throw new McpToolFailure('not_found', `You are not a member of an organisation "${slug}". whoami lists yours.`)
+  return one
+}
+
+/** Why the organisation's gate refused the token: a tool error that says what to do. */
+export class OrgRefused extends McpToolFailure {}
+
+/**
+ * PLT-04's decision for the token on the organisation itself: membership, suspension and single sign-on enforcement.
+ * The action's own rights (`specs.*` on a project) are `authorizeSpecs`'s, so other refusals are not this gate's.
+ */
+async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: McpOrganisation): Promise<void> {
+  const decision = await decide(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.app.config.sso.enforcementOff })
+  if (decision.allow) return
+  if (decision.reason === 'not_member') throw new OrgRefused('not_found', `You are no longer a member of ${org.slug}.`)
+  if (decision.reason === 'suspended') throw new OrgRefused('forbidden', `The organisation ${org.slug} is suspended.`, { reason: 'org_suspended', organisation: org.slug })
+  if (decision.reason === 'sso_required') {
+    throw new OrgRefused('forbidden', `${org.slug} requires signing in through its single sign-on provider: sign this app in again through it.`, {
+      reason: 'sso_required',
+      organisation: org.slug,
+    })
+  }
+}
+
+/** Runs `fn` in a transaction of `org` as the person, after the organisation's gate. */
+export function inOrg<T>(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation, name: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
+  return deps.app.db.withOrg(
+    org.id,
+    async (tx) => {
+      await orgGate(deps, ctx, tx, org)
+      return fn(tx)
+    },
+    { userId: ctx.principal.userId, name: `mcp.${name}` },
+  )
+}
+
+/** The actor without the token's scopes: whether the person may see something at all (their role). */
+export const personOf = (actor: SpecsActor): SpecsActor => ({ userId: actor.userId, source: actor.source })
+
+/** Whether the person may see `target` (their role, not the token's scopes); other refusals are thrown. */
+export async function canSee(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget): Promise<boolean> {
+  try {
+    await authorizeSpecs(tx, personOf(actor), action, target, deps.app.authorizer)
+    return true
+  } catch (err) {
+    if (err instanceof SpecsNotFound) return false
+    throw err
+  }
+}
+
+/**
+ * A read tool's scope check before anything is read: a token without `specs:read` (`specs.project.view`) cannot
+ * list or read, whatever the person's role.
+ */
+export function requireScope(ctx: McpToolContext, action: SpecsAction): void {
+  if (ctx.actor.scopes && !ctx.actor.scopes.includes(specsAction(action))) {
+    throw new McpToolFailure('forbidden', 'This sign-in does not allow reading specs: sign the app in again and allow specs:read.')
+  }
+}
+
+/** `authorizeSpecs` for what the tool does, with the token's scopes. */
+export function authorizeAction(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget): Promise<void> {
+  return authorizeSpecs(tx, actor, action, target, deps.app.authorizer)
+}
+
+/** What a lookup found, and where. */
+export interface Found<T> {
+  org: McpOrganisation
+  hit: T
+}
+
+/**
+ * The one match of `attempt` across `orgs`: `not_found` for none, `ambiguous_item` naming the organisations for
+ * several. An organisation whose gate refuses is skipped when there are several; when nothing is found anywhere, its
+ * refusal is the answer (so a person signed in without their organisation's single sign-on hears why).
+ */
+export async function pickOne<T>(orgs: readonly McpOrganisation[], what: string, attempt: (org: McpOrganisation) => Promise<T | null>): Promise<Found<T>> {
+  const found: Array<Found<T>> = []
+  let refused: OrgRefused | null = null
+  for (const org of orgs) {
+    try {
+      const hit = await attempt(org)
+      if (hit !== null) found.push({ org, hit })
+    } catch (err) {
+      if (!(err instanceof OrgRefused) || orgs.length === 1) throw err
+      refused ??= err
+    }
+  }
+  if (found.length === 1) return found[0] as Found<T>
+  if (found.length > 1) {
+    const slugs = found.map((f) => f.org.slug)
+    throw new McpToolFailure('ambiguous_item', `${what} exists in more than one of your organisations (${slugs.join(', ')}): pass organisation.`, { organisations: slugs })
+  }
+  if (refused) throw refused
+  throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
+}
+
+/** `pickOne` with `find` run in a transaction of each organisation (`inOrg`). */
+export function findOne<T>(
+  deps: McpToolDeps,
+  ctx: McpToolContext,
+  orgs: readonly McpOrganisation[],
+  name: string,
+  what: string,
+  find: (tx: OrgTx, org: McpOrganisation) => Promise<T | null>,
+): Promise<Found<T>> {
+  return pickOne(orgs, what, (org) => inOrg(deps, ctx, org, name, (tx) => find(tx, org)))
+}
+
+// ---- what the arguments name ----
+
+/** A work item by key or id that the person may see in the transaction's organisation, or null. */
+export async function findVisibleItem(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, ref: string): Promise<ItemLocation | null> {
+  const loc = await findItem(tx, ref)
+  if (!loc) return null
+  return (await canSee(deps, tx, actor, 'project.view', { projectId: loc.projectId })) ? loc : null
+}
+
+/** The project a key or an id names, if the person may see it. */
+export async function findVisibleProject(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, ref: string): Promise<{ id: string; key: string; name: string } | null> {
+  const row = UUID.test(ref) ? ((await findLiveProject(tx, ref)) ? await getProject(tx, ref) : null) : await getProjectByKey(tx, ref)
+  if (!row || row.archivedAt) return null
+  return (await canSee(deps, tx, actor, 'project.view', { projectId: row.id })) ? { id: row.id, key: row.key, name: row.name } : null
+}
+
+/** A spec of the project by slug or id (not deleted), or null. */
+export async function findSpec(tx: OrgTx, projectId: string, ref: string): Promise<{ id: string; slug: string; title: string } | null> {
+  const row = UUID.test(ref) ? await getSpecRow(tx, ref) : await getSpecBySlug(tx, projectId, ref)
+  if (!row || row.projectId !== projectId || row.deletedAt) return null
+  return { id: row.id, slug: row.slug, title: row.title }
+}
+
+/** A live document the person may read in the transaction's organisation, or null. */
+export async function findVisibleDocument(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, documentId: string) {
+  const doc = await getDocument(tx, documentId)
+  if (!doc) return null
+  return (await canSee(deps, tx, actor, 'document.read', { projectId: doc.projectId, documentId: doc.id })) ? doc : null
+}
+
+/**
+ * The document of `kind` of the spec `specRef` (slug or id) that the person may read, in `projectId` or in any
+ * project of the transaction's organisation; `ambiguous_item` when the slug names specs of several projects.
+ */
+export async function findVisibleSpecDocument(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, specRef: string, kind: string, projectId: string | null) {
+  const rows = await tx.named('mcp.spec_document_by_slug')<{ documentId: string; projectId: string; projectKey: string }>`
+    select d.id as "documentId", d.project_id as "projectId", p.key as "projectKey"
+    from specs s
+    join spec_projects p on p.id = s.project_id and p.org_id = s.org_id
+    join spec_documents d on d.spec_id = s.id and d.org_id = s.org_id and d.kind = ${kind} and d.deleted_at is null
+    where s.org_id = ${tx.orgId} and s.deleted_at is null and p.archived_at is null
+      and (s.slug = ${specRef} or s.id::text = ${specRef})
+      and (${projectId}::uuid is null or s.project_id = ${projectId}::uuid)
+    order by p.key
+    limit 20`
+  const visible: typeof rows = []
+  for (const r of rows) if (await canSee(deps, tx, actor, 'document.read', { projectId: r.projectId, documentId: r.documentId })) visible.push(r)
+  if (visible.length > 1) {
+    const keys = visible.map((r) => r.projectKey)
+    throw new McpToolFailure('ambiguous_item', `The spec ${specRef} is in more than one project (${keys.join(', ')}): pass project.`, { projects: keys })
+  }
+  const one = visible[0]
+  return one ? getDocument(tx, one.documentId) : null
+}
+
+// ---- links into the web app ----
+
+const enc = encodeURIComponent
+
+/** `<PLATFORM_PUBLIC_URL>/o/<slug>/specs/<KEY>`: a project's page in the web app. */
+export const projectUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string): string => `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/${enc(projectKey)}`
+
+/** A work item's page (`…/items/NEX-12`, the link of SPC-16's notifications). */
+export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, itemKey: string): string => `${projectUrl(deps, orgSlug, projectKey)}/items/${enc(itemKey)}`
+
+/** A spec document's page (`…/s/<spec>/<kind>`); the project's page for a document without a spec (steering). */
+export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string): string =>
+  specSlug ? `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}` : projectUrl(deps, orgSlug, projectKey)

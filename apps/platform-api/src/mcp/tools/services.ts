@@ -1,0 +1,40 @@
+/**
+ * The SPC service contexts of an MCP call (HND-01 step 3): the same audit sink, clock, limits, notifier and metrics as
+ * the SPC routes give them (`workItemsContext`, `suggestionsEnv`), with the call's log, and the actor of a change with
+ * the request's id, address and user agent and the client's name on suggestion badges.
+ */
+import { createSpecsNotifier } from '../../notifications/producers.ts'
+import { suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../../specs/suggestions.ts'
+import type { WorkItemActor, WorkItemsContext } from '../../specs/work-items/service.ts'
+import type { McpToolContext, McpToolDeps } from './define.ts'
+
+/** SPC-10's service context for a call (the routes' `workItemsContext`, with the call's log). */
+export function workItemsContextOf(deps: McpToolDeps, ctx: McpToolContext): WorkItemsContext {
+  const app = deps.app
+  return {
+    audit: app.auditSink,
+    now: app.now,
+    onLimit: (limit) => app.metrics.specsLimitReached.inc({ limit }),
+    onActivityJob: (subscriber) => app.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    rateLimits: app.rateLimitStore,
+    logger: ctx.log,
+    notifier: createSpecsNotifier(app.notifier),
+  }
+}
+
+/** SPC-04's environment for a call. */
+export function suggestionsEnvOf(deps: McpToolDeps): SuggestionsEnv {
+  return suggestionsEnv(deps.app)
+}
+
+/** The actor of a change: the person through the MCP client, with the request for the audit row. */
+export function changeActorOf(ctx: McpToolContext): WorkItemActor & SuggestionActor {
+  return {
+    ...ctx.actor,
+    meta: ctx.meta,
+    sourceDetails: {
+      clientName: (ctx.client?.name ?? ctx.principal.clientName).slice(0, 200),
+      ...(ctx.client?.version ? { clientVersion: ctx.client.version.slice(0, 50) } : {}),
+    },
+  }
+}
