@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-893 channels.
+900 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 712 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 127 | |
+| Not offered | 134 | |
 
 ### Planned, by issue
 
@@ -1902,6 +1902,22 @@ Planned:
 | `account:cancelSignIn` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:signOut` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:checkLicense` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
+
+### cloudSpecs
+
+7 channels: 0 work, 7 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `cloudSpecs:getStatus` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:cancelSignIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOut` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOutAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:setAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:changed` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
 
 ### cloudWorkspace
 

@@ -48,6 +48,7 @@ import { registerWorkspaceCoreHandlers } from './workspace'
 import { registerTelemetryHandlers } from './telemetry'
 import { registerManagedSettingsHandlers } from './managed-settings'
 import { registerAccountHandlers } from './account'
+import { registerCloudSpecsHandlers } from './cloud-specs'
 import { registerOfficeHandlers } from './office'
 import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
@@ -105,6 +106,7 @@ export function registerCoreRpcHandlers(
   registerTelemetryHandlers(server, deps)
   registerManagedSettingsHandlers(server, deps)
   registerAccountHandlers(server, deps)
+  registerCloudSpecsHandlers(server, deps)
   registerOfficeHandlers(server, deps)
   registerDesignSystemHandlers(server)
   registerWorkbenchHandlers(server, deps)

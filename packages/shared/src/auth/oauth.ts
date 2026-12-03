@@ -702,6 +702,8 @@ export interface OAuthMetadata {
   authorization_endpoint: string;
   token_endpoint: string;
   registration_endpoint?: string;
+  /** RFC 7009 token revocation, when the server offers it (Sign out revokes the refresh token there, HND-03). */
+  revocation_endpoint?: string;
   /**
    * Canonical resource identifier of the protected resource (RFC 9728 `resource`).
    * Sent as the `resource` parameter in authorization/token/refresh requests per
@@ -1154,4 +1156,33 @@ export async function discoverOAuthMetadata(
 
   onLog?.(`No OAuth metadata found for ${mcpUrl}`);
   return null;
+}
+
+/**
+ * Revokes an MCP source's refresh token at its authorization server (RFC 7009), so its whole token family stops
+ * (HND-03: Sign out of Nexgile Cloud; `oauth:revoke` for any source). Best effort: answers false when the server
+ * publishes no `revocation_endpoint` or could not be reached; a refusal from the server throws.
+ */
+export async function revokeMcpOAuthToken(input: {
+  mcpUrl: string;
+  token: string;
+  clientId: string;
+  tokenTypeHint?: 'refresh_token' | 'access_token';
+  fetch?: typeof fetch;
+}): Promise<boolean> {
+  const metadata = await discoverOAuthMetadata(input.mcpUrl);
+  if (!metadata?.revocation_endpoint) return false;
+  const response = await (input.fetch ?? fetch)(metadata.revocation_endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      token: input.token,
+      client_id: input.clientId,
+      ...(input.tokenTypeHint ? { token_type_hint: input.tokenTypeHint } : {}),
+    }).toString(),
+    signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS * 3),
+  });
+  if (!response.ok) throw new Error(`Revoking the token failed (HTTP ${response.status})`);
+  await response.arrayBuffer().catch(() => undefined);
+  return true;
 }

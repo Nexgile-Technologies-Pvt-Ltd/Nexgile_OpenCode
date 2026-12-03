@@ -3,7 +3,9 @@
  *
  * Optional Nexgile account sign-in, used for licensing only (#82). Signing in opens the
  * account server's page in the browser. Model access does not depend on it: agents keep
- * using the user's own providers under Settings → AI.
+ * using the user's own providers under Settings → AI. Below it, Nexgile Cloud (HND-03,
+ * `CloudAccountSection`): a separate sign-in, to the cloud where the team's specs and
+ * work items live.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -14,6 +16,8 @@ import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { NexgileAccountStatus, NexgileLicenseStatus } from '@nexgile/shared/account/types'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { CloudAccountSection } from './CloudAccountSection'
 
 import {
   SettingsPage,
@@ -43,6 +47,7 @@ function formatDate(iso: string | undefined): string {
 
 export default function AccountSettingsPage() {
   const { t } = useTranslation()
+  const { activeWorkspaceId } = useAppShellContext()
   const [status, setStatus] = useState<NexgileAccountStatus | null>(null)
   const [busy, setBusy] = useState<'signIn' | 'signOut' | 'check' | null>(null)
   const [error, setError] = useState<string | undefined>()
@@ -211,6 +216,8 @@ export default function AccountSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+
+      <CloudAccountSection workspaceId={activeWorkspaceId} />
 
       <SettingsSection title={t('settings.account.models.title')}>
         <SettingsCard>

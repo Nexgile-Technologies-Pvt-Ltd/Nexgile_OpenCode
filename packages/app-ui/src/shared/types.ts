@@ -1184,6 +1184,16 @@ export interface ElectronAPI {
   signOutNexgileAccount(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
   checkNexgileLicense(): Promise<import('@nexgile/shared/account/types').NexgileAccountStatus>
 
+  // Nexgile Cloud: the cloud account of this computer and this workspace's `nexgile-specs` source (HND-03)
+  getCloudSpecsStatus(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signInToCloudSpecs(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsSignInResult>
+  cancelCloudSpecsSignIn(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signOutCloudSpecs(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  signOutCloudAccount(workspaceId: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  setCloudAddress(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
+  /** A workspace's cloud status changed (null: the cloud account, so every workspace) */
+  onCloudSpecsChanged(callback: (workspaceId: string | null) => void): () => void
+
   // OpenTelemetry export of agent activity (#80)
   /** Managed settings (MDM / Group Policy / policy file) in force on this computer (issue #79) */
   getManagedSettings(): Promise<import('@nexgile/shared/managed-settings/types').ManagedSettingsState>

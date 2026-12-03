@@ -237,6 +237,15 @@ export const CHANNEL_MAP = {
   signOutNexgileAccount: invoke(RPC_CHANNELS.account.SIGN_OUT),
   checkNexgileLicense: invoke(RPC_CHANNELS.account.CHECK_LICENSE),
 
+  // Nexgile Cloud sign-in of this computer and its workspaces (HND-03)
+  getCloudSpecsStatus: invoke(RPC_CHANNELS.cloudSpecs.GET_STATUS),
+  signInToCloudSpecs: invoke(RPC_CHANNELS.cloudSpecs.SIGN_IN),
+  cancelCloudSpecsSignIn: invoke(RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN),
+  signOutCloudSpecs: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT),
+  signOutCloudAccount: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT),
+  setCloudAddress: invoke(RPC_CHANNELS.cloudSpecs.SET_ADDRESS),
+  onCloudSpecsChanged: listener(RPC_CHANNELS.cloudSpecs.CHANGED),
+
   // OpenTelemetry export (#80)
   getManagedSettings: invoke(RPC_CHANNELS.managedSettings.GET),
   refreshManagedSettings: invoke(RPC_CHANNELS.managedSettings.REFRESH),

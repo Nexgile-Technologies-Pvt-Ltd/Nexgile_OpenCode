@@ -45,6 +45,7 @@
   "dependencies": {
     "@nexgile/agent-resources": "workspace:*",
     "@nexgile/core": "workspace:*",
+    "@nexgile/platform-client": "workspace:*",
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/ui": "workspace:*",

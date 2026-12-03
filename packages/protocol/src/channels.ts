@@ -1390,6 +1390,21 @@ export const RPC_CHANNELS = {
     CHECK_LICENSE: 'account:checkLicense',
   },
   /**
+   * Nexgile Cloud on this computer (HND-03, #435): Settings → Account → Nexgile Cloud. The cloud account (one consent
+   * page for `/api` and `/mcp`) and each workspace's `nexgile-specs` source. Local only: the desktop signs in through
+   * its browser and keeps the tokens in its credential store.
+   */
+  cloudSpecs: {
+    GET_STATUS: 'cloudSpecs:getStatus',
+    SIGN_IN: 'cloudSpecs:signIn',
+    CANCEL_SIGN_IN: 'cloudSpecs:cancelSignIn',
+    SIGN_OUT: 'cloudSpecs:signOut',
+    SIGN_OUT_ACCOUNT: 'cloudSpecs:signOutAccount',
+    SET_ADDRESS: 'cloudSpecs:setAddress',
+    /** Push: a workspace's cloud status changed (signed in or out, or the account was refused) */
+    CHANGED: 'cloudSpecs:changed',
+  },
+  /**
    * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
    * checkout is trusted (RUN-05); its AI provider policy (RUN-11); its egress check and source list (WEB-16). Only the cloud runner answers them; the
    * desktop has no cloud workspace.

@@ -39,6 +39,7 @@
     "./config/provider-availability": "./src/config/provider-availability.ts",
     "./config/cloud-endpoint-url": "./src/config/cloud-endpoint-url.ts",
     "./cloud/config": "./src/cloud/config.ts",
+    "./cloud/types": "./src/cloud/types.ts",
     "./config/org-ai-connections": "./src/config/org-ai-connections.ts",
     "./config/provider-usage": "./src/config/provider-usage.ts",
     "./config/context-1m": "./src/config/context-1m.ts",
