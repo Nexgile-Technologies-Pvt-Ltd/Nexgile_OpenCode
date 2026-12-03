@@ -66,3 +66,10 @@ run "key_ids_are_key_resource_names" {
     error_message = "key_ids are Cloud KMS key resource names."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

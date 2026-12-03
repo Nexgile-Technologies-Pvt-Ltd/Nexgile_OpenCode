@@ -166,6 +166,7 @@ variables {
   expires_at         = "2026-12-04T09:00:00Z"
   subscription_id    = "22222222-2222-2222-2222-222222222222"
   admin_identities   = ["aaaaaaaa-0000-4000-8000-000000000001"]
+  deployer_cidrs     = ["203.0.113.7/32"]
   monthly_budget_usd = 300
   alert_recipients   = ["ops@example.invalid"]
   tags = {
@@ -228,6 +229,22 @@ run "a_range_wider_than_one_address_is_refused" {
     api_allowed_cidrs = ["203.0.113.0/24"]
   }
   expect_failures = [var.api_allowed_cidrs]
+}
+
+run "the_vault_admits_one_address_the_job_s" {
+  command = plan
+  variables {
+    deployer_cidrs = ["203.0.113.0/24"]
+  }
+  expect_failures = [var.deployer_cidrs]
+}
+
+run "the_vault_needs_the_job_s_address" {
+  command = plan
+  variables {
+    deployer_cidrs = []
+  }
+  expect_failures = [var.deployer_cidrs]
 }
 
 run "a_subscription_that_is_not_a_guid_is_refused" {

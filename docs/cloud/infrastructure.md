@@ -164,7 +164,9 @@ this with [`scripts/ci/cloud-conformance.ts`](../../scripts/ci/cloud-conformance
 
 1. **Names the run.** `env = conf<run>`, where `<run>` is six letters and digits from the workflow run's id and attempt,
    and every resource carries `nexgile:expires`, 24 hours on. A missing or malformed variable stops the job here, named
-   (never with its value).
+   (never with its value). On Azure it also asks `checkip.amazonaws.com` for the job's own public address, the one
+   address the run's Key Vault firewall admits (creating keys and secret entries are calls to the vault itself); without
+   it the job stops here.
 2. **Logs in with the job's GitHub OIDC token.** No cloud key is stored: the job alone has `id-token: write`, and each
    cloud trusts tokens whose subject is `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`.
 3. **Applies** `infra/tofu/envs/conformance-<cloud>` ([infra/tofu/README.md](../../infra/tofu/README.md)). The state stays
@@ -306,7 +308,9 @@ from a file (`<NAME>_FILE`, mounted under `/run/secrets/`). Values are set by a 
 | OCI | `nexgile-<env>-<NAME>` in the environment's vault | A new secret version in the console |
 
 Write the value into a file only you can read (`umask 077`), never on the command line, where it would stay in the
-shell's history, and delete the file afterwards.
+shell's history, and delete the file afterwards. On Azure the vault's firewall answers only the addresses in `kms`'s
+`allowed_cidrs` and the private subnets, so set the value from the deploy job, or apply with your own address added to
+`allowed_cidrs` and take it out again with the next apply.
 
 | Secret | Set by | Value | Rotate |
 |---|---|---|---|

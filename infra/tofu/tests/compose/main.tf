@@ -39,7 +39,11 @@ locals {
 module "kms" {
   source = "../../modules/kms"
   env    = var.env
-  tags   = local.tags
+  # Where pods mount secrets: Azure's vault firewall admits these subnets (the
+  # other clouds ignore them). An environment on Azure also passes its deploy
+  # job's own address as allowed_cidrs.
+  subnet_ids = module.network.private_subnet_ids
+  tags       = local.tags
 }
 
 module "network" {
