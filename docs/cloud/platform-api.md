@@ -74,6 +74,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | Variable | Default | Rules |
 |---|---|---|
 | `NEXGILE_ENV` | `development` | `development`, `test`, `staging` or `production` |
+| `NEXGILE_CLOUD` | unset; required in `staging` and `production` | The cloud the deployment runs on (PLT-19, D2): `aws`, `gcp`, `azure`, `oci`, or `local` (development and test only). It only fills the defaults of the table below ([Cloud defaults](#cloud-defaults)); a setting that is set always wins. Shown as `cloud` in the startup line |
 | `NEXGILE_VERSION` | `dev` | 1–100 of `A–Z a–z 0–9 . _ + -`; shown by `/healthz` and in every log line |
 | `PLATFORM_ROLE` | `api,worker` | `api`, `worker` or both, comma-separated. `api` serves the route table; `worker` runs background jobs. A worker-only process still serves `/healthz`, `/readyz` and `/metrics` |
 | `PLATFORM_HOST` | `127.0.0.1` | Public listener address (`0.0.0.0` in the image) |
@@ -116,7 +117,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
-| `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
+| `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); `local` without it | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until PLT-20 #569 adds the cloud ones; any other value stops startup, and so does a cloud's default until it exists (set `local` explicitly until then) |
 | `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
 | `PLATFORM_MASTER_KEYS_PREVIOUS` (or `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation (`previous_master_kek_ids` in the startup line). Startup stops with `master_key_unknown` when rows use a key that is in neither variable |
 | `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
@@ -141,7 +142,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `MCP_CALLS_PER_HOUR_PER_GRANT` | `600` | Tool calls of one OAuth grant in an hour |
 | `MCP_WRITES_PER_HOUR_PER_GRANT` | `60` | Write tool calls of one OAuth grant in an hour; at most `MCP_CALLS_PER_HOUR_PER_GRANT` |
 | `MCP_CALLS_PER_HOUR_PER_USER` | `1200` | Requests of one person to `/mcp` in an hour, across clients |
-| `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `RUNNER_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); without it `docker` in `development`, `fake` in `test`, unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `RUNNER_K8S_RUNTIME_CLASS` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); unset otherwise | The Kubernetes runtime class of runner pods (a microVM per pod), for OPS-11's `kubernetes` provider; a Kubernetes name (lower-case letters, digits and `-`, at most 63). Shown as `runner_runtime_class` |
 | `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
 | `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
 | `RUNNER_TLS_CA_FILE` | unset | A PEM file of the authority that signs the runners' RPC certificates (OPS-11). PLT-15's `callRunner` checks a `wss://` runner endpoint against it, else against the system's authorities; the check is never turned off. Read at startup, relative to the folder platform-api runs from; a file that cannot be read or holds no `BEGIN CERTIFICATE` block stops startup. Unset in development and test (the Docker provider gives `ws://`). The startup line shows only `runner_tls_ca_file_set` |
@@ -184,7 +186,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
 | `SPECS_MAX_PENDING_SUGGESTIONS` | `500` | 1–500 pending suggestions in one document (SPC-04); one more answers 422 `limit_reached` (`details.limit: 'pending_suggestions'`) |
-| `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
+| `OBJECT_STORAGE_DRIVER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); without it `s3`, `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
 | `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
 | `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region |
@@ -253,6 +255,28 @@ missing ones.
 Without a runner provider (`RUNNER_PROVIDER` unset in `staging` and `production` until OPS-11's provider exists), the
 workspace routes that need one answer 503 `unavailable` (`details.reason: 'runner_provider_not_configured'`), the
 runner jobs are not registered, and everything else runs.
+
+### Cloud defaults
+
+`NEXGILE_CLOUD` (PLT-19) fills these settings when they are not set; a setting that is set always wins, and is checked
+as before (`RUNNER_PROVIDER=docker` is still refused in production, whatever the cloud). The table is the owner's D2
+decision of 2026-12-03 (ADR 0002); `CLOUD_DEFAULTS` in `apps/platform-api/src/config.ts` holds it.
+
+| | `aws` | `gcp` | `azure` | `oci` | `local` |
+| --- | --- | --- | --- | --- | --- |
+| `RUNNER_PROVIDER` | `kubernetes` | `kubernetes` | `kubernetes` | `kubernetes` | `docker` |
+| `RUNNER_K8S_RUNTIME_CLASS` | `isolated-sandbox` (EKS Auto Mode, a Firecracker microVM per pod) | `microvm` (GKE Sandbox; OPS-11 confirms the name) | `kata-vm-isolation` (AKS Pod Sandboxing) | `kata` (Kata Containers on OKE bare metal) | none |
+| `OBJECT_STORAGE_DRIVER` | `s3` | `gcs` | `azure-blob` | `s3` (OCI's S3 Compatibility API) | `s3` |
+| `PLATFORM_KEY_PROVIDER` | `aws-kms` | `gcp-kms` | `azure-key-vault` | `oci-vault` | `local` |
+
+A default that is not built yet is never replaced by something else:
+
+- `kubernetes` (OPS-11 #437): the runner provider stays unset, as before PLT-19, so the workspace routes answer 503
+  `unavailable`; the startup line shows `runner_provider_pending: "kubernetes"`.
+- `aws-kms`, `gcp-kms`, `azure-key-vault` and `oci-vault` (PLT-20 #569): startup stops naming the setting and the
+  issue. Set `PLATFORM_KEY_PROVIDER=local` (and `PLATFORM_ALLOW_LOCAL_KEYS=1` in production) until it exists.
+- `gcs` and `azure-blob` (PLT-19 #568, its next milestones): startup stops the same way; set `OBJECT_STORAGE_DRIVER`
+  until then.
 
 ## Routes
 

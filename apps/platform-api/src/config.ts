@@ -34,6 +34,48 @@ export const DEFAULT_OIDC_ISSUER = 'https://accounts.nexgile.com'
 export const NEXGILE_ENVS = ['development', 'test', 'staging', 'production'] as const
 export type NexgileEnv = (typeof NEXGILE_ENVS)[number]
 
+/** The clouds of D2 (PLT-19), and `local` for development and test. */
+export const NEXGILE_CLOUDS = ['aws', 'gcp', 'azure', 'oci', 'local'] as const
+export type NexgileCloud = (typeof NEXGILE_CLOUDS)[number]
+
+/** What `NEXGILE_CLOUD` fills when a setting is not set. */
+export interface CloudDefaults {
+  /** RUNNER_PROVIDER */
+  runnerProvider: string
+  /** RUNNER_K8S_RUNTIME_CLASS (null: none) */
+  runtimeClass: string | null
+  /** OBJECT_STORAGE_DRIVER */
+  storageDriver: string
+  /** PLATFORM_KEY_PROVIDER */
+  keyProvider: string
+}
+
+/**
+ * D2's table (the owner's decision record of 2026-12-03 on #378; ADR 0002). OCI's storage is `s3` against OCI's S3
+ * Compatibility API; GKE Sandbox's runtime class name is confirmed by OPS-11 when the GCP folder is applied.
+ */
+export const CLOUD_DEFAULTS: Readonly<Record<NexgileCloud, CloudDefaults>> = {
+  aws: { runnerProvider: 'kubernetes', runtimeClass: 'isolated-sandbox', storageDriver: 's3', keyProvider: 'aws-kms' },
+  gcp: { runnerProvider: 'kubernetes', runtimeClass: 'microvm', storageDriver: 'gcs', keyProvider: 'gcp-kms' },
+  azure: { runnerProvider: 'kubernetes', runtimeClass: 'kata-vm-isolation', storageDriver: 'azure-blob', keyProvider: 'azure-key-vault' },
+  oci: { runnerProvider: 'kubernetes', runtimeClass: 'kata', storageDriver: 's3', keyProvider: 'oci-vault' },
+  local: { runnerProvider: 'docker', runtimeClass: null, storageDriver: 's3', keyProvider: 'local' },
+}
+
+/** Providers the table names that are not built yet, with the issue that builds each (named in startup errors). */
+export const PENDING_PROVIDERS: Readonly<Record<string, string>> = {
+  kubernetes: 'OPS-11 #437',
+  'aws-kms': 'PLT-20 #569',
+  'gcp-kms': 'PLT-20 #569',
+  'azure-key-vault': 'PLT-20 #569',
+  'oci-vault': 'PLT-20 #569',
+  gcs: 'PLT-19 #568',
+  'azure-blob': 'PLT-19 #568',
+}
+
+/** A Kubernetes object name (RFC 1123 label): lower-case letters, digits and `-`, at most 63. */
+const K8S_NAME = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/
+
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'fatal'] as const
 export type LogLevel = (typeof LOG_LEVELS)[number]
 
@@ -86,6 +128,11 @@ export interface InternalTlsConfig {
 
 export interface PlatformConfig {
   env: NexgileEnv
+  /**
+   * NEXGILE_CLOUD (PLT-19, D2): the cloud this deployment runs on. It only fills defaults (`CLOUD_DEFAULTS`); a setting
+   * that is set always wins. Required in staging and production, where `local` is refused; null when unset.
+   */
+  cloud: NexgileCloud | null
   /** Git SHA from NEXGILE_VERSION, `dev` when unset. */
   version: string
   roles: ReadonlySet<PlatformRole>
@@ -378,6 +425,16 @@ export interface RunnersConfig {
    * Docker provider gives ws://): the system's authorities. Never a way to turn the check off.
    */
   tlsCaFile: string | null
+  /**
+   * RUNNER_K8S_RUNTIME_CLASS (PLT-19, D2): the Kubernetes runtime class of runner pods, for OPS-11's `kubernetes`
+   * provider (a microVM per pod). `NEXGILE_CLOUD` fills it; null on `local` and when neither is set.
+   */
+  runtimeClass: string | null
+  /**
+   * A runner provider `NEXGILE_CLOUD` names that is not built yet (`kubernetes` until OPS-11 #437): the provider stays
+   * null, as before PLT-19, and the startup line says what is pending.
+   */
+  pendingProvider: string | null
   /**
    * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
    * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
@@ -828,6 +885,7 @@ const bucketName = z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must 
 
 const EnvSchema = z.object({
   NEXGILE_ENV: z.enum(NEXGILE_ENVS).default('development'),
+  NEXGILE_CLOUD: z.string().max(40).optional(),
   NEXGILE_VERSION: z
     .string()
     .regex(/^[A-Za-z0-9._+-]{1,100}$/, 'must be 1 to 100 letters, digits or . _ + -')
@@ -880,7 +938,8 @@ const EnvSchema = z.object({
   // The audit log's guard trigger refuses deleting anything younger than 90 days (PLT-10, migration 0006).
   PLATFORM_AUDIT_RETENTION_DAYS: int(90, 36_500).default(400),
   PLATFORM_ACTIVITY_RETENTION_DAYS: int(1, 36_500).default(90),
-  PLATFORM_KEY_PROVIDER: z.string().max(100).default('local'),
+  // PLT-19: no default here, so NEXGILE_CLOUD's can apply when it is unset (`local` otherwise)
+  PLATFORM_KEY_PROVIDER: z.string().max(100).optional(),
   PLATFORM_MASTER_KEY: z.string().max(4096).optional(),
   PLATFORM_MASTER_KEYS_PREVIOUS: z.string().max(65536).optional(),
   PLATFORM_ALLOW_LOCAL_KEYS: bool.optional(),
@@ -918,6 +977,7 @@ const EnvSchema = z.object({
   GITHUB_APP_WEBHOOK_SECRET: z.string().max(4096).optional(),
   GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: z.string().max(4096).optional(),
   RUNNER_PROVIDER: z.string().max(100).optional(),
+  RUNNER_K8S_RUNTIME_CLASS: z.string().max(100).optional(),
   RUNNER_IMAGE: z.string().max(512).default(DEFAULT_RUNNER_IMAGE),
   RUNNER_START_TIMEOUT_SECONDS: int(1, 3600).default(120),
   RUNNER_STOP_GRACE_SECONDS: int(0, 600).default(60),
@@ -1042,8 +1102,15 @@ function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: str
 }
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
-function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
-  let provider: RunnerProviderKind | null = strict ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
+function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string, cloudDefaults: Pick<CloudDefaultsApplied, 'pendingRunnerProvider'>): RunnersConfig {
+  // a provider NEXGILE_CLOUD names that is not built yet leaves none, in every environment (never another one instead)
+  let provider: RunnerProviderKind | null = strict || cloudDefaults.pendingRunnerProvider !== null ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
+  let runtimeClass: string | null = null
+  if (e.RUNNER_K8S_RUNTIME_CLASS !== undefined) {
+    const name = e.RUNNER_K8S_RUNTIME_CLASS.trim()
+    if (!K8S_NAME.test(name)) problems.push(`RUNNER_K8S_RUNTIME_CLASS: "${name.slice(0, 70)}" is not a Kubernetes runtime class name (lower-case letters, digits and -, at most 63)`)
+    else runtimeClass = name
+  }
   if (e.RUNNER_PROVIDER !== undefined) {
     const name = e.RUNNER_PROVIDER.trim()
     if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
@@ -1143,6 +1210,8 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     otlpEndpoint,
     tlsCaFile,
+    runtimeClass,
+    pendingProvider: cloudDefaults.pendingRunnerProvider,
     egressPrivateAllow,
     docker: {
       network,
@@ -1451,7 +1520,7 @@ function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): N
 
 /** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
 function parseKeys(e: z.infer<typeof EnvSchema>, problems: string[]): KeysConfig {
-  const provider = e.PLATFORM_KEY_PROVIDER.trim()
+  const provider = (e.PLATFORM_KEY_PROVIDER ?? 'local').trim()
   if (!(KEY_PROVIDERS as readonly string[]).includes(provider)) {
     problems.push(
       `PLATFORM_KEY_PROVIDER: "${provider.slice(0, 40)}" is not a key provider; only local exists until a cloud KMS is chosen (see docs/cloud/secrets-and-keys.md)`,
@@ -1716,6 +1785,54 @@ export function defaultSpecsCollabConfig(overrides: Partial<SpecsCollabConfig> =
   return { ...specsCollabOf(EnvSchema.parse({}), []), ...overrides }
 }
 
+export interface CloudDefaultsApplied {
+  cloud: NexgileCloud | null
+  /** The parsed settings with the cloud's defaults filled in where a setting was not set. */
+  env: z.infer<typeof EnvSchema>
+  /** A runner provider the cloud names that is not built yet (the provider stays unset). */
+  pendingRunnerProvider: string | null
+}
+
+/**
+ * NEXGILE_CLOUD (PLT-19): checks it and fills `CLOUD_DEFAULTS` into every setting that is not set. A setting that is
+ * set always wins. A default that is not built yet (`PENDING_PROVIDERS`) is never replaced by something else: a key
+ * provider or storage driver stops startup naming the issue that builds it, and a runner provider stays unset (the
+ * workspace routes answer 503, as before PLT-19) and is shown as pending on the startup line.
+ */
+export function applyCloudDefaults(parsed: z.infer<typeof EnvSchema>, problems: string[]): CloudDefaultsApplied {
+  const strict = parsed.NEXGILE_ENV === 'staging' || parsed.NEXGILE_ENV === 'production'
+  const raw = parsed.NEXGILE_CLOUD?.trim()
+  let cloud: NexgileCloud | null = null
+  if (raw === undefined) {
+    if (strict) problems.push(`NEXGILE_CLOUD: required in ${parsed.NEXGILE_ENV} (aws, gcp, azure or oci: the cloud it runs on, which fills that cloud's defaults; see docs/cloud/platform-api.md)`)
+  } else if (!(NEXGILE_CLOUDS as readonly string[]).includes(raw)) {
+    problems.push(`NEXGILE_CLOUD: "${raw.slice(0, 40)}" is not one of ${NEXGILE_CLOUDS.join(', ')}`)
+  } else if (strict && raw === 'local') {
+    problems.push(`NEXGILE_CLOUD: local is for development and test only, not ${parsed.NEXGILE_ENV}`)
+  } else cloud = raw as NexgileCloud
+  if (cloud === null) return { cloud, env: parsed, pendingRunnerProvider: null }
+
+  const d = CLOUD_DEFAULTS[cloud]
+  const env = { ...parsed }
+  const pending = (setting: string, value: string, hint: string) =>
+    problems.push(`${setting}: ${value}, the default of NEXGILE_CLOUD=${cloud}, is not available yet (${PENDING_PROVIDERS[value] ?? 'a later issue'} adds it); ${hint}`)
+  let pendingRunnerProvider: string | null = null
+  if (env.RUNNER_PROVIDER === undefined) {
+    if ((RUNNER_PROVIDERS as readonly string[]).includes(d.runnerProvider)) env.RUNNER_PROVIDER = d.runnerProvider
+    else pendingRunnerProvider = d.runnerProvider
+  }
+  if (env.RUNNER_K8S_RUNTIME_CLASS === undefined && d.runtimeClass !== null) env.RUNNER_K8S_RUNTIME_CLASS = d.runtimeClass
+  if (env.OBJECT_STORAGE_DRIVER === undefined) {
+    if ((STORAGE_DRIVERS as readonly string[]).includes(d.storageDriver)) env.OBJECT_STORAGE_DRIVER = d.storageDriver as StorageDriver
+    else pending('OBJECT_STORAGE_DRIVER', d.storageDriver, 'set OBJECT_STORAGE_DRIVER until then')
+  }
+  if (env.PLATFORM_KEY_PROVIDER === undefined) {
+    if ((KEY_PROVIDERS as readonly string[]).includes(d.keyProvider)) env.PLATFORM_KEY_PROVIDER = d.keyProvider
+    else pending('PLATFORM_KEY_PROVIDER', d.keyProvider, 'set PLATFORM_KEY_PROVIDER=local until then (production also needs PLATFORM_ALLOW_LOCAL_KEYS=1)')
+  }
+  return { cloud, env, pendingRunnerProvider }
+}
+
 export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const problems: string[] = []
 
@@ -1741,7 +1858,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     }
     throw new ConfigError(problems)
   }
-  const e = parsed.data
+  // PLT-19: NEXGILE_CLOUD fills the settings that are not set, before any section reads them
+  const cloudDefaults = applyCloudDefaults(parsed.data, problems)
+  const e = cloudDefaults.env
 
   const roles = parseRoles(e.PLATFORM_ROLE, problems)
 
@@ -1829,7 +1948,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
-  const runners = parseRunners(e, strict, problems, process.cwd())
+  const runners = parseRunners(e, strict, problems, process.cwd(), cloudDefaults)
   const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
@@ -1845,6 +1964,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 
   return {
     env: e.NEXGILE_ENV,
+    cloud: cloudDefaults.cloud,
     version: e.NEXGILE_VERSION,
     roles,
     host: e.PLATFORM_HOST,
@@ -1939,6 +2059,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 export function redactedConfig(config: PlatformConfig): Record<string, unknown> {
   return {
     env: config.env,
+    cloud: config.cloud,
     version: config.version,
     roles: [...config.roles],
     host: config.host,
@@ -2006,6 +2127,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // "secret" in a field name would be masked by the logger: these say only whether a value is set.
     github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
     runner_provider: config.runners.provider,
+    runner_provider_pending: config.runners.pendingProvider,
+    runner_runtime_class: config.runners.runtimeClass,
     abuse_source: config.abuse.source,
     runner_image: config.runners.image,
     runner_start_timeout_seconds: config.runners.startTimeoutSeconds,
