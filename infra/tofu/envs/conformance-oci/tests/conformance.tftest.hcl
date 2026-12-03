@@ -187,7 +187,7 @@ run "the_stand_ins_cover_the_run_s_compartment_and_network" {
     error_message = "platform-api's network security group is in the run's network, in the conformance compartment."
   }
   assert {
-    condition     = !module.postgres.publicly_accessible && output.postgres.endpoint == "nexgile-confab12cd-postgres.postgresql.us-ashburn-1.oci.oraclecloud.com"
+    condition     = !module.postgres.publicly_accessible && output.postgres.endpoint == "nexgile-confab12cd-postgres.postgresql.us-ashburn-1.oci.oraclecloud.com" && output.postgres.publicly_accessible == false
     error_message = "The run's database is private."
   }
 }

@@ -135,7 +135,7 @@ run "the_platform_identity_reads_its_secrets_and_the_database" {
     error_message = "platform-api runs as object-storage's service account."
   }
   assert {
-    condition     = output.postgres.endpoint == "10.40.0.5" && output.cluster.api_endpoint != ""
+    condition     = output.postgres.endpoint == "10.40.0.5" && output.postgres.publicly_accessible == false && output.cluster.api_endpoint != ""
     error_message = "The suites read the database's private address and the cluster's endpoint."
   }
 }

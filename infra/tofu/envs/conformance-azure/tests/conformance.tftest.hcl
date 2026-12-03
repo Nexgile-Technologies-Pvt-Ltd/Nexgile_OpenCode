@@ -206,7 +206,7 @@ run "the_database_is_private_and_platform_api_has_an_identity" {
   command = apply
 
   assert {
-    condition     = !module.postgres.publicly_accessible && output.postgres.endpoint == "nexgile-confab12cd-postgres.postgres.database.azure.com"
+    condition     = !module.postgres.publicly_accessible && output.postgres.endpoint == "nexgile-confab12cd-postgres.postgres.database.azure.com" && output.postgres.publicly_accessible == false
     error_message = "The run's database answers only through its private endpoint."
   }
   assert {

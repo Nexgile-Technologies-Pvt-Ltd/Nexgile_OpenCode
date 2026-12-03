@@ -15,11 +15,12 @@ output "cluster" {
 }
 
 output "postgres" {
-  description = "The run's database: endpoint, port and the admin secret's reference (never its value)."
+  description = "The run's database: endpoint, port, the admin secret's reference (never its value), and whether it is open to the internet (never)."
   value = {
-    endpoint         = module.postgres.endpoint
-    port             = module.postgres.port
-    admin_secret_ref = module.postgres.admin_secret_ref
+    endpoint            = module.postgres.endpoint
+    port                = module.postgres.port
+    admin_secret_ref    = module.postgres.admin_secret_ref
+    publicly_accessible = module.postgres.publicly_accessible
   }
 }
 

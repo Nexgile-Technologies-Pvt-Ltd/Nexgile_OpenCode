@@ -13,7 +13,7 @@ clouds. The desktop app uses none of this.
 | The cluster on all four clouds, the CDN on AWS and GCP | On `main`, tested on mocked providers |
 | `api-service` and `runner-hosts` on AWS, `envs/staging` | Written; wait on a security exception for internet egress (#416) |
 | `api-service` on GCP, Azure and OCI; `cdn-static-site` on Azure and OCI | Being written (OPS-02 M2) |
-| OPS-17's conformance environments for GCP, Azure and OCI | On `main`, tested on mocked providers; the workflow and the accounts (#378) to come |
+| OPS-17's conformance environments for GCP, Azure and OCI, and their workflow | On `main`, tested on mocked providers and fakes; the first run waits on the accounts ([Conformance runs](#conformance-runs), #378) |
 | Applying staging, then production | Waits on Aryan's AWS accounts (#378) |
 | The operator and read-only support roles (OPS-02 step 8) | Not written yet (M4) |
 
@@ -155,6 +155,73 @@ Steps that OpenTofu's providers cannot do, run once per environment by the engin
 | GCP | After the first apply: write the database admin password into the empty `admin_secret_ref` secret. |
 | Azure | After the first apply: sign the zone with `az network dns dnssec-config create --resource-group nexgile-<env> --zone-name <domain>`, then add its DS record at the parent (the azurerm provider cannot turn DNSSEC on). |
 | OCI | Certificates: OCI issues no public certificates, so `certificate_names` stays empty until #416 decides where they come from. |
+
+## Conformance runs
+
+[`.github/workflows/cloud-conformance.yml`](../../.github/workflows/cloud-conformance.yml) (OPS-17) runs on Mondays at
+04:37 UTC and by hand (input `cloud`). For each of GCP, Azure and OCI one job, in the `conformance` environment, does
+this with [`scripts/ci/cloud-conformance.ts`](../../scripts/ci/cloud-conformance.ts):
+
+1. **Names the run.** `env = conf<run>`, where `<run>` is six letters and digits from the workflow run's id and attempt,
+   and every resource carries `nexgile:expires`, 24 hours on. A missing or malformed variable stops the job here, named
+   (never with its value).
+2. **Logs in with the job's GitHub OIDC token.** No cloud key is stored: the job alone has `id-token: write`, and each
+   cloud trusts tokens whose subject is `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`.
+3. **Applies** `infra/tofu/envs/conformance-<cloud>` ([infra/tofu/README.md](../../infra/tofu/README.md)). The state stays
+   on the job's disk.
+4. **Runs the suites.** Today: the environment itself (its outputs complete and of the run, its database closed to the
+   internet). The runner provider contract, `hosted.test.ts`' contract, the break-out suite, the isolation suite and
+   PLT-19's and PLT-20's contracts are listed as skipped, each with what it waits on (runner hosts and `api-service` on
+   these clouds, #416 and OPS-11; the isolation suite's conformance target; PLT-19 and PLT-20).
+5. **Destroys, even after a failure.** It logs in again first (OCI's session token lasts an hour), then tries three
+   times, a minute apart.
+6. **Checks that nothing is left.** It asks the cloud's own listing for anything carrying the run's `nexgile:expires`:
+   Cloud Asset Inventory on GCP (also by name), `az resource list` and the resource group on Azure, OCI Search on OCI.
+   The listing lags, so it asks again each minute for up to ten minutes. What a cloud keeps by design is reported as
+   scheduled, not left: GCP's key rings, keys and key versions (GCP never deletes a key ring; the versions are destroyed
+   a week on), and OCI's vaults, keys and secrets pending deletion.
+7. **Attaches the reports** (`conformance-<cloud>`, kept 90 days) and writes them to the job's summary.
+
+If a job dies before its destroy, the clean-up job (OPS-17 step 4) deletes what the run left once its
+`nexgile:expires` has passed.
+
+### Setting up the accounts (Aryan, #378)
+
+In GitHub (Settings → Environments), create the environment `conformance`, limited to the `main` branch, so only runs of
+`main` get its tokens and values. Its variables, and on OCI one secret:
+
+| Variable | Cloud | What |
+|---|---|---|
+| `NEXGILE_CONFORMANCE_BUDGET_USD` | all | The monthly budget each run sets on its account, in whole US dollars |
+| `NEXGILE_CONFORMANCE_ALERT_EMAILS` | all | Where the budget's alerts go: email addresses, comma-separated (OCI sends email only) |
+| `NEXGILE_CONFORMANCE_GCP_PROJECT` | GCP | The conformance project's id |
+| `NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER` | GCP | `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` |
+| `NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT` | GCP | The service account the workflow acts as; it also administers the run's cluster |
+| `NEXGILE_CONFORMANCE_AZURE_TENANT_ID` | Azure | The Microsoft Entra tenant's id |
+| `NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID` | Azure | The conformance subscription's id |
+| `NEXGILE_CONFORMANCE_AZURE_CLIENT_ID` | Azure | The client id of the app registration the workflow signs in as |
+| `NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID` | Azure | The object id of that app's service principal; it administers the run's cluster |
+| `NEXGILE_CONFORMANCE_OCI_TENANCY_ID` | OCI | The tenancy's OCID |
+| `NEXGILE_CONFORMANCE_OCI_COMPARTMENT_ID` | OCI | The conformance compartment's OCID |
+| `NEXGILE_CONFORMANCE_OCI_REGION` | OCI | The region, such as `us-ashburn-1` |
+| `NEXGILE_CONFORMANCE_OCI_DOMAIN_URL` | OCI | The identity domain's URL (`https://idcs-<id>.identity.oraclecloud.com`) |
+| `NEXGILE_CONFORMANCE_OCI_CLIENT_ID` | OCI | The client id of the domain's confidential application that exchanges the job's token |
+| `NEXGILE_CONFORMANCE_OCI_ADMIN_GROUP_ID` | OCI | The OCID of the group that administers the run's cluster |
+| `NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET` (secret) | OCI | That application's client secret |
+
+Each cloud, once:
+
+| Cloud | Setup |
+|---|---|
+| GCP | A project of its own with billing, and the [one-time steps](#one-time-steps-by-cloud) (its APIs and Cloud SQL's service agent), plus `cloudasset.googleapis.com` for the leftover listing. A workload identity pool with an OIDC provider: issuer `https://token.actions.githubusercontent.com`, attribute mapping `google.subject=assertion.sub`, attribute condition `assertion.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && assertion.environment == 'conformance'`, and the default audience (the job asks for a token with the provider's own name). A service account with `roles/owner` on the project (a run grants roles on its keys, secrets and buckets) and `roles/cloudasset.viewer`; `roles/iam.workloadIdentityUser` on that service account for `principal://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/subject/repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`. |
+| Azure | A subscription of its own. An app registration with a federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`, audience `api://AzureADTokenExchange`. Its service principal has Owner on the subscription (a run assigns roles on its vault and cluster). The subscription's resource providers for AKS, PostgreSQL flexible servers, Key Vault, Container Registry, networking and budgets are registered (`az provider register`). |
+| OCI | A compartment of its own (the runs share it; each run's names are its own). In the tenancy's identity domain: a confidential application allowed the client-credentials grant, whose client id and secret are the variable and the secret above; an identity propagation trust (type JWT) with issuer `https://token.actions.githubusercontent.com`, public key endpoint `https://token.actions.githubusercontent.com/.well-known/jwks`, that application among its OAuth clients, and impersonation of a service user for the subject `repo:Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode:environment:conformance`; that service user in a group whose policies allow it to manage all resources in the compartment, to manage dynamic groups in the tenancy (each run makes one) and to inspect compartments in the tenancy. |
+
+**OCI's token exchange is not confirmed.** Oracle documents the exchange (`grant_type` token exchange,
+`requested_token_type=urn:oci:token-type:oci-upst`, a `public_key` the session token is bound to), but not three
+things the run relies on: that GitHub is accepted as an issuer, the form of `public_key` (the run sends its RSA public
+key as base64 DER `SubjectPublicKeyInfo`), and which audience the trust checks (the run asks GitHub for a token whose
+audience is the domain's URL). The first run settles them: the login step reports the status the domain answered with.
 
 ## Changing an environment
 
