@@ -104,8 +104,10 @@ jobs:
       - name: Start the local stack
         run: bun run cloud:dev --detach
         env:
-          # OPS-04's Help menu shows only with a status page (apps/web/e2e/help-menu.e2e.ts)
+          # OPS-04's Help menu shows only with a status page (apps/web/e2e/help-menu.e2e.ts), and OPS-10's
+          # "Send feedback" only with a feedback address (apps/web/e2e/beta.e2e.ts)
           NEXGILE_WEB_PUBLIC_STATUS_URL: http://127.0.0.1:5180/status-page-e2e
+          NEXGILE_WEB_PUBLIC_FEEDBACK_URL: http://127.0.0.1:5180/feedback-e2e
 
       - name: Stack suite, @smoke
         env:

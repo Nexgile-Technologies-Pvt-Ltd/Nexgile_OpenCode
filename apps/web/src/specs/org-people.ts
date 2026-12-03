@@ -1,0 +1,52 @@
+/**
+ * The organisation's people for the Members tab (SPC-16 step 5): PLT-04's `GET …/members`, 100 a page, at most 2,000
+ * people (PLT-04 has no search). They are kept in memory for the page only. The type-ahead matches display names
+ * (and emails, which PLT-04 gives only to organisation owners and admins) without case or accents, leaves out the
+ * project's members, and lists at most 50: past that it asks for more letters.
+ */
+import type { Member, PlatformClient } from '@nexgile/platform-client'
+
+export const ORG_PEOPLE_MAX_PAGES = 20
+export const PICKER_MAX_SHOWN = 50
+
+export interface OrgPeople {
+  people: Member[]
+  /** More people exist than were read (2,000). */
+  truncated: boolean
+}
+
+export async function loadOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
+  const people: Member[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < maxPages; page += 1) {
+    const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    people.push(...answer.items)
+    if (!answer.nextCursor || answer.nextCursor === cursor) return { people, truncated: false }
+    cursor = answer.nextCursor
+  }
+  return { people, truncated: true }
+}
+
+/** Lower case without accents, for matching ("Élodie" matches "elo"). */
+export function folded(text: string): string {
+  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
+export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnamed: string): string {
+  return person.displayName || person.email || unnamed
+}
+
+export interface PickerMatches {
+  shown: Member[]
+  /** More people match than are shown: type more letters. */
+  more: boolean
+}
+
+/** The people the type-ahead offers for `query`: not already in the project, matching by name or email. */
+export function matchPeople(people: readonly Member[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches {
+  const needle = folded(query.trim())
+  if (needle === '') return { shown: [], more: false }
+  const found = people.filter(p => !exclude.has(p.userId) && (folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle)))
+  found.sort((a, b) => (a.displayName ?? a.email ?? '').localeCompare(b.displayName ?? b.email ?? ''))
+  return { shown: found.slice(0, max), more: found.length > max }
+}

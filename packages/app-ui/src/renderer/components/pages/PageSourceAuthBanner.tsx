@@ -18,6 +18,7 @@ import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
+import { useRoleAllows } from '@/host'
 import type { LoadedPage } from '@nexgile/shared/pages/types'
 import type { LoadedSource } from '../../../shared/types'
 
@@ -72,6 +73,8 @@ export function PageSourceAuthBanner({ workspaceId, page, sources, className }: 
   const { navigate } = useNavigation()
   const [busySlug, setBusySlug] = React.useState<string | null>(null)
   const [credentialTarget, setCredentialTarget] = React.useState<LoadedSource | null>(null)
+  // A workspace's viewers never sign a source in (WEB-16, D11); always true on desktop
+  const mayReconnect = useRoleAllows('oauth:start')
 
   const needing = React.useMemo(() => {
     const granted = grantedSourceSlugs(page)
@@ -116,7 +119,7 @@ export function PageSourceAuthBanner({ workspaceId, page, sources, className }: 
     }
   }, [handleOAuth, navigate, t])
 
-  if (needing.length === 0) return null
+  if (needing.length === 0 || !mayReconnect) return null
 
   return (
     // Needs-you banner: info tint + hairline in the info role (amber), one primary Reconnect per source

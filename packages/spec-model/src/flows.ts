@@ -274,7 +274,8 @@ export function buildDesignTemplate(featureName: string, level: DesignLevel = 'h
   return (level === 'low-level' ? lld : hld).join('\n');
 }
 
-const DESIGN_GUIDE: Record<DesignLevel, string> = {
+/** How design.md is written at each level (the desktop phase prompts and SAG-01's agent jobs). */
+export const DESIGN_GUIDE: Record<DesignLevel, string> = {
   'high-level':
     'Write design.md as a High-Level Design: Overview, Architecture (a mermaid diagram where it helps), Components, Data Flow, Key Decisions with trade-offs, Risks and Non-Functional Requirements. Stay at the level of components and their contracts.',
   'low-level':

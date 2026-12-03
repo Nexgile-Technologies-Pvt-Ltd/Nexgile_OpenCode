@@ -7,10 +7,14 @@
  *   the page shows (the switcher only navigates; this is where the switch happens);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages);
  * - an organisation an operator suspended (OPS-13, the membership's `suspended`) shows the suspension page instead,
- *   without the switch (its routes answer 403 `org_suspended`).
+ *   without the switch (its routes answer 403 `org_suspended`);
+ * - a deleted organisation is no longer a membership: its owners' email links to
+ *   `/o/<slug>/settings/data#restore=<orgId>`, where the restore page shows instead of the not-found page (OPS-07,
+ *   `privacy/restore-target.ts`); it asks nothing before its button is pressed, so it reveals nothing either.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, lazy, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { OrgRole } from '@nexgile/platform-client'
+import { restoreTargetOf } from '../privacy/restore-target'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
@@ -26,6 +30,8 @@ export interface CurrentOrg {
 }
 
 const CurrentOrgContext = createContext<CurrentOrg | null>(null)
+
+const RestoreOrgPage = lazy(() => import('../privacy/RestoreOrgPage'))
 
 /** The organisation of the `/o/:orgSlug/…` page this is under, or null outside `OrgRoute`. */
 export function useOptionalCurrentOrg(): CurrentOrg | null {
@@ -84,7 +90,10 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the membership's fields above
   const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role } : null), [orgKey])
 
-  if (!org || !value) return <NotFoundPage />
+  if (!org || !value) {
+    const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
+    return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotFoundPage />
+  }
   if (suspended) return <SuspendedPage orgName={org.name} others={(session?.memberships ?? []).filter(m => m.orgId !== org.orgId && !m.suspended)} />
   const mine = state && state.orgId === org.orgId && state.round === round ? state : null
   // Shown once the session names it, or once the switch answered (a platform that still names

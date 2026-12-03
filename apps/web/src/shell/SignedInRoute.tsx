@@ -3,22 +3,31 @@
  * shows once `GET /api/v1/me` says who is signed in. Signed out (at load, after a 401, or when
  * another tab signed out), the tab goes to `/sign-in?returnTo=<path and query>`. When the platform
  * does not answer, the error screen offers Retry; it never sends a signed-in person to sign in.
+ * OPS-07: the restore link of a deleted organisation's email carries its id in the fragment, which `returnTo` never
+ * keeps; it goes into the query first (`withRestoreInQuery`), so the restore page shows after the sign-in.
+ * OPS-14: while the legal documents are to be accepted (state `legal`), the acceptance screen shows instead of the page,
+ * which shows once they are.
  */
-import { useEffect, type ReactNode } from 'react'
+import { lazy, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { ErrorScreen } from './ErrorScreen'
 import { LoadingScreen } from './LoadingScreen'
 import { requestIdOf } from './errors'
+import { withRestoreInQuery } from '../privacy/restore-target'
 import { currentReturnTo } from './return-to'
 import { requireSignedIn, useSession } from './session'
+
+/** OPS-14's acceptance screen (its own chunk: most sessions never see it). */
+export const AcceptScreen = lazy(() => import('../legal/AcceptScreen'))
 
 export function SignedInRoute({ children }: { children: ReactNode }) {
   const { state, error, refresh } = useSession()
   useEffect(() => {
-    if (state === 'signed-out') requireSignedIn(currentReturnTo())
+    if (state === 'signed-out') requireSignedIn(currentReturnTo(withRestoreInQuery(window.location)))
   }, [state])
   if (state === 'signed-in') return <>{children}</>
+  if (state === 'legal') return <AcceptScreen />
   if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
   return <LoadingScreen />
 }

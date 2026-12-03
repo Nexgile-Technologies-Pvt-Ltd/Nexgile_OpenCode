@@ -57,6 +57,14 @@ export class FlagsStore {
     return this.values.get(scope)?.[key] !== false
   }
 
+  /**
+   * Whether the platform said `key` is on in `scope`. Unlike `isOn`, an answer not received yet, a failed load and a
+   * key the answer does not have all read as off: for what is shown only while a flag is on (OPS-10's beta badge).
+   */
+  isSetOn(scope: FlagScope, key: FlagKey): boolean {
+    return this.values.get(scope)?.[key] === true
+  }
+
   /** Whether an answer for `scope` has arrived. */
   hasAnswer(scope: FlagScope): boolean {
     return this.values.has(scope)

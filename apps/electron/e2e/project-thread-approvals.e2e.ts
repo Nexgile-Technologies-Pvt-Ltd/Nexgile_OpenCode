@@ -21,7 +21,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, messageText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { closeProjectPanel, openProjectPanel } from './support/project-page'
+import { closeProjectPanel, openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 
@@ -160,6 +160,7 @@ async function openProject(app: ElectronApplication, window: Page, home: string,
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   const projectSlug = await window.evaluate(async (autoMode) => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     const [workspace] = await api.getWorkspaces()

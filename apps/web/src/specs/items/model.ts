@@ -1,0 +1,240 @@
+/**
+ * What the work item views show, as data (SPC-10 step 7), so it is tested without a browser: the words of each status,
+ * priority, type and history source; which statuses a person may pick; which fields a task line owns; one history
+ * entry as words; how many task lines of a `tasks.md` have no item yet; and the change to send again after a
+ * `version_conflict`.
+ *
+ * Every i18n key is spelt out in full here, so the coverage lint finds it.
+ */
+import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import { WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
+
+type WorkItemPrState = (typeof WORK_ITEM_PR_STATES)[number]
+
+export const STATUS_KEYS: Readonly<Record<WorkItemStatus, string>> = {
+  backlog: 'specs.workItems.status.backlog',
+  ready: 'specs.workItems.status.ready',
+  blocked: 'specs.workItems.status.blocked',
+  in_progress: 'specs.workItems.status.inProgress',
+  in_review: 'specs.workItems.status.inReview',
+  done: 'specs.workItems.status.done',
+  canceled: 'specs.workItems.status.canceled',
+}
+
+export const PRIORITY_KEYS: Readonly<Record<WorkItemPriority, string>> = {
+  urgent: 'specs.workItems.priority.urgent',
+  high: 'specs.workItems.priority.high',
+  medium: 'specs.workItems.priority.medium',
+  low: 'specs.workItems.priority.low',
+  none: 'specs.workItems.priority.none',
+}
+
+export const ITEM_TYPE_KEYS: Readonly<Record<WorkItemType, string>> = {
+  feature: 'specs.workItems.type.feature',
+  bug: 'specs.workItems.type.bug',
+  chore: 'specs.workItems.type.chore',
+  test: 'specs.workItems.type.test',
+  docs: 'specs.workItems.type.docs',
+}
+
+export const SOURCE_KEYS: Readonly<Record<WorkItemEventSource, string>> = {
+  person: 'specs.workItems.source.person',
+  agent: 'specs.workItems.source.agent',
+  automation: 'specs.workItems.source.automation',
+  mcp: 'specs.workItems.source.mcp',
+  api: 'specs.workItems.source.api',
+  tasks_md: 'specs.workItems.source.tasksMd',
+  github: 'specs.workItems.source.github',
+  system: 'specs.workItems.source.system',
+}
+
+export const PR_STATE_KEYS: Readonly<Record<WorkItemPrState, string>> = {
+  open: 'specs.workItems.pr.open',
+  draft: 'specs.workItems.pr.draft',
+  merged: 'specs.workItems.pr.merged',
+  closed: 'specs.workItems.pr.closed',
+}
+
+/** The words of each field a history entry names. */
+export const FIELD_KEYS: Readonly<Record<string, string>> = {
+  title: 'specs.workItems.field.title',
+  status: 'specs.workItems.field.status',
+  priority: 'specs.workItems.field.priority',
+  type: 'specs.workItems.field.type',
+  assignee: 'specs.workItems.field.assignee',
+  parent: 'specs.workItems.field.parent',
+  phase: 'specs.workItems.field.phase',
+  startDate: 'specs.workItems.field.startDate',
+  dueDate: 'specs.workItems.field.dueDate',
+  labels: 'specs.workItems.field.labels',
+  purpose: 'specs.workItems.field.purpose',
+  acceptance: 'specs.workItems.field.acceptance',
+  outOfScope: 'specs.workItems.field.outOfScope',
+  requirementIds: 'specs.workItems.field.requirementIds',
+  blockedReason: 'specs.workItems.field.blockedReason',
+  spec: 'specs.workItems.field.spec',
+  dependencies: 'specs.workItems.field.dependencies',
+  links: 'specs.workItems.field.links',
+  detached: 'specs.workItems.field.detached',
+}
+
+/** The statuses the status menu offers, in the order of the work: Canceled is its own button (cancel and restore). */
+export const PICKABLE_STATUSES = ['backlog', 'ready', 'in_progress', 'in_review', 'blocked', 'done'] as const satisfies readonly WorkItemStatus[]
+
+/** The list's status filter: every status, Canceled last. */
+export const FILTER_STATUSES = [...PICKABLE_STATUSES, 'canceled'] as const satisfies readonly WorkItemStatus[]
+
+/** What the person may do on an item page, from the project's `allowed`. */
+export interface ItemRights {
+  edit: boolean
+  comment: boolean
+  remove: boolean
+}
+
+export function itemRights(allowed: readonly string[]): ItemRights {
+  return { edit: allowed.includes('workItem.write'), comment: allowed.includes('document.comment'), remove: allowed.includes('workItem.delete') }
+}
+
+/**
+ * Whether the item's task line in `tasks.md` sets its title, requirement ids and parent (they are changed in the
+ * document, and the page shows them read-only with a link there). A detached item (its line removed) owns them again.
+ */
+export function taskOwned(item: Pick<WorkItem, 'taskRef' | 'detachedAt' | 'status'>): boolean {
+  return item.taskRef !== null && item.detachedAt === null && item.status !== 'canceled'
+}
+
+export interface Words {
+  key: string
+  values: Record<string, unknown>
+}
+
+const text = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') return ''
+  if (Array.isArray(value)) return value.map(text).filter(Boolean).join(', ')
+  if (typeof value === 'object') {
+    const v = value as Record<string, unknown>
+    // a dependency `{ waitsFor }`, a pull request `{ repo, number }`, a thread `{ threadId }`, an item `{ key }`
+    if (typeof v.repo === 'string' && typeof v.number === 'number') return `${v.repo}#${v.number}`
+    return text(v.waitsFor ?? v.key ?? v.threadId ?? v.title ?? v.name ?? '')
+  }
+  return String(value)
+}
+
+/** A status value of an entry as its words' key (an unknown value shows as written). */
+const statusWord = (value: unknown, t: (key: string) => string): string =>
+  typeof value === 'string' && value in STATUS_KEYS ? t(STATUS_KEYS[value as WorkItemStatus]) : text(value)
+
+/**
+ * One history entry as words: who (or what) changed which field from what to what. Description sections are recorded
+ * without their text, so they say only that they changed; people are named by the page (`person`).
+ */
+export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>, t: (key: string) => string, person: (userId: string) => string | null): Words {
+  const field = FIELD_KEYS[event.field] ? t(FIELD_KEYS[event.field] as string) : event.field
+  switch (event.field) {
+    case 'created':
+      return { key: 'specs.workItems.history.created', values: {} }
+    case 'copiedFrom':
+      return { key: 'specs.workItems.history.copiedFrom', values: { key: text(event.old) } }
+    case 'status':
+      return { key: 'specs.workItems.history.changed', values: { field, from: statusWord(event.old, t), to: statusWord(event.new, t) } }
+    case 'priority':
+      return { key: 'specs.workItems.history.changed', values: { field, from: t(PRIORITY_KEYS[event.old as WorkItemPriority] ?? String(event.old)), to: t(PRIORITY_KEYS[event.new as WorkItemPriority] ?? String(event.new)) } }
+    case 'type':
+      return { key: 'specs.workItems.history.changed', values: { field, from: t(ITEM_TYPE_KEYS[event.old as WorkItemType] ?? String(event.old)), to: t(ITEM_TYPE_KEYS[event.new as WorkItemType] ?? String(event.new)) } }
+    case 'assignee': {
+      const name = (id: unknown) => (typeof id === 'string' ? person(id) ?? t('specs.workItems.formerMember') : t('specs.workItems.unassigned'))
+      return { key: 'specs.workItems.history.changed', values: { field, from: name(event.old), to: name(event.new) } }
+    }
+    case 'purpose':
+    case 'acceptance':
+    case 'outOfScope':
+      return { key: 'specs.workItems.history.edited', values: { field } }
+    case 'detached':
+      return { key: event.new === true ? 'specs.workItems.history.detached' : 'specs.workItems.history.attached', values: {} }
+    case 'dependencies':
+    case 'links': {
+      const added = event.new !== null && event.new !== undefined
+      return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value: text(added ? event.new : event.old) } }
+    }
+    default: {
+      const from = text(event.old)
+      const to = text(event.new)
+      if (from === '') return { key: 'specs.workItems.history.set', values: { field, to } }
+      if (to === '') return { key: 'specs.workItems.history.cleared', values: { field } }
+      return { key: 'specs.workItems.history.changed', values: { field, from, to } }
+    }
+  }
+}
+
+/** A task line as the bar counts it: its id and the key of its `_Item:` line, if any. */
+export interface TaskLineKey {
+  id: string
+  itemKey: string | null
+}
+
+/**
+ * How many task lines get a new item on **Create work items**: lines without a key, with a malformed key, with a key
+ * of no item of this spec (`known`), or with a key an earlier line already used (a pasted copy). Mirrors the server's
+ * `planGeneration`, which decides.
+ */
+export function newTaskLineCount(lines: readonly TaskLineKey[], known: ReadonlySet<string>): number {
+  const used = new Set<string>()
+  let count = 0
+  for (const line of lines) {
+    const key = line.itemKey
+    if (!key || !WORK_ITEM_KEY_PATTERN.test(key) || !known.has(key) || used.has(key)) {
+      count += 1
+      continue
+    }
+    used.add(key)
+  }
+  return count
+}
+
+/** What a task line's chip shows of its item. */
+export interface ChipParts {
+  key: string
+  status: WorkItemStatus
+  statusKey: string
+  assignee: { name: string; initials: string } | null
+}
+
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const letters = words.length > 1 ? [words[0]!, words[words.length - 1]!] : words
+  return letters.map(w => Array.from(w)[0]?.toUpperCase() ?? '').join('') || '?'
+}
+
+export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>, formerName: string): ChipParts {
+  const name = item.assigneeId ? (item.assigneeFormer ? formerName : item.assigneeName ?? formerName) : null
+  return { key: item.key, status: item.status, statusKey: STATUS_KEYS[item.status], assignee: name ? { name, initials: initialsOf(name) } : null }
+}
+
+export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
+
+/**
+ * The change to send again on top of the item as it is now, after a `version_conflict` ("Reload and apply my change
+ * again"): the person's fields over the current version. Fields the change does not name stay as the other person left
+ * them.
+ */
+export function reapply(change: ItemChange, current: Pick<WorkItem, 'version'>): UpdateWorkItemBody {
+  return { ...change, version: current.version } as UpdateWorkItemBody
+}
+
+/** A list of label names typed with commas. */
+export function parseLabels(value: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of value.split(',')) {
+    const name = raw.trim()
+    if (!name || seen.has(name.toLowerCase())) continue
+    seen.add(name.toLowerCase())
+    out.push(name)
+  }
+  return out
+}
+
+/** The acceptance lines of a textarea, one a line. */
+export function parseAcceptance(value: string): string[] {
+  return value.split('\n').map(line => line.trim()).filter(Boolean)
+}

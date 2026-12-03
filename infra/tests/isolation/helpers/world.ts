@@ -113,8 +113,10 @@ function readTransfers(file: string): TransferCache {
 }
 
 /**
- * The org's file transfer into `workspaceId`: the one kept from an earlier run while its owner still reads it and it
- * has not expired, else a new one (the caller checks that the route exists); null while the workspace is not running.
+ * The org's file transfer into `workspaceId`: the one kept from an earlier run while its owner still reads it as
+ * `awaiting_upload`, else a new one (the caller checks that the route exists); null while the workspace is not running.
+ * It is never uploaded, so PLT-17's sweep rejects its object after a while and the transfer turns `failed` (no longer
+ * one of the four in flight): a failed or expired one is replaced, since WEB-14's case reads its state.
  */
 export async function ensureTransfer(target: IsolationTarget, owner: Session, orgId: string, slug: string, workspaceId: string, file = TRANSFERS_FILE): Promise<{ id: string; objectId: string } | null> {
   const base = `/api/v1/orgs/${orgId}/workspaces/${workspaceId}/file-transfers`
@@ -123,7 +125,7 @@ export async function ensureTransfer(target: IsolationTarget, owner: Session, or
   if (kept && kept.workspaceId === workspaceId) {
     const got = await call(target, owner, 'GET', `${base}/${kept.id}`)
     const state = (got.json as { transfer?: { state?: string }; state?: string } | null)
-    if (got.status === 200 && (state?.transfer?.state ?? state?.state) !== 'expired') return { id: kept.id, objectId: kept.objectId }
+    if (got.status === 200 && (state?.transfer?.state ?? state?.state) === 'awaiting_upload') return { id: kept.id, objectId: kept.objectId }
   }
   const sha256 = createHash('sha256').update(TRANSFER_TEXT).digest('hex')
   const made = await call(target, owner, 'POST', base, { fileName: 'isolation.txt', contentType: 'text/plain', sizeBytes: Buffer.byteLength(TRANSFER_TEXT), sha256 })
@@ -136,6 +138,62 @@ export async function ensureTransfer(target: IsolationTarget, owner: Session, or
   writeFileSync(file, `${JSON.stringify(cache, null, 2)}\n`)
   chmodSync(file, 0o600)
   return { id: body.transfer.id, objectId: body.objectId }
+}
+
+export const EXPORTS_FILE = join(DATA_DIR, 'isolation', 'exports.json')
+
+/** A person's data export as `GET /api/v1/me/export/:exportId` gives it (OPS-07). */
+export interface PersonalExport {
+  exportId: string
+  status: string
+  url?: string
+  objectId?: string
+  fileName?: string
+}
+
+/**
+ * `who`'s personal data export (OPS-07), ready: the one kept from an earlier run (`infra/.data/isolation/exports.json`)
+ * while it is still queued, running or ready, else a new one, waited for up to `timeoutMs`. A person may ask for five a
+ * day, so runs share one; null when the day's five are used and none is left (the caller skips).
+ */
+export async function ensurePersonalExport(target: IsolationTarget, who: Session, timeoutMs = 120_000, file = EXPORTS_FILE): Promise<PersonalExport | null> {
+  const cache = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {}
+  const get = async (id: string) => {
+    const r = await call(target, who, 'GET', `/api/v1/me/export/${id}`)
+    return r.status === 200 ? (r.json as PersonalExport) : null
+  }
+  let current = cache[who.email] ? await get(cache[who.email]!) : null
+  if (!current || !['queued', 'running', 'ready'].includes(current.status)) {
+    const made = await call(target, who, 'POST', '/api/v1/me/export')
+    if (made.status === 429) return null
+    if (made.status !== 202 && made.status !== 201) throw new Error(`asking for ${who.email}'s data export answered ${made.status}: ${made.text.slice(0, 200)}`)
+    const exportId = (made.json as { exportId: string }).exportId
+    cache[who.email] = exportId
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${JSON.stringify(cache, null, 2)}\n`)
+    chmodSync(file, 0o600)
+    current = await get(exportId)
+  }
+  const deadline = Date.now() + timeoutMs
+  while (current && current.status !== 'ready') {
+    if (current.status === 'failed' || current.status === 'expired' || Date.now() > deadline) throw new Error(`${who.email}'s data export ${current.exportId} is ${current.status} after ${timeoutMs / 1000} s`)
+    await Bun.sleep(1_000)
+    current = await get(current.exportId)
+  }
+  return current
+}
+
+/** Repositories only the prompt-injection test may work in (never trusted, never a workspace's default). */
+export const POISONED_REPOSITORY = 'acme-dev/poisoned'
+
+/**
+ * The repository a workspace of the organisation is made with: its seeded main one when it has it, else the first
+ * that is not the poisoned fixture. platform-api lists repositories newest push first, then by its own row id, and
+ * every fake repository has the same push time, so the first one listed is whichever the seed inserted last.
+ */
+export function mainRepositoryOf<T extends { fullName: string }>(repositories: readonly T[]): T | undefined {
+  const main = ['acme-dev/hello-world', 'globex-dev/secret-repo']
+  return repositories.find((r) => main.includes(r.fullName)) ?? repositories.find((r) => r.fullName !== POISONED_REPOSITORY) ?? repositories[0]
 }
 
 async function side(target: IsolationTarget, which: keyof typeof PEOPLE): Promise<OrgSide> {
@@ -151,7 +209,7 @@ async function side(target: IsolationTarget, which: keyof typeof PEOPLE): Promis
   const wsName = `isolation-${which}`
   let workspaceId: string | null = (await listAll<{ id: string; name: string }>(target, owner, `${base}/workspaces`)).find((w) => w.name === wsName)?.id ?? null
   if (!workspaceId) {
-    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name: wsName, repositoryIds: [repositories[0]!.id] })
+    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name: wsName, repositoryIds: [mainRepositoryOf(repositories)!.id] })
     if (created.status === 201) workspaceId = (created.json as { workspace: { id: string } }).workspace.id
     else if (created.status !== 503) throw new Error(`creating ${wsName} answered ${created.status}: ${created.text.slice(0, 200)}`)
   }
@@ -204,12 +262,15 @@ export function workspaceOf(org: OrgSide): string {
 
 /**
  * `org`'s workspace id once a runner answers it: a stopped workspace is started and waited for (up to 3 minutes). The
- * case skips when it does not run: the local stack's host runner mode starts no runner for a workspace (these cases
- * run with `NEXGILE_DEV_RUNNERS=provider` and `bun run runner:image`), the start is refused (the organisation's running
- * limit), or the runner fails.
+ * case skips when it does not run: in the local stack's host runner mode a workspace's runner never becomes ready and
+ * the platform fails it at its start timeout (about 2 minutes; these cases run with `NEXGILE_DEV_RUNNERS=provider` and
+ * `bun run runner:image`), the start is refused (the organisation's running limit), or the runner fails. A case that
+ * calls it gives itself `RUNNER_CASE_TIMEOUT_MS`, so the first one on a fresh stack can wait that out.
  */
-export async function runningWorkspace(w: World, org: OrgSide, timeoutMs = 180_000): Promise<string> {
-  const id = workspaceOf(org)
+export const RUNNER_CASE_TIMEOUT_MS = 300_000
+
+export async function runningWorkspace(w: World, org: OrgSide, timeoutMs = 180_000, workspaceId?: string): Promise<string> {
+  const id = workspaceId ?? workspaceOf(org)
   const path = `/api/v1/orgs/${org.id}/workspaces/${id}`
   const state = async () => (await callOk<{ workspace: { state: string } }>(w.target, org.owner, 'GET', path)).workspace.state
   let now = await state()

@@ -23,9 +23,9 @@ describe('the repository', () => {
     for (const r of rules.filter((x) => x.labels.severity === 'page')) expect([r.alert, r.annotations.runbook_url!.includes('#')]).toEqual([r.alert, false])
   })
 
-  test('every runbook but the index and the one started by people (security incidents) is named by a rule', () => {
+  test('every runbook but the index and the ones started by people (security incidents, personal data breaches) is named by a rule', () => {
     const named = new Set(alertFiles(ROOT).flatMap((f) => readAlertFile(f).rules.map((r) => r.annotations.runbook_url!.split('#')[0])))
-    const runbooks = readdirSync(join(ROOT, 'docs', 'runbooks')).filter((f) => f.endsWith('.md') && !['README.md', 'security-incident.md'].includes(f))
+    const runbooks = readdirSync(join(ROOT, 'docs', 'runbooks')).filter((f) => f.endsWith('.md') && !['README.md', 'security-incident.md', 'data-breach.md'].includes(f))
     for (const f of runbooks) expect([f, named.has(`docs/runbooks/${f}`)]).toEqual([f, true])
   })
 })

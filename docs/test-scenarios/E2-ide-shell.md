@@ -310,7 +310,7 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 
 - `packages/shared/src/sessions/__tests__/additional-directories.test.ts` (2 tests): writes them to the header (home-relative) and reads them back; leaves sessions without extra folders as they were
 - `packages/server-core/src/sessions/session-folders.test.ts` (3 tests): keeps existing folders once each, tells the agent and the windows, and saves; refuses a folder that does not exist, changing nothing; drops an extra folder the new working directory contains
-- `packages/shared/src/protocol/__tests__/session-folders.test.ts` (3 tests): tells a folder from a sibling that starts the same; keeps absolute extra folders that add something, once each, in order; lists every folder, primary first, and finds the one holding a path
+- `packages/protocol/src/__tests__/session-folders.test.ts` (3 tests): tells a folder from a sibling that starts the same; keeps absolute extra folders that add something, once each, in order; lists every folder, primary first, and finds the one holding a path
 - `packages/shared/src/sandbox/__tests__/multi-root-sandbox.test.ts` (3 tests): keeps the extra folders writable, read when asked (so changes apply to the next command); gives the Claude SDK sandbox every session folder to write in; restarts the Claude query only when the folders change
 
 ## #28 [E2-11] LSP client with diagnostics, Problems panel and #problems

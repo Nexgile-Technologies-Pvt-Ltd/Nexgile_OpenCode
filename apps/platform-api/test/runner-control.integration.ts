@@ -526,7 +526,7 @@ describe('workspace', () => {
 })
 
 describe('heartbeats', () => {
-  test('a heartbeat stores the latest state per instance and answers desiredState, versions and the protector key id', async () => {
+  test("a heartbeat stores the latest state per instance and answers desiredState, versions (WEB-17's aiSettingsVersion, 0 before the organisation's first AI change) and the protector key id", async () => {
     const r = await running()
     const res = await rc('POST', 'heartbeat', r.session, heartbeatBody({ busyReasons: [], activeClients: 0, credentialKeyId: 'pk_test', uptimeSeconds: 99 }))
     expect(res.status).toBe(200)
@@ -535,6 +535,7 @@ describe('heartbeats', () => {
       secretsVersion: expect.stringMatching(/^sv_[A-Za-z0-9_-]{22}$/),
       repositoriesVersion: r.answer.workspace.repositoriesVersion,
       protectorKeyId: expect.any(String),
+      aiSettingsVersion: 0,
     })
     expect('disabledFeatures' in res.body).toBe(false)
     const [hb] = (await w.t.admin`select * from runner_heartbeats where runner_instance_id = ${r.instanceId}`) as Array<Record<string, any>>

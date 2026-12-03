@@ -66,7 +66,7 @@ test('project page: Cowork sections, Instructions with limit and template, Goal 
   await window.getByRole('button', { name: 'Start from the template' }).click()
   const template = await instructions.inputValue()
   expect(template.match(/^## /gm)).toHaveLength(5)
-  expect(template).toContain('## What this project is for')
+  expect(template).toContain('## What this workstream is for')
   expect(template).toContain('## What needs my go-ahead')
   await instructions.fill(template.replace('The goal, who it is for, and what done looks like.', 'Our public pricing page.'))
   await memory.getByRole('button', { name: 'Save', exact: true }).first().click()

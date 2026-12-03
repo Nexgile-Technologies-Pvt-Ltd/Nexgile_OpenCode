@@ -13,5 +13,21 @@ interface ImportMetaEnv {
   readonly NEXGILE_WEB_PUBLIC_ACCOUNT_URL?: string
   /** The public status page (OPS-04 step 9), set per environment by OPS-03; unset, the Help menu has no status item. */
   readonly NEXGILE_WEB_PUBLIC_STATUS_URL?: string
+  /**
+   * Where beta feedback goes (OPS-10 step 9), set per environment by OPS-03: an https address or a `mailto:` address.
+   * The Help menu's "Send feedback" item shows only with it set and while the beta allow-list is on.
+   */
+  readonly NEXGILE_WEB_PUBLIC_FEEDBACK_URL?: string
+  /**
+   * The local stack's model addresses the AI connection form accepts (WEB-06), exact `host:port` entries separated by
+   * commas; set by `cloud:dev` only. A production build with it set fails (`build/guards.ts`).
+   */
+  readonly NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS?: string
 }
 
+
+/** The legal pages' texts, `src/legal/*.md`, and the notices, read and checked by build/legal-documents.ts (OPS-14). */
+declare module 'virtual:nexgile-legal-documents' {
+  const legal: import('./legal/documents').LegalModule
+  export default legal
+}

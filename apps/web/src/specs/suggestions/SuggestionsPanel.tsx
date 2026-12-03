@@ -1,0 +1,542 @@
+/**
+ * The Suggestions tab of the spec page's side panel (SPC-04 step 7): the document's pending suggestions in document
+ * order, each with its author, a source badge (Person, Spec agent, Automation "<name>", MCP "<client>", API "<token
+ * name>"), when it was made, its before and after text and note, Accept and Reject; filters by author and source;
+ * "Accept all from…" and "Reject all from…" (one bulk call, after a confirmation); a click on one shows it in the
+ * document. Decided and outdated ones are listed under "Decided" with who and when.
+ *
+ * The pending list is the page's records store (`records.ts`, shared with the marks' descriptions). It is read again
+ * when a suggestion's marks leave the document (someone decided it, or its text was deleted and the server will call
+ * it outdated), after this person's decisions, and when the tab opens. A failed decision shows its sentence
+ * (`specs.suggestions.errors.*`, `notApplied` for a 5xx) with Retry, and nothing is half applied (the server decides
+ * all or none).
+ *
+ * On an approved document (SPC-07) each decision asks first, naming the file: deciding reopens its phase and every
+ * later approved one, which the server does before the decision for people who may reopen (others get 403).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Editor } from '@tiptap/core'
+import type { DecideSuggestionsResult, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
+import { suggestionsIn } from '@nexgile/spec-editor'
+import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import type { SpecDocumentContext } from '../editor/registries'
+import { suggestionErrorKey } from './errors'
+import { suggestionColour } from './marks-view'
+import {
+  authorOf,
+  bulkBody,
+  bulkLabel,
+  bulkOutcome,
+  changedIds,
+  decidedWords,
+  filterOptions,
+  inDocumentOrder,
+  keptFilter,
+  matches,
+  NO_FILTER,
+  shortText,
+  sourceBadge,
+  SOURCE_BADGE_KEYS,
+  type FilterOptions,
+  type PanelFilter,
+} from './panel-model'
+import { suggestionRecordsFor, type SuggestionRecords } from './records'
+
+/** How many decided and outdated suggestions the Decided list shows (newest first). */
+export const DECIDED_SHOWN = 20
+/** After marks leave the document, the records are read again this long after (the server marks outdated ones once it stored the change). */
+export const VANISHED_REREADS_MS = [300, 3000, 8000] as const
+
+export type Decision = 'accept' | 'reject'
+
+export interface SuggestionsPanelViewProps {
+  status: 'loading' | 'ready'
+  now: number
+  /** Pending suggestions, in document order. */
+  pending: readonly Suggestion[]
+  /** Decided and outdated ones, newest first. */
+  decided: readonly Suggestion[]
+  /** Ids whose marks are in the document now (the others cannot be shown there). */
+  inDocument: ReadonlySet<string>
+  filter: PanelFilter
+  options: FilterOptions
+  canDecide: boolean
+  busy: boolean
+  /** Ids a bulk accept skipped because someone typed in them after a program proposed them. */
+  changed: ReadonlySet<string>
+  /** A bulk decision waiting for its confirmation. */
+  confirming: Decision | null
+  /** The document's file name when it is approved (SPC-07): deciding reopens its phase, so each decision asks first. */
+  lockedFile?: string | null
+  /** A decision on one suggestion of an approved document, waiting for its confirmation. */
+  reopening?: { id: string; decision: Decision } | null
+  onReopen?(target: { id: string; decision: Decision } | null): void
+  /** The sentence of the last failure (an i18n key), shown with Retry. */
+  error: string | null
+  /** What the last decision did (i18n keys and values). */
+  outcome: ReadonlyArray<{ key: string; values: Record<string, unknown> }>
+  onFilter(filter: PanelFilter): void
+  onShow(id: string): void
+  onDecide(id: string, decision: Decision): void
+  onBulk(decision: Decision): void
+  onConfirm(decision: Decision | null): void
+  onRetry(): void
+}
+
+function Badge({ record }: { record: Pick<Suggestion, 'source' | 'sourceRef'> }) {
+  const { t } = useTranslation()
+  const badge = sourceBadge(record, t)
+  return (
+    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1" data-source-badge={badge.source}>
+      <span className="shrink-0 rounded border border-border bg-foreground/[0.04] px-1 text-label-sm font-medium">{badge.label}</span>
+      {badge.name !== null && <span className="min-w-0 truncate text-label-sm" data-source-name="">{badge.name}</span>}
+    </span>
+  )
+}
+
+function Texts({ record }: { record: Suggestion }) {
+  const { t } = useTranslation()
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5 text-left text-label-sm">
+      {record.beforeText !== '' && (
+        <span className="min-w-0 break-words">
+          <span className="sr-only">{t('specs.suggestions.panel.before')} </span>
+          <del className="text-foreground/70 line-through decoration-2" data-suggestion-before="">{shortText(record.beforeText)}</del>
+        </span>
+      )}
+      {record.afterText !== '' && (
+        <span className="min-w-0 break-words">
+          <span className="sr-only">{t('specs.suggestions.panel.after')} </span>
+          <ins className="underline decoration-2 underline-offset-2" data-suggestion-after="">{shortText(record.afterText)}</ins>
+        </span>
+      )}
+      {record.beforeText === '' && record.afterText === '' && <span className="text-foreground/70">{t('specs.suggestions.panel.noText')}</span>}
+    </span>
+  )
+}
+
+function When({ at, now }: { at: string; now: number }) {
+  const { i18n } = useTranslation()
+  return (
+    <time dateTime={at} className="shrink-0 text-label-sm text-foreground/70">
+      {relativeTime(at, now, i18n.language || 'en') ?? ''}
+    </time>
+  )
+}
+
+function PendingItem({ record, props }: { record: Suggestion; props: SuggestionsPanelViewProps }) {
+  const { t } = useTranslation()
+  const author = authorOf(record, t)
+  const shown = props.inDocument.has(record.id)
+  const changed = props.changed.has(record.id)
+  return (
+    <li className="flex flex-col gap-1.5 px-2 py-2" data-suggestion-id={record.id} data-suggestion-source={record.source} data-suggestion-kind={record.kind}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
+        <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
+        <span className="min-w-0 truncate font-medium" data-suggestion-author="">{author}</span>
+        <Badge record={record} />
+        <When at={record.createdAt} now={props.now} />
+      </div>
+      <button
+        type="button"
+        className="rounded-sm text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
+        onClick={() => props.onShow(record.id)}
+        disabled={!shown}
+        aria-label={shown ? t('specs.suggestions.panel.show', { name: author }) : t('specs.suggestions.panel.notInDocument')}
+        data-suggestion-show=""
+      >
+        <Texts record={record} />
+      </button>
+      {record.truncated && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.truncated')}</p>}
+      {record.note !== null && record.note !== '' && (
+        <p className="break-words text-label-sm text-foreground/80" data-suggestion-note="">
+          <span className="sr-only">{t('specs.suggestions.panel.note')} </span>
+          {shortText(record.note)}
+        </p>
+      )}
+      {changed && (
+        <p className="text-label-sm font-medium text-foreground" data-suggestion-changed="">
+          {t('specs.suggestions.panel.changedAfterProposal')}
+        </p>
+      )}
+      {props.canDecide && (
+        <div className="flex gap-1.5">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'accept' }) : props.onDecide(record.id, 'accept'))} data-suggestion-accept="">
+            {t('specs.suggestions.panel.accept')}
+          </SecondaryButton>
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id, decision: 'reject' }) : props.onDecide(record.id, 'reject'))} data-suggestion-reject="">
+            {t('specs.suggestions.panel.reject')}
+          </SecondaryButton>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function DecidedItem({ record, now }: { record: Suggestion; now: number }) {
+  const { t } = useTranslation()
+  return (
+    <li className="flex flex-col gap-1 px-2 py-2" data-suggestion-id={record.id} data-suggestion-status={record.status}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
+        <span className="min-w-0 truncate font-medium">{authorOf(record, t)}</span>
+        <Badge record={record} />
+      </div>
+      <Texts record={record} />
+      <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80">
+        <span data-suggestion-decision="">{decidedWords(record, t)}</span>
+        <When at={record.decidedAt ?? record.updatedAt} now={now} />
+      </p>
+    </li>
+  )
+}
+
+function Select({ id, label, value, onChange, children }: { id: string; label: string; value: string; onChange(value: string): void; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <label htmlFor={id} className="text-label-sm text-foreground/70">
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-8 min-w-0 rounded-md border border-border bg-background px-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        {children}
+      </select>
+    </div>
+  )
+}
+
+export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
+  const { t } = useTranslation()
+  const shown = props.pending.filter((r) => matches(r, props.filter))
+  const filtered = props.filter.author !== null || props.filter.source !== null
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="spec-suggestions-heading" aria-busy={props.busy || props.status === 'loading'} data-suggestions-panel="">
+      <h2 id="spec-suggestions-heading" className="text-label-lg font-semibold">
+        {t('specs.suggestions.panel.pendingHeading', { count: props.pending.length })}
+      </h2>
+      <div className="sr-only" role="status" data-suggestions-outcome="">
+        {props.outcome.map((o) => t(o.key, o.values)).join(' ')}
+      </div>
+      {props.outcome.length > 0 && (
+        <p className="text-label-sm text-foreground/80" aria-hidden="true">
+          {props.outcome.map((o) => t(o.key, o.values)).join(' ')}
+        </p>
+      )}
+      {props.error !== null && (
+        <div data-suggestions-error={props.error}>
+          <Notice>
+            <span className="flex flex-col items-start gap-1.5">
+              <span>{t(props.error)}</span>
+              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-suggestions-retry="">
+                {t('specs.suggestions.panel.retry')}
+              </SecondaryButton>
+            </span>
+          </Notice>
+        </div>
+      )}
+      {props.status === 'loading' && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.loading')}</p>}
+      {props.status === 'ready' && props.pending.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.empty')}</p>}
+      {props.pending.length > 0 && (
+        <div className="flex gap-1.5" data-suggestions-filters="">
+          <Select id="spec-suggestions-author" label={t('specs.suggestions.panel.author')} value={props.filter.author ?? ''} onChange={(v) => props.onFilter({ ...props.filter, author: v === '' ? null : v })}>
+            <option value="">{t('specs.suggestions.panel.everyone')}</option>
+            {props.options.authors.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </Select>
+          <Select id="spec-suggestions-source" label={t('specs.suggestions.panel.source')} value={props.filter.source ?? ''} onChange={(v) => props.onFilter({ ...props.filter, source: v === '' ? null : (v as SuggestionSource) })}>
+            <option value="">{t('specs.suggestions.panel.allSources')}</option>
+            {props.options.sources.map((s) => (
+              <option key={s} value={s}>
+                {t(SOURCE_BADGE_KEYS[s])}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+      {props.canDecide && shown.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-suggestions-bulk="">
+          {props.confirming === null ? (
+            <div className="flex flex-wrap gap-1.5">
+              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm('accept')} data-suggestions-bulk-accept="">
+                {bulkLabel(props.filter, 'accept', shown.length, props.options, t)}
+              </SecondaryButton>
+              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm('reject')} data-suggestions-bulk-reject="">
+                {bulkLabel(props.filter, 'reject', shown.length, props.options, t)}
+              </SecondaryButton>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-confirm" data-suggestions-confirm={props.confirming}>
+              <p id="spec-suggestions-confirm" className="text-label-sm">
+                {t(props.confirming === 'accept' ? 'specs.suggestions.panel.confirmAccept' : 'specs.suggestions.panel.confirmReject', { count: shown.length })}
+                {props.lockedFile && <> {t(props.confirming === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}</>}
+              </p>
+              <div className="flex gap-1.5">
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onBulk(props.confirming!)} data-suggestions-confirm-yes="">
+                  {t(props.lockedFile ? (props.confirming === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject') : props.confirming === 'accept' ? 'specs.suggestions.panel.accept' : 'specs.suggestions.panel.reject')}
+                </SecondaryButton>
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm(null)} data-suggestions-confirm-no="">
+                  {t('specs.suggestions.panel.cancel')}
+                </SecondaryButton>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {props.lockedFile && props.reopening && (
+        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-reopen" data-suggestions-reopen={props.reopening.decision}>
+          <p id="spec-suggestions-reopen" className="text-label-sm">
+            {t(props.reopening.decision === 'accept' ? 'specs.suggestions.panel.reopenOnAccept' : 'specs.suggestions.panel.reopenOnReject', { file: props.lockedFile })}
+          </p>
+          <div className="flex gap-1.5">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} autoFocus onClick={() => props.onDecide(props.reopening!.id, props.reopening!.decision)} data-suggestions-reopen-yes="">
+              {t(props.reopening.decision === 'accept' ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.reopenAndReject')}
+            </SecondaryButton>
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onReopen?.(null)} data-suggestions-reopen-no="">
+              {t('specs.suggestions.panel.cancel')}
+            </SecondaryButton>
+          </div>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.suggestions.panel.pendingList')} data-suggestions-pending="">
+          {shown.map((r) => (
+            <PendingItem key={r.id} record={r} props={props} />
+          ))}
+        </ol>
+      )}
+      {filtered && shown.length === 0 && props.pending.length > 0 && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.noneShown')}</p>}
+      {props.decided.length > 0 && (
+        <>
+          <h3 id="spec-suggestions-decided" className="mt-2 text-label-sm font-semibold">
+            {t('specs.suggestions.panel.decidedHeading')}
+          </h3>
+          <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby="spec-suggestions-decided" data-suggestions-decided="">
+            {props.decided.map((r) => (
+              <DecidedItem key={r.id} record={r} now={props.now} />
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** A suggestion as its marks are in the document now: where it starts, and its texts as they are. */
+export interface MarksOf {
+  from: number
+  kind: Suggestion['kind']
+  inserted: string
+  deleted: string
+}
+
+/**
+ * The suggestions in the editor's document, read again when the document changes. Their texts come from the marks:
+ * a writer's record is filled only after the next Markdown copy, and someone may have typed in a suggestion since.
+ */
+function useMarksInDocument(editor: Editor | null): ReadonlyMap<string, MarksOf> {
+  const [marks, setMarks] = useState<ReadonlyMap<string, MarksOf>>(new Map())
+  useEffect(() => {
+    if (!editor) {
+      setMarks(new Map())
+      return
+    }
+    let last = ''
+    const read = () => {
+      const next = new Map<string, MarksOf>()
+      for (const [id, s] of suggestionsIn(editor.state.doc)) next.set(id, { from: s.from, kind: s.kind, inserted: s.inserted, deleted: s.deleted })
+      const key = JSON.stringify([...next])
+      if (key === last) return
+      last = key
+      setMarks(next)
+    }
+    read()
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) read()
+    }
+    editor.on('transaction', onTransaction)
+    return () => {
+      editor.off('transaction', onTransaction)
+    }
+  }, [editor])
+  return marks
+}
+
+/** A pending record with the kind and texts its marks have now (when they are in the document). */
+export function withMarks(record: Suggestion, marks: MarksOf | undefined): Suggestion {
+  if (!marks) return record
+  if (marks.kind === record.kind && marks.deleted === record.beforeText && marks.inserted === record.afterText) return record
+  return { ...record, kind: marks.kind, beforeText: marks.deleted, afterText: marks.inserted }
+}
+
+/** Shows a suggestion in the document: selects its text, moves the focus there and scrolls to it. */
+export function showSuggestion(editor: Editor | null, id: string): boolean {
+  if (!editor || editor.isDestroyed) return false
+  const s = suggestionsIn(editor.state.doc, id).get(id)
+  if (!s) return false
+  editor.chain().setTextSelection({ from: s.from, to: s.to }).focus().scrollIntoView().run()
+  const at = editor.view.domAtPos(s.from)
+  const node = at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement
+  node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  return true
+}
+
+export interface SuggestionsPanelDeps {
+  client: Pick<PlatformClient, 'call'>
+  records?: SuggestionRecords
+}
+
+export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: SuggestionsPanelDeps }) {
+  const { t } = useTranslation()
+  const { client } = deps
+  const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, ctx.orgId, ctx.documentId), [client, ctx.documentId, ctx.orgId, deps.records])
+  // re-renders when the records change (the list is read below)
+  useSyncExternalStore(records.subscribe, records.version, records.version)
+  const marks = useMarksInDocument(ctx.editor)
+  const positions = useMemo(() => new Map([...marks].map(([id, m]) => [id, m.from])), [marks])
+  const [loaded, setLoaded] = useState(false)
+  const [decided, setDecided] = useState<Suggestion[]>([])
+  const [filter, setFilter] = useState<PanelFilter>(NO_FILTER)
+  const [busy, setBusy] = useState(false)
+  const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
+  const [confirming, setConfirming] = useState<Decision | null>(null)
+  const [reopening, setReopening] = useState<{ id: string; decision: Decision } | null>(null)
+  const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
+  const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
+  const [now, setNow] = useState(() => Date.now())
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const loadDecided = useCallback(async () => {
+    try {
+      const [done, outdated] = await Promise.all([
+        client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'decided', limit: DECIDED_SHOWN, order: 'desc' } }),
+        client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'outdated', limit: DECIDED_SHOWN, order: 'desc' } }),
+      ])
+      if (!alive.current) return
+      const both = [...done.items, ...outdated.items].sort((a, b) => ((b.decidedAt ?? b.updatedAt) < (a.decidedAt ?? a.updatedAt) ? -1 : 1))
+      setDecided(both.slice(0, DECIDED_SHOWN))
+    } catch {
+      // the Decided list is a convenience: the pending list and the document stay usable without it
+    }
+  }, [client, ctx.documentId, ctx.orgId])
+
+  const reload = useCallback(async () => {
+    await Promise.all([records.refresh(), loadDecided()])
+    if (alive.current) {
+      setLoaded(true)
+      setNow(Date.now())
+    }
+  }, [loadDecided, records])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  // marks that leave the document: someone decided them, or their text went (the server will call them outdated)
+  // (the rereads outlive later changes of the document; they stop when the panel closes)
+  const seen = useRef<ReadonlySet<string>>(new Set())
+  const rereads = useRef<Array<ReturnType<typeof setTimeout>>>([])
+  useEffect(() => {
+    const before = seen.current
+    seen.current = new Set(positions.keys())
+    if (![...before].some((id) => !positions.has(id))) return
+    for (const timer of rereads.current) clearTimeout(timer)
+    rereads.current = VANISHED_REREADS_MS.map((ms) => setTimeout(() => void reload(), ms))
+  }, [positions, reload])
+  useEffect(
+    () => () => {
+      for (const timer of rereads.current) clearTimeout(timer)
+    },
+    [],
+  )
+
+  // at most 500 records: sorted on each render
+  const pending = inDocumentOrder(records.list(), positions).map((r) => withMarks(r, marks.get(r.id)))
+  const options = filterOptions(pending, t)
+  const shownFilter = keptFilter(filter, options)
+  const inDocument = useMemo(() => new Set(positions.keys()), [positions])
+
+  const run = useCallback(
+    async (action: () => Promise<void>) => {
+      setBusy(true)
+      setError(null)
+      setOutcome([])
+      try {
+        await action()
+      } catch (err) {
+        if (alive.current) setError({ key: suggestionErrorKey(err), retry: () => void run(action) })
+      } finally {
+        if (alive.current) setBusy(false)
+        void reload()
+      }
+    },
+    [reload],
+  )
+
+  const decideOne = useCallback(
+    (id: string, decision: Decision) => {
+      setReopening(null)
+      void run(async () => {
+        await client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id } })
+        if (!alive.current) return
+        setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))
+        setOutcome([{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: 1 } }])
+      })
+    },
+    [client, ctx.orgId, run],
+  )
+
+  const decideAll = useCallback(
+    (decision: Decision) => {
+      setConfirming(null)
+      const body = bulkBody(shownFilter, decision)
+      void run(async () => {
+        const result: DecideSuggestionsResult = await client.call('specs.suggestions.decide', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body })
+        if (!alive.current) return
+        const skipped = changedIds(result)
+        setChanged((c) => new Set([...[...c].filter((id) => !result.decided.some((d) => d.id === id)), ...skipped]))
+        setOutcome(bulkOutcome(result, decision))
+      })
+    },
+    [client, ctx.documentId, ctx.orgId, run, shownFilter],
+  )
+
+  return (
+    <SuggestionsPanelView
+      status={loaded ? 'ready' : 'loading'}
+      now={now}
+      pending={pending}
+      decided={decided}
+      inDocument={inDocument}
+      filter={shownFilter}
+      options={options}
+      canDecide={ctx.allowed.includes('suggestion.decide')}
+      busy={busy}
+      changed={changed}
+      confirming={confirming}
+      lockedFile={ctx.locked && ctx.specId && Object.hasOwn(SPEC_DOC_FILE_NAMES, ctx.kind) ? SPEC_DOC_FILE_NAMES[ctx.kind as SpecDocKind] : null}
+      reopening={reopening}
+      onReopen={setReopening}
+      error={error?.key ?? null}
+      outcome={outcome}
+      onFilter={(f) => {
+        setFilter(f)
+        setConfirming(null)
+      }}
+      onShow={(id) => void showSuggestion(ctx.editor, id)}
+      onDecide={decideOne}
+      onBulk={decideAll}
+      onConfirm={setConfirming}
+      onRetry={() => error?.retry()}
+    />
+  )
+}

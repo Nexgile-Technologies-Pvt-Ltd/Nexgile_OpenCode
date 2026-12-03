@@ -1,0 +1,79 @@
+/**
+ * The Approvals tab of the spec page's side panel (SPC-07 step 9, SPC-03's `registerSpecSidePanel`): the spec's
+ * approval policy in one sentence, then its history, newest first: approvals (with the note and, for a program, its
+ * source), withdrawals (by the approver, or because the approver may no longer approve), reopens (with the reason and
+ * the later phases they reopened, or "by accepting a suggestion") and review requests (whom they asked). Approvals are
+ * never deleted, so the history is the whole record (the newest 200 of each kind).
+ */
+import { useTranslation } from 'react-i18next'
+import type { ApprovalPolicy, SpecApprovals } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecDocumentContext } from '../editor/registries'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { specsProblem } from '../specs-errors'
+import { historyOf, type HistoryEntry } from './model'
+import { useSpecApprovals } from './store'
+
+const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
+  approved: 'specs.approvals.history.approved',
+  withdrawn: 'specs.approvals.history.withdrawn',
+  approverRemoved: 'specs.approvals.history.approverRemoved',
+  reopenedWithdrawn: 'specs.approvals.history.withdrawn',
+  reopened: 'specs.approvals.history.reopened',
+  reopenedBySuggestion: 'specs.approvals.history.reopenedBySuggestion',
+  requested: 'specs.approvals.history.requested',
+}
+
+const SOURCE_KEYS: Partial<Record<HistoryEntry['source'], string>> = {
+  api: 'specs.approvals.history.sourceApi',
+  mcp: 'specs.approvals.history.sourceMcp',
+  import: 'specs.approvals.history.sourceImport',
+}
+
+/** The policy in one sentence: who may approve and how many approvals a phase needs. */
+export function PolicySummary({ policy }: { policy: ApprovalPolicy }) {
+  const { t } = useTranslation()
+  const roles = policy.approverRoles.map((role) => t(ROLE_KEYS[role]))
+  return (
+    <p className="text-label-sm text-foreground/70" data-policy-summary="">
+      {roles.length > 0 ? t('specs.approvals.panel.policy', { count: policy.required, roles: roles.join(', ') }) : t('specs.approvals.panel.policyNamedOnly', { count: policy.required })}
+      {policy.approvers.length > 0 && <> {t('specs.approvals.panel.named', { count: policy.approvers.length })}</>}
+    </p>
+  )
+}
+
+/** The history list itself (unit tests render it with `react-dom/server`). */
+export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals; now: number }) {
+  const { t, i18n } = useTranslation()
+  const entries = historyOf(approvals, t('specs.approvals.someone'))
+  if (entries.length === 0) return <p className="text-label-sm text-foreground/70" data-approvals-empty="">{t('specs.approvals.panel.empty')}</p>
+  return (
+    <ol className="flex flex-col divide-y divide-border" data-approvals-history="">
+      {entries.map((entry) => (
+        <li key={entry.id} className="flex flex-col gap-0.5 py-2 text-label-sm" data-history-kind={entry.kind}>
+          <p>
+            {t(ENTRY_KEYS[entry.kind], { actor: entry.actor, file: entry.file, files: entry.also.join(', '), names: entry.also.join(', ') })}
+            {SOURCE_KEYS[entry.source] && <span className="text-foreground/70"> ({t(SOURCE_KEYS[entry.source]!)})</span>}
+          </p>
+          {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
+          {entry.text && <p className="whitespace-pre-wrap break-words text-foreground/80" data-history-text="">“{entry.text}”</p>}
+          <time dateTime={entry.at} title={new Date(entry.at).toLocaleString(i18n.language || 'en')} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function ApprovalsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { client: SpecsClient } }) {
+  const { t } = useTranslation()
+  const { state, reload } = useSpecApprovals(deps.client, ctx.orgId, ctx.specId)
+  if (!state || state.status === 'loading') return <SkeletonRows rows={3} label={t('specs.approvals.panel.loading')} />
+  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />
+  return (
+    <section aria-label={t('specs.approvals.panel.title')} className="flex flex-col gap-2" data-approvals-panel="">
+      {state.value.gated ? <PolicySummary policy={state.value.policy} /> : <p className="text-label-sm text-foreground/70">{t('specs.approvals.bar.noGates')}</p>}
+      <ApprovalsHistory approvals={state.value} now={Date.now()} />
+    </section>
+  )
+}

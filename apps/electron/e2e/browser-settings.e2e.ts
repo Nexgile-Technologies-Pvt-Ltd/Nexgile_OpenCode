@@ -71,7 +71,8 @@ test('with "Let the agent use a browser" off the agent has no browser tool (BRW-
   llm = await startScriptedLlmServer({ model: 'fake-model', script: [], finalReply: 'Done.' })
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
-  const offered = () => (llm!.chatRequests.filter(r => r?.stream).at(-1)?.tools ?? []).map((t: any) => t?.function?.name as string)
+  // The agent's turn is the last request that offers tools: the next-message suggestion after it offers none
+  const offered = (from = 0) => (llm!.chatRequests.slice(from).filter(r => r?.stream && r?.tools?.length).at(-1)?.tools ?? []).map((t: any) => t?.function?.name as string)
 
   await sendMessage(window, 'first question')
   await expect(window.getByText('Done.').first()).toBeVisible({ timeout: 60_000 })
@@ -87,8 +88,8 @@ test('with "Let the agent use a browser" off the agent has no browser tool (BRW-
   await sendMessage(window, 'second question')
   await expect.poll(() => llm!.chatRequests.slice(before).some(r => r?.stream), { timeout: 60_000 }).toBe(true)
   await expect(window.getByText('Done.').first()).toBeVisible({ timeout: 60_000 })
-  expect(offered().length).toBeGreaterThan(0)
-  expect(offered().some((name: string) => /browser_tool$/.test(name))).toBe(false)
+  expect(offered(before).length).toBeGreaterThan(0)
+  expect(offered(before).some((name: string) => /browser_tool$/.test(name))).toBe(false)
   expect(pageErrors).toEqual([])
 })
 

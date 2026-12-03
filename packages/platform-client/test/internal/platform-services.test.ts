@@ -36,8 +36,20 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry only: test:echo to call, test:tick to receive', () => {
-    expect(PLATFORM_SERVICES).toEqual({ test: { channels: ['test:echo'], pushes: ['test:tick'] } })
+  test('ships the test entry (test:echo to call, test:tick to receive), WEB-16\'s source-oauth, OPS-07\'s privacy-export, SAG-01\'s specs-agent, SAG-07\'s code-index and HND-02\'s handoff', () => {
+    expect(PLATFORM_SERVICES).toEqual({
+      test: { channels: ['test:echo'], pushes: ['test:tick'] },
+      'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
+      'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
+      'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
+      'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
+      handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+    })
+  })
+
+  test('HND-02: handoff has no channel that merges a pull request', () => {
+    expect(PLATFORM_SERVICES.handoff.channels).not.toContain('threads:prAction')
+    expect(PLATFORM_SERVICES.handoff.channels).not.toContain('threads:setPrSwitch')
   })
 
   test('every entry has a service name the token can carry and distinct channel names', () => {
@@ -57,7 +69,9 @@ describe('PLATFORM_SERVICES', () => {
 
   test('platformServiceEntry looks at the map own keys only', () => {
     expect(platformServiceEntry('test')).toBe(PLATFORM_SERVICES.test)
-    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'Test', 'test ', '', 'specs-agent']) {
+    expect(platformServiceEntry('specs-agent')).toBe(PLATFORM_SERVICES['specs-agent'])
+    expect(platformServiceEntry('code-index')).toBe(PLATFORM_SERVICES['code-index'])
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'Test', 'test ', '', 'Specs-Agent', 'Code-Index', 'code_index']) {
       expect(platformServiceEntry(name)).toBeUndefined()
     }
   })

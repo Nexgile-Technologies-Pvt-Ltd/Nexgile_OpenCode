@@ -11,7 +11,7 @@ import { ROUTES } from '@nexgile/platform-client'
 import { CreateOrgForm } from '../../pages/create-org'
 import { InvitationAccept } from '../../pages/invite'
 import { codeOf, isHandledBySession } from '../errors'
-import { createWebPlatformClient, reauthSignInUrl } from '../platform'
+import { createWebPlatformClient, reauthSignInUrl, ssoSignInUrl } from '../platform'
 import { SessionStore } from '../session'
 import { errorAnswer, fakeFetch, IDS, meBody, type Answer, type RecordedRequest } from './fake-fetch'
 
@@ -149,6 +149,53 @@ describe('a 401', () => {
     expect(isHandledBySession({ code: 'org_suspended' })).toBe(true)
     expect(isHandledBySession({ code: 'workspace_suspended' })).toBe(false)
     expect(isHandledBySession({ code: 'forbidden' })).toBe(false)
+  })
+
+  test('OPS-14: a 403 legal_not_accepted tells the session (the acceptance screen), on me.get and on any other call; the page leaves it to the session', async () => {
+    let told = 0
+    const details = { required: [{ document: 'terms', version: '2026-12-02', url: '/legal/terms' }] }
+    const answers = [errorAnswer(403, 'legal_not_accepted', details), errorAnswer(403, 'legal_not_accepted', details), errorAnswer(403, 'forbidden')]
+    const { fetch } = fakeFetch((_request, index) => answers[index]!)
+    const client = createWebPlatformClient({ onUnauthorized: () => {}, onLegalNotAccepted: () => void told++, fetch })
+    const codes: Array<string | undefined> = []
+    await client.call('me.get', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    await client.call('me.sessions.list', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    await client.call('me.sessions.list', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    expect([told, codes]).toEqual([2, ['legal_not_accepted', 'legal_not_accepted', 'forbidden']])
+    expect(isHandledBySession({ code: 'legal_not_accepted' })).toBe(true)
+
+    // The session store over the same client: state `legal`, then signed in once me.get answers
+    const store = new SessionStore({ client: createWebPlatformClient({ onUnauthorized: () => {}, onLegalNotAccepted: () => store.legalNotAccepted(), fetch: fakeFetch((_request, index) => (index === 0 ? errorAnswer(403, 'legal_not_accepted', details) : { status: 200, body: meBody() })).fetch }), channel: null })
+    await store.ensureLoaded()
+    expect(store.snapshot().state).toBe('legal')
+    await store.refresh()
+    expect(store.snapshot().state).toBe('signed-in')
+  })
+
+  test('PLT-18: a 403 sso_required tells the session its sign-in address through the provider; an address elsewhere is dropped; the page leaves it to the session', async () => {
+    const sso: string[] = []
+    const answers = [
+      errorAnswer(403, 'sso_required', { signInUrl: '/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents' }),
+      errorAnswer(403, 'sso_required', { signInUrl: 'https://evil.example/api/v1/auth/sso/acme-dev' }),
+      errorAnswer(403, 'sso_required', { signInUrl: '/api/v1/auth/sign-in' }),
+      errorAnswer(403, 'sso_required'),
+      errorAnswer(403, 'forbidden'),
+    ]
+    const { fetch } = fakeFetch((_request, index) => answers[index]!)
+    const client = createWebPlatformClient({ onUnauthorized: () => {}, onSsoRequired: url => void sso.push(url), fetch })
+    const codes: Array<string | undefined> = []
+    for (let i = 0; i < answers.length; i++) await client.call('me.sessions.list', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    expect(sso).toEqual(['/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents'])
+    expect(codes).toEqual(['sso_required', 'sso_required', 'sso_required', 'sso_required', 'forbidden'])
+    expect(isHandledBySession({ code: 'sso_required' })).toBe(true)
+  })
+
+  test('ssoSignInUrl accepts only the platform start of a sign-in through an organisation, on this origin', () => {
+    expect(ssoSignInUrl({ signInUrl: '/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev' })).toBe('/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev')
+    for (const signInUrl of ['/api/v1/auth/sso/', '//evil.example/api/v1/auth/sso/acme', '/api/v1/auth/sign-in', '/\\evil.example', 'javascript:alert(1)', 42, null]) {
+      expect(ssoSignInUrl({ signInUrl })).toBeNull()
+    }
+    expect(ssoSignInUrl(undefined)).toBeNull()
   })
 
   test('reauthSignInUrl accepts only the platform sign-in path of this origin', () => {

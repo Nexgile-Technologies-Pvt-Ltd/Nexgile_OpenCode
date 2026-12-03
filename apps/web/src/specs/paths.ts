@@ -1,0 +1,181 @@
+/**
+ * The Specs area's addresses (SPC-16 step 1), with no React so the inbox links (`notification-links.ts`) and the tests
+ * use them too. WEB-01's shell hands everything after `/o/:orgSlug/specs` to the area (`params['*']`), which reads it
+ * with `matchSpecsRoute`:
+ *
+ *   ''                                   Specs home: the organisation's projects
+ *   'new'                                a new project
+ *   '<KEY>'                              the project home: specs and recent activity
+ *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12)
+ *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
+ *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
+ *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
+ *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
+ *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
+ *
+ * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
+ * part of a built path is percent-encoded.
+ */
+import { PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
+import type { SpecDocKind } from '@nexgile/spec-model/types'
+
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests'] as const
+export type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+/** The documents of a spec, as the spec page names them in its address. */
+export const SPEC_DOCUMENT_KINDS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
+
+/** A work item's key (SPC-10): the project key, a dash and its number. */
+export const ITEM_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
+
+export type SpecsRoute =
+  | { page: 'home' }
+  | { page: 'newProject' }
+  /** The person's items across the organisation's projects (SPC-11). */
+  | { page: 'myWork' }
+  | { page: 'project'; key: string }
+  /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
+  | { page: 'settings'; key: string; tab: SettingsTab | null }
+  | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
+  | { page: 'product'; key: string }
+  | { page: 'projectDoc'; key: string; name: string }
+  | { page: 'items'; key: string }
+  | { page: 'item'; key: string; itemKey: string }
+  /** The project's timeline of versions (SPC-06). */
+  | { page: 'history'; key: string }
+  | { page: 'notFound' }
+
+export function isProjectKey(value: string): boolean {
+  return SPEC_PROJECT_KEY_PATTERN.test(value)
+}
+
+export function isSpecSlug(value: string): boolean {
+  return SPEC_NAME_REGEX.test(value)
+}
+
+export function isDocumentKind(value: string): value is SpecDocKind {
+  return (SPEC_DOCUMENT_KINDS as readonly string[]).includes(value)
+}
+
+/** A product or steering document's name (SPC-08): its file name in the repository without `.md`. */
+export function isProjectDocName(value: string): boolean {
+  return PROJECT_DOC_NAME_PATTERN.test(value)
+}
+
+/** An item key of the project `key` (`NEX-12` for `NEX`). */
+export function isItemKeyOf(key: string, itemKey: string): boolean {
+  return ITEM_KEY_PATTERN.test(itemKey) && itemKey.startsWith(`${key}-`)
+}
+
+function isTab(value: string): value is SettingsTab {
+  return (SETTINGS_TABS as readonly string[]).includes(value)
+}
+
+const NOT_FOUND: SpecsRoute = { page: 'notFound' }
+
+/** The page of `rest`, the part of the address after `/o/<slug>/specs` (WEB-01's `*`, already decoded). */
+export function matchSpecsRoute(rest: string): SpecsRoute {
+  const parts = rest === '' ? [] : rest.split('/')
+  if (parts.length === 0) return { page: 'home' }
+  const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
+  if (more.length > 0) return NOT_FOUND
+  if (first === 'new' && parts.length === 1) return { page: 'newProject' }
+  if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
+  if (!isProjectKey(first)) return NOT_FOUND
+  const key = first
+  if (second === undefined) return { page: 'project', key }
+  if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
+  if (second === 'settings') {
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === undefined) return { page: 'settings', key, tab: null }
+    return isTab(third) ? { page: 'settings', key, tab: third } : NOT_FOUND
+  }
+  if (second === 's') {
+    if (third === undefined || !isSpecSlug(third)) return NOT_FOUND
+    if (fourth === undefined) return { page: 'spec', key, specSlug: third, documentKind: null }
+    return isDocumentKind(fourth) ? { page: 'spec', key, specSlug: third, documentKind: fourth } : NOT_FOUND
+  }
+  if (second === 'product') {
+    if (third === undefined) return { page: 'product', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'projectDoc', key, name: third }
+  }
+  if (second === 'items') {
+    if (third === undefined) return { page: 'items', key }
+    if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
+    return { page: 'item', key, itemKey: third }
+  }
+  return NOT_FOUND
+}
+
+const enc = encodeURIComponent
+
+export function specsHomePath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/specs`
+}
+
+/** "My work": the person's items in every project they can view (SPC-11). */
+export function myWorkPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/my-work`
+}
+
+export function newProjectPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/new`
+}
+
+export function projectPath(orgSlug: string, key: string): string {
+  return `${specsHomePath(orgSlug)}/${enc(key)}`
+}
+
+export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {
+  return `${projectPath(orgSlug, key)}/settings/${tab}`
+}
+
+/** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
+export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
+  const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}${documentKind ? `/${documentKind}` : ''}`
+  return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
+}
+
+/** The project's product and steering documents (SPC-08). */
+export function productPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/product`
+}
+
+/** A product or steering document of the project (SPC-08). */
+export function projectDocPath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/product/${enc(name)}`
+}
+
+/** The project's timeline of versions (SPC-06), narrowed to a document when given. */
+export function projectHistoryPath(orgSlug: string, key: string, documentId?: string | null): string {
+  return `${projectPath(orgSlug, key)}/history${documentId ? `?documentId=${enc(documentId)}` : ''}`
+}
+
+/** The organisation and project of a Specs address (`/o/<slug>/specs/<KEY>/…`), or null elsewhere. */
+export function projectOfPath(pathname: string): { orgSlug: string; key: string } | null {
+  const m = /^\/o\/([^/]+)\/specs\/([^/]+)(?:\/|$)/.exec(pathname)
+  if (!m) return null
+  const orgSlug = decodeURIComponent(m[1]!)
+  const key = decodeURIComponent(m[2]!)
+  return isProjectKey(key) ? { orgSlug, key } : null
+}
+
+/** The project's work items (SPC-11's table, in SPC-10's list's place). */
+export function workItemsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/items`
+}
+
+export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
+  return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
+}
+
+/** WEB-07's organisation pages the area links to. */
+export function orgMembersInvitePath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/settings/members#invite`
+}
+
+export function orgGitSettingsPath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/settings/git`
+}

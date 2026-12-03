@@ -1,0 +1,347 @@
+/**
+ * The Members tab of a project's settings (SPC-16 step 5). Everyone who can see the project sees its members and
+ * their roles; people allowed `members.manage` (project owners and admins) change roles, remove people and add
+ * people of the organisation with the type-ahead; only an owner gives or takes the owner role. The last owner is the
+ * server's to keep: demoting or removing them answers 409 `last_owner`, shown as its sentence, and nothing changes.
+ *
+ * Organisation owners and admins (at least Admin on every project) and the view-only role (at most Viewer) are
+ * labelled, since their project role follows from the organisation (SPC-01). "Invite someone who is not in the
+ * organisation yet" links to WEB-07's Members page with `#invite`, for organisation owners and admins only.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Member, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
+import { usePagedList } from '../../settings/components/use-paged-list'
+import { formatDate } from '../../settings/format'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useSession } from '../../shell/session'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
+import { orgMembersInvitePath } from '../paths'
+import { addableRoles, canInviteToOrg, memberControls, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
+import { RoleHelp, RoleSelect } from './RoleSelect'
+
+const ORG_NOTE_KEYS: Record<Exclude<OrgRoleNote, null>, string> = {
+  orgOwner: 'specs.members.orgOwner',
+  orgAdmin: 'specs.members.orgAdmin',
+  orgViewer: 'specs.members.orgViewer',
+}
+
+type People = { status: 'loading' } | { status: 'ready'; value: OrgPeople } | { status: 'error'; error: unknown }
+
+export function MembersSettings({ org, project, client, onProjectChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onProjectChanged(): void }) {
+  const { t, i18n } = useTranslation()
+  const { session } = useSession()
+  const userId = session?.user.id ?? ''
+  const manage = projectAllows(project, 'members.manage')
+  const [members, memberList] = usePagedList<SpecProjectMember>(`members:${org.orgId}:${project.id}`, cursor =>
+    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+  )
+  const [people, setPeople] = useState<People>({ status: 'loading' })
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [changing, setChanging] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<SpecProjectMember | null>(null)
+
+  // The organisation's people: their organisation role (the labels) and the type-ahead
+  useEffect(() => {
+    let cancelled = false
+    setPeople({ status: 'loading' })
+    loadOrgPeople(client, org.orgId).then(
+      value => { if (!cancelled) setPeople({ status: 'ready', value }) },
+      error => { if (!cancelled) setPeople({ status: 'error', error }) },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [client, org.orgId])
+
+  const orgRoles = useMemo(() => new Map((people.status === 'ready' ? people.value.people : []).map(p => [p.userId, p])), [people])
+  const unnamed = t('specs.members.unnamed')
+  const nameOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => m.displayName || orgRoles.get(m.userId)?.email || unnamed
+  const locale = i18n.language || 'en'
+
+  function refused(error: unknown) {
+    const found = specsProblem(error)
+    setProblem(found)
+    setNotice(null)
+    if (found.notAllowed) onProjectChanged()
+    if (found.gone) void memberList.refresh()
+  }
+
+  async function changeRole(member: SpecProjectMember, role: SpecsRole) {
+    if (role === member.role || changing) return
+    setChanging(member.userId)
+    setProblem(null)
+    setNotice(null)
+    try {
+      const updated = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId }, body: { role } })
+      memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
+      setNotice(t('specs.members.roleChanged', { name: nameOf(member), role: t(ROLE_KEYS[updated.role]) }))
+      // The person's own role: the project's `allowed` changes with it
+      if (member.userId === userId) onProjectChanged()
+    } catch (error) {
+      refused(error)
+    } finally {
+      setChanging(null)
+    }
+  }
+
+  const columns: SettingsColumn<SpecProjectMember>[] = [
+    {
+      key: 'name',
+      header: t('specs.members.columnName'),
+      cell: (m) => {
+        const note = orgRoleNote(orgRoles.get(m.userId)?.role)
+        const email = orgRoles.get(m.userId)?.email
+        return (
+          <div className="flex min-w-0 flex-col">
+            <span className="break-words font-medium" data-member-name="">
+              {nameOf(m)}
+              {m.userId === userId && <span className="font-normal text-foreground/70"> {t('specs.members.you')}</span>}
+            </span>
+            {email && email !== nameOf(m) && <span className="break-all text-foreground/70">{email}</span>}
+            {note && <span className="text-foreground/70" data-org-note={note}>{t(ORG_NOTE_KEYS[note])}</span>}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'role',
+      header: t('specs.members.columnRole'),
+      cell: (m) => {
+        const controls = memberControls(project, m)
+        if (controls.roleOptions.length === 0) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
+        return (
+          <RoleSelect
+            value={m.role}
+            options={controls.roleOptions}
+            label={t('specs.members.roleOf', { name: nameOf(m) })}
+            disabled={changing !== null}
+            onChange={role => void changeRole(m, role)}
+          />
+        )
+      },
+    },
+    { key: 'added', header: t('specs.members.columnAdded'), wideOnly: true, cell: m => formatDate(m.addedAt, locale) ?? '' },
+    {
+      key: 'actions',
+      header: <span className="sr-only">{t('specs.members.columnActions')}</span>,
+      className: 'text-right',
+      cell: (m) => {
+        if (!memberControls(project, m).canRemove) return null
+        return (
+          <SecondaryButton onClick={() => setRemoving(m)} aria-label={t('specs.members.removeOf', { name: nameOf(m) })}>
+            {t('specs.members.remove')}
+          </SecondaryButton>
+        )
+      },
+    },
+  ]
+
+  const memberIds = useMemo(() => new Set(members.items.map(m => m.userId)), [members.items])
+
+  return (
+    <div className="flex flex-col gap-4" data-members-settings="">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.members.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{manage ? t('specs.members.description') : t('specs.members.descriptionReadOnly')}</p>
+      </div>
+      <RoleHelp />
+      {notice && <Notice tone="info">{notice}</Notice>}
+      <SpecsProblemNotice problem={problem} />
+      {manage && (
+        <AddMember
+          people={people}
+          exclude={memberIds}
+          roles={addableRoles(project)}
+          onAdd={async (person, role) => {
+            setProblem(null)
+            setNotice(null)
+            try {
+              const added = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: person.userId }, body: { role } })
+              memberList.update(items => [...items.filter(m => m.userId !== added.userId), added])
+              setNotice(t('specs.members.added', { name: personLabel(person, unnamed), role: t(ROLE_KEYS[added.role]) }))
+              return true
+            } catch (error) {
+              refused(error)
+              return false
+            }
+          }}
+        />
+      )}
+      {canInviteToOrg(org.role) && (
+        <p className="text-label-sm">
+          <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium underline underline-offset-2" data-invite-link="">{t('specs.members.invite')}</ShellLink>
+        </p>
+      )}
+      <SettingsTable
+        name="project-members"
+        caption={t('specs.members.caption', { project: project.name })}
+        columns={columns}
+        snapshot={members}
+        rowKey={m => m.userId}
+        rowLabel={m => `${nameOf(m)}, ${t(ROLE_KEYS[m.role])}`}
+        emptyText={t('specs.members.empty')}
+        onLoadMore={() => void memberList.loadMore()}
+        onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
+      />
+      {removing && (
+        <ConfirmDialog
+          name="remove-project-member"
+          danger
+          title={t('specs.members.removeTitle', { name: nameOf(removing) })}
+          description={<p>{t('specs.members.removeDescription')}</p>}
+          confirmLabel={t('specs.members.remove')}
+          busyLabel={t('specs.members.removing')}
+          describe={error => specsProblem(error)}
+          onClose={() => setRemoving(null)}
+          onConfirm={async () => {
+            const member = removing
+            await client.call('specs.members.remove', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId } })
+            memberList.update(items => items.filter(m => m.userId !== member.userId))
+            setProblem(null)
+            setNotice(t('specs.members.removed', { name: nameOf(member) }))
+            setRemoving(null)
+            if (member.userId === userId) onProjectChanged()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Add a person of the organisation: a type-ahead of names (a combobox with a list box), a role, Add. */
+export function AddMember({ people, exclude, roles, onAdd }: { people: People; exclude: ReadonlySet<string>; roles: readonly SpecsRole[]; onAdd(person: Member, role: SpecsRole): Promise<boolean> }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [chosen, setChosen] = useState<Member | null>(null)
+  const [role, setRole] = useState<SpecsRole>(roles.includes('editor') ? 'editor' : roles[roles.length - 1] ?? 'viewer')
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const unnamed = t('specs.members.unnamed')
+  const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
+  const expanded = open && query.trim() !== '' && chosen === null
+
+  function choose(person: Member) {
+    setChosen(person)
+    setQuery(personLabel(person, unnamed))
+    setOpen(false)
+  }
+
+  function onKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      const count = matches.shown.length
+      if (count > 0) setActive(index => (event.key === 'ArrowDown' ? Math.min(count - 1, index + 1) : Math.max(0, index - 1)))
+    } else if (event.key === 'Enter' && expanded) {
+      event.preventDefault()
+      const person = matches.shown[active]
+      if (person) choose(person)
+    } else if (event.key === 'Escape' && expanded) {
+      event.preventDefault()
+      setOpen(false)
+    }
+  }
+
+  const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-md border border-border p-3"
+      aria-labelledby={`${id}-title`}
+      data-add-member=""
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (!chosen || busy) return
+        setBusy(true)
+        const added = await onAdd(chosen, role)
+        setBusy(false)
+        if (added) {
+          setChosen(null)
+          setQuery('')
+          input.current?.focus()
+        }
+      }}
+    >
+      <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.members.addTitle')}</h3>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="relative flex min-w-0 flex-1 flex-col gap-1.5">
+          <label htmlFor={`${id}-person`} className="text-label-sm font-medium">{t('specs.members.person')}</label>
+          <input
+            ref={input}
+            id={`${id}-person`}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={expanded}
+            aria-controls={`${id}-listbox`}
+            aria-activedescendant={activeId}
+            aria-describedby={`${id}-person-hint`}
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            disabled={busy || people.status !== 'ready'}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setChosen(null)
+              setOpen(true)
+              setActive(0)
+            }}
+            onKeyDown={onKey}
+            onBlur={() => setOpen(false)}
+            className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-person-input=""
+          />
+          <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70">
+            {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
+          </p>
+          <ul
+            id={`${id}-listbox`}
+            role="listbox"
+            aria-label={t('specs.members.matches')}
+            hidden={!expanded || matches.shown.length === 0}
+            className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-background py-1 shadow-modal-small"
+          >
+            {matches.shown.map((person, index) => (
+              <li
+                key={person.userId}
+                id={`${id}-option-${person.userId}`}
+                role="option"
+                aria-selected={index === active}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  choose(person)
+                }}
+                className={`cursor-pointer px-3 py-1.5 text-label-sm ${index === active ? 'bg-foreground/[0.08]' : ''}`}
+                data-person-option={person.userId}
+              >
+                <span className="font-medium">{personLabel(person, unnamed)}</span>
+                {person.email && person.displayName && <span className="text-foreground/70"> · {person.email}</span>}
+              </li>
+            ))}
+          </ul>
+          <p aria-live="polite" className="text-label-sm text-foreground/70" data-person-matches="">
+            {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('specs.members.role')}</label>
+          <RoleSelect id={`${id}-role`} value={role} options={roles} onChange={setRole} label={t('specs.members.role')} disabled={busy} />
+        </div>
+        <PrimaryButton type="submit" disabled={!chosen || busy} aria-disabled={!chosen || busy} data-add-member-button="">
+          {busy ? t('specs.members.adding') : t('specs.members.add')}
+        </PrimaryButton>
+      </div>
+      {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
+      {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}
+    </form>
+  )
+}

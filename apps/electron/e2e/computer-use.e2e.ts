@@ -227,7 +227,9 @@ test('computer use: settings, order of preference, per-app prompt, blocklist and
   const isScreenshot = (name: string) => name.startsWith('computer-use-screenshot') && name.endsWith('.png')
   const screenshots = [...findFiles(profile.configDir, isScreenshot), ...findFiles(profile.home, isScreenshot)]
   expect(screenshots.length).toBeGreaterThan(0)
-  await visible(window.getByRole('button', { name: /steps completed/ })).click()
+  // The turn's steps open from its work log row, which says what they did ("Used 5 tools", with a
+  // "1 failed" chip for the blocked app), as Claude Code words it (work-log-summary.ts).
+  await visible(window.getByRole('button', { name: /^Used 5 tools\b/ })).click()
   await expect(window.getByRole('img', { name: 'Computer use screenshot' }).first()).toBeVisible({ timeout: 30_000 })
 
   // "Always Allow" saved the app in Settings.

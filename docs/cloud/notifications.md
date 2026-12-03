@@ -48,7 +48,13 @@ an agent said or a credential.
 | `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
 | `git.token_expiring` | security | PLT-06 | owners and admins | on | on | A GitLab or generic connection's token expires within 14 days, then within 3 (the daily `git.token.validate`); once each ([git-hosts.md](git-hosts.md#the-daily-validation)). |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day). |
+| `sso.break_glass_used` | security | PLT-18 | the other owners | on | on | An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token); once per session or token ([single-sign-on.md](single-sign-on.md#enforcement)). |
+| `sso.certificate_expiring` | security | PLT-18 | owners | on | on | A signing certificate of the organisation's SAML identity provider expires within 30 days, then within 7; once each per certificate, from the daily `sso.certificates.check` ([single-sign-on.md](single-sign-on.md#certificates)). |
+| `sso.domain_lapsed` | security | PLT-18 | owners | on | on | A verified domain's TXT record was missing at 7 daily checks in a row, so it is no longer verified and single sign-on no longer applies to its addresses; once when it lapses ([single-sign-on.md](single-sign-on.md)). |
 | `billing.payment_failed` | billing | PLT-16 | owners | on | on | Mandatory. When a subscription becomes past due, and again 2 days before its grace ends; the organisation then moves to the default plan ([billing.md](billing.md#mapping)). Once per past-due spell. |
+| `workspace.retention_warning` | agents | OPS-07 | the workspace's owner | on | on | Mandatory. A workspace not opened for 60 and 83 days: its volume and snapshots are deleted at 90 days ([privacy-requests.md](../runbooks/privacy-requests.md)). |
+| `org.deletion_scheduled` | security | OPS-07 | owners | off | on | Mandatory, email only, and sent although the organisation is deleted: when its data goes, with the link to restore it until then (`/o/<slug>/settings/data#restore=<orgId>`). |
+| `privacy.breach_notice` | security | OPS-07 | owners | on | on | Mandatory, and sent to an organisation in its deletion grace period too. An operator sends it when a security incident affected the organisation's data (`bun run admin breach-notice`, [data-breach.md](../runbooks/data-breach.md)): the incident's reference, when it was found and the kinds of data; the details follow from support. Once per incident and organisation. |
 
 The `specs.*` types are added by SPC-04, SPC-05, SPC-07 and SPC-10 with the rows they are about; those products send
 them through `SpecsNotifier` (`producers.ts`), which refuses any other type.
@@ -132,6 +138,7 @@ Session only (pages of the web app), CSRF on writes. Reads are limited to 120 a 
 | `POST /api/v1/me/notifications/:id/archive` | Hides one; another person's id is not found. |
 | `GET /api/v1/me/notification-preferences` | The person's switches. |
 | `PUT /api/v1/me/notification-preferences` | `{ items: [{ orgId, type, channel, enabled }] }`: sets switches and returns them all. Turning off a mandatory email, or an unknown type, is refused naming the item. |
+| `DELETE /api/v1/me/notification-preferences?orgId=` | Removes the person's switches of that organisation (WEB-15's "Reset to my default"), so it follows their switches for every organisation again; returns them all. Another organisation's id is not found. |
 
 Each item has its type, organisation, time, read time, the actor (id and name at the time), the resource it is about
 and its payload. Rows are protected by row-level security twice over: the organisation's policy and a policy that

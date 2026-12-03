@@ -32,7 +32,10 @@ function lookup(api: Record<string, unknown>, method: string): (...args: unknown
 describe('every hidden method on a cloud runner', () => {
   test('there are hidden methods of every reason', () => {
     const reasons = new Set(hiddenEntries.map(([, d]) => (d as Extract<Disposition, { kind: 'hidden' }>).reason))
-    expect([...reasons].sort()).toEqual(['desktop-only', 'later-issue', 'replaced-by-cloud', 'runner-channel'])
+    // `runner-channel` methods exist while RUN-10's table still plans a runner channel (WEB-16 made the last ones
+    // available); the reason itself is checked with a channel of its own below
+    const plannedRunner = Object.values(CLOUD_CHANNELS).some(e => e.host === 'runner' && e.status === 'planned')
+    expect([...reasons].sort()).toEqual(['desktop-only', 'later-issue', 'replaced-by-cloud', ...(plannedRunner ? ['runner-channel' as const] : [])])
   })
 
   test('rejects within 100 ms with host_unavailable and its name, asks the runner nothing, and logs one line', async () => {

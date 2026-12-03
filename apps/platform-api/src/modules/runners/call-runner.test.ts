@@ -157,7 +157,7 @@ describe('callRunner', () => {
 
   it('refuses a service that is not in PLATFORM_SERVICES, including names inherited from Object', async () => {
     const h = harness()
-    for (const service of ['specs-agent', 'constructor', '__proto__', 'toString', 'Test', '']) {
+    for (const service of ['no-such-service', 'constructor', '__proto__', 'toString', 'Test', '']) {
       const e = await failure(h.calls.callRunner(target, 'test:echo', [], { service, actingFor: { userId: USER } }))
       expect([e.reason, e.detail]).toEqual(['refused', 'service_unknown'])
     }
@@ -329,6 +329,27 @@ describe('callRunner', () => {
     expect(h.calls.openConnections()).toBe(0)
   })
 
+  it('a subscription and a call made at once share one connection, so a push answering the call reaches the subscription (SAG-01)', async () => {
+    // signing takes a moment, as with the platform's key: both ask before the first connection exists
+    const slowSign: RunnerCallsOptions['sign'] = async (payload, o) => {
+      await Bun.sleep(30)
+      return new SignJWT(payload).setProtectedHeader({ alg: 'EdDSA', typ: o.typ, kid: 'test-kid' }).sign(keys.privateKey)
+    }
+    const h = harness({ sign: slowSign })
+    const before = runner.tokens.length
+    const abort = new AbortController()
+    const it = h.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })[Symbol.asyncIterator]()
+    const first = it.next()
+    const [a, b] = await Promise.all([h.calls.callRunner(target, 'test:echo', ['a'], asUser), h.calls.callRunner(target, 'test:echo', ['b'], asUser)])
+    expect([a, b]).toEqual([['a'], ['b']])
+    expect(runner.tokens.length).toBe(before + 1)
+    expect(h.calls.openConnections()).toBe(1)
+    await until(() => h.lines().some((l) => l.outcome === 'subscribed'))
+    runner.push('test:tick', { n: 1 })
+    expect(await first).toEqual({ done: false, value: { n: 1 } })
+    abort.abort()
+  })
+
   it('closes a connection after it has been idle (60 s by default)', async () => {
     expect(IDLE_CONNECTION_MS).toBe(60_000)
     const h = harness({ idleConnectionMs: 80 })
@@ -353,12 +374,18 @@ describe('callRunner', () => {
         const r = Bun.spawnSync([openssl, ...args], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
         if (r.exitCode !== 0) throw new Error(r.stderr.toString())
       }
-      writeFileSync(join(dir, 'ext.cnf'), 'subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n')
+      // The test's own configuration, so every openssl makes the same certificates: with the system's and `-addext`,
+      // the Intel macOS runner's OpenSSL 1.1.1 wrote basicConstraints twice, which Bun refuses (DSK-12, #560)
+      writeFileSync(
+        join(dir, 'test.cnf'),
+        '[req]\ndistinguished_name = dn\n[dn]\n[authority]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n' +
+          '[server]\nsubjectAltName = IP:127.0.0.1\nbasicConstraints = CA:FALSE\nextendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid\n',
+      )
       run(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'ca.key'])
-      run(['req', '-x509', '-new', '-key', 'ca.key', '-subj', '/CN=plt15 test authority', '-days', '2', '-out', 'ca.pem', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign'])
+      run(['req', '-config', 'test.cnf', '-x509', '-new', '-sha256', '-key', 'ca.key', '-subj', '/CN=plt15 test authority', '-days', '2', '-extensions', 'authority', '-out', 'ca.pem'])
       run(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'srv.key'])
-      run(['req', '-new', '-key', 'srv.key', '-subj', '/CN=127.0.0.1', '-out', 'srv.csr'])
-      run(['x509', '-req', '-in', 'srv.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-out', 'srv.pem', '-extfile', 'ext.cnf'])
+      run(['req', '-config', 'test.cnf', '-new', '-sha256', '-key', 'srv.key', '-subj', '/CN=127.0.0.1', '-out', 'srv.csr'])
+      run(['x509', '-req', '-sha256', '-in', 'srv.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-extfile', 'test.cnf', '-extensions', 'server', '-out', 'srv.pem'])
       const tlsRunner = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true, tls: { cert: readFileSync(join(dir, 'srv.pem'), 'utf8'), key: readFileSync(join(dir, 'srv.key'), 'utf8') } })
       tlsRunner.handle('test:echo', (_ctx, ...args: unknown[]) => args)
       await tlsRunner.listen()

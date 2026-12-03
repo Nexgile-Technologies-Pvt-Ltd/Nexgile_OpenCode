@@ -25,6 +25,11 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
+// A home outside the temp folders, as a real one is: the app counts /tmp (since 069ae7642, DSK-12)
+// and %LOCALAPPDATA%\Temp as connected temp folders, so with the runner's temp home every file in
+// it is "inside" and no folder confinement prompt shows (#562)
+test.use({ profileOutsideTemp: true })
+
 test('untrusted folders ask before commands until trusted, and the agent stays in the connected folders (KR-130, CW-41)', async ({ launch, profile }) => {
   // The project and a private folder live in the (test) home folder; temp is elsewhere.
   const project = join(profile.home, 'projects', 'demo')

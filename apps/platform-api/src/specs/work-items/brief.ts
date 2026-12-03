@@ -1,0 +1,157 @@
+/**
+ * The brief of a work item (SPC-10 step 6, `GET …/work-items/:key?include=brief`): one Markdown text that HND-01 and
+ * HND-02 hand to coding agents. Its own sections: the key and title, status and people, the purpose, the acceptance
+ * criteria (each linked criterion with its text in the requirements document now, then the item's own lines), what is
+ * out of scope, the spec's name and files (`.nexgile/specs/<slug>/…`), and what the item waits for.
+ *
+ * Later issues add sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"). They follow the
+ * built-in ones in registration order; one that answers null is left out; one that throws or takes longer than 2 s is
+ * left out and logged (`specs.work_items.brief_section_failed` with the section and item ids), so a broken extension
+ * never blocks a hand-off. A second registration of an id throws. Each section shows only what `viewerId` may read.
+ * The brief is at most 64 KB: past that, the text is cut and says so.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { WORK_ITEM_LIMITS, type WorkItem } from '@nexgile/platform-client'
+import type { Logger } from '../../observability/logger.ts'
+import type { DependencyView, SpecInfo } from './records.ts'
+
+/** A registered section: Markdown (with its own `##` heading) or null to leave it out. */
+export type BriefSectionBuild = (tx: OrgTx, item: WorkItem, viewerId: string) => Promise<string | null>
+
+const SECTIONS = new Map<string, BriefSectionBuild>()
+
+/** Section ids: lower-case words with `-`, `_` or `.` (`sag-02.reference-files`). */
+const SECTION_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+/** Add a section to every brief, after the built-in ones and those registered before. Throws for a taken or malformed id. */
+export function registerBriefSection(id: string, build: BriefSectionBuild): void {
+  if (!SECTION_ID.test(id)) throw new Error(`work item brief: "${id}" is not a section id`)
+  if (SECTIONS.has(id)) throw new Error(`work item brief: the section "${id}" is registered already`)
+  SECTIONS.set(id, build)
+}
+
+/** Remove a section (tests, and an issue that turns its section off). */
+export function unregisterBriefSection(id: string): boolean {
+  return SECTIONS.delete(id)
+}
+
+export function briefSectionIds(): string[] {
+  return [...SECTIONS.keys()]
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  backlog: 'Backlog',
+  ready: 'Ready',
+  blocked: 'Blocked',
+  in_progress: 'In progress',
+  in_review: 'In review',
+  done: 'Done',
+  canceled: 'Canceled',
+}
+const PRIORITY_WORDS: Record<string, string> = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: 'No priority' }
+const TYPE_WORDS: Record<string, string> = { feature: 'Feature', bug: 'Bug', chore: 'Chore', test: 'Test', docs: 'Docs' }
+
+/** Text on one line for a list item or a heading (line breaks become spaces). */
+const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+
+export interface BriefInput {
+  item: WorkItem
+  spec: SpecInfo | null
+  criteria: ReadonlyArray<{ id: string; text: string | null }>
+  waitsFor: readonly DependencyView[]
+}
+
+/** The built-in sections, as Markdown. */
+export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): string {
+  const out: string[] = [`# ${item.key}: ${oneLine(item.title)}`, '']
+  const facts = [`Status: ${STATUS_WORDS[item.status] ?? item.status}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
+  if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer || !item.assigneeName ? 'Former member' : oneLine(item.assigneeName)}`)
+  out.push(facts.join(' · '))
+  if (item.status === 'blocked' && item.blockedReason) out.push('', `Blocked: ${oneLine(item.blockedReason)}`)
+  if (spec) out.push('', `Spec: ${oneLine(spec.title)} (\`${spec.specsRoot}/${spec.slug}/\`)${item.taskRef ? `, task ${item.taskRef.taskId}` : ''}`)
+
+  out.push('', '## Purpose', '', item.description.purpose.trim() || '_Not written._')
+
+  out.push('', '## Acceptance criteria', '')
+  const lines: string[] = []
+  for (const c of criteria) lines.push(c.text ? `- **${c.id}** ${oneLine(c.text)}` : `- **${c.id}** (not in the requirements document any more)`)
+  for (const line of item.description.acceptance) lines.push(`- ${oneLine(line)}`)
+  out.push(lines.length > 0 ? lines.join('\n') : '_None listed._')
+
+  if (item.description.outOfScope.trim()) out.push('', '## Out of scope', '', item.description.outOfScope.trim())
+
+  if (spec) {
+    out.push('', '## Spec files', '')
+    const kinds = ['requirements', 'bugfix', 'design', 'tasks'].filter((k) => spec.documents.some((d) => d.kind === k))
+    for (const kind of kinds) out.push(`- \`${spec.specsRoot}/${spec.slug}/${kind}.md\`${kind === 'tasks' && item.taskRef ? ` (task ${item.taskRef.taskId})` : ''}`)
+  }
+
+  if (waitsFor.length > 0) {
+    out.push('', '## Waits for', '')
+    for (const d of waitsFor) out.push(`- ${d.key} ${oneLine(d.title)} (${STATUS_WORDS[d.status] ?? d.status})`)
+  }
+  return out.join('\n')
+}
+
+const utf8 = (text: string) => Buffer.byteLength(text, 'utf8')
+
+/** `text` cut to at most `bytes` UTF-8 bytes on a character boundary. */
+export function cutToBytes(text: string, bytes: number): string {
+  if (utf8(text) <= bytes) return text
+  const buf = Buffer.from(text, 'utf8').subarray(0, Math.max(0, bytes))
+  // leave out a character whose bytes do not all fit
+  let end = buf.length
+  let lead = end - 1
+  while (lead >= 0 && ((buf[lead] as number) & 0xc0) === 0x80) lead--
+  if (lead >= 0) {
+    const b = buf[lead] as number
+    const need = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1
+    if (end - lead < need) end = lead
+  }
+  return buf.subarray(0, end).toString('utf8')
+}
+
+export const BRIEF_CUT_NOTE = '\n\n_The brief is cut here: it holds at most 64 KB._'
+
+export interface BriefOptions {
+  logger: Pick<Logger, 'warn'>
+  /** Per section (2 s by default). */
+  timeoutMs?: number
+  /** The whole brief, in UTF-8 bytes (64 KB by default). */
+  maxBytes?: number
+}
+
+/** A section's text, or null when it answered null, threw or ran past the time (both logged). */
+async function runSection(id: string, build: BriefSectionBuild, tx: OrgTx, item: WorkItem, viewerId: string, opts: BriefOptions): Promise<string | null> {
+  const timeoutMs = opts.timeoutMs ?? WORK_ITEM_LIMITS.briefSectionMs
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs)
+  })
+  try {
+    const out = await Promise.race([build(tx, item, viewerId), timeout])
+    if (out === 'timeout') {
+      opts.logger.warn('A work item brief section took too long', { event: 'specs.work_items.brief_section_failed', section_id: id, item_id: item.id, reason: 'timeout' })
+      return null
+    }
+    return typeof out === 'string' && out.trim() ? out.trim() : null
+  } catch (err) {
+    opts.logger.warn('A work item brief section failed', { event: 'specs.work_items.brief_section_failed', section_id: id, item_id: item.id, reason: 'error', error_name: err instanceof Error ? err.name : typeof err })
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** The whole brief: the built-in sections, then each registered one, cut at 64 KB. */
+export async function buildBrief(tx: OrgTx, input: BriefInput, viewerId: string, opts: BriefOptions): Promise<string> {
+  const max = opts.maxBytes ?? WORK_ITEM_LIMITS.briefBytes
+  const parts = [briefCore(input)]
+  for (const [id, build] of SECTIONS) {
+    const text = await runSection(id, build, tx, input.item, viewerId, opts)
+    if (text !== null) parts.push(text)
+  }
+  const whole = parts.join('\n\n') + '\n'
+  if (utf8(whole) <= max) return whole
+  return cutToBytes(whole, max - utf8(BRIEF_CUT_NOTE)).trimEnd() + BRIEF_CUT_NOTE
+}

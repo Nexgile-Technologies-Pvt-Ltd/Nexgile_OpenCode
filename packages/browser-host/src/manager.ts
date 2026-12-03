@@ -2203,10 +2203,16 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       assertMayAnswerCard(instance, caller)
       assertMayView(instance, caller)
     }
+    // Escape right after Select element can come before the picker runs in the page: remembered here
+    const starting = { cancelled: false }
+    instance.pickStarting = starting
+    const clearStarting = () => { if (instance.pickStarting === starting) instance.pickStarting = null }
     return this.withPage(id, async (live) => {
       const before = live.picker
       if (before) await live.scripts.evaluate(CANCEL_PICKER_SCRIPT, { contextId: before.contextId }).catch(() => false)
       const contextId = await this.isolatedWorld(live)
+      clearStarting()
+      if (starting.cancelled) return null
       const picker = { sub: caller?.sub ?? '', contextId }
       live.picker = picker
       this.log.info(`[browser-host] picker started id=${id}`)
@@ -2234,12 +2240,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       }
       this.log.info(`[browser-host] picker picked id=${id} tag=${element.tagName}`)
       return result
-    })
+    }).finally(clearStarting)
   }
 
-  /** Stop a running picker; its pick resolves to null. */
+  /** Stop a running picker, or one that has not started yet; its pick resolves to null. */
   async cancelPick(id: string): Promise<void> {
-    const live = this.instances.get(id)?.live
+    const instance = this.instances.get(id)
+    if (instance?.pickStarting) instance.pickStarting.cancelled = true
+    const live = instance?.live
     const picker = live?.picker
     if (!live || !picker) return
     await live.scripts.evaluate(CANCEL_PICKER_SCRIPT, { contextId: picker.contextId }).catch(() => false)

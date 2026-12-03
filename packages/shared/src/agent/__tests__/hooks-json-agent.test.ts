@@ -279,6 +279,27 @@ describe('events BaseAgent fires', () => {
     agent2.destroy();
   });
 
+  it('tells the host a message passed the prompt hooks, never one they refused, and says whether such hooks apply (#561)', async () => {
+    const root = project([{ id: 'no-secrets', event: 'UserPromptSubmit', command: 'sh', args: ['-c', 'grep -q password && { echo "contains a password" 1>&2; exit 2; }; exit 0'] }]);
+    const agent = agentIn(root);
+    expect(agent.hasPromptHooks()).toBe(true);
+    scriptTurns(agent, () => undefined);
+    let accepted = 0;
+    const onPromptAccepted = () => { accepted++; };
+    await collect(agent.chat('my password is hunter2', undefined, { onPromptAccepted }));
+    expect(accepted).toBe(0);
+    expect(agent.chatCalls.length).toBe(0);
+    await collect(agent.chat('hello', undefined, { onPromptAccepted, turnContext: 'TURN_NOTE' }));
+    expect(accepted).toBe(1);
+    // The callback is the host's, not the backend's: the turn gets the other options only
+    expect(agent.chatCalls[0]!.options).toEqual({ turnContext: 'TURN_NOTE' });
+    agent.destroy();
+
+    const plain = agentIn(project([recorder(root, 'after', 'Stop')]));
+    expect(plain.hasPromptHooks()).toBe(false);
+    plain.destroy();
+  });
+
   it('lets Stop keep the agent working', async () => {
     const root = project([{ id: 'one-more', event: 'Stop', command: 'sh', args: ['-c', `test -f "${'$'}0" && exit 0; touch "${'$'}0"; echo "run the tests too" 1>&2; exit 2`, join(tmpdir(), `stop-once-${Date.now()}`)] }]);
     const agent = agentIn(root);

@@ -1,0 +1,85 @@
+/**
+ * The hosted code index's channels (SAG-07 step 2), registered by the cloud runner only (`registerRunnerHandlers`;
+ * the desktop never calls this). platform-api's `code-index` service is the only caller (the cloud table marks the
+ * channels `callers: 'platform'`):
+ *
+ * - `codebaseIndex:status` (workspaceId) → `CodeIndexRepoStatus[]`;
+ * - `codebaseIndex:refresh` (workspaceId, `CodeIndexRefreshRequest`) → `CodeIndexRepoStatus` once the refresh ran
+ *   (a refresh that failed answers its status with `lastError`, the previous index kept);
+ * - `codebaseIndex:search` (workspaceId, `CodeIndexSearchRequest`) → `CodeIndexSearchResult`, hit texts masked.
+ *
+ * The arguments reach `git`, so they are checked before anything runs: `repository` must be one of the roots' names
+ * exactly (`unknown_repository`, so no path is built from it), `commit` a full hex id (`invalid_commit`, never read as
+ * an option), `query`, `maxHits`, `maxChars` and `paths` within their limits (`invalid_argument`). A refusal is a
+ * `HANDLER_ERROR` whose message starts with the code and whose `data.reason` is the code.
+ *
+ * A runner without GitHub access has no index (`indexes` null): the status is empty and every refresh or search is
+ * `unknown_repository`, since no repository is connected.
+ *
+ * `workspaceId` is the runner's one local workspace (SAG-01's `runnerWorkspaceId`); a runner serves one workspace, so
+ * it only has to exist.
+ */
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import {
+  checkCodeIndexRefreshRequest,
+  checkCodeIndexSearchRequest,
+  CodedError,
+  CodeIndexRequestError,
+  RPC_CHANNELS,
+  type CodeIndexRepoStatus,
+  type CodeIndexSearchResult,
+} from '@nexgile/shared/protocol'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import type { RepoCodeIndexes } from '../../services/code-index'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.codebaseIndex.STATUS,
+  RPC_CHANNELS.codebaseIndex.REFRESH,
+  RPC_CHANNELS.codebaseIndex.SEARCH,
+] as const
+
+/** What the handlers use of the runner's code indexes. */
+export type CodebaseIndexes = Pick<RepoCodeIndexes, 'repositories' | 'status' | 'refresh' | 'search'>
+
+function refusal(error: unknown): unknown {
+  if (error instanceof CodeIndexRequestError) return new CodedError('HANDLER_ERROR', `${error.code}: ${error.message}`, { reason: error.code })
+  return error
+}
+
+function checkWorkspace(workspaceId: unknown): void {
+  if (typeof workspaceId !== 'string' || !getWorkspaceByNameOrId(workspaceId)) {
+    throw new CodedError('HANDLER_ERROR', 'unknown_workspace: Workspace not found.', { reason: 'unknown_workspace' })
+  }
+}
+
+export function registerCodebaseIndexHandlers(server: RpcServer, indexes: CodebaseIndexes | null): void {
+  const repositories = () => indexes?.repositories() ?? []
+
+  server.handle(RPC_CHANNELS.codebaseIndex.STATUS, async (_ctx, workspaceId: unknown): Promise<CodeIndexRepoStatus[]> => {
+    checkWorkspace(workspaceId)
+    return indexes?.status() ?? []
+  })
+
+  server.handle(RPC_CHANNELS.codebaseIndex.REFRESH, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodeIndexRepoStatus> => {
+    checkWorkspace(workspaceId)
+    let request
+    try {
+      request = checkCodeIndexRefreshRequest(raw, repositories())
+    } catch (error) {
+      throw refusal(error)
+    }
+    // repositories() is empty without indexes, so the check above has already refused
+    return indexes!.refresh(request)
+  })
+
+  server.handle(RPC_CHANNELS.codebaseIndex.SEARCH, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodeIndexSearchResult> => {
+    checkWorkspace(workspaceId)
+    let request
+    try {
+      request = checkCodeIndexSearchRequest(raw, repositories())
+    } catch (error) {
+      throw refusal(error)
+    }
+    return indexes!.search(request)
+  })
+}

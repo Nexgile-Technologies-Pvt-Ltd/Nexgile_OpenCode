@@ -264,6 +264,10 @@ export class FakeRunnerProvider implements RunnerProvider {
     this.strays.delete(providerRef)
   }
 
+  volumeRefOf(workspaceId: string): string {
+    return volumeRefOf(workspaceId)
+  }
+
   async deleteVolume(volumeRef: string): Promise<void> {
     await this.enter('deleteVolume')
     this.volumes.delete(volumeRef)

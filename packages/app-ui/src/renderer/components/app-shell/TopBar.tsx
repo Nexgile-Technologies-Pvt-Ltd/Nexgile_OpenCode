@@ -32,6 +32,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { CompactWorkspaceSwitcher } from "./CompactWorkspaceSwitcher"
 import { getDocUrl, getDocsIndexUrl } from "@nexgile/shared/docs/doc-links"
 import { AppMenu } from "../AppMenu"
+import { peekAppHost } from "@/host"
 
 const RIGHT_SLOT_FULL_BADGES_THRESHOLD = 420
 const RIGHT_SLOT_TWO_BADGES_THRESHOLD = 300
@@ -128,11 +129,14 @@ export function TopBar({
   // Stoplight padding clears macOS traffic-light controls, which only exist
   // in the Electron desktop window. The webui runs in a regular browser tab
   // and has no traffic lights regardless of host OS — there the first glyph
-  // lands on the 16px gutter (28px desktop buttons pad 6px, 36px compact ones 8px).
-  const menuLeftPadding = isMac ? 86 : isCompact ? 8 : 10
+  // lands on the 16px gutter (28px desktop buttons pad 6px, 36px compact ones 8px). A host without
+  // window controls (the browser, FND-03) has none, whatever OS the browser runs on (WEB-12).
+  const menuLeftPadding = isMac && (peekAppHost()?.capabilities.windowControls ?? true) ? 86 : isCompact ? 8 : 10
   // The last glyph lines up with the panel headers' trailing glyphs: 6px window inset + 16px gutter,
   // minus the button's 6px inner padding.
   const menuRightPadding = 16
+  // A host's own control at the right end (the web's notification bell, WEB-15)
+  const HostEnd = peekAppHost()?.topBarEnd
 
   return (
     <div
@@ -225,12 +229,23 @@ export function TopBar({
         </div>
       </div>
 
+      {isCompact && HostEnd && (
+        <div className="flex shrink-0 items-center pr-3" data-topbar-host-end="">
+          <HostEnd />
+        </div>
+      )}
+
       {/* === RIGHT: Browser strip + add + help === */}
       {!isCompact && (
       <div ref={rightSlotRef} className="flex min-w-0 shrink-0 items-center justify-end gap-1" style={{ paddingRight: menuRightPadding }}>
         <div className="min-w-0">
           <BrowserTabStrip activeSessionId={activeSessionId} maxVisibleBadges={maxVisibleBrowserBadges} />
         </div>
+        {HostEnd && (
+          <div className="flex shrink-0 items-center" data-topbar-host-end="">
+            <HostEnd />
+          </div>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <TopBarButton aria-label={t("menu.addPanelMenu")} className="ml-1">

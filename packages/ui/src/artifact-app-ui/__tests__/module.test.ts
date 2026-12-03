@@ -72,10 +72,12 @@ describe('kit:app/nexgile-ui.d.ts (ART-69)', () => {
       paths: { '@nexgile/ui': [TYPES] },
     }
     const host = ts.createCompilerHost(options)
+    // TypeScript asks for files with forward slashes (D:/a/…/wrong-app.tsx on Windows): compare resolved paths
+    const byPath = new Map(Object.entries(files).map(([name, text]) => [path.resolve(name), text]))
     const read = host.readFile.bind(host)
-    host.readFile = name => files[name] ?? read(name)
+    host.readFile = name => byPath.get(path.resolve(name)) ?? read(name)
     const exists = host.fileExists.bind(host)
-    host.fileExists = name => name in files || exists(name)
+    host.fileExists = name => byPath.has(path.resolve(name)) || exists(name)
     const program = ts.createProgram(Object.keys(files), options, host)
     return ts.getPreEmitDiagnostics(program).map(item => `${item.file ? path.basename(item.file.fileName) : ''}: ${ts.flattenDiagnosticMessageText(item.messageText, '\n')}`)
   }

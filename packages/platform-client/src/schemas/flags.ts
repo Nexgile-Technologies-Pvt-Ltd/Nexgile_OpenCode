@@ -28,11 +28,13 @@ export const FLAG_KEYS = [
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',
+  'specs.oauth_registration',
   'specs.agent_drafting',
   'specs.run_in_cloud',
   'specs.automations',
   'specs.pr_sync',
   'specs.repo_sync',
+  'specs.code_index',
   'cloud.uploads',
   'cloud.email',
 ] as const

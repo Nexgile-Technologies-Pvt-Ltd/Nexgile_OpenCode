@@ -18,7 +18,7 @@ import { GatewayRpc } from '../../load/driver/gateway.ts'
 import { recordRoutes, skipCase, suiteCases } from './helpers/cases.ts'
 import { call, unknownId, upgradeStatus } from './helpers/http.ts'
 import { runnerHandshake, runnerOf, type HandshakeOutcome, type RunnerEndpoint } from './helpers/runners.ts'
-import { ensureLocalMember, runningWorkspace, signPlatformToken, workspaceOf, world, type World } from './helpers/world.ts'
+import { ensureLocalMember, RUNNER_CASE_TIMEOUT_MS, runningWorkspace, signPlatformToken, workspaceOf, world, type World } from './helpers/world.ts'
 
 const it = suiteCases('gateway')
 const RPC = 'GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc'
@@ -110,7 +110,7 @@ it("a runner token minted for Acme's workspace is refused by Globex's runner, fo
   }
   cases.push(['the same token a second time', await runnerHandshake(acme, replayed, ws)])
   expect(cases.map(([label, o]) => [label, refusedHow(o)])).toEqual(cases.map(([label]) => [label, 'error AUTH_FAILED']))
-})
+}, RUNNER_CASE_TIMEOUT_MS)
 
 it("callRunner: a token for Acme's workspace is refused by Globex's runner, outside its service's channels and when older than 60 s", async () => {
   const w = await world()
@@ -130,7 +130,7 @@ it("callRunner: a token for Acme's workspace is refused by Globex's runner, outs
   } finally {
     await own.session.close()
   }
-})
+}, RUNNER_CASE_TIMEOUT_MS)
 
 const REMOVED = { email: 'removal@isolation.test', name: 'Isolation Removal' }
 
@@ -161,4 +161,4 @@ it('removing a member from Acme closes their open gateway connections within 10 
     for (const tab of tabs) await tab.close()
   }
   recordRoutes('gateway', [RPC, 'DELETE /api/v1/orgs/:orgId/members/:userId', 'PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId'])
-}, 300_000)
+}, RUNNER_CASE_TIMEOUT_MS)

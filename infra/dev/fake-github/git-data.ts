@@ -1,0 +1,271 @@
+/**
+ * GitHub's Git Data routes over the fake's bare repositories (SPC-13 step 11), so an export commits to the same
+ * repository a runner clones: blobs with `git hash-object -w`, trees through a temporary index (`git read-tree`,
+ * `git update-index`, `git write-tree`), commits with `git commit-tree` and refs with `git update-ref`.
+ *
+ * | Route | Answer |
+ * |---|---|
+ * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree), `truncated: false` |
+ * | `GET …/git/blobs/:sha` | the blob, base64 |
+ * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
+ * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path) |
+ * | `GET …/git/commits/:sha` | the commit, with its tree and parents |
+ * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
+ * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
+ * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub |
+ *
+ * Reads need read access to the repository, writes `contents: write`.
+ */
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gitEnv, isAncestor, revParse } from './repos.ts'
+import type { Bases } from './rest.ts'
+import type { Actor, FakeState } from './state.ts'
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
+const invalid = (message: string, errors?: unknown[]) => json({ message, ...(errors ? { errors } : {}), documentation_url: 'https://docs.github.com/rest/git' }, 422)
+const notFound = () => json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
+
+const SHA = /^[0-9a-f]{40}$/
+const MODES = new Set(['100644', '100755', '120000', '160000'])
+
+interface Ran {
+  code: number
+  stdout: Buffer
+  stderr: string
+}
+
+/** Git with bytes in and out (a blob need not be text). */
+function gitBytes(dir: string, args: string[], opts: { input?: Uint8Array | string; env?: Record<string, string> } = {}): Ran {
+  const r = spawnSync('git', args, { cwd: dir, env: gitEnv(opts.env), input: opts.input, maxBuffer: 256 * 1024 * 1024 })
+  if (r.error) throw r.error
+  return { code: r.status ?? 1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') }
+}
+
+function ok(dir: string, args: string[], opts: Parameters<typeof gitBytes>[2] = {}): string {
+  const r = gitBytes(dir, args, opts)
+  if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr.trim()}`)
+  return r.stdout.toString('utf8').trim()
+}
+
+const typeOf = (dir: string, sha: string): string | null => {
+  if (!SHA.test(sha)) return null
+  const r = gitBytes(dir, ['cat-file', '-t', sha])
+  return r.code === 0 ? r.stdout.toString('utf8').trim() : null
+}
+
+/** A safe path inside a tree: relative, no `.`, `..`, `.git` or empty segment. */
+const pathProblem = (path: unknown): boolean =>
+  typeof path !== 'string' || path.length === 0 || path.length > 4096 || path.split('/').some((p) => p === '' || p === '.' || p === '..' || p.toLowerCase() === '.git') || /[\0\n\r]/.test(path)
+
+interface TreeEntryJson {
+  path: string
+  mode: string
+  type: string
+  sha: string
+  size?: number
+  url: string
+}
+
+function treeEntries(dir: string, treeSha: string, recursive: boolean, api: string): TreeEntryJson[] {
+  const out = gitBytes(dir, ['ls-tree', '-z', '-l', ...(recursive ? ['-r', '-t'] : []), treeSha])
+  if (out.code !== 0) throw new Error(`git ls-tree failed: ${out.stderr.trim()}`)
+  return out.stdout
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf('\t')
+      const [mode, type, sha, size] = line.slice(0, tab).split(/\s+/) as [string, string, string, string]
+      const path = line.slice(tab + 1)
+      const kind = type === 'blob' ? 'blobs' : type === 'tree' ? 'trees' : 'commits'
+      return { path, mode, type, sha, ...(type === 'blob' ? { size: Number(size) } : {}), url: `${api}/git/${kind}/${sha}` }
+    })
+}
+
+function commitJson(dir: string, sha: string, api: string, web: string) {
+  const raw = ok(dir, ['cat-file', 'commit', sha])
+  const [head, ...body] = raw.split('\n\n')
+  const lines = (head ?? '').split('\n')
+  const tree = lines.find((l) => l.startsWith('tree '))!.slice(5)
+  const parents = lines.filter((l) => l.startsWith('parent ')).map((l) => l.slice(7))
+  const person = (key: string) => {
+    const m = /^(?:author|committer) (.*) <(.*)> (\d+) ([+-]\d{4})$/.exec(lines.find((l) => l.startsWith(`${key} `)) ?? '')
+    return m ? { name: m[1]!, email: m[2]!, date: new Date(Number(m[3]) * 1000).toISOString().replace('.000Z', 'Z') } : null
+  }
+  return {
+    sha,
+    node_id: `C_fake${sha.slice(0, 12)}`,
+    url: `${api}/git/commits/${sha}`,
+    html_url: `${web}/commit/${sha}`,
+    author: person('author'),
+    committer: person('committer'),
+    message: body.join('\n\n').replace(/\n$/, ''),
+    tree: { sha: tree, url: `${api}/git/trees/${tree}` },
+    parents: parents.map((p) => ({ sha: p, url: `${api}/git/commits/${p}`, html_url: `${web}/commit/${p}` })),
+    verification: { verified: false, reason: 'unsigned', signature: null, payload: null },
+  }
+}
+
+const refJson = (ref: string, sha: string, api: string) => ({ ref, node_id: `REF_fake${sha.slice(0, 12)}`, url: `${api}/git/${ref}`, object: { sha, type: 'commit', url: `${api}/git/commits/${sha}` } })
+
+/** The commit or tree a ref names, read as a tree (GitHub's trees route takes a commit, a branch or a tree). */
+function treeOf(dir: string, ref: string): string | null {
+  if (ref.startsWith('-')) return null
+  const r = gitBytes(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{tree}`])
+  return r.code === 0 ? r.stdout.toString('utf8').trim() : null
+}
+
+/** The Git Data routes (see the file comment); null when `rest` is not one of them. */
+export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
+  if (rest[0] !== 'git') return null
+  const dir = s.gitDir(fullName)
+  const api = `${b.api}/repos/${fullName}`
+  const web = `${b.web}/${fullName}`
+  const method = req.method
+  const write = () => (s.canWrite(actor, fullName, 'contents') ? null : json({ message: 'Resource not accessible by integration', documentation_url: 'https://docs.github.com/rest' }, 403))
+  const body = async () => (await req.json().catch(() => ({}))) as Record<string, unknown>
+
+  if (method === 'GET' && rest[1] === 'trees' && rest.length >= 3) {
+    const tree = treeOf(dir, rest.slice(2).join('/'))
+    if (!tree) return notFound()
+    const recursive = !!url.searchParams.get('recursive') && url.searchParams.get('recursive') !== '0' && url.searchParams.get('recursive') !== 'false'
+    return json({ sha: tree, url: `${api}/git/trees/${tree}`, tree: treeEntries(dir, tree, recursive, api), truncated: false })
+  }
+
+  if (method === 'GET' && rest[1] === 'blobs' && rest.length === 3) {
+    if (typeOf(dir, rest[2]!) !== 'blob') return notFound()
+    const bytes = gitBytes(dir, ['cat-file', 'blob', rest[2]!]).stdout
+    // GitHub wraps base64 at 60 characters
+    const content = (bytes.toString('base64').match(/.{1,60}/g) ?? []).join('\n')
+    return json({ sha: rest[2], node_id: `B_fake${rest[2]!.slice(0, 12)}`, size: bytes.byteLength, url: `${api}/git/blobs/${rest[2]}`, content: content ? `${content}\n` : '', encoding: 'base64' })
+  }
+
+  if (method === 'POST' && rest[1] === 'blobs' && rest.length === 2) {
+    const denied = write()
+    if (denied) return denied
+    const b0 = await body()
+    if (typeof b0.content !== 'string') return invalid('Invalid request.\n\n"content" wasn\'t supplied.')
+    const bytes = b0.encoding === 'base64' ? Buffer.from(b0.content, 'base64') : Buffer.from(b0.content, 'utf8')
+    const sha = ok(dir, ['hash-object', '-w', '--stdin'], { input: bytes })
+    return json({ sha, url: `${api}/git/blobs/${sha}` }, 201)
+  }
+
+  if (method === 'POST' && rest[1] === 'trees' && rest.length === 2) {
+    const denied = write()
+    if (denied) return denied
+    const b0 = await body()
+    const entries = Array.isArray(b0.tree) ? (b0.tree as Array<Record<string, unknown>>) : null
+    if (!entries) return invalid('Invalid tree info')
+    const base = typeof b0.base_tree === 'string' ? b0.base_tree : null
+    if (base !== null && typeOf(dir, base) !== 'tree') return invalid('base_tree is not a valid tree oid')
+    // `update-index --index-info` (mode 0 removes a path) works without a work tree, as a bare repository has none
+    const lines: string[] = []
+    for (const e of entries) {
+      if (pathProblem(e.path)) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'path', code: 'invalid' }])
+      const path = e.path as string
+      if (e.sha === null) {
+        lines.push(`0 ${'0'.repeat(40)}\t${path}`)
+        continue
+      }
+      const mode = String(e.mode ?? '')
+      if (!MODES.has(mode) || (e.type !== 'blob' && e.type !== 'commit')) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'mode', code: 'invalid' }])
+      let sha: string
+      if (typeof e.content === 'string') sha = ok(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(e.content, 'utf8') })
+      else if (typeof e.sha === 'string' && (e.type === 'commit' ? SHA.test(e.sha) : typeOf(dir, e.sha) === 'blob')) sha = e.sha
+      else return invalid('Invalid tree info', [{ resource: 'Tree', field: 'sha', code: 'invalid' }])
+      lines.push(`${mode} ${sha}\t${path}`)
+    }
+    const work = mkdtempSync(join(tmpdir(), 'fake-github-index-'))
+    const env = { GIT_INDEX_FILE: join(work, 'index') }
+    try {
+      ok(dir, base ? ['read-tree', base] : ['read-tree', '--empty'], { env })
+      if (lines.length > 0) ok(dir, ['update-index', '-z', '--index-info'], { env, input: lines.map((l) => `${l}\0`).join('') })
+      const written = gitBytes(dir, ['write-tree'], { env })
+      // a file where a folder is (or the reverse): GitHub refuses the tree too
+      if (written.code !== 0) return invalid('Invalid tree info', [{ resource: 'Tree', field: 'path', code: 'invalid' }])
+      const tree = written.stdout.toString('utf8').trim()
+      return json({ sha: tree, url: `${api}/git/trees/${tree}`, tree: treeEntries(dir, tree, false, api), truncated: false }, 201)
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
+  }
+
+  if (method === 'GET' && rest[1] === 'commits' && rest.length === 3) {
+    if (typeOf(dir, rest[2]!) !== 'commit') return notFound()
+    return json(commitJson(dir, rest[2]!, api, web))
+  }
+
+  if (method === 'POST' && rest[1] === 'commits' && rest.length === 2) {
+    const denied = write()
+    if (denied) return denied
+    const b0 = await body()
+    if (typeof b0.message !== 'string' || typeof b0.tree !== 'string') return invalid('Invalid request.\n\n"message" and "tree" are required.')
+    if (typeOf(dir, b0.tree) !== 'tree') return invalid('Tree SHA does not exist')
+    const parents = Array.isArray(b0.parents) ? (b0.parents as unknown[]) : []
+    if (parents.some((p) => typeof p !== 'string' || typeOf(dir, p) !== 'commit')) return invalid('Parent SHA does not exist or is not a commit object')
+    const who = { name: s.botLogin, email: `${s.app.botUserId}+${s.botLogin}@users.noreply.github.com` }
+    const date = `${Math.floor(s.now() / 1000)} +0000`
+    const env = { GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
+    const sha = ok(dir, ['commit-tree', b0.tree, ...(parents as string[]).flatMap((p) => ['-p', p]), '-F', '-'], { input: b0.message, env })
+    return json(commitJson(dir, sha, api, web), 201)
+  }
+
+  if (method === 'POST' && rest[1] === 'refs' && rest.length === 2) {
+    const denied = write()
+    if (denied) return denied
+    const b0 = await body()
+    const ref = typeof b0.ref === 'string' ? b0.ref : ''
+    if (!/^refs\/heads\/[A-Za-z0-9._\-/]{1,200}$/.test(ref) || ref.includes('..') || ref.endsWith('/') || ref.endsWith('.lock')) return invalid(`${ref || 'ref'} is not a valid ref name.`)
+    if (typeof b0.sha !== 'string' || typeOf(dir, b0.sha) !== 'commit') return invalid('Object does not exist')
+    if (revParse(dir, ref)) return invalid('Reference already exists')
+    // the empty old value: only when the ref does not exist (two creates at once: one 422)
+    const r = gitBytes(dir, ['update-ref', ref, b0.sha, ''])
+    if (r.code !== 0) return invalid('Reference already exists')
+    return json(refJson(ref, b0.sha, api), 201)
+  }
+
+  if (method === 'PATCH' && rest[1] === 'refs' && rest[2] === 'heads' && rest.length >= 4) {
+    const denied = write()
+    if (denied) return denied
+    const ref = `refs/heads/${rest.slice(3).join('/')}`
+    const b0 = await body()
+    const current = revParse(dir, ref)
+    if (!current) return invalid('Reference does not exist')
+    if (typeof b0.sha !== 'string' || typeOf(dir, b0.sha) !== 'commit') return invalid('Object does not exist')
+    if (b0.force !== true && !isAncestor(dir, current, b0.sha)) return invalid('Update is not a fast forward')
+    const r = gitBytes(dir, ['update-ref', ref, b0.sha, current])
+    // the ref moved meanwhile: GitHub answers the same
+    if (r.code !== 0) return invalid('Update is not a fast forward')
+    return json(refJson(ref, b0.sha, api))
+  }
+
+  return null
+}
+
+/**
+ * Moves the base branch to a merge commit of the pull request's head (SPC-13 step 11: after
+ * `POST /_dev/pulls/:owner/:repo/:number/merge`, `main` holds the merged files): the head's tree when the base has
+ * not moved since the branch was made, else `git merge-tree`'s result, with the base and the head as parents. Returns
+ * the merge commit, or null when the two conflict or a branch is gone (the base is left as it was).
+ */
+export function mergeIntoBase(s: FakeState, fullName: string, base: string, headSha: string, message: string): string | null {
+  const dir = s.gitDir(fullName)
+  const baseSha = revParse(dir, `refs/heads/${base}`)
+  if (!baseSha || typeOf(dir, headSha) !== 'commit') return null
+  let tree: string
+  if (isAncestor(dir, baseSha, headSha)) tree = ok(dir, ['rev-parse', `${headSha}^{tree}`])
+  else {
+    const merged = gitBytes(dir, ['merge-tree', '--write-tree', baseSha, headSha])
+    if (merged.code !== 0) return null
+    tree = merged.stdout.toString('utf8').split('\n')[0]!.trim()
+  }
+  const date = `${Math.floor(s.now() / 1000)} +0000`
+  const env = { GIT_AUTHOR_NAME: 'GitHub', GIT_AUTHOR_EMAIL: 'noreply@github.com', GIT_AUTHOR_DATE: date, GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com', GIT_COMMITTER_DATE: date }
+  const sha = ok(dir, ['commit-tree', tree, '-p', baseSha, '-p', headSha, '-F', '-'], { input: message, env })
+  // the old value: a base that moved meanwhile is not overwritten
+  if (gitBytes(dir, ['update-ref', `refs/heads/${base}`, sha, baseSha]).code !== 0) return null
+  return sha
+}

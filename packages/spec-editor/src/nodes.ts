@@ -77,6 +77,22 @@ export const SOURCED_NODES: readonly string[] = [
 ]
 
 /**
+ * The top-level blocks a whole-block suggestion (SAG-01's agent jobs) can stand on: its `suggestion` attribute is
+ * `insert:<id>` or `delete:<id>` (`blockSuggestionOf`). Front matter is never one.
+ */
+export const BLOCK_SUGGESTION_NODES: readonly string[] = [
+  N.paragraph,
+  N.heading,
+  N.blockquote,
+  N.bulletList,
+  N.orderedList,
+  N.horizontalRule,
+  N.specTaskList,
+  N.specCodeBlock,
+  N.rawBlock,
+]
+
+/**
  * Each node's own attributes and their defaults, the source attributes left out. Hashes read
  * attributes through this table, so a default the editor fills in hashes like one left out.
  */

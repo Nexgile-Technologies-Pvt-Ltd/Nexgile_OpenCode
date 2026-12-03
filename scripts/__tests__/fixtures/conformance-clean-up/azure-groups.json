@@ -1,0 +1,50 @@
+[
+  {
+    "id": "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-confab12cd",
+    "location": "eastus2",
+    "managedBy": null,
+    "name": "nexgile-confab12cd",
+    "properties": {
+      "provisioningState": "Succeeded"
+    },
+    "tags": {
+      "nexgile:env": "conformance",
+      "nexgile:owner": "platform",
+      "nexgile:cost-center": "conformance",
+      "nexgile:expires": "2026-12-04T09:00:00Z"
+    },
+    "type": "Microsoft.Resources/resourceGroups"
+  },
+  {
+    "id": "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-confzz99yy",
+    "location": "eastus2",
+    "managedBy": null,
+    "name": "nexgile-confzz99yy",
+    "properties": {
+      "provisioningState": "Succeeded"
+    },
+    "tags": {
+      "nexgile:env": "conformance",
+      "nexgile:owner": "platform",
+      "nexgile:cost-center": "conformance",
+      "nexgile:expires": "2026-12-06T08:00:00Z"
+    },
+    "type": "Microsoft.Resources/resourceGroups"
+  },
+  {
+    "id": "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-confde1e7e",
+    "location": "eastus2",
+    "managedBy": null,
+    "name": "nexgile-confde1e7e",
+    "properties": {
+      "provisioningState": "Deleting"
+    },
+    "tags": {
+      "nexgile:env": "conformance",
+      "nexgile:owner": "platform",
+      "nexgile:cost-center": "conformance",
+      "nexgile:expires": "2026-12-03T09:00:00Z"
+    },
+    "type": "Microsoft.Resources/resourceGroups"
+  }
+]

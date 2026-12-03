@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 // ============================================================
 // Module mocks (must be before imports of the module under test)
@@ -1213,7 +1213,8 @@ describe('shouldPromptInAskMode', () => {
       expect(result!.promptType).toBe('file_write');
       expect(result!.description).toContain('/test/file.ts');
       // "Always Allow" remembers the folder the file is written into, never "any write".
-      expect(result!.remember).toEqual({ kind: 'command', key: 'write:/test' });
+      // The folder as the OS names it: D:\test on Windows
+      expect(result!.remember).toEqual({ kind: 'command', key: `write:${resolve('/test')}` });
     });
 
     it('prompts for Edit tool', () => {
@@ -1291,7 +1292,7 @@ describe('shouldPromptInAskMode', () => {
 
     it('auto-allows writes into a folder approved with "Always Allow"', () => {
       pm = createMockPermissionManager({
-        isCommandWhitelisted: (key) => key === 'write:/test',
+        isCommandWhitelisted: (key) => key === `write:${resolve('/test')}`,
       });
 
       const ctx = { workspaceRootPath: '/test', activeSourceSlugs: [] };

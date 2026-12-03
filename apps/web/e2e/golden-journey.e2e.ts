@@ -5,7 +5,8 @@
  *    organisation "Golden <hex>".
  * 2. New workspace: the App is installed on the fake GitHub's install page for the account `golden-<hex>`, the person
  *    picks `golden-<hex>/hello-world`, creates the workspace and trusts the repository in the start-up view.
- * 3. An "OpenAI compatible" connection to the scripted model (`addModelConnection`, until WEB-06's form lands).
+ * 3. An "OpenAI compatible" connection to the scripted model, entered in onboarding's provider form as a person does
+ *    (WEB-06, `addConnectionThroughForm`): the runner tests it on the model before it saves it.
  * 4. "Fix the failing test" in the project chat: the scripted coordinator starts a thread; the thread edits
  *    `src/greet.ts` (OPS-01's `hello-world` fixture: `greet("")` should greet the world), commits and pushes with its
  *    shell, and reports finished. Threads run in Auto mode, so the shell command goes to the reviewer first, which the
@@ -34,7 +35,7 @@ import { recordOrg } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { addModelConnection, deleteWorkspaces } from './support/workspace.ts'
+import { addConnectionThroughForm, allowFakeGithubFavicon, deleteWorkspaces } from './support/workspace.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 
@@ -111,13 +112,6 @@ interface Golden {
   projectRoute: string
 }
 
-/** Firefox's own favicon loader on the fake GitHub's install page, whose CSP (`default-src 'none'`) blocks its
- * /favicon.ico, logs that as an error of the page; only that file of the fake. */
-function allowFakeGithubFavicon(consoleGuard: { allow(pattern: RegExp): void }): void {
-  const favicon = `${new URL(stack.fakeGithub).origin}/favicon.ico`.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-  consoleGuard.allow(new RegExp(`^\\[JavaScript Error: "Content-Security-Policy: .*\\(img-src\\) at ${favicon} because`))
-}
-
 /** Step 1: a new person signs up and creates "Golden <hex>"; recorded, so the global teardown checks it is deleted. */
 async function signUp(page: Page, signInNew: (page: Page, email: string) => Promise<unknown>): Promise<{ org: TestOrg; hex: string }> {
   const hex = randomBytes(4).toString('hex')
@@ -147,7 +141,9 @@ async function createWorkspace(page: Page, org: TestOrg, hex: string): Promise<G
   await page.getByLabel(/account/i).fill(account)
   await page.getByRole('checkbox', { name: /hello-world/ }).check()
   await page.getByRole('button', { name: /install/i }).click()
-  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git?installed=1`)
+  // WEB-07's Git page says it once, then takes `?installed=1` out of the address
+  await expect(page.locator('[data-git-installed]')).toContainText(en('cloud.github.installed.title'))
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git`)
   await page.getByRole('button', { name: en('cloud.github.createWorkspace') }).click()
   await page.getByRole('checkbox', { name: repo }).check({ timeout: 20_000 })
   await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()
@@ -162,9 +158,12 @@ async function createWorkspace(page: Page, org: TestOrg, hex: string): Promise<G
   return { org, repo, workspaceUrl, projectRoute: projectRoute! }
 }
 
-/** Step 3: the model as the workspace's AI connection, and the project set to start threads without asking. */
+/**
+ * Step 3: the model as the workspace's AI connection, through onboarding's form (the nightly run's Finish tests the real
+ * model), and the project set to start threads without asking.
+ */
 async function connectModel(page: Page, golden: Golden, model: { baseUrl: string; model: string }): Promise<void> {
-  await addModelConnection(page, model)
+  await addConnectionThroughForm(page, model)
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'hello-world' })).toBeVisible({ timeout: 60_000 })
   // A new project proposes threads for the person to start (THR's default); this journey has the coordinator
@@ -212,7 +211,8 @@ test.describe('the golden journey', () => {
       // 3. The scripted model as the workspace's AI connection
       let closePage!: () => void
       const pageClosed = new Promise<void>(resolve => { closePage = resolve })
-      await connectModel(page, golden, await scriptedModel(goldenModel(pageClosed)))
+      // Any request the journey does not script gets "Ready.": the form's connection test needs some text back
+      await connectModel(page, golden, await scriptedModel(goldenModel(pageClosed), { reply: 'Ready.' }))
 
       // 4. Ask for the fix in the project chat; the thread starts and works
       const input = page.getByTestId('project-chat-input')

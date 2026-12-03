@@ -1,0 +1,85 @@
+/**
+ * SPC-05: mentions while writing a comment: when `@` opens the list, who is in it, what picking someone writes into the
+ * body (`@[Name](user:<id>)`, the form the server checks), the list as a listbox, and the composer's draft and
+ * characters left.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
+import { render, textOf } from '../../__tests__/fixtures'
+import { CommentComposer, MentionPicker } from '../MentionPicker'
+import { charactersLeft, insertMention, mentionCandidates, mentionQuery } from '../model'
+import { ANA, BEN, CHEN, memoryDrafts } from './fixtures'
+
+const PEOPLE = [
+  { userId: CHEN, name: 'Chen Wei' },
+  { userId: BEN, name: 'Ben Ortiz' },
+  { userId: ANA, name: 'Ana Silva' },
+]
+
+describe('typing a mention', () => {
+  test('`@` at a word start opens it, with what follows; an email address, two spaces or a line end close it', () => {
+    expect(mentionQuery('Ask @', 5)).toEqual({ start: 4, query: '' })
+    expect(mentionQuery('Ask @be', 7)).toEqual({ start: 4, query: 'be' })
+    expect(mentionQuery('@Ben O', 6)).toEqual({ start: 0, query: 'Ben O' })
+    expect(mentionQuery('mail ana@acme.test', 18)).toBeNull()
+    expect(mentionQuery('Ask @be  now', 12)).toBeNull()
+    expect(mentionQuery('Ask @be\nnow', 11)).toBeNull()
+    expect(mentionQuery('no mention', 10)).toBeNull()
+    // only what is before the caret counts
+    expect(mentionQuery('Ask @be later', 7)).toEqual({ start: 4, query: 'be' })
+  })
+
+  test('the people whose name has a word starting with it, by name, at most eight', () => {
+    expect(mentionCandidates(PEOPLE, '').map((p) => p.name)).toEqual(['Ana Silva', 'Ben Ortiz', 'Chen Wei'])
+    expect(mentionCandidates(PEOPLE, 'or').map((p) => p.name)).toEqual(['Ben Ortiz'])
+    expect(mentionCandidates(PEOPLE, 'WEI').map((p) => p.name)).toEqual(['Chen Wei'])
+    expect(mentionCandidates(PEOPLE, 'x')).toEqual([])
+    const many = Array.from({ length: 20 }, (_, i) => ({ userId: `${i}`, name: `Person ${String(i).padStart(2, '0')}` }))
+    expect(mentionCandidates(many, 'p')).toHaveLength(8)
+  })
+
+  test('picking writes the mention the server reads, then a space, with the caret after it', () => {
+    const next = insertMention('Ask @be now', 4, 7, PEOPLE[1]!)
+    expect(next.text).toBe(`Ask @[Ben Ortiz](user:${BEN})  now`)
+    expect(next.caret).toBe(`Ask @[Ben Ortiz](user:${BEN}) `.length)
+    expect(commentMentions(next.text)).toEqual([BEN])
+    // a name with a closing bracket cannot break out of the token
+    expect(commentMentions(insertMention('@', 0, 1, { userId: ANA, name: 'Ana ] (x)' }).text)).toEqual([ANA])
+  })
+
+  test('characters left count the trimmed body against the limit', () => {
+    expect(charactersLeft('')).toBe(COMMENT_LIMITS.bodyChars)
+    expect(charactersLeft('  hi  ')).toBe(COMMENT_LIMITS.bodyChars - 2)
+    expect(charactersLeft('x'.repeat(COMMENT_LIMITS.bodyChars + 1))).toBe(-1)
+  })
+})
+
+describe('the list and the text box', () => {
+  test('a listbox of options, the active one selected; none says so', () => {
+    const markup = render(createElement(MentionPicker, { id: 'm', candidates: PEOPLE, active: 1, onPick: () => undefined }))
+    expect(markup).toContain('role="listbox"')
+    expect(markup).toContain('aria-label="People to mention"')
+    expect((markup.match(/role="option"/g) ?? []).length).toBe(3)
+    expect(markup).toContain(`id="m-1" role="option" aria-selected="true"`)
+    expect(markup).toContain(`data-mention-option="${BEN}"`)
+    const none = render(createElement(MentionPicker, { id: 'm', candidates: [], active: 0, onPick: () => undefined }))
+    expect(textOf(none)).toBe('No member has that name.')
+  })
+
+  test('the composer starts from the kept draft, or an edit from its body; send is off while empty or too long', () => {
+    const base = { label: 'Reply to this thread', sendLabel: 'Reply', people: PEOPLE, busy: false, onSend: async () => true }
+    const kept = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts({ k: 'half a reply' }), draftKey: 'k' }))
+    expect(kept).toContain('half a reply')
+    expect(kept).toContain('aria-label="Reply to this thread"')
+    expect(kept).not.toContain('disabled=""')
+    const edit = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts(), draftKey: 'k', initial: 'the old body' }))
+    expect(edit).toContain('the old body')
+    const empty = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts(), draftKey: 'k' }))
+    expect(empty).toMatch(/<button[^>]*disabled=""[^>]*data-comment-send=""/)
+    const long = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts({ k: 'x'.repeat(COMMENT_LIMITS.bodyChars + 3) }), draftKey: 'k' }))
+    expect(long).toContain('data-comment-left="-3"')
+    expect(textOf(long)).toContain('3 characters too many')
+    expect(long).toMatch(/<button[^>]*disabled=""[^>]*data-comment-send=""/)
+  })
+})

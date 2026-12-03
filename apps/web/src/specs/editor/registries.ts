@@ -1,0 +1,209 @@
+/**
+ * The spec page's extension points (SPC-03 step 7), the names later issues use to add to the page without editing it:
+ *
+ * - `registerSpecSidePanel`: a tab of the side panel (SPC-04 Suggestions, SPC-05 Comments, SPC-06 History, SPC-07
+ *   Approvals, SPC-08 Checks).
+ * - `registerSpecDocumentAction`: a button of the document toolbar (`placement: 'toolbar'`) or of the selection menu
+ *   (`'selection'`), for SAG-01, SAG-08 and SAG-09.
+ * - `registerSuggestModeController`: what Suggesting does (SPC-04). Until one is registered, Suggesting is shown
+ *   disabled with "Coming soon".
+ * - `showSpecSidePanel`: an action opens its panel's tab (SAG-01's Draft with agent opens the job panel).
+ *
+ * Ids are unique: a second registration of an id throws. Each `register…` returns a function that removes it again
+ * (tests, hot reload). The page reads the lists through `useSpecRegistry`, so a registration after the page opened
+ * shows at once.
+ */
+import { useSyncExternalStore } from 'react'
+import type { Editor } from '@tiptap/core'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+
+export type SpecEditorMode = 'editing' | 'suggesting' | 'viewing'
+
+/** What a panel's `visible` and an action's `visible` and `run` are given. */
+export interface SpecDocumentContext {
+  orgId: string
+  projectId: string
+  /** Null for a project's product and steering documents (SPC-08). */
+  specId: string | null
+  documentId: string
+  kind: SpecDocumentKind
+  /** A project document's name (SPC-08: `product`, `tech`, `structure`, …); null or absent for a spec's document. */
+  name?: string | null
+  editor: Editor | null
+  /** The selected text, or null without a selection. */
+  selection: { from: number; to: number; text: string } | null
+  allowed: readonly string[]
+  mode: SpecEditorMode
+  /** The document is approved (SPC-07): a decision on a suggestion reopens its phase first. */
+  locked?: boolean
+}
+
+export interface SpecSidePanel {
+  id: string
+  /** The i18n key of the tab's name. */
+  titleKey: string
+  /** Where the tab goes: lower first, then in registration order (100 when absent). The first shown tab opens. */
+  order?: number
+  component: (props: { ctx: SpecDocumentContext }) => unknown
+  visible(ctx: SpecDocumentContext): boolean
+}
+
+export interface SpecDocumentAction {
+  id: string
+  /** The i18n key of the button's name. */
+  labelKey: string
+  placement: 'toolbar' | 'selection'
+  visible(ctx: SpecDocumentContext): boolean
+  run(ctx: SpecDocumentContext): void | Promise<void>
+}
+
+/** What Suggesting is turned on with. */
+export interface SuggestModeContext {
+  orgId: string
+  documentId: string
+  kind: SpecDocumentKind
+  /** `write` while the socket lets this person write (marks go straight into the shared document), else `read`. */
+  access: 'write' | 'read'
+  userId: string
+  t: (key: string, values?: Record<string, unknown>) => string
+  /** A sentence (an i18n key) the page shows and says aloud, such as why a change cannot be suggested. */
+  notify: (key: string) => void
+}
+
+export interface SuggestModeController {
+  enable(editor: Editor, ctx: SuggestModeContext): void
+  disable(editor: Editor): void
+}
+
+const ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/
+
+class Registry<T extends { id: string }> {
+  private items: readonly T[] = []
+  private listeners = new Set<() => void>()
+
+  constructor(private readonly what: string) {}
+
+  register(item: T): () => void {
+    if (!ID.test(item.id)) throw new Error(`${this.what} id "${item.id}" must be lower-case words with dots or hyphens`)
+    if (this.items.some(existing => existing.id === item.id)) throw new Error(`${this.what} "${item.id}" is already registered`)
+    this.items = [...this.items, item]
+    this.emit()
+    return () => {
+      const before = this.items
+      this.items = this.items.filter(existing => existing !== item)
+      if (this.items !== before) this.emit()
+    }
+  }
+
+  list = (): readonly T[] => this.items
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private emit(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+export const sidePanels = new Registry<SpecSidePanel>('Side panel')
+export const documentActions = new Registry<SpecDocumentAction>('Document action')
+
+let suggestController: SuggestModeController | null = null
+const suggestListeners = new Set<() => void>()
+
+export function registerSpecSidePanel(panel: SpecSidePanel): () => void {
+  return sidePanels.register(panel)
+}
+
+export function registerSpecDocumentAction(action: SpecDocumentAction): () => void {
+  if (action.placement !== 'toolbar' && action.placement !== 'selection') throw new Error(`Document action "${action.id}" needs placement toolbar or selection`)
+  return documentActions.register(action)
+}
+
+/** SPC-04 registers what Suggesting does; a second controller throws. */
+export function registerSuggestModeController(controller: SuggestModeController): () => void {
+  if (suggestController) throw new Error('A suggest mode controller is already registered')
+  suggestController = controller
+  for (const listener of [...suggestListeners]) listener()
+  return () => {
+    if (suggestController !== controller) return
+    suggestController = null
+    for (const listener of [...suggestListeners]) listener()
+  }
+}
+
+export function suggestModeController(): SuggestModeController | null {
+  return suggestController
+}
+
+/** The last request to open a side panel tab (`seq` grows with each), for the page's side panel. */
+export interface SidePanelRequest {
+  id: string
+  seq: number
+}
+
+let panelRequest: SidePanelRequest | null = null
+const panelRequestListeners = new Set<() => void>()
+
+/** Opens the side panel's tab `id` on the page (an action shows its result there). An id not shown is ignored. */
+export function showSpecSidePanel(id: string): void {
+  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1 }
+  for (const listener of [...panelRequestListeners]) listener()
+}
+
+function subscribePanelRequest(listener: () => void): () => void {
+  panelRequestListeners.add(listener)
+  return () => panelRequestListeners.delete(listener)
+}
+
+const currentPanelRequest = (): SidePanelRequest | null => panelRequest
+
+export function useSpecSidePanelRequest(): SidePanelRequest | null {
+  return useSyncExternalStore(subscribePanelRequest, currentPanelRequest, currentPanelRequest)
+}
+
+function subscribeSuggest(listener: () => void): () => void {
+  suggestListeners.add(listener)
+  return () => suggestListeners.delete(listener)
+}
+
+export function useSpecSidePanels(): readonly SpecSidePanel[] {
+  return useSyncExternalStore(sidePanels.subscribe, sidePanels.list, sidePanels.list)
+}
+
+export function useSpecDocumentActions(): readonly SpecDocumentAction[] {
+  return useSyncExternalStore(documentActions.subscribe, documentActions.list, documentActions.list)
+}
+
+export function useSuggestModeController(): SuggestModeController | null {
+  return useSyncExternalStore(subscribeSuggest, suggestModeController, suggestModeController)
+}
+
+/**
+ * Whether a panel or action shows in `ctx`: its `visible`, where one that throws hides it and is reported (never a
+ * blank page).
+ */
+export function isShown(item: { id: string; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
+  try {
+    return item.visible(ctx) === true
+  } catch (error) {
+    report(error, item.id)
+    return false
+  }
+}
+
+/** The actions of a placement that show in `ctx`, in registration order. */
+export function shownActions(actions: readonly SpecDocumentAction[], placement: SpecDocumentAction['placement'], ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
+  return actions.filter(action => action.placement === placement && (placement !== 'selection' || ctx.selection !== null) && isShown(action, ctx, report))
+}
+
+/**
+ * Development and test builds put the three `register…` functions on `window.__nexgileSpecRegistries`, so the
+ * end-to-end tests can register a test panel, action or controller (AC11). A production build has none.
+ */
+export const SPEC_REGISTRIES_GLOBAL = '__nexgileSpecRegistries'
+if ((Boolean(import.meta.env?.DEV) || import.meta.env?.MODE === 'test') && typeof window !== 'undefined') {
+  ;(window as unknown as Record<string, unknown>)[SPEC_REGISTRIES_GLOBAL] = { registerSpecSidePanel, registerSpecDocumentAction, registerSuggestModeController }
+}

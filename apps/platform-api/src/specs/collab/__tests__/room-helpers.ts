@@ -156,7 +156,7 @@ export class MemoryStorage implements RoomStorage {
     if (input.uptoUpdateId !== undefined && input.uptoUpdateId < this.nextId) return { status: 'behind', revision: this.revision }
     if (input.markdown === this.markdown) return { status: 'unchanged', revision: this.revision }
     const sizeBytes = Buffer.byteLength(input.markdown)
-    if (this.materializeMode === 'too_large') return { status: 'too_large', revision: this.revision, sizeBytes }
+    if (this.materializeMode === 'too_large') return { status: 'too_large', revision: this.revision, sizeBytes, maxBytes: sizeBytes - 1 }
     this.markdown = input.markdown
     this.revision++
     this.materialized.push({ markdown: input.markdown, actorUserId: input.actorUserId, revision: this.revision })

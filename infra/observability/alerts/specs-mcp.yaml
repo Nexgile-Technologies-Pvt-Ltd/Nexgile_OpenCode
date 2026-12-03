@@ -1,0 +1,40 @@
+# Alerts as code for the Specs MCP endpoint `/mcp` (HND-01, docs/specs/mcp.md). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/specs-mcp.test.yaml.
+#
+# platform-api's series (apps/platform-api/src/mcp/metrics.ts):
+# - `mcp_tool_calls_total{tool,outcome,client_kind}`: tool calls by outcome, exported at 0 for every tool, outcome and
+#   client kind from the start. `failure` is the server's (internal, timeout, unavailable); `denied` and `refused` are
+#   answers the caller acts on and never page. OPS-04's service level metric `nexgile.mcp.requests`.
+# - `http_requests_total{route="mcp.post",status}`: every answer of `POST /mcp`, the 429s of the per-address,
+#   per-person and per-grant limits included (the first two are refused before the body is read, so
+#   `mcp_requests_total` does not see them).
+
+groups:
+  - name: specs-mcp
+    rules:
+      - alert: SpecsMcpToolFailures
+        expr: |
+          (
+            sum(rate(mcp_tool_calls_total{job="nexgile-platform-api",outcome="failure"}[5m]))
+              / sum(rate(mcp_tool_calls_total{job="nexgile-platform-api"}[5m])) > 0.05
+          )
+          and sum(increase(mcp_tool_calls_total{job="nexgile-platform-api"}[10m])) >= 100
+        for: 10m
+        labels: { severity: page, owner: HND-01, service: nexgile-platform-api }
+        annotations:
+          title: Specs MCP tool calls are failing
+          summary: More than 5 percent of MCP tool calls failed on the server's side for 10 minutes; coding agents get internal errors or timeouts.
+          description: 'Find the failing tool: sum by (tool) (rate(mcp_tool_calls_total{outcome="failure"}[5m])), then its mcp.tool_failed log lines (code, err). Turn specs.mcp off if the failures change data or will not stop.'
+          runbook_url: docs/runbooks/specs-mcp.md
+      - alert: SpecsMcpRateLimitedHigh
+        expr: |
+          sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post",status="429"}[10m]))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route="mcp.post"}[10m])) > 0.1
+        for: 30m
+        labels: { severity: ticket, owner: HND-01, service: nexgile-platform-api }
+        annotations:
+          title: Many Specs MCP requests are rate limited
+          summary: More than 10 percent of MCP requests were answered 429 for 30 minutes.
+          description: 'Find who is limited: the rate_limited log lines of route mcp.post (reason) and the grants with the most mcp.tool_called audit rows. One grant in a loop is a misbehaving agent; many people at once may mean the limits are too low.'
+          runbook_url: docs/runbooks/specs-mcp.md#many-requests-rate-limited

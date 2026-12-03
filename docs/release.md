@@ -61,10 +61,14 @@ The version follows [Versions](#versions). The **Release** workflow
    and uninstalls them ([Linux packages](#linux-packages), `linux-packages.yml`
    called with `release-artifacts: true`); nothing is published unless that passes;
 6. publishes to the update feed (`bun run release:publish`), signing `SHA256SUMS`
-   with the release key, and downloads it back from the site to check it is
-   served correctly. The one line `versions.json` shows in Settings > install a
+   with the release key, and for the app with the update key (`SHA256SUMS.sig`,
+   [How updates are checked](#how-updates-are-checked)), and downloads it back from
+   the site to check it is served correctly. The one line `versions.json` shows in Settings > install a
    different version is the **notes** input, or, when it is empty (always for a
-   tag push), the bold titles of the notes file's bullets. The files of
+   tag push), the bold titles of the notes file's bullets. A stable release starts
+   at a share of installs (`NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; a beta
+   release at every install), raised later with the Rollout workflow
+   ([Staged rollout](#staged-rollout)). The files of
    `releases/<version>/` are also kept as the run's artifact `release-<version>`
    (14 days);
 7. makes the **GitHub Release** of the tag (`github-release`,
@@ -73,11 +77,17 @@ The version follows [Versions](#versions). The **Release** workflow
    (names and sizes) before the draft is published. It is a prerelease when the
    version went to the beta channel, and marked latest only when `releases/latest/`
    moved. Only this job may write to the repository (`contents: write`), and it gets
-   no bucket or signing secret.
+   no bucket or signing secret;
+8. for a release candidate (a `v*-rc.*` tag), starts the update test
+   (`update-e2e.yml`, [Update tests on macOS and Windows](#update-tests-on-macos-and-windows))
+   as a run of its own (`update-e2e`, which may only start a workflow run:
+   `actions: write`), so this run and the `release` concurrency group that a halt
+   waits for are not held for the hour it takes.
 
 `publish` and `github-release` write a job summary: version, edition, channel,
 whether `latest/` and `beta/` moved, the number of files, the SHA-256 of
-`SHA256SUMS`, the signing key's fingerprint and the GitHub Release's address.
+`SHA256SUMS`, the signing key's fingerprint, the app update key's id and the GitHub
+Release's address.
 Read it first when a run fails.
 
 A real release always runs from its tag: a by-hand run with **dry run** off must be
@@ -92,6 +102,16 @@ started on the tag (Run workflow > Use workflow from > the tag), or `prepare` st
 | **notes** | The one line for `versions.json`; empty takes the notes file's titles |
 | **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
 | **force** (off by default) | Passes `--force` to `publish.ts` and lets `prepare` accept a version already listed. Only to finish a publish that stopped part-way ([When a release fails](#when-a-release-fails)): it replaces files of a version users may already have downloaded |
+| **rollout percent** (empty by default) | The share of installs (0 to 100) the `latest/` and `beta/` feeds offer the release to at first (`publish.ts --rollout`, [Staged rollout](#staged-rollout)); empty takes `NEXGILE_ROLLOUT_START_PERCENT` (10 when unset) for a stable release and 100 for a beta |
+
+## Before a stable release
+
+A release candidate (`-rc.N`) goes through the manual pass of
+[`docs/test-scenarios/release-checklist.md`](test-scenarios/release-checklist.md) (DSK-07) before its
+stable version is tagged: real provider accounts and sign-ins, usage and balance, the marketplaces
+against the real registries, screen readers, the keyboard and a custom theme, managed settings, the TAA
+installers and uninstalling, on every system. Each failure gets a `[DSK-07 finding]` issue linked from
+its row, and the owner decides which of them the release waits for (DSK-16).
 
 ## Versions
 
@@ -128,9 +148,10 @@ without a tag.
 ```
 releases/<version>/   installers, .blockmap files, latest-mac.yml, latest.yml,
                       latest-linux.yml, latest-linux-arm64.yml, manifest.json,
-                      SHA256SUMS, SHA256SUMS.asc, nexgile-code-release-key.asc
-releases/latest/      the same files for the newest stable release
-releases/beta/        the same files for the newest release, beta or stable
+                      SHA256SUMS, SHA256SUMS.asc, nexgile-code-release-key.asc,
+                      SHA256SUMS.sig (the app's update signature, DSK-15)
+releases/latest/      the same files for the newest stable release (its feeds may carry stagingPercentage)
+releases/beta/        the same files for the newest release, beta or stable (likewise)
 releases/versions.json  every published release, newest first (betas marked "channel": "beta")
 docs/, auth/callback/, install-app.sh, install-app.ps1   the site (bun run site:build)
 ```
@@ -428,6 +449,18 @@ stops Electron's sandbox and the agent sandbox (bubblewrap). The profile is
 `unconfined` apart from allowing user namespaces. electron-builder's post-install
 script only loads it where AppArmor runs and supports `abi/4.0`.
 
+### The app's update key
+
+The app checks every update against its release's `SHA256SUMS.sig`, an Ed25519
+signature made with this key ([How updates are checked](#how-updates-are-checked)).
+
+| Name | Kind | What it is |
+|---|---|---|
+| `NEXGILE_UPDATE_SIGNING_KEY` | secret | The update key's private key, PEM (`-----BEGIN PRIVATE KEY-----`, as `openssl genpkey -algorithm ed25519` writes it). Read by the `publish` job only |
+
+A real release stops without it, or when its public key is not in
+`apps/electron/resources/update-keys/`; a dry run signs only when it is set.
+
 ### Publishing to code.nexgile.com
 
 The site is a static bucket behind `code.nexgile.com` (any S3-compatible store:
@@ -487,7 +520,9 @@ and where.
 4. **Secrets** in the `release` environment, or as repository secrets when the plan
    does not give a private repository environments: the bucket secrets, the Linux
    release key (`NEXGILE_LINUX_GPG_PRIVATE_KEY`, `NEXGILE_LINUX_GPG_PASSPHRASE`,
-   DSK-03 step 1), the macOS and Windows signing secrets (DSK-01, DSK-02) and the
+   DSK-03 step 1), the app's update key (`NEXGILE_UPDATE_SIGNING_KEY`, DSK-15, made as in
+   [How updates are checked](#how-updates-are-checked), with its public key committed
+   first), the macOS and Windows signing secrets (DSK-01, DSK-02) and the
    ones [built into the app](#built-into-the-app) (the four Sentry names together, DSK-08).
 5. **Protection**, as the plan allows: limit the `release` environment to `v*` tags
    (Settings > Environments > Deployment branches and tags), add a required reviewer,
@@ -498,6 +533,10 @@ and where.
    in `release.yml` is confirmed or removed. The release gate (only commits of
    `main` or `release/*` that passed Validate and Tests) holds on every plan.
 6. **The first public version number** (default `0.16.0`), recorded on #428.
+7. **Rollout** (DSK-05): the repository variable `NEXGILE_ROLLOUT_START_PERCENT`
+   (the share a stable release starts at; 10 when unset), who decides to halt a release
+   (the owner, Aryan, unless they name a release owner, [A bad release](#a-bad-release)),
+   and where the host's request logs are read for the downloads of each rollout step.
 
 After the first publish, check the host (attach the output to #428):
 
@@ -543,6 +582,275 @@ curl -fsS https://code.nexgile.com/releases/versions.json | head -20
 gh run view <run id> --log > run.log && grep -c "BEGIN PGP PRIVATE KEY" run.log   # 0
 ```
 
+## Staged rollout
+
+A stable release reaches a share of installs first, then everyone (DSK-05). electron-updater
+offers an update only to the installs inside the feed's `stagingPercentage`: each install
+has a random ID (`<userData>/.updaterId`, sent with every feed request as the
+`x-user-staging-id` header) that places it between 0 and 1, and the update is offered when
+that place is below the share. A feed without the field reaches every install; `0` reaches
+none. Settings > install a different version reads `releases/<version>/`, which never gets
+the field, so it is never held back.
+
+- **Start.** A tag push publishes a stable release with `stagingPercentage` equal to the
+  repository variable `NEXGILE_ROLLOUT_START_PERCENT` (10 when it is unset) in the four feeds
+  of `releases/latest/`, and of `releases/beta/` when it moves too. A beta release starts at
+  every install. A by-hand Release run takes the input **rollout percent**.
+- **Raise.** Run **Rollout** (Actions > Rollout > Run workflow) with the version and a higher
+  **percent**; 100 removes the field. Proposed steps: 10, 25, 50, 100, each after at least a
+  day with no new top issue for the version in Sentry, no rise in update errors
+  (`update.stage`) and the host's request logs showing the share was reached (downloads of
+  the version's installers per day).
+- **What it changes.** Only the feeds of the channel folder (`releases/latest/` or
+  `releases/beta/`, under `releases/taa/` for the TAA edition), written `no-cache`. It
+  refuses when a channel serves another version than the one named, so a share is never
+  applied to the wrong release, and writes the before and after values to the run's
+  summary. On the stable channel, `releases/beta/`'s feeds follow while they serve the
+  same version (a halt stops beta installs too); a feed of a platform not built is noted
+  and left alone.
+
+```bash
+# On a folder laid out like the bucket (a publish.ts --dry-run output)
+bun run release:rollout 0.16.0 --percent 25 --dry-run dist/release-site
+grep -H stagingPercentage dist/release-site/releases/latest/*.yml
+# On the live feed, without a rebuild
+gh workflow run rollout.yml -f version=0.16.0 -f percent=25 -f channel=stable -f edition=standard
+```
+
+The **Rollout** workflow (`.github/workflows/rollout.yml`) runs by hand only, in the
+`release` environment with the bucket secrets only (who may run it is the environment's
+protection, [Owner checklist](#owner-checklist)), in the `release` concurrency group (it
+waits for a publish in progress, and a publish waits for it), within 10 minutes:
+
+| Input | What it does |
+|---|---|
+| **version** (required) | The version the channel serves |
+| **percent** | The share of installs, 0 to 100 (100 removes the field, 0 halts) |
+| **point latest to** | A previous version: the channel serves it instead ([A bad release](#a-bad-release)) |
+| **channel** | `stable` (`releases/latest/`) or `beta` (`releases/beta/`) |
+| **edition** | `standard`, or `taa` (`releases/taa/`) |
+
+Locally, `bun run release:rollout <version> --percent <n>` changes the live bucket with the
+`NEXGILE_RELEASES_S3_*` settings of [Publishing to code.nexgile.com](#publishing-to-codenexgilecom);
+`--channel`, `--edition`, `--point-latest-to` and `--dry-run <dir>` work as the inputs do.
+
+## A bad release
+
+**Who decides:** the owner (Aryan), or the release owner they name. **What starts it:** in
+Sentry, a drop in crash-free sessions or a new top issue for the release (DSK-08, DSK-16);
+update errors for the new version (`update.stage` and `update.version` tags, sent with
+consent; proposed alert: more than 20 users in one hour); or user reports.
+
+1. **Halt** (target: under 10 minutes from the decision). Run Rollout with **percent** 0:
+
+   ```bash
+   gh workflow run rollout.yml -f version=<bad> -f percent=0 -f channel=stable -f edition=standard
+   ```
+
+   The feeds are `no-cache`, so the next update check of every install sees the halt and is
+   not offered the release. An install that already downloaded it still installs it when the
+   app quits (`autoInstallOnAppQuit`): a halt stops new downloads, it recalls nothing. Record
+   on the release's issue the time from the decision to the end of the Rollout run.
+2. **Point `latest/` at the previous version**, when new installs must not get the bad one
+   either. Run Rollout with **point latest to** `<previous>` (or
+   `bun run release:rollout <bad> --point-latest-to <previous>`): the installers of
+   `releases/<previous>/` are copied into `releases/latest/` on the host (no re-upload), then
+   its feeds, `manifest.json`, `SHA256SUMS`, `SHA256SUMS.asc` and `SHA256SUMS.sig` (a signature
+   the previous release lacks is removed), so the download page, the
+   install scripts and the checksums people check by hand name the same files as the feeds
+   (`releases/beta/` follows when it served either version). A platform the previous release
+   lacks keeps the bad version's feed at 0. New installs and installs on older versions then
+   get the previous version; installs already on the bad version stay on it (`allowDowngrade`
+   is off, so nothing downgrades by itself), and a user can go back with Settings > install a
+   different version. It refuses a version `versions.json` does not list, a beta release on
+   the stable channel, a version folder missing a file its feeds or `manifest.json` name, and
+   a channel that serves a third version.
+3. **Roll forward.** Fix or revert on `main` and release a higher version
+   ([Cutting a release](#cutting-a-release)); publishing it moves `latest/` again. Start it at
+   100 (the **rollout percent** input of a by-hand run from the tag) when the fix must reach
+   every install now, or raise it as usual. Installs on the bad version update to the fix.
+
+Never delete the bad version's folder: `versions.json` lists it and Settings > install a
+different version reads it.
+
+**Rehearsal** (DSK-05 step 7, before the first stable release and after a change to the
+updater): between two release candidates on the beta channel, on one machine per platform
+(macOS 15 Apple silicon and Intel, Windows 11 x64 and Arm, Ubuntu 24.04 x64 with the AppImage
+and the `.deb`):
+
+1. install candidate 1 from `https://code.nexgile.com`, open Settings > App and switch to Beta;
+2. publish candidate 2 (Release, by hand from its tag, **rollout percent** 100) and check the
+   app offers it after Check Now, installs it and restarts on it;
+3. `gh workflow run rollout.yml -f version=<rc2> -f percent=0 -f channel=beta`, timing it from
+   the decision, and check that a machine (or a fresh profile) still on candidate 1 reports
+   "You're up to date" after Check Now.
+
+Record on DSK-05 (#444) which machines ran it, the halt time and any machine that was missing.
+
+## Update tests on macOS and Windows
+
+`.github/workflows/update-e2e.yml` proves the installed app updates itself with signed builds
+on `macos-15` (Apple silicon), `macos-15-intel`, `windows-latest` (x64) and `windows-11-arm`,
+the runners `release.yml` builds on. Each job:
+
+1. makes a throwaway update key that A and B trust (its public key in
+   `apps/electron/resources/update-keys/`, [How updates are checked](#how-updates-are-checked)),
+   builds version B, the checked-out source with the patch number raised and the prerelease
+   tag `rc.<run number>` (`0.16.0` gives `0.16.1-rc.42`, `scripts/release/update-e2e.ts`; set
+   with `bun run release <B>`, which commits nothing), with `--release`, and lays it out as
+   `releases/latest/` with `publish.ts --dry-run`, which signs its `SHA256SUMS` with that key;
+2. builds version A, the checked-out version, and installs it: macOS unzips it into
+   `~/Applications`, Windows runs the installer with `/S /currentuser`;
+3. runs `installed-package.e2e.ts` against the installed A with B as its update. Before
+   updating, the app refuses a download that fails its checksum, reports an unreachable
+   release server as "Failed to check for updates" (never "You're up to date"), and after a
+   download cut off half-way shows the error with no Restart to Update button, installs
+   nothing when it quits and starts as A again; it chats through a custom endpoint first.
+   Then Check Now downloads B, the app checks it against B's signed `SHA256SUMS` (`main.log`
+   shows the check passed), Restart to Update installs it, and the app started again is B,
+   lists the chat made on A with its message, and answers a new message through the same
+   endpoint without asking for the key. On Windows the app's data folder survives the
+   uninstaller an update runs, and with a publisher name set the updater log shows the
+   publisher check (`Verifying signature`); the updater's lines of `main.log` are attached to
+   the test (artifact `update-e2e-<platform>-<arch>`).
+
+A release candidate starts it after publishing (signed). By hand (Actions > Update end-to-end
+> Run workflow): **signed** off builds without `--release`, while the signing secrets of
+DSK-01 and DSK-02 are not set: the Windows legs update without a publisher check (an
+`app-update.yml` without `publisherName` skips it) and the macOS legs are expected to fail at
+install, since macOS updates only a signed app. **wrong publisher** (Windows, signed) builds A
+expecting another publisher (`NEXGILE_WIN_PUBLISHER_NAME`) than the one that signs B: the
+update must be refused with "not signed by the application owner". **only** picks `darwin`
+or `win32`. The builds get the release's Sentry settings too: a signed build with
+`NEXGILE_SENTRY_DSN` uploads its source maps under its test version, so an update failure
+from these runs reaches Sentry readable (DSK-08 fails such a build without `SENTRY_AUTH_TOKEN`).
+
+Linux updates are tested by `updates.e2e.ts` in `test.yml` (including the staged rollout and
+a cut download) and by `installed-package.e2e.ts` in `linux-packages.yml`. The Windows
+all-users install, which updates with one administrator prompt, is checked by hand.
+
+## How updates are checked
+
+electron-updater compares each download with the SHA-512 in the channel feed
+(`latest-linux.yml` and the others), but the feeds are not signed: whoever can change
+the files on the release host can change a package and its hash together, and on Linux
+the package is then installed as root. So before an update may be installed, the app
+checks it against its release's signed list (DSK-15, `apps/electron/src/main/update-verify.ts`):
+
+1. when electron-updater reports the download, the app fetches
+   `releases/<version>/SHA256SUMS` and `SHA256SUMS.sig` (`releases/taa/<version>/` in
+   a TAA build) through the updater's own network session: each within 30 seconds,
+   `SHA256SUMS` at most 64 KB and the signature at most 1 KB, with no retry inside the
+   check;
+2. it checks the signature with each public key it ships
+   (`apps/electron/resources/update-keys/*.pem`). The signed message is
+   `nexgile-update-v1\n<version>\n` followed by the exact bytes of `SHA256SUMS`, so the
+   list and signature of one release copied into another release's folder fail;
+3. it finds the downloaded file's name in the list and compares its SHA-256 with the
+   file's (1 second for the 339 MB `.deb` in the Ubuntu 24.04 cell, half a second for
+   300 MB on a 4-core machine with the file in the page cache; measured 2026-11-30).
+
+Only then does Settings show **Restart to Update**. A passed check is logged in
+`main.log` as `Update <version> verified: <file> matches the signed SHA256SUMS (key
+<id>, <n> ms)`. A failed one (`list-missing`, `signature-invalid`, `file-not-listed`
+or `hash-mismatch`) deletes the download, turns install-on-quit off, logs `Update
+<version> was not verified (<reason>): <detail>. The download was deleted and will not
+be installed.`, shows this in Settings > App > About:
+
+> This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.
+
+and, when the user allowed crash reports, sends Sentry the warning `update verification failed`
+with the tags `update.stage` (`verify`), `update.version` and `update.reason`. The next
+update check (next launch, the periodic check or Check Now) tries again. Settings >
+install a different version runs the same check against that version's own list.
+
+| System | What installs the update | What the check does there |
+|---|---|---|
+| Linux | `dpkg -i`, `dnf --nogpgcheck`, `zypper --allow-unsigned-rpm`, `rpm -U` or `pacman -U`, as root; the AppImage is replaced in place | Required. Install-on-quit is off until the download passed (it is turned off again for each new version found), and Restart to Update refuses a download that did not pass |
+| Windows | The NSIS installer, after electron-updater checks its publisher (`NEXGILE_WIN_PUBLISHER_NAME`) | Restart to Update waits for the check, and a failed check deletes the download and turns install-on-quit off. Quitting during the second the check runs installs as before, behind the publisher check |
+| macOS | Squirrel.Mac, which takes only an app signed with the same Developer ID | Advisory: electron-updater hands the download to Squirrel as soon as it finishes, so a failed check is shown and reported but the macOS signature check is what stops another publisher's app |
+
+**Package managers and unsigned files** (step 0 of DSK-15, 2026-11-30): `ubuntu:24.04`
+has `no-debsig` in `/etc/dpkg/dpkg.cfg`, so `dpkg -i` installs an unsigned `.deb`;
+`archlinux:latest` (pacman 7.1.0) has `LocalFileSigLevel = Optional` in
+`/etc/pacman.conf`, so `pacman -U` installs an unsigned `.pacman` (the Arch update and
+first install work); `fedora:44` has dnf5 5.4.6 with `pkg_gpgcheck=True`, which
+electron-updater's `--nogpgcheck` (dnf5's alias for `--no-gpgchecks`) turns off. None
+of them would stop a changed package; the app's check does.
+
+**Earlier releases.** Releases published before DSK-15 have no `SHA256SUMS.sig`: a build
+with the check refuses them in Settings > install a different version
+(`list-missing`); download them by hand from the release folder instead.
+
+**Host overrides.** `NEXGILE_SITE_URL`, `NEXGILE_UPDATE_URL`, `NEXGILE_DOCS_URL` and
+`NEXGILE_OAUTH_RELAY_URL` are followed only when they are `https:` addresses, or
+`http:` to `127.0.0.1`, `localhost` or `[::1]` (the tests); any other value is
+ignored and the default host is used (`packages/shared/src/nexgile-services.ts`
+`readServiceUrlEnv`). At start `main.log` has `Update feed: <address>` and, for each
+ignored variable, `<name> is ignored: a service URL override must be https:, or
+http: to 127.0.0.1, localhost or [::1]` (the name only, never the value).
+
+### The key folder
+
+`apps/electron/resources/update-keys/` holds the public keys the app accepts, one
+file per key named `<key id>.pem`, where the key id is the first 16 hex characters of
+the SHA-256 of the public key's DER bytes. The build copies the folder into the app
+(`resources/app/dist/resources/update-keys` among the installed app's files); a
+packaged app reads only that copy, and `NEXGILE_UPDATE_KEYS_DIR`
+names another folder for unpackaged runs (the e2e tests) only. A signature from any
+key in the folder is accepted. With no key in it, a build refuses every update and a
+real release refuses to publish.
+
+```bash
+bun scripts/release/update-key.ts id <key.pem>     # the key id of a public or private key
+bun scripts/release/update-key.ts check            # every .pem is an Ed25519 public key named by its id
+```
+
+**Making the key** (the owner, once; Ed25519 with OpenSSL 3):
+
+```bash
+openssl genpkey -algorithm ed25519 -out update-key.pem
+openssl pkey -in update-key.pem -pubout -out update-key.pub.pem
+ID="$(bun scripts/release/update-key.ts id update-key.pub.pem)"
+cp update-key.pub.pem "apps/electron/resources/update-keys/$ID.pem"   # commit this: public
+gh secret set NEXGILE_UPDATE_SIGNING_KEY --env release < update-key.pem   # or as a repository secret
+```
+
+Keep `update-key.pem` offline (with the Linux release key's backup), then delete it
+from the computer. Commit the public key before the first release that is signed with
+it: `publish.ts --require-signed-checksums` refuses to publish with a key whose public
+key is not in the folder, since that release could not check the next one. Record here
+the key id, when it was made and who holds the offline copy (never the key, and not
+where the copy is kept):
+
+| Key id | Made | Offline copy held by | In the app since |
+|---|---|---|---|
+| *waiting for the owner* | | | |
+
+**Changing keys.** A build accepts only the keys it shipped with, so:
+
+1. make the new key and commit its public key next to the old one;
+2. publish one release, still signed with the old key: it holds both public keys;
+3. replace `NEXGILE_UPDATE_SIGNING_KEY` with the new key: later releases are signed
+   with it, and every build from step 2 on accepts them;
+4. one release later, remove the old public key.
+
+**If the private key is lost** (not exposed): there is no step 2. Commit a new key and
+publish with it; builds that know only the lost key refuse that release, so tell their
+users to download the new version by hand from code.nexgile.com.
+
+**If the private key is exposed:** replace the secret with a new key at once, remove
+the exposed public key from the folder, publish a release signed with the new key, and
+tell users of builds that know only the exposed key to download the new version by
+hand: those builds refuse the new release, and would accept a package signed with the
+exposed key. Check the release host's files and access logs, and change the bucket
+key if it may have been read too.
+
+**Tests and CI runs** never read the release's update key: `update-e2e.yml` and
+`linux-packages.yml` make a throwaway key in the job (`update-key.ts throwaway`, its
+private key masked line by line in the log), put its public key into the folder before
+building, and sign B with it; the unit and e2e tests make their own keys.
+
 ## Electron
 
 Every window, the built-in browser and every page a model or a website produces
@@ -587,10 +895,37 @@ with `--release` also with `Electron <x.y.z> is behind <x.y.w>, released <date>`
 When the list cannot be fetched it fails with `--release` (re-run the job) and
 only warns otherwise.
 
-`--eol-within <days>` also fails when the major's end of life on endoflife.date
-is less than that many days away. CI does not run it yet: the Release workflow
-step and the weekly job are written (DSK-17 #477) and land once a push may
-change `.github/workflows/`. Until then, run it by hand before tagging a release.
+- **Release workflow:** `prepare` runs it with `--release` on a tag push and
+  without it on a by-hand dry run, so an unsupported or stale Electron stops a
+  release before anything is built.
+- **Weekly:** `.github/workflows/electron-support.yml` (Mondays 05:41 UTC, and
+  by hand) runs it with `--eol-within 60` and opens one issue titled
+  "Electron support", or comments on the open one, when the major is not
+  supported or its end of life on endoflife.date is less than 60 days away.
+  Run it by hand with `releases_file` set to the fixture above to test that path.
+
+### Electron fuses
+
+Fuses are switches in the Electron binary that electron-builder flips when it
+packages the app (`electronFuses` in `apps/electron/electron-builder.yml`), so
+they apply to installed apps only, never to the development build or the e2e
+suite's Electron. Decided on DSK-17 (#477, step 9):
+
+| Fuse | Value | Why |
+|---|---|---|
+| `runAsNode: true` | on | Language servers (`apps/electron/src/main/lsp/index.ts`), debug runtimes (`packages/server-core/src/debug/runtimes.ts`), journeys (`packages/shared/src/journeys/run.ts`) and the sandbox bridge run the app's own binary with `ELECTRON_RUN_AS_NODE=1`. Moving them to `utilityProcess` would let this be off. |
+| `enableCookieEncryption: true` | on | The built-in browser's cookies are encrypted with the OS key (Keychain, DPAPI, the Linux secret service), as Chrome's are. A one-way change: turning it off again leaves the cookie store unreadable. No public release had cookies to migrate. |
+| `enableNodeOptionsEnvironmentVariable: false` | off | The app never sets `NODE_OPTIONS` or `NODE_EXTRA_CA_CERTS` for itself, so another process cannot change how its Node starts (`--require` a script, for example). A company that needs its own CA for the app's Node requests needs a setting for it, not this variable. |
+| `enableNodeCliInspectArguments: true` | on | Playwright starts an app with `--inspect=0`, and `installed-package.e2e.ts` drives the installed app that way in `linux-packages.yml` and `update-e2e.yml`. The trade-off: anyone who can start the app can start it with a Node debugger. Turning it off needs those checks to drive the app without the inspector first. |
+
+`enableEmbeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar` stay unset
+while the app is not packed into an asar archive (`asar: false`), and
+`grantFileProtocolExtraPrivileges` keeps Electron's default while the app's own
+pages load from `file://`. To see a packaged app's fuses:
+
+```bash
+bunx @electron/fuses read --app "apps/electron/release/linux-unpacked/nexgile-code"
+```
 
 ## Supported systems
 
@@ -770,6 +1105,28 @@ the name of whoever approved it on the issue, development builds and dry runs pa
 print it as pending, and `bun run build --release` fails. An exception for another
 licence than the one installed does not apply, so a licence change is reviewed again.
 
+### The web app, the images and the site (OPS-14)
+
+| Deployable | Notices | The list's packages |
+|---|---|---|
+| Web app | `LICENSE.txt`, `NOTICE.txt` and `THIRD_PARTY_LICENSES.txt` at the root of `apps/web/dist`, shown on `/legal/notices` | `apps/web/vite-plugins/third-party-licenses.ts` during `vite build`: the packages of every chunk's module ids and asset files, workers included (`dist/meta/web-bundle.json`). The build fails on a licence the policy refuses. |
+| `platform-api` image | `/usr/share/doc/nexgile/` holds `LICENSE`, `NOTICE`, `TRADEMARK.md` and `THIRD_PARTY_LICENSES.txt` | The `notices` stage of `infra/Dockerfile.api` runs `collect.ts --entry apps/platform-api --check --out /licenses` on the image's own production install, then `infra/notices/debian-packages.sh` appends the image's Debian packages, each pointing to its `/usr/share/doc/<package>/copyright` |
+| `cloud-runner` image | the same, in `/usr/share/doc/nexgile/` | The same in `infra/Dockerfile.runner`, on `/prod` (the root package, `apps/cloud-runner` and `packages/pi-agent-server`), so the Claude Agent SDK's terms are in the list |
+| `code.nexgile.com` | `LICENSE.txt` and `NOTICE.txt` at the root, linked from every docs and policy page's footer | `scripts/build-nexgile-site.ts` |
+
+Each list follows the policy above. `bun run licenses:check` (Cloud CI's `licenses` job) checks the
+installed dependency trees of the three entries in under a second, without a build, so a refused
+licence fails before any image or bundle holds it. The images also carry the OCI labels `licenses`
+(`Apache-2.0`), `vendor` (`Nexgile Technologies Pvt Ltd`), `source` and `title`
+(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's, the
+Copilot CLI's) are in `docs/legal/third-party-terms.md`.
+
+```bash
+bun run licenses:check
+bun scripts/licenses/collect.ts --entry apps/cloud-runner --out /tmp/licenses   # one image's files, as its Dockerfile writes them
+NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/image-notices.test.ts               # after building the images
+```
+
 ## Crash reports and source maps
 
 Crash reports are opt-in (`apps/electron/src/main/crash-reporting.ts`, `PRIVACY.md`). For
@@ -833,7 +1190,7 @@ packages it built and signed are the ones installed; publishing waits for it.
 
 | Job | Runs on | What it does |
 |---|---|---|
-| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-test.<run number>`, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
+| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-rc.<run number>`, a version the release tag policy accepts, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
 | `install` | one job per cell below | In the distribution's container (`scripts/ci/linux-package-cell.sh`): for the `.rpm`, imports the public key and runs `rpm -K`; installs A with the package manager; checks the version the package manager reports; runs `apps/electron/e2e/installed-package.e2e.ts`, which also updates the app to B through the package manager; uninstalls and checks what is left. The job summary has the image, format, version, sizes and e2e result. |
 | `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
 | `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
@@ -860,7 +1217,8 @@ and B with a throwaway key made in the `build` job (`bun
 scripts/ci/linux-packages.ts throwaway-key`, no passphrase, valid one day). In a
 Release run, A was signed by the Release workflow's Linux builds and only the
 public part of the release key arrives here (artifact `linux-signing-key-<arch>`);
-B is still signed with a throwaway key. `scripts/__tests__/linux-packages-workflow.test.ts`
+B is still signed with a throwaway key. The throwaway key is masked line by line before it
+enters the job's environment, so no run log shows a private key. `scripts/__tests__/linux-packages-workflow.test.ts`
 fails if a job of a workflow that `schedule` or `workflow_dispatch` can start reads
 `NEXGILE_LINUX_GPG_PRIVATE_KEY` or `NEXGILE_LINUX_GPG_PASSPHRASE`, passes
 `secrets: inherit`, has no `timeout-minutes`, or lets a matrix fail fast, and if
@@ -869,8 +1227,19 @@ the workflow has no top-level `permissions`.
 Note that an update installed by the app does not check the package signature:
 electron-updater installs a downloaded `.rpm` with `dnf --nogpgcheck`, `zypper
 --allow-unsigned-rpm` or `rpm -U --nodeps`, a `.deb` with `dpkg -i` and a `.pacman`
-with `pacman -U` (DSK-15 adds the check). The `.rpm` signature protects an install
-by hand.
+with `pacman -U`. The app checks the download against the release's signed
+`SHA256SUMS` before that ([How updates are checked](#how-updates-are-checked)); the
+`.rpm` signature protects an install by hand.
+
+**The update key in these runs.** The `build` job makes a throwaway update key too
+(`bun scripts/release/update-key.ts throwaway`): its public key goes into
+`apps/electron/resources/update-keys/` before A and B are built, so both trust it,
+and B's `SHA256SUMS` is signed with it (`update-key.ts sign`). The cells check that A
+verifies B before installing it (`main.log` names the key). In a Release run A is the
+Release workflow's build, which holds only the release's update keys: the cells then
+run with `CELL_UPDATE_EXPECT=refused-signature` and check that A refuses B, deletes
+the download and is still A after quitting. The workflow test fails if a job reads
+`NEXGILE_UPDATE_SIGNING_KEY` here.
 
 ### What the cells found
 
@@ -897,8 +1266,68 @@ Debian, Fedora, UBI, openSUSE and Arch cells and everything on arm64 run in CI o
   click on "Restart to Update" to be acknowledged; it waits for the app to close and
   for the new version.
 - **UBI** (`registry.access.redhat.com/ubi9/ubi`) has only part of RHEL's packages:
-  if it has no Xvfb, the cell runs the install, version, `rpm -K` and uninstall
-  checks only and says so in its summary (`CELL_E2E=auto`).
+  `libnotify` and `xdg-utils`, which the `.rpm` needs and every RHEL desktop has, and
+  Xvfb are missing. The cell adds AlmaLinux's BaseOS and AppStream for the same RHEL
+  release (rebuilt from RHEL's sources) below UBI's own repositories, so only what UBI
+  lacks comes from there, and says so in its summary. If a distribution still has no
+  Xvfb, the cell runs the install, version, `rpm -K` and uninstall checks only and says
+  so (`CELL_E2E=auto`).
+
+First CI run of every cell, Release dry run of 2026-12-01 (`8e194aca`, A 0.15.11, B
+0.15.12-rc.10): the `.deb` cells on Debian 12 and 13, Ubuntu 26.04 and arm64 Ubuntu 22.04
+and 24.04 passed, and so did the `.pacman` cell, both AppImage checks and the tamper and
+wrong-key checks. The x64 Ubuntu 22.04 cell could not refresh its package lists and said
+it was not tested. Fixed after it:
+
+- **An uninstall left files on every `.rpm` system.** fpm lists no folders in an
+  `.rpm`, so rpm left the empty `/opt/nexgile-code` tree; `rpm.fpm: --directories
+  /opt/nexgile-code` makes the package own it. electron-builder's after-remove script
+  passes the link, not the alternative's path, to `update-alternatives --remove`:
+  Debian's `update-alternatives` drops the dead alternative anyway, Fedora's and RHEL's
+  do not, so `/usr/bin/nexgile-code` stayed. And rpm runs the old version's remove
+  script after the new version's install script during an upgrade, so that script took
+  away the AppArmor profile, and on openSUSE (no `update-alternatives`) the command, the
+  new version had just added. `apps/electron/build/linux/after-remove.sh` replaces it for
+  the `.deb`, `.rpm` and `.pacman`: it removes the right alternative and does nothing
+  during an upgrade. The cell now also checks that the update kept
+  `/usr/bin/nexgile-code`. Checked in containers with packages electron-builder built
+  from this configuration: install A, upgrade to B, uninstall leaves nothing on Fedora 44
+  and 45, openSUSE Leap 16.0 and Ubuntu 24.04 (and with fpm alone on Debian 12 and Arch).
+- **openSUSE Leap's image has no font**, and its GTK pulls none in, so Chromium aborted
+  at its first text (`SkFontMgr_FontConfigInterface ... Not implemented`). A desktop
+  always has fonts: when `fc-list` finds none, the cell installs one before the e2e test
+  and says so.
+- **A mirror failing mid-install** (`archive.ubuntu.com:80` on the x64 Ubuntu 24.04
+  cell) was reported as a package that could not be installed. The cell
+  retries the install twice when apt, dnf or zypper report a download error, and then
+  reports the cell as not tested (exit 3), as it already did when the lists could not
+  be refreshed.
+
+Second run, `linux-packages.yml` 46677222642 on `f158dff4`: 18 of 19 cells passed, the
+Fedora, UBI 9 and arm64 openSUSE cells among them. Fixed after it (and after the first
+attempts of that workflow):
+
+- **The arm64 build stopped on a download.** GitHub answered 618 to the Bun checksum list
+  twice, which curl's `--retry` does not retry. Every download of the build now uses
+  `curlDownloadArgs` (`scripts/build/common.ts`): five tries, every error retried.
+- **An .rpm built on GitHub's `ubuntu-latest` looked unsigned on RHEL 9 and openSUSE.**
+  `ubuntu-latest` is now Ubuntu 26.04, whose rpm 6 builds RPM v6 packages and signs them
+  only in the OPENPGP tag, which rpm 4 does not read: UBI 9's `rpm -K` said only `digests
+  OK` (no signature) and openSUSE's zypper refused the x64 package (`Package header is not
+  signed!`). The arm64 build (Ubuntu 24.04, rpm 4.18) was fine. The build now asks
+  rpmbuild for an RPM v4 package (`_rpmformat 4` through fpm), signs with `rpmsign
+  --resign` (rpm 6's `--addsign` puts a second signature next to the first, which failed
+  the tamper check's control), and refuses a package whose signature rpm 4 cannot see
+  (`checkRpmSignature`). The cell fails when `rpm -K` does not say `signatures OK`.
+- **The arm64 unit job** lacked Playwright Chromium (BRW-09's journey tests), and
+  `sandbox-env.test.ts` read setup-uv's `UV_CACHE_DIR` from the runner's environment.
+
+Third run, `linux-packages.yml` 46691527955 on `9f29f9a8`: all 19 cells and both AppImage
+checks passed, UBI 9 and openSUSE x64 with `rpm -K` saying `signatures OK`. The tamper
+check's second throwaway key had a fingerprint holding `bad` (`...bcbadf0da2...`), which
+rpm 6 prints in full, and the check of a good signature looked for `BAD` in any case, so
+it called the signature bad. `rpmChecksigFailed` now matches rpm's verdicts by case and
+whole word. A release key whose fingerprint held `bad` would have stopped every release.
 
 ### Running one cell locally
 
@@ -914,6 +1343,8 @@ git worktree add --detach ../nexgile-linux HEAD && cd ../nexgile-linux
 bun install --frozen-lockfile
 export NEXGILE_LINUX_GPG_PRIVATE_KEY="$(bun scripts/ci/linux-packages.ts throwaway-key)"
 mkdir -p /tmp/pkgs/a /tmp/pkgs/b
+# A throwaway update key that A and B trust (its public key is put in resources/update-keys)
+bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --private-out /tmp/pkgs/update-key.pem
 
 # Build A
 bun run scripts/build.ts --platform linux --arch x64
@@ -927,6 +1358,7 @@ bun run release "$B" && bun run scripts/build.ts --platform linux --arch x64
 echo "$B" > /tmp/pkgs/b/VERSION
 cp apps/electron/release/Nexgile-Code-x64.{AppImage,deb,rpm,pacman} apps/electron/release/latest-linux.yml /tmp/pkgs/b/
 cp /tmp/pkgs/a/signing-key.asc /tmp/pkgs/b/
+NEXGILE_UPDATE_SIGNING_KEY="$(cat /tmp/pkgs/update-key.pem)" bun scripts/release/update-key.ts sign /tmp/pkgs/b "$B"
 
 # One cell: fedora:44 with the .rpm (use deb, rpm or pacman and any image of the table)
 docker run --rm -v "$PWD:/src" -w /src -v /tmp/pkgs:/pkgs:ro \
@@ -941,7 +1373,12 @@ bash scripts/ci/linux-appimage-check.sh /tmp/pkgs/a/Nexgile-Code-x64.AppImage
 bun scripts/ci/linux-signature-checks.ts /tmp/pkgs/a
 ```
 
-`CELL_E2E=no` skips the e2e test (install, version and uninstall checks only);
+`CELL_UPDATE_EXPECT=refused-signature` (passed with `-e`) expects A to refuse B: sign
+B with another throwaway key to try it. `CELL_UPDATE_EXPECT=refused-hash` expects A to
+refuse a B whose package changed after its list was signed: change one byte of B's
+package and write its new SHA-512 and size into `latest-linux.yml`, as someone who can
+change the release host's files could (DSK-15's manual check). `CELL_E2E=no` skips the e2e test (install,
+version and uninstall checks only);
 `CELL_E2E=yes` fails the cell when the e2e test cannot run. `DEEPSEEK_API_KEY`,
 passed with `-e DEEPSEEK_API_KEY`, makes the e2e chat use DeepSeek instead of the
 local fake model.

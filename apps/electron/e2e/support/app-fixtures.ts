@@ -33,3 +33,26 @@ export default function App() {
 export const APP_COUNTER = counter('Counter')
 /** The second version: the same fields, titled "Counter v2". */
 export const APP_COUNTER_V2 = counter('Counter v2')
+
+/**
+ * #550: a task list that keeps its tasks as rows (`useRows`), so its built page declares `db`. It
+ * draws each row, or "Nothing left to do"; Add tries a write, and a refusal is said in the page.
+ */
+export function appTasks(title: string): string {
+  return `import { useRows } from '@nexgile/artifact'
+
+export default function App() {
+  const tasks = useRows<{ title: string }>('tasks')
+  return (
+    <main className="ui-container ui-container--narrow" style={{ paddingBlock: '32px' }}>
+      <h1>${title}</h1>
+      {tasks.rows.length === 0 ? <p>Nothing left to do</p> : (
+        <ul>{tasks.rows.map(row => <li key={row.id}>{row.data.title}</li>)}</ul>
+      )}
+      <button type="button" className="ui-btn ui-btn--primary" onClick={() => void tasks.add({ title: 'Buy milk' })}>Add a task</button>
+      {tasks.error && <p role="alert">{tasks.error.code}: {tasks.error.message}</p>}
+    </main>
+  )
+}
+`
+}

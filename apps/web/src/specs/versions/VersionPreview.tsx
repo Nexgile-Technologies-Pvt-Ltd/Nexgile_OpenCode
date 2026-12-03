@@ -1,0 +1,121 @@
+/**
+ * A version in place of the live editor (SPC-06 step 6): its Markdown parsed with SPC-15's `parseSpecMarkdown` into a
+ * read-only editor of the document's schema, under a banner with the version's name and time and the actions Compare
+ * with current, Restore (Admins and Owners, not on an approved document), Download this version and Back to current.
+ */
+import { EditorContent, useEditor } from '@tiptap/react'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { DocumentVersion } from '@nexgile/platform-client'
+import { parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
+import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
+
+export interface VersionPreviewProps {
+  client: VersionsClient
+  orgId: string
+  documentId: string
+  kind: SpecDocumentKind
+  versionId: string
+  canRestore: boolean
+  /** Why Restore is not offered although the person may restore (an approved document). */
+  restoreBlocked: string | null
+  onRestore(version: DocumentVersion): void
+}
+
+export function VersionPreview({ client, orgId, documentId, kind, versionId, canRestore, restoreBlocked, onRestore }: VersionPreviewProps) {
+  const { t } = useTranslation()
+  const titleOf = useVersionTitle()
+  const { dateTime } = useVersionTimes()
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; version: DocumentVersion } | { status: 'error'; error: unknown }>({ status: 'loading' })
+  const [round, setRound] = useState(0)
+
+  useEffect(() => {
+    let live = true
+    setState({ status: 'loading' })
+    client.call('specs.versions.get', { params: { orgId, versionId } }).then(
+      (version) => live && setState({ status: 'ready', version }),
+      (error) => live && setState({ status: 'error', error }),
+    )
+    return () => {
+      live = false
+    }
+  }, [client, orgId, versionId, round])
+
+  const back = () => setVersionView(documentId, { kind: 'live' })
+  if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.versions.preview.loading')} />
+  if (state.status === 'error')
+    return (
+      <div className="flex flex-col gap-2">
+        <SpecsProblemNotice problem={versionProblem(state.error)} onRetry={() => setRound((r) => r + 1)} />
+        <SecondaryButton onClick={back}>{t('specs.versions.preview.back')}</SecondaryButton>
+      </div>
+    )
+  const version = state.version
+  const title = titleOf(version)
+  return (
+    <section className="flex flex-col gap-3" aria-label={t('specs.versions.preview.label', { name: title })} data-version-preview={version.id}>
+      <div className="flex flex-col gap-2 rounded-md border border-accent/40 bg-accent/5 p-3" role="status" data-version-banner="">
+        <div className="flex flex-wrap items-center gap-2">
+          <KindBadge kind={version.kind} />
+          <h2 className="min-w-0 break-words text-label font-medium" data-version-title="">{title}</h2>
+          <span className="text-label-sm text-foreground/70">{dateTime(version.createdAt)}</span>
+          <Authors version={version} />
+          <SourceBadges sources={version.sources} />
+        </div>
+        <p className="text-label-sm text-foreground/70">{t('specs.versions.preview.readOnly')}</p>
+        <div className="flex flex-wrap gap-2">
+          <PrimaryButton onClick={back} data-version-back="">{t('specs.versions.preview.back')}</PrimaryButton>
+          <SecondaryButton onClick={() => setVersionView(documentId, { kind: 'compare', from: version.id, to: 'current' })} data-version-compare="">
+            {t('specs.versions.preview.compare')}
+          </SecondaryButton>
+          {canRestore && !restoreBlocked && (
+            <SecondaryButton onClick={() => onRestore(version)} data-version-restore="">{t('specs.versions.preview.restore')}</SecondaryButton>
+          )}
+          <a
+            href={versionDownloadPath(orgId, version.id)}
+            download
+            className="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-label-sm underline-offset-2 hover:underline"
+            data-version-download=""
+          >
+            {t('specs.versions.preview.download')}
+          </a>
+        </div>
+        {canRestore && restoreBlocked && <p className="text-label-sm text-foreground/70" data-version-restore-blocked="">{t(restoreBlocked)}</p>}
+      </div>
+      <ReadOnlyDocument markdown={version.markdown} kind={kind} label={title} />
+    </section>
+  )
+}
+
+/** The Markdown in a read-only editor of the document's schema (SPC-15). */
+function ReadOnlyDocument({ markdown, kind, label }: { markdown: string; kind: SpecDocumentKind; label: string }) {
+  const { t } = useTranslation()
+  const content = useMemo(() => {
+    try {
+      return parseSpecMarkdown(markdown, kind).doc
+    } catch {
+      return null
+    }
+  }, [markdown, kind])
+  const extensions = useMemo(() => specEditorExtensions(kind), [kind])
+  const editor = useEditor(
+    {
+      extensions,
+      content: content ?? undefined,
+      editable: false,
+      editorProps: { attributes: { class: 'spec-editor-content', role: 'textbox', 'aria-multiline': 'true', 'aria-readonly': 'true', 'aria-label': t('specs.versions.preview.content', { name: label }), 'data-version-content': kind } },
+      immediatelyRender: true,
+      shouldRerenderOnTransaction: false,
+    },
+    [content, extensions],
+  )
+  if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-version-content={kind}>{markdown}</pre>
+  return (
+    <div className="rounded-md border border-border p-3">
+      <EditorContent editor={editor} />
+    </div>
+  )
+}

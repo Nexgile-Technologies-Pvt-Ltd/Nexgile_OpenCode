@@ -179,9 +179,11 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     else o.log.info(result === 'sent' ? 'Email sent' : 'Email not sent now', fields)
   }
 
-  async function orgInfo(tx: OrgTx): Promise<OrgInfo | null> {
+  /** The organisation of an email; null when it is deleted, unless the type is sent for a deleted one (OPS-07). */
+  async function orgInfo(tx: OrgTx, type: NotificationType): Promise<OrgInfo | null> {
+    const deletedToo = notificationTypeSpec(type).sentForDeletedOrg === true
     const [org] = await tx.named('email.org')<{ name: string; slug: string; detail: string | null }>`
-      select name, slug, settings->'notifications'->>'emailDetail' as detail from organizations where id = ${tx.orgId} and deleted_at is null`
+      select name, slug, settings->'notifications'->>'emailDetail' as detail from organizations where id = ${tx.orgId} and (deleted_at is null or ${deletedToo})`
     if (!org) return null
     return { name: org.name, slug: org.slug, detail: org.detail === 'minimal' ? 'minimal' : 'full' }
   }
@@ -299,7 +301,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     let leaderCheck: Check
     try {
       ;({ org, leaderCheck } = await o.db.withOrg(row.org_id, async (tx) => {
-        const info = await orgInfo(tx)
+        const info = await orgInfo(tx, type)
         if (!info) return { org: null, leaderCheck: { ok: false, status: 'cancelled', reason: 'organization_deleted' } as Check }
         return { org: info, leaderCheck: await check(tx, row, type, now) }
       }, { name: 'email.check' }))

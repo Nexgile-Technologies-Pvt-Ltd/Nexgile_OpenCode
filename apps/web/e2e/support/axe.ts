@@ -38,6 +38,11 @@ export interface ScanOptions {
   include?: string
   /** Selectors left out, each with a reason in the calling test. */
   exclude?: string[]
+  /**
+   * One rule's findings on elements matching `selector`, not counted: a known issue of a screen the test does not
+   * own, with a reason (and where it was reported) in the calling test. Every other rule is still checked on them.
+   */
+  allow?: Array<{ rule: string; selector: string }>
 }
 
 /** Puts axe into the page (once) through Playwright's evaluate, not through the page's own scripts. */
@@ -52,18 +57,27 @@ export async function scanAccessibility(page: Page, options: ScanOptions = {}): 
   // A toast or dialog still fading in would be read at half its contrast
   await animationsDone(page)
   await injectAxe(page)
-  return page.evaluate(async ({ tags, include, exclude }) => {
+  return page.evaluate(async ({ tags, include, exclude, allow }) => {
     const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe
     const context = include || exclude.length ? { ...(include ? { include: [include] } : {}), ...(exclude.length ? { exclude: exclude.map(s => [s]) } : {}) } : document
     const result = await axe.run(context, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
-    return result.violations.map((v: any) => ({
+    // A node is allowed when its element matches an allowed selector for this rule (axe's target is a selector path)
+    const allowed = (rule: string, node: any): boolean => allow.some((a) => {
+      if (a.rule !== rule || node.target.length !== 1) return false
+      const element = document.querySelector(String(node.target[0]))
+      return !!element && element.matches(a.selector)
+    })
+    const violations = result.violations
+      .map((v: any) => ({ ...v, nodes: v.nodes.filter((n: any) => !allowed(v.id, n)) }))
+      .filter((v: any) => v.nodes.length > 0)
+    return violations.map((v: any) => ({
       id: v.id,
       impact: v.impact,
       help: v.help,
       helpUrl: v.helpUrl,
       nodes: v.nodes.map((n: any) => ({ target: n.target.map(String), html: String(n.html).slice(0, 300), failureSummary: n.failureSummary })),
     }))
-  }, { tags: [...AXE_TAGS], include: options.include, exclude: options.exclude ?? [] })
+  }, { tags: [...AXE_TAGS], include: options.include, exclude: options.exclude ?? [], allow: options.allow ?? [] })
 }
 
 /** One line per violating node, for test output. */

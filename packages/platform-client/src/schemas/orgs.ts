@@ -78,7 +78,13 @@ export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
   confirmSlug: z.string().min(1).max(40),
 })
-export const DeleteOrgResponse = z.strictObject({ deletedAt: Timestamp })
+export const DeleteOrgResponse = z.strictObject({
+  deletedAt: Timestamp,
+  /** The deletion request (OPS-07): its tombstone stays after the organisation's data is gone. */
+  requestId: Id,
+  /** Until then an owner can restore the organisation (`POST /api/v1/orgs/:orgId/restore`); after it, its data goes. */
+  hardDeleteAfter: Timestamp,
+})
 
 export const TransferOrgBody = z.strictObject({ toUserId: Id })
 export const TransferOrgResponse = z.strictObject({

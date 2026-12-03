@@ -138,7 +138,12 @@ the heartbeat answer carries; `git-credentials` mints a real installation token 
 key, `POST /app/installations/<id>/access_tokens`), answered in PLT-15's shape with `expiresAt` at most `tokenTtlSeconds`
 away (`onToken` lets a test expire it at the fake too) and recorded in `gitTokens()`. Without `github`, `register` lists
 no repository and `git-credentials` answers `{ credentials: [] }`. RUN-05's default: `events` (with the session token)
-records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`.
+records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`. WEB-16's default:
+`source-sign-ins` (with the session token) parses the body with `SourceSignInRecordRequest` as platform-api does (400
+`invalid_request` otherwise), records it (`sourceSignIns()`) and answers 201 `{ recorded: true }`. WEB-17's default:
+`ai-settings` (with the session token, `no-store`) answers `setAiSettings()`'s answer (`emptyRunnerAiSettings()`:
+version 0, no connection, workspace connections allowed), and the heartbeat answer carries its version as
+`aiSettingsVersion`; a test routes `ai-settings` to a 503 for the platform down.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -209,6 +214,8 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on debug lines (the runner's and the engine's) |
 | `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development`. In `dev` mode without a gateway it is also the browser's allow-list (RUN-09's starting list when unset) |
 | `NEXGILE_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` in `development`, none in `test` | Exact `host:port` entries (lower case, port required, no `*`) whose provider addresses the AI provider setup accepts although they are local or private and not `https:`: the local stack's fake model ("AI providers"). Only in `development` and `test`; set in `staging` or `production`, or not in that form, it exits 78 |
+| `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` | none | WEB-16: platform-api's hosted callback for source sign-ins (`<PLATFORM_PUBLIC_URL>/api/v1/oauth/source-callback`, PLT-07 sets it). `oauth:start` accepts no other callback; unset, or not an `http(s)` address without a query, fragment or user (a `runner.config_warning` says so), every source sign-in is refused ("Source sign-ins") |
+| `NEXGILE_OAUTH_DIRECT_CALLBACK_URL` | the hosted callback | WEB-16: the callback shared `prepareOAuth` sends to the provider as it is, without the relay page's envelope. Unset, the runner sets it to `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` at start; an operator who needs the relay fallback sets it to an empty string (a `runner.config_warning` says sign-ins then go through the relay page) |
 | `NEXGILE_TEST_ENABLED_SIGNINS` | none | Tests only, with `NEXGILE_ENV=test`: a comma list of `claude`, `chatgpt` and `copilot` that the runner offers whatever the terms review says ("AI providers"); in any other environment, or with another name, it exits 78 |
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
@@ -384,9 +391,12 @@ A failed refetch keeps the old set. The values are registered for log redaction 
 
 The answer's `platformEnv` (the platform's own OAuth client values, PLT-15) is kept apart: its values are registered for
 redaction and offered to the engine through `platformEnv()`, never to `setExtraCommandEnv`, so no agent command can
-read them. A workspace secret with the same name is the customer's own and reaches commands as usual. Wiring them into
-the engine's hosted sign-in is WEB-16's (the engine reads `process.env` at load today, which the runner keeps free of
-secrets).
+read them. A workspace secret with the same name is the customer's own and reaches commands as usual. WEB-16 hands the
+five built-in OAuth client names (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`,
+`SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`) to the engine after each fetch with shared
+`setBuiltInOAuthClients` (`onPlatformEnv`, cleared with `{}` on a stop), which the Google, Microsoft and Slack sign-ins
+read before their environment: they never go into `process.env`, so no command or MCP server the engine starts sees
+them ("Source sign-ins").
 
 ## Idle, wake and durable work (RUN-08)
 
@@ -598,6 +608,43 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
 | `git_error` | Anything else; the message is Git's own. |
 
+## Code index (SAG-07)
+
+With a platform, the runner keeps a code index of each connected repository (`src/code-index.ts`; the work is
+`@nexgile/server-core/services/code-index`). platform-api's `code-index` service reads it through
+`codebaseIndex:status`, `codebaseIndex:refresh` and `codebaseIndex:search` (platform callers only; registered by
+`handlers.ts`, so the desktop has none of them; without GitHub access the status is empty and every refresh or search
+is `unknown_repository`). See [docs/cloud/code-index.md](../../docs/cloud/code-index.md) for what platform-api does
+with it.
+
+- **Where.** A detached worktree per repository at `${NEXGILE_WORKSPACE_ROOT}/.index/<owner>__<repo>`, made from the
+  checkout at `mountPath` with `git worktree add --detach`. Hooks are off for every command the index runs
+  (`core.hooksPath=/dev/null`, `core.fsmonitor=false`), which pass the runner's credential helper and transport rules
+  on the command line as RUN-03's own do. No session works in it. The persisted index is in `<config>/code-index` on
+  the volume, so a restart re-reads only the files that changed while the runner slept (5,000 files, 10 changed: 10
+  read).
+- **When.** After each sync of the checkouts (the first at start, then every 10 minutes and when the connected list
+  changes) every repository moves to `origin/<default>`: pushes made while the runner slept are applied at wake
+  without a call from platform-api. A `codebaseIndex:refresh` moves it to a pushed commit, fetched first when the clone
+  does not have it yet, and only when the commit is on the default branch. Changed paths come from
+  `git diff --name-only --no-renames -z`; more than 1,000, or an old commit that is no longer an ancestor (a force
+  push), re-walk the whole tree; `full: true` (Rebuild index) reads every file again. The first job after a start also
+  puts back files a runner stopped during a checkout left behind (`checkout --force`, a stale `index.lock` removed).
+- **How hard.** One job at a time across repositories, one per repository with the newest commit replacing a queued
+  one; `git` runs under `nice -n 10`, and a job waits while the cgroup uses 90% of its memory limit (at most 10
+  minutes). The file watcher stays on as a backstop.
+- **Input checks.** `repository` must equal a connected `owner/repo` exactly, `commit` must be 40 or 64 lower-case
+  hex characters, `paths` (tests only) at most 1,000 relative paths without `.`, `..` or `.git`, `query` 1 to 500
+  characters, `maxHits` 1 to 20, `maxChars` 1 to 20,000; anything else is refused (`unknown_repository`,
+  `invalid_commit`, `invalid_argument` in the error's message and `data.reason`) before any process starts.
+- **Search** waits at most 30 s for the repository's first build or a running refresh, then answers from the index as
+  it is with `stale: true`. Each hit's text passes `redactSecretsInText`.
+- **Failures** keep the previous index and set `lastError` (`no_checkout`, `worktree_failed`, `fetch_failed`,
+  `commit_not_found`, `checkout_failed`, `index_failed`) with a fixed sentence: Git's own message, which names files,
+  is never stored or returned. `code_index.refresh` in the log has the repository, short commit, mode (`build`,
+  `incremental`, `full`, `rebuild`, `none`), result, code, a short `detail` (`timeout`, `auth_failed`, `permission`, ...),
+  files and seconds.
+
 ## Repository trust (RUN-05)
 
 A repository can carry files that make the agent run commands or change its instructions. As on the desktop, the
@@ -674,7 +721,7 @@ those loaders refuse links that leave the folder is a follow-up for the engine.
 
 ## Channels in the cloud
 
-Every RPC channel has one entry in the cloud table, `packages/shared/src/protocol/cloud-availability.ts`
+Every RPC channel has one entry in the cloud table, `packages/protocol/src/cloud-availability.ts`
 (`CLOUD_CHANNELS`): who answers it (`runner`, `web`, `platform` or `none`), whether it works today or which issue delivers
 it, the lowest workspace role that may call it, and a note. `docs/cloud-features.md` is generated from it
 (`bun run scripts/cloud-availability/render-docs.ts`), `bun run scripts/cloud-availability/draft.ts --report` prints the
@@ -715,6 +762,11 @@ override whose channel the engine never registered.
   `rpc.url_refused` is logged. A name whose DNS answer changes between the check and a direct fetch is not caught here:
   RUN-09's gateway is the boundary. `chatContext:resolve` and `chatContext:suggest` need the editor role, because only
   the composer uses them and a viewer cannot send a message.
+- `oauth:start` accepts only the hosted callback and records the sign-in with platform-api before it answers
+  ("Source sign-ins").
+- `sources:create` makes a local folder source only for a folder inside the workspace (its root, by real path); any
+  other path answers `Only folders in this cloud workspace can be used` and logs `source.folder_refused` (the caller's
+  `sub`, never the path).
 
 **Large files** (`src/file-transfers.ts`, WEB-14). A file larger than one gateway message goes through object storage,
 never through the gateway. `file:importTransfer(workspaceId, { transferId })` (editor) takes an upload the browser put in
@@ -746,11 +798,47 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `keepThreadsAwake` | installed | The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits. |
 | `onSessionStarted`, `onSessionStopped` | installed | The activity tracker (RUN-08): a session's turn keeps the runner busy. |
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
+| `workItemThreadChanged` | installed | Runner-only: a work item thread's changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
+
+## Source sign-ins (WEB-16)
+
+A source's OAuth sign-in in the browser ends at platform-api's hosted callback, never at a loopback port or the relay
+page: the provider redirects to `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`, platform-api checks the sign-in it was told about
+and hands the code to this runner (`src/sources/`).
+
+- **Start** (`oauth:start`, editor; `oauth-start-guard.ts` wraps the engine's handler). A `callbackPort`, no
+  `callbackUrl`, or any address but the hosted callback exactly answers `HANDLER_ERROR` `Unsupported callback URL` before
+  the engine prepares anything (`source.signin` `refused`); so does every start when the runner has no hosted callback
+  or no platform session. The engine prepares the flow (the hosted callback goes to the provider as it is,
+  `NEXGILE_OAUTH_DIRECT_CALLBACK_URL`), then the runner records it with `POST /internal/v1/runner/source-sign-ins`
+  (`SourceSignInRecordRequest`: the state's SHA-256 in base64url, never the state; the flow id, the source's slug, the
+  person's `sub` and `expiresAt`, at most 10 minutes away) before the tab gets its answer. A refused record (429 for 20
+  pending sign-ins in the workspace, 403 for a person without a role, a network error) ends the flow and answers
+  `Could not start the sign-in. Try again.`; a second tab that joins the live flow records nothing. The runner remembers
+  who started each flow (at most 1,000, each until its expiry) in memory only.
+- **Completion** (`oauth:completeHosted`, `callers: 'platform'`, `complete-hosted.ts`). Only platform-api's
+  `source-oauth` service acting for a person reaches it, with `{ flowId, state }` and exactly one of `code` or `error`
+  (`CompleteHostedArgs`). Its answer is `CompleteHostedResult`: `{ ok: true, sourceSlug }`, or a reason: `expired` (no
+  live flow for that state: expired, ended, or a restart since), `state_mismatch` (another flow's id, or another
+  workspace), `wrong_account` (someone else started it, or the runner never saw who did; the flow stays live and the
+  code is not used), `denied` (the provider's `error`, ending the flow), `token_exchange_failed` (the provider refused
+  the code). `providerError` carries the provider's OAuth error code only when it is a standard one, never its body. A
+  completed sign-in stores the tokens for the workspace, answers waiting chats and pushes `sources:changed`.
+- **The workspace's sources** (`cloud-workspace:list-sources`, viewer): slug, name, type, enabled and connection state,
+  never a URL, header, command or credential, for SAG-04's picker.
+- **Network checks** (`cloud-workspace:check-egress`, viewer): which of 1 to 20 `host[:port]` entries (port 443 by
+  default; no address, scheme or path) the workspace's egress allow-list lets through, with the gateway's own matcher
+  (`gatewayAllowList`), as `{ allowed, refused }`.
+- **Built-in OAuth clients.** The platform's Google, Microsoft and Slack clients come in `platformEnv` ("Workspace
+  secrets") and reach only the engine's sign-ins (`setBuiltInOAuthClients`), never `process.env`.
+
+`source-oauth.integration.test.ts` runs it on a real runner with the fake platform and the local stack's fake OAuth MCP
+server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`).
 
 ## AI providers (RUN-11)
 
@@ -810,6 +898,65 @@ them ("Unknown or expired ChatGPT OAuth flow" for a pasted ChatGPT address).
 
 **Audit.** A saved, duplicated or deleted connection sends `llm_connection.saved` or `llm_connection.deleted` (the
 person, the slug, provider type, auth type and host; never a key, token or address path), which PLT-10 records.
+
+## Organisation AI settings (WEB-17)
+
+An organisation's admins share AI connections (a key, a provider preset, an address, models) with chosen workspaces and
+set policies for every cloud workspace in the web app; platform-api delivers what applies to this workspace through
+`GET /internal/v1/runner/ai-settings`, keys decrypted for that answer only (`docs/cloud/organisation-ai.md`).
+`src/providers/org-ai-settings.ts` applies it; `org-ai-settings-engine.ts` binds it to the engine's storage.
+
+**When.** At start, after the engine is loaded and before `/ready` (a fetch that fails does not hold the start), and
+when the heartbeat answer's `aiSettingsVersion` (absent: 0) differs from the version applied. One fetch at a time.
+
+**Connections.** Each listed connection (slug `org-<slug>`) is saved as the setup screen saves its preset (a custom
+address or an Anthropic gateway as `pi_compat` with its protocol, Manifest and OpenCode Go at their own address, a
+catalog provider through the catalog's routing, Anthropic, a Pi provider with `pi/` model ids, or following the
+provider's own list when no model is listed), by `upsertManagedLlmConnection`, which replaces it whole. Its key goes to
+`setLlmApiKey` (RUN-04's `credentials.enc`) only when it changed. An `org-` connection no longer listed is removed by
+`removeManagedLlmConnection`, with its key, even the workspace's only one (the workspace then has none), and never
+through `deleteLlmProfile`, which would hand its key to a connection that borrows it. The organisation's default is set
+when the workspace's default, read before the change, was unset, missing or another `org-` connection; a workspace's
+own default stays. Open tabs re-read the list at once (`LLM_Connection:changed`). Then, as the setup screen's save
+does, open chats on a changed connection get its new routing and re-resolve its key, and the tabs re-read the list
+again once that is done (it can wait for a provider's own model list). A chat whose Pi process is already
+running keeps the key it started with until that process restarts; new chats use the new key at once.
+
+**Policies.** `allowedModels`, `allowedMcpServers` and `defaultPermissionMode` (only those the organisation manages)
+are written as JSON to `/run/nexgile/managed-settings.json` (mode 0600, the runner's tmpfs; the config folder's
+`managed-settings.json` where `/run/nexgile` is not writable, a development runner), and `NEXGILE_MANAGED_SETTINGS_FILE`
+points the engine at it before the engine loads, so it is the engine's only managed source (the image has no
+`/etc/nexgile/managed-settings.json`, RUN-02; a different value set from outside is replaced, with
+`runner.config_warning`). Each change calls `refreshManagedSettings()`, so `managedSettings:changed` reaches open tabs at
+once. `/run/nexgile` is hidden from agent commands and the config folder's top-level JSON files are denied to the
+agents' file tools ("Commands in the cloud").
+
+**Kept across a restart.** What was applied (version, policies, the `org-` slugs; never a key) is
+`org-ai-settings.json` in the config folder. A start writes its policies again before any fetch; with none, the policy
+file is `{}`, never one left by an earlier run.
+
+**Failures.** A fetch or apply that fails keeps what was applied and is tried again after 1 s, doubling to 60 s
+(scaled by `NEXGILE_RUNNER_TEST_TIME_SCALE`), until one succeeds; a heartbeat while a retry waits leaves it to the
+retry. A runner that never applied anything sends `runner.warning` (`{ code: 'org_ai_settings_unavailable' }`) once
+through PLT-15's events.
+
+**Refusals** (`src/providers/channels.ts`, before the provider checks; `FORBIDDEN_ROLE`):
+`LLM_Connection:save`, `LLM_Connection:delete` and `settings:setupLlmConnection` on an `org-` slug, and
+`LLM_Connection:duplicate` of an `org-` connection or under a name `uniqueProfileSlug` would turn into an `org-` slug
+("Org Acme", or "Org" when `org` exists), answer "This connection is managed by your organisation."; with the
+organisation's `allowWorkspaceConnections` false, a save of a new slug, a setup of a new slug and a duplicate answer
+"Your organisation only allows its shared AI connections." (the workspace's existing connections can still be changed
+and deleted). Each is logged as `provider.setup` `refused` with `reason` `org_managed` or `org_policy` (not for a
+delete). `LLM_Connection:getApiKey` answers the masked form, as for every connection.
+`cloud-workspace:get-provider-policy` answers `allowWorkspaceConnections`, `orgConnectionSlugs` and
+`aiSettingsVersion` as applied (`true`, `[]`, 0 without a platform).
+
+**Log and metrics.** `org_ai_settings.fetch` (a failed fetch: `status`, `code`, the version applied),
+`org_ai_settings.apply` (`result`, `settings_version`, `previous`, `connections`, `added`, `updated`, `removed`, `keys`
+set, `defaultChanged`, the `managed` keys, `allowWorkspaceConnections`; at error with `error` when it failed) and
+`org_ai_settings.restore` (`settings_version`, `managed`, `connections`); never a key, which is also registered with the
+redaction. `runner_org_ai_settings_apply_total{result}` and the gauge
+`runner_org_ai_settings_version` ("Telemetry").
 
 ## Health
 
@@ -888,7 +1035,8 @@ session's through `packages/pi-agent-server/src/sandboxed-bash.ts`), stdio MCP s
 in Settings, and the Settings and pages pools), command hooks (an event's and the Run button's), thread setup
 commands and the `!` commands of skills. A session's own sandbox uses the forced settings (`enabled`, `requireSandbox`
 and `mcpServers` on; the network `limited` when the person chose `open`; the allow-list within
-`NEXGILE_EGRESS_ALLOWED_DOMAINS`), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
+`NEXGILE_EGRESS_ALLOWED_DOMAINS`, where a host the list names only as `host:port` is reached on those ports alone,
+`egressPortAllowed` in `packages/shared/src/sandbox/settings.ts`, #474), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
 `sandbox:setSettings` refuses a change to `enabled`, `requireSandbox` or `mcpServers`, `src/handlers/sandbox.ts`). The
 runner's own spawns go through its launcher (`src/sandbox-launcher.ts`, RUN-09's `limit-run` in front). When
 bubblewrap cannot start, the command does not run: it fails with the sandbox's refusal, logged as
@@ -966,6 +1114,10 @@ from a member other than the one who opened the terminal (for a dev server the a
 started the session) is logged as `terminal.shared_write` with both `sub` values, at most once a minute for each
 terminal and writer. Typed input is never logged.
 
+**Ports (RUN-22).** A server the member starts in the shell (`npm run dev &`) opens in the workspace's browser
+through the shell's own inbound socket and the port router ("Dev servers and the browser", item 7), and stops with
+the shell.
+
 **Limits** (server-core's `CLOUD_TERMINAL_LIMITS`): 16 terminals on the runner (running or ended; the 17th `open` or
 start is refused with "This workspace already has 16 terminals open, the most it allows. Close one to open
 another."), one shell per session (a second `open` of a session attaches to its shell), 4 running dev servers per
@@ -1014,15 +1166,20 @@ desktop:
    each connection starts with `PORT <n>\n` (at most 32 bytes, within 1 s), and the bridge connects to
    `127.0.0.1:<n>`, then `[::1]:<n>`, inside the sandbox and answers `OK\n` (the connection is then the dev
    server's) or `ERR\n`. Any other first line is closed without connecting; at most 64 connections are open at
-   once (the 65th is closed at once); a connection idle for 10 minutes is closed. The socket goes when its command
-   exits. No other sandbox has the socket or its variable (`NEXGILE_SANDBOX_INBOUND_SOCKET`, unset in every other
+   once (the 65th is closed at once); a connection idle for 10 minutes is closed. The bridge's own port inside the
+   sandbox (its egress proxy, 3128) answers `ERR\n`, so the inbound path never reaches the sandbox's way out
+   (RUN-22). The socket goes when its command exits. No other sandbox has the socket or its variable (`NEXGILE_SANDBOX_INBOUND_SOCKET`, unset in every other
    one), and the dev server's own command does not see the variable. The desktop asks for none.
 2. **Port router.** The dev-server host keeps each running dev server's socket with its terminal, and
    `@nexgile/server-core/dev-servers/port-router` asks them for a port: the asking chat's own dev servers first,
    newest first, then the workspace's others (so two chats that both serve port 3000 each see their own), 1 s for
    each answer, a socket whose bridge is gone dropped until its dev server starts again, at most 64 streams through
    one socket. It never connects to an address, so the runner's own ports (RPC 9100, health 9101, the browser
-   proxy) cannot be reached through it.
+   proxy) cannot be reached through it. It looks at each socket's path first (`lstat`) and never follows a link: a
+   path that is a link or anything but a socket is dropped as gone (the folder is writable inside its sandbox, so a
+   process there could put a link to another Unix socket of the runner in its place), and a path not there yet (a
+   bridge still starting) is passed over and asked again next time. Bun 1.3.10 answers a refused Unix socket (a
+   killed bridge whose file is left) with `ENOENT`, so only `lstat`'s `ENOENT` means "not there yet".
 3. **Browser.** The browser proxy (`src/browser.ts`, `src/dev-server-ports.ts`) gives every request for
    `localhost`, `127.0.0.1` or `[::1]`, on any port, to the router: a plain HTTP request is written onto the
    router's stream and its answer read back (`@nexgile/shared/sandbox/http-relay`: lengths, chunks, bodies to the
@@ -1041,6 +1198,16 @@ desktop:
 6. **Thread apps.** A thread's app answers, and a port is free, as the router finds them (`threads:runApp`,
    `threads:stopApp` and `threads:getApps` are served): a port another sandbox serves is taken, while the runner's
    own 9100 is free for an app.
+7. **Servers started in a terminal (RUN-22).** A member's shell (RUN-07) gets an inbound socket of its own in the
+   same way (`inbound/sh-<12 hex>/`, a new one for each start), so `npm run dev &` or
+   `bun -e "Bun.serve({ port: 3000, ... })" &` typed in the terminal opens in the Browser panel. The router lists it
+   with the shell's chat as its owner, so that chat's agent browser asks it first, as it does its own dev servers;
+   a tab the member opens in the panel belongs to no chat and asks the newest first. The
+   runner removes its folder as soon as the shell is no longer running: it exits, is restarted or closed, its chat
+   is deleted, the kill switch stops it, the pty host is lost or the runner stops; it looks again at every change of
+   the terminal list and every time the router asks. Whatever the shell started ends with it (the sandbox's PID
+   namespace goes, so `setsid nohup … & disown` too), so the port closes. A process in the shell could answer on
+   that socket itself instead of the bridge; it would only get what this workspace's browser sends to `localhost`.
 
 Logs: `port_router.connect` (debug) and `port_router.refused` ("Logs"). Metrics:
 `runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds` ("Metrics").
@@ -1053,10 +1220,17 @@ chat's proxy user, on Chromium) and `src/__tests__/dev-server-ports.integration.
 and Chromium, two chats each serving port 3000, a public page's fetch, image and WebSocket to `localhost:3000`
 (nothing reaches the server), a bridge killed with `kill -9` (its port stops answering within 2 s) and 100 page loads
 through the router against 100 direct ones (about 6 ms added at the 95th percentile on a development machine).
-Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_server` and `browser_tool` end to end
-(two chats on port 3000, the runner's own ports, a public page, a thread's app; infra/runner/README.md), and RUN-09's
-break-out check 27 (`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the
-same chat finds no inbound socket.
+`src/__tests__/terminal-ports.integration.test.ts` (RUN-22) runs a member's shell on a real PTY in its bubblewrap
+sandbox with Chromium: a server typed in the shell is reached as `localhost`, `127.0.0.1` and `[::1]` by its chat's
+browser and another chat's, never by the runner's own server on the same port or the runner's network; two shells on
+one port each reach their own chat; a link planted in place of the socket is never followed; `exit`, closing the
+terminal (a `setsid nohup … & disown` server too), Restart and the runner's stop end the server and remove the
+socket. Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_server` and `browser_tool` end to
+end (two chats on port 3000, the runner's own ports, a public page, a thread's app, a member's terminal server opened
+in the Browser panel; infra/runner/README.md), RUN-09's break-out check 27
+(`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the same chat finds no
+inbound socket, and check 37 (`37-terminal-server.sh`) that a terminal's server is reached by the workspace's browser
+only: not by the runner, the gateway, another workspace or the host, and not after the shell's `exit`.
 
 ## Language servers and debugger (RUN-13)
 
@@ -1233,7 +1407,8 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
-`seconds`), `github.git_home_config` and `github.workspace`; RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+`seconds`), `github.git_home_config` and `github.workspace`; SAG-07 adds `code_index.refresh` (`repository`, `commit`
+(12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
@@ -1271,6 +1446,14 @@ RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked` for ea
 asked; once a minute for the same three), never a path, a header or a request ("Dev servers and the browser").
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
+
+WEB-17 adds (component `providers`) `org_ai_settings.fetch`, `org_ai_settings.apply` and `org_ai_settings.restore`
+("Organisation AI settings"), and `provider.setup` refusals with `reason` `org_managed` or `org_policy`.
+
+WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
+`refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
+`callback_url`, `no_hosted_callback`, `invalid_record`, `another_person` or `starter_unknown`), `status` of a refused record, `sub` or `actingFor`) and
+`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins").
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
@@ -1333,6 +1516,10 @@ adds its metrics there and here.
 | `runner_language_servers`, `runner_lsp_restarts_total` | gauge, counter | `language` (`typescript`, `python`, `other`) | RUN-13: servers starting or running, read at each export; starts after a failure (`lsp.server_state` with `restart`) |
 | `runner_debug_sessions_total` | counter | `type` (`node`, `python`), `result` (`started`, `failed`, `refused`, `ended`, `stopped_unattended`) | RUN-13 (`debug.session`) |
 | `runner_debug_sessions` | gauge | | RUN-13: debug sessions that have not ended, read at each export |
+| `runner_source_oauth_total` | counter | `step` (`start`, `complete`), `result` | WEB-16 (`source.signin`) |
+| `runner_org_ai_settings_apply_total`, `runner_org_ai_settings_version` | counter, gauge | `result` (`ok`, `failed`) | WEB-17 (`org_ai_settings.apply`; the gauge is the version applied, or restored at a start) |
+| `runner_code_index_build_seconds`, `runner_code_index_refresh_seconds`, `runner_code_index_errors_total` | histograms, counter | `mode` (`incremental`, `full`), `code` | SAG-07 (`code_index.refresh`: builds and rebuilds, moves to a new commit, failed jobs) |
+| `runner_code_index_files` | gauge | | SAG-07: files in the code indexes, read at each export |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label
@@ -1462,6 +1649,17 @@ closed-collector run), which runs the real runner in `platform` mode against the
 OTLP receivers: usage events and their sums, SIGKILL at the three usage points, metrics at the interval with clean labels,
 the RPC span under the upgrade's `traceparent`, the customer's export kept apart, the redaction and flood hooks, crash
 and rejection, and every output line JSON with no token, key or prompt text.
+
+WEB-17: `src/providers/__tests__/org-ai-settings.test.ts` (each preset as the setup screen saves it, the apply's keys,
+removal, default and policy file, the retries from 1 s to 60 s, the warning, a failed apply, the restart and the
+heartbeat), the WEB-17 cases of `provider-channels.test.ts` (the refusals), `fake-platform.test.ts` (the default
+answer), the shared storage cases in `packages/shared/src/config/__tests__/llm-profiles-storage.test.ts`, and
+`test/org-ai-settings.integration.test.ts` (about 25 s), which runs the real runner in `platform` mode as uid 65534
+against the fake platform and the fake model: applied before `/ready` (the default connection, the masked key, the
+policy file and `managedSettings:get`, the key in no file in any form), a chat on the shared key and a model outside the
+list refused, the refusals over RPC, a new key and policy at the next heartbeat (`managedSettings:changed`, the old key
+gone from the decrypted store), the platform down and back, removal, a restart with the platform down, and a new runner
+that never reached the platform.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

@@ -32,6 +32,8 @@ export interface StackUrls {
   objectStorage: string
   /** WEB-16's fake OAuth MCP server, `http://127.0.0.1:4130`. */
   fakeOauthMcp: string
+  /** Mailpit's web UI and API (the stack's email inbox, WEB-15), `http://127.0.0.1:8025`; tests read it, pages never do. */
+  mail: string
 }
 
 type Env = Record<string, string | undefined>
@@ -51,6 +53,7 @@ export const STACK_VARIABLES: ReadonlyArray<{ key: keyof StackUrls; env: string;
   },
   { key: 'objectStorage', env: 'NEXGILE_E2E_OBJECT_STORAGE_URL', fallback: e => e.OBJECT_STORAGE_PUBLIC_ENDPOINT || `http://127.0.0.1:${port(e, 'NEXGILE_DEV_S3_PORT', 9500)}` },
   { key: 'fakeOauthMcp', env: 'NEXGILE_E2E_FAKE_OAUTH_MCP_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_OAUTH_MCP_PORT', 4130)}` },
+  { key: 'mail', env: 'NEXGILE_E2E_MAIL_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_MAIL_UI_PORT', 8025)}` },
 ]
 
 function port(env: Env, name: string, fallback: number): number {

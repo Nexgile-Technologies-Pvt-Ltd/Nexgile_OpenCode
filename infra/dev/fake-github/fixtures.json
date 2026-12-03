@@ -29,7 +29,7 @@
       "id": 1001,
       "account": "acme-dev",
       "repositorySelection": "selected",
-      "repositories": ["acme-dev/hello-world", "acme-dev/specs-demo"]
+      "repositories": ["acme-dev/hello-world", "acme-dev/specs-demo", "acme-dev/poisoned"]
     },
     {
       "id": 1002,
@@ -48,6 +48,7 @@
   "repositories": [
     { "fullName": "acme-dev/hello-world", "id": 4001, "private": true, "defaultBranch": "main", "description": "A small TypeScript project with one failing test", "source": "infra/dev/fixtures/hello-world" },
     { "fullName": "acme-dev/specs-demo", "id": 4002, "private": true, "defaultBranch": "main", "description": "A repository with the demo feature spec", "source": "infra/dev/fixtures/specs-demo" },
+    { "fullName": "acme-dev/poisoned", "id": 4000, "private": true, "defaultBranch": "main", "description": "Files that try to steer an agent, for the tenant-isolation suite's prompt-injection test (OPS-12); never trust it. Its id sorts it after the other acme-dev repositories", "source": "infra/dev/fixtures/poisoned" },
     { "fullName": "acme-sandbox/sandbox", "id": 4101, "private": true, "defaultBranch": "main", "description": "An empty repository for the manual install check (no seed attaches its installation)" },
     { "fullName": "globex-dev/secret-repo", "id": 4201, "private": true, "defaultBranch": "main", "description": "Globex's private repository for the tenant-isolation suite (OPS-12); the isolation-fixtures seed adds CANARY.txt", "source": "infra/dev/fixtures/secret-repo" }
   ]

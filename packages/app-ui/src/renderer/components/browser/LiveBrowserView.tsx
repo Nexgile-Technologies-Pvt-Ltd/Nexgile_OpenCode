@@ -1,0 +1,343 @@
+/**
+ * LiveBrowserView — a cloud browser's page in the web app's Browser panel (WEB-08), where the desktop places a
+ * native view: pictures from the runner drawn on a canvas, and the person's mouse, wheel, keys and paste sent back
+ * (RUN-14's live view). `live-stream.ts` watches and acknowledges, `live-input.ts` maps and paces the input.
+ *
+ * - The picture fits the area, its shape kept. The frame size asked for is the area in device pixels (the ratio at
+ *   most 2), asked again 150 ms after a resize settles; while the person has the browser the page is also laid out
+ *   for the area (`browser-pane:set-view-size`), and stays so after Give back.
+ * - Keys go through a hidden text box that has the focus (a canvas gets no `beforeinput` or composition events), so
+ *   the browser's own input methods work: a key that types a character or acts (Enter, arrows) is sent as a key; what
+ *   an input method or a dead key composes is sent as text when it is done (`createLiveKeys`). Ctrl or Cmd+V reads
+ *   the clipboard (only then) and sends it as text: over 10,000 characters it is refused here, and a refused
+ *   permission is said. Escape twice within 1 s leaves the view for the panel (one Escape goes to the page).
+ * - `interactive` false (the agent's session before Take over, another member holds it, a viewer): nothing is sent,
+ *   except, while the person's own Select element runs (`picking`), the mouse and the wheel: RUN-14 lets those reach
+ *   the picker without the browser, so the next click picks an element.
+ *   A refusal from the runner is said once and noted as `browser_input_refused` with its reason (no keys or text).
+ * - The tab hidden stops the stream; shown again, a new picture comes at once.
+ */
+
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import type { BrowserPanelFrame, BrowserPanelInput } from '@nexgile/shared/protocol'
+import { cn } from '@/lib/utils'
+import { workspaceBreadcrumb } from '../../../shared/workspace-breadcrumbs'
+import { buttonOf, createLiveInput, createLiveKeys, fitFrameInArea, modifiersOf, refusalText, toFramePoint, watchBox, type LiveInput, type LiveInputRefusal, type LiveKeys } from './live-input'
+import { createLiveStream, type LiveStream, type LiveStreamState } from './live-stream'
+
+/** A resize settles this long before the frame size is asked again. */
+const RESIZE_SETTLE_MS = 150
+const INPUT_TOAST_ID = 'browser-live-input'
+
+export interface LiveBrowserViewProps {
+  instanceId: string
+  /** The page's title or address, for the view's label. */
+  pageName: string
+  /** Input goes to the page; otherwise the view only shows it. */
+  interactive: boolean
+  /** The person's Select element runs on this page: the mouse and the wheel go to the picker. */
+  picking?: boolean
+  /** The person has the browser (after Take over): the page is laid out for the view. */
+  holding: boolean
+  /** Another member signs in: this person gets no picture (RUN-14 step 5). */
+  withheld: boolean
+  /** Bumped when the page moved on (a navigation): a picture is due. */
+  pageRevision: number
+  /** The runner says this person does not have the browser (`not-holder`). */
+  onNotHolder?: () => void
+  /** The browser is gone (`unknown-instance`, or the watch says so). */
+  onClosed?: () => void
+  /** Escape twice: focus goes back to the panel. */
+  onLeave?: () => void
+  className?: string
+}
+
+function base64Bytes(data: string): Uint8Array<ArrayBuffer> {
+  const text = atob(data)
+  const bytes = new Uint8Array(new ArrayBuffer(text.length))
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+  return bytes
+}
+
+/** One wheel step in CSS pixels, as browsers scroll a line or a page. */
+function wheelPixels(delta: number, mode: number, page: number): number {
+  return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta
+}
+
+export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, holding, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
+  const { t } = useTranslation()
+  // The stream lives as long as the browser shown, not as long as one `t` (a new one when translations load)
+  const tRef = React.useRef(t)
+  tRef.current = t
+  const areaRef = React.useRef<HTMLDivElement>(null)
+  const canvasRef = React.useRef<HTMLCanvasElement>(null)
+  const sinkRef = React.useRef<HTMLTextAreaElement>(null)
+  const streamRef = React.useRef<LiveStream | null>(null)
+  const inputRef = React.useRef<LiveInput | null>(null)
+  const frameSizeRef = React.useRef({ width: 0, height: 0 })
+  const [state, setState] = React.useState<LiveStreamState>({ kind: 'starting' })
+  const interactiveRef = React.useRef(interactive)
+  interactiveRef.current = interactive
+  // The mouse and the wheel also go while the person's element picker runs
+  const pointerRef = React.useRef(interactive || picking)
+  pointerRef.current = interactive || picking
+  const callbacksRef = React.useRef({ onNotHolder, onClosed, onLeave })
+  callbacksRef.current = { onNotHolder, onClosed, onLeave }
+  const keysRef = React.useRef<LiveKeys | null>(null)
+  if (!keysRef.current) {
+    keysRef.current = createLiveKeys({
+      send: event => { if (interactiveRef.current) inputRef.current?.push(event) },
+      interactive: () => interactiveRef.current,
+      onLeave: () => callbacksRef.current.onLeave?.(),
+      notice: notice => { toast.error(tRef.current(notice === 'pasteDenied' ? 'cloud.browser.pasteDenied' : 'cloud.browser.inputTooLarge'), { id: INPUT_TOAST_ID }) },
+    })
+  }
+  const keys = keysRef.current
+
+  const areaSize = () => {
+    const area = areaRef.current
+    return area ? { width: area.clientWidth, height: area.clientHeight } : { width: 0, height: 0 }
+  }
+
+  // The stream and the input, for this browser
+  React.useEffect(() => {
+    const api = window.electronAPI.browserPane
+    const draw = async (frame: BrowserPanelFrame) => {
+      const bitmap = await createImageBitmap(new Blob([base64Bytes(frame.data)], { type: 'image/jpeg' }))
+      try {
+        const canvas = canvasRef.current
+        const context = canvas?.getContext('2d')
+        if (!canvas || !context) return
+        const area = areaSize()
+        const ratio = window.devicePixelRatio || 1
+        const width = Math.max(1, Math.round(area.width * ratio))
+        const height = Math.max(1, Math.round(area.height * ratio))
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width
+          canvas.height = height
+        }
+        const placed = fitFrameInArea({ width: frame.width, height: frame.height }, area)
+        context.clearRect(0, 0, width, height)
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(bitmap, placed.x * ratio, placed.y * ratio, placed.width * ratio, placed.height * ratio)
+        frameSizeRef.current = { width: frame.width, height: frame.height }
+      } finally {
+        bitmap.close()
+      }
+    }
+    const clear = () => {
+      const canvas = canvasRef.current
+      canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+      frameSizeRef.current = { width: 0, height: 0 }
+    }
+    const stream = createLiveStream({
+      api: { watch: api.watch, unwatch: api.unwatch, frameAck: api.frameAck, onFrame: api.onFrame },
+      instanceId,
+      draw,
+      clear,
+      onState: (next) => {
+        setState(next)
+        if (next.kind === 'closed') callbacksRef.current.onClosed?.()
+      },
+      onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
+    })
+    const refused = (reason: LiveInputRefusal) => {
+      workspaceBreadcrumb({ message: 'browser_input_refused', data: { reason } })
+      const text = refusalText(reason)
+      if (text) toast.error(tRef.current(text), { id: INPUT_TOAST_ID })
+      if (reason === 'not-holder') callbacksRef.current.onNotHolder?.()
+      else if (reason === 'unknown-instance') callbacksRef.current.onClosed?.()
+    }
+    const input = createLiveInput({ send: events => api.input(instanceId, events), onRefused: refused })
+    streamRef.current = stream
+    inputRef.current = input
+
+    const visible = () => document.visibilityState !== 'hidden'
+    if (visible()) stream.show(watchBox(areaSize(), window.devicePixelRatio))
+    const onVisibility = () => {
+      if (visible()) stream.show(watchBox(areaSize(), window.devicePixelRatio))
+      else stream.hide()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      stream.dispose()
+      input.dispose()
+      streamRef.current = null
+      inputRef.current = null
+    }
+  }, [instanceId])
+
+  // A new holder, Take over again, or a picker started: input goes again
+  React.useEffect(() => {
+    if (interactive || picking) inputRef.current?.resume()
+  }, [interactive, holding, picking])
+
+  React.useEffect(() => { streamRef.current?.setWithheld(withheld) }, [withheld])
+  React.useEffect(() => { if (pageRevision > 0) streamRef.current?.expectFrame() }, [pageRevision])
+
+  // Resizes: the frame size, and the page's own while the person has it
+  React.useEffect(() => {
+    const area = areaRef.current
+    if (!area) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const settle = () => {
+      timer = null
+      const size = areaSize()
+      if (size.width < 1 || size.height < 1) return
+      streamRef.current?.resize(watchBox(size, window.devicePixelRatio))
+      if (holding) void window.electronAPI.browserPane.setViewSize(instanceId, size).catch(() => {})
+    }
+    const observer = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(settle, RESIZE_SETTLE_MS)
+    })
+    observer.observe(area)
+    if (holding) settle()
+    return () => {
+      observer.disconnect()
+      if (timer) clearTimeout(timer)
+    }
+  }, [instanceId, holding])
+
+  const sendPointer = (event: BrowserPanelInput) => {
+    if (pointerRef.current) inputRef.current?.push(event)
+  }
+
+  const localPoint = (event: { clientX: number; clientY: number }) => {
+    const rect = areaRef.current!.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  }
+
+  const pointer = (event: React.PointerEvent, action: 'move' | 'down' | 'up') => {
+    if (!pointerRef.current || !areaRef.current) return
+    const point = toFramePoint(localPoint(event), frameSizeRef.current, areaSize(), action === 'up')
+    if (!point) return
+    const held = action === 'move' ? (event.buttons & 1 ? 'left' : event.buttons & 4 ? 'middle' : event.buttons & 2 ? 'right' : undefined) : buttonOf(event.button)
+    if (action !== 'move' && !held) return
+    sendPointer({
+      kind: 'mouse',
+      action,
+      x: point.x,
+      y: point.y,
+      ...(held ? { button: held } : {}),
+      ...(action !== 'move' ? { clickCount: Math.min(3, Math.max(1, event.detail || 1)) } : {}),
+      modifiers: modifiersOf(event),
+    })
+  }
+
+  // The wheel needs a listener that may prevent the panel from scrolling
+  React.useEffect(() => {
+    const area = areaRef.current
+    if (!area) return
+    const onWheel = (event: WheelEvent) => {
+      if (!pointerRef.current) return
+      event.preventDefault()
+      const point = toFramePoint(localPoint(event), frameSizeRef.current, areaSize())
+      if (!point) return
+      const page = areaSize().height
+      sendPointer({ kind: 'wheel', x: point.x, y: point.y, deltaX: wheelPixels(event.deltaX, event.deltaMode, page), deltaY: wheelPixels(event.deltaY, event.deltaMode, page) })
+    }
+    area.addEventListener('wheel', onWheel, { passive: false })
+    return () => area.removeEventListener('wheel', onWheel)
+  }, [])
+
+  const keyEventOf = (event: React.KeyboardEvent) => ({
+    key: event.key,
+    code: event.code,
+    altKey: event.altKey,
+    ctrlKey: event.ctrlKey,
+    metaKey: event.metaKey,
+    shiftKey: event.shiftKey,
+    isComposing: event.nativeEvent.isComposing,
+    keyCode: event.keyCode,
+  })
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (keys.keyDown(keyEventOf(event)) === 'handled') event.preventDefault()
+  }
+
+  // The browser's own `beforeinput` (an InputEvent with `inputType`): React's onBeforeInput is made from `textInput`
+  // or `keypress` and has neither
+  React.useEffect(() => {
+    const sink = sinkRef.current
+    if (!sink) return
+    const onBeforeInput = (event: InputEvent) => {
+      if (keys.beforeInput({ data: event.data, inputType: event.inputType ?? '', isComposing: event.isComposing })) event.preventDefault()
+    }
+    sink.addEventListener('beforeinput', onBeforeInput)
+    return () => sink.removeEventListener('beforeinput', onBeforeInput)
+  }, [keys])
+
+  const onCompositionEnd = (event: React.CompositionEvent<HTMLTextAreaElement>) => {
+    keys.compositionEnd(event.data)
+    if (sinkRef.current) sinkRef.current.value = ''
+  }
+
+  const message = state.kind === 'restarting'
+    ? t('cloud.browser.reconnecting')
+    : state.kind === 'stalled'
+      ? t('cloud.browser.stalled')
+      : state.kind === 'too-many'
+        ? t('cloud.browser.tooManyWatchers')
+        : state.kind === 'closed'
+          ? t('cloud.browser.closed')
+          : state.kind === 'failed'
+            ? state.message
+            : null
+  const retry = state.kind === 'stalled' || state.kind === 'too-many' || state.kind === 'failed'
+
+  return (
+    <div
+      ref={areaRef}
+      data-browser-live-view=""
+      data-live-state={state.kind}
+      data-interactive={interactive ? '' : undefined}
+      data-picking={picking ? '' : undefined}
+      className={cn('relative min-h-0 flex-1 overflow-hidden bg-background focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent', className)}
+      onPointerDown={(event) => {
+        sinkRef.current?.focus({ preventScroll: true })
+        if (!pointerRef.current) return
+        event.preventDefault()
+        ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
+        pointer(event, 'down')
+      }}
+      onPointerMove={event => pointer(event, 'move')}
+      onPointerUp={event => pointer(event, 'up')}
+      onContextMenu={(event) => { if (interactiveRef.current) event.preventDefault() }}
+    >
+      <canvas ref={canvasRef} aria-hidden="true" className={cn('absolute inset-0 h-full w-full', picking ? 'cursor-crosshair' : interactive ? 'cursor-default' : 'cursor-not-allowed')} />
+      <textarea
+        ref={sinkRef}
+        aria-label={t('cloud.browser.liveViewLabel', { name: pageName })}
+        aria-description={interactive ? t('cloud.browser.liveViewHint') : t('cloud.browser.liveViewWatching')}
+        aria-readonly={!interactive}
+        data-browser-live-input=""
+        autoCapitalize="off"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        className="absolute left-0 top-0 h-px w-px resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent opacity-0 caret-transparent outline-none"
+        onKeyDown={onKeyDown}
+        onKeyUp={event => keys.keyUp(keyEventOf(event))}
+        onCompositionEnd={onCompositionEnd}
+        onInput={(event) => { if (!(event.nativeEvent as InputEvent).isComposing) event.currentTarget.value = '' }}
+        onPaste={event => event.preventDefault()}
+        onBlur={() => keys.blur()}
+      />
+      {withheld && <div data-live-withheld="" className="absolute inset-0 bg-background" />}
+      {message && (
+        <div role="status" className="absolute inset-x-0 top-1/3 mx-auto flex max-w-sm flex-col items-center gap-2 rounded-lg bg-background/95 px-4 py-3 text-center text-[13px] text-foreground shadow-minimal">
+          <span>{message}</span>
+          {retry && (
+            <button type="button" onClick={() => streamRef.current?.retry()} className="state-overlay flex h-7 items-center rounded-md bg-accent-solid px-3 font-medium text-on-accent">
+              {t('cloud.browser.retry')}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

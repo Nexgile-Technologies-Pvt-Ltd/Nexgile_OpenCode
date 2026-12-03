@@ -2,12 +2,12 @@
  * WEB-03 step 1: the tab's session. One `me.get` for every page that asks, a refresh on
  * `visibilitychange` only when the last answer is older than 5 minutes (a fake clock), the CSRF
  * token handed to the client, a 401 that signs the tab out and tells the other tabs, a
- * `reauth_required` that waits on its notice, and a sign-out that clears the tab even when the
- * call fails.
+ * `reauth_required` that waits on its notice, a sign-out that clears the tab even when the
+ * call fails, and OPS-14's state `legal` (a 403 `legal_not_accepted`: the acceptance screen).
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -29,7 +29,7 @@ function unauthenticated() {
 }
 
 /** A client whose answers the test queues, a channel, a clock and recorded navigations. */
-function harness() {
+function harness(pagePath?: () => string) {
   const calls: Array<{ id: string; input: unknown }> = []
   const answers: Array<() => Promise<unknown>> = []
   const csrf: Array<string | null> = []
@@ -55,6 +55,7 @@ function harness() {
     },
   }
   store = new SessionStore({
+    ...(pagePath ? { pagePath } : {}),
     client: client as never,
     channel: { postMessage: m => void posted.push(m), addEventListener: (_type, fn) => void (listener = fn) },
     now: () => clock,
@@ -212,7 +213,9 @@ describe('signed out', () => {
     h.store.unauthorized(null)
     expect(h.store.snapshot()).toEqual({ state: 'signed-out' })
     expect(h.csrf).toEqual(['csrf-1', null])
-    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    // the platform ended it (not the person): `ended`, still a sign-out for every tab
+    expect(h.posted).toEqual([SESSION_ENDED_MESSAGE])
+    expect(SESSION_ENDED_MESSAGE.type).toBe(SIGNED_OUT_MESSAGE.type)
     // A second 401 (another call in flight) posts nothing more
     h.store.unauthorized(null)
     expect(h.posted).toHaveLength(1)
@@ -228,6 +231,13 @@ describe('signed out', () => {
     h.deliver({ type: 'signed-out' })
     expect(h.store.snapshot().state).toBe('signed-out')
     expect(h.posted).toEqual([])
+    // a session another tab saw end signs this one out too
+    const ended = harness()
+    ended.answer(me())
+    await ended.store.ensureLoaded()
+    ended.deliver(SESSION_ENDED_MESSAGE)
+    expect(ended.store.snapshot().state).toBe('signed-out')
+    expect(ended.posted).toEqual([])
     h.deliver('something else')
     h.deliver(null)
     expect(h.store.snapshot().state).toBe('signed-out')
@@ -287,6 +297,96 @@ describe('reauth_required', () => {
     h.store.unauthorized(url)
     expect(h.timers).toHaveLength(1)
   })
+
+  test('WEB-15: an answer whose returnTo is / (no Referer reaches the server) comes back to the page that asked', async () => {
+    const h = harness(() => '/account/api-tokens')
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.unauthorized('/api/v1/auth/sign-in?prompt=login&returnTo=%2F')
+    const back = '/api/v1/auth/sign-in?prompt=login&returnTo=%2Faccount%2Fapi-tokens'
+    expect(h.store.snapshot().reauth).toEqual({ signInUrl: back })
+    h.timers[0]!.fn()
+    expect(h.assigned).toEqual([back])
+  })
+})
+
+describe('sso_required (PLT-18)', () => {
+  test("shows the single sign-on notice, keeps the session, then goes to the organisation's sign-in back to this page", async () => {
+    const h = harness(() => '/o/acme-dev/specs/42')
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.ssoRequired('/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents')
+    const back = '/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fspecs%2F42'
+    expect(h.store.snapshot()).toMatchObject({ state: 'signed-in', reauth: { signInUrl: back, sso: true } })
+    expect(h.posted).toEqual([])
+    expect(h.timers).toHaveLength(1)
+    expect(h.timers[0]!.ms).toBe(REAUTH_NOTICE_MS)
+    expect(h.assigned).toEqual([])
+    h.timers[0]!.fn()
+    expect(h.assigned).toEqual([back])
+    // The other calls of the page that were refused meanwhile queue no second trip
+    h.store.ssoRequired('/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents')
+    h.store.unauthorized('/api/v1/auth/sign-in?prompt=login')
+    expect(h.timers).toHaveLength(1)
+  })
+})
+
+describe('legal_not_accepted (OPS-14)', () => {
+  const legal = () => new PlatformApiError({ status: 403, code: 'legal_not_accepted', message: 'me.get: accept the legal documents', routeId: 'me.get' })
+
+  test('at load: state legal, signed in but not signed-in; nothing posted; once accepted, me.get signs the tab in', async () => {
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    expect(h.store.snapshot()).toEqual({ state: 'legal' })
+    expect(h.posted).toEqual([])
+    h.answer(me())
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('signed-in')
+    expect(h.csrf).toEqual(['csrf-1'])
+  })
+
+  test('a 403 on another call while signed in (a new version): state legal; repeated, nothing changes', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.legalNotAccepted()
+    h.store.legalNotAccepted()
+    expect(h.store.snapshot()).toEqual({ state: 'legal' })
+    // A refresh that is still refused keeps it
+    h.fail(legal(), () => h.store.legalNotAccepted())
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('legal')
+  })
+
+  test('a signed-out tab stays signed out', async () => {
+    const h = harness()
+    h.fail(unauthenticated())
+    await h.store.ensureLoaded()
+    h.store.legalNotAccepted()
+    expect(h.store.snapshot().state).toBe('signed-out')
+  })
+
+  test('signing out from the acceptance screen tells the other tabs and clears the browser data, as from a signed-in tab', async () => {
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    expect(h.clearings()).toBe(1)
+    expect(h.assigned).toEqual(['/sign-in'])
+    expect(h.store.snapshot().state).toBe('signed-out')
+  })
+
+  test('a 401 on the acceptance screen (the session ended): signed out, and the other tabs told', async () => {
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    h.store.unauthorized(null)
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.posted).toEqual([SESSION_ENDED_MESSAGE])
+  })
 })
 
 describe('signOut (step 11)', () => {
@@ -332,6 +432,31 @@ describe('signOut (step 11)', () => {
     k.answer({ endSessionUrl: 'javascript:alert(1)' })
     await k.store.signOut()
     expect(k.assigned).toEqual(['/sign-in'])
+  })
+})
+
+describe('ended (OPS-07: the account was deleted)', () => {
+  test('no call; the other tabs are told, the browser data is cleared before the tab leaves for `next`', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    const before = h.calls.length
+    await h.store.ended('/sign-in?accountDeleted=2026-12-09T10%3A00%3A00.000Z')
+    expect(h.calls.length).toBe(before)
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.csrf.at(-1)).toBeNull()
+    expect(h.events.slice(-3)).toEqual(['clear started', 'clear done', 'assign /sign-in?accountDeleted=2026-12-09T10%3A00%3A00.000Z'])
+  })
+
+  test('an address of another origin is never followed', async () => {
+    for (const next of ['//evil.example/sign-in', 'https://evil.example/', 'javascript:alert(1)']) {
+      const h = harness()
+      h.answer(me())
+      await h.store.ensureLoaded()
+      await h.store.ended(next)
+      expect(h.assigned).toEqual(['/sign-in'])
+    }
   })
 })
 

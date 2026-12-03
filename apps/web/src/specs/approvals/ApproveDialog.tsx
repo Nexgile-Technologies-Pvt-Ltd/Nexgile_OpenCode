@@ -1,0 +1,178 @@
+/**
+ * Approve, Finish approval and Withdraw (SPC-07 step 9). The Approve dialog shows the revision being approved (the
+ * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
+ * suggestions and open comments, saying when the policy blocks on them; an optional note (at most 2,000 characters).
+ * When the document changed since (409 `stale_revision`), the dialog says so and its button approves the newer
+ * revision the refusal names, once the person has looked again. Finish completes a phase whose open approvals already
+ * reach a lowered `required`. Every refusal keeps the dialog open with its sentence (`approvalProblem`).
+ */
+import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { APPROVAL_LIMITS, type ApprovalPolicy, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
+import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { approvalProblem, type ApprovalProblem, type StepView } from './model'
+
+export interface ApprovalCallTarget {
+  client: SpecsClient
+  orgId: string
+  specId: string
+}
+
+/** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
+export function ApproveSummary({ step, policy, revision }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments'>; revision: number | null }) {
+  const { t } = useTranslation()
+  const blocked = (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0)
+  return (
+    <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
+      <p data-approve-revision={revision ?? ''}>
+        {revision === null ? t('specs.approvals.approve.noRevision', { file: step.file }) : t('specs.approvals.approve.revision', { file: step.file, revision })}
+      </p>
+      {policy.required > 1 && <p data-approve-count="">{t('specs.approvals.approve.count', { done: step.count, required: policy.required })}</p>}
+      <ul className="flex flex-col gap-1">
+        <li data-approve-suggestions={step.pendingSuggestions}>
+          {t('specs.approvals.approve.pendingSuggestions', { count: step.pendingSuggestions })}
+          {policy.blockOnPendingSuggestions && step.pendingSuggestions > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
+        </li>
+        <li data-approve-comments={step.openComments}>
+          {t('specs.approvals.approve.openComments', { count: step.openComments })}
+          {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
+        </li>
+      </ul>
+      {!blocked && <p className="text-foreground/70">{t(step.count + 1 >= policy.required ? 'specs.approvals.approve.locks' : 'specs.approvals.approve.needsMore', { file: step.file })}</p>}
+    </div>
+  )
+}
+
+function useOpen() {
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  return open
+}
+
+export function ApproveDialog({ target, step, policy, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; policy: ApprovalPolicy; onClose(): void; onDone(result: SpecPhaseApprovalResult): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [note, setNote] = useState('')
+  const [revision, setRevision] = useState<number | null>(step.revision)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<ApprovalProblem | null>(null)
+  const running = useRef(false)
+  const open = useOpen()
+  const tooLong = note.length > APPROVAL_LIMITS.noteChars
+
+  async function approve() {
+    if (running.current || revision === null || tooLong) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      const trimmed = note.trim()
+      const result = await target.client.call('specs.phases.approve', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { revision, ...(trimmed ? { note: trimmed } : {}) } })
+      if (open.current) onDone(result)
+    } catch (error) {
+      if (!open.current) return
+      const next = approvalProblem(error)
+      setProblem(next)
+      // the newer text is on the page: approving again approves that revision
+      if (next.revision !== undefined) setRevision(next.revision)
+    } finally {
+      running.current = false
+      if (open.current) setBusy(false)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="approve-phase"
+      title={t('specs.approvals.approve.title', { file: step.file })}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void approve()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy || revision === null || tooLong} aria-disabled={busy} data-approve-confirm="">
+            {busy ? t('specs.approvals.approve.approving') : problem?.revision !== undefined ? t('specs.approvals.approve.approveRevision', { revision: problem.revision }) : t('specs.approvals.actions.approve')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <ApproveSummary step={step} policy={policy} revision={revision} />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t('specs.approvals.approve.note')}</label>
+        <textarea
+          id={`${id}-note`}
+          rows={3}
+          value={note}
+          disabled={busy}
+          maxLength={APPROVAL_LIMITS.noteChars + 100}
+          aria-invalid={tooLong ? true : undefined}
+          aria-describedby={`${id}-note-hint`}
+          onChange={(event) => setNote(event.target.value)}
+          className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
+          data-approve-note=""
+        />
+        <p id={`${id}-note-hint`} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/70'}`}>
+          {t('specs.approvals.approve.noteHint', { used: note.length, max: APPROVAL_LIMITS.noteChars })}
+        </p>
+      </div>
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+/** Finish approval and Withdraw: one sentence and one button. */
+export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; kind: 'finish' | 'withdraw'; onClose(): void; onDone(result: SpecPhaseApprovalResult): void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<ApprovalProblem | null>(null)
+  const running = useRef(false)
+  const open = useOpen()
+
+  async function confirm() {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      const params = { orgId: target.orgId, specId: target.specId, phase: step.phase }
+      const result = kind === 'finish' ? await target.client.call('specs.phases.finish', { params }) : await target.client.call('specs.phases.withdrawApproval', { params })
+      if (open.current) onDone(result)
+    } catch (error) {
+      if (open.current) setProblem(approvalProblem(error))
+    } finally {
+      running.current = false
+      if (open.current) setBusy(false)
+    }
+  }
+
+  const Button = kind === 'withdraw' ? DangerButton : PrimaryButton
+  return (
+    <SettingsDialog
+      name={kind === 'finish' ? 'finish-phase' : 'withdraw-approval'}
+      title={t(kind === 'finish' ? 'specs.approvals.finish.title' : 'specs.approvals.withdraw.title', { file: step.file })}
+      description={<p>{t(kind === 'finish' ? 'specs.approvals.finish.description' : 'specs.approvals.withdraw.description', { file: step.file, done: step.count, left: Math.max(0, step.count - 1), required: step.required })}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void confirm()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
+          <Button type="submit" disabled={busy} aria-disabled={busy} data-phase-confirm={kind}>
+            {busy ? t(kind === 'finish' ? 'specs.approvals.finish.busy' : 'specs.approvals.withdraw.busy') : t(kind === 'finish' ? 'specs.approvals.actions.finish' : 'specs.approvals.actions.withdraw')}
+          </Button>
+        </>
+      }
+    >
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}

@@ -115,7 +115,8 @@ function longPathName(path: string): string {
  * one (`C:\Users\Administrator\…`), and a Remote Desktop session's temp is a numbered folder in
  * the user's temp folder (`%LOCALAPPDATA%\Temp`), which the agent may pick itself: API Tester's
  * disposable data file there asked "Writes outside the connected folders" in Execute. The parent
- * counts only when it is a temp folder, so TEMP=D:\2 does not bring in D:\. Exported for tests.
+ * counts only when it is a temp folder, so TEMP=D:\2 does not bring in D:\. Off Windows, the temp
+ * folder and `/tmp`. Exported for tests.
  */
 export function tempFolders(
   platform: NodeJS.Platform = process.platform,
@@ -123,7 +124,10 @@ export function tempFolders(
   temp: string = tmpdir(),
   longName: (path: string) => string = longPathName,
 ): string[] {
-  if (platform !== 'win32') return [temp];
+  // `/tmp` is a temp folder off Windows too, which commands name by itself: on macOS TMPDIR is a
+  // folder of /var/folders, so a script's `/tmp/…` asked "Writes outside the connected folders" in
+  // Execute there and not on Linux (DSK-12; thread-own-cleanup.ts counts it the same way)
+  if (platform !== 'win32') return [...new Set([temp, '/tmp'])];
   const folders = [temp];
   const parent = win32.dirname(temp);
   if (/^\d+$/.test(win32.basename(temp)) && /^te?mp$/i.test(win32.basename(parent))) folders.push(parent);

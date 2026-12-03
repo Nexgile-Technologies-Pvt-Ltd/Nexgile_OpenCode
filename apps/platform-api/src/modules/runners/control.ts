@@ -13,7 +13,7 @@
  * - `refresh`: a new session token; the one it replaces works 60 s more. Audited `runner.token_refreshed`.
  * - `workspace`: the workspace and its repositories (`repositoriesVersion` changes with them; RUN-03).
  * - `heartbeat`: heartbeat.ts, and watches.ts for its watched pull requests and GitHub triggers; the answer says
- *   whether the runner should run and which versions it should have.
+ *   whether the runner should run and which versions it should have (WEB-17's `aiSettingsVersion` among them).
  * - `gitCredentials`, `protectorKey`, `secrets`: deliveries.ts (Git tokens for the workspace's repositories, the key
  *   of the runner's credential file, the workspace's secrets), each audited.
  * - `events`: events.ts; each event is checked on its own, stored once by id and handed to the sinks of its type
@@ -71,6 +71,7 @@ import { USAGE_RUNNER_EVENT_TYPES } from '../usage/sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { storeWatches } from './watches.ts'
+import { aiSettingsVersion } from '../ai-settings/service.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
 
@@ -338,7 +339,9 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
-        return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId }
+        // WEB-17: the organisation's AI settings version; the runner fetches `ai-settings` again when it differs.
+        const aiVersion = await aiSettingsVersion(tx)
+        return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion }
       },
       { name: 'runners.heartbeat' },
     )
@@ -356,6 +359,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       secretsVersion: out.secretsVersion,
       repositoriesVersion: out.repositoriesVersion,
       protectorKeyId: out.protectorKeyId,
+      aiSettingsVersion: out.aiVersion,
       ...(disabledFeatures !== undefined ? { disabledFeatures } : {}),
     }
   }

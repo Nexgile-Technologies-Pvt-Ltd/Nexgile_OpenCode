@@ -20,7 +20,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { closeProjectPanel } from './support/project-page'
+import { closeProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 /** The coordinator's requests, as the last user text of each. */
@@ -44,11 +44,15 @@ function coordinator(body: any, startThread: string): FakeTurn {
   return { content: 'NO_REPLY' }
 }
 
-function thread(body: any): FakeTurn {
+function thread(body: any, report: string): FakeTurn {
+  if (lastMessageRole(body) === 'tool') return { content: 'Long job done.' }
   const text = lastUserText(body)
   threadMessages.push(text)
-  // After Pause, its Resume: it finishes once the test lets it.
-  if (text.includes('The project was paused while you were working')) return { content: 'Long job done.', holdUntil: finished }
+  // After Pause, its Resume: it reports finished once the test lets it (a turn that ends without
+  // report_to_project is Blocked, #343).
+  if (text.includes('The project was paused while you were working')) {
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Long job done.', did: 'Did the long job.' } }], holdUntil: finished }
+  }
   // The first turn, and the one Resume all carries on: held until the app closes or Pause stops it.
   return { content: 'Still working.', holdUntil: NEVER }
 }
@@ -63,7 +67,8 @@ test.beforeEach(async () => {
       if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
       const startThread = offeredToolName(body, /start_thread$/)
       if (startThread) return coordinator(body, startThread)
-      if (offeredToolName(body, /report_to_project$/)) return thread(body)
+      const report = offeredToolName(body, /report_to_project$/)
+      if (report) return thread(body, report)
       return undefined
     },
   })
@@ -101,6 +106,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 }
 
 /** Opens the project "shop" from the Projects page. */
@@ -184,7 +190,7 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await expect(window.getByTestId('project-chat')).toHaveCount(0)
   finish()
-  await expect.poll(async () => (await recentNotifications(app)).find(n => n.body.includes('The coordinator posted in the project chat: The long job is done.')), { timeout: 90_000 })
+  await expect.poll(async () => (await recentNotifications(app)).find(n => n.body.includes('The coordinator posted in the workstream chat: The long job is done.')), { timeout: 90_000 })
     .toMatchObject({ title: 'shop', projectSlug: 'shop' })
   await openShop(window)
   await expect(card(window).locator('[data-thread-state]')).toHaveText('Finished')

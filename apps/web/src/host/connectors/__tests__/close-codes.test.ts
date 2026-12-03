@@ -1,7 +1,7 @@
 /** WEB-05 step 3: what the workspace page does with each close (host/connectors/close-codes.ts). */
 import { describe, expect, test } from 'bun:test'
 import { GATEWAY_CLOSE_CODES } from '@nexgile/platform-client'
-import { ABNORMAL_CLOSE, CLOSE_HANDLING, closeVerdict } from '../close-codes'
+import { ABNORMAL_CLOSE, CLOSE_HANDLING, closeVerdict, WORKSPACE_ACCESS_CLOSE_REASONS } from '../close-codes'
 
 describe('CLOSE_HANDLING', () => {
   test('has exactly one row per key of the gateway’s close codes (a new code without a row fails here)', () => {
@@ -28,6 +28,18 @@ describe('closeVerdict', () => {
   test('a gateway code carries its key and code, whether or not the socket had opened', () => {
     expect(closeVerdict({ code: 4106 }, true)).toEqual({ handling: 'sign_in', key: 'session_ended', code: 4106 })
     expect(closeVerdict({ code: 4106 }, false)).toEqual({ handling: 'sign_in', key: 'session_ended', code: 4106 })
+  })
+
+  test('4106 for the person’s access to the workspace (PLT-08’s role re-check) asks the platform, not the sign-in', () => {
+    expect(WORKSPACE_ACCESS_CLOSE_REASONS).toEqual(['role_changed', 'access_removed'])
+    for (const reason of WORKSPACE_ACCESS_CLOSE_REASONS) {
+      expect(closeVerdict({ code: 4106, reason }, true)).toEqual({ handling: 'workspace_access', key: 'session_ended', code: 4106 })
+    }
+    // Other reasons of 4106 end the session as before; the same words on another code change nothing
+    expect(closeVerdict({ code: 4106, reason: 'session_revoked' }, true).handling).toBe('sign_in')
+    expect(closeVerdict({ code: 4106, reason: 'org_suspended' }, true).handling).toBe('sign_in')
+    expect(closeVerdict({ code: 4106, reason: 'Role_Changed' }, true).handling).toBe('sign_in')
+    expect(closeVerdict({ code: 4108, reason: 'role_changed' }, true).handling).toBe('reconnect_quietly')
   })
 
   test('1006 before the socket opened is a refused upgrade: ask the platform', () => {

@@ -2,6 +2,7 @@
 
 variables {
   env          = "staging"
+  cluster_id   = "nexgile-staging"
   subnet_ids   = ["stub-staging-runner-zone-a", "stub-staging-runner-zone-b"]
   subnet_cidrs = ["10.20.96.0/22", "10.20.100.0/22"]
   host_size    = "8-vcpu-32-gb"
@@ -168,6 +169,27 @@ run "runners_without_user_namespaces_are_refused" {
   expect_failures = [var.runtime]
 }
 
+run "a_microvm_runtime_may_leave_user_namespaces_to_its_guest_kernel" {
+  command = plan
+  variables {
+    runtime = { isolation = "microvm", runtime_class = "isolated-sandbox", user_namespaces = false }
+  }
+
+  assert {
+    condition     = !output.runner_settings.user_namespaces && output.runner_settings.isolation == "microvm" && output.runtime_class_name == "isolated-sandbox" && !output.runner_settings.shares_kernel_with_host
+    error_message = "A microVM per pod (AWS's isolated-sandbox, which refuses hostUsers: false) runs runners without a host user namespace, each in its own guest kernel."
+  }
+}
+
+run "runners_keep_to_their_namespace_and_node_pool" {
+  command = plan
+
+  assert {
+    condition     = output.runner_settings.namespace == "nexgile-runners" && output.runner_settings.host_pool_label.key == "nexgile.com/host-pool" && output.runner_settings.host_pool_label.value == "runners"
+    error_message = "Runner pods live in nexgile-runners and select, and tolerate, the runners' node pool."
+  }
+}
+
 run "production_with_one_host_is_refused" {
   command = plan
   variables {
@@ -268,4 +290,32 @@ run "a_negative_warm_pool_is_refused" {
     warm_pool = -1
   }
   expect_failures = [var.warm_pool]
+}
+
+run "a_conformance_run_says_conformance" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = local.conformance && local.tags["nexgile:env"] == "conformance"
+    error_message = "An OPS-17 conformance run (env conf<run>) tags its resources nexgile:env = conformance."
+  }
+}
+
+run "a_conformance_env_without_its_run_is_refused" {
+  command = plan
+  variables {
+    env = "conf"
+  }
+  expect_failures = [var.env]
+}
+
+run "a_conformance_env_longer_than_production_is_refused" {
+  command = plan
+  variables {
+    env = "conformance"
+  }
+  expect_failures = [var.env]
 }

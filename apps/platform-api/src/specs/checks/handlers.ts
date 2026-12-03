@@ -1,0 +1,216 @@
+/**
+ * The checks routes (SPC-08 step 8): `GET /api/v1/orgs/:orgId/specs/:specId/checks` (`specs.checks.get`) and
+ * `GET /api/v1/orgs/:orgId/documents/:documentId/checks` (`specs.document.checks`), `runSpecChecks` on the stored
+ * Markdown with ART-23's credential check added, for people's Checks tab and for agents (SAG-01, HND-01); and
+ * `GET /api/v1/orgs/:orgId/specs/:specId/traceability` (`specs.traceability.get`, step 7), the same run's
+ * traceability: each criterion with the tasks that name it.
+ *
+ * - Rights: `specs.document.read` on the spec or the document; another organisation's id is 404.
+ * - 60 calls a minute a person on each route (the 120 a minute of an MCP client or API token apply once these routes
+ *   take tokens, with SAG-01 and HND-01).
+ * - The result is kept per set of document revisions (`ChecksCache`): a revision is never checked twice, and a
+ *   changed document is simply a new key. Findings only, never text beyond what a finding quotes.
+ * - A run longer than 2 s is stopped (`runner.ts`): 503 `unavailable` with `Retry-After: 5`, nothing kept,
+ *   `specs_checks_runs_stopped_total` counted and `specs.checks.stopped` logged with the document ids, the size and
+ *   the time (the `SpecsChecksStopped` alert and its runbook, `docs/runbooks/specs-checks-stopped.md`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { MAX_TRACE_CRITERIA, MAX_TRACE_TASKS_PER_CRITERION, TRACE_TASK_TITLE_MAX, type SPECS_CHECKS_ROUTES } from '@nexgile/platform-client'
+import type { SpecCheckDocumentKind, SpecChecksOptions, SpecChecksResult } from '@nexgile/spec-model/checks'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { documentResource, specResource, traceProject } from '../http.ts'
+import { getSpecRow } from '../store.ts'
+import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
+
+/** 60 calls a minute a person (Production readiness of SPC-08). */
+export const CHECKS_RATE: readonly RateLimitRule[] = [{ key: 'user', limit: 60, windowSeconds: 60 }]
+
+/** The kinds the checks read; a system design document is not checked. */
+const CHECKED: readonly string[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product']
+
+/** How long a stopped run's 503 asks the caller to wait. */
+export const CHECKS_RETRY_AFTER_SECONDS = 5
+
+interface CheckedDocument {
+  id: string
+  kind: SpecCheckDocumentKind
+  revision: number
+}
+
+interface Checks {
+  runner: ChecksRunner
+  cache: ChecksCache
+}
+
+let shared: Checks | null = null
+
+/** The process's runner and cache (its threads start on the first run). */
+function checksOf(): Checks {
+  shared ??= { runner: createChecksRunner(), cache: new ChecksCache() }
+  return shared
+}
+
+/** Stops the process's checks threads (shutdown and tests). */
+export function closeSpecsChecks(): void {
+  shared?.runner.close()
+  shared = null
+}
+
+async function specDocuments(tx: OrgTx, specId: string): Promise<CheckedDocument[]> {
+  return tx.named('specs.checks.documents')<CheckedDocument>`
+    select id, kind, revision::float8 as revision from spec_documents
+    where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null and kind = any(${`{${CHECKED.join(',')}}`}::text[])
+    order by kind`
+}
+
+async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markdown: string; revision: number }>> {
+  const rows = await tx.named('specs.checks.markdown')<{ id: string; markdown: string; revision: number }>`
+    select id, markdown, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and deleted_at is null`
+  return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
+}
+
+/** The key of a result: the documents at their revisions, and the options the grammar reads. */
+export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
+  const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}`
+}
+
+async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
+  const { runner, cache } = checksOf()
+  const key = checksKey(documents, options)
+  let result = cache.get(key)
+  deps.metrics.specsChecksCache.inc({ result: result ? 'hit' : 'miss' })
+  if (!result) {
+    const texts = documents.length ? await markdownOf(tx, documents.map((d) => d.id)) : new Map()
+    // a document saved between the two reads: check the text read, under its own revision
+    const checked = documents.filter((d) => texts.has(d.id)).map((d) => ({ ...d, revision: texts.get(d.id)!.revision }))
+    const files = checked.map((d) => ({ kind: d.kind, markdown: texts.get(d.id)!.markdown as string }))
+    const bytes = files.reduce((sum, f) => sum + Buffer.byteLength(f.markdown, 'utf8'), 0)
+    try {
+      result = await runner.run(files, options, testFault(ctx))
+    } catch (error) {
+      if (error instanceof ChecksStopped) {
+        deps.metrics.specsChecksStopped.inc()
+        ctx.log.warn('Spec checks stopped', { event: 'specs.checks.stopped', document_ids: checked.map((d) => d.id).join(','), size_bytes: bytes, duration_ms: error.durationMs })
+      } else {
+        ctx.log.warn('Spec checks unavailable', { event: 'specs.checks.unavailable', document_ids: checked.map((d) => d.id).join(','), reason: (error as { reason?: string }).reason ?? 'failed' })
+      }
+      throw new ApiError('unavailable', 'The checks took too long or could not run. Try again shortly.', {
+        headers: { 'Retry-After': String(CHECKS_RETRY_AFTER_SECONDS) },
+        details: { reason: error instanceof ChecksStopped ? 'checks_stopped' : 'checks_unavailable', retryAfterSeconds: CHECKS_RETRY_AFTER_SECONDS },
+      })
+    }
+    const counted = new Map<string, number>()
+    for (const f of result.findings) counted.set(f.code, (counted.get(f.code) ?? 0) + 1)
+    // once per revision: a cache hit is not counted again
+    for (const [code, count] of counted) deps.metrics.specsChecksFindings.inc({ code }, count)
+    cache.set(checksKey(checked, options), result)
+    documents = checked
+  }
+  return { documents, result }
+}
+
+function answer(documents: CheckedDocument[], result: SpecChecksResult) {
+  return {
+    documents: documents.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })),
+    findings: result.findings,
+    omitted: result.omitted,
+    diagnostics: result.diagnostics,
+    earsIssues: result.earsIssues,
+    analysis: result.analysis,
+    bugfix: result.bugfix,
+  }
+}
+
+/** The traceability answer: at most {@link MAX_TRACE_CRITERIA} criteria, each with at most 50 tasks, titles cut. */
+export function traceAnswer(documents: CheckedDocument[], result: Pick<SpecChecksResult, 'traceability'>) {
+  const trace = result.traceability
+  const criteria = (trace?.criteria ?? []).slice(0, MAX_TRACE_CRITERIA).map((c) => ({
+    id: c.id.slice(0, 128),
+    file: c.file,
+    line: c.line,
+    tasks: c.tasks.slice(0, MAX_TRACE_TASKS_PER_CRITERION).map((t) => ({ id: t.id.slice(0, 128), title: t.title.slice(0, TRACE_TASK_TITLE_MAX), state: t.state, line: t.line })),
+    omittedTasks: Math.max(0, c.tasks.length - MAX_TRACE_TASKS_PER_CRITERION),
+  }))
+  return {
+    documents: documents.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })),
+    hasCriteria: trace !== null && trace !== undefined,
+    total: trace?.criteria.length ?? 0,
+    covered: trace?.covered ?? 0,
+    tasks: trace?.tasks ?? 0,
+    criteria,
+    omitted: Math.max(0, (trace?.criteria.length ?? 0) - MAX_TRACE_CRITERIA),
+  }
+}
+
+/** Tests only: `x-nexgile-test-checks-fault: throw|hang` makes the run throw or never end (`NODE_ENV=test`). */
+function testFault(ctx: RequestContext): { fault?: 'throw' | 'hang' } | undefined {
+  if (process.env.NODE_ENV !== 'test') return undefined
+  const fault = ctx.headers.get('x-nexgile-test-checks-fault')
+  return fault === 'throw' || fault === 'hang' ? { fault } : undefined
+}
+
+type R = typeof SPECS_CHECKS_ROUTES
+
+export function checksHandlers(deps: AppDeps): Handlers<R> {
+  return {
+    'specs.checks.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: CHECKS_RATE,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const spec = await getSpecRow(tx, params.specId)
+        if (!spec) throw new ApiError('not_found')
+        traceProject(ctx, spec.projectId)
+        const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        return answer(documents, result)
+      },
+    },
+
+    'specs.traceability.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: CHECKS_RATE,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const spec = await getSpecRow(tx, params.specId)
+        if (!spec) throw new ApiError('not_found')
+        traceProject(ctx, spec.projectId)
+        // the same run as the spec's checks, so a cached result answers both
+        const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        return traceAnswer(documents, result)
+      },
+    },
+
+    'specs.document.checks': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: CHECKS_RATE,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const [doc] = await tx.named('specs.checks.document')<{ id: string; kind: string; revision: number; specId: string | null; projectId: string }>`
+          select d.id, d.kind, d.revision::float8 as revision, d.spec_id as "specId", d.project_id as "projectId" from spec_documents d
+          where d.org_id = ${tx.orgId} and d.id = ${params.documentId} and d.deleted_at is null
+            and (d.spec_id is null or exists (select 1 from specs s where s.id = d.spec_id and s.deleted_at is null))`
+        if (!doc) throw new ApiError('not_found')
+        traceProject(ctx, doc.projectId)
+        // a spec's document is checked with its spec's other documents, as the Checks tab checks it
+        if (doc.specId) {
+          const spec = await getSpecRow(tx, doc.specId)
+          if (!spec) throw new ApiError('not_found')
+          const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+          return answer(documents, result)
+        }
+        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, findings: [], omitted: 0 })
+        const { documents, result } = await check(ctx, deps, tx, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
+        return answer(documents, result)
+      },
+    },
+  }
+}

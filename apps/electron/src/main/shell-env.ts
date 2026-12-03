@@ -11,6 +11,7 @@
 
 import { execSync } from 'child_process'
 import { mainLog } from './logger'
+import { mergeShellPath } from './shell-path'
 
 // Environment variables that should NOT be imported from the shell
 // VITE_* vars from dev mode would make packaged app try to load from localhost
@@ -38,6 +39,7 @@ export function loadShellEnv(): void {
   }
 
   const shell = process.env.SHELL || '/bin/zsh'
+  const inheritedPath = process.env.PATH
   mainLog.info(`[shell-env] Loading environment from ${shell}`)
 
   try {
@@ -75,6 +77,10 @@ export function loadShellEnv(): void {
         count++
       }
     }
+
+    // The shell's PATH, plus what the PATH the app was started with adds (a terminal's or a CI job's)
+    const path = mergeShellPath(process.env.PATH, inheritedPath)
+    if (path) process.env.PATH = path
 
     mainLog.info(`[shell-env] Loaded ${count} environment variables`)
 

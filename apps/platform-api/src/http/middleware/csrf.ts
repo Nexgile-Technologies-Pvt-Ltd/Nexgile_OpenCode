@@ -2,7 +2,7 @@
  * CSRF token check, the second half of the cross-site request checks: on the same requests as the Origin check, the
  * `X-CSRF-Token` header must match the session's token. PLT-03's `sessionCsrfVerifier` (modules/identity/sessions.ts,
  * wired in main.ts) checks it against the session; the default of `createDeps` (unit tests) accepts no token.
- * Requests authenticated by `Authorization: Bearer` (PLT-14 API tokens) skip the token check.
+ * Requests authenticated by `Authorization: Bearer` (PLT-14 API tokens, HND-06 OAuth tokens) skip the token check.
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { AnyRouteDef } from '@nexgile/platform-client'
@@ -41,7 +41,7 @@ export function csrfMiddleware(route: AnyRouteDef, verifier: CsrfVerifier): Midd
   return async (c, next) => {
     if (needsCsrfChecks(route, c.req.method, c.req.raw.headers)) {
       const principal = c.get('principal')
-      const bearerOnly = (principal.kind as string) === 'api_token'
+      const bearerOnly = principal.kind === 'api_token' || principal.kind === 'oauth'
       if (!bearerOnly) {
         const token = c.req.header('x-csrf-token')
         const valid = token !== undefined && token.length > 0 && token.length <= 512 && (await verifier.verify({ principal, token, request: c.req.raw }))

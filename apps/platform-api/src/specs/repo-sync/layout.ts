@@ -1,0 +1,127 @@
+/**
+ * What a project's documents export to (SPC-13 step 1), pure. For repository roots `specsRoot` (default
+ * `.nexgile/specs`) and `steeringRoot` (default `.nexgile/steering`) of the connected repository:
+ *
+ * | Document | File |
+ * |---|---|
+ * | requirements, bugfix, design, tasks of spec `<slug>` | `<specsRoot>/<slug>/<kind>.md`, only the kinds of its type |
+ * | the spec's workflow | `<specsRoot>/<slug>/workflow.json`: the stored state without `sessionId`, as the desktop writes it |
+ * | product and steering documents (SPC-08) | `<steeringRoot>/<name>.md`, the text as stored (front matter included) |
+ * | system design documents (SPC-09) | `<steeringRoot>/design-<name>.md` until SPC-09 stores an export path |
+ *
+ * A file's text is the document's materialized Markdown (SPC-02), which leaves out pending suggestions (SPC-04). The
+ * export, the archives and the import (to match files back to documents) share this module, so a download holds the
+ * same paths and bytes an export would commit.
+ */
+import type { SpecDocumentKindSchema } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import { parseWorkflowState } from '@nexgile/spec-model'
+import { assertExportPath, type ExportRoots } from './paths.ts'
+
+export type SpecType = 'feature' | 'bugfix'
+export type SpecDocumentKind = z.infer<typeof SpecDocumentKindSchema>
+
+/** The document kinds a spec of each type exports, in this order. */
+export const SPEC_FILE_KINDS: Record<SpecType, readonly SpecDocumentKind[]> = {
+  feature: ['requirements', 'design', 'tasks'],
+  bugfix: ['bugfix', 'design', 'tasks'],
+}
+
+export const WORKFLOW_FILE = 'workflow.json'
+
+export interface LayoutDocument {
+  id: string
+  kind: SpecDocumentKind
+  /** A project document's name (null for a spec's documents). */
+  name: string | null
+  markdown: string
+  revision: number
+}
+
+export interface LayoutSpec {
+  id: string
+  slug: string
+  title: string
+  type: SpecType
+  /** The spec's workflow state as stored (the `workflow` column of `specs`). */
+  workflow: unknown
+  documents: LayoutDocument[]
+}
+
+export interface LayoutFile {
+  path: string
+  content: string
+  /** The document it comes from; null for `workflow.json`. */
+  documentId: string | null
+  /** The spec it belongs to; null for a product, steering or system design document. */
+  specId: string | null
+  /** The document's revision; null for `workflow.json`. */
+  revision: number | null
+}
+
+/**
+ * The text of `workflow.json`: `JSON.stringify(state, null, 2)` and a newline, as the desktop's `writeWorkflowState`
+ * writes it, of the stored state read back by `parseWorkflowState` (the desktop's key order) without `sessionId`. A
+ * stored state the parser refuses is written as stored, without `sessionId`.
+ */
+export function workflowJson(stored: unknown): string {
+  const parsed = parseWorkflowState(stored) as (Record<string, unknown> & { sessionId?: string }) | null
+  const state: Record<string, unknown> = { ...(parsed ?? (stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : {})) }
+  delete state.sessionId
+  return `${JSON.stringify(state, null, 2)}\n`
+}
+
+/** `<specsRoot>/<slug>/<file>`. */
+export const specFilePath = (roots: Pick<ExportRoots, 'specsRoot'>, slug: string, file: string) => `${roots.specsRoot}/${slug}/${file}`
+
+/** Where a project document goes: `<steeringRoot>/<name>.md`, and `design-<name>.md` for a system design document. */
+export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, doc: Pick<LayoutDocument, 'kind' | 'name'>): string | null {
+  if (!doc.name) return null
+  if (doc.kind === 'product' || doc.kind === 'steering') return `${roots.steeringRoot}/${doc.name}.md`
+  if (doc.kind === 'system_design') return `${roots.steeringRoot}/design-${doc.name}.md`
+  return null
+}
+
+/** The files of one spec: its Markdown documents of its type's kinds, then `workflow.json`. */
+export function specFiles(roots: ExportRoots, spec: LayoutSpec): LayoutFile[] {
+  const out: LayoutFile[] = []
+  for (const kind of SPEC_FILE_KINDS[spec.type]) {
+    const doc = spec.documents.find((d) => d.kind === kind)
+    if (!doc) continue
+    out.push({ path: specFilePath(roots, spec.slug, `${kind}.md`), content: doc.markdown, documentId: doc.id, specId: spec.id, revision: doc.revision })
+  }
+  out.push({ path: specFilePath(roots, spec.slug, WORKFLOW_FILE), content: workflowJson(spec.workflow), documentId: null, specId: spec.id, revision: null })
+  return out
+}
+
+/** The files of the project's product, steering and system design documents. */
+export function projectFiles(roots: ExportRoots, docs: readonly LayoutDocument[]): LayoutFile[] {
+  const out: LayoutFile[] = []
+  for (const doc of docs) {
+    const path = projectDocumentPath(roots, doc)
+    if (path) out.push({ path, content: doc.markdown, documentId: doc.id, specId: null, revision: doc.revision })
+  }
+  return out
+}
+
+/**
+ * Every file of an export or archive, sorted by path, each path checked (422 `path_not_allowed`). Two documents that
+ * would write the same path are a 409 `conflict` naming it (a steering document named `design-x` and system design
+ * document `x`, which SPC-08 refuses to create, but older rows may hold).
+ */
+export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[]): LayoutFile[] {
+  const files = [...specs.flatMap((s) => specFiles(roots, s)), ...projectFiles(roots, projectDocs)].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  const designPaths = new Set(projectDocs.filter((d) => d.kind === 'system_design').map((d) => projectDocumentPath(roots, d)).filter((p): p is string => p !== null))
+  for (let i = 0; i < files.length; i++) {
+    assertExportPath(files[i]!.path, { ...roots, designPaths })
+    if (i > 0 && files[i]!.path === files[i - 1]!.path) throw new LayoutClashError(files[i]!.path)
+  }
+  return files
+}
+
+export class LayoutClashError extends Error {
+  constructor(readonly path: string) {
+    super(`two documents export to ${path}`)
+    this.name = 'LayoutClashError'
+  }
+}

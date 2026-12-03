@@ -10,7 +10,11 @@ export const ROLE_ACTION_NAMES = [
   'org.read',
   'org.update',
   'org.delete',
+  // OPS-07: the one action on a deleted organisation (before its hardDeleteAfter); every other one answers 404.
+  'org.restore',
   'org.transfer',
+  // OPS-07: exporting the organisation's data (owners and admins).
+  'org.export',
   'member.list',
   'member.leave',
   'member.invite',
@@ -23,6 +27,8 @@ export const ROLE_ACTION_NAMES = [
   'usage.read',
   'api_token.service.manage',
   'billing.manage',
+  // Single sign-on: verified domains, identity providers and enforcement (PLT-18).
+  'org.sso.manage',
   'workspace.list',
   'workspace.create',
   'workspace.manage',

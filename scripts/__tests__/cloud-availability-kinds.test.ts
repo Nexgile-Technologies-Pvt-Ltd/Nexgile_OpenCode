@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'bun:test'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import { PLATFORM_SERVICES } from '@nexgile/platform-client/internal'
-import { getAllChannelValues } from '../../packages/shared/src/protocol/channels.ts'
-import { CLOUD_CHANNELS, cloudChannel } from '../../packages/shared/src/protocol/cloud-availability.ts'
+import { getAllChannelValues } from '../../packages/protocol/src/channels.ts'
+import { CLOUD_CHANNELS, cloudChannel } from '../../packages/protocol/src/cloud-availability.ts'
 
-const FIX = 'Add it to CLOUD_CHANNELS in packages/shared/src/protocol/cloud-availability.ts'
+const FIX = 'Add it to CLOUD_CHANNELS in packages/protocol/src/cloud-availability.ts'
 const uses = Object.values(CHANNEL_MAP) as Array<{ type: 'invoke' | 'listener'; channel: string }>
 const known = new Set(getAllChannelValues())
 

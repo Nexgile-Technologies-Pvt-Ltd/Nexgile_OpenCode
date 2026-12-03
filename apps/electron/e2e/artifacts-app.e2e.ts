@@ -268,7 +268,7 @@ test('ART-75: an app in a chat, a project chat, a thread and a scheduled run: bu
     return { id: made.id as string, slug: made.slug as string }
   }, { wsId: ws.id, repo })
   await window.evaluate(async ({ wsId, slug }) => {
-    await (globalThis as unknown as { electronAPI: any }).electronAPI.threads.updateProjectSettings(wsId, slug, { statusBoard: false })
+    await (globalThis as unknown as { electronAPI: any }).electronAPI.threads.updateProjectSettings(wsId, slug, { statusBoard: false, startPolicy: 'start' })
   }, { wsId: ws.id, slug: project.slug })
   await navigateTo(window, `projects/project/${project.slug}`)
   const input = window.getByTestId('project-chat-input')

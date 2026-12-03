@@ -138,6 +138,8 @@ describe('the rerun\'s command in the cloud\'s sandbox (RUN-18)', () => {
 // -- For real: Playwright Test's Chromium reaches a host only the planned proxy serves ----------------------
 
 async function chromiumFor(): Promise<string | null> {
+  // Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout (DSK-06)
+  if (process.platform === 'win32' && typeof Bun !== 'undefined') return "Playwright's Chromium launch never connects under Bun on Windows"
   try {
     const { chromium } = await import('playwright-core')
     const browser = await chromium.launch({ headless: true })

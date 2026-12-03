@@ -111,9 +111,11 @@ describe('getBaseUrlFromToken', () => {
 
 describe('abortableSleep', () => {
   it('resolves after the given duration', async () => {
-    const start = Date.now();
-    await abortableSleep(10, undefined);
-    expect(Date.now() - start).toBeGreaterThanOrEqual(8);
+    // A timer counts from the event loop's time, which can be some milliseconds old after synchronous work: a
+    // Windows runner measured 4 ms for a 10 ms sleep. A longer sleep with that much slack still tells it waited.
+    const start = performance.now();
+    await abortableSleep(50, undefined);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(30);
   });
 
   it('rejects immediately for an already-aborted signal instead of waiting out the timer', async () => {

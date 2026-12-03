@@ -17,6 +17,7 @@
     "./domain": "./src/domain/index.ts",
     "./services": "./src/services/index.ts",
     "./services/chat-context": "./src/services/chat-context/index.ts",
+    "./services/code-index": "./src/services/code-index/index.ts",
     "./github-host-hooks": "./src/github-host-hooks.ts",
     "./handlers/rpc": "./src/handlers/rpc/index.ts",
     "./handlers/rpc/*": "./src/handlers/rpc/*.ts",
@@ -55,7 +56,7 @@
     "node-html-parser": "^6.1.0",
     "ws": "^8.19.0",
     "sharp": "0.34.5",
-    "@earendil-works/pi-ai": "1.1.0",
+    "@earendil-works/pi-ai": "1.6.1",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0"
   },

@@ -65,9 +65,10 @@ test('MCP-12: an MCP server is a server on every MCP surface; an API source stay
   await expect(row).toBeVisible({ timeout: 30_000 })
   await expect(row.getByTestId('mcp-server-origin')).toHaveText('workspace')
 
-  // Settings → Permissions: the MCP config variables section speaks of servers
+  // Settings → Permissions, Global tab (app-wide): the MCP config variables section speaks of servers
   await window.getByRole('dialog').getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Permissions', exact: true }).click()
-  await expect(window.getByText(/^MCP servers can refer to environment variables as \$\{NAME\} in their configuration/)).toBeVisible()
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
+  await expect(window.getByText(/^Choose which environment variables MCP servers may use in their configuration/)).toBeVisible()
   if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, 'mcp12-env-vars.png') })
   await closeSettings(window)
 

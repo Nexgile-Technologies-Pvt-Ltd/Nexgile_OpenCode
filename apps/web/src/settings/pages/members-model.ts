@@ -1,0 +1,141 @@
+/**
+ * The Members page's rules (WEB-07 step 3), apart from the page so they are unit-tested (`members-page.test.ts`):
+ *
+ * - Which controls a row shows for the person looking at it. The server decides (PLT-04: `member.role.update` and
+ *   `member.remove` for owners and admins, admins never to or from owner, the last owner stays); the page mirrors it,
+ *   so an admin sees no Owner option and no controls on an owner's row, and a person's own row offers Leave.
+ * - The Invite form: the email checked with PLT-13's `Email` before anything is sent, a role from PLT-04's
+ *   `INVITABLE_ROLES`, one request at a time (a double click sends one), and a 429's wait keeping Invite disabled.
+ * - The words of every refusal by its code (`settingsProblem`), with the field it belongs under.
+ */
+import { Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
+import { isHandledBySession } from '../../shell/errors'
+import { settingsProblem, type SettingsProblem } from '../settings-errors'
+
+/** How often an open Members page reads its tables again (and on focus), so a new member shows without a reload. */
+export const MEMBERS_REFRESH_MS = 20_000
+
+export interface MemberRowControls {
+  /** The roles the role select offers (the row's own role included); empty: no select. */
+  roleOptions: readonly OrgRole[]
+  /** Remove (someone else's row). */
+  canRemove: boolean
+  /** Leave (the person's own row). */
+  canLeave: boolean
+  self: boolean
+}
+
+const NONE: MemberRowControls = { roleOptions: [], canRemove: false, canLeave: false, self: false }
+
+/** The controls of one member's row, for a viewer with `viewerRole` and id `viewerId`. */
+export function memberRowControls(viewerRole: OrgRole, viewerId: string, member: Pick<Member, 'userId' | 'role'>): MemberRowControls {
+  const self = member.userId === viewerId
+  const isOwner = viewerRole === 'owner'
+  // Admins never change an owner or make one (PLT-04's owner_protected)
+  const protectedRow = !isOwner && member.role === 'owner'
+  const mayChange = roleAllows(viewerRole, 'member.role.update') && !protectedRow
+  const roleOptions = mayChange ? ORG_ROLES.filter(role => isOwner || role !== 'owner') : []
+  if (self) return { ...NONE, self, roleOptions, canLeave: roleAllows(viewerRole, 'member.leave') }
+  if (protectedRow) return NONE
+  return { roleOptions, canRemove: roleAllows(viewerRole, 'member.remove'), canLeave: false, self }
+}
+
+/** Whether the viewer may invite, and so see the Invite button and the pending invitations. */
+export function canInvite(viewerRole: OrgRole): boolean {
+  return roleAllows(viewerRole, 'member.invite')
+}
+
+/** The roles Invite offers (PLT-04: never owner; owners come through a transfer or a role change). */
+export function inviteRoles(): readonly InvitableRole[] {
+  return INVITABLE_ROLES
+}
+
+export type EmailFault = 'required' | 'invalid'
+
+/** PLT-13's `Email` check, so `not-an-email` never reaches the server. */
+export function checkInviteEmail(email: string): EmailFault | undefined {
+  const trimmed = email.trim()
+  if (trimmed.length === 0) return 'required'
+  return Email.safeParse(trimmed).success ? undefined : 'invalid'
+}
+
+/** A refusal to show, and whether it belongs under the Email field. */
+export interface MembersProblem extends SettingsProblem {
+  field?: 'email'
+}
+
+/** The words for a refused Invite, Resend, role change, Remove or Leave. */
+export function membersProblem(error: unknown): MembersProblem {
+  const problem: MembersProblem = settingsProblem(error)
+  if (problem.key === 'web.settings.members.alreadyMember') return { ...problem, field: 'email' }
+  if (problem.key === 'web.settings.invalid' && problem.fields?.includes('email')) return { key: 'web.settings.members.emailInvalid', field: 'email' }
+  return problem
+}
+
+/** "Invited by": the inviter's name from the members list, else their email, else "a former member". */
+export function inviterName(invitedBy: string, members: readonly Pick<Member, 'userId' | 'displayName' | 'email'>[]): string | null {
+  const member = members.find(m => m.userId === invitedBy)
+  if (!member) return null
+  return member.displayName || member.email || null
+}
+
+/** The invitations the pending table shows: open first by when they expire, expired ones last. */
+export function sortInvitations(items: readonly InvitationSummary[]): InvitationSummary[] {
+  return [...items].sort((a, b) => Number(a.expired) - Number(b.expired) || a.expiresAt.localeCompare(b.expiresAt))
+}
+
+export type InviteOutcome =
+  | { kind: 'invalid'; fault: EmailFault }
+  | { kind: 'busy' }
+  | { kind: 'invited'; invitation: InvitationSummary; acceptUrl: string }
+  | { kind: 'failed'; problem: MembersProblem }
+  /** A 401: the session signs the tab in again; the form shows nothing. */
+  | { kind: 'handled' }
+
+export interface InviteDeps {
+  client: Pick<PlatformClient, 'call'>
+  orgId: string
+  now?: () => number
+}
+
+/**
+ * One open Invite dialog: at most one request in flight (a second press while it runs is ignored), and a 429's wait
+ * during which Invite stays disabled. The route refuses idempotency keys (its answer holds the token), so the guard
+ * is here.
+ */
+export class InviteForm {
+  private busy = false
+  private holdUntil = 0
+  private readonly now: () => number
+
+  constructor(private readonly deps: InviteDeps) {
+    this.now = deps.now ?? (() => Date.now())
+  }
+
+  get inFlight(): boolean {
+    return this.busy
+  }
+
+  /** Seconds left of a 429's wait (0 when Invite may send). */
+  heldSeconds(): number {
+    return Math.max(0, Math.ceil((this.holdUntil - this.now()) / 1000))
+  }
+
+  async submit(values: { email: string; role: InvitableRole }): Promise<InviteOutcome> {
+    if (this.busy || this.heldSeconds() > 0) return { kind: 'busy' }
+    const fault = checkInviteEmail(values.email)
+    if (fault) return { kind: 'invalid', fault }
+    this.busy = true
+    try {
+      const answer = await this.deps.client.call('orgs.invitations.create', { params: { orgId: this.deps.orgId }, body: { email: values.email.trim(), role: values.role } })
+      return { kind: 'invited', invitation: answer.invitation, acceptUrl: answer.acceptUrl }
+    } catch (error) {
+      if (isHandledBySession(error)) return { kind: 'handled' }
+      const problem = membersProblem(error)
+      if (problem.retryAfterSeconds) this.holdUntil = this.now() + problem.retryAfterSeconds * 1000
+      return { kind: 'failed', problem }
+    } finally {
+      this.busy = false
+    }
+  }
+}

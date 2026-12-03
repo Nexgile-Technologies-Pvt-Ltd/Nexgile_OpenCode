@@ -19,7 +19,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
-import { closeProjectPanel, openProjectPanel } from './support/project-page'
+import { closeProjectPanel, openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
 import { installFakeCommand } from './support/fake-command'
 
 let llm: FakeLlmServer
@@ -189,6 +189,7 @@ test('a failing check reaches the thread as GitHub\'s data; Merge when ready mer
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     const [workspace] = await api.getWorkspaces()

@@ -15,7 +15,9 @@
  * starts with one line, `PORT <n>\n` (n from 1 to 65535, the line 32 bytes at
  * most, sent within 1 s); the bridge connects inside to 127.0.0.1:<n>, else
  * [::1]:<n>, and answers `OK\n` and pipes both ways, or answers `ERR\n` and
- * closes. Any other first line, a longer one or none in time closes the
+ * closes. Its own proxy port is not the command's, so it answers `ERR\n` for
+ * it without connecting (RUN-22): the browser never gets the runner's egress
+ * proxy through a sandbox. Any other first line, a longer one or none in time closes the
  * connection without connecting. At most 64 connections are open at once (the
  * next is closed at once), and a piped one idle for 10 minutes is closed. The
  * variable is removed from the command's environment.
@@ -97,7 +99,7 @@ function startInbound(done) {
       const match = /^PORT (.*)$/.exec(buffered.subarray(0, end).toString('latin1'));
       if (!match) { client.destroy(); return; }
       const target = /^[0-9]{1,5}$/.test(match[1]) ? Number(match[1]) : 0;
-      if (target < 1 || target > 65535) { client.end('ERR\n'); return; }
+      if (target < 1 || target > 65535 || target === ownPort()) { client.end('ERR\n'); return; }
       const rest = buffered.subarray(end + 1);
       connectInside(target, (upstream) => {
         if (!upstream) { client.end('ERR\n'); return; }
@@ -117,6 +119,10 @@ for (const key of Object.keys(env)) {
   if (key.indexOf('NEXGILE_SANDBOX_KEEP_') !== 0 || key.length === 21) continue;
   env[key.slice(21)] = env[key];
   delete env[key];
+}
+function ownPort() {
+  const address = server.address();
+  return address && typeof address === 'object' ? address.port : -1;
 }
 const server = net.createServer((client) => {
   const upstream = net.connect(socketPath);

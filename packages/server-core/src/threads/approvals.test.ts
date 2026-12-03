@@ -106,10 +106,19 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
+afterEach(async () => {
   // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
   forgetThreadSessions()
-  rmSync(dir, { recursive: true, force: true })
+  // On Windows a process the code started can hold a file for a moment after the test (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await Bun.sleep(100)
+    }
+  }
 })
 
 function addThreads(slug: string, titles: string[]): ThreadRecord[] {

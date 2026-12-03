@@ -15,7 +15,7 @@
  * marketplace live in {config}/catalog/marketplaces.json.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { basename, dirname, isAbsolute, join, resolve } from 'path';
 import { randomUUID } from 'crypto';
@@ -28,7 +28,7 @@ import type {
   MarketplaceStatus,
   MarketplacesView,
 } from '../catalog/types.ts';
-import { COMMIT_PATTERN, describeGitUrl, normalizeRepoSubpath, parseGitPluginUrl, runGit } from '../plugins/git.ts';
+import { COMMIT_PATTERN, describeGitUrl, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
 import { readMarketplaceManifest, findMarketplaceManifest, type MarketplaceManifest, type MarketplacePlugin } from './manifest.ts';
 
 /** Marketplaces that ship with the app, off until the user turns them on (no network use by default) */
@@ -331,7 +331,7 @@ function hasLocalCopy(m: ResolvedMarketplace, configDir: string): boolean {
 // ============================================================
 
 async function cloneTo(source: Extract<MarketplaceSource, { type: 'git' }>, dir: string): Promise<string> {
-  rmSync(dir, { recursive: true, force: true });
+  removeGitClone(dir);
   mkdirSync(dirname(dir), { recursive: true });
   if (source.ref && COMMIT_PATTERN.test(source.ref)) {
     await runGit(['clone', '--quiet', '--no-checkout', '--', source.url, dir]);
@@ -388,7 +388,7 @@ export function syncMarketplace(m: ResolvedMarketplace, options: { refresh?: boo
         const commit = present ? await pull(m.source, dir) : await cloneTo(m.source, dir);
         info = { key, commit, updatedAt: Date.now() };
       } catch (e) {
-        if (!present) rmSync(dir, { recursive: true, force: true });
+        if (!present) removeGitClone(dir);
         const action = present ? 'Could not refresh' : 'Could not download';
         info = { ...(present ? previous : {}), key, error: `${action} ${describeMarketplaceSource(m.source)}: ${errorText(e)}` };
       }
@@ -504,7 +504,7 @@ export async function addMarketplace(input: string, options: { ref?: string; con
     try {
       commit = await cloneTo(source, staged);
     } catch (e) {
-      rmSync(staged, { recursive: true, force: true });
+      removeGitClone(staged);
       throw new Error(`Could not download ${describeMarketplaceSource(source)}: ${errorText(e)}`);
     }
   }
@@ -520,7 +520,7 @@ export async function addMarketplace(input: string, options: { ref?: string; con
     const id = toMarketplaceId(manifest.name, taken);
     if (staged) {
       const dir = marketplaceCloneDir(id, configDir);
-      rmSync(dir, { recursive: true, force: true });
+      removeGitClone(dir);
       renameSync(staged, dir);
       staged = null;
     }
@@ -533,7 +533,10 @@ export async function addMarketplace(input: string, options: { ref?: string; con
     });
     return { ...listMarketplaces(configDir), changedId: id };
   } finally {
-    if (staged) rmSync(staged, { recursive: true, force: true });
+    // A folder left behind must not hide why the marketplace was refused
+    try {
+      if (staged) removeGitClone(staged);
+    } catch {}
   }
 }
 
@@ -554,7 +557,7 @@ export function removeMarketplace(id: string, configDir: string = CONFIG_DIR): M
       delete state.sync[id];
     });
   }
-  rmSync(marketplaceCloneDir(id, configDir), { recursive: true, force: true });
+  removeGitClone(marketplaceCloneDir(id, configDir));
   return { ...listMarketplaces(configDir), changedId: id };
 }
 

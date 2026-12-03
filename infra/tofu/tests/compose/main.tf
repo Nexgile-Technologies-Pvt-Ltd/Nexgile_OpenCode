@@ -9,6 +9,10 @@ locals {
   app_host    = "app.${var.domain}"
   frames_host = "frames.${var.frames_domain}"
   public_url  = "https://${local.app_host}"
+  # The name the CDN reaches platform-api's load balancer by, with a
+  # certificate in the environment's own region (on AWS an internal load
+  # balancer behind a CloudFront VPC origin).
+  api_origin_host = "api-origin.${var.domain}"
 
   # OPS-02 step 7: the secrets platform-api reads, mounted as <NAME>_FILE
   # except where the owning issue reads the variable itself (as = "env").
@@ -25,6 +29,9 @@ locals {
     PLATFORM_METRICS_TOKEN      = "file"
     PLATFORM_OPERATOR_TOKEN     = "file"
   }
+  # D2: the internal listener's certificate and key (PEM), issued by the
+  # environment's internal CA and filled in by hand like the others.
+  internal_tls_secrets = { cert = "INTERNAL_TLS_CERT", key = "INTERNAL_TLS_KEY" }
   # Read only by OPS-03's migration task, never by the api-service.
   migration_secrets = ["DATABASE_MIGRATOR_URL"]
 }
@@ -32,7 +39,11 @@ locals {
 module "kms" {
   source = "../../modules/kms"
   env    = var.env
-  tags   = local.tags
+  # Where pods mount secrets: Azure's vault firewall admits these subnets (the
+  # other clouds ignore them). An environment on Azure also passes its deploy
+  # job's own address as allowed_cidrs.
+  subnet_ids = module.network.private_subnet_ids
+  tags       = local.tags
 }
 
 module "network" {
@@ -53,9 +64,12 @@ module "registry" {
 module "secrets" {
   source     = "../../modules/secrets"
   env        = var.env
-  names      = concat(keys(local.api_secrets), local.migration_secrets)
+  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets)
   kms_key_id = module.kms.key_ids["data"]
-  tags       = local.tags
+  # platform-api runs as object-storage's identity, which reads its own
+  # secrets and nothing else; the migrator's waits for OPS-03's task.
+  readers = { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] }
+  tags    = local.tags
 }
 
 module "object_storage" {
@@ -84,6 +98,8 @@ module "object_storage" {
 module "api" {
   source        = "../../modules/api-service"
   env           = var.env
+  cluster_id    = module.cluster.cluster_id
+  identity      = { id = module.object_storage.platform_api_identity }
   image         = var.api.image
   cpu           = var.api.cpu
   memory_mb     = var.api.memory_mb
@@ -93,6 +109,8 @@ module "api" {
   # Runners reach the internal listener for PLT-15's runner API (OPS-11).
   internal_allowed_subnet_ids = module.network.runner_subnet_ids
   edge_allowed_cidrs          = var.api.edge_allowed_cidrs
+  origin_host_name            = local.api_origin_host
+  certificate_id              = module.dns.certificate_ids[local.api_origin_host]
   env_vars = {
     PLATFORM_PUBLIC_URL            = local.public_url
     PLATFORM_ALLOWED_ORIGINS       = local.public_url
@@ -103,7 +121,11 @@ module "api" {
     PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
   }
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
-  tags        = local.tags
+  internal_tls = {
+    cert_ref = module.secrets.secret_refs[local.internal_tls_secrets.cert]
+    key_ref  = module.secrets.secret_refs[local.internal_tls_secrets.key]
+  }
+  tags = local.tags
 }
 
 module "postgres" {
@@ -120,21 +142,23 @@ module "postgres" {
 }
 
 module "dns" {
-  source            = "../../modules/dns-tls"
-  env               = var.env
-  zone_name         = var.domain
-  certificate_names = [local.app_host]
-  records           = [{ name = "app", type = "CNAME", values = [module.cdn_app.cdn_host_name] }]
-  tags              = local.tags
+  source                = "../../modules/dns-tls"
+  env                   = var.env
+  zone_name             = var.domain
+  certificate_names     = [local.app_host, local.api_origin_host]
+  cdn_certificate_names = [local.app_host]
+  records               = [for r in module.cdn_app.dns_records : { name = "app", type = r.type, values = r.values }]
+  tags                  = local.tags
 }
 
 module "dns_frames" {
-  source            = "../../modules/dns-tls"
-  env               = var.env
-  zone_name         = var.frames_domain
-  certificate_names = [local.frames_host]
-  records           = [{ name = "frames", type = "CNAME", values = [module.cdn_frames.cdn_host_name] }]
-  tags              = local.tags
+  source                = "../../modules/dns-tls"
+  env                   = var.env
+  zone_name             = var.frames_domain
+  certificate_names     = [local.frames_host]
+  cdn_certificate_names = [local.frames_host]
+  records               = [for r in module.cdn_frames.dns_records : { name = "frames", type = r.type, values = r.values }]
+  tags                  = local.tags
 }
 
 module "cdn_app" {
@@ -146,7 +170,11 @@ module "cdn_app" {
   certificate_id = module.dns.certificate_ids[local.app_host]
   headers_file   = "apps/web/dist/_headers.json"
   api_origin_url = module.api.public_url
-  tags           = local.tags
+  # Where only the CDN sees the client's address (AWS), it reaches the API's
+  # load balancer from inside the network and enforces OPS-13's edge itself.
+  api_load_balancer = module.api.load_balancer
+  api_edge          = module.api.edge
+  tags              = local.tags
 }
 
 module "cdn_frames" {
@@ -161,11 +189,26 @@ module "cdn_frames" {
   tags           = local.tags
 }
 
+# D2: one managed Kubernetes cluster per environment, which platform-api and
+# the runners share, each on node pools of its own.
+module "cluster" {
+  source              = "../../modules/cluster"
+  env                 = var.env
+  kubernetes_version  = var.cluster.kubernetes_version
+  subnet_ids          = module.network.private_subnet_ids
+  kms_key_id          = module.kms.key_ids["data"]
+  admin_identities    = var.cluster.admin_identities
+  deployer_identities = [module.ci_access.deploy_principal_id]
+  tags                = local.tags
+}
+
 # OPS-11: the runner hosts, in the runner subnets, reaching platform-api only
 # on its internal listener and nothing else inside the network.
 module "runner_hosts" {
   source             = "../../modules/runner-hosts"
   env                = var.env
+  cluster_id         = module.cluster.cluster_id
+  namespace          = module.cluster.namespaces.runners
   subnet_ids         = module.network.runner_subnet_ids
   subnet_cidrs       = module.network.runner_subnet_cidrs
   host_size          = var.runner_hosts.host_size
@@ -229,6 +272,11 @@ output "database_allowed_from" {
 output "nat_egress_ips" {
   description = "Addresses to publish for customers who allow-list."
   value       = module.network.nat_egress_ips
+}
+
+output "cluster_id" {
+  description = "The cluster platform-api and the runners share."
+  value       = module.cluster.cluster_id
 }
 
 output "deploy_subject" {

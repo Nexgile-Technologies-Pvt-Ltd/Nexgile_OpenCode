@@ -77,6 +77,14 @@ variable "runner_hosts" {
   })
 }
 
+variable "cluster" {
+  description = "The environment's Kubernetes cluster: its version and the identities with cluster-admin rights (the break-glass role and the engineers' role)."
+  type = object({
+    kubernetes_version = string
+    admin_identities   = list(string)
+  })
+}
+
 variable "monthly_budget_usd" {
   description = "Monthly budget set by Aryan."
   type        = number

@@ -265,6 +265,18 @@ describe('database settings (PLT-02)', () => {
     expect(loadConfig({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '1' }).rateLimitFactor).toBe(1)
   })
 
+  test('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS (OPS-07): 0 by default, 0 to 400 days in development and test, refused in staging and production', () => {
+    expect(loadConfig().privacyClockOffsetDays).toBe(0)
+    expect(loadConfig({ PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '8' }).privacyClockOffsetDays).toBe(8)
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '91' }).privacyClockOffsetDays).toBe(91)
+    for (const bad of ['-1', '401', '1.5', 'week']) expect(problems({ PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: bad }).join('\n')).toContain('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS')
+    expect(problems({ ...prod, PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '8' })).toContain(
+      'PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in production (it moves the deletion and retention clock, for development and tests only)',
+    )
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '1' }).join('\n')).toContain('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in staging')
+    expect(loadConfig({ ...prod, PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '0' }).privacyClockOffsetDays).toBe(0)
+  })
+
   test('staging and production need the postgres rate-limit store', () => {
     expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
     expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')
@@ -306,6 +318,7 @@ describe('identity settings (PLT-03)', () => {
       sessionIdleDays: 7,
       sessionMaxDays: 30,
       allowedEmailDomains: [],
+      staffEmailDomains: [],
     })
   })
 
@@ -348,6 +361,12 @@ describe('identity settings (PLT-03)', () => {
     expect(loadConfig({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: ' Acme.test, @globex.test,,acme.test ' }).identity.allowedEmailDomains).toEqual(['acme.test', 'globex.test'])
     expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'acme.test,not a domain' })).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: "not a domain" is not a domain like example.com')
     expect(problems({ PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS: 'localhost' }).join('\n')).toContain('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS')
+  })
+
+  test("OPS-10: the staff email domains are read the same way, and none are set by default", () => {
+    expect(loadConfig({ PLATFORM_STAFF_EMAIL_DOMAINS: ' Nexgile.test,@nexgile.test, ops.nexgile.test' }).identity.staffEmailDomains).toEqual(['nexgile.test', 'ops.nexgile.test'])
+    expect(loadConfig({}).identity.staffEmailDomains).toEqual([])
+    expect(problems({ PLATFORM_STAFF_EMAIL_DOMAINS: 'nexgile.test,staff' })).toContain('PLATFORM_STAFF_EMAIL_DOMAINS: "staff" is not a domain like example.com')
   })
 
   test('the client secret can come from a file and never appears in redactedConfig', () => {
@@ -798,7 +817,7 @@ describe('internal listener transport (PLT-15 step 9)', () => {
 
 describe('the specs limits (SPC-01)', () => {
   test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
-    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200 })
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200, maxPendingSuggestions: 500 })
     const c = loadConfig({
       SPECS_MAX_PROJECTS_PER_ORG: '3',
       SPECS_MAX_MEMBERS_PER_PROJECT: '4',
@@ -806,9 +825,10 @@ describe('the specs limits (SPC-01)', () => {
       SPECS_MAX_DOCUMENTS_PER_PROJECT: '6',
       SPECS_MAX_DOCUMENT_BYTES: '1024',
       SPECS_MAX_TITLE_CHARS: '1',
+      SPECS_MAX_PENDING_SUGGESTIONS: '7',
     })
-    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1 })
-    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1 })
+    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1, maxPendingSuggestions: 7 })
+    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1, specs_max_pending_suggestions: 7 })
     for (const [name, value] of [
       ['SPECS_MAX_PROJECTS_PER_ORG', '0'],
       ['SPECS_MAX_PROJECTS_PER_ORG', '100001'],
@@ -818,6 +838,8 @@ describe('the specs limits (SPC-01)', () => {
       ['SPECS_MAX_DOCUMENT_BYTES', '1023'],
       ['SPECS_MAX_DOCUMENT_BYTES', '524289'],
       ['SPECS_MAX_TITLE_CHARS', '201'],
+      ['SPECS_MAX_PENDING_SUGGESTIONS', '0'],
+      ['SPECS_MAX_PENDING_SUGGESTIONS', '501'],
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
     }

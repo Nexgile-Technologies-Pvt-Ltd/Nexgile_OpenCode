@@ -185,7 +185,7 @@ describe('base tables', () => {
     expect(await sqlStateOf(t.db.withOrg(ORG_B.id, (tx) => tx.sql`delete from audit_events`))).toBe('42501')
   })
 
-  test('system() sees every organisation (BYPASSRLS) and is limited to named tasks', async () => {
+  test('system() sees every organisation and is limited to named tasks', async () => {
     const rows = await t.db.system('jobs.claim', (tx) => tx.sql`select count(distinct coalesce(org_id::text, 'platform'))::int as n from jobs`)
     expect(rows[0].n).toBe(3)
     expect(() => t.db.system('anything' as never, async () => 1)).toThrow('unknown system task')

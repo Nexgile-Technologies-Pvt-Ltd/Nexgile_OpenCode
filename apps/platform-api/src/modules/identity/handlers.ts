@@ -1,7 +1,8 @@
 /**
  * Sign-in, sign-out, the current person and their sessions (PLT-03 step 5).
  *
- * GET  /api/v1/auth/sign-in        auth.signIn            public, 302 to the provider
+ * GET  /api/v1/auth/sign-in        auth.signIn            public, 302 to the provider (PLT-18: an organisation's own
+ *                                                          provider when `loginHint` is an email of a domain it verified)
  * GET  /api/v1/auth/callback       auth.callback          public, 302 to `returnTo` or `/sign-in?error=<code>`
  * POST /api/v1/auth/sign-out       auth.signOut           session, CSRF
  * GET  /api/v1/me                  me.get                 session (with the organisations of PLT-04)
@@ -19,6 +20,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { betaSignupGate } from '../../beta/allowlist.ts'
 import { meOrganisations } from '../orgs/handlers.ts'
+import { loadOrgProvider, providerForEmail, startOrgSignIn } from '../sso/sign-in.ts'
 import { OrgStore } from '../orgs/store.ts'
 import { clearSessionCookie, clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { IdentityRejectedError, ProviderUnavailableError } from './provider.ts'
@@ -53,6 +55,8 @@ export type SignInFailureReason =
   | 'not_in_beta'
   | 'signup_closed'
   | 'signup_limited'
+  // PLT-18: the organisation's provider sent no email address
+  | 'attribute_missing'
 
 const AUDIT_ITSELF = 'the identity module writes its own auth.* audit rows in the same transaction as the change'
 
@@ -99,6 +103,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       rateLimit: { key: 'ip', limit: 20, windowSeconds: 60 },
       audit: null,
       redirectOrigins: (c) => [c.identity.issuer],
+      dynamicRedirect: { reason: "PLT-18: the identity provider of the organisation that verified the loginHint's email domain" },
       async handle(ctx, { query }) {
         const returnTo = safeReturnTo(query.returnTo)
         const provider = deps.identityProvider
@@ -109,6 +114,20 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
             .recordFailure('provider_error', { ...requestInfo(ctx), userId: null, details: { stage: 'start', provider_unavailable: true } })
             .catch((e) => ctx.log.error('Audit event could not be written', { event: 'audit_failed', err: e }))
           return { location: '/sign-in?error=provider_unavailable' }
+        }
+        // PLT-18: an email whose domain an organisation verified, with an active provider, signs in there.
+        const routed = query.loginHint ? await providerForEmail(deps.db, query.loginHint) : null
+        if (routed) {
+          const org = await loadOrgProvider(deps, routed.orgId, routed.providerId)
+          if (org && org.row.state === 'active') {
+            try {
+              return await startOrgSignIn(deps, store, ctx, { orgId: routed.orgId, row: org.row, client: org.client, returnTo, loginHint: query.loginHint, ...(query.prompt ? { prompt: query.prompt } : {}) })
+            } catch (err) {
+              if (!(err instanceof ProviderUnavailableError)) throw err
+              deps.sso.metrics.signIns.inc({ kind: org.row.kind, outcome: 'provider_unavailable' })
+              return unavailable('org_provider_unavailable', err)
+            }
+          }
         }
         if (!provider) return unavailable('not_configured')
         const state = randomToken()

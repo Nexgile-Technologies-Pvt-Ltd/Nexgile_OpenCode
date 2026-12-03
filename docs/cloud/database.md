@@ -32,14 +32,21 @@ would otherwise stay hidden on a developer machine. Migrations and `Db.system()`
 | Role | Attributes | Used by | URL |
 |---|---|---|---|
 | `nexgile_app` | no `BYPASSRLS`; `SELECT, INSERT, UPDATE, DELETE` on tenant tables, only `SELECT, INSERT` on `audit_events` | request handlers, `withOrg`, `withUser` | `DATABASE_URL` |
-| `nexgile_system` | `BYPASSRLS` | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
-| `nexgile_migrator` | `BYPASSRLS`, owns the schema | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
+| `nexgile_system` | no `BYPASSRLS`; sees every row through the `platform_roles` policy | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
+| `nexgile_migrator` | no `BYPASSRLS`; owns the schema, sees every row through the `platform_roles` policy | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
 
 `0001_base.sql` creates each role only when it is missing, and sets no password. Roles belong to the whole server and
 the test harness migrates many databases on one server. In staging and production the roles and their passwords are
 created before the first migration with `infra/db/bootstrap-roles.sql` (OPS-02), so these blocks do nothing.
-`nexgile_migrator` needs `BYPASSRLS` because `force row level security` applies to the table owner too. Without it, a
-backfill in a migration would see no rows and silently change nothing.
+
+No role has `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)). Managed PostgreSQL services
+restrict it, each in its own way, and Nexgile runs on AWS, GCP, Azure and Oracle Cloud. Instead, every table with
+row-level security has a permissive `platform_roles` policy for `nexgile_migrator` and `nexgile_system`
+([0049_platform_roles_policy.sql](../../packages/db/migrations/0049_platform_roles_policy.sql)), so both see and write
+every row. The migrator needs it because `force row level security` applies to the table owner too: without it, a
+backfill in a migration would see no rows and silently change nothing. In development and test, `0001_base.sql` still
+creates both roles with `BYPASSRLS` when they are missing (an applied migration never changes); 0049 takes it away
+when the migrating user is a superuser, so a developer's server follows the same rules. A role that is a member of `nexgile_system` (with `INHERIT`) gets the policy too.
 
 `0001_base.sql` runs `alter default privileges in schema public grant select, insert, update, delete on tables to
 nexgile_app, nexgile_system`. Every table that a later migration creates with the same migrating role gets those
@@ -61,7 +68,12 @@ alter table <t> force row level security;
 create policy org_isolation on <t>
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
   with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+create policy platform_roles on <t> as permissive for all to nexgile_migrator, nexgile_system using (true) with check (true);
 ```
+
+Every migration that enables row-level security on a table adds the `platform_roles` policy in the same file, exactly
+as above. `migrate.ts verify` reports a table with row-level security that lacks it, a `platform_roles` policy with
+any other shape, and any other policy that names one of the two roles.
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
@@ -82,11 +94,15 @@ The base tables:
   [organisations-and-roles.md](organisations-and-roles.md).
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
-  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
+  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`. One
+  exception (OPS-07): `jobs`' `user_own_export_job` lets a person's `withUser` read their own `privacy.export` job
+  (no organisation, `payload.user_id` theirs), so `POST /api/v1/me/export` makes it in the transaction of its request.
 - `objects` (PLT-17): `org_id` is null only for a `personal_export`, the one class that belongs to a person (check
   constraints refuse it the other way round). Such a row is visible only through `withUser` for its `owner_user_id`
   (the `user_own` policy, which needs `app.org_id` unset), never inside an organisation's scope. `storage_usage`
   follows the tenant convention. See [object-storage.md](object-storage.md).
+- `data_exports` (OPS-07): `org_id` is null only for a person's own export (`kind 'personal'`, check constraints), visible
+  only through `withUser` for its `owner_user_id` (`user_own`), as its `personal_export` object is.
 - `users`, `user_identities` and `user_sessions` (PLT-03) hold people, not organisations: RLS is enabled and forced
   with a `user_isolation` policy on `app.user_id` (`id` for `users`, `user_id` for the others), so `withUser(A)` sees
   only A's rows and none of B's sessions. What happens before the person is known (the sign-in callback, the session
@@ -138,6 +154,126 @@ The base tables:
   finds workspaces and their activity through `Db.system('abuse.detect')`, acts and writes each row in `withOrg` of the
   workspace's organisation, and deletes rows older than a year; `bun run admin abuse list` reads them through
   `Db.system('abuse.list')` ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
+- `org_domains` (PLT-18, migration `0032_sso_domains.sql`) follows the tenant convention: an organisation's email
+  domains for single sign-on, each with the SHA-256 of its verification token and the token encrypted with the
+  organisation's data key. The partial unique index on `domain where state = 'verified'` holds across organisations
+  whatever row-level security shows, so one organisation at most has a domain verified (a second verify gets `23505`,
+  answered 409 `domain_taken`). The daily `sso.domains.recheck` lists verified domains through
+  `Db.system('sso.domains')` and checks each in `withOrg` ([single-sign-on.md](single-sign-on.md)).
+- `org_identity_providers` (PLT-18, migration `0033_sso_providers.sql`) follows the tenant convention: an
+  organisation's own identity providers, the OIDC client secret only encrypted with the organisation's data key. The
+  partial unique index on `org_id where state = 'active'` keeps one active provider per organisation. The same
+  migration adds `user_sessions.identity_provider_id` (the provider a session signed in through; its index is built
+  concurrently by `0034_sso_sessions_index.sql`) and, on `sign_in_attempts`, the provider, its organisation
+  (`provider_org_id`: the global table holds no `org_id`, which would make it a tenant table) and the purpose of an
+  attempt. Before a person is known, sign-in routing
+  reads ids through `Db.system('sso.routing')`; disabling a provider revokes its sessions through
+  `Db.system('sso.sessions')`.
+- `0035_sso_saml.sql` (PLT-18) adds the SAML columns of `org_identity_providers` (a check requires the entity id, SSO
+  URL and certificates of every SAML provider) and `saml_certificate_warnings`, which the daily
+  `sso.certificates.check` reads through `Db.system('sso.certificates')`. It creates the global table
+  `sso_saml_assertions`, the SAML replay cache every instance shares: no grant for `nexgile_app`; the ACS inserts an
+  assertion id through `Db.system('sso.saml_replay')` with `on conflict do nothing`, and the hourly `sso.cleanup`
+  deletes rows past `expires_at` through `Db.system('sso.cleanup')`.
+- `sso_break_glass_uses` (PLT-18, migration `0037_sso_break_glass.sql`) follows the tenant convention: one row per
+  session (`session:<id>`) or personal API token (`token:<id>`) through which an owner reached an organisation whose
+  identity provider is enforced without signing in through it. The request that inserts the row (`on conflict do
+  nothing` decides two at once, in the request's own `withOrg` transaction) writes `sso.break_glass_used` and tells the
+  other owners; later requests of that session find the row. The rows go with their provider, their organisation and
+  the owner's account (`on delete cascade`)
+  ([single-sign-on.md](single-sign-on.md#enforcement)).
+- `0039_oauth.sql` (HND-06) creates the OAuth authorization server's five global tables, which belong to a person or
+  to no one, never to an organisation ([oauth.md](oauth.md)): `oauth_clients` (no grant for `nexgile_app` but a read of
+  the columns the consent page and Connected apps show; written through `Db.system('oauth.clients')`, which also seeds
+  back the first-party client `nexgile-desktop-cloud` the migration inserts), `oauth_requests` (row-level security
+  `user_isolation`: a signed-in person sees their own requests and unclaimed ones and writes only their own; inserted
+  through `Db.system('oauth.clients')`), `oauth_grants` (row-level security on `user_id`, one live grant per person and
+  client), `oauth_codes` (the request role may only insert) and `oauth_tokens` (no grant; `Db.system('oauth.verify')`).
+  Codes and tokens are stored as SHA-256 hashes only. Every row of a person goes with their account.
+- `spec_suggestions` (SPC-04, migrations `0040_specs_suggestions.sql` and `0042_specs_suggestion_ids.sql`) follows the
+  tenant convention with the key `(org_id, id)`: a suggestion's id is the one its marks carry inside one document, so it
+  is unique within its organisation only, and registering an id another organisation uses makes the caller's own
+  suggestion instead of telling them the id is taken there (OPS-12's finding). Rows go with their document and project.
+- `agent_jobs` (SAG-01, migration `0044_agent_jobs.sql`) follows the tenant convention with the key `(org_id, id)`:
+  one row per specs agent job, holding ids, counts, usage and error codes. The person's instruction and selected passage
+  are kept only until the job is final (a check refuses a final row that still has them). One job at a time per
+  document is a partial unique index. Rows go with their organisation and project (`on delete cascade`); a deleted spec
+  or document sets its id to null, and a deleted person sets `requested_by` to null (OPS-07). The same migration adds
+  `spec_projects.agent_workspace_id`, a pointer to the project's PLT-07 agent workspace.
+- `0045_specs_project_doc_names.sql` (SPC-08) adds the partial unique index `spec_documents_project_doc_name` on
+  `spec_documents (project_id, name)` for product and steering documents: their names share one folder of a
+  repository whatever their kind, and a deleted document keeps its name for its 30 days so a restore never clashes.
+- `spec_comment_threads`, `spec_comments` and `spec_comment_reads` (SPC-05, migration `0046_specs_comments.sql`)
+  follow the tenant convention with the key `(org_id, id)` for threads. Comments are stored outside the co-edited
+  document: a thread points at a range (Yjs relative positions and the quoted text) or the whole document. Rows go with
+  their document and project; an author or resolver who deletes their account is set to null, and their read markers
+  go with it ([the API](../../apps/platform-api/README.md#comments)).
+- `0047_code_index.sql` (SAG-07) adds the code index columns to `workspace_repositories` (`index_commit`,
+  `index_pending_commit`, `index_pending_pushes`, `index_status`, `index_updated_at`): nullable, or a constant default,
+  so the migration takes no long lock. Commits are checked to be 40 or 64 lower-case hex, the status to be a JSON object
+  of at most 4 KB. The row's `org_id` and policy cover them; they go with the workspace
+  ([code-index.md](code-index.md)).
+- `0048_specs_approvals.sql` (SPC-07) adds `specs.approval_policy` (a JSON object: who may approve and how many
+  approvals a phase needs) and three tables that follow the tenant convention: `spec_phase_approvals` (one row per
+  approval, bound to the `approval` version of the document it approved; never deleted, only withdrawn, and one open
+  approval per person and phase is a partial unique index), `spec_review_requests` and `spec_phase_reopens` (with the
+  reason a person gave). `specs.workflow` stays a `SpecWorkflowState`. Rows go with their spec and project; a person
+  who deletes their account is set to null ([approvals.md](../specs/approvals.md)).
+- `0050_specs_work_items.sql` (SPC-10) adds work items and seven tables around them, all on the tenant convention
+  with composite foreign keys: `work_items` (the record: key number, title, status, priority, type, assignee, parent,
+  phase, dates, the three description sections, requirement ids, blocked reason, `task_ref` to its task line,
+  `pending_link`, `detached_at` and `version` for optimistic concurrency), `work_item_dependencies` (waits for; no
+  self link, cycles refused by the service), `work_item_labels` and `work_item_label_links`, `spec_project_phases`,
+  `work_item_links` (pull requests and cloud threads; a pull request is linked to an item at most once at a time, a
+  partial unique index), `work_item_events` (the history, one row per field changed) and `work_item_comments`. The
+  key's number comes from `spec_projects.next_item_number` in the item's transaction, so parallel creates never share
+  one and a committed number is never used again. Rows go with their project and spec; a person who deletes their
+  account is set to null ([work-items.md](../specs/work-items.md)).
+- `0051_specs_versions.sql` (SPC-06) adds to `spec_document_versions` the document's revision, the Markdown's size,
+  the people and kinds of server change since the previous version (`authors`, `sources`), who named a version and
+  when, and the version a restore copied (`restored_from_version_id`, `on delete set null`); `spec_documents` keeps the
+  people and sources since its last version (`authors_since_version`, `sources_since_version`) and the last stored
+  update read into them, so compaction can delete updates without losing who made them. A deleted person is removed
+  from both lists (OPS-07). `0052_specs_versions_indexes.sql` builds, concurrently, the project timeline index
+  `(org_id, project_id, created_at desc, id desc)`, a partial index of the unnamed `auto` versions retention may prune,
+  and one of the versions restores copied. The hourly `specs.versions.prune` crosses organisations through
+  `Db.system('retention.sweep')` ([../specs/versions.md](../specs/versions.md)).
+- `0053_specs_pr_sync.sql` (SPC-12) adds `spec_projects.settings` (a JSON object; `prSync` holds the pull request
+  switches, readers fill missing keys with their defaults), `spec_project_repositories.pr_rescanned_at` and
+  `pr_backfilled_at`, `work_item_events.source_ref` (the pull request behind a change of source `github`), and
+  `spec_github_deliveries` on the tenant convention (the deliveries the pull request sync
+  applied, keyed by GitHub's delivery id; rows older than 7 days are deleted daily through
+  `Db.system('retention.sweep')`). A linked pull request's title, state, checks, review, head branch, author and times
+  stay in `work_item_links.ref`. `0054_specs_pr_sync_indexes.sql` builds, concurrently, the index of a pull request's
+  links by repository and number and the partial index of open or unread pull request links by repository and head
+  branch.
+- `0055_specs_repo_sync.sql` (SPC-13) adds, on the tenant convention, `spec_sync_states` (per document and connected
+  repository, the text last known to be the same on both sides, with its blob and commit: the base of an import's
+  merge), `spec_exports` (an export's specs, branch, commit, pull request, step, the files' paths and blob shas, grammar
+  findings and error code, never the files' text; a partial unique index lets one export run per project and
+  repository, and the job resumes from `step`) and `spec_imports` (an import's ref, per-file plan and the paths applied).
+  Rows go with their project and connection; a person who deletes their account is set to null. The hourly
+  `specs.repo_sync.sweep` finds exports left running through `Db.system('retention.sweep')`
+  ([../specs/repository.md](../specs/repository.md)).
+- `0056_specs_repo_import.sql` (SPC-13) allows the approval source `import` in `spec_phase_approvals` (a phase that
+  the repository's `workflow.json` approved, recorded as the importing person) and adds `spec_imports.error_details`
+  (the details of a failed apply's error: paths and codes, never text). While an import is previewed or failed, its
+  `plan` holds the text of each conflicting region; applying or discarding it keeps only the paths and results.
+- `0057_specs_saved_views.sql` (SPC-11) adds `spec_saved_views` on the tenant convention: a person's saved view of a
+  project's work items (`project_id`) or of "My work" (`project_id` null, never shared), with its kind (table, board,
+  roadmap), its query (the filters, sort and columns of `WorkItemQuery`, parsed with that schema before every use, so a
+  stored query never becomes SQL), its layout, whether it is shared, and its position. Rows go with their project; a
+  person who leaves the organisation loses their personal views in the same transaction and keeps their shared ones
+  (owned by "Former member"); a person who deletes their account is set to null.
+  `0058_specs_work_items_view_indexes.sql` builds, concurrently, the indexes of the views' filters and sorts on
+  `work_items`: priority, phase, due date, last change (newest first) and the board's manual order (`order_key collate
+  "C"`), each per project and ending with the item's number ([../specs/work-item-views.md](../specs/work-item-views.md)).
+- `0059_work_item_runs.sql` (HND-02) adds, on the tenant convention with the key `(org_id, id)`, `work_item_runs`: one
+  row per cloud run of a work item (workspace, repository, base branch, who asked or the automation run, budget, mode,
+  status, the thread's id, state, branch and pull request address, what it spent, an error code and a masked message of
+  at most 2,000 characters; never brief, task or reply text). The partial unique index `work_item_runs_one_active` keeps
+  one run that is not final per item (409 `run_active`). Rows go with their item, project, workspace and organisation;
+  the person who asked is set to null when the person is deleted.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -283,7 +419,10 @@ Policy:
   event, dedupe key `billing:<provider>:<event id>`) applies a provider's event to the organisation's subscription and
   plan, `billing.grace` (every 15 minutes) sends the reminder before a past-due grace ends and moves the organisation to
   `default` after it, and `billing.cleanup` (daily) deletes received events older than 90 days
-  ([billing.md](billing.md)).
+  ([billing.md](billing.md)). WEB-16's `source_sign_ins.sweep` (daily) deletes source sign-in rows a day after they
+  expired ([sources.md](sources.md)). PLT-18's `sso.domains.recheck` (daily) queues one `sso.domains.recheck_one` per
+  verified domain, which looks its TXT record up again and sets `lapsed` after 7 days without it
+  ([single-sign-on.md](single-sign-on.md)).
 
 ## Rate limits shared by instances
 

@@ -207,6 +207,11 @@ function pairs(renders: readonly RenderOfOne[]): Map<string, Pair> {
 
 interface ColorFindings {
 	color: string[]
+	/**
+	 * Text blind to the theme: under WCAG AA in one theme only, so these lines are listed as
+	 * contrast (the fix pass's second pass and the card's "Left to fix" take them, #554).
+	 */
+	blind: string[]
 	/** Elements already named as theme-blind, by theme: not named again for contrast there. */
 	themeBlind: Record<RenderTheme, Set<number>>
 }
@@ -222,6 +227,7 @@ export interface LintOptions {
 
 function colorFindings(renders: readonly RenderOfOne[]): ColorFindings {
 	const color: string[] = []
+	const blindLines: string[] = []
 	const themeBlind: Record<RenderTheme, Set<number>> = { light: new Set(), dark: new Set() }
 
 	// Written in place, outside the tokens: the style sheets are the same in every render.
@@ -299,8 +305,14 @@ function colorFindings(renders: readonly RenderOfOne[]): ColorFindings {
 		const there = stays.startsWith("text")
 			? `it is ${ratioText(worst.ratio)} on ${rgbText(worst.text.background!)}`
 			: `its text ${rgbText(worst.text.color)} is ${ratioText(worst.ratio)} on it`
-		color.push(
-			`Theme-blind color in ${theme}: the ${stays} stays the same in light and dark, so in ${theme} ${there} and reads only in ${other}: ${shown.join(", ")}${more(items.length - shown.length, "element", "elements")}. Give it a token with a value for each theme.`,
+		// Often a part meant to keep one look (a dark option beside light ones, #554) whose text or
+		// ground still reads a token that follows the theme: the kit's headings read --ink, a floating
+		// nav --glass, so a color set on the part never reaches them. Name the tokens to set there.
+		const fix = stays.startsWith("text")
+			? "Give it a value for each theme, or, in a part that keeps one look, set its ground tokens (--paper, --surface, --glass) there to one value too."
+			: `Give the background a ${theme} value, or, in a part that keeps one look, set its text tokens (--ink, --ink-muted) there to one value too.`
+		blindLines.push(
+			`Theme-blind color in ${theme}: the ${stays} stays the same in light and dark, so in ${theme} ${there} and reads only in ${other}: ${shown.join(", ")}${more(items.length - shown.length, "element", "elements")}. ${fix}`,
 		)
 	}
 
@@ -314,7 +326,7 @@ function colorFindings(renders: readonly RenderOfOne[]): ColorFindings {
 		}
 	}
 
-	return { color, themeBlind }
+	return { color, blind: blindLines, themeBlind }
 }
 
 function contrastFindings(renders: readonly RenderOfOne[], themeBlind: Record<RenderTheme, Set<number>>): string[] {
@@ -648,8 +660,10 @@ function designFindings(renders: readonly RenderOfOne[]): string[] {
 }
 
 /**
- * The lint list: overflow, cut-off text, color (outside the tokens, blind to
- * the theme), contrast, an app's errors on load and on a click (ART-73), console
+ * The lint list: overflow, cut-off text, color (outside the tokens, the same
+ * look in both themes), contrast (text blind to the theme first: it fails AA in
+ * one theme, so it is a contrast finding the fix pass and the card take, #554,
+ * then the rest), an app's errors on load and on a click (ART-73), console
  * errors, blocked loads, missing kit files, an empty render (for an app, an
  * empty #root), React's advice for an app, then design findings (ART-57), in
  * that order. For an artifact the app draws, only console errors, blocked loads,
@@ -661,12 +675,14 @@ export function lintRenders(
 	options: LintOptions = {},
 ): RenderFinding[] {
 	const page = !options.drawnByApp
-	const colors = page ? colorFindings(renders) : { color: [], themeBlind: { light: new Set<number>(), dark: new Set<number>() } }
+	const colors = page
+		? colorFindings(renders)
+		: { color: [], blind: [], themeBlind: { light: new Set<number>(), dark: new Set<number>() } }
 	const kinds: Array<[RenderFindingKind, string[]]> = [
 		["overflow", page ? overflowFindings(renders) : []],
 		["cut-off", page ? cutFindings(renders) : []],
 		["color", colors.color],
-		["contrast", page ? contrastFindings(renders, colors.themeBlind) : []],
+		["contrast", page ? [...colors.blind, ...contrastFindings(renders, colors.themeBlind)] : []],
 		["runtime", runtimeFindings(events.app)],
 		["click", clickFindings(events.app)],
 		["console", consoleFindings(events)],

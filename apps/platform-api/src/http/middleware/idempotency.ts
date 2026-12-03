@@ -46,6 +46,9 @@ export function principalKey(principal: Principal): string | null {
     case 'api_token':
       // a token's stored answers are its own, whoever owns it (PLT-13 step 10 with PLT-14)
       return `token:${principal.tokenId}`
+    case 'oauth':
+      // an OAuth client's stored answers are its grant's (HND-06), apart from the person's own sessions
+      return `oauth:${principal.grantId}`
     case 'anonymous':
       return null
     default: {

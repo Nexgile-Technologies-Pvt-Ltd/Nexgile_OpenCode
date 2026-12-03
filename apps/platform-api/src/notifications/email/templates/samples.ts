@@ -9,6 +9,8 @@ export const SAMPLE_ORG = { name: 'Acme Robotics', slug: 'acme' } as const
 
 const WORKSPACE = '0195d8a4-6c1e-7a00-8000-0000000000c1'
 const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_7f3a', title: 'Fix the flaky sign-in test' }
+const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', itemKey: 'NEX-3' }
+const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
 export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
   'invitation.received': {
@@ -33,4 +35,34 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'billing.payment_failed': { subscriptionId: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', planName: 'Team', graceEndsAt: '2026-12-07T09:30:00.000Z', reminder: false },
   'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
   'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
+  'sso.domain_lapsed': { domainId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', domain: 'acme.com', missingSince: '2026-11-24T03:00:00.000Z' },
+  'sso.certificate_expiring': {
+    providerId: '01934f5e-7a1b-7c3d-8e9f-0000000000e1',
+    providerName: 'Acme SAML',
+    fingerprint: '3A:7F:00:C2:9B:11:4D:E8:5A:60:2F:91:CC:08:7E:D4:12:B3:9A:44:6F:E0:71:5D:C8:2A:9E:03:B7:6C:58:F1',
+    notAfter: '2026-12-08T00:00:00.000Z',
+    days: 7,
+  },
+  'workspace.retention_warning': { workspaceId: WORKSPACE, workspaceName: 'payments-service', deleteAfter: '2027-01-29T09:30:00.000Z', days: 60 },
+  'org.deletion_scheduled': { orgId: '0195d8a4-6c1e-7a00-8000-0000000000a1', hardDeleteAfter: '2026-12-08T09:30:00.000Z' },
+  'privacy.breach_notice': { incident: 'INC-2026-12-01', detectedAt: '2026-12-01T08:15:00.000Z', data: ['personal', 'customer-content', 'credential'] },
+  'sso.break_glass_used': {
+    providerId: '01934f5e-7a1b-7c3d-8e9f-0000000000e1',
+    providerName: 'Acme Okta',
+    ownerId: '01934f5e-7a1b-7c3d-8e9f-0000000000f1',
+    ownerName: 'Dana Owner',
+    via: 'session',
+    usedAt: '2026-12-01T09:30:00.000Z',
+  },
+  'specs.suggestion.decided': { ...SPEC_DOCUMENT, suggestionId: '0195d8a4-6c1e-7a00-8000-0000000000b2', decision: 'accepted', count: 3, deciderName: 'Dana Owner' },
+  'specs.suggestion.proposed': { ...SPEC_DOCUMENT, suggestionId: '0195d8a4-6c1e-7a00-8000-0000000000b3', source: 'agent', reason: 'proposed' },
+  'specs.comment.mentioned': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
+  'specs.comment.replied': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Ben Editor' },
+  'specs.comment.resolved': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
+  'specs.review.requested': { ...SPEC_DOCUMENT, actorName: 'Ben Editor' },
+  'specs.phase.approved': { ...SPEC_DOCUMENT, actorName: 'Dana Owner' },
+  'specs.phase.reopened': { ...SPEC_DOCUMENT, actorName: 'Ada Admin' },
+  'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
+  'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
+  'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
 }

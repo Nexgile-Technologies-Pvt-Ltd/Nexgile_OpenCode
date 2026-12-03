@@ -1,0 +1,216 @@
+/**
+ * The logic of the repository views (SPC-13 step 6), apart from React so the unit tests check it: a spec's status line
+ * for one repository, the words for an export's or import's refusal (by code and `details.reason`, never the English
+ * message), the import plan grouped by result, the resolution an apply sends for a conflicting file, and a conflict
+ * region's two sides as rows (`sideBySideRows`, as the History tab's compare view).
+ */
+import type { SpecExport, SpecImport, SpecImportChunk, SpecImportFile, SpecImportFileStatus, SpecImportRefusal, SpecImportResolution, SpecRepoStatus } from '@nexgile/platform-client'
+import { hasConflictMarkers } from '@nexgile/shared/artifacts/merge3'
+import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
+import { codeOf, detailString, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+export const shortSha = (sha: string): string => sha.slice(0, 7)
+
+// ── the status line ─────────────────────────────────────────────────────────
+
+export type StatusItem =
+  | { kind: 'removed' }
+  | { kind: 'neverSynced' }
+  | { kind: 'inSync'; ref: string | null; sha: string }
+  | { kind: 'changedHere'; count: number; sha: string }
+  | { kind: 'exporting' }
+  | { kind: 'pullRequest'; number: number; url: string }
+  | { kind: 'exportFailed'; error: string }
+  | { kind: 'changedThere'; count: number; importId: string | null }
+
+/**
+ * What the spec page says about one repository, in order: the last sync ("In sync with main at abc1234", or how many
+ * documents changed here since), the newest export (running, its open pull request, or why it failed) and what the
+ * repository changed since the last sync (with Import).
+ */
+export function statusItems(s: SpecRepoStatus): StatusItem[] {
+  if (s.removed) return [{ kind: 'removed' }]
+  const items: StatusItem[] = []
+  if (!s.sync) items.push({ kind: 'neverSynced' })
+  else if (s.changedHere > 0) items.push({ kind: 'changedHere', count: s.changedHere, sha: shortSha(s.sync.commitSha) })
+  else items.push({ kind: 'inSync', ref: s.sync.ref, sha: shortSha(s.sync.commitSha) })
+  const e = s.lastExport
+  if (e?.status === 'running') items.push({ kind: 'exporting' })
+  else if ((e?.status === 'opened' || e?.status === 'updated') && e.pullRequest) items.push({ kind: 'pullRequest', number: e.pullRequest.number, url: e.pullRequest.url })
+  // a refusal for changed files is said by the item below
+  else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed') items.push({ kind: 'exportFailed', error: e.error })
+  if (s.changedThere.length > 0) items.push({ kind: 'changedThere', count: s.changedThere.length, importId: s.pendingImport?.id ?? null })
+  return items
+}
+
+// ── refusals ────────────────────────────────────────────────────────────────
+
+export interface RepoProblem extends SpecsProblem {
+  /** The files a refusal names (`repository_changed`, `unresolved_conflicts`). */
+  paths?: string[]
+  /** `repository_changed`: the export can import first, or go again overwriting the files. */
+  changedInRepository?: boolean
+}
+
+const CODE_KEYS: Readonly<Record<string, string>> = {
+  path_not_allowed: 'specs.repo.errors.pathNotAllowed',
+  import_too_large: 'specs.repo.errors.importTooLarge',
+  unresolved_conflicts: 'specs.repo.errors.unresolvedConflicts',
+  stale_revision: 'specs.repo.errors.staleRevision',
+  document_locked: 'specs.repo.errors.documentLocked',
+  abandoned: 'specs.repo.errors.abandoned',
+  feature_disabled: 'specs.repo.errors.disabled',
+  limit_reached: 'specs.repo.errors.limitReached',
+}
+
+const REASON_KEYS: Readonly<Record<string, string>> = {
+  installation_suspended: 'specs.repo.errors.installationSuspended',
+  installation_removed: 'specs.repo.errors.installationRemoved',
+  repository_removed: 'specs.repo.errors.repositoryRemoved',
+  provider_not_supported: 'specs.repo.errors.providerNotSupported',
+  nothing_to_export: 'specs.repo.errors.nothingToExport',
+  github_refused: 'specs.repo.errors.githubRefused',
+  github_rate_limited: 'specs.repo.errors.githubUnavailable',
+  github_unavailable: 'specs.repo.errors.githubUnavailable',
+  github_app_not_configured: 'specs.repo.errors.githubNotConfigured',
+  path_taken: 'specs.repo.errors.pathTaken',
+  branch_taken: 'specs.repo.errors.githubRefused',
+  import_applied: 'specs.repo.errors.importApplied',
+  import_discarded: 'specs.repo.errors.importDiscarded',
+}
+
+const pathsOf = (error: unknown): string[] => {
+  const paths = (error as { details?: { paths?: unknown } } | null)?.details?.paths
+  return Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []
+}
+
+/** The words for a failed export, import or apply call, or for a failed export read back (`{ code, details }`). */
+export function repoProblem(error: unknown): RepoProblem {
+  const code = codeOf(error)
+  const reason = reasonOf(error)
+  if (code === 'repository_changed') {
+    const paths = pathsOf(error)
+    return { key: 'specs.repo.errors.repositoryChanged', values: { count: paths.length }, paths, changedInRepository: true }
+  }
+  if (code === 'secret_in_export') {
+    const path = detailString(error, 'path') ?? ''
+    const line = (error as { details?: { line?: unknown } }).details?.line
+    return typeof line === 'number' ? { key: 'specs.repo.errors.secretInExportLine', values: { path, line } } : { key: 'specs.repo.errors.secretInExport', values: { path } }
+  }
+  if (code === 'export_running') {
+    if (reason === 'import_running') return { key: 'specs.repo.errors.importRunning', retryable: true }
+    const name = (error as { details?: { startedBy?: { name?: unknown } | null } }).details?.startedBy?.name
+    return typeof name === 'string' && name ? { key: 'specs.repo.errors.exportRunningBy', values: { name }, retryable: true } : { key: 'specs.repo.errors.exportRunning', retryable: true }
+  }
+  if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
+  if (code === 'not_found' && reason === 'base_branch_not_found') return { key: 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
+  if (code === 'not_found' && reason === 'ref_not_found') return { key: 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
+  if (code === 'rate_limited') return { key: 'specs.repo.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) }, retryable: true }
+  if (reason && Object.hasOwn(REASON_KEYS, reason)) {
+    const retryable = code === 'unavailable' || statusOf(error) === 503
+    return { key: REASON_KEYS[reason]!, ...(retryable ? { retryable } : {}) }
+  }
+  if (code && Object.hasOwn(CODE_KEYS, code)) return { key: CODE_KEYS[code]! }
+  return specsProblem(error)
+}
+
+/** A failed export read back (`specs.exports.get`) as the refusal its route would have answered. */
+export const exportProblem = (e: Pick<SpecExport, 'error' | 'errorDetails'>): RepoProblem => repoProblem({ code: e.error ?? 'internal', details: e.errorDetails ?? {} })
+
+/** The export's result: still running, a pull request, or a refusal. */
+export function exportOutcome(e: SpecExport): { kind: 'running' } | { kind: 'pullRequest'; number: number; url: string; updated: boolean } | { kind: 'failed'; problem: RepoProblem } {
+  if (e.status === 'running') return { kind: 'running' }
+  if (e.pullRequest && e.status !== 'failed') return { kind: 'pullRequest', number: e.pullRequest.number, url: e.pullRequest.url, updated: e.status === 'updated' }
+  return { kind: 'failed', problem: exportProblem(e) }
+}
+
+// ── the import plan ─────────────────────────────────────────────────────────
+
+export const IMPORT_STATUS_KEYS: Readonly<Record<SpecImportFileStatus, string>> = {
+  new: 'specs.repo.import.status.new',
+  unchanged: 'specs.repo.import.status.unchanged',
+  fast_forward: 'specs.repo.import.status.fastForward',
+  tasks_status_only: 'specs.repo.import.status.tasksStatusOnly',
+  merged: 'specs.repo.import.status.merged',
+  conflict: 'specs.repo.import.status.conflict',
+  refused: 'specs.repo.import.status.refused',
+}
+
+export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
+  too_large: 'specs.repo.import.refusal.tooLarge',
+  invalid_name: 'specs.repo.import.refusal.invalidName',
+  not_a_file: 'specs.repo.import.refusal.notAFile',
+  unknown_file: 'specs.repo.import.refusal.unknownFile',
+  invalid_text: 'specs.repo.import.refusal.invalidText',
+  invalid_workflow: 'specs.repo.import.refusal.invalidWorkflow',
+  type_changed: 'specs.repo.import.refusal.typeChanged',
+  document_locked: 'specs.repo.import.refusal.documentLocked',
+}
+
+/** The plan's order on screen: what needs a decision first, then what changes, then the rest. */
+const STATUS_ORDER: readonly SpecImportFileStatus[] = ['conflict', 'new', 'fast_forward', 'tasks_status_only', 'merged', 'refused', 'unchanged']
+
+export function sortedPlan(files: readonly SpecImportFile[]): SpecImportFile[] {
+  return [...files].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/** How many files have each result. */
+export function planCounts(files: readonly SpecImportFile[]): Record<SpecImportFileStatus, number> {
+  const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0])) as Record<SpecImportFileStatus, number>
+  for (const f of files) counts[f.status] += 1
+  return counts
+}
+
+/** Whether applying would change anything (every file unchanged or refused: nothing to apply). */
+export function planChangesSomething(i: Pick<SpecImport, 'files'>): boolean {
+  return i.files.some((f) => f.status !== 'unchanged' && f.status !== 'refused')
+}
+
+// ── resolving conflicts ─────────────────────────────────────────────────────
+
+/** What the person chose for one conflicting file: a side for all of it, a side per region, or text typed by hand. */
+export type ConflictChoice = { kind: 'take'; side: 'mine' | 'theirs' } | { kind: 'regions'; sides: Array<'mine' | 'theirs' | null> } | { kind: 'edit'; text: string }
+
+/** The regions of a conflicting file (the `conflict` chunks), in order. */
+export const conflictRegions = (f: Pick<SpecImportFile, 'chunks'>) => f.chunks.filter((c): c is Extract<SpecImportChunk, { kind: 'conflict' }> => c.kind === 'conflict')
+
+/** The file's text with one side per region (`theirs` or `mine` everywhere when `sides` names none). */
+export function textWith(f: Pick<SpecImportFile, 'chunks'>, sides: ReadonlyArray<'mine' | 'theirs' | null>, fallback: 'mine' | 'theirs' = 'mine'): string {
+  let i = 0
+  return f.chunks.map((c) => (c.kind === 'merged' ? c.text : (sides[i++] ?? fallback) === 'theirs' ? c.theirs : c.mine)).join('')
+}
+
+/** The resolution the apply sends for a choice, or null while the choice is not complete (a region without a side, text with conflict markers or empty). */
+export function resolutionOf(f: Pick<SpecImportFile, 'chunks'>, choice: ConflictChoice | undefined): SpecImportResolution | null {
+  if (!choice) return null
+  if (choice.kind === 'take') return { take: choice.side }
+  if (choice.kind === 'regions') {
+    const n = conflictRegions(f).length
+    if (choice.sides.length !== n || choice.sides.some((s) => s === null)) return null
+    return { regions: choice.sides as Array<'mine' | 'theirs'> }
+  }
+  // the server refuses markers too (merge3's rule)
+  if (hasConflictMarkers(choice.text)) return null
+  return { text: choice.text }
+}
+
+/** Every conflicting file's resolution, or the paths still unresolved. */
+export function resolutionsFor(files: readonly SpecImportFile[], choices: Readonly<Record<string, ConflictChoice>>): { resolutions: Record<string, SpecImportResolution>; missing: string[] } {
+  const resolutions: Record<string, SpecImportResolution> = {}
+  const missing: string[] = []
+  for (const f of files) {
+    if (f.status !== 'conflict') continue
+    const r = resolutionOf(f, choices[f.path])
+    if (r) resolutions[f.path] = r
+    else missing.push(f.path)
+  }
+  return { resolutions, missing }
+}
+
+/** A conflict region side by side: the text here on the left, the repository's on the right. */
+export function regionRows(region: { mine: string; theirs: string }): SideBySideRow[] {
+  return sideBySideRows(diffLines(region.mine, region.theirs))
+}
+
+export { hasConflictMarkers }

@@ -108,7 +108,7 @@ test('Scheduled tasks tab: schedule in words, Run now, Edit, History, templates,
 
   // Run now starts a session in the project right away, and the row shows the result.
   const before = new Set(findSessionDirs(profile.configDir))
-  await window.getByRole('button', { name: `Run ${TEMPLATE} now` }).click()
+  await window.getByRole('button', { name: `Run now: ${TEMPLATE}`, exact: true }).click()
   await expect(window.getByText(`Started a run of ${TEMPLATE}`)).toBeVisible()
   await expect.poll(() => findSessionDirs(profile.configDir).filter(d => !before.has(d)).length, { timeout: 20_000 }).toBe(1)
   const runDir = findSessionDirs(profile.configDir).find(d => !before.has(d))!

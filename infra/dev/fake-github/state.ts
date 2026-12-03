@@ -88,6 +88,8 @@ export class FakeState {
   readonly pulls: Pull[] = []
   readonly checkRuns: CheckRun[] = []
   readonly statuses: CommitStatus[] = []
+  /** Installations uninstalled through `DELETE /app/installations/:id` (OPS-07's deletion job), in call order. */
+  readonly uninstalled: number[] = []
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
@@ -126,6 +128,19 @@ export class FakeState {
       ? this.fixtures.repositories.filter(r => r.fullName.split('/')[0]!.toLowerCase() === inst.account.toLowerCase()).map(r => r.fullName)
       : inst.repositories
     return names.map(n => this.repo(n)).filter((r): r is FixtureRepository => !!r)
+  }
+
+  /**
+   * Uninstall the App from an installation, as `DELETE /app/installations/:id` does on GitHub: the installation and
+   * its tokens are gone and its id is recorded in `uninstalled`. False for an unknown installation.
+   */
+  uninstall(id: number): boolean {
+    const index = this.fixtures.installations.findIndex(i => i.id === id)
+    if (index < 0) return false
+    this.fixtures.installations.splice(index, 1)
+    for (const [token, t] of this.installationTokens) if (t.installationId === id) this.installationTokens.delete(token)
+    this.uninstalled.push(id)
+    return true
   }
 
   /** Installations whose `GET /user/installations` lists this person. */

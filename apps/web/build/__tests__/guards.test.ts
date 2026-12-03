@@ -4,9 +4,10 @@
  * of the fixtures in ./fixtures, as `bun run web:build` would.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, findForbiddenWebModules, webBuildGuards } from '../guards'
+import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -81,6 +82,34 @@ describe('bundleReport', () => {
   })
 })
 
+describe('devEndpointHostsProblem (WEB-06)', () => {
+  const hosts = '127.0.0.1:4120,host.docker.internal:4120'
+
+  test('a production or staging build with the local stack\'s model addresses is refused, naming the variable', () => {
+    for (const environment of ['production', 'staging', ' Production ']) {
+      const problem = devEndpointHostsProblem({ NEXGILE_ENV: environment, NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: hosts })
+      expect(problem, environment).toContain('NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS')
+      expect(problem, environment).toContain('development builds only')
+    }
+  })
+
+  test('a development or test build may set it, and a production build without it passes', () => {
+    expect(devEndpointHostsProblem({ NEXGILE_ENV: 'development', NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: hosts })).toBeNull()
+    expect(devEndpointHostsProblem({ NEXGILE_ENV: 'test', NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: hosts })).toBeNull()
+    expect(devEndpointHostsProblem({ NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: hosts })).toBeNull()
+    expect(devEndpointHostsProblem({ NEXGILE_ENV: 'production' })).toBeNull()
+    expect(devEndpointHostsProblem({ NEXGILE_ENV: 'production', NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: '  ' })).toBeNull()
+  })
+
+  test('the staging and production build values (infra/deploy/web-env) list it empty, so their builds pass', () => {
+    for (const environment of ['staging', 'production']) {
+      const values = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../infra/deploy/web-env', `${environment}.json`), 'utf8')) as Record<string, string>
+      expect(values.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS, environment).toBe('')
+      expect(devEndpointHostsProblem({ NEXGILE_ENV: environment, ...values }), environment).toBeNull()
+    }
+  })
+})
+
 describe('webBuildGuards in a real build', () => {
   const run = (fixture: string) =>
     build({
@@ -123,5 +152,31 @@ describe('webBuildGuards in a real build', () => {
   test('passes a clean module', async () => {
     const output = await run('clean')
     expect(output.output.some(item => item.fileName === 'bundle-report.json')).toBe(true)
+  }, 60_000)
+
+  test('fails a production build with NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS set, and passes it in development (WEB-06)', async () => {
+    const saved = { env: process.env.NEXGILE_ENV, hosts: process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS }
+    const runWithEnv = () => build({
+      configFile: false,
+      logLevel: 'silent',
+      root: resolve(FIXTURES, 'clean'),
+      envPrefix: 'NEXGILE_WEB_PUBLIC_',
+      plugins: [webBuildGuards()],
+      build: { write: false, rollupOptions: { input: resolve(FIXTURES, 'clean', 'index.js') } },
+    }) as Promise<Rollup.RollupOutput>
+    try {
+      process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS = '127.0.0.1:4120,host.docker.internal:4120'
+      process.env.NEXGILE_ENV = 'production'
+      const failure = await runWithEnv().then(() => null, (error: Error) => error)
+      expect(failure?.message).toContain('NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS is set in a production build')
+      process.env.NEXGILE_ENV = 'development'
+      const output = await runWithEnv()
+      expect(output.output.some(item => item.fileName === 'bundle-report.json')).toBe(true)
+    } finally {
+      if (saved.env === undefined) delete process.env.NEXGILE_ENV
+      else process.env.NEXGILE_ENV = saved.env
+      if (saved.hosts === undefined) delete process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS
+      else process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS = saved.hosts
+    }
   }, 60_000)
 })

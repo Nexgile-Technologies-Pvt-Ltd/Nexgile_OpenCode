@@ -1,0 +1,25 @@
+# Alerts as code for the hosted code index (SAG-07, apps/platform-api/src/code-index). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and
+# apps/platform-api/src/code-index/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, workspace or repository: the counters are by result only. Dead PLT-02 jobs of the
+# kind `code_index.refresh` are ticketed by the "Dead jobs" rule already.
+
+groups:
+  - name: code-index
+    rules:
+      - alert: CodeIndexSearchesFailing
+        expr: |
+          (
+            sum(increase(code_index_search_total{job="nexgile-platform-api",result="error"}[1h]))
+            /
+            sum(increase(code_index_search_total{job="nexgile-platform-api"}[1h]))
+          ) > 0.1
+          and
+          sum(increase(code_index_search_total{job="nexgile-platform-api"}[1h])) >= 50
+        labels: { severity: ticket, owner: SAG-07, service: nexgile-platform-api }
+        annotations:
+          title: Code searches failing
+          summary: 'More than 10% of code index searches failed in the last hour.'
+          description: '{{ $value | humanizePercentage }} of the searches of the last hour got no answer from the runner, or a refusal; agent design drafts go on without code snippets. The code_index.search lines with result="error" carry the workspace ids and the runner''s reason.'
+          runbook_url: docs/runbooks/code-index.md

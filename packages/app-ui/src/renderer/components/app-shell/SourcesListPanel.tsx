@@ -19,6 +19,7 @@ import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 import { useAtomValue } from 'jotai'
 import { projectMcpReviewsAtom, reviewForProjectRoot } from '@/atoms/project-mcp'
 import { navigate, routes } from '@/lib/navigate'
+import { useRoleAllows } from '@/host'
 
 /** Source type, shown as the row's trailing meta (MCP · API · Folder) */
 const SOURCE_TYPE_LABEL_KEYS: Record<string, string> = {
@@ -67,6 +68,8 @@ export function SourcesListPanel({
   const { workspaces, activeWorkspaceId } = useAppShellContext()
   const hasOtherWorkspaces = workspaces.length > 1
   const isMcpServerAllowed = useMcpServerAllowed()
+  // Adding a source changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayAddSource = useRoleAllows('sources:create')
   const projectMcpReviews = useAtomValue(projectMcpReviewsAtom)
 
   // Send to Workspace dialog state
@@ -99,7 +102,7 @@ export function SourcesListPanel({
       selectedId={selectedSourceSlug}
       onItemClick={onSourceClick}
       className={className}
-      containerProps={{ 'data-list-role': 'sources' }}
+      containerProps={{ 'data-list-role': 'sources', 'aria-label': t('sidebar.sources') }}
       emptyState={
         <EntityListEmptyScreen
           icon={<DatabaseZap />}
@@ -107,7 +110,7 @@ export function SourcesListPanel({
           description={t('sourcesList.emptyDescription')}
           docKey="sources"
         >
-          {workspaceRootPath && (
+          {workspaceRootPath && mayAddSource && (
             <EditPopover
               align="center"
               trigger={

@@ -6,7 +6,7 @@
  * `TodoWrite` list (`PI_TOOL_NAME_MAP`, `checklistInputAsTodoWrite`).
  */
 
-import { Type } from '@earendil-works/pi-ai';
+import { Type } from 'typebox';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import {
   UPDATE_TODO_LIST_DESCRIPTION,

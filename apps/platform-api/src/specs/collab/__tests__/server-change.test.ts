@@ -1,9 +1,10 @@
 /**
  * SPC-02 M2 (step 9) with storage in memory: a server change is one CRDT transaction, stored once as `server`,
- * broadcast to every connection and materialized at once. The service and the database side are in
+ * broadcast to every connection and materialized at once; one that cannot be stored reaches no connection (SPC-04). The service and the database side are in
  * collab.integration.ts; a change seen by another instance is in fanout.test.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { ServerChangeStoredError } from '../room.ts'
 import { appendLine, conn, md, syncMsg, tick, unloadRooms, world } from './room-helpers.ts'
 
 afterEach(unloadRooms)
@@ -40,6 +41,94 @@ describe('applyServer', () => {
     expect(out).toEqual({ revision: 1, changed: false })
     expect(storage.rows).toEqual([])
     expect(storage.materialized).toEqual([])
+  })
+
+  test('a change that cannot be stored reaches no connection and leaves the document as it was (SPC-04)', async () => {
+    const { room, storage, join } = world(FAST)
+    const a = join(conn('a'))
+    const before = md(room.doc)
+    storage.mode = 'fail'
+    await expect(room.applyServer({ kind: 'suggestions' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nNot stored.\n`, kind, 'ignored'))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(md(room.doc)).toBe(before)
+    expect(md(a.doc)).toBe(before)
+    expect(storage.rows).toEqual([])
+    expect(storage.materialized).toEqual([])
+    storage.mode = 'ok'
+    const out = await room.applyServer({ kind: 'suggestions' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nStored.\n`, kind, 'ignored'))
+    expect(out.changed).toBe(true)
+    expect(md(a.doc)).toContain('Stored.')
+    expect(md(a.doc)).not.toContain('Not stored.')
+    expect(storage.rows).toHaveLength(1)
+  })
+
+  test('a change whose mutate throws changes nothing', async () => {
+    const { room, storage, join } = world(FAST)
+    const a = join(conn('a'))
+    const before = md(room.doc)
+    await expect(
+      room.applyServer({ kind: 'suggestions' }, ({ doc, adapter, kind }) => {
+        adapter.applyMarkdown(doc, `${md(doc)}\nHalf.\n`, kind, 'ignored')
+        throw new Error('refused after writing')
+      }),
+    ).rejects.toThrow('refused after writing')
+    expect(md(room.doc)).toBe(before)
+    expect(md(a.doc)).toBe(before)
+    expect(storage.rows).toEqual([])
+  })
+
+  test('a change stored before its Markdown copy is written rejects with ServerChangeStoredError, and every connection has it', async () => {
+    const { room, storage, join } = world(FAST)
+    const a = join(conn('a'))
+    storage.materializeMode = 'fail'
+    const err = await room.applyServer({ kind: 'suggestions', ref: 's-1' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nStored, not copied.\n`, kind, 'ignored')).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ServerChangeStoredError)
+    expect(err).toMatchObject({ code: 'unavailable' })
+    expect(storage.rows).toHaveLength(1)
+    expect(md(a.doc)).toContain('Stored, not copied.')
+    // the copy follows once the database answers again
+    storage.materializeMode = 'ok'
+    expect(await room.materialize()).toBeGreaterThan(1)
+    expect(storage.markdown).toContain('Stored, not copied.')
+  })
+
+  test('a held room does not unload while a change runs; released, it unloads after the idle time (SPC-04)', async () => {
+    const { room, storage, unloaded } = world({ ...FAST, roomUnloadMs: 20 })
+    // the idle unload was due (no connection), then a server change took the room
+    room.releaseIfUnused()
+    room.hold()
+    await tick(60)
+    expect(room.closing).toBe(false)
+    expect(unloaded).toEqual([])
+    const out = await room.applyServer({ kind: 'suggestions', ref: 's-2' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nHeld.\n`, kind, 'ignored'))
+    expect(out.changed).toBe(true)
+    expect(storage.markdown).toContain('Held.')
+    // a second holder keeps it too
+    room.hold()
+    room.release()
+    await tick(60)
+    expect(unloaded).toEqual([])
+    room.release()
+    await tick(60)
+    expect(unloaded).toEqual([room])
+  })
+
+  test('a change stored while the room starts closing still gets its Markdown copy', async () => {
+    const { room, storage } = world(FAST)
+    const store = storage.store.bind(storage)
+    let open!: () => void
+    const gate = new Promise<void>((resolve) => (open = resolve))
+    storage.store = async (...args: Parameters<typeof store>) => {
+      await gate
+      return store(...args)
+    }
+    const change = room.applyServer({ kind: 'suggestions' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\nStored while closing.\n`, kind, 'ignored'))
+    await tick(5)
+    const unloading = room.unload('idle')
+    open()
+    await change
+    await unloading
+    expect(storage.rows).toHaveLength(1)
+    expect(storage.markdown).toContain('Stored while closing.')
   })
 
   test('a room that is unloading refuses a change (503 unavailable)', async () => {

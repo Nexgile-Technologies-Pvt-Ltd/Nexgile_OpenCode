@@ -130,7 +130,7 @@ test('Usage: spend is the sum of the sessions; a reached cost limit stops the ne
   await window.getByTestId('project-card').filter({ hasText: PROJECT }).click()
   await openProjectPanel(window, 'schedules')
   const sessionsBefore = findSessionDirs(profile.configDir).length
-  await window.getByRole('button', { name: `Run ${TASK} now` }).click()
+  await window.getByRole('button', { name: `Run now: ${TASK}`, exact: true }).click()
   // THR-20: a run that cannot start is Skipped with its reason, not Failed.
   await expect(window.getByText(`${TASK} did not run`)).toBeVisible()
   await expect(window.getByText('has reached its $2.00 cost limit', { exact: false }).first()).toBeVisible()

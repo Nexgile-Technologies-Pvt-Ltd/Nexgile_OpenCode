@@ -11,10 +11,14 @@ import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
 import { FlagService, staticFlagSource } from '../flags/flags.ts'
-import { bindRoutes, isAllowedRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
+import { bindRoutes, isAllowedRedirect, isRegisteredRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
 import type { AppEnv } from './context.ts'
 import { createDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
+import { createOAuthMetrics } from '../modules/oauth/metrics.ts'
+import { newCredential } from '../modules/oauth/tokens.ts'
+import type { OAuthVerifier } from '../modules/oauth/verify.ts'
+import { MetricsRegistry } from '../observability/metrics.ts'
 
 function bind(routes: RouteTable, handlers: Record<string, unknown>, listener: 'public' | 'internal' = 'public', config = testConfig()) {
   const { logger, entries } = createCapturingLogger()
@@ -48,6 +52,20 @@ const sessionHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
   ({ authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }), ...overrides }) as HandlerDef
 
 describe('startup refusals', () => {
+  test("cors 'any' (HND-06) only on public routes, which read no cookie; logged at startup", () => {
+    const pub = defineRoute({ id: 'things.doc', method: 'GET', path: '/api/v1/doc', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none', cors: 'any' })
+    const pubHandler = sessionHandler({ authz: { public: 'a public document' }, audit: null })
+    const { bound, logs } = bind({ 'things.doc': pub }, { 'things.doc': pubHandler })
+    expect(bound[0]?.corsAny).toBe(true)
+    expect(logs().find((l) => l.event === 'route_bound')?.cors).toBe('any origin, no credentials')
+    for (const auth of ['session', 'session_or_token'] as const) {
+      const route = defineRoute({ ...postRoute, auth, cors: 'any', ...(auth === 'session_or_token' ? { scopes: ['org:read'] } : {}) })
+      expect(bindError({ 'things.make': route }, { 'things.make': sessionHandler() }).message).toContain("cors 'any' is only for public routes")
+    }
+    const odd = { ...pub, cors: 'everyone' } as unknown as typeof pub
+    expect(bindError({ 'things.doc': odd }, { 'things.doc': pubHandler }).message).toContain("cors must be 'any'")
+  })
+
   test('a route without a handler', () => {
     const err = bindError({ 'things.make': postRoute }, {})
     expect(err.message).toContain('things.make')
@@ -632,6 +650,198 @@ describe('redirects', () => {
     expect(isAllowedRedirect('http://localhost:8080/x', origins, 'production')).toBe(false)
     expect(isAllowedRedirect('', origins, 'test')).toBe(false)
     expect(isAllowedRedirect('/'.padEnd(5000, 'a'), origins, 'test')).toBe(false)
+  })
+})
+
+describe('dynamicRedirect: one more origin per answer, read by the handler (PLT-18)', () => {
+  const go = defineRoute({ id: 'things.go', method: 'GET', path: '/api/v1/go', query: z.strictObject({ to: z.string(), allow: z.string().optional() }), response: { kind: 'redirect' }, status: 302, auth: 'public', scope: 'user' })
+  const handler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: { public: 'test' },
+      rateLimit: { key: 'ip', limit: 100, windowSeconds: 60 },
+      audit: null,
+      dynamicRedirect: { reason: "an organisation's identity provider" },
+      handle: async (_ctx: unknown, input: { query: { to: string; allow?: string } }) => ({ location: input.query.to, ...(input.query.allow ? { allowOrigin: input.query.allow } : {}) }),
+      ...overrides,
+    }) as HandlerDef
+  const t = (h: HandlerDef = handler()) => buildTestApp({ routes: { 'things.go': go }, handlers: { 'things.go': h } })
+  const at = (to: string, allow?: string) => `/api/v1/go?to=${encodeURIComponent(to)}${allow ? `&allow=${encodeURIComponent(allow)}` : ''}`
+
+  test('the named origin is allowed for that answer only, with the other rules', async () => {
+    const app = t()
+    expect((await app.request(at('https://idp.acme.test/authorize?x=1', 'https://idp.acme.test/issuer'))).headers.get('location')).toBe('https://idp.acme.test/authorize?x=1')
+    expect((await app.request(at('https://idp.acme.test/authorize'))).status).toBe(500)
+    expect((await app.request(at('https://evil.example/x', 'https://idp.acme.test'))).status).toBe(500)
+    expect((await app.request(at('https://user@idp.acme.test/', 'https://idp.acme.test'))).status).toBe(500)
+    expect((await app.request(at('/local', 'not a url'))).status).toBe(302)
+  })
+
+  test('without dynamicRedirect allowOrigin is ignored; startup refuses it on other routes and without a reason', async () => {
+    const { dynamicRedirect: _, ...plain } = handler()
+    expect((await t(plain as HandlerDef).request(at('https://idp.acme.test/a', 'https://idp.acme.test'))).status).toBe(500)
+    const json = defineRoute({ id: 'things.json', method: 'GET', path: '/api/v1/json', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'user' })
+    expect(bindError({ 'things.json': json }, { 'things.json': handler() }).message).toContain('dynamicRedirect is only for redirect routes')
+    expect(bindError({ 'things.go': go }, { 'things.go': handler({ dynamicRedirect: { reason: '' } }) }).message).toContain('needs a reason')
+    const { logs } = bind({ 'things.go': go }, { 'things.go': handler() })
+    expect(logs().find((l) => l.event === 'route_bound')?.dynamic_redirect).toBe("an organisation's identity provider")
+  })
+})
+
+describe('registeredRedirect: back to a URI the caller registered (HND-06)', () => {
+  const go = defineRoute({ id: 'things.go', method: 'GET', path: '/api/v1/go', query: z.strictObject({ to: z.string(), target: z.string().optional() }), response: { kind: 'redirect' }, status: 302, auth: 'public', scope: 'none' })
+  const handler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: { public: 'test' },
+      rateLimit: { key: 'ip', limit: 100, windowSeconds: 60 },
+      audit: null,
+      registeredRedirect: { reason: "an OAuth client's redirect URI" },
+      handle: async (_ctx: unknown, input: { query: { to: string; target?: string } }) => ({ location: input.query.to, ...(input.query.target ? { allowTarget: input.query.target } : {}) }),
+      ...overrides,
+    }) as HandlerDef
+  const t = (h: HandlerDef = handler()) => buildTestApp({ routes: { 'things.go': go }, handlers: { 'things.go': h } })
+  const at = (to: string, target?: string) => `/api/v1/go?to=${encodeURIComponent(to)}${target ? `&target=${encodeURIComponent(target)}` : ''}`
+
+  test('the target itself, or with query parameters added, whatever its scheme (loopback http, private-use)', async () => {
+    const app = t()
+    for (const [to, target] of [
+      ['http://localhost:6477/callback?error=access_denied&state=s', 'http://localhost:6477/callback'],
+      ['http://127.0.0.1:9/cb?code=x', 'http://127.0.0.1:9/cb'],
+      ['com.example.app:/cb?error=invalid_scope', 'com.example.app:/cb'],
+      ['https://client.example.com/cb?tenant=1&error=x', 'https://client.example.com/cb?tenant=1'],
+      ['https://client.example.com/cb', 'https://client.example.com/cb'],
+    ]) {
+      const res = await app.request(at(to!, target))
+      expect([to, res.status]).toEqual([to, 302])
+      expect(res.headers.get('location')).toBe(to!)
+    }
+  })
+
+  test('anything else is refused', async () => {
+    const app = t()
+    for (const [to, target] of [
+      ['https://evil.example/cb?code=x', 'https://client.example.com/cb'],
+      ['https://client.example.com/cb2?code=x', 'https://client.example.com/cb'],
+      ['https://client.example.com/cb/x?code=x', 'https://client.example.com/cb'],
+      ['https://client.example.com/cb?code=x#frag', 'https://client.example.com/cb'],
+      ['javascript:alert(1)?x=1', 'javascript:alert(1)'],
+      ['data:text/html,hi?x', 'data:text/html,hi'],
+      ['https://user@client.example.com/cb?x=1', 'https://user@client.example.com/cb'],
+      ['http://localhost:6477/callback?x=1', undefined],
+    ]) {
+      expect([to, (await app.request(at(to!, target))).status]).toEqual([to, 500])
+    }
+  })
+
+  test('isRegisteredRedirect refuses control characters, backslashes and spaces on either side', () => {
+    expect(isRegisteredRedirect('http://localhost/cb?x=1', 'http://localhost/cb')).toBe(true)
+    expect(isRegisteredRedirect('http://localhost/cb?x=\u0000', 'http://localhost/cb')).toBe(false)
+    expect(isRegisteredRedirect('http://localhost/cb?x=a b', 'http://localhost/cb')).toBe(false)
+    expect(isRegisteredRedirect('http://localhost/cb\\?x', 'http://localhost/cb\\')).toBe(false)
+    expect(isRegisteredRedirect('not a uri?x', 'not a uri')).toBe(false)
+    expect(isRegisteredRedirect(undefined, 'http://localhost/cb')).toBe(false)
+  })
+
+  test('without registeredRedirect allowTarget is ignored; startup refuses it on other routes and without a reason', async () => {
+    const { registeredRedirect: _, ...plain } = handler()
+    expect((await t(plain as HandlerDef).request(at('http://localhost:6477/cb?x=1', 'http://localhost:6477/cb'))).status).toBe(500)
+    const json = defineRoute({ id: 'things.json', method: 'GET', path: '/api/v1/json', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'user' })
+    expect(bindError({ 'things.json': json }, { 'things.json': handler() }).message).toContain('registeredRedirect is only for redirect routes')
+    expect(bindError({ 'things.go': go }, { 'things.go': handler({ registeredRedirect: { reason: '' } }) }).message).toContain('needs a reason')
+    const { logs } = bind({ 'things.go': go }, { 'things.go': handler() })
+    expect(logs().find((l) => l.event === 'route_bound')?.registered_redirect).toBe("an OAuth client's redirect URI")
+  })
+})
+
+describe('oauth routes: an OAuth access token holding one of the route\'s OAuth scopes (HND-06)', () => {
+  const tool = (over: Record<string, unknown> = {}) =>
+    defineRoute({ id: 'things.tool', method: 'GET', path: '/mcp/things', response: z.strictObject({ who: z.string() }), auth: 'oauth', scope: 'user', scopes: ['specs:read'], ...over } as never)
+  const handler: HandlerDef = { authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: null, handle: async (ctx: { principal: { kind: string } }) => ({ who: ctx.principal.kind }) } as never
+  const token = newCredential('access')
+  /** The deps of an app whose OAuth verifier takes `token` with `scopes`. */
+  const oauthAs = (scopes: string[]) => {
+    const verifier: OAuthVerifier = {
+      verifyAccessToken: async () => null,
+      check: async (raw) =>
+        raw === token
+          ? { principal: { kind: 'oauth', userId: 'u1', clientId: 'c1', clientName: 'C', grantId: 'g1', scopes: scopes as never, resource: 'http://localhost:8080/mcp', expiresAt: 2_000_000_000 }, outcome: 'ok' }
+          : { principal: null, outcome: 'unknown' },
+    }
+    return { oauth: { metrics: createOAuthMetrics(new MetricsRegistry()), verifier } }
+  }
+
+  test('a token with one of the scopes passes; one without answers 403 with insufficient_scope; no token 401', async () => {
+    const app = (scopes: string[]) => buildTestApp({ routes: { 'things.tool': tool() }, handlers: { 'things.tool': handler }, deps: oauthAs(scopes) })
+    const bearer = { headers: { authorization: `Bearer ${token}` } }
+    const ok = await app(['specs:read', 'specs:write']).request('/mcp/things', bearer)
+    expect([ok.status, await ok.json()]).toEqual([200, { who: 'oauth' }])
+    const narrow = await app(['specs:write']).request('/mcp/things', bearer)
+    expect([narrow.status, narrow.headers.get('www-authenticate')]).toEqual([403, 'Bearer error="insufficient_scope", scope="specs:read"'])
+    expect((await app(['specs:read']).request('/mcp/things')).status).toBe(401)
+  })
+
+  test('startup refuses an oauth route without scopes or with an API token scope; a session_or_token route may list OAuth scopes', () => {
+    expect(bindError({ 'things.tool': tool({ scopes: undefined }) }, { 'things.tool': handler }).message).toContain('is an oauth route without scopes')
+    expect(bindError({ 'things.tool': tool({ scopes: ['org:read'] }) }, { 'things.tool': handler }).message).toContain('scope "org:read" is not an OAuth scope of')
+    expect(bindError({ 'things.tool': tool({ auth: 'session', scopes: ['specs:read'] }) }, { 'things.tool': handler }).message).toContain('only session_or_token and oauth routes take tokens')
+    expect(() => bind({ 'things.tool': tool({ auth: 'session_or_token', path: '/api/v1/things', scopes: ['org:read', 'specs:read'] }) }, { 'things.tool': handler })).not.toThrow()
+    expect(bindError({ 'things.tool': tool({ auth: 'session_or_token', path: '/api/v1/things', scopes: ['specs:nothing'] }) }, { 'things.tool': handler }).message).toContain('scope "specs:nothing" is not in')
+  })
+})
+
+describe('signedOut: a session redirect that takes a caller without a session (WEB-16)', () => {
+  const back = defineRoute({
+    id: 'things.back',
+    method: 'GET',
+    path: '/api/v1/back',
+    response: { kind: 'redirect' },
+    status: 303,
+    auth: 'session',
+    scope: 'user',
+  })
+  const handler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: allow,
+      rateLimit: { key: 'user', limit: 10, windowSeconds: 60 },
+      audit: null,
+      signedOut: { handler: 'a navigation back from another site' },
+      handle: async (ctx: { principal: { kind: string } }) => ({ location: `/done?who=${ctx.principal.kind}` }),
+      ...overrides,
+    }) as HandlerDef
+  /** x-test-user signs in; x-test-refuse is a session cookie the authenticator refuses (401, cookie cleared). */
+  const authenticator = {
+    async authenticate(input: Parameters<typeof testUserAuthenticator.authenticate>[0]) {
+      if (input.request.headers.get('x-test-refuse')) throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': 'sid=; Max-Age=0; Path=/' } })
+      return testUserAuthenticator.authenticate(input)
+    },
+  }
+  const t = (h: HandlerDef = handler()) => buildTestApp({ routes: { 'things.back': back }, handlers: { 'things.back': h }, deps: { authenticator } })
+
+  test('startup refuses it on a route that is not a session GET redirect, and without a reason', () => {
+    const json = defineRoute({ id: 'things.json', method: 'GET', path: '/api/v1/json', response: z.strictObject({ ok: z.boolean() }), auth: 'session', scope: 'user' })
+    expect(bindError({ 'things.json': json }, { 'things.json': handler() }).message).toContain('signedOut is only for')
+    const pub = defineRoute({ ...back, id: 'things.pub', path: '/api/v1/pub', auth: 'public' })
+    expect(bindError({ 'things.pub': pub }, { 'things.pub': handler({ authz: { public: 'test' } }) }).message).toContain('signedOut is only for')
+    expect(bindError({ 'things.back': back }, { 'things.back': handler({ signedOut: { handler: ' ' } }) }).message).toContain('needs a reason')
+    const { logs } = bind({ 'things.back': back }, { 'things.back': handler() })
+    expect(logs().find((l) => l.event === 'route_bound')?.signed_out).toBe('handler: a navigation back from another site')
+  })
+
+  test('no session and a refused session reach the handler as anonymous (the refused cookie cleared); a person as themselves', async () => {
+    const app = t()
+    const none = await app.request('/api/v1/back')
+    expect([none.status, none.headers.get('location'), none.headers.get('set-cookie')]).toEqual([303, '/done?who=anonymous', null])
+    const refused = await app.request('/api/v1/back', { headers: { 'x-test-refuse': '1' } })
+    expect([refused.status, refused.headers.get('location'), refused.headers.get('set-cookie')]).toEqual([303, '/done?who=anonymous', 'sid=; Max-Age=0; Path=/'])
+    const person = await app.request('/api/v1/back', { headers: { 'x-test-user': 'u1' } })
+    expect([person.status, person.headers.get('location')]).toEqual([303, '/done?who=user'])
+  })
+
+  test('without signedOut the same route answers 401 to both', async () => {
+    const { signedOut: _, ...plain } = handler()
+    const app = t(plain as HandlerDef)
+    expect((await app.request('/api/v1/back')).status).toBe(401)
+    const refused = await app.request('/api/v1/back', { headers: { 'x-test-refuse': '1' } })
+    expect([refused.status, refused.headers.get('set-cookie')]).toEqual([401, 'sid=; Max-Age=0; Path=/'])
   })
 })
 

@@ -5,7 +5,7 @@
  * Nothing secret reaches a line:
  * - headers pass `redactSensitiveHeaders` (the shared list in packages/shared/src/utils/redaction.ts; no local list);
  * - free text (the message, error messages and stacks, every string field) passes `redactSecretsInText` plus the token
- *   prefixes of this epic (`nrb_`, `nrs_`, `ngp_`, `ngs_`);
+ *   prefixes of this epic (`nrb_`, `nrs_`, `ngp_`, `ngs_`, HND-06's `ngat_`, `ngrt_`, `ngac_`);
  * - objects pass `redactSensitiveValues` (keys that look like credentials are replaced);
  * - request and response bodies and query strings are never logged (the access line has the route id).
  *
@@ -97,10 +97,11 @@ export interface LoggerOptions {
 }
 
 /**
- * Token prefixes of this epic (runner, runner session, personal and service tokens) and GitLab's (PLT-06: project,
- * group and personal access tokens `glpat-`, deploy tokens `gldt-`).
+ * Token prefixes of this epic (runner, runner session, personal and service tokens), HND-06's OAuth access and refresh
+ * tokens and authorization codes (`ngat_`, `ngrt_`, `ngac_`) and GitLab's (PLT-06: project, group and personal access
+ * tokens `glpat-`, deploy tokens `gldt-`).
  */
-const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [[/\b(nrb_|nrs_|ngp_|ngs_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`]]
+const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [[/\b(nrb_|nrs_|ngp_|ngs_|ngat_|ngrt_|ngac_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`]]
 
 /** What replaces an email address in a line (OPS-04). */
 export const EMAIL_MARKER = '[REDACTED_EMAIL]'

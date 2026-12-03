@@ -160,25 +160,40 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: "HND-01's /mcp route (checks isEnabled when it lands)",
+    enforcedIn: 'mcp/gate.ts, in front of the route binder (with the whole Specs product, `specs.enabled`)',
+  },
+  {
+    key: 'specs.oauth_registration',
+    description:
+      'New OAuth clients (HND-06): while off, dynamic registration answers 503 temporarily_unavailable in the OAuth error body, and authorize shows the error page (registration_disabled) to a client ID metadata document it has not stored yet. Clients already stored, their grants and the desktop app keep signing in, refreshing and verifying.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-02',
+    // Not `gates.routes`: the binder would answer 403 feature_disabled, which OAuth clients do not read (RFC 7591 §3.2.2)
+    enforcedIn: 'modules/oauth/handlers.ts (oauth.register, and oauth.authorize through client-lookup.ts)',
   },
   {
     key: 'specs.agent_drafting',
-    description: 'Agent drafting and checks of specs (SAG-01).',
+    description:
+      "Agent drafting and checks of specs (SAG-01): while off, new agent jobs answer 403 feature_disabled, a queued job ends refused without reaching a runner, a running one is cancelled within 10 seconds, and agents' suggestions are refused.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SAG-01 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.agentJobs.create'] },
+    enforcedIn: "specs/agent-jobs (the dispatcher before each runner call and while it waits) and specs/suggestions.ts (agents' suggestions)",
   },
   {
     key: 'specs.run_in_cloud',
-    description: '"Run in cloud" from a work item (HND-02).',
+    description:
+      '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'HND-02 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.cloudRuns.create'] },
+    enforcedIn: 'handoff/ (createCloudRun for people and automations, and the dispatcher before the runner call)',
   },
   {
     key: 'specs.automations',
@@ -196,7 +211,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SPC-12 (checks isEnabled when it lands)',
+    enforcedIn: 'specs/github/pr-sync.ts (the delivery subscriber, the read, backfill and PR comment jobs, the reconciliation and the activity subscribers)',
   },
   {
     key: 'specs.repo_sync',
@@ -205,7 +220,19 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SPC-13 and SPC-09 (gate their routes here when they land)',
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply'] },
+    enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); SPC-09 (gates its link checks when it lands)',
+  },
+  {
+    key: 'specs.code_index',
+    description:
+      "The code index of workspaces' repositories (SAG-07): while off, a push enqueues no refresh, Rebuild index answers 403 feature_disabled, and agent jobs get no code snippets (searchCode answers null). Runners keep their index.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-02',
+    gates: { routes: ['workspaces.codeIndex.rebuild'] },
+    enforcedIn: 'code-index/push-events.ts (the push subscriber), code-index/refresh-job.ts (a queued refresh) and code-index/search.ts (searchCode)',
   },
   {
     key: 'cloud.uploads',

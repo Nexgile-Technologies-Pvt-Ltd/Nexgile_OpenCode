@@ -18,6 +18,7 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { sendMessage, setUpCustomEndpoint, visible } from './support/custom-endpoint'
 import { completeOnboardingWithFakeLlm, transcriptMessage } from './support/setup'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 let llm: FakeLlmServer
 test.afterEach(async () => { await llm?.close() })
@@ -80,6 +81,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 }
 
 async function send(window: Page, text: string): Promise<void> {

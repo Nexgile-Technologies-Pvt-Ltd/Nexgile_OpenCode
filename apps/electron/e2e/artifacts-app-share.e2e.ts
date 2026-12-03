@@ -8,6 +8,9 @@
  * - profile B opens both: the artifact has both versions, each with the build it was sent with;
  * - Compare v1 and v2 in B shows the TSX diff beside both built previews, each running its own
  *   version; axe finds nothing serious in light or dark.
+ * - #550: an app that keeps its tasks as rows shows them in both Compare previews, read-only (a
+ *   write there is refused and nothing is written); a copy of it carries no rows, and the copy's
+ *   viewer says how many stayed with the sender.
  *
  * Set E2E_SCREENSHOT_DIR to keep screenshots.
  */
@@ -20,7 +23,7 @@ import { expect, test } from './support/fixtures'
 import { createProfile, launchApp } from './support/app'
 import { enterWithoutConnection } from './support/setup'
 import { blockNetwork, currentWorkspace, isOutsideAddress, openArtifactPage, readExport, setAppTheme } from './support/artifacts'
-import { APP_COUNTER, APP_COUNTER_V2 } from './support/app-fixtures'
+import { APP_COUNTER, APP_COUNTER_V2, appTasks } from './support/app-fixtures'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 
@@ -179,6 +182,91 @@ test('ART-74: an app exports offline, is offered for Claude, travels with its bu
       await shot(compare, `art74-compare-${theme}`)
     }
     await setAppTheme(b.app, b.window, 'light')
+    expect(b.pageErrors).toEqual([])
+  } finally {
+    await b.app.close()
+    profileB.dispose()
+  }
+})
+
+/** Rows as the store keeps them (ART-46 `db.json`), as if the person had added them in the app. */
+function seedRows(rootPath: string, id: string, collection: string, titles: string[]): string {
+  const file = join(rootPath, 'artifacts', id, 'db.json')
+  const at = new Date().toISOString()
+  const rows = Object.fromEntries(titles.map((title, i) => [`t${i + 1}`, { n: i + 1, data: { title }, updatedAt: at, by: 'user' }]))
+  writeFileSync(file, JSON.stringify({ rowsVersion: 1, rev: titles.length, next: titles.length + 1, collections: { [collection]: rows } }))
+  return file
+}
+
+test('#550: an app\'s saved rows show read-only in Compare; a copy leaves them with the sender and says so', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const a = await launch()
+  await enterWithoutConnection(a.window)
+  await a.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  await setAppTheme(a.app, a.window, 'light')
+  const wsA = await currentWorkspace(a.window)
+  const created = await call<{ config: { id: string } } | { id: string }>(a.window, 'createArtifact', wsA.id, { type: 'app', name: 'Chore list', description: 'Chores to do.', icon: 'list', content: appTasks('Chores') })
+  const id = 'config' in created ? created.config.id : created.id
+  await call(a.window, 'updateArtifact', wsA.id, id, { base: 1, content: appTasks('Chores v2'), changeNote: 'A new title' })
+  const rowsFile = seedRows(wsA.rootPath, id, 'tasks', ['Water plants', 'Call mum'])
+  const rowsBefore = readFileSync(rowsFile, 'utf8')
+
+  // The viewer's own page is as built: the live bridge draws the rows
+  const plain = await call<PageResult>(a.window, 'getArtifactPage', wsA.id, id, 1)
+  expect(plain.ok && plain.html.includes('Water plants')).toBe(false)
+
+  // Compare v1 and v2: both builds list the rows kept now, and say so
+  const view = await openArtifactPage(a.window, id)
+  await view.getByRole('tab', { name: 'History' }).click()
+  await a.window.locator('[data-testid="artifact-history-row"][data-version="1"]').getByRole('button', { name: 'Compare v1' }).click()
+  const compare = a.window.getByTestId('artifact-compare')
+  const previews = compare.getByTestId('artifact-compare-previews')
+  for (const [side, n, title] of [['from', 1, 'Chores'], ['to', 2, 'Chores v2']] as const) {
+    const preview = previews.getByTestId(`artifact-compare-preview-${side}`)
+    await expect(preview).toHaveAttribute('data-state', 'ready')
+    await expect(preview.locator('figcaption')).toHaveText(`v${n} · its 2 saved rows as they are now, read-only`)
+    const frame = preview.frameLocator('iframe')
+    await expect(frame.locator('h1')).toHaveText(title)
+    await expect(frame.locator('li')).toHaveText(['Water plants', 'Call mum'])
+    // A write is refused there, and nothing is written
+    await frame.getByRole('button', { name: 'Add a task' }).click()
+    await expect(frame.getByRole('alert')).toContainText('read_only: This version is shown to compare')
+  }
+  expect(readFileSync(rowsFile, 'utf8')).toBe(rowsBefore)
+  for (const theme of ['light', 'dark'] as const) {
+    await setAppTheme(a.app, a.window, theme)
+    await a.window.waitForTimeout(300)
+    const found = (await scanAccessibility(a.window, '[data-testid="artifact-compare"]')).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
+    expect(found, `compare (${theme}): ${formatViolations(found)}`).toEqual([])
+  }
+  await setAppTheme(a.app, a.window, 'light')
+  await shot(compare, 'dsk07-550-compare-rows')
+
+  // Sent as a copy: no row travels, only how many stayed behind
+  const sent = await call<{ base64: string }>(a.window, 'shareArtifact', wsA.id, { id })
+  const files = unzipSync(new Uint8Array(Buffer.from(sent.base64, 'base64')))
+  expect(Object.values(files).map(f => strFromU8(f)).join('\n')).not.toContain('Water plants')
+  expect(JSON.parse(strFromU8(files['artifact.json']!)).rowsLeftOut).toBe(2)
+  const file = join(profile.home, 'Chore list.nexgile-artifact')
+  writeFileSync(file, Buffer.from(sent.base64, 'base64'))
+  expect(a.pageErrors).toEqual([])
+  await a.app.close()
+
+  const profileB = createProfile()
+  const b = await launchApp(profileB)
+  try {
+    await enterWithoutConnection(b.window)
+    await b.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+    const wsB = await currentWorkspace(b.window)
+    const opened = await call<{ status: string; config: { id: string; shared?: { rowsLeftOut?: number } } }>(b.window, 'importSharedArtifact', wsB.id, { path: file })
+    expect(opened.status).toBe('created')
+    expect(opened.config.shared?.rowsLeftOut).toBe(2)
+    const viewB = await openArtifactPage(b.window, opened.config.id)
+    await expect(b.window.getByTestId('artifact-rows-left-out')).toHaveText('This copy came without the 2 rows its page kept: rows can be private, so they stayed with the sender.')
+    const frame = viewB.frameLocator('[data-artifact-app] iframe').first()
+    await expect(frame.locator('h1')).toHaveText('Chores v2')
+    await expect(frame.getByText('Nothing left to do')).toBeVisible()
+    await shot(b.window, 'dsk07-550-copy-notice')
     expect(b.pageErrors).toEqual([])
   } finally {
     await b.app.close()

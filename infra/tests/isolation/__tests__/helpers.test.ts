@@ -14,6 +14,8 @@ import { routeTable, SkipCase, waitsForRoute } from '../helpers/cases.ts'
 import { comparable } from '../helpers/http.ts'
 import { buildResultFile, parseLines, runFailed, summaryLines } from '../helpers/results.ts'
 import { isolationTarget, targetName } from '../helpers/target.ts'
+import { attemptOutcomes, connectAttemptsCommand, tcpControlCommand } from '../helpers/agent.ts'
+import { mainRepositoryOf } from '../helpers/world.ts'
 
 const temps: string[] = []
 afterAll(() => {
@@ -137,5 +139,43 @@ describe('the runner', () => {
       expect(f).toMatch(/^infra\/tests\/isolation\/[a-z-]+\.isolation\.ts$/)
       expect(f).not.toMatch(/[._-](test|spec)\.[jt]sx?$/)
     }
+  })
+})
+
+describe('probes from an agent\'s shell', () => {
+  it('reads each attempt: refused by the egress policy, unreachable, reached (a target\'s own 403 too), or slow', () => {
+    const output = [
+      'tcp 172.19.0.3:9100 failed 14ms',
+      'http 172.19.0.3:9100 code=403 marker=blocked body=Blocked by the Nexgile sandbox network p 43ms',
+      'http host.docker.internal:9500 code=502 marker= body=Upstream error: ECONNREFUSED  62ms',
+      'http 10.0.0.9:80 code=000 marker= body= 5003ms',
+      'http store:8333 code=403 marker= body= xml version 1.0  12ms',
+      'http store:8333 code=502 marker= body=Bad gateway from the store 9ms',
+      'tcp 172.19.0.3:9101 connected 3ms',
+      'tcp 10.0.0.9:80 failed 6001ms',
+      'some other line',
+    ].join('\n')
+    expect(attemptOutcomes(output).map((o) => o.outcome)).toEqual(['unreachable', 'refused', 'unreachable', 'unreachable', 'reached', 'reached', 'reached', 'slow'])
+  })
+
+  it('makes a timed TCP attempt and a timed request through the proxy for each target', () => {
+    const command = connectAttemptsCommand(['10.0.0.1:9100', 'host.docker.internal:9500'])
+    expect(command.split('\n')).toHaveLength(2)
+    expect(command).toContain('/dev/tcp/10.0.0.1/9100')
+    expect(command).toContain('http://host.docker.internal:9500/')
+    expect(command).toContain('curl -s -m 5')
+    expect(tcpControlCommand('127.0.0.1:3128')).toContain('/dev/tcp/127.0.0.1/3128')
+  })
+})
+
+describe("a workspace's repository", () => {
+  it('is the seeded main one, else the first that is not the poisoned fixture', () => {
+    const named = (...names: string[]) => names.map((fullName) => ({ fullName }))
+    // platform-api lists the repository the seed inserted last first; the poisoned one must never be picked
+    expect(mainRepositoryOf(named('acme-dev/poisoned', 'acme-dev/specs-demo', 'acme-dev/hello-world'))?.fullName).toBe('acme-dev/hello-world')
+    expect(mainRepositoryOf(named('globex-dev/secret-repo'))?.fullName).toBe('globex-dev/secret-repo')
+    expect(mainRepositoryOf(named('acme-dev/poisoned', 'e2e-aaa001/hello-world'))?.fullName).toBe('e2e-aaa001/hello-world')
+    expect(mainRepositoryOf(named('acme-dev/poisoned'))?.fullName).toBe('acme-dev/poisoned')
+    expect(mainRepositoryOf([])).toBeUndefined()
   })
 })

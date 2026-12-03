@@ -5,10 +5,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
 import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
-import { isConnectionLoss, LEAVING_GRACE_MS } from '../create-web-host'
+import { isConnectionLoss, LEAVING_GRACE_MS, VIEW_ONLY_TOAST_ID } from '../create-web-host'
 import { fakeNotificationApi, FakePage, setupHost } from './fakes'
+
+setupI18n()
 
 describe('createWebHost', () => {
   test('makes a remote client with the token, reconnecting, and the five client capabilities it answers', () => {
@@ -146,11 +149,14 @@ describe('createWebHost', () => {
     for (const name of preloadOnly) expect(typeof api[name]).toBe('function')
   })
 
-  test('the provider sign-ins wait for WEB-06: they reject and ask the runner nothing', async () => {
-    const { api, client } = setupHost()
-    const error = await api.startClaudeOAuth().then(() => null, (failure: unknown) => failure)
-    expect(error).toBeInstanceOf(HostFeatureUnavailableError)
-    expect(client.invoked).toEqual([])
+  test('the provider sign-ins are the web host\'s (WEB-06, sign-ins.test.ts): the popup from the click, then the runner', async () => {
+    const opened: string[] = []
+    const authUrl = 'https://claude.ai/oauth/authorize?state=s1'
+    const { api, client } = setupHost({ deps: { openSignInPopup: () => { opened.push('popup'); return null } } })
+    client.answers.set('onboarding:startClaudeOAuth', { success: true, authUrl })
+    expect(await api.startClaudeOAuth()).toEqual({ success: true, authUrl })
+    expect(opened).toEqual(['popup'])
+    expect(client.invoked).toEqual([['onboarding:startClaudeOAuth', []]])
   })
 
   test('dispose closes the connection once', () => {
@@ -217,6 +223,17 @@ describe('hidden methods', () => {
 })
 
 describe('host capabilities (FND-03)', () => {
+  test('the Browser panel streams the runner\'s browser; its live view methods follow the runner\'s channels (WEB-08)', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['browser-pane:create', 'browser-pane:watch', 'browser-pane:input'] })
+    const caps = host.capabilities
+    expect(caps.browserPageView).toBe('stream')
+    expect(caps.isMethodAvailable('browserPane.watch')).toBe(true)
+    expect(caps.isMethodAvailable('browserPane.input')).toBe(true)
+    // A runner without RUN-14 registers no live view
+    expect(caps.isMethodAvailable('browserPane.setViewSize')).toBe(false)
+    expect(setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] }).host.capabilities.isMethodAvailable('browserPane.watch')).toBe(false)
+  })
+
   test('the web values, and methods and settings pages from the dispositions', () => {
     const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get'] })
     const caps = host.capabilities
@@ -232,6 +249,13 @@ describe('host capabilities (FND-03)', () => {
     expect(caps.isMethodAvailable('openSkillInEditor')).toBe(false)
     for (const page of ['extensions', 'editor', 'browser', 'office', 'account', 'output', 'enterprise'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(false)
     for (const page of ['app', 'shortcuts', 'appearance', 'permissions'] as const) expect(caps.isSettingsPageAvailable(page)).toBe(true)
+  })
+
+  test('WEB-17: Settings > Enterprise shows once the runner offers its managed settings (the organisation\'s policies)', () => {
+    const { host } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get', 'managedSettings:get'] })
+    expect(host.capabilities.isSettingsPageAvailable('enterprise')).toBe(true)
+    // Its audit export is platform-api's (PLT-10), so the page leaves that section out
+    expect(host.capabilities.isMethodAvailable('exportAuditRecord')).toBe(false)
   })
 
   test('osNotifications and notificationState follow the browser', () => {
@@ -367,4 +391,34 @@ describe('large files through storage (WEB-14)', () => {
     expect(page.toasts.map(toast => toast.kind)).toEqual(['error'])
     expect(client.invoked.map(([channel]) => channel)).toEqual(['window:switchWorkspace'])
   })
+})
+
+/** WEB-05 step 5: a viewer's change is refused by the gateway (or the runner's guard) with FORBIDDEN_ROLE. */
+describe('a call refused for the workspace role', () => {
+  const refusal = (code: string) => Object.assign(new Error('Your workspace role cannot use this channel (it needs editor).'), { code })
+
+  test('shows the view-only toast, one at a time, and still rejects so the screen keeps its own handling', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    client.invoke = (() => Promise.reject(refusal('FORBIDDEN_ROLE'))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts).toHaveLength(2)
+    for (const toast of page.toasts) {
+      expect(toast).toMatchObject({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: 'You can only view this workspace, so that change was not made.' })
+    }
+  })
+
+  test('other refusals and failures show no toast', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    for (const code of ['FEATURE_DISABLED', 'NOT_OFFERED_IN_CLOUD', 'HANDLER_ERROR']) {
+      client.invoke = (() => Promise.reject(refusal(code))) as typeof client.invoke
+      await expect(api.getWorkspaces()).rejects.toMatchObject({ code })
+    }
+    client.invoke = (() => Promise.reject(new Error('Connection lost'))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    expect(page.toasts).toEqual([])
+  })
+
 })

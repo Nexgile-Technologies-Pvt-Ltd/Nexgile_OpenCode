@@ -1,0 +1,114 @@
+# Working in a workspace
+
+A cloud workspace is the desktop app's screens in your browser, working on a computer in the cloud (the workspace's
+**runner**) instead of yours. You open it from **Agents** (`/o/<organisation>/agents`): pick a workspace and press
+**Open**. This page says what runs where, what happens when you close the tab or come back later, how several tabs and
+several people share a workspace, and what stays in the desktop app.
+
+- [What runs where](#what-runs-where)
+- [Opening a workspace](#opening-a-workspace)
+- [Closing the tab](#closing-the-tab)
+- [Coming back and waking](#coming-back-and-waking)
+- [When the connection drops](#when-the-connection-drops)
+- [Several tabs and several people](#several-tabs-and-several-people)
+- [Viewers](#viewers)
+- [Links to a screen](#links-to-a-screen)
+- [What is only in the desktop app](#what-is-only-in-the-desktop-app)
+
+## What runs where
+
+| Where | What |
+|---|---|
+| **The workspace's runner** (a container in the cloud) | The repositories' checkouts and every file the agents write; chats, the project chat and its coordinator, threads and their worktrees and branches; the Tasks board and its runs; scheduled tasks; source control (commit, push); the AI connection's key; pull request watching. |
+| **GitHub** | What the agents push: branches and pull requests. They stay there when the workspace is deleted. |
+| **Your browser tab** | Only the screens. It keeps nothing of the work: your colour theme, links, downloads, notifications and copy and paste are the tab's. |
+
+The screens are the desktop app's own: chats (send, stop, permission prompts, plans, the model menu), the project chat
+and its coordinator, threads (their chat, questions, Review changes, Apply to my folder, Resolve, pull request cards),
+the source control panel, the Tasks board, scheduled tasks and settings. Where the browser does something differently
+(uploads, downloads, links), [Features in the browser](features-in-the-browser.md) says how.
+
+## Opening a workspace
+
+**Open** on the Agents page goes to the workspace's page, `/o/<organisation>/agents/w/<workspace>`. If the workspace is
+stopped, the page starts it. The start-up view shows its steps: start the workspace, check out the repositories, then
+trust them (the first time, so that threads may run commands there). Then the app opens on the project of the
+workspace's first repository, unless the address names another screen (see [Links to a screen](#links-to-a-screen)).
+
+A new workspace has no AI connection yet: the app opens on its setup, as the desktop app does on a first start. Once a
+connection is added, every chat, thread and task of the workspace uses it.
+
+A workspace you cannot open (you were not added to it, your access was taken away, it belongs to another organisation,
+or it was deleted) shows "not found".
+
+## Closing the tab
+
+Closing the tab, or the browser, stops nothing. Chats that are answering, threads at work, task runs and scheduled tasks
+go on on the runner. Come back from any computer: the chat shows the finished answer, and the threads show their
+reports, their branches and their pull requests.
+
+## Coming back and waking
+
+A workspace that nobody has open and whose agents are not working is stopped after a while (its idle time: 30 minutes
+unless it was set to another, from 5 minutes to 4 hours; see
+[Workspaces and runners](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
+Its files, chats and threads are kept. A scheduled task wakes it at its time.
+
+Opening it again wakes it: "Waking the workspace" shows while it starts, then the app opens where it was. A thread that
+was working when the workspace stopped carries on by itself, with no Resume to press: its card first says it stopped when
+the app closed, then shows its report.
+
+If the organisation has turned waking off for a while (an operator's switch), the page says so instead of waking it.
+
+## When the connection drops
+
+The page reconnects by itself and says what is going on:
+
+- **Reconnecting**: a banner above the app while the connection is down (your network, or the runner restarting). What
+  you typed stays in the box; the answers that arrived meanwhile show once the page is back, each once.
+- **Offline**: the page waits for your network to come back, then reconnects.
+- **The connection is limited**: too much went to the workspace at once. Try again in a moment.
+- **Can't reach the workspace**: the connection kept dropping. Retry, or come back later: your threads keep running.
+- **This page needs a reload**: the page and the workspace no longer understood each other; reloading fixes it.
+- **Signed out**: if you signed out in another tab, or your session ended, the page goes to sign-in and back here after.
+
+If sending is turned off for a while (an operator's switch), a message says so and your text stays in the box.
+
+## Several tabs and several people
+
+Open the same workspace in as many tabs as you like, on one computer or several. Every tab can send; each shows what the
+others send within a moment, in the project chat and in each thread. There is no "read-only" tab.
+
+Other people added to the workspace work in it the same way, each with their own role:
+
+- **Owner** and **editors** use everything: chats, threads, tasks, source control and settings.
+- **Viewers** read everything (see below).
+
+If the owner changes your role while you have the workspace open, the page reloads at the same place with your new role.
+If they remove your access, the page shows "not found".
+
+## Viewers
+
+A viewer sees a **View only** banner above the app. Chats, the project chat, threads, Review changes, the Tasks board and
+the files are all there to read. A change you try anyway, such as sending a message, is not made: a message says "You can
+only view this workspace, so that change was not made.", and what you typed stays in the box. The workspace's owner can
+let you make changes.
+
+## Links to a screen
+
+The page's address can name a screen of the app with `?route=`: for example
+`/o/<organisation>/agents/w/<workspace>?route=projects/project/<project>` opens that project, and `?route=board` the
+Tasks board. Notifications open the project or thread they are about this way. The address follows you as you move in
+the app, so a copied address opens the same screen for someone else who may open the workspace.
+
+## What is only in the desktop app
+
+Most of the app works the same in the browser; [Features in the browser](features-in-the-browser.md) lists, method by
+method, what is different and what is only in the desktop app, with the reason. Among them, for threads:
+
+- **Copy wake link** (a thread's More actions, a scheduled task's row) is not shown: a wake link starts a thread from a
+  script on your computer.
+- **Open trace** (a thread report's recording) is not shown: it opens Playwright's trace viewer on your computer. The
+  recording's video still plays.
+- Your own computer's folders, terminals and local apps are the desktop app's: in the browser, files are the runner's,
+  and choosing a file uploads it to the workspace.

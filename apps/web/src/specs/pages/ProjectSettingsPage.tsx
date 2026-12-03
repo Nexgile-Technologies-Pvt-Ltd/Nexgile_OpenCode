@@ -1,0 +1,240 @@
+/**
+ * A project's settings, `/o/:orgSlug/specs/:projectKey/settings/<tab>` (SPC-16 steps 5, 6 and 6a):
+ *
+ * - General (`project.manage`): name, key, description and visibility; Save sends only what changed. A new key
+ *   changes the project's addresses (the page moves to it); SPC-01 refuses it with 409 `key_locked` once the project
+ *   has work items, and with `key_taken` when another project uses it.
+ * - Members (everyone who can see the project; role controls with `members.manage`): `MembersTable.tsx`.
+ * - Repositories (`repositories.manage`): `RepositoryPicker.tsx`.
+ * - Pull requests (`project.manage` for the switches, `repositories.manage` for Re-scan): SPC-12's
+ *   `prs/PullRequestSettings.tsx`.
+ *
+ * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
+ * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
+ */
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import NotFoundPage from '../../shell/NotFoundPage'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
+import { MembersSettings } from '../components/MembersTable'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { RepositoriesSettings } from '../components/RepositoryPicker'
+import { PullRequestSettings } from '../prs/PullRequestSettings'
+import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
+import { projectSettingsPath, type SettingsTab } from '../paths'
+import { visibleSettingsTabs } from '../permissions'
+import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
+import { VisibilityField } from './NewProjectPage'
+
+export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
+  general: 'specs.project.settings.general',
+  members: 'specs.project.settings.members',
+  repositories: 'specs.project.settings.repositories',
+  'pull-requests': 'specs.project.settings.pullRequests',
+}
+
+export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
+  return (
+    <WithProject
+      projectKey={projectKey}
+      client={client}
+      render={(org, project, controls) => <ProjectSettings key={`${org.orgId}:${project.id}`} org={org} project={project} tab={tab} client={client} controls={controls} />}
+    />
+  )
+}
+
+function ProjectSettings({ org, project, tab, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; tab: SettingsTab | null; client: SpecsClient; controls: ProjectControls }) {
+  const { t } = useTranslation()
+  const tabs = visibleSettingsTabs(project)
+  const first = tabs[0] ?? null
+
+  // `/settings` alone: the first tab the person may see, without a history entry
+  useEffect(() => {
+    if (tab === null && first) navigateShell(projectSettingsPath(org.slug, project.key, first), { replace: true })
+  }, [first, org.slug, project.key, tab])
+
+  if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
+  if (!tabs.includes(tab)) return <NotFoundPage />
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="settings">
+      <div className="flex flex-col gap-6 md:flex-row" data-project-settings={tab}>
+        <nav aria-label={t('specs.project.settings.label')} className="md:w-48 md:shrink-0">
+          <ul className="flex flex-wrap gap-1 md:flex-col">
+            {tabs.map(item => (
+              <li key={item}>
+                <ShellLink
+                  href={projectSettingsPath(org.slug, project.key, item)}
+                  aria-current={item === tab ? 'page' : undefined}
+                  data-settings-tab={item}
+                  className={`block rounded-md px-3 py-1.5 text-label no-underline ${item === tab ? 'bg-foreground/[0.06] font-medium text-foreground' : 'text-foreground/70 hover:bg-foreground/[0.04] hover:text-foreground'}`}
+                >
+                  {t(SETTINGS_TAB_KEYS[item])}
+                </ShellLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="min-w-0 flex-1">
+          {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
+          {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
+          {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}
+          {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+        </div>
+      </div>
+    </ProjectFrame>
+  )
+}
+
+function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [values, setValues] = useState<ProjectValues>(() => projectValues(project))
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [saved, setSaved] = useState(false)
+  const running = useRef(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const keyRef = useRef<HTMLInputElement>(null)
+  const descriptionRef = useRef<HTMLTextAreaElement>(null)
+
+  const changes = projectChanges(project, values)
+  const dirty = Object.keys(changes).length > 0
+  const faults: ProjectFault[] = touched ? checkProject(values) : []
+  const faultOf = (field: ProjectFault['field']) => faults.find(f => f.field === field)
+  const fieldError = (field: ProjectFault['field']) => {
+    const fault = faultOf(field)
+    if (fault) return t(fault.key, fault.values)
+    return problem?.field === field ? t(problem.key, problem.values) : null
+  }
+  const nameError = fieldError('name')
+  const keyError = fieldError('key')
+  const descriptionError = fieldError('description')
+  const formProblem = problem && !problem.field ? problem : null
+
+  function change(next: Partial<ProjectValues>) {
+    setValues(current => ({ ...current, ...next }))
+    setSaved(false)
+    if (problem?.field && Object.hasOwn(next, problem.field)) setProblem(null)
+  }
+
+  async function save(event?: FormEvent) {
+    event?.preventDefault()
+    if (running.current || !dirty) return
+    setTouched(true)
+    const found = checkProject(values)
+    if (found.length > 0) {
+      const field = found[0]!.field
+      ;(field === 'name' ? nameRef : field === 'key' ? keyRef : descriptionRef).current?.focus()
+      return
+    }
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      const updated = await client.call('specs.projects.update', { params: { orgId: org.orgId, projectId: project.id }, body: changes })
+      projectsStore(org.orgId, client).update(items => items.map(item => item.id === updated.id
+        ? { ...item, name: updated.name, key: updated.key, description: updated.description, visibility: updated.visibility, updatedAt: updated.updatedAt }
+        : item))
+      setValues(projectValues(updated))
+      setTouched(false)
+      setSaved(true)
+      if (updated.key !== project.key) navigateShell(projectSettingsPath(org.slug, updated.key, 'general'), { replace: true })
+      else controls.replace(updated)
+    } catch (error) {
+      const found = specsProblem(error)
+      setProblem(found)
+      if (found.notAllowed) void controls.reload()
+      if (found.field === 'key') keyRef.current?.focus()
+      else if (found.field === 'name') nameRef.current?.focus()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4" data-general-settings="">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.project.settings.generalTitle')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.project.settings.generalDescription')}</p>
+      </div>
+      <form noValidate onSubmit={event => void save(event)} className="flex max-w-xl flex-col gap-4" aria-busy={busy}>
+        <TextField
+          ref={nameRef}
+          id={`${id}-name`}
+          name="name"
+          label={t('specs.project.form.name')}
+          autoComplete="off"
+          maxLength={PROJECT_NAME_MAX + 20}
+          value={values.name}
+          error={nameError}
+          onChange={event => change({ name: event.target.value })}
+        />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
+          <input
+            ref={keyRef}
+            id={`${id}-key`}
+            name="key"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={KEY_MAX}
+            value={values.key}
+            aria-invalid={keyError ? true : undefined}
+            aria-describedby={[`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')}
+            onChange={event => change({ key: normaliseKeyInput(event.target.value) })}
+            className={`h-9 w-40 rounded-md border bg-background px-3 font-mono text-label-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-accent ${keyError ? 'border-destructive' : 'border-border'}`}
+            data-project-key-input=""
+          />
+          <p id={`${id}-key-hint`} className="text-label-sm text-foreground/70">{t('specs.project.settings.keyHint')}</p>
+          {keyError && <p id={`${id}-key-error`} className="text-label-sm text-destructive">{keyError}</p>}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.project.form.description')}</label>
+          <textarea
+            ref={descriptionRef}
+            id={`${id}-description`}
+            name="description"
+            rows={4}
+            maxLength={PROJECT_DESCRIPTION_MAX + 100}
+            value={values.description}
+            aria-invalid={descriptionError ? true : undefined}
+            aria-describedby={descriptionError ? `${id}-description-error` : undefined}
+            onChange={event => change({ description: event.target.value })}
+            className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${descriptionError ? 'border-destructive' : 'border-border'}`}
+          />
+          {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
+        </div>
+        <VisibilityField value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />
+        <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void save() : undefined} retrying={busy} />
+        <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.project.settings.saved')}</Notice>}</div>
+        <div className="flex flex-wrap gap-2">
+          <PrimaryButton type="submit" disabled={busy || !dirty} data-save-project="">
+            {busy ? t('specs.project.settings.saving') : t('specs.project.settings.save')}
+          </PrimaryButton>
+          <SecondaryButton
+            onClick={() => {
+              setValues(projectValues(project))
+              setTouched(false)
+              setProblem(null)
+            }}
+            disabled={busy || !dirty}
+          >
+            {t('specs.project.settings.discard')}
+          </SecondaryButton>
+        </div>
+      </form>
+    </div>
+  )
+}

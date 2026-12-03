@@ -10,11 +10,19 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
+import type { ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
 import type { SettingsSubpage } from '../../shared/settings-registry'
 import type { ActionOverrides } from '../actions/registry'
+import type { ProviderHostKind } from '@config/provider-availability'
 
 export type HostKind = 'desktop' | 'web' | 'test'
+
+/**
+ * A client method: `getSessions`, or a namespaced one as `buildClientApi` builds it, `threads.getWakeLink` (WEB-05:
+ * the thread screens hide Copy wake link and Open trace where the host lacks them).
+ */
+export type HostMethodName = keyof ElectronAPI | `${keyof ElectronAPI & string}.${string}`
 
 /** What this host offers. Screens read this instead of guessing from the runtime. */
 export interface HostCapabilities {
@@ -33,8 +41,20 @@ export interface HostCapabilities {
   computerUse: boolean
   localOAuthCallback: boolean  // provider sign-ins that need a localhost callback
   localSpeechModel: boolean    // voice input's fallback: Whisper on this device, whose model comes from huggingface.co (WEB-10: not on the web)
+  /**
+   * Where the agent that uses an AI connection runs (WEB-06): `'desktop'` on this computer, `'cloud'` on a hosted
+   * runner, which cannot reach the person's computer. The provider screens ask RUN-11's `providerAvailability` with
+   * it, so on the desktop every provider stays as it was.
+   */
+  providerHost: ProviderHostKind
+  /**
+   * How the Browser panel shows a page (WEB-08): `'native'`, a real browser view the desktop's main process places over
+   * the panel; `'stream'`, the pictures of a browser on the workspace's runner drawn in the page, with the person's
+   * input sent back (RUN-14's live view, `LiveBrowserView`).
+   */
+  browserPageView: 'native' | 'stream'
   /** False for client methods this host does not implement (WEB-02 derives it for the web host). */
-  isMethodAvailable(name: keyof ElectronAPI): boolean
+  isMethodAvailable(name: HostMethodName): boolean
   /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */
   isSettingsPageAvailable(id: SettingsSubpage): boolean
   /**
@@ -46,7 +66,7 @@ export interface HostCapabilities {
 }
 
 /** The boolean flags of `HostCapabilities`, in the order above. */
-export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
+export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'providerHost' | 'browserPageView' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
 
 export interface HostLogger {
   scope(name: string): Pick<Console, 'debug' | 'info' | 'warn' | 'error'>
@@ -103,6 +123,24 @@ export interface HostWorkspaceMenu {
  */
 export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
+/** OPS-16's kill switches the shared screens follow (WEB-08): the workspace's terminal and its browser. */
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool'
+
+/**
+ * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
+ * runner are the real control; the screens use this to show "turned off for now" instead of dead buttons and errors.
+ */
+export interface HostFeatureFlags {
+  /** A React hook: whether `key` is on now, kept current while the screen shows (the web reads its flags every 60 s). */
+  useOn(key: HostFeatureKey): boolean
+  /**
+   * Reads the flags again now and answers whether `key` is on; `useOn` follows the new answer. For a change the runner
+   * acted on before the next read (it ended the browser's pages), so the screen says the feature is off instead of
+   * closing.
+   */
+  refresh?(key: HostFeatureKey): Promise<boolean>
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -115,4 +153,29 @@ export interface AppHost {
   workspaceMenu?: HostWorkspaceMenu
   /** The person's role in this workspace (WEB-05); not set on desktop, which screens read as `'owner'` (`useWorkspaceAccess`). */
   workspaceAccess?: WorkspaceAccess
+  /**
+   * The person as the workspace's runner knows them (WEB-08): the gateway's `sub`, the platform user id. The Browser
+   * panel compares it with the member who has a cloud browser (RUN-14's `takeover.holder.sub`). Not set on desktop.
+   */
+  memberId?: string
+  /** Drawn at the top bar's right end, also in the compact layout (WEB-15: the web's notification bell); not set on desktop. */
+  topBarEnd?: ComponentType
+  /**
+   * The lowest role that may call a channel (RUN-10's table, WEB-16), so a screen hides what the person's role cannot
+   * do (`useRoleAllows`); undefined: any role. Not set on desktop.
+   */
+  minRoleOf?: (channel: string) => WorkspaceAccess | undefined
+  /**
+   * The address the platform's hosted source sign-in sends the provider back to (WEB-16), which a person's own OAuth
+   * client must list as its redirect URI. Not set on desktop, whose sign-in uses a callback server on the computer.
+   */
+  sourceCallbackUrl?: string
+  /** OPS-16's switches for the terminal and the browser (WEB-08); not set on desktop, where both are always on. */
+  featureFlags?: HostFeatureFlags
+  /**
+   * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
+   * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;
+   * never on desktop.
+   */
+  devEndpointHosts?: readonly string[]
 }

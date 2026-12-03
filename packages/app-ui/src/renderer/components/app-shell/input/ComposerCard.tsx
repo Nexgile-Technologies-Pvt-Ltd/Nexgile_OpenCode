@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { Plus } from 'lucide-react'
 import { IconButton } from '@/components/ui/button'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
+import { mergeRefs } from '@/lib/merge-refs'
 import { cn } from '@/lib/utils'
 import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 
@@ -59,13 +61,16 @@ export function ComposerCard({ leading, trailing, children, toolbarStart, toolba
 
 /**
  * The words in a ComposerCard: the chat's copy type (15/24), one line high while empty, growing
- * with what is typed up to 12rem.
+ * with what is typed up to 12rem (also without `field-sizing`: useFieldSizingFallback, WEB-12).
  */
 export const ComposerTextarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function ComposerTextarea({ className, style, rows = 1, ...props }, ref) {
+    const own = React.useRef<HTMLTextAreaElement | null>(null)
+    useFieldSizingFallback(own, props.value === undefined ? undefined : String(props.value))
+    const setRef = React.useMemo(() => mergeRefs(own, ref), [ref])
     return (
       <textarea
-        ref={ref}
+        ref={setRef}
         rows={rows}
         className={cn(
           'field-sizing-content block max-h-48 w-full resize-none bg-transparent px-1.5 py-3.5 text-copy text-foreground outline-none',

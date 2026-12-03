@@ -5,7 +5,7 @@
  * signature and the `push` payload, the user authorization, check runs, and Git over HTTP with
  * Basic auth (clone and push need `git`, present wherever the repository is checked out).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -17,6 +17,10 @@ import { loadFixtures, type FakeGitHubFixtures } from '../fixtures.ts'
 import { gitEnv } from '../repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
 import { verifySignature } from '../webhooks.ts'
+
+// A fake started with fixtures builds their repositories with git, slow on Windows (DSK-06): the stateless-token test,
+// 1.5 s there once, took over 5 s the next time
+setDefaultTimeout(30_000)
 
 let clock = Date.now()
 let gh: FakeGitHub
@@ -103,7 +107,7 @@ describe('installation tokens', () => {
     const { token } = await installationToken()
     const page1 = await api('/installation/repositories?per_page=1', { token })
     const body1 = await page1.json() as { total_count: number; repositories: Array<{ full_name: string; default_branch: string }> }
-    expect(body1.total_count).toBe(2)
+    expect(body1.total_count).toBe(3)
     expect(body1.repositories.map(r => r.full_name)).toEqual(['acme-dev/hello-world'])
     expect(page1.headers.get('link')).toContain('rel="next"')
     const next = /<([^>]+)>; rel="next"/.exec(page1.headers.get('link')!)![1]!
@@ -331,7 +335,7 @@ describe('webhooks', () => {
       expect(delivery!.headers.get('x-github-delivery')).toMatch(/^[0-9a-f-]{36}$/)
       expect(verifySignature('shh', delivery!.body, delivery!.headers.get('x-hub-signature-256'))).toBe(true)
       expect(verifySignature('other', delivery!.body, delivery!.headers.get('x-hub-signature-256'))).toBe(false)
-      expect(JSON.parse(delivery!.body)).toMatchObject({ action: 'created', installation: { id: 1001, account: { login: 'acme-dev' } }, repositories: [{ full_name: 'acme-dev/hello-world' }, { full_name: 'acme-dev/specs-demo' }] })
+      expect(JSON.parse(delivery!.body)).toMatchObject({ action: 'created', installation: { id: 1001, account: { login: 'acme-dev' } }, repositories: [{ full_name: 'acme-dev/hello-world' }, { full_name: 'acme-dev/specs-demo' }, { full_name: 'acme-dev/poisoned' }] })
       expect(own.deliveries.at(-1)).toMatchObject({ event: 'installation', status: 200 })
     } finally {
       await own.stop()

@@ -23,10 +23,12 @@ import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
+import { devPullsRoute, issueCommentsRoute } from './dev-pulls.ts'
+import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
-import { ensureFixtureRepos } from './repos.ts'
+import { ensureFixtureRepos, git } from './repos.ts'
 import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
@@ -93,6 +95,11 @@ export interface FakeGitHubFault {
   body?: unknown
   /** How many requests it answers (default: every one until removed). */
   times?: number
+  /**
+   * Wait this long before answering (SPC-12: a GraphQL read that times out). With `status` 0 the request is then
+   * answered as usual, so a fault can delay without changing the answer.
+   */
+  delayMs?: number
 }
 
 /**
@@ -335,6 +342,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const inst = seg[1] === 'installations' ? state.installation(Number(seg[2])) : undefined
       if (seg[1] === 'installations' && !inst) return notFound()
       if (method === 'GET' && inst && seg.length === 3) return json(installationJson(state, inst, b))
+      // OPS-07: the deletion job uninstalls a deleted organisation's installations (GitHub answers 204).
+      if (method === 'DELETE' && inst && seg.length === 3) {
+        state.uninstall(inst.id)
+        log(`installation ${inst.id} uninstalled`)
+        return new Response(null, { status: 204 })
+      }
       if (method === 'POST' && inst && seg[3] === 'access_tokens' && seg.length === 4) {
         const body = await req.json().catch(() => ({})) as { repositories?: string[]; repository_ids?: number[]; permissions?: Record<string, string> }
         const reachable = state.installationRepos(inst)
@@ -469,6 +482,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ event: delivery.event, delivery: delivery.id, target: delivery.target, status: delivery.status, error: delivery.error, response: text.slice(0, 500) }, res.ok ? 200 : 502)
     }
 
+    // SPC-12 step 9: pull requests changed by hand, each with its signed webhook (dev-pulls.ts)
+    if (seg[0] === '_dev' && seg[1] === 'pulls') {
+      const author = fixtures.users[0]?.login ?? state.botLogin
+      const answered = await devPullsRoute({ state, author, sendWebhook, lastDeliveryId: () => deliveries.at(-1)?.id }, req, seg, b)
+      if (answered) return answered
+    }
+
     if (method === 'GET' && seg[0] === 'users' && seg.length === 2) {
       const found = loginJson(state, seg[1]!, b)
       return found ? json(found) : notFound()
@@ -513,7 +533,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const br = state.branches(fullName).find(x => x.name === name)
         if (!br) return json({ message: 'Branch not found', documentation_url: 'https://docs.github.com/rest' }, 404)
         const c = state.commits(fullName, br.sha, 1)[0]
-        return json({ name: br.name, protected: false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer } : null } })
+        const tree = git(['rev-parse', `${br.sha}^{tree}`], { cwd: state.gitDir(fullName) }).stdout.trim()
+        return json({ name: br.name, protected: false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer, tree: { sha: tree, url: `${b.api}/repos/${repo.fullName}/git/trees/${tree}` } } : null } })
       }
       if (rest[0] === 'pulls' && rest.length === 1) {
         if (method === 'GET') {
@@ -539,11 +560,24 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
         return p ? json(pullJson(state, p, b)) : notFound()
       }
+      if (method === 'PATCH' && rest[0] === 'pulls' && rest.length === 2) {
+        // SPC-13: an export's next commit updates its pull request's description
+        const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
+        if (!p) return notFound()
+        const denied = write('pull_requests')
+        if (denied) return denied
+        const body = await req.json().catch(() => ({})) as { title?: string; body?: string; base?: string; state?: 'open' | 'closed' }
+        return json(pullJson(state, state.updatePull(p, { title: body.title, body: body.body, base: body.base, state: body.state }), b))
+      }
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))
         if (!p) return notFound()
         return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
       }
+      const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
+      if (comments) return comments
+      const gitData = await gitDataRoute(state, actor, req, repo.fullName, rest, b, url)
+      if (gitData) return gitData
       if (rest[0] === 'check-runs') {
         if (method === 'POST' && rest.length === 1) {
           const denied = write('checks')
@@ -603,8 +637,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const fault = faults.find(f => f.left > 0 && (!f.method || f.method === req.method) && (typeof f.path === 'string' ? f.path === path : f.path.test(path)))
     try {
       const gitPath = parseGitPath(url.pathname)
-      if (fault) {
-        fault.left -= 1
+      if (fault) fault.left -= 1
+      if (fault?.delayMs) await Bun.sleep(fault.delayMs)
+      if (fault && fault.status !== 0) {
         res = json(fault.body ?? { message: `fault ${fault.status}`, documentation_url: 'https://docs.github.com/rest' }, fault.status, fault.headers ?? {})
       } else if (gitPath && repositoryFaults.has(gitPath.fullName.toLowerCase())) {
         const f = repositoryFaults.get(gitPath.fullName.toLowerCase())!

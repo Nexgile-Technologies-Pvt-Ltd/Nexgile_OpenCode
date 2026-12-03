@@ -1,0 +1,27 @@
+// CloudFront Function (viewer response) of cdn-static-site/aws, rendered by
+// OpenTofu: the headers of the build's _headers.json, applied the way
+// apps/web/build/security-headers.ts headersForPath reads that file. Every
+// pattern that matches the path applies, in the file's order, and a later
+// value replaces an earlier one for the same name. Then the headers the CDN
+// never sends are removed (Set-Cookie on the frames origin, WEB-13).
+var TABLE = ${table};
+var REMOVED = ${removed};
+
+function matches(pattern, path) {
+  var source = pattern.split('*').map(function (part) {
+    return part.replace(/[.+?^$${}()|[\]\\]/g, '\\$&');
+  }).join('.*');
+  return new RegExp('^' + source + '$').test(path);
+}
+
+function handler(event) {
+  var response = event.response;
+  var path = event.request.uri;
+  for (var pattern in TABLE) {
+    if (!matches(pattern, path)) continue;
+    var headers = TABLE[pattern];
+    for (var name in headers) response.headers[name.toLowerCase()] = { value: headers[name] };
+  }
+  for (var i = 0; i < REMOVED.length; i++) delete response.headers[REMOVED[i].toLowerCase()];
+  return response;
+}

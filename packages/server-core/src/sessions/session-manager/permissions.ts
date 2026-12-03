@@ -97,9 +97,15 @@ export function respondToPermission(
   const managed = this.sessions.get(sessionId)
   if (managed?.agent) {
     const requestMeta = this.pendingPermissionRequests.get(requestId)
+    // Already answered (another window, a chat binding) or unknown: report it instead of a
+    // misleading success, and don't answer it twice (upstream craft-agents-oss#1130)
+    if (requestMeta?.sessionId !== sessionId) {
+      sessionLog.info(`Permission response for ${requestId} ignored: not pending in session ${sessionId}`)
+      return false
+    }
     this.pendingPermissionRequests.delete(requestId)
 
-    if (requestMeta?.type === 'admin_approval') {
+    if (requestMeta.type === 'admin_approval') {
       const brokerResult = this.privilegedExecutionBroker.resolveApproval(requestId, allowed, {
         expectedCommandHash: requestMeta.commandHash,
       })
@@ -107,6 +113,7 @@ export function respondToPermission(
         sessionLog.warn(`Admin approval rejected by broker for ${requestId}: ${brokerResult.reason}`)
         // Broker rejection should fail closed.
         managed.agent.respondToPermission(requestId, false, false)
+        this.sendEvent({ type: 'permission_answered', sessionId, requestId }, managed.workspace.id)
         return false
       }
 

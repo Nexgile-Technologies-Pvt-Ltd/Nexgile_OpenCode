@@ -33,7 +33,7 @@ import type { PlatformConfig, PlatformSecretName } from '../../config.ts'
 import { PLATFORM_SECRET_NAMES } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { bytes, type OrgKeyring } from './crypto.ts'
+import { bytes, ORG_KEY_ROTATED, type OrgKeyring } from './crypto.ts'
 
 export type SecretScope = { scope: 'org' } | { scope: 'workspace'; workspaceId: string }
 
@@ -342,6 +342,32 @@ export class SecretsService {
       },
       { name: 'secrets.delete_workspace' },
     )
+  }
+
+  /**
+   * Crypto-shreds a deleted organisation (OPS-07 deletion step 5): its data keys are deleted first, so every value
+   * they encrypted (secrets, Git connection tokens, encrypted email data, and the copies inside backups) can no longer
+   * be read, and every instance drops its cached keys (`org_key_rotated`); then the rows of its secrets, workspace
+   * protector keys and Git connection tokens. Safe to run again. The organisation's own audit rows go with it, so this
+   * writes none; the deletion request records the counts.
+   */
+  async deleteOrgSecrets(orgId: string): Promise<{ dataKeys: number; secrets: number; workspaceKeys: number; gitTokens: number }> {
+    const counts = await this.db.withOrg(
+      orgId,
+      async (tx) => {
+        const dataKeys = await tx.named('keys.org_keys_shred')`delete from org_keys where org_id = ${orgId} returning version`
+        await tx.named('keys.org_keys_shred_notify')`select pg_notify(${ORG_KEY_ROTATED}, ${orgId})`
+        const secrets = await tx.named('secrets.delete_org_all')`delete from secrets where org_id = ${orgId} returning id`
+        const workspaceKeys = await tx.named('keys.workspace_keys_delete_org')`delete from workspace_keys where org_id = ${orgId} returning version`
+        const gitTokens = await tx.named('git.tokens_delete_org')`delete from git_token_credentials where org_id = ${orgId} returning installation_id`
+        return { dataKeys: dataKeys.length, secrets: secrets.length, workspaceKeys: workspaceKeys.length, gitTokens: gitTokens.length }
+      },
+      { name: 'keys.org_shred' },
+    )
+    // This instance drops them now; the others on the notification, when the transaction commits.
+    this.keyring.drop(orgId)
+    this.logger?.info("A deleted organisation's data keys and secrets were deleted", { event: 'org_secrets_shredded', org_id: orgId, data_keys_deleted: counts.dataKeys, values_deleted: counts.secrets, protector_rows_deleted: counts.workspaceKeys, git_tokens_deleted: counts.gitTokens })
+    return counts
   }
 
   /** A platform secret of the environment (OAuth client values for runners); null when it is not set. */

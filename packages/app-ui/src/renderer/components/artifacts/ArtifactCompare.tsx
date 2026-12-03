@@ -5,8 +5,9 @@
  * its changed cells; a dashboard its changed tiles and data rows; a whiteboard its added, moved,
  * removed and edited nodes. The comparison itself is `artifactVersionDiff` (shared, unit tested).
  * An app (ART-74, #316) shows its two built pages side by side above the diff of its TSX; each is
- * drawn in the same sandbox and no-network policy as the viewer's static frame, with no capability
- * bridge, so its hooks read nothing live and nothing it does is written.
+ * drawn in the same sandbox and no-network policy as the viewer's static frame, with no live
+ * capability bridge: each holds the rows the app keeps now, read-only, as an export does (#550: they
+ * are the same local data whichever version draws them), so nothing it does is written.
  */
 
 import * as React from 'react'
@@ -144,19 +145,20 @@ export function ArtifactCompare({ workspaceId, artifact, versions, from, to, onC
 }
 
 /**
- * One version's built page (ART-74): read with `artifacts:getPage` (built again when missing), drawn
- * in a sandboxed frame with the viewer's no-network policy and no capability bridge.
+ * One version's built page (ART-74): read with `artifacts:getPage` (built again when missing) with
+ * the rows the app keeps now, read-only (#550), drawn in a sandboxed frame with the viewer's
+ * no-network policy and no live capability bridge.
  */
 function AppVersionPreview({ workspaceId, artifactId, name, n, side, theme }: { workspaceId: string; artifactId: string; name: string; n: number; side: 'from' | 'to'; theme: 'light' | 'dark' }) {
   const { t } = useTranslation()
   const key = `${artifactId}:${n}`
-  const [page, setPage] = React.useState<{ key: string; html?: string; error?: string } | null>(null)
+  const [page, setPage] = React.useState<{ key: string; html?: string; rows?: number; error?: string } | null>(null)
   React.useEffect(() => {
     if (!workspaceId) return
     let stale = false
     window.electronAPI
-      .getArtifactPage(workspaceId, artifactId, n)
-      .then((result: ArtifactPageResult) => { if (!stale) setPage(result.ok ? { key, html: result.html } : { key, error: result.error }) })
+      .getArtifactPage(workspaceId, artifactId, n, { rows: 'kept' })
+      .then((result: ArtifactPageResult) => { if (!stale) setPage(result.ok ? { key, html: result.html, rows: result.keptRows ?? 0 } : { key, error: result.error }) })
       .catch((error: unknown) => { if (!stale) setPage({ key, error: error instanceof Error ? error.message : String(error) }) })
     return () => { stale = true }
   }, [workspaceId, artifactId, n, key])
@@ -170,7 +172,10 @@ function AppVersionPreview({ workspaceId, artifactId, name, n, side, theme }: { 
       data-version={n}
       data-state={!shown ? 'loading' : doc ? 'ready' : 'failed'}
     >
-      <figcaption className="border-b border-subtle px-3 py-1.5 text-label-sm text-secondary">{label}</figcaption>
+      <figcaption className="border-b border-subtle px-3 py-1.5 text-label-sm text-secondary">
+        {label}
+        {(shown?.rows ?? 0) > 0 && <span className="text-tertiary" data-testid={`artifact-compare-rows-${side}`}>{` · ${t('artifacts.compare.previewRows', { count: shown!.rows })}`}</span>}
+      </figcaption>
       <div className="h-72 min-h-0" data-art-theme={theme}>
         {!shown ? (
           <div className="flex h-full items-center justify-center"><LoadingIndicator label={t('common.loading')} /></div>

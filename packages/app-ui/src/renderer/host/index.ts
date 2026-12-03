@@ -12,9 +12,11 @@
  * host's `api` is that same object).
  */
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostCapabilities, WorkspaceAccess } from './types'
+import type { AppHost, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, WorkspaceAccess } from './types'
+import type { ProviderHostKind } from '@config/provider-availability'
+import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -22,6 +24,8 @@ let installed: AppHost | null = null
 export function installAppHost(host: AppHost): void {
   if (installed) throw new Error('App host already installed')
   installed = host
+  // WEB-12: paths and commands follow the host's OS, not the browser's
+  setHostFilesPlatform(host.filesPlatform)
   exposeApi(host)
 }
 
@@ -41,7 +45,7 @@ export function peekAppHost(): AppHost | null {
  * start-up, hooks that tests run without a host). True before a host is installed, as on desktop,
  * where every method is offered. Screens use `useHostCapabilities().isMethodAvailable`.
  */
-export function hostOffersMethod(name: keyof ElectronAPI): boolean {
+export function hostOffersMethod(name: HostMethodName): boolean {
   return installed ? installed.capabilities.isMethodAvailable(name) : true
 }
 
@@ -70,9 +74,92 @@ export function useWorkspaceAccess(): WorkspaceAccess {
   return getAppHost().workspaceAccess ?? 'owner'
 }
 
+const ACCESS_RANK: Readonly<Record<WorkspaceAccess, number>> = { viewer: 0, editor: 1, owner: 2 }
+
+/**
+ * Whether the person's role may call `channel` (WEB-16, D11): RUN-10's lowest role for it, from the host, against
+ * `useWorkspaceAccess()`. Screens hide the controls that would be refused (`FORBIDDEN_ROLE`); the runner still decides.
+ * Always true on desktop.
+ */
+export function useRoleAllows(channel: string): boolean {
+  // Read without throwing: screens with these controls are also rendered by tests that install no host
+  return hostRoleAllows(peekAppHost(), channel)
+}
+
+/** `useRoleAllows` for a given host (null: none installed, as on desktop). */
+export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'minRoleOf'> | null, channel: string): boolean {
+  const access = host?.workspaceAccess ?? 'owner'
+  const min = host?.minRoleOf?.(channel) ?? 'viewer'
+  return ACCESS_RANK[access] >= ACCESS_RANK[min]
+}
+
+/**
+ * Where the agent that uses an AI connection runs (WEB-06): the host's `providerHost`, `'desktop'` before a host is
+ * installed (screens rendered by tests that install none). The provider screens pass it to RUN-11's
+ * `providerAvailability`, which answers available for everything on the desktop.
+ */
+export function useProviderHost(): ProviderHostKind {
+  return peekAppHost()?.capabilities.providerHost ?? 'desktop'
+}
+
+/**
+ * How the Browser panel shows a page (WEB-08): the host's `browserPageView`, `'native'` before a host is installed
+ * (the desktop's real browser view). The web app's is `'stream'`: RUN-14's live view.
+ */
+export function useBrowserPageView(): HostCapabilities['browserPageView'] {
+  return peekAppHost()?.capabilities.browserPageView ?? 'native'
+}
+
+const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
+
+/**
+ * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
+ * none (the desktop) or before a host is installed. The host never changes once installed, so a screen always calls
+ * the same hook.
+ */
+export function useFeatureOn(key: HostFeatureKey): boolean {
+  const flags = peekAppHost()?.featureFlags ?? ALWAYS_ON
+  return flags.useOn(key)
+}
+
+/** Whether `key` is on, read again now where the host reads flags (the web app); on, where it has none (the desktop). */
+export function featureOnNow(key: HostFeatureKey): Promise<boolean> {
+  const flags = peekAppHost()?.featureFlags
+  return flags?.refresh ? flags.refresh(key) : Promise.resolve(true)
+}
+
+/** The person as the workspace's runner knows them (WEB-08, the gateway's `sub`); undefined on desktop. */
+export function useMemberId(): string | undefined {
+  return peekAppHost()?.memberId
+}
+
+const NO_HOSTS: readonly string[] = Object.freeze([])
+
+/** The local stack's model addresses the provider form accepts (WEB-06, development builds of the web app only). */
+export function useDevEndpointHosts(): readonly string[] {
+  return peekAppHost()?.devEndpointHosts ?? NO_HOSTS
+}
+
+/**
+ * The person's role in this workspace, or `'owner'` before a host is installed: `useWorkspaceAccess` for screens that
+ * tests also render without a host (Settings > AI, the provider form, WEB-06).
+ */
+export function useWorkspaceAccessOrOwner(): WorkspaceAccess {
+  return peekAppHost()?.workspaceAccess ?? 'owner'
+}
+
+/**
+ * Whether the app shows a workspace that several people share (the cloud, WEB-05): a source's sign-in then serves
+ * every member, which the sign-in controls say (WEB-16). False on desktop.
+ */
+export function useSharedWorkspace(): boolean {
+  return peekAppHost()?.workspaceAccess !== undefined
+}
+
 /** Only for tests: forget the installed host so the next test can install its own. */
 export function resetAppHostForTests(): void {
   installed = null
+  setHostFilesPlatform(undefined)
 }
 
 function exposeApi(host: AppHost): void {

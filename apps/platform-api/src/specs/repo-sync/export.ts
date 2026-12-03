@@ -1,0 +1,527 @@
+/**
+ * Export of a project's specs to a connected repository (SPC-13 step 3).
+ *
+ * `startExport` (the route) checks what it can before anything is written to the repository, so a refusal is the
+ * route's answer and no blob, tree or branch exists: the selection, 10 exports an hour per project, one running export
+ * per project and repository (the partial unique index: 409 `export_running` naming who started it), the paths (422
+ * `path_not_allowed`), credentials in the text (422 `secret_in_export`, naming the file and line, never the value)
+ * and files changed in the repository since the last sync (409 `repository_changed` with the paths, unless
+ * `overwriteRepositoryChanges`). Then it queues the `specs.repo_sync.export` job (dedupe key `export:<id>`).
+ *
+ * `runExport` (the job) records the step it finished in `spec_exports.step`, so a deploy in the middle resumes:
+ *
+ * 1. `versions`: an `export` version of each document (SPC-02's `writeDocumentVersion`, which materializes first);
+ * 2. `checked`: the files again from the materialized text, the same checks, and the grammar's findings (`lintSpec`),
+ *    which go into the pull request body and do not stop the export;
+ * 3. `committed`: the base branch head and the target paths' blobs read again (a push since the route's check stops
+ *    the export with `repository_changed`), then blobs, a tree and one commit. When the project's last export pull
+ *    request for this base branch is still open and its branch head is still the commit made for it, the commit goes
+ *    on that branch (its head is the parent); otherwise on `nexgile/specs/<project key>-<yyyymmdd-hhmm>`;
+ * 4. `branch`: the branch is made, or moved without force (`not_fast_forward`: someone pushed to it meanwhile, so the
+ *    export stops with `repository_changed` instead of overwriting their commit);
+ * 5. `pull_request`: the pull request is opened, or its body updated, and the export is `opened` or `updated`.
+ *
+ * A 401 asks PLT-05 for a new token once (git-host.ts). PLT-05's `GitHubInstallationUnavailableError` fails the export
+ * with 409 `conflict` (`installation_suspended` or `installation_removed`). A rate limit of at most 60 s is waited out
+ * within the job; GitHub failures worth retrying (5xx, a longer rate limit) fail the attempt, and the last attempt
+ * marks the export `failed` with GitHub's status. An export still `running` 15 minutes after its last step is
+ * `abandoned` by the next request for that project and repository, or by the hourly sweep.
+ */
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
+import { REPO_SYNC_LIMITS, type CreateSpecExportBody, type SpecExportFile, type SpecExportFinding, type SpecExportStep } from '@nexgile/platform-client'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { parseWorkflowState, specMetaFromWorkflowState } from '@nexgile/spec-model'
+import { lintSpec, parseSpec, type SpecFiles } from '@nexgile/spec-model/grammar'
+import { ApiError } from '../../http/errors.ts'
+import type { JobContext } from '../../jobs/registry.ts'
+import { GitHubError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { Counter, Histogram } from '../../observability/metrics.ts'
+import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
+import { writeDocumentVersion } from '../collab/versions.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { gitBlobSha, type GitHostClient, type RepoRef } from './git-host.ts'
+import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, type LayoutFile, type LayoutSpec } from './layout.ts'
+import {
+  abandonStaleExports,
+  connectedRepository,
+  exportedBlobs,
+  exportsInLastHour,
+  getExport,
+  importRunning,
+  insertExport,
+  loadSelection,
+  openExportFor,
+  specSummaries,
+  syncStates,
+  trySyncLock,
+  updateExport,
+  type ConnectedRepository,
+  type ExportRow,
+  type Selection,
+  type SpecSummary,
+} from './store.ts'
+
+export const EXPORT_JOB = 'specs.repo_sync.export'
+export const EXPORT_MAX_ATTEMPTS = 3
+/** The longest rate limit an export waits out within the job (longer ones fail the attempt and retry later). */
+export const RATE_LIMIT_WAIT_MS = 60_000
+
+export interface ExportMetrics {
+  /** `specs_repo_exports_total{result}`: opened, updated, failed, abandoned. */
+  exports?: Pick<Counter, 'inc'>
+  /** `specs_repo_export_duration_seconds`, from the request to the pull request. */
+  duration?: Pick<Histogram, 'observe'>
+}
+
+export interface ExportEnv {
+  db: Db
+  events: SpecsEventContext
+  maxDocumentBytes: number
+  /** The Git host of a connected repository (GitHub with PLT-05's tokens; memory in the unit tests). */
+  host: (orgId: string, repo: ConnectedRepository) => GitHostClient
+  /** The web app's origin, for the link back to the project in the pull request body. */
+  publicUrl: string
+  now: () => number
+  logger: Pick<Logger, 'info' | 'warn'>
+  metrics?: ExportMetrics
+  onVersionWritten?: (kind: 'export') => void
+  /** Waits (tests pass a fake). */
+  sleep?: (ms: number) => Promise<void>
+}
+
+const STEP_ORDER: readonly SpecExportStep[] = ['queued', 'versions', 'checked', 'committed', 'branch', 'pull_request']
+const after = (step: SpecExportStep, than: SpecExportStep) => STEP_ORDER.indexOf(step) > STEP_ORDER.indexOf(than)
+const done = (step: SpecExportStep, s: SpecExportStep) => STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(s)
+
+export const repoRefOf = (orgId: string, repo: ConnectedRepository): RepoRef => ({ orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name })
+
+// ── the checks every export makes ───────────────────────────────────────────
+
+/** The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path. */
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'>): LayoutFile[] {
+  try {
+    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs)
+    if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) {
+      throw new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.filesPerTransfer} files.`, { details: { limit: 'files_per_export', max: REPO_SYNC_LIMITS.filesPerTransfer } })
+    }
+    return files
+  } catch (err) {
+    if (err instanceof LayoutClashError) throw new ApiError('conflict', `Two documents would be written to ${err.path}: rename one.`, { details: { reason: 'path_taken', path: err.path } })
+    throw err
+  }
+}
+
+/** 422 `secret_in_export` for the first file holding something that looks like a credential: the file and line, never the value. */
+export function assertNoSecrets(files: readonly LayoutFile[]): void {
+  for (const f of files) {
+    const found = findSecretsInContent(f.content)[0]
+    if (found) {
+      throw new ApiError('secret_in_export', `${f.path} holds what looks like ${found.label}${found.line ? ` on line ${found.line}` : ''}. Remove it, then export again.`, {
+        details: { path: f.path, line: found.line ?? null, kind: found.label },
+      })
+    }
+  }
+}
+
+/** The grammar's findings of each spec's files (they go into the pull request; they do not stop the export). */
+export function lintFindings(files: readonly LayoutFile[], specs: readonly LayoutSpec[]): SpecExportFinding[] {
+  const out: SpecExportFinding[] = []
+  for (const spec of specs) {
+    const own = files.filter((f) => f.specId === spec.id && f.documentId !== null)
+    const texts: SpecFiles = {}
+    const pathOf = new Map<string, string>()
+    for (const kind of SPEC_FILE_KINDS[spec.type]) {
+      const doc = spec.documents.find((d) => d.kind === kind)
+      const file = doc ? own.find((f) => f.documentId === doc.id) : undefined
+      if (doc && file) {
+        ;(texts as Record<string, string>)[kind] = file.content
+        pathOf.set(kind, file.path)
+      }
+    }
+    const parsed = parseWorkflowState(spec.workflow)
+    const meta = parsed ? specMetaFromWorkflowState(parsed) : { type: spec.type, workflow: 'requirements-first' as const }
+    for (const d of lintSpec(parseSpec(spec.slug, texts, { type: spec.type, workflow: meta.workflow }))) {
+      const path = (d.file && pathOf.get(d.file)) ?? own[0]?.path
+      if (!path) continue
+      out.push({ path, line: d.line >= 1 ? d.line : null, code: d.code.slice(0, 100), message: d.message.slice(0, 500), severity: d.severity })
+    }
+  }
+  return out.slice(0, 500)
+}
+
+/**
+ * The target paths someone changed in the repository since the last sync: a file the repository has (or a symlink,
+ * submodule or folder at its path) that is neither what the export writes, nor the text both sides held at the last
+ * sync, nor a file an earlier export committed (`ours`: `<path>\n<blob sha>`). With no sync state yet, any other
+ * different file counts.
+ */
+export async function changedInRepository(
+  host: GitHostClient,
+  ref: RepoRef,
+  treeSha: string,
+  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId'>[],
+  states: ReadonlyMap<string, { baseBlobSha: string }>,
+  ours: ReadonlySet<string> = new Set(),
+): Promise<string[]> {
+  const tree = new Map((await host.readTree(ref, treeSha)).map((e) => [e.path, e]))
+  const changed: string[] = []
+  for (const f of files) {
+    const there = tree.get(f.path)
+    if (!there) continue
+    if (there.type !== 'blob' || there.mode === '120000') {
+      changed.push(f.path)
+      continue
+    }
+    if (there.sha === gitBlobSha(f.content)) continue
+    const base = f.documentId ? states.get(f.documentId)?.baseBlobSha : undefined
+    if (base && base === there.sha) continue
+    if (ours.has(`${f.path}\n${there.sha}`)) continue // an earlier export's file, merged or on its way
+    if (!f.documentId) continue // workflow.json: the export owns it (the import reads approvals from it separately)
+    changed.push(f.path)
+  }
+  return changed
+}
+
+const repositoryChanged = (paths: string[]) =>
+  new ApiError('repository_changed', `Someone changed ${paths.length === 1 ? `${paths[0]} ` : `${paths.length} files `}in the repository since the last sync. Import first, or export again and overwrite them.`, {
+    details: { paths: paths.slice(0, 100), choices: ['import_first', 'overwrite'] },
+  })
+
+/** The branch an export makes: `nexgile/specs/<project key lower-case>-<yyyymmdd-hhmm>` (UTC). */
+export function exportBranchName(projectKey: string, at: Date, suffix = 1): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  const stamp = `${at.getUTCFullYear()}${p(at.getUTCMonth() + 1)}${p(at.getUTCDate())}-${p(at.getUTCHours())}${p(at.getUTCMinutes())}`
+  return `nexgile/specs/${projectKey.toLowerCase()}-${stamp}${suffix > 1 ? `-${suffix}` : ''}`
+}
+
+// ── the route: check, then queue ────────────────────────────────────────────
+
+export interface StartExport {
+  orgId: string
+  projectId: string
+  actor: SpecsChangeActor
+  body: CreateSpecExportBody
+}
+
+/** The route's part (see the file comment): 202 with the export's id, or the refusal. */
+export async function startExport(env: ExportEnv, input: StartExport): Promise<{ exportId: string }> {
+  const now = new Date(env.now())
+  const exportId = Bun.randomUUIDv7()
+  const prepared = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId)
+      if (repo.removed) throw new ApiError('conflict', 'The repository was removed from the GitHub installation.', { details: { reason: 'repository_removed' } })
+      if (repo.provider !== 'github') throw new ApiError('conflict', 'Export goes to GitHub repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      // an import being applied from this repository holds the lock exclusively
+      if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
+      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true })
+      if (sel.specs.length === 0 && sel.projectDocs.length === 0) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
+      const hour = await exportsInLastHour(tx, input.projectId, now)
+      if (hour.count >= REPO_SYNC_LIMITS.exportsPerHour) {
+        const retryAfter = Math.max(1, Math.ceil(((hour.oldest?.getTime() ?? now.getTime()) + 3_600_000 - now.getTime()) / 1000))
+        throw new ApiError('rate_limited', `A project can be exported ${REPO_SYNC_LIMITS.exportsPerHour} times an hour.`, { details: { limit: 'exports_per_hour', retryAfterSeconds: retryAfter }, headers: { 'Retry-After': String(retryAfter) } })
+      }
+      const abandoned = await abandonStaleExports(tx, input.projectId, repo.id, new Date(now.getTime() - REPO_SYNC_LIMITS.abandonedAfterMinutes * 60_000))
+      for (const _ of abandoned) env.metrics?.exports?.inc({ result: 'abandoned' })
+      await insertExport(tx, {
+        id: exportId,
+        projectId: input.projectId,
+        repositoryId: repo.id,
+        specIds: sel.specs.map((s) => s.id),
+        includeProjectDocuments: input.body.includeProjectDocuments === true,
+        overwriteRepositoryChanges: input.body.overwriteRepositoryChanges === true,
+        title: input.body.title ?? null,
+        baseBranch: input.body.baseBranch ?? repo.defaultBranch ?? 'main',
+        createdBy: input.actor.userId,
+        at: now,
+      })
+      return { repo, sel, states: await syncStates(tx, repo.id) }
+    },
+    { userId: input.actor.userId, name: 'specs.repo_sync.export.start' },
+  )
+  const { repo, sel, states } = prepared
+  const baseBranch = input.body.baseBranch ?? repo.defaultBranch ?? 'main'
+  try {
+    const files = exportFiles(repo, sel)
+    assertNoSecrets(files)
+    const host = env.host(input.orgId, repo)
+    const ref = repoRefOf(input.orgId, repo)
+    const head = await host.getBranchHead(ref, baseBranch)
+    if (!head) throw new ApiError('not_found', `The branch ${baseBranch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch: baseBranch } })
+    if (input.body.overwriteRepositoryChanges !== true) {
+      const ours = await env.db.withOrg(input.orgId, (tx) => exportedBlobs(tx, repo.id, files.map((f) => f.path)), { name: 'specs.repo_sync.export.ours' })
+      const changed = await changedInRepository(host, ref, head.treeSha, files, states, ours)
+      if (changed.length > 0) throw repositoryChanged(changed)
+    }
+  } catch (err) {
+    const refusal = refusalOf(err)
+    await failExport(env, input.orgId, exportId, 'queued', refusal, input.actor)
+    throw refusal
+  }
+  await createJobQueue(env.db).enqueue({ kind: EXPORT_JOB, orgId: input.orgId, payload: { orgId: input.orgId, exportId }, dedupeKey: `export:${exportId}`, maxAttempts: EXPORT_MAX_ATTEMPTS })
+  return { exportId }
+}
+
+/** An error as the API's refusal: GitHub's and PLT-05's become 409 or 503 answers that name no secret. */
+export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
+  if (err instanceof ApiError) return err
+  if (err instanceof GitHubInstallationUnavailableError) {
+    return new ApiError('conflict', err.reason === 'suspended' ? 'The GitHub installation is suspended.' : 'The GitHub installation was removed.', { details: { reason: err.reason === 'suspended' ? 'installation_suspended' : 'installation_removed' } })
+  }
+  if (err instanceof GitHubTokenRefusedError) return new ApiError('conflict', 'GitHub refused a token for this repository.', { details: { reason: err.reason } })
+  if (err instanceof GitHubRateLimitError) return new ApiError('unavailable', 'GitHub is limiting calls; try again later.', { details: { reason: 'github_rate_limited', githubStatus: err.status } })
+  if (isGitHubUnavailable(err)) {
+    return new ApiError('unavailable', 'GitHub did not answer as expected; try again later.', { details: { reason: 'github_unavailable', githubStatus: err.status, endpoint: err.endpoint } })
+  }
+  if (err instanceof GitHubError) return new ApiError('conflict', `GitHub refused the ${what}.`, { details: { reason: 'github_refused', githubStatus: err.status, endpoint: err.endpoint } })
+  return new ApiError('internal', `The ${what} failed.`)
+}
+
+/** Marks the export `failed` with the refusal's code and details, and records `specs.repo.export_failed`. */
+export async function failExport(env: ExportEnv, orgId: string, exportId: string, step: SpecExportStep, err: ApiError, actor: SpecsChangeActor | null): Promise<void> {
+  const details: Record<string, unknown> = { ...(err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? (err.details as Record<string, unknown>) : {}), step }
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const row = await getExport(tx, exportId, { lock: true })
+      if (!row || row.status !== 'running') return
+      await updateExport(tx, exportId, { status: 'failed', error: err.code.slice(0, 100), errorDetails: details })
+      await recordSpecsEvent(tx, env.events, {
+        projectId: row.projectId,
+        verb: 'specs.repo.export_failed',
+        objectType: 'spec_export',
+        objectId: exportId,
+        source: actor?.source ?? 'person',
+        actorUserId: actor?.userId ?? row.createdBy,
+        data: { repository_id: row.repositoryId, step, error: err.code.slice(0, 100), github_status: typeof details.githubStatus === 'number' ? details.githubStatus : null, paths: Array.isArray(details.paths) ? details.paths.length : 0 },
+      })
+    },
+    { name: 'specs.repo_sync.export.fail' },
+  )
+  env.metrics?.exports?.inc({ result: 'failed' })
+  env.logger.warn('specs.repo.export_failed', { event: 'specs.repo.export_failed', export_id: exportId, step, error: err.code, github_status: details.githubStatus ?? null })
+}
+
+// ── the job ─────────────────────────────────────────────────────────────────
+
+/** Runs or resumes the export (see the file comment). Throws only for a failure worth another attempt. */
+export async function runExport(env: ExportEnv, orgId: string, exportId: string, job?: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<void> {
+  const started = await env.db.withOrg(orgId, (tx) => getExport(tx, exportId), { name: 'specs.repo_sync.export.read' })
+  if (!started || started.status !== 'running') return
+  let step: SpecExportStep = started.step
+  const actor: SpecsChangeActor = { userId: started.createdBy, source: 'person' } as SpecsChangeActor
+  try {
+    // 1. versions
+    if (!done(step, 'versions')) {
+      await writeExportVersions(env, orgId, started)
+      step = 'versions'
+    }
+    // 2. checked: the files from the text the versions hold
+    const { repo, sel, files, findings, states, ours } = await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const repo = await connectedRepository(tx, started.projectId, started.repositoryId)
+        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments })
+        const files = exportFiles(repo, sel)
+        assertNoSecrets(files)
+        const findings = lintFindings(files, sel.specs)
+        if (!done(step, 'checked')) await updateExport(tx, exportId, { step: 'checked', findings, files: files.map(fileRecord) })
+        return { repo, sel, files, findings, states: await syncStates(tx, repo.id), ours: await exportedBlobs(tx, repo.id, files.map((f) => f.path)) }
+      },
+      { name: 'specs.repo_sync.export.check' },
+    )
+    if (!done(step, 'checked')) step = 'checked'
+    const host = env.host(orgId, repo)
+    const ref = repoRefOf(orgId, repo)
+    let row = (await env.db.withOrg(orgId, (tx) => getExport(tx, exportId), { name: 'specs.repo_sync.export.read' }))!
+
+    // 3. committed
+    if (!done(step, 'committed')) {
+      const head = await waitingOutRateLimits(env, () => host.getBranchHead(ref, row.baseBranch))
+      if (!head) throw new ApiError('not_found', `The branch ${row.baseBranch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch: row.baseBranch } })
+      if (!row.overwriteRepositoryChanges) {
+        const changed = await waitingOutRateLimits(env, () => changedInRepository(host, ref, head.treeSha, files, states, ours))
+        if (changed.length > 0) throw repositoryChanged(changed)
+      }
+      // the open export pull request's branch, when its head is still the commit made for it
+      const open = await env.db.withOrg(orgId, (tx) => openExportFor(tx, row.projectId, row.repositoryId, row.baseBranch, row.id), { name: 'specs.repo_sync.export.open' })
+      let branch: string
+      let parent = head
+      let reused = false
+      const openHead = open?.branch ? await waitingOutRateLimits(env, () => host.getBranchHead(ref, open.branch!)) : null
+      if (open && openHead && openHead.commitSha === open.commitSha) {
+        branch = open.branch!
+        parent = openHead
+        reused = true
+      } else {
+        branch = await freeBranchName(env, host, ref, sel.project.key, new Date(env.now()))
+      }
+      const names = sel.specs.map((s) => s.slug)
+      const message = `Specs: update ${names.length > 0 ? names.join(', ') : 'project documents'} from Nexgile Specs (export ${row.id})`
+      const { commitSha } = await waitingOutRateLimits(env, () =>
+        host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: files.map((f) => ({ path: f.path, content: f.content })), message }),
+      )
+      await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { step: 'committed', branch, commitSha, parentSha: parent.commitSha, reusedBranch: reused, files: files.map(fileRecord) }), {
+        name: 'specs.repo_sync.export.committed',
+      })
+      step = 'committed'
+      row = { ...row, branch, commitSha, parentSha: parent.commitSha, reusedBranch: reused }
+      if (reused) row = { ...row, prNumber: open!.prNumber, prUrl: open!.prUrl }
+      env.logger.info('specs.repo.export_step', { event: 'specs.repo.export_step', export_id: exportId, step: 'committed', duration_ms: env.now() - started.createdAt.getTime() })
+    }
+
+    // 4. branch
+    if (!done(step, 'branch')) {
+      const branch = row.branch!
+      const current = await waitingOutRateLimits(env, () => host.getBranchHead(ref, branch))
+      if (!current) await waitingOutRateLimits(env, () => host.createBranch(ref, branch, row.commitSha!))
+      else if (current.commitSha !== row.commitSha) {
+        if (current.commitSha !== row.parentSha) throw repositoryChanged([branch])
+        const moved = await waitingOutRateLimits(env, () => host.updateBranch(ref, branch, row.commitSha!))
+        if (moved === 'not_fast_forward') throw repositoryChanged([branch])
+      }
+      await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { step: 'branch' }), { name: 'specs.repo_sync.export.branch' })
+      step = 'branch'
+    }
+
+    // 5. pull request
+    const summaries = await env.db.withOrg(orgId, (tx) => specSummaries(tx, sel.specs.map((s) => s.id)), { name: 'specs.repo_sync.export.summaries' })
+    const fresh = (await env.db.withOrg(orgId, (tx) => getExport(tx, exportId), { name: 'specs.repo_sync.export.read' }))!
+    const body = pullRequestBody({ project: sel.project, publicUrl: env.publicUrl, exportId, repository: repo.fullName, files: fresh.files, specs: sel.specs, summaries, findings })
+    const title = row.title ?? `Specs: ${sel.specs.length > 0 ? sel.specs.map((s) => s.slug).join(', ').slice(0, 180) : 'project documents'}`
+    let pr: { number: number; url: string }
+    let status: 'opened' | 'updated'
+    const previous = fresh.reusedBranch ? await env.db.withOrg(orgId, (tx) => openExportFor(tx, fresh.projectId, fresh.repositoryId, fresh.baseBranch, fresh.id), { name: 'specs.repo_sync.export.open' }) : null
+    if (fresh.reusedBranch && previous?.prNumber && previous.branch === fresh.branch) {
+      await waitingOutRateLimits(env, () => host.updatePullRequestBody(ref, previous.prNumber!, body))
+      pr = { number: previous.prNumber, url: previous.prUrl ?? '' }
+      status = 'updated'
+    } else {
+      pr = (await waitingOutRateLimits(env, () => host.findOpenPullRequest(ref, fresh.branch!, fresh.baseBranch))) ?? (await waitingOutRateLimits(env, () => host.openPullRequest(ref, { head: fresh.branch!, base: fresh.baseBranch, title, body })))
+      status = 'opened'
+    }
+    await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const locked = await getExport(tx, exportId, { lock: true })
+        if (!locked || locked.status !== 'running') return
+        await updateExport(tx, exportId, { step: 'pull_request', status, prNumber: pr.number, prUrl: pr.url.slice(0, 500) })
+        // the earlier export of the same pull request is superseded by this one
+        if (status === 'updated' && previous) await updateExport(tx, previous.id, { status: 'closed' })
+        await recordSpecsEvent(tx, env.events, {
+          projectId: locked.projectId,
+          verb: 'specs.repo.exported',
+          objectType: 'spec_export',
+          objectId: exportId,
+          source: actor.source,
+          actorUserId: actor.userId,
+          data: { repository_id: locked.repositoryId, status, files: fresh.files.length, specs: sel.specs.length, pr_number: pr.number, findings: findings.length },
+        })
+      },
+      { name: 'specs.repo_sync.export.done' },
+    )
+    env.metrics?.exports?.inc({ result: status })
+    env.metrics?.duration?.observe(undefined, (env.now() - started.createdAt.getTime()) / 1000)
+    env.logger.info('specs.repo.export_step', { event: 'specs.repo.export_step', export_id: exportId, step: 'pull_request', duration_ms: env.now() - started.createdAt.getTime() })
+  } catch (err) {
+    const retry = !(err instanceof ApiError) && isGitHubUnavailable(err) && job !== undefined && job.attempt < job.maxAttempts
+    if (retry) throw err
+    await failExport(env, orgId, exportId, step, refusalOf(err), actor)
+  }
+}
+
+const fileRecord = (f: LayoutFile): SpecExportFile => ({ path: f.path, blobSha: gitBlobSha(f.content), documentId: f.documentId, specId: f.specId, revision: f.revision })
+
+async function writeExportVersions(env: ExportEnv, orgId: string, row: ExportRow): Promise<void> {
+  const ids = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const sel = await loadSelection(tx, row.projectId, { specIds: row.specIds, projectDocuments: row.includeProjectDocuments })
+      return [...sel.specs.flatMap((s) => s.documents.filter((d) => SPEC_FILE_KINDS[s.type].includes(d.kind)).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
+    },
+    { name: 'specs.repo_sync.export.documents' },
+  )
+  const materialized: DocumentMaterialized[] = []
+  await env.db.withOrg(
+    orgId,
+    async (tx: OrgTx) => {
+      for (const id of ids) {
+        const v = await writeDocumentVersion(tx, id, { kind: 'export', ...(row.createdBy ? { createdBy: row.createdBy } : {}) }, { ...env.events, maxDocumentBytes: env.maxDocumentBytes, ...(env.onVersionWritten ? { onVersionWritten: () => env.onVersionWritten!('export') } : {}) })
+        if (v.materialized) materialized.push(v.materialized)
+      }
+      await updateExport(tx, row.id, { step: 'versions' })
+    },
+    { name: 'specs.repo_sync.export.versions', ...(row.createdBy ? { userId: row.createdBy } : {}) },
+  )
+  for (const m of materialized) await runMaterializedHandlers(m, env.logger as Logger)
+}
+
+/** The first `nexgile/specs/<key>-<stamp>[-n]` that does not exist yet. */
+async function freeBranchName(env: ExportEnv, host: GitHostClient, ref: RepoRef, projectKey: string, at: Date): Promise<string> {
+  for (let n = 1; n <= 20; n++) {
+    const name = exportBranchName(projectKey, at, n)
+    if (!(await waitingOutRateLimits(env, () => host.getBranchHead(ref, name)))) return name
+  }
+  throw new ApiError('conflict', 'Too many export branches were made this minute.', { details: { reason: 'branch_taken' } })
+}
+
+/** Runs `fn`, waiting out a rate limit of at most `RATE_LIMIT_WAIT_MS` once per call (a secondary rate limit). */
+async function waitingOutRateLimits<T>(env: ExportEnv, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (err) {
+    if (!(err instanceof GitHubRateLimitError)) throw err
+    const wait = err.resetAt - env.now()
+    if (wait > RATE_LIMIT_WAIT_MS) throw err
+    await (env.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(Math.max(0, wait))
+    return fn()
+  }
+}
+
+// ── the pull request body ───────────────────────────────────────────────────
+
+export interface PullRequestBodyInput {
+  project: Selection['project']
+  publicUrl: string
+  exportId: string
+  repository: string
+  files: readonly SpecExportFile[]
+  specs: readonly LayoutSpec[]
+  summaries: ReadonlyMap<string, SpecSummary>
+  findings: readonly SpecExportFinding[]
+}
+
+const PHASE_NAMES: Record<string, string> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks' }
+const md = (s: string) => s.replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`)
+
+/**
+ * The pull request's body: each file with the revision it holds, the phases approved and by whom (display names, never
+ * email addresses), the number of work items with their keys, the grammar's findings and a link back to the project.
+ * Comment text is never in it.
+ */
+export function pullRequestBody(i: PullRequestBodyInput): string {
+  const lines: string[] = []
+  const link = `${i.publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(i.project.orgSlug)}/specs/${encodeURIComponent(i.project.key)}`
+  lines.push(`Exported from Nexgile Specs: project [${md(i.project.name)} (${i.project.key})](${link}), export \`${i.exportId}\`.`, '')
+  lines.push('### Files', '')
+  for (const f of i.files) lines.push(`- \`${f.path}\`${f.revision !== null ? ` (revision ${f.revision})` : ''}`)
+  for (const spec of i.specs) {
+    const s = i.summaries.get(spec.id)
+    lines.push('', `### ${md(spec.title)} (\`${spec.slug}\`)`, '')
+    const approved = s?.approvals ?? []
+    lines.push(approved.length > 0 ? `- Approved: ${approved.map((a) => `${PHASE_NAMES[a.phase] ?? a.phase} by ${a.by.map(md).join(', ')}`).join('; ')}` : '- No phase approved yet')
+    const items = s?.workItems ?? { count: 0, keys: [] }
+    lines.push(items.count > 0 ? `- Work items: ${items.count} (${items.keys.join(', ')}${items.count > items.keys.length ? ', …' : ''})` : '- Work items: none')
+  }
+  lines.push('', '### Checks', '')
+  if (i.findings.length === 0) lines.push('No grammar findings.')
+  else {
+    for (const f of i.findings.slice(0, 50)) lines.push(`- ${f.severity === 'error' ? 'Error' : f.severity === 'warning' ? 'Warning' : 'Note'} \`${f.code}\` in \`${f.path}\`${f.line ? ` line ${f.line}` : ''}: ${md(f.message)}`)
+    if (i.findings.length > 50) lines.push(`- … and ${i.findings.length - 50} more`)
+  }
+  return lines.join('\n').slice(0, 60_000)
+}

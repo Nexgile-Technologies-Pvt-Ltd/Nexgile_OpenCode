@@ -8,8 +8,9 @@
  * - `artifact.json`: the record as the receiver needs it: type, name, description, icon, language,
  *   its share id (the same on every copy sent of this artifact, so a newer copy adds a version),
  *   the version sent, the capabilities the page declares and, when chosen, the comments. Never the
- *   provenance (session ids), the owner, the person's capability grants, references or data-store
- *   credentials;
+ *   provenance (session ids), the owner, the person's capability grants, references, data-store
+ *   credentials or the rows a page keeps (ART-46: they can be private; `rowsLeftOut` counts them, so
+ *   the receiver is told, #550);
  * - `content`: the version's content;
  * - `built.html`: an app's built page of that version (ART-74, #316), with `manifest.json`'s
  *   `appKit` naming the kit's app libraries it was built against, so the receiver can tell whether
@@ -77,6 +78,8 @@ export interface ArtifactBundleRecord {
   capabilities?: ArtifactCapability[]
   /** Only when the sender chose to send them. */
   comments?: ArtifactBundleComment[]
+  /** #550: how many rows the page keeps that stayed with the sender (never their contents). */
+  rowsLeftOut?: number
 }
 
 /** `manifest.json`. */
@@ -273,6 +276,7 @@ function readRecord(value: unknown): ArtifactBundleRecord {
     ? value.capabilities.filter((c): c is ArtifactCapability => (ARTIFACT_CAPABILITIES as readonly unknown[]).includes(c))
     : []
   const comments = readComments(value.comments)
+  const rowsLeftOut = typeof value.rowsLeftOut === 'number' && Number.isSafeInteger(value.rowsLeftOut) && value.rowsLeftOut > 0 ? value.rowsLeftOut : undefined
   return {
     shareId,
     type,
@@ -285,6 +289,7 @@ function readRecord(value: unknown): ArtifactBundleRecord {
     version: { n: version.n, createdAt: version.createdAt },
     ...(capabilities.length > 0 ? { capabilities } : {}),
     ...(comments && comments.length > 0 ? { comments } : {}),
+    ...(rowsLeftOut !== undefined ? { rowsLeftOut } : {}),
   }
 }
 

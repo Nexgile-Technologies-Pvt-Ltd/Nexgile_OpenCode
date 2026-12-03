@@ -43,6 +43,8 @@ afterEach(() => {
 interface Bridge {
   child: ChildProcess
   inbound: string
+  /** The egress socket the bridge's proxy port forwards to (nothing listens there unless a test makes it). */
+  egress: string
   output: () => string
   exited: Promise<number | null>
 }
@@ -56,15 +58,15 @@ async function waitFor(check: () => boolean, ms = 5000, what = 'the condition'):
 }
 
 /** Starts the bridge with `command` as its command, the inbound socket in a new folder (unless `inbound` is given). */
-async function startBridge(runtime: string, command: string[], options: { source?: string; inbound?: string; waitForSocket?: boolean } = {}): Promise<Bridge> {
+async function startBridge(runtime: string, command: string[], options: { source?: string; inbound?: string; waitForSocket?: boolean; proxyPort?: number } = {}): Promise<Bridge> {
   counter += 1
   const dir = join(work, `b${counter}`)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const script = join(dir, 'bridge.cjs')
   writeFileSync(script, options.source ?? BRIDGE_SCRIPT_SOURCE)
   const inbound = options.inbound ?? join(dir, 'in.sock')
-  // The egress socket is never used here: nothing connects to the bridge's proxy port (0: any free one)
-  const child = spawn(runtime, [script, join(dir, 'egress.sock'), '0', ...command], {
+  // The egress socket is used only where a test connects to the bridge's proxy port (0: any free one)
+  const child = spawn(runtime, [script, join(dir, 'egress.sock'), String(options.proxyPort ?? 0), ...command], {
     env: { ...process.env, [SANDBOX_INBOUND_ENV]: inbound },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -74,7 +76,7 @@ async function startBridge(runtime: string, command: string[], options: { source
   child.stderr!.on('data', (d: Buffer) => { output += d.toString() })
   const exited = new Promise<number | null>(resolve => child.on('exit', code => resolve(code)))
   if (options.waitForSocket !== false) await waitFor(() => existsSync(inbound) && statSync(inbound).isSocket(), 10_000, 'the inbound socket')
-  return { child, inbound, output: () => output, exited }
+  return { child, inbound, egress: join(dir, 'egress.sock'), output: () => output, exited }
 }
 
 /** An inner server that answers `echo:<data>` and counts the connections it accepted. */
@@ -164,8 +166,10 @@ function roundTrip(socket: net.Socket, text: string): Promise<string> {
 
 const SLEEP = ['/bin/sh', '-c', 'sleep 60']
 
+// The bridge runs only inside bubblewrap's limited sandbox (Linux, and the cloud runner's Linux image): a Unix
+// socket and a POSIX shell, which Windows does not give it
 for (const [name, runtime] of runtimes) {
-  describe(`the inbound socket under ${name}`, () => {
+  describe.skipIf(process.platform === 'win32')(`the inbound socket under ${name}`, () => {
     it('answers OK for a port that listens, then pipes both ways, bytes sent with the line included', async () => {
       const inner = await innerServer()
       const bridge = await startBridge(runtime, SLEEP)
@@ -190,6 +194,33 @@ for (const [name, runtime] of runtimes) {
       }
       expect(inner!.accepted()).toBe(0)
       inner!.close()
+    })
+
+    it('RUN-22: answers ERR for its own proxy port, so the egress proxy is never reached through the inbound socket', async () => {
+      const probe = await innerServer()
+      const proxyPort = probe!.port
+      probe!.close()
+      const bridge = await startBridge(runtime, SLEEP, { proxyPort })
+      let egressConnections = 0
+      const egress = net.createServer((socket) => {
+        egressConnections += 1
+        socket.on('error', () => socket.destroy())
+        socket.end()
+      })
+      await new Promise<void>(resolve => egress.listen(bridge.egress, resolve))
+      // Control: the bridge's proxy listens on that port, and a connection to it reaches the egress socket
+      await new Promise<void>((resolve, reject) => {
+        const direct = net.connect(proxyPort, '127.0.0.1')
+        direct.on('connect', () => { direct.write('x'); setTimeout(() => { direct.destroy(); resolve() }, 200) })
+        direct.on('error', reject)
+      })
+      expect(egressConnections).toBe(1)
+      // Through the inbound socket: ERR and closed, and the egress socket gets nothing more
+      const answer = await talk(bridge.inbound, [`PORT ${proxyPort}\nGET http://example.test/ HTTP/1.1\r\n\r\n`], { waitMs: 1500 })
+      expect(answer).toMatchObject({ data: 'ERR\n', closed: true })
+      await new Promise(resolve => setTimeout(resolve, 200))
+      expect(egressConnections).toBe(1)
+      egress.close()
     })
 
     it('closes without connecting on any other first line, a line over 32 bytes, or no newline within 1 s', async () => {
@@ -311,7 +342,8 @@ describe('SessionSandbox.wrapSpawn\'s inbound option (any platform: the backend 
     detectBackend: async () => ({ kind, supportsLimitedNetwork: kind !== 'wsl' }),
   })
 
-  it('makes `<base>/inbound/<id>/in.sock` (folders 0700) with limited bubblewrap, beside the shared bridge folder', async () => {
+  // Linux and macOS hosts: on Windows the folders have no POSIX modes, and the paths a Linux sandbox binds are not the host's
+  it.skipIf(process.platform === 'win32')('makes `<base>/inbound/<id>/in.sock` (folders 0700) with limited bubblewrap, beside the shared bridge folder', async () => {
     const sandbox = make('inbound-fake', 'bwrap', 'limited')
     const wrapped = await sandbox.wrapSpawn('/bin/sh', ['-c', 'true'], work, { inbound: { id: 'f00d:../x' } })
     expect(wrapped.inboundSocket).toMatch(/\/nxsbx-inbound-fake-[^/]+\/inbound\/f00dx\/in\.sock$/)

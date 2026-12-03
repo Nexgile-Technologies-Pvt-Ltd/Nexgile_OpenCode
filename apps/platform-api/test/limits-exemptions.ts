@@ -49,6 +49,48 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'person; owners and admins only (usage.read).',
   },
   {
+    route: 'orgs.exports.list',
+    bound: 'exports',
+    reason:
+      'Lists the organisation\'s OPS-07 exports (status, size, counts; no link) for the data page, which polls it while one runs: it starts no export and reads at most 50 rows. 120 a minute per person; owners and admins only (org.export). Starting one, orgs.exports.create, keeps the bound: 5 a day per organisation.',
+  },
+  {
+    route: 'orgs.exports.get',
+    bound: 'exports',
+    reason:
+      'Reads one OPS-07 export\'s status, and its download link for the person who asked: it starts no export (the archive exists already, kept 7 days). 120 a minute per person; owners and admins only (org.export). Starting one, orgs.exports.create, keeps the bound: 5 a day per organisation.',
+  },
+  {
+    route: 'me.export.list',
+    bound: 'exports',
+    reason:
+      'Lists the caller\'s own OPS-07 personal exports for the account\'s privacy tab, which polls it while one runs: it starts no export and reads at most 50 rows. 120 a minute per person. Starting one, me.export.create, keeps the bound: 5 a day per person.',
+  },
+  {
+    route: 'me.export.get',
+    bound: 'exports',
+    reason:
+      'Reads one of the caller\'s own OPS-07 personal exports and its download link: it starts no export (the archive exists already, kept 7 days). 120 a minute per person. Starting one, me.export.create, keeps the bound: 5 a day per person.',
+  },
+  {
+    route: 'specs.exports.create',
+    bound: 'exports',
+    reason:
+      'SPC-13\'s export of a spec project\'s documents to a branch and pull request of a repository the project connected, not ' +
+      'OPS-07\'s data export: it holds only the project\'s spec, steering and design documents (never members, comments or ' +
+      'audit data) and writes them to the organisation\'s own GitHub installation. 10 an hour per project (hand counted, ' +
+      'exports_per_hour) and one running export per project and repository (409 export_running), on top of 120 a minute per ' +
+      'person; Editors and above (specs.repo.export).',
+  },
+  {
+    route: 'specs.exports.get',
+    bound: 'exports',
+    reason:
+      'Reads one SPC-13 repository export\'s status, branch and pull request for the export dialog, which polls it every 1.5 s ' +
+      'while the export runs: it starts nothing and returns no file text. 600 a minute per person; specs.project.view. ' +
+      'Starting one, specs.exports.create, is 10 an hour per project.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

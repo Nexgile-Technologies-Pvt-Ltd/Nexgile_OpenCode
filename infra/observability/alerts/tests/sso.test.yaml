@@ -1,0 +1,74 @@
+# promtool unit tests of ../sso.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../sso.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Every counter at 0 (exported from the start) on two instances, and the usual sign-in traffic: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'sso_sign_in_failures_excess_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x120'
+      - series: 'sso_sign_in_failures_excess_total{job="nexgile-platform-api",instance="b"}'
+        values: '0x120'
+      - series: 'sso_break_glass_excess_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x120'
+      - series: 'sso_certificates_expiring_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x120'
+      - series: 'sso_sign_in_total{job="nexgile-platform-api",instance="a",kind="oidc",outcome="token_invalid"}'
+        values: '0+3x120'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SsoSignInFailuresHigh, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SsoBreakGlassFrequent, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SsoCertificateExpiring, exp_alerts: [] }
+
+  # One organisation's 21st and 22nd failures within 10 minutes, on one instance: one ticket, gone 10 minutes later.
+  - interval: 1m
+    input_series:
+      - series: 'sso_sign_in_failures_excess_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x20 2x30'
+      - series: 'sso_sign_in_failures_excess_total{job="nexgile-platform-api",instance="b"}'
+        values: '0x50'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: SsoSignInFailuresHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-18, service: nexgile-platform-api }
+            exp_annotations:
+              title: Many single sign-on failures in one organisation
+              summary: More than 20 sign-ins through one organisation's identity provider failed within 10 minutes.
+              description: 'Find the organisation in the sso_sign_in_failures_high log lines and why its sign-ins fail in its auth.sso.sign_in.failed audit rows (details.reason).'
+              runbook_url: docs/runbooks/sso.md#many-failed-sign-ins
+      - { eval_time: 40m, alertname: SsoSignInFailuresHigh, exp_alerts: [] }
+
+  # The 4th break-glass of a day: a ticket for the day; the 7-day certificate warning of the daily check: a ticket.
+  - interval: 10m
+    input_series:
+      - series: 'sso_break_glass_excess_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x6 1x200'
+      - series: 'sso_certificates_expiring_total{job="nexgile-platform-api",instance="b"}'
+        values: '0x6 1x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SsoBreakGlassFrequent
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-18, service: nexgile-platform-api }
+            exp_annotations:
+              title: Owners keep using the single sign-on break-glass
+              summary: Owners of one organisation reached it without its enforced identity provider more than 3 times in a day; the provider is probably broken.
+              description: 'Find the organisation in the sso_break_glass_frequent log lines; its sso.break_glass_used and auth.sso.sign_in.failed audit rows say who and why.'
+              runbook_url: docs/runbooks/sso.md#frequent-break-glass
+      - eval_time: 3h
+        alertname: SsoCertificateExpiring
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-18, service: nexgile-platform-api }
+            exp_annotations:
+              title: An active SAML provider's certificate expires within 7 days
+              summary: A signing certificate of an organisation's active SAML identity provider expires within 7 days; sign-ins through it stop working then.
+              description: 'Find the organisation and provider in the sso_certificate_expiring log lines with days 7; its owners were notified.'
+              runbook_url: docs/runbooks/sso.md#certificate-expiring
+      # A day after the last one the window is clear again.
+      - { eval_time: 26h, alertname: SsoBreakGlassFrequent, exp_alerts: [] }
+      - { eval_time: 26h, alertname: SsoCertificateExpiring, exp_alerts: [] }

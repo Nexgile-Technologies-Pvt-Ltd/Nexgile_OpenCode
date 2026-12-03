@@ -2,15 +2,18 @@
  * OPS-02 (#416) step 7: infra/db/bootstrap-roles.sql creates PLT-02's three
  * database roles in a new environment before the first migration.
  *
- * Always: the script holds no password, stops on the first error, grants
- * BYPASSRLS only to nexgile_migrator and nexgile_system, and never makes a
- * superuser.
+ * Always: the script holds no password, stops on the first error, gives no
+ * role BYPASSRLS (D7 in ADR 0007: nexgile_migrator and nexgile_system see
+ * every row through 0049_platform_roles_policy.sql instead), never makes a
+ * superuser, and creates citext for the migrations.
  *
  * Against a real server only when NEXGILE_BOOTSTRAP_ROLES_DB_URL names the
  * superuser of a disposable PostgreSQL 16 server (the test creates and drops
  * roles there; never point it at a shared database), else skipped with a
  * printed reason: first run, second run, attributes reset, passwords kept,
- * and an admin that may not grant BYPASSRLS stopped with an error.
+ * the migrations run as nexgile_migrator, and a managed service's kind of
+ * admin (CREATEROLE and CREATEDB, not a superuser) runs the whole flow, after
+ * which nexgile_system sees every organisation and nexgile_app only its own.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'child_process'
@@ -39,15 +42,26 @@ describe('infra/db/bootstrap-roles.sql (static)', () => {
     expect(sql).toMatch(/^\\set ON_ERROR_STOP on$/m)
   })
 
-  it('gives BYPASSRLS to nexgile_migrator and nexgile_system only, and never makes a superuser', () => {
-    const alter = (role: string) => sql.match(new RegExp(`^ALTER ROLE ${role} (.+);$`, 'm'))?.[1].split(/\s+/) ?? []
-    expect(alter('nexgile_app')).toEqual(expect.arrayContaining(['LOGIN', 'NOBYPASSRLS', 'NOSUPERUSER', 'NOCREATEROLE']))
-    for (const role of ['nexgile_migrator', 'nexgile_system']) {
-      expect(alter(role)).toEqual(expect.arrayContaining(['LOGIN', 'BYPASSRLS', 'NOSUPERUSER', 'NOCREATEROLE']))
+  it('gives no role BYPASSRLS, never makes a superuser, and stops on a role that has either', () => {
+    const roles = ['nexgile_app', 'nexgile_migrator', 'nexgile_system']
+    for (const role of roles) {
+      expect(sql).toMatch(new RegExp(`^\\s*CREATE ROLE ${role} LOGIN NOBYPASSRLS;$`, 'm'))
+      expect(sql).toMatch(new RegExp(`^ALTER ROLE ${role} LOGIN NOCREATEDB NOCREATEROLE;$`, 'm'))
+      // Only a superuser may name these three in ALTER ROLE (PostgreSQL 16), so the script does it only as one.
+      expect(sql).toMatch(new RegExp(`^\\s+ALTER ROLE ${role} NOSUPERUSER NOBYPASSRLS NOREPLICATION;$`, 'm'))
     }
+    expect(sql).toMatch(/IF \(SELECT rolsuper FROM pg_roles WHERE rolname = current_user\) THEN/)
+    expect(sql).toMatch(/AND \(rolbypassrls OR rolsuper OR rolreplication OR NOT rolcanlogin\);/)
+    expect(sql).not.toMatch(/(?<!NO)BYPASSRLS/)
     expect(sql).not.toMatch(/(?<!NO)SUPERUSER/)
+    expect(sql).not.toMatch(/(?<!NO)REPLICATION/)
     expect(sql).not.toMatch(/\bDROP\b/i)
-    expect([...sql.matchAll(/CREATE ROLE (\w+)/g)].map(m => m[1]).sort()).toEqual(['nexgile_app', 'nexgile_migrator', 'nexgile_system'])
+    expect([...sql.matchAll(/CREATE ROLE (\w+)/g)].map(m => m[1]).sort()).toEqual(roles)
+  })
+
+  it('creates citext in the application database, which the migrator may not', () => {
+    expect(sql.indexOf("SELECT 'CREATE EXTENSION citext'")).toBeGreaterThan(sql.indexOf('\\connect :"dbname"'))
+    expect(sql.indexOf('\\connect :"dbname"')).toBeGreaterThan(0)
   })
 })
 
@@ -78,10 +92,20 @@ const urlFor = (role: string, db: string) => {
 const bun = (args: string[], env: Record<string, string>) =>
   spawnSync('bun', args, { cwd: ROOT, encoding: 'utf-8', env: { ...process.env, ...env } })
 const ROLES = "'nexgile_app', 'nexgile_migrator', 'nexgile_system'"
-const EXPECTED = ['nexgile_app|f|f|t', 'nexgile_migrator|f|t|t', 'nexgile_system|f|t|t'].join('\n')
+// rolname, rolsuper, rolbypassrls, rolreplication, rolcanlogin
+const EXPECTED = ['nexgile_app|f|f|f|t', 'nexgile_migrator|f|f|f|t', 'nexgile_system|f|f|f|t'].join('\n')
+const LIMITED = 'nexgile_test_limited_admin'
+const LIMITED_PASSWORD = 'test-only-not-a-secret'
+const limitedUrl = (db = 'postgres') => {
+  const u = new globalThis.URL(URL!)
+  u.username = LIMITED
+  u.password = LIMITED_PASSWORD
+  u.pathname = `/${db}`
+  return u.toString()
+}
 const dropAll = () => {
   for (const db of [TEST_DB, `${TEST_DB}_nogrant`, 'nexgile']) query(`drop database if exists "${db}" with (force)`)
-  query(`drop role if exists nexgile_app, nexgile_migrator, nexgile_system, nexgile_test_limited_admin`)
+  query(`drop role if exists nexgile_app, nexgile_migrator, nexgile_system, ${LIMITED}`)
 }
 
 describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => {
@@ -106,12 +130,13 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     expect(run.stdout.trim()).toBe(EXPECTED)
   })
 
-  it('resets attributes someone changed by hand', () => {
+  it('resets attributes someone changed by hand, when run as a superuser', () => {
     query('alter role nexgile_app bypassrls createdb')
-    query('alter role nexgile_system nobypassrls')
+    query('alter role nexgile_system bypassrls replication createrole')
+    query('alter role nexgile_migrator superuser')
     expect(runScript().status).toBe(0)
-    expect(query(`select rolname, rolbypassrls, rolcreatedb from pg_roles where rolname in (${ROLES}) order by 1`)).toBe(
-      ['nexgile_app|f|f', 'nexgile_migrator|t|f', 'nexgile_system|t|f'].join('\n'),
+    expect(query(`select rolname, rolsuper, rolbypassrls, rolreplication, rolcreatedb, rolcreaterole from pg_roles where rolname in (${ROLES}) order by 1`)).toBe(
+      ['nexgile_app|f|f|f|f|f', 'nexgile_migrator|f|f|f|f|f', 'nexgile_system|f|f|f|f|f'].join('\n'),
     )
   })
 
@@ -154,16 +179,46 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     expect(runScript(URL!, null).status).toBe(0)
   })
 
-  it('stops with an error when the admin user may not grant BYPASSRLS, as on some managed services', () => {
+  it('runs as an admin that is not a superuser (CREATEROLE and CREATEDB, as on RDS, Cloud SQL, Azure and OCI)', () => {
     dropAll()
-    query(`create role nexgile_test_limited_admin login createrole password 'test-only-not-a-secret'`)
-    const limited = new globalThis.URL(URL!)
-    limited.username = 'nexgile_test_limited_admin'
-    limited.password = 'test-only-not-a-secret'
-    const run = runScript(limited.toString())
-    expect(run.status).not.toBe(0)
-    expect(run.stderr).toContain('BYPASSRLS')
-    // The creating block is one transaction: the refusal leaves no role behind.
-    expect(query(`select count(*) from pg_roles where rolname in (${ROLES})`)).toBe('0')
+    query(`create role ${LIMITED} login createrole createdb password '${LIMITED_PASSWORD}'`)
+    const run = runScript(limitedUrl())
+    expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 0, stderr: '' })
+    expect(run.stdout.trim()).toBe(EXPECTED)
+    expect(query(`select count(*) from pg_extension where extname = 'citext'`, urlFor('postgres', TEST_DB))).toBe('1')
+    const again = runScript(limitedUrl())
+    expect({ status: again.status, stderr: again.stderr }).toEqual({ status: 0, stderr: '' })
   })
+
+  it('such an admin stops loudly on a role that has BYPASSRLS, which it may not remove', () => {
+    query('alter role nexgile_system bypassrls')
+    const run = runScript(limitedUrl())
+    expect(run.status).not.toBe(0)
+    expect(run.stderr).toContain('bootstrap-roles: wrong attributes on nexgile_system')
+    query('alter role nexgile_system nobypassrls')
+  })
+
+  it("then the migrations run as nexgile_migrator, nexgile_system sees every organisation through the platform_roles policy, and nexgile_app only its own", () => {
+    const migrate = bun(['packages/db/src/migrate.ts', 'up'], { DATABASE_URL: urlFor('nexgile_migrator', TEST_DB), NEXGILE_ENV: 'staging' })
+    expect({ status: migrate.status, stderr: migrate.stderr.slice(-400) }).toMatchObject({ status: 0 })
+    const verify = query(
+      `select count(*) filter (where c.relrowsecurity), count(*) filter (where c.relrowsecurity and exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = 'platform_roles')) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p')`,
+      urlFor('postgres', TEST_DB),
+    )
+    const [withRls, withPolicy] = verify.split('|')
+    expect(Number(withRls)).toBeGreaterThan(50)
+    expect(withPolicy).toBe(withRls)
+    const a = '00000000-0000-7000-8000-0000000b0a0a'
+    const b = '00000000-0000-7000-8000-0000000b0b0b'
+    // Written by nexgile_system, which has no BYPASSRLS: the policy lets it write rows of any organisation.
+    query(`insert into organizations (id, slug, name) values ('${a}', 'boot-a', 'A'), ('${b}', 'boot-b', 'B')`, urlFor('nexgile_system', TEST_DB))
+    expect(query(`select rolbypassrls from pg_roles where rolname = current_user`, urlFor('nexgile_system', TEST_DB))).toBe('f')
+    expect(query(`select count(*) from organizations where id in ('${a}', '${b}')`, urlFor('nexgile_system', TEST_DB))).toBe('2')
+    expect(query(`select count(*) from organizations where id in ('${a}', '${b}')`, urlFor('nexgile_migrator', TEST_DB))).toBe('2')
+    const app = (q: string) => query(`begin; select set_config('app.org_id', '${a}', true); ${q}; commit;`, urlFor('nexgile_app', TEST_DB)).split('\n').at(-1)
+    expect(app(`select count(*) from organizations where id in ('${a}', '${b}')`)).toBe('1')
+    // Without the policy, nexgile_system sees nothing: no attribute is doing the work.
+    query(`drop policy platform_roles on organizations`, urlFor('postgres', TEST_DB))
+    expect(query(`select count(*) from organizations`, urlFor('nexgile_system', TEST_DB))).toBe('0')
+  }, 180_000)
 })

@@ -7,7 +7,8 @@
  * Settings > Browser can send the agent's sessions to their own window instead ("Use the inline
  * Browser panel" off): then the pane opens only when the main process asks (`panelRequest`), and
  * a session the agent takes control of the first time shows in its own window, with its row in
- * the chat's panel ("In a browser window", BRW13-016).
+ * the chat's panel ("In a browser window", BRW13-016). The web app's browsers run on the workspace's runner, which
+ * has no window to open (WEB-08): there the agent's sessions always open in the panel.
  *
  * Mounted once, in AppShell; `enabled` while the shell isn't compact.
  */
@@ -17,10 +18,12 @@ import { useStore } from 'jotai'
 import { removeBrowserInstanceAtom, setBrowserInstancesAtom, updateBrowserInstanceAtom } from '@/atoms/browser-pane'
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
+import { useBrowserPageView } from '@/host'
 import type { BrowserInstanceInfo, BrowserSettingsState } from '../../shared/types'
 
 export function useBrowserPaneSync(enabled: boolean): void {
   const store = useStore()
+  const stream = useBrowserPageView() === 'stream'
   React.useEffect(() => {
     const api = typeof window !== 'undefined' ? window.electronAPI?.browserPane : undefined
     if (!enabled || !api || !window.electronAPI.isChannelAvailable('browser-pane:list')) return
@@ -34,7 +37,7 @@ export function useBrowserPaneSync(enabled: boolean): void {
     // Settings > Browser: off, the agent's sessions open in their own window, not this pane
     let openInWindow = false
     const settingsApi = window.electronAPI.browserSettings
-    const applySettings = (state: BrowserSettingsState) => { openInWindow = agentSessionsOpenInWindow(state.settings) }
+    const applySettings = (state: BrowserSettingsState) => { openInWindow = !stream && agentSessionsOpenInWindow(state.settings) }
     const offSettings = settingsApi?.onChanged?.(applySettings)
     void settingsApi?.get?.().then((state) => { if (!cancelled) applySettings(state) }).catch(() => {})
 
@@ -117,5 +120,5 @@ export function useBrowserPaneSync(enabled: boolean): void {
       offRemoved()
       offSettings?.()
     }
-  }, [enabled, store])
+  }, [enabled, store, stream])
 }

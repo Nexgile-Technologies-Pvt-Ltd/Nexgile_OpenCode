@@ -163,7 +163,8 @@ async function tableExists(sql: SQL, name: string): Promise<boolean> {
 
 export const githubInstallation: DevSeed = {
   name: 'github-installation',
-  version: 1,
+  // 2: acme-dev/poisoned joined installation 1001 (OPS-12's prompt-injection test)
+  version: 2,
   dependsOn: ['orgs-and-members', 'github-fixtures'],
   services: ['fake-github'],
   async ready(ctx: SeedContext) {

@@ -1,10 +1,10 @@
 # 0001. Keep merging upstream Craft Agents releases
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D1
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -33,7 +33,7 @@ Keep merging upstream releases (plan §11, D1), for now. The recommended structu
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended: keep merging upstream Craft Agents releases as merge commits, adding instead of moving so a merge stays cheap. Look at it again before plan §8 Phase 5.
 
 ## Consequences
 

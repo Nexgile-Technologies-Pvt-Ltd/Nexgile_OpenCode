@@ -93,8 +93,19 @@ The fields every line carries and the access line's fields are `REQUIRED_LOG_FIE
 ### Never logged
 
 Email addresses, names, tokens, cookies, API keys, passwords, prompt or response text, tool inputs and outputs, file or
-repository content, query strings and request or response bodies. Nexgile's own pipeline never sets
-`NEXGILE_OTEL_LOG_CONTENT`.
+repository content, repository file paths, query strings and request or response bodies. Nexgile's own pipeline never
+sets `NEXGILE_OTEL_LOG_CONTENT`.
+
+The rules OPS-07 (data and privacy) holds every service to, in logs, spans and metrics alike:
+
+- A log line or span names a person, organisation, workspace or request by its id (`user_id`, `org_id`,
+  `workspace_id`, `request_id`), never by an email address or a name, and holds no prompt, file content, repository
+  file path or token.
+- A metric label never holds a person's or an organisation's id (see "Names and labels").
+- The runner's export to the platform's collector (RUN-12) carries no content whatever the customer set:
+  `NEXGILE_OTEL_LOG_CONTENT` and "Include prompt and tool content" apply only to the customer's own export
+  (`telemetry-run.test.ts` runs every runner with the variable set and checks the operator's collector).
+- Error reports follow "Error tracking" below.
 
 How the services keep them out:
 
@@ -118,8 +129,18 @@ log text and in log and span attributes (`transform/mask` in the collector confi
   (`NEXGILE_LOG_CAPTURE_FILE`), then runs the same test over all of them (`NEXGILE_LOG_CAPTURE_CHECK`).
 - `bun run infra/observability/scan-logs.ts [files or folders]` looks for email addresses, `ghs_`, `ghp_`, `gho_`,
   `github_pat_`, `sk-ant-`, `sk-`, `Bearer ` values and JWTs in any log files (JSON or text, `.gz` too) and prints where,
-  never what. Without arguments it reads the local stack's `infra/.data/logs/`. `--env staging --since 24h` reads the
-  backend's log store, which comes with OPS-04 M2; OPS-07 runs the same script in CI.
+  never what. OPS-07 added the other secret shapes of `redaction.ts` (a secret after its name such as `password=…`,
+  `Authorization: Basic …`, `AKIA…`, `xoxb-…`, a password in a URL), the chat content of the local stack and its suites
+  (`infra/dev/seed/seed-content.ts`: the tests' prompts and the fake model's reply) and OPS-12's canary value.
+- `--source local` (the default; `--env` is its older name) reads, without paths, `infra/.data/logs/`: each host
+  service's output, Compose's `compose.log`, and platform-api's log lines and spans of the last `bun run test:platform`
+  (`test-platform/platform-api.log` and `platform-api.traces.jsonl`; the test tracer writes each span it ends to
+  `NEXGILE_TRACE_CAPTURE_FILE`). The seeded people's addresses (`…@acme.test`, `…@globex.test`) are allowed there only in
+  the tools' output (the database, the mail server, the fake GitHub, the seeds); in `platform-api.log`, `runner.log`,
+  `web.log`, `test-platform/` and any Nexgile service's JSON line or span, one is a finding. OPS-03's `stack` job
+  (`.github/workflows/cloud-ci.yml`) runs it after the platform and isolation suites.
+- `--source staging --since 24h` reads the backend's log store, which comes with OPS-04 M2; the nightly staging run over
+  the last 24 hours is OPS-04's.
 
 ## Metrics
 
@@ -232,4 +253,7 @@ Server-side exceptions go to the error tracker D10's ADR names (Sentry is the de
 `beforeSend` in `apps/platform-api/src/observability/error-tracking.ts`: request headers as the desktop scrubs them
 (cookie, authorization and API key headers replaced), no request body, cookies, query string or client address (the URL
 keeps its path), the user as `{ id }` only, and messages, exception values, breadcrumbs and extra data through the
-logger's redaction. An event it cannot read is dropped, never sent as it is. Wiring the tracker comes with M2.
+logger's redaction. OPS-07 step 7 adds: no query string anywhere (the `Referer` header and a breadcrumb's `url`, `from`
+and `to` are cut before `?` or `#`; a breadcrumb's `query`, `http.query`, `http.fragment` and `query_string` are
+dropped) and no local variables (every stack frame's `vars`, in exceptions and threads). Error events are kept 90 days
+(docs/privacy/data-inventory.md). An event it cannot read is dropped, never sent as it is. Wiring the tracker comes with M2.

@@ -1,0 +1,248 @@
+/**
+ * Run in cloud (HND-02): a work item runs as a thread in a cloud workspace of the person who asked, which opens a pull
+ * request titled `<KEY>: …`; the item follows the thread (In progress, In review, Blocked) through SPC-10's rules.
+ *
+ * GET    /api/v1/orgs/:orgId/work-items/:key/cloud-run-options   specs.cloudRuns.options   specs.project.view
+ * POST   /api/v1/orgs/:orgId/work-items/:key/cloud-runs           specs.cloudRuns.create    specs.workItem.write + owner or editor of the workspace (202; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/work-items/:key/cloud-runs           specs.cloudRuns.list      specs.project.view
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId                    specs.cloudRuns.get       specs.project.view
+ * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/stop               specs.cloudRuns.stop      the person who asked, the workspace's owner or a project Admin
+ *
+ * A run is never merged by anyone but a person: no channel platform-api calls for it merges a pull request, and SPC-12
+ * moves the item to Done only once a person merged it on GitHub.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { WorkItemRef } from './specs-work-items.ts'
+import { WORKSPACE_STATES } from './workspaces.ts'
+
+/** A run's status: the first four are active (one per item at a time), the others final. */
+export const CLOUD_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you', 'finished', 'failed', 'stopped', 'refused'] as const
+export type CloudRunStatus = (typeof CLOUD_RUN_STATUSES)[number]
+export const CLOUD_RUN_ACTIVE_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const satisfies readonly CloudRunStatus[]
+export const CLOUD_RUN_FINAL_STATUSES = ['finished', 'failed', 'stopped', 'refused'] as const satisfies readonly CloudRunStatus[]
+
+export function isActiveCloudRunStatus(status: string): boolean {
+  return (CLOUD_RUN_ACTIVE_STATUSES as readonly string[]).includes(status)
+}
+
+/** The run's mode: `code` works and opens a pull request; `chat` is "Read only" (no edit or command tools). */
+export const CLOUD_RUN_MODES = ['code', 'chat'] as const
+export type CloudRunMode = (typeof CLOUD_RUN_MODES)[number]
+
+/**
+ * Why a run ended `failed`, `stopped` or `refused` (its `errorCode`), with the words the run panel shows. The refusals
+ * of the runner's start method (`threads:startWorkItemThread`, M1) keep their own codes; the HTTP refusals of the
+ * create route are `ERROR_CODES` (`run_active`, `item_closed`, `waits_for_open`, `budget_invalid`).
+ */
+export const CLOUD_RUN_ERRORS = {
+  /** The workspace's runner did not start or answer in time (after 3 attempts, or past the start timeout and a minute). */
+  runner_unavailable: 'specs.cloudRun.errors.runnerUnavailable',
+  /** Waking the runner was refused by the organisation's plan (PLT-11's `runners.running.max`, `runner.seconds.monthly`). */
+  quota_exceeded: 'specs.cloudRun.errors.quotaExceeded',
+  /** The kill switch `specs.run_in_cloud` was off when the run was about to start. */
+  feature_disabled: 'specs.cloudRun.errors.featureDisabled',
+  /** The workspace cannot run now: its owner left, it or the organisation is suspended, or waking is off. */
+  workspace_unavailable: 'specs.cloudRun.errors.workspaceUnavailable',
+  /** The workspace was deleted before the run started. */
+  workspace_gone: 'specs.cloudRun.errors.workspaceGone',
+  /** The person who asked was deleted before the run started. */
+  requester_gone: 'specs.cloudRun.errors.requesterGone',
+  /** The repository is no longer in the workspace or no longer connected to the item's project. */
+  repository_gone: 'specs.cloudRun.errors.repositoryGone',
+  /** The runner answered the start with an error. */
+  start_failed: 'specs.cloudRun.errors.startFailed',
+  /** The runner's refusals (M1's `WORK_ITEM_THREAD_REFUSALS`). */
+  threads_off: 'specs.cloudRun.errors.threadsOff',
+  invalid_input: 'specs.cloudRun.errors.invalidInput',
+  project_not_found: 'specs.cloudRun.errors.projectNotFound',
+  folder_missing: 'specs.cloudRun.errors.folderMissing',
+  folder_not_trusted: 'specs.cloudRun.errors.folderNotTrusted',
+  paused: 'specs.cloudRun.errors.paused',
+  daily_cap: 'specs.cloudRun.errors.dailyCap',
+  cost_limit: 'specs.cloudRun.errors.costLimit',
+  budget_invalid: 'specs.cloudRun.errors.budgetInvalid',
+  disk_full: 'specs.cloudRun.errors.diskFull',
+  /** The thread failed (its summary is the run's `errorMessage`). */
+  thread_failed: 'specs.cloudRun.errors.threadFailed',
+  /** The thread was stopped by a person (Stop on the run or in its pane). */
+  stopped_by_person: 'specs.cloudRun.errors.stoppedByPerson',
+  /** The thread stopped at the run's budget ("Stopped at its budget"). */
+  budget_reached: 'specs.cloudRun.errors.budgetReached',
+  /** The thread stopped for another reason (the workspace stopped while it worked, the project was paused, …). */
+  thread_stopped: 'specs.cloudRun.errors.threadStopped',
+} as const
+export type CloudRunErrorCode = keyof typeof CLOUD_RUN_ERRORS
+export const CLOUD_RUN_ERROR_CODES = Object.keys(CLOUD_RUN_ERRORS) as CloudRunErrorCode[]
+
+/** The `details.limitKey` of the organisation's daily budget refusal (402 `quota_exceeded`). */
+export const CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY = 'handoff.cloud_run.daily_budget'
+/** The `details.limitKey` of the organisation's active runs refusal (402 `quota_exceeded`). */
+export const CLOUD_RUN_ACTIVE_LIMIT_KEY = 'handoff.cloud_run.active_runs'
+
+export const CLOUD_RUN_LIMITS = {
+  /** Runs of one list page. */
+  listMax: 100,
+  /** A run's `errorMessage` (masked thread text or the runner's message). */
+  errorMessageChars: 2000,
+  /** A base branch name. */
+  branchChars: 255,
+} as const
+
+/** A branch name git accepts: letters, digits, `.`, `_`, `-` and `/`, no `..` or `//`, not starting with `-`, `.` or `/`. */
+export const CLOUD_RUN_BRANCH_PATTERN = /^(?![-./])(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)[A-Za-z0-9._/-]+(?<![/.])$/
+const BranchName = z.string().min(1).max(CLOUD_RUN_LIMITS.branchChars).regex(CLOUD_RUN_BRANCH_PATTERN, { message: 'is not a branch name' })
+
+/** Above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (the server checks the maximum: 422 `budget_invalid`). */
+const BudgetUsd = z.number().finite()
+
+export const CreateCloudRunBody = z.strictObject({
+  workspaceId: Id,
+  /** One of the workspace's repositories that is connected to the item's project. */
+  repositoryId: Id,
+  /** The branch the thread starts from (absent: the repository's default branch). */
+  baseBranch: BranchName.optional(),
+  /** US dollars (default `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`). */
+  budgetUsd: BudgetUsd.optional(),
+  mode: z.enum(CLOUD_RUN_MODES).optional(),
+  /** A new runner project's "Threads open pull requests on GitHub" (default on). */
+  openPullRequest: z.boolean().optional(),
+  /** Reassign an item assigned to someone else to the requester (they are told). */
+  takeOver: z.boolean().optional(),
+  /** Start although items the item waits for are not done (the task says so). */
+  force: z.boolean().optional(),
+})
+export type CreateCloudRunBody = z.input<typeof CreateCloudRunBody>
+
+export const CloudRun = z.strictObject({
+  id: Id,
+  workItemId: Id,
+  itemKey: z.string().max(20),
+  projectId: Id,
+  workspaceId: Id,
+  /** Null once the workspace was deleted. */
+  workspaceName: z.string().max(200).nullable(),
+  repositoryId: Id,
+  /** `owner/name`; null once the repository was removed. */
+  repository: z.string().max(300).nullable(),
+  baseBranch: z.string().max(CLOUD_RUN_LIMITS.branchChars).nullable(),
+  /** Null once that person's account is deleted ("Deleted user"). */
+  requestedBy: Id.nullable(),
+  requestedByName: z.string().max(200).nullable(),
+  source: z.enum(['person', 'automation']),
+  automationRunId: Id.nullable(),
+  budgetUsd: z.number().min(0),
+  mode: z.enum(CLOUD_RUN_MODES),
+  status: z.enum(CLOUD_RUN_STATUSES),
+  /** `off` once a person changed the item's status by hand during the run: the run no longer changes it. */
+  statusSync: z.enum(['on', 'off']),
+  /** The thread's state on the runner (Working, Needs you, …), once it sent one. */
+  threadState: z.string().max(20).nullable(),
+  threadId: z.string().max(200).nullable(),
+  /** The runner's project the thread is in (WEB-05's thread route needs it). */
+  runnerProjectId: z.string().max(200).nullable(),
+  branch: z.string().max(300).nullable(),
+  prUrl: z.string().max(2000).nullable(),
+  /** What the thread spent so far, in US dollars. */
+  spentUsd: z.number().min(0).nullable(),
+  /** One of `CLOUD_RUN_ERRORS` for `failed`, `stopped` and `refused` (a thread stopped at its budget: `budget_reached`). */
+  errorCode: z.string().max(40).nullable(),
+  /** Masked thread text or the runner's message, at most 2,000 characters (a run that finished without a pull request: its summary). */
+  errorMessage: z.string().max(CLOUD_RUN_LIMITS.errorMessageChars).nullable(),
+  createdAt: Timestamp,
+  startedAt: Timestamp.nullable(),
+  finishedAt: Timestamp.nullable(),
+  updatedAt: Timestamp,
+})
+export type CloudRun = z.infer<typeof CloudRun>
+
+export const CloudRunAnswer = z.strictObject({ run: CloudRun })
+
+export const ListCloudRunsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(CLOUD_RUN_LIMITS.listMax).default(20),
+})
+export const CloudRunList = z.strictObject({ runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.listMax) })
+
+export const CloudRunOptions = z.strictObject({
+  /** The person's workspaces (owner or editor) that hold one of the project's connected repositories. */
+  workspaces: z
+    .array(
+      z.strictObject({
+        id: Id,
+        name: z.string().max(200),
+        state: z.enum(WORKSPACE_STATES),
+        /** The ids of the project's connected repositories this workspace holds. */
+        repositories: z.array(Id).max(100),
+      }),
+    )
+    .max(500),
+  /** The person's most recently used workspace that holds a repository of the project, else the first; null without any. */
+  defaultWorkspaceId: Id.nullable(),
+  /** The project's connected repositories. */
+  repositories: z.array(z.strictObject({ id: Id, fullName: z.string().max(300), defaultBranch: z.string().max(255).nullable() })).max(100),
+  defaultBudgetUsd: z.number().positive(),
+  maxBudgetUsd: z.number().positive(),
+  openPullRequestDefault: z.boolean(),
+  /** Items this one waits for that are not done (the dialog warns; a run needs `force` then). */
+  waitsForOpen: z.array(z.strictObject({ key: z.string().max(20), title: z.string().max(500), status: z.string().max(20) })).max(1000),
+  /** The item's active run, when there is one (the button reads "View run"). */
+  activeRunId: Id.nullable(),
+})
+export type CloudRunOptions = z.infer<typeof CloudRunOptions>
+
+const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })
+const RunParams = z.strictObject({ orgId: Id, runId: Id })
+
+export const HANDOFF_ROUTES = {
+  'specs.cloudRuns.options': defineRoute({
+    id: 'specs.cloudRuns.options',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/cloud-run-options',
+    params: ItemParams,
+    response: CloudRunOptions,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.create': defineRoute({
+    id: 'specs.cloudRuns.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/cloud-runs',
+    params: ItemParams,
+    body: CreateCloudRunBody,
+    response: CloudRunAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 4096,
+  }),
+  'specs.cloudRuns.list': defineRoute({
+    id: 'specs.cloudRuns.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/work-items/:key/cloud-runs',
+    params: ItemParams,
+    query: ListCloudRunsQuery,
+    response: CloudRunList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.get': defineRoute({
+    id: 'specs.cloudRuns.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId',
+    params: RunParams,
+    response: CloudRunAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.stop': defineRoute({
+    id: 'specs.cloudRuns.stop',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/stop',
+    params: RunParams,
+    response: CloudRunAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

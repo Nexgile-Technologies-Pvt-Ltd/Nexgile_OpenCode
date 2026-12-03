@@ -5,7 +5,9 @@
  * imports, while the same build in its own process succeeds.
  *
  * The workspace page (WEB-05) mounts the shared app, whose modules use Vite's `?url` and `?worker` imports that
- * `Bun.build` cannot read; the fixtures swap that route's page anyway, so the build gets a stub in its place.
+ * `Bun.build` cannot read; the fixtures swap that route's page anyway, so the build gets a stub in its place. The legal
+ * pages' texts (OPS-14) are Vite's virtual module `virtual:nexgile-legal-documents` (build/legal-documents.ts): the build
+ * gets an empty set of pages.
  */
 const [entry, outdir] = process.argv.slice(2)
 if (!entry || !outdir) {
@@ -24,6 +26,12 @@ const built = await Bun.build({
     setup(build) {
       build.onResolve({ filter: /\/cloud\/agents\/WorkspacePage$/ }, args => ({ path: args.path, namespace: 'workspace-page-stub' }))
       build.onLoad({ filter: /.*/, namespace: 'workspace-page-stub' }, () => ({ contents: 'export default function WorkspacePage() { return null }\nexport function WorkspaceCreationPage() { return null }', loader: 'js' }))
+    },
+  }, {
+    name: 'stub-legal-documents',
+    setup(build) {
+      build.onResolve({ filter: /^virtual:nexgile-legal-documents$/ }, args => ({ path: args.path, namespace: 'legal-documents-stub' }))
+      build.onLoad({ filter: /.*/, namespace: 'legal-documents-stub' }, () => ({ contents: 'export default { pages: {}, notices: [] }', loader: 'js' }))
     },
   }],
 })

@@ -13,7 +13,7 @@ import { createLineFilter, redactLine } from '../log-filter.ts'
 import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
-import { DEV_SERVICES, planService, platformApiWithheld, runnerEnv, serviceById, startOrder, type DevContext, type DevService } from '../services.ts'
+import { DEV_SERVICES, WEB_DIST_START_TIMEOUT_MS, planService, platformApiWithheld, runnerEnv, serviceById, startHealth, startOrder, type DevContext, type DevService } from '../services.ts'
 import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
@@ -49,7 +49,7 @@ const plan = (id: DevService['id'], c: DevContext) => planService(serviceById(id
 describe('dependency order', () => {
   it('starts every service after the services it depends on, in waves', () => {
     expect(startOrder(DEV_SERVICES)).toEqual([
-      ['fake-github', 'fake-llm', 'dev-oidc'],
+      ['fake-github', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc'],
       ['platform-api', 'runner'],
       ['web', 'webhook-proxy', 'container-gateway'],
     ])
@@ -94,12 +94,40 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('runner', ctx(root))).toEqual({ kind: 'package', cwd: join(root, 'apps/cloud-runner'), command: ['bun', 'run', 'dev'] })
   })
 
+  it('the runner is started once /ready answers 200: /health answers from process start, before its socket listens', async () => {
+    // The runner's health listener (apps/cloud-runner/src/health.ts) as it answers during start-up: /health 200
+    // at once, /ready 503 until bootstrap and the session manager are done. The seeds connect to the runner's
+    // WebSocket right after this check (runner-fake-llm), so a check of /health let them in too early (#396).
+    let ready = false
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(req) {
+        const path = new URL(req.url).pathname
+        if (path === '/health') return Response.json({ status: 'ok' })
+        if (path === '/ready') return ready ? Response.json({ status: 'ok' }) : Response.json({ status: 'not_ready', failing: ['bootstrap'] }, { status: 503 })
+        return new Response(null, { status: 404 })
+      },
+    })
+    try {
+      const health = serviceById('runner').health({ ...DEFAULT_ENV, NEXGILE_DEV_RUNNER_HEALTH_PORT: String(server.port) })!
+      expect(health).toEqual({ url: `http://127.0.0.1:${server.port}/ready`, expectStatus: 200, timeoutMs: 120_000 })
+      expect(await waitHealthy({ ...health, timeoutMs: 600 }, { exitCode: null }, 50)).toEqual({ ok: false, reason: `no healthy answer from ${health.url} within 1 s (answered 503)` })
+      setTimeout(() => { ready = true }, 300)
+      expect(await waitHealthy(health, { exitCode: null }, 50)).toEqual({ ok: true })
+    } finally {
+      server.stop(true)
+    }
+  })
+
   it('a helper is skipped until its file exists', () => {
     expect(plan('dev-oidc', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by PLT-03)' })
     expect(plan('fake-github', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by OPS-01)' })
-    const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '' })
+    expect(plan('fake-oauth-mcp', ctx(checkout()))).toEqual({ kind: 'skip', reason: 'skipped (added by WEB-16)' })
+    const root = checkout({ 'apps/platform-api/scripts/dev-oidc.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '' })
     expect(plan('dev-oidc', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'apps/platform-api/scripts/dev-oidc.ts', '--port', '9400', '--users', 'infra/dev/seed/users.json'] })
     expect(plan('fake-llm', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-llm.ts', '--port', '4120'] })
+    expect(plan('fake-oauth-mcp', ctx(root))).toEqual({ kind: 'command', cwd: root, command: ['bun', 'infra/dev/fake-oauth-mcp.ts', '--port', '4130'] })
   })
 
   it('flags turn services off or change how they start', () => {
@@ -109,7 +137,25 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('fake-github', ctx(root))).toMatchObject({ kind: 'command', command: ['bun', '--watch', 'infra/dev/fake-github/server.ts', '--port', '4110', '--tls-port', '4112', '--data-dir', join(root, 'infra', '.data'), '--webhook-target', 'http://127.0.0.1:4100/api/v1/webhooks/github'] })
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
-    expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] })
+    expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+  })
+
+  it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {
+    // `vite build` plus the frames build took 90 to 115 s on 4 cores (GitHub's runners, a cloud container):
+    // Cloud CI's security job stopped at the dev server's 90 s on every run of 2026-12-02.
+    const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
+    const web = serviceById('web')
+    expect(startHealth(web, plan('web', ctx(withDist)), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: 90_000 })
+    expect(startHealth(web, plan('web', ctx(withDist, ['up', '--web=dist'])), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    expect(WEB_DIST_START_TIMEOUT_MS).toBeGreaterThanOrEqual(300_000)
+    const all = checkout({
+      'apps/web/package.json': pkg({ dev: 'vite' }), 'apps/platform-api/package.json': pkg({ dev: 'x' }), 'apps/cloud-runner/package.json': pkg({ dev: 'x' }),
+      'infra/dev/fake-github/server.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '', 'apps/platform-api/scripts/dev-oidc.ts': '',
+    })
+    for (const service of DEV_SERVICES) {
+      const p = planService(service, ctx(all))
+      if (p.kind !== 'skip') expect(startHealth(service, p, DEFAULT_ENV)).toEqual(service.health(DEFAULT_ENV))
+    }
   })
 })
 

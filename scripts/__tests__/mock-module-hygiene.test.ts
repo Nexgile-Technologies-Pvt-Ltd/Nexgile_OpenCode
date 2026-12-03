@@ -37,6 +37,8 @@ const ROOT = join(import.meta.dir, '..', '..')
 export const ALLOWED: Record<string, string> = {
   'packages/app-ui/src/renderer/components/app-shell/__tests__/sidebar-history-workstreams.test.ts':
     'the real ThemeContext cannot load under bun test (it reads the bundled themes with import.meta.glob), so no file can import it',
+  'packages/app-ui/src/renderer/components/app-shell/multi-select-project.test.tsx':
+    "the worker '?url' import is Vite's, with no module behind it under bun test, the real pdfjs-dist cannot load there (it builds a DOMMatrix when it loads), and the real ThemeContext reads the bundled themes with import.meta.glob",
   'packages/app-ui/src/renderer/components/ui/__tests__/mention-menu.test.ts':
     "the worker '?url' import is Vite's, with no module behind it under bun test, and the real pdfjs-dist cannot load there (it builds a DOMMatrix when it loads)",
   'packages/app-ui/src/renderer/components/ui/__tests__/slash-command-menu.test.ts':
@@ -300,7 +302,8 @@ describe('mock.module() hygiene (DSK-13)', () => {
     expect(imported.get('app')).toBeDefined()
     const missing = [...imported].filter(([name]) => !(name in electronStub)).map(([name, path]) => `${name} (imported by ${path})`)
     expect(missing).toEqual([])
-  })
+    // Reading the main process's imports took more than Bun's 5 s on an Intel Mac (#560)
+  }, 30_000)
 
   it('each allow-listed file exists and still needs its entry', () => {
     for (const path of Object.keys(ALLOWED)) {

@@ -12,6 +12,10 @@
  *    unless the address names a screen (`first-screen.ts`). The switcher lists the organisation's workspaces with
  *    Account and Sign out.
  * 4. `ConnectionWatch` handles every close of the connection by its code; its screens are drawn over the app.
+ * 5. The person's role (`myAccess`) goes to the shared app as `workspaceAccess`. A viewer gets the "View only" banner
+ *    above the app; a change the app still sends is refused (`FORBIDDEN_ROLE`, a toast from the web host). The
+ *    watch reads the workspace again on every reconnect: a changed role redraws the banner, and once the shared app
+ *    runs, loads the page again so its screens get the new role too.
  *
  * `document.title` is `<workspace name> · <organisation name>`.
  *
@@ -23,12 +27,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import type { Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
-import { workspaceAccessOf } from '../../host/shared-app-host'
+import { hostFeatureFlags } from '../../host/feature-flags'
+import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
+import type { WorkspaceAccess } from '@/host/types'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -36,12 +43,12 @@ import { ErrorScreen } from '../../shell/ErrorScreen'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { OrgSwitcher } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { currentReturnTo, signInPathFor } from '../../shell/return-to'
 import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
+import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -101,6 +108,17 @@ function StatusOverlay({ label, title, description, onRetry }: { label: string; 
         )}
       </div>
     </Overlay>
+  )
+}
+
+/** Step 5: a viewer's banner above the shared app, announced once when the page shows it. */
+function ViewOnlyBanner() {
+  const { t } = useTranslation()
+  return (
+    <div role="status" data-view-only="" className="flex shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-border bg-background px-4 py-1.5 font-sans text-label-sm text-foreground">
+      <span className="font-semibold">{t('cloud.workspace.viewOnly')}</span>
+      <span className="text-foreground/75">{t('cloud.workspace.viewOnlyDescription')}</span>
+    </div>
   )
 }
 
@@ -194,10 +212,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // The watch's screens that leave the page. Not found once the shared app has run: a page load, so the not-found
   // page draws without the shared app's styles (and the connector checks the workspace again)
   const appRan = phase === 'app'
+  // (as the app's own page loads, so the terminal does not ask "Leave site?" for them: page-leave.ts)
   useEffect(() => {
-    if (screen === 'signIn') window.location.assign(signInPathFor(currentReturnTo()))
-    else if (screen === 'gone') window.location.assign(agentsGonePath(org.slug))
-    else if (screen === 'notFound' && appRan) window.location.reload()
+    if (screen === 'signIn') leavePageOnPurpose(() => window.location.assign(signInPathFor(currentReturnTo())))
+    else if (screen === 'gone') leavePageOnPurpose(() => window.location.assign(agentsGonePath(org.slug)))
+    else if (screen === 'notFound' && appRan) leavePageOnPurpose(() => window.location.reload())
   }, [screen, org.slug, appRan])
 
   // A creation's tab is named by the creation once it shows
@@ -238,6 +257,26 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   }, [wantApp, connected, host, phase, workspace, creation])
 
+  // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
+  const knownWorkspace = workspace ?? watchSnap.workspace
+  const access = workspaceAccessOf(knownWorkspace?.myAccess)
+  const mountedAccess = useRef<WorkspaceAccess | undefined | null>(null)
+  useEffect(() => {
+    if (phase !== 'app') return
+    if (mountedAccess.current === null) {
+      mountedAccess.current = access
+      return
+    }
+    if (roleChanged(mountedAccess.current, access, knownWorkspace !== null)) {
+      log(`[cloud-connect] the role changed (${mountedAccess.current ?? 'none'} to ${access ?? knownWorkspace?.myAccess ?? 'none'}): loading the page again`)
+      window.location.reload()
+    }
+  }, [phase, access, knownWorkspace])
+
+  // WEB-08: the runner names a cloud browser's holder by the platform user id
+  const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
+  // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
+  const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -295,14 +334,19 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   if (phase === 'app' && host) {
     return (
-      <div className="relative h-full w-full">
-        <WorkspaceAppPage
-          connection={() => { throw new Error('the workspace page passes its host') }}
-          host={host}
-          view={view}
-          workspaceMenu={workspaceMenu}
-          workspaceAccess={workspaceAccessOf((workspace ?? watchSnap.workspace)?.myAccess)}
-        />
+      <div className="relative flex h-full w-full flex-col">
+        {access === 'viewer' && <ViewOnlyBanner />}
+        <div className="relative min-h-0 flex-1">
+          <WorkspaceAppPage
+            connection={() => { throw new Error('the workspace page passes its host') }}
+            host={host}
+            view={view}
+            workspaceMenu={workspaceMenu}
+            workspaceAccess={access}
+            memberId={memberId}
+            featureFlags={featureFlags}
+          />
+        </div>
         {overlay}
       </div>
     )
@@ -310,7 +354,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   return (
     <div className="relative h-full w-full">
-      <ShellFrame headerEnd={<OrgSwitcher />}>
+      <ShellFrame headerEnd={<ShellHeaderEnd />}>
         {phase === 'loading' ? (
           <LoadingScreen label={t('cloud.workspace.startup.loading')} />
         ) : (

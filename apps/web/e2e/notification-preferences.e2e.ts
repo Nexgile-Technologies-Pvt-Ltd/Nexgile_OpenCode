@@ -1,0 +1,207 @@
+/**
+ * WEB-15's Notifications tab (`/account/notifications`) on the local stack, in Chromium, Firefox and WebKit, with the
+ * stack's Mailpit (`stack.mail`, its API v1: https://mailpit.axllent.org/docs/api-v1/). Each test has a person of
+ * its own (`freshOwner`): the switches for "All organisations" are the person's, whatever organisation a test makes.
+ *
+ * - Email for `thread.failed` turned off for "All organisations" is stored as
+ *   `{ orgId: null, type: 'thread.failed', channel: 'email', enabled: false }` (read back with `GET`); the next
+ *   `thread.failed` sends no email (a later `quota.warning` email shows the outbox ran) while the in-app item appears.
+ * - The email switch of `api_token.expiring` is on and disabled with the reason; a `PUT` crafted to turn it off is
+ *   refused with 400, and the page shows no change.
+ * - One organisation's own settings: a change there says so, "Reset to my default" removes them.
+ * - A failed save puts the switch back with a toast; the tab works with the keyboard only, and at 390 px.
+ * - Dark theme: both account tabs (and the create token dialog), the inbox with the bell open and the unsubscribe
+ *   page pass axe (colour contrast included).
+ */
+import type { Page } from '@playwright/test'
+import type { Workspace } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
+import { devNotify, freshOwner, localStack, mailTo, NEEDS_LOCAL_STACK, waitForMail } from './support/notifications.ts'
+import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
+import { asOwner, deleteWorkspaces } from './support/workspace.ts'
+
+test.use({ orgOwner: freshOwner('prefs') })
+test.skip(!localStack(), NEEDS_LOCAL_STACK)
+
+const tab = (page: Page) => page.locator('[data-preferences]')
+const toggle = (page: Page, type: string, channel: 'in_app' | 'email') => page.locator(`[data-preference-switch="${type}:${channel}"]`)
+const title = (type: string) => en(`web.notifications.types.${type}.title`)
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+
+/** The tab, as the test's person (the `org` fixture signs them in), with their organisation in the scope choice. */
+async function openTab(page: Page, org: TestOrg): Promise<void> {
+  await page.goto('/account/notifications')
+  await expect(tab(page)).toBeVisible()
+  await expect(toggle(page, 'thread.failed', 'email')).toBeVisible()
+  await expect(page.locator('[data-preferences-scope] option', { hasText: org.name })).toHaveCount(1)
+}
+
+async function preferences(page: Page) {
+  return (await platformClient(page.request).call('me.notificationPreferences.get', {})).items
+}
+
+/** A workspace of the person in the organisation (created, not opened): `thread.*` notifications name it. */
+async function ownWorkspace(org: TestOrg, fakeGithub: FakeGithubHelpers): Promise<Workspace> {
+  const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  return asOwner(org, async client => (await client.call('workspaces.create', {
+    params: { orgId: org.id },
+    body: { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
+  })).workspace)
+}
+
+test('email for thread.failed off for all organisations: stored as one row, and the next one sends no email but shows in the app', async ({ page, org, fakeGithub }) => {
+  await ownWorkspace(org, fakeGithub)
+  try {
+    const email = org.owner.email
+    // The email works before the switch: a first thread.failed reaches Mailpit
+    await devNotify(org, email, 'thread.failed', { title: 'Before the switch' })
+    await waitForMail(email, /Before the switch/)
+
+    await openTab(page, org)
+    const emailSwitch = toggle(page, 'thread.failed', 'email')
+    await expect(emailSwitch).toHaveAttribute('aria-checked', 'true')
+    await expect(emailSwitch).toHaveAccessibleName(en('web.notifications.preferences.emailOf', { title: title('thread.failed') }))
+    await expectNoSeriousViolations(page)
+    await shot(page, 'account-notifications')
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/v1/me/notification-preferences')
+    await emailSwitch.click()
+    const put = await saved
+    expect(put.status()).toBe(200)
+    // Only the changed row is sent: PLT-12's PUT upserts it
+    expect(put.request().postDataJSON()).toEqual({ items: [{ orgId: null, type: 'thread.failed', channel: 'email', enabled: false }] })
+    await expect(emailSwitch).toHaveAttribute('aria-checked', 'false')
+    await expect(page.locator('[data-preferences-saved]')).toHaveText(en('web.notifications.preferences.saved'))
+    expect(await preferences(page)).toContainEqual({ orgId: null, type: 'thread.failed', channel: 'email', enabled: false })
+    await page.reload()
+    await expect(toggle(page, 'thread.failed', 'email')).toHaveAttribute('aria-checked', 'false')
+
+    const after = await devNotify(org, email, 'thread.failed', { title: 'After the switch' })
+    expect(after).toMatchObject({ created: 1, queuedEmails: 0 })
+    // The outbox has run past it once a later email arrived
+    await devNotify(org, email, 'quota.warning')
+    await waitForMail(email, /80%/)
+    expect((await mailTo(email)).map(m => m.Subject).filter(s => s.includes('After the switch'))).toEqual([])
+    // In the app it is there
+    const { items } = await platformClient(page.request).call('me.notifications.list', { query: { orgId: org.id, limit: 10 } })
+    expect(items.some(i => i.type === 'thread.failed' && (i.payload as { title?: string }).title === 'After the switch')).toBe(true)
+  } finally {
+    await deleteWorkspaces(org)
+  }
+})
+
+test('api_token.expiring: the email switch is on and disabled with the reason; a crafted PUT is refused with 400 and nothing changes', async ({ page, org }) => {
+  await openTab(page, org)
+  const emailSwitch = toggle(page, 'api_token.expiring', 'email')
+  await expect(emailSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(emailSwitch).toBeDisabled()
+  const describedBy = (await emailSwitch.getAttribute('aria-describedby')) ?? ''
+  expect(describedBy).not.toBe('')
+  await expect(page.locator(`[id="${describedBy.split(/\s+/)[0]}"]`)).toHaveText(en('web.notifications.mandatory'))
+
+  const refused = await platformClient(page.request)
+    .call('me.notificationPreferences.put', { body: { items: [{ orgId: null, type: 'api_token.expiring', channel: 'email', enabled: false }] } })
+    .catch((e: unknown) => e)
+  expect(refused).toMatchObject({ status: 400 })
+  expect((await preferences(page)).some(p => p.type === 'api_token.expiring')).toBe(false)
+  await page.reload()
+  await expect(toggle(page, 'api_token.expiring', 'email')).toHaveAttribute('aria-checked', 'true')
+  await expect(toggle(page, 'api_token.expiring', 'email')).toBeDisabled()
+})
+
+test('one organisation\'s own settings: a change there says so, and "Reset to my default" removes them', async ({ page, org }) => {
+  await openTab(page, org)
+  await page.locator('[data-preferences-scope]').selectOption(org.id)
+  await expect(page.locator('[data-preferences-inherits]')).toHaveText(en('web.notifications.preferences.inherits'))
+  const inApp = toggle(page, 'quota.warning', 'in_app')
+  await expect(inApp).toHaveAttribute('aria-checked', 'true')
+  await inApp.click()
+  await expect(inApp).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('[data-preferences-own]')).toContainText(en('web.notifications.preferences.ownSettings', { org: org.name }))
+  await expect.poll(async () => (await preferences(page)).filter(p => p.orgId === org.id)).toEqual([{ orgId: org.id, type: 'quota.warning', channel: 'in_app', enabled: false }])
+  // "All organisations" is untouched
+  await page.locator('[data-preferences-scope]').selectOption('all')
+  await expect(toggle(page, 'quota.warning', 'in_app')).toHaveAttribute('aria-checked', 'true')
+
+  await page.locator('[data-preferences-scope]').selectOption(org.id)
+  await page.getByRole('button', { name: en('web.notifications.preferences.reset'), exact: true }).click()
+  await expect(page.locator('[data-preferences-inherits]')).toBeVisible()
+  await expect(toggle(page, 'quota.warning', 'in_app')).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(async () => (await preferences(page)).filter(p => p.orgId === org.id)).toEqual([])
+  await expectNoSeriousViolations(page)
+})
+
+test('a failed save puts the switch back and says so', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
+  await openTab(page, org)
+  await page.route('**/api/v1/me/notification-preferences', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'Broken', requestId: 'req_e2e' } }) })
+  })
+  const emailSwitch = toggle(page, 'quota.warning', 'email')
+  await emailSwitch.click()
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('web.notifications.preferences.saveFailed') })).toBeVisible()
+  await expect(emailSwitch).toHaveAttribute('aria-checked', 'true')
+  expect((await preferences(page)).length).toBe(0)
+})
+
+test('with the keyboard only, and at 390 px: tabs by arrow keys, a switch by Space', async ({ page, org }) => {
+  await openTab(page, org)
+  // The tabs: arrow keys move between them
+  await page.getByRole('tab', { name: en('web.account.tabs.notifications') }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/account\/api-tokens$/)
+  await expect(page.getByRole('tab', { name: en('web.account.tabs.apiTokens') })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page).toHaveURL(/\/account\/notifications$/)
+  await expect(page.getByRole('tab', { name: en('web.account.tabs.notifications') })).toBeFocused()
+
+  const emailSwitch = toggle(page, 'member.joined', 'in_app')
+  await emailSwitch.focus()
+  await page.keyboard.press('Space')
+  await expect(emailSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect.poll(async () => (await preferences(page)).filter(p => p.type === 'member.joined')).toEqual([{ orgId: null, type: 'member.joined', channel: 'in_app', enabled: false }])
+  await page.keyboard.press('Space')
+  await expect(emailSwitch).toHaveAttribute('aria-checked', 'true')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('[data-account-tab-select]')).toBeVisible()
+  await expect(toggle(page, 'thread.failed', 'email')).toBeVisible()
+  await toggle(page, 'thread.failed', 'email').scrollIntoViewIfNeeded()
+  await expect(toggle(page, 'thread.failed', 'email')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expectNoSeriousViolations(page)
+  await shot(page, 'account-notifications-390px')
+})
+
+test.describe('dark theme', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test('the account tabs, the inbox with the bell open and the unsubscribe page pass axe', async ({ page, org }) => {
+    await openTab(page, org)
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expectNoSeriousViolations(page)
+    await shot(page, 'account-notifications-dark')
+
+    await page.goto('/account/api-tokens')
+    await page.locator('[data-api-tokens]').getByRole('button', { name: en('web.apiTokens.create.open'), exact: true }).click()
+    await expect(page.locator('dialog[data-settings-dialog="create-token"]')).toBeVisible()
+    await expectNoSeriousViolations(page, { include: 'dialog[data-settings-dialog="create-token"]' })
+    await page.keyboard.press('Escape')
+
+    await devNotify(org, org.owner.email, 'quota.warning')
+    await page.goto('/inbox')
+    await expect(page.locator('[data-inbox-item]')).toHaveCount(1)
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-notification-bell]').click()
+    await expect(page.locator('[data-notification-menu]')).toBeVisible()
+    await expectNoSeriousViolations(page, { include: '[data-notification-menu]' })
+    await shot(page, 'inbox-dark')
+
+    // No token: the page says the link has expired, without a call
+    await page.goto('/unsubscribe')
+    await expect(page.locator('[data-unsubscribe-expired]')).toBeVisible()
+    await expectNoSeriousViolations(page)
+  })
+})

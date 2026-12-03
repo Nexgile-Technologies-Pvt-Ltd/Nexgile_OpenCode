@@ -3,13 +3,15 @@
  * tests that check them against the cloud table (`channel-coverage.test.ts`, `namespace-smoke.test.ts`):
  * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14),
  * the terminal's (RUN-07), the language servers' and debugger's (RUN-13), Settings > Browser's and recorded
- * workflows' (RUN-18), the large file transfers (WEB-14) and, in development and tests, the test handlers,
+ * workflows' (RUN-18), the large file transfers (WEB-14), the source sign-ins, egress check and source list (WEB-16)
+ * and, in development and tests, the test handlers,
  * all through the channel guard with the runner's overrides (RUN-10).
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
 import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
+import { registerCodebaseIndexHandlers, type CodebaseIndexes } from '@nexgile/server-core/handlers/rpc/codebase-index'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -30,6 +32,9 @@ import { registerFileTransferHandlers, type FileTransfers } from './file-transfe
 import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
 import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
+import { registerSourceHandlers } from './sources/channels.ts'
+import { SignInStarters } from './sources/oauth-start-guard.ts'
+import type { SourceSignInRecordRequest } from '@nexgile/platform-client/internal'
 
 /** The cloud table, plus the test handlers' entries when they are registered. */
 export function runnerChannelTable(testHandlers: boolean): ChannelTable {
@@ -60,10 +65,22 @@ export interface RunnerHandlerOptions {
   providers?: ProviderChannelOptions
   /** WEB-14: large files through object storage; without them both channels answer `CAPABILITY_UNAVAILABLE`. */
   fileTransfers?: FileTransfers | null
+  /**
+   * SAG-07: the connected repositories' code indexes, for platform-api's code-index service; without them (no GitHub
+   * access) the status is empty and every refresh or search is `unknown_repository`.
+   */
+  codeIndex?: CodebaseIndexes | null
   /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
   chromiumVersion?: () => string | null
   /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
   browserSettings?: BrowserSettingsOverrideOptions
+  /**
+   * WEB-16: records a source sign-in with platform-api (`POST /internal/v1/runner/source-sign-ins`); without it (no
+   * platform) `oauth:start` refuses every start, since only platform-api's hosted callback can finish one.
+   */
+  recordSignIn?: ((body: SourceSignInRecordRequest) => Promise<void>) | null
+  /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
+  sourceOAuthCallbackUrl?: () => string | null
 }
 
 export function registerRunnerHandlers(
@@ -73,13 +90,23 @@ export function registerRunnerHandlers(
   serverCtx: ServerHandlerContext,
   options: RunnerHandlerOptions,
 ): void {
+  // WEB-16: who started each live source sign-in, shared by oauth:start's wrapper and oauth:completeHosted
+  const starters = new SignInStarters()
   const guarded = guard.wrap(server, runnerOverrides(deps, {
     ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}),
     ...(options.providers ? { providers: options.providers } : {}),
     ...(options.browserSettings ? { browserSettings: options.browserSettings } : {}),
+    sources: {
+      starters,
+      recordSignIn: options.recordSignIn ?? null,
+      ...(options.sourceOAuthCallbackUrl ? { callbackUrl: options.sourceOAuthCallbackUrl } : {}),
+    },
   }))
   registerCoreRpcHandlers(guarded, deps, serverCtx)
   registerRunnerOwnHandlers(guarded)
+  // WEB-16: oauth:completeHosted (platform-api's source-oauth service only), cloud-workspace:check-egress and
+  // cloud-workspace:list-sources
+  registerSourceHandlers(guarded, deps, { starters })
   // RUN-18: Settings > Browser (settings, project file, test accounts, saved sign-ins) and the site lists' save,
   // with the limits and audit events of `browserSettingsOverrides`
   registerRunnerBrowserSettingsHandlers(guarded, {
@@ -102,6 +129,8 @@ export function registerRunnerHandlers(
   else registerUnavailableEditorHandlers(guarded)
   // WEB-14: file:importTransfer (editor) and file:exportTransfer (viewer, its path confined by the override above)
   registerFileTransferHandlers(guarded, deps, options.fileTransfers ?? null)
+  // SAG-07: codebaseIndex:status, refresh and search (platform-api's code-index service only)
+  registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

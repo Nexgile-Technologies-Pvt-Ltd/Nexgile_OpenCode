@@ -16,12 +16,12 @@
   pointer-events: none;
 }
 
-.browser-dock-tab:where(:hover, :focus-within, [aria-selected="true"]) .browser-tab-close {
+.browser-dock-tab:where(:hover, :focus-within, [data-selected]) .browser-tab-close {
   opacity: 1;
   pointer-events: auto;
 }
 
-.browser-dock-tab:where(:hover, :focus-within, [aria-selected="true"]) .browser-tab-caption {
+.browser-dock-tab:where(:hover, :focus-within, [data-selected]) .browser-tab-caption {
   padding-inline-end: 1.875rem;
 }
 
@@ -53,14 +53,14 @@
   }
 
   /* Keep the inactive icon clickable. Once selected, the same spot offers Close. */
-  .browser-dock-tab[aria-selected="true"]:hover .browser-tab-close,
-  .browser-dock-tab .browser-tab-close:focus-visible {
+  .browser-dock-tab[data-selected]:hover .browser-tab-close {
     opacity: 1;
     pointer-events: auto;
   }
 
-  .browser-dock-tab[aria-selected="true"]:hover .browser-tab-caption,
-  .browser-dock-tab:has(.browser-tab-close:focus-visible) .browser-tab-caption {
+  /* Close takes the icon's place. The caption is the tab itself (role="tab"), so only what it shows hides:
+     a hidden caption would take the selected tab out of the tab list while the pointer is on it. */
+  .browser-dock-tab[data-selected]:hover .browser-tab-caption > * {
     visibility: hidden;
   }
 }

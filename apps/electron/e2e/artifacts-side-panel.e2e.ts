@@ -15,7 +15,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { setUpFakeModel, transcriptMessage } from './support/chat'
+import { setUpFakeModel, transcriptMessage, closeSessionDetails } from './support/chat'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeToolCall, type FakeTurn, type RecordedRequest } from './support/fake-llm-server'
 import { scanAccessibility, formatViolations } from './support/axe'
 
@@ -171,7 +171,9 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect(panel(window)).toHaveCount(0)
   await expect(composer(window)).toBeFocused()
 
-  // The artifact panel and the browser take turns beside the chat (together they left it a sliver)
+  // The artifact panel and the browser take turns beside the chat (together they left it a sliver).
+  // Beside either, Session details is drawn over the transcript's right side, the card's buttons: closed, it stays closed.
+  await closeSessionDetails(window)
   const card = window.locator(`[data-testid="artifact-card"][data-artifact-id="${planId}"][data-artifact-version="1"]`)
   const browser = window.locator('[data-browser-tab-row]')
   await window.getByRole('button', { name: 'Browser', exact: true }).click()

@@ -1,0 +1,59 @@
+# Third-party terms
+
+Status: **Draft, not yet reviewed by counsel** (OPS-14, #475). Counsel engaged by the owner answers the open questions
+below in a comment on #475; this page then records each answer with its date and a link to that comment.
+
+Every npm package Nexgile ships is listed, with its licence texts, in the `THIRD_PARTY_LICENSES.txt` of the desktop app,
+the web app and each container image (`docs/release.md`, "Licences and notices"), and `scripts/licenses/policy.json`
+decides which licences may ship. This page covers what a licence list cannot: dependencies whose use comes with terms
+beyond their licence, licences that need a decision, and the services that run only in the local development stack.
+
+## Dependencies with terms beyond their licence
+
+| Dependency | Where it runs | Terms | What they require | Hosted use covered? |
+|---|---|---|---|---|
+| Claude Agent SDK (`@anthropic-ai/claude-agent-sdk` 0.3.321 and its platform packages `@anthropic-ai/claude-agent-sdk-linux-*`, which hold the Claude Code program) | Desktop app; `cloud-runner` image (every hosted workspace runs it for the customer) | `SEE LICENSE IN README.md`; `LICENSE.md`: "© Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements outlined here: https://code.claude.com/docs/en/legal-and-compliance". `NOTICE` names Anthropic's Commercial Terms of Service (https://www.anthropic.com/legal/commercial-terms). | Use under Anthropic's legal agreements; the README and `LICENSE.md` ship in each list. The customer's own AI key is used for model traffic, so the customer's agreement with the provider applies to that traffic (the Terms say so). | **Open.** Counsel confirms that the SDK, and the Claude Code program it starts, may run in Nexgile-hosted runners on customers' behalf. Until then OPS-10's launch checklist keeps this item open. |
+| GitHub Copilot CLI (`@github/copilot` and `@github/copilot-<platform>`, which the MIT-licensed `@github/copilot-sdk`, a root dependency, starts) | Desktop app; `cloud-runner` image | GitHub Copilot CLI License (`LICENSE.md`, shipped in each list) | Redistribution only unmodified, only as part of an application or service with material functionality beyond the CLI, never standalone, with the licence and notices kept; the application is licensed independently. Using Copilot needs the person's own GitHub Copilot entitlement. | **Open.** The image redistributes it unmodified inside the runner, which the licence's section 2 appears to allow; counsel confirms. Policy exceptions `@github/copilot` and `@github/copilot-*` wait for approval in `scripts/licenses/policy.json`. |
+| Playwright (`playwright-core`) and the Chromium it downloads | `cloud-runner` image (the agent's browser, RUN-06) | Apache-2.0 for Playwright; Chromium's own licences (BSD-3-Clause and the licences of its third-party components) | Keep the notices. Playwright's package is in the list; Chromium is installed by Playwright's installer into `/opt/ms-playwright` and is not an npm or Debian package, so its credits are not in the image's list yet (OPS-03's SBOM records the image). | Yes: open-source licences with no field-of-use limit. |
+| Pi packages (`@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-agent-core`) | Desktop app; `cloud-runner` image (`packages/pi-agent-server`) | MIT | Keep the copyright and licence notice (in each list). | Yes. |
+
+## Licences that wait for a decision
+
+These ship today and pass `bun run licenses:check` only as exceptions with a reason and no approval yet
+(`scripts/licenses/policy.json`, `approvedBy` empty). A release build of the desktop app (`--require-approved`) fails
+until the owner approves them on the issue named in each reason.
+
+| Package | Licence | Where | The question |
+|---|---|---|---|
+| `@img/sharp-libvips-*` | LGPL-3.0-or-later | Desktop app, both images (sharp, through `packages/server-core`) | libvips is loaded as its own, unmodified, replaceable shared library and its source is public; the owner or counsel accepts it. |
+| `libheif-js` | LGPL-3.0 | Desktop app, `cloud-runner` image | Bundled into the desktop app's `main.cjs`; keeping it as its own file would let a person replace it, as the LGPL asks. |
+| `elkjs` | EPL-2.0 | Desktop app, `cloud-runner` image | File-level copyleft, shipped unmodified with its licence. |
+| `curry` | none declared | Desktop app, `cloud-runner` image (`bash-parser`) | No licence at all: ask the author, or replace `bash-parser`'s use of it. |
+
+The other pending exceptions (small helpers in the public domain or under a permissive licence their files state, such
+as `deep-freeze`, `filter-iterator` and `duck`) are listed in `policy.json` with their reasons.
+
+## Services in the local development stack only
+
+`infra/compose.yaml` (OPS-01) runs these on a developer's machine and in CI's `stack` job. None of them is part of any
+image, of the web app or of the hosted service, and none is offered to customers; their licences are recorded here
+once so that they are not reviewed again.
+
+| Service | Image | Licence |
+|---|---|---|
+| PostgreSQL 16 | `postgres:16` | PostgreSQL License |
+| S3-compatible object storage | SeaweedFS 4.55 (`chrislusf/seaweedfs`) | Apache-2.0, per its repository's `LICENSE` (`docs/cloud/local-stack.md`) |
+| Mail catcher | Mailpit v1.34.0 (`axllent/mailpit`) | MIT, per the `LICENSE` of https://github.com/axllent/mailpit |
+| Telemetry backend | `grafana/otel-lgtm` 0.41.2 | Apache-2.0 for the image's own repository; it bundles Grafana, Loki and Tempo (AGPL-3.0) with Prometheus and the OpenTelemetry Collector (Apache-2.0). Local only: if a self-hosted AGPL component is ever run for customers, ask counsel first. |
+
+MinIO (AGPL-3.0) is no longer used by OPS-01. If it comes back, record it here and ask counsel.
+
+## How this page changes
+
+Add a row when a dependency with its own terms is added (the licence policy names the package and its chain when it
+fails), and move a question to "Answered" with counsel's comment once it is settled. `docs/legal/publishing.md` covers
+the published legal texts.
+
+## Answered
+
+None yet.

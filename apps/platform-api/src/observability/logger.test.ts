@@ -82,6 +82,18 @@ describe('logger', () => {
     expect(entry.headers.Authorization).toBe('[REDACTED]')
   })
 
+  test('OAuth access and refresh tokens and authorization codes (HND-06) are redacted in free text, in a redirect URI too', () => {
+    const { logger, lines } = createCapturingLogger()
+    const access = `ngat_${'A1b2'.repeat(10)}xyz`
+    const refresh = `ngrt_${'C3d4'.repeat(10)}x-_`
+    const code = `ngac_${'E5f6'.repeat(10)}abc`
+    logger.info(`token answer ${access}`, { note: `rotated ${refresh}`, target: `http://localhost:6477/callback?code=${code}&state=s`, err: new Error(`bad ${code}`) })
+    const out = lines.join('\n')
+    for (const secret of [access.slice(5), refresh.slice(5), code.slice(5)]) expect([secret, out.includes(secret)]).toEqual([secret, false])
+    expect(out).toContain('ngat_[REDACTED]')
+    expect(out).toContain('state=s')
+  })
+
   test('a real request with Authorization, Cookie and X-CSRF-Token logs none of their values', async () => {
     const t = buildTestApp()
     await t.request(`/healthz?token=abc`, {

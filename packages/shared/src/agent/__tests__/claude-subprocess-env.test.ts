@@ -148,5 +148,6 @@ describe('buildClaudeSubprocessEnv', () => {
     const switches = [...names].filter((name) => !CLI_FEATURE_FLAGS.includes(name));
     expect(switches).toContain('CLAUDE_CODE_USE_BEDROCK');
     expect(switches.filter((name) => !(CLAUDE_AUTH_ENV_KEYS as readonly string[]).includes(name))).toEqual([]);
-  });
+    // Reading the whole CLI binary took 14 s on an Intel Mac (#560)
+  }, 60_000);
 });

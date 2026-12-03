@@ -260,7 +260,8 @@ test('an image the page cannot decode falls back to its thumbnail, then to the f
   await expect(toolbar).not.toContainText(profile.home)
   await toolbar.getByRole('button', { name: 'Open options' }).click()
   await window.getByRole('menuitem', { name: 'Copy path' }).click()
-  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(onDisk)
+  // Copy path writes with navigator.clipboard.writeText, which is asynchronous: wait for the text to arrive
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(onDisk)
   await expect(window.getByRole('menu')).toHaveCount(0)
   await window.getByRole('button', { name: 'Previous item', exact: true }).click()
   await expect(window.getByRole('status', { name: 'Image position' })).toHaveText('1/2')

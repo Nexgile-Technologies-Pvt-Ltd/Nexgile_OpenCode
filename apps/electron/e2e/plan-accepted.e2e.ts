@@ -9,6 +9,7 @@ import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer } from './support/fake-llm-server'
 import { sendMessage, setUpCustomEndpoint, visible } from './support/custom-endpoint'
 import { transcriptMessage } from './support/setup'
+import { closeSessionDetails } from './support/chat'
 
 let llm: FakeLlmServer
 
@@ -31,10 +32,12 @@ test('Accept Plan goes away once the plan is accepted, and stays away', async ({
   await expect(window.getByText('Build the engine').first()).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('plan-waiting.png') })
 
-  // Accepted (Accept Plan → Accept: execute the plan now): the approval is in the chat and the plan
-  // has no Accept Plan any more
+  // Accepted (Accept Plan → Yes, and use auto mode: execute the plan now): the approval is in the chat and the plan
+  // has no Accept Plan any more. The new plan opened Session details, drawn over the transcript's
+  // right side while the plan's preview is beside the chat: close it first, as a person would.
+  await closeSessionDetails(window)
   await accept.first().click()
-  await window.getByRole('menuitem', { name: /Execute the plan immediately/ }).click()
+  await window.getByRole('menuitem', { name: /^Yes, and use auto mode/ }).click()
   await expect(transcriptMessage(window, 'Plan approved, please execute.')).toBeVisible({ timeout: 30_000 })
   await expect(transcriptMessage(window, 'Done.')).toBeVisible({ timeout: 60_000 })
   await expect(visible(window.getByRole('button', { name: 'Accept Plan' }))).toHaveCount(0)

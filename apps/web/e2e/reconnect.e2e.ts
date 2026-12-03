@@ -18,15 +18,35 @@
  * - axe on the page's own states, which are announced (`role="status"`), with Retry focused;
  * - `@nightly`, with a real model: the project chat's answer reaches the page once across a 4108 close.
  *
+ * Coming back (step 4), with the scripted model holding a reply open:
+ * - a 20 s drop while a chat streams: the reconnecting banner, and the reply that finished meanwhile shows once, live
+ *   and after a reload;
+ * - a reload while the coordinator answers: still working after the reload, the project claimed again
+ *   (`threads:openProject`), and the answer once;
+ * - a thread working when the workspace stops (RUN-08's durable tasks) is working again or finished on the next visit
+ *   without Resume; axe on the project page with that thread Working at 1280 and 390 px.
+ *
+ * Several tabs and several people (step 5): two tabs of one person on one project (no read-only banner, each sees the
+ * other's message within 2 s); ten tabs of one person (PLT-08's per-person maximum) all connect and
+ * `gateway_connections_open` rises by ten; a viewer sees "View only" and a refused send as one toast; when the owner
+ * makes them an editor, the gateway's 4106 `role_changed` brings the page back with the new role (not to sign-in), and
+ * when the owner takes the access away (4106 `access_removed`) the page is the not-found page.
+ *
+ * Threads in the web app (step 7 and the names criterion): a thread's More actions has no Copy wake link; a chat
+ * message, a thread title and a file name holding an `img` tag with `onerror` show as text in the chat, the threads
+ * panel and Review changes, and no dialog opens.
+ *
  * Every test needs runner containers (`NEEDS_RUNNER_CONTAINERS`).
  */
 import type { Page, Request, WebSocketRoute } from '@playwright/test'
-import { setFlag } from './support/admin.ts'
+import { autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
+import { internalMetric, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
@@ -517,3 +537,407 @@ for (const width of [1280, 390]) {
     })
   })
 }
+
+/** A coordinator that starts one thread when the person's message holds `cue`, and says nothing otherwise. */
+function coordinatorStarting(thread: { cue: string; title: string; task: string }) {
+  let started = false
+  return (body: unknown): FakeTurn => {
+    if (!started && personSaid(body).includes(thread.cue)) {
+      started = true
+      return { toolCalls: [{ name: offeredToolName(body, /start_thread$/)!, arguments: { title: thread.title, task: thread.task } }] }
+    }
+    return { content: 'NO_REPLY' }
+  }
+}
+
+/** The channels this page's runner sockets sent requests on, from now on (every socket, also after a reload). */
+function recordSentChannels(page: Page): string[] {
+  const channels: string[] = []
+  page.on('websocket', (ws) => {
+    if (!RPC.test(new URL(ws.url()).pathname)) return
+    ws.on('framesent', ({ payload }) => {
+      try {
+        const message = JSON.parse(String(payload)) as { type?: string; channel?: string }
+        if (message.type === 'request' && message.channel) channels.push(message.channel)
+      } catch {
+        // not a JSON message
+      }
+    })
+  })
+  return channels
+}
+
+const chatTurns = (page: Page, kind: 'user' | 'coordinator', text: string) => page.locator(`[data-chat-kind="${kind}"]`).filter({ hasText: text })
+/** The shared app's transport banner, while it reconnects or after it gave a try up. */
+const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.reconnecting')}|${en('transport.disconnected')})$`))
+const workspaceAddress = (org: TestOrg, workspaceId: string, route: string) => `/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`
+
+test.describe('coming back', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('a 20 s drop while a chat streams: the reconnecting banner, then the reply that finished meanwhile, once, live and after a reload', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const question = 'Drop check: answer in two sentences.'
+    const firstPart = 'The first sentence streamed before the drop.'
+    const reply = `${firstPart} The turn finished while the page was away.`
+    const release = gate()
+    let answered = false
+    const model = await scriptedModel((body) => {
+      const who = askedBy(body)
+      if (who === 'coordinator') return { content: 'NO_REPLY' }
+      // The chat's own turn is offered tools; the title and suggestion requests that quote the question are not
+      if (who === 'chat' && hasTools(body) && lastMessageRole(body) === 'user' && lastUserText(body).includes(question)) {
+        // Once: the stream holds after its text until the test lets it finish
+        if (answered) return { content: 'Asked twice.' }
+        answered = true
+        return { content: reply, holdUntil: release.promise }
+      }
+      return undefined
+    })
+    const sockets = await routeRunnerSockets(page)
+    await createReadyWorkspace(page, org, { fakeGithub, model })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await composer.click()
+    await page.keyboard.type(question)
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    // The reply's text is on screen and its turn still runs (the model holds the stream open). A streaming answer has
+    // no message id yet, so the transcript is read by its words; each of the person's messages has its time above it
+    const replyShown = page.getByText(firstPart)
+    const replies = page.getByText(reply)
+    const questions = page.getByTestId('user-message-time')
+    await expect(replyShown).toHaveCount(1, { timeout: 60_000 })
+    await expect(page.getByTestId('processing-indicator')).toBeVisible()
+
+    // The connection drops: the open socket and every new one close with 4108 at once, for 20 s
+    sockets.refuse(4108)
+    await sockets.closeOpen(4108, 'gateway_restarting')
+    const droppedAt = Date.now()
+    await expect(transportBanner(page)).toBeVisible({ timeout: 15_000 })
+    // The reply finishes on the runner while the page is away
+    release.open()
+    await holds(async () => (await transportBanner(page).count()) > 0, true, 20_000 - (Date.now() - droppedAt), 'the reconnecting banner during the drop')
+    expect(sockets.attempts).toBeGreaterThan(1)
+
+    sockets.refuse(null)
+    await expect(transportBanner(page)).toHaveCount(0, { timeout: 60_000 })
+    await expect(page.getByTestId('processing-indicator')).toHaveCount(0, { timeout: 30_000 })
+    await expect(replies).toHaveCount(1)
+    await expect(questions).toHaveCount(1)
+    await holds(() => replyShown.count(), 1, 3_000, 'the reply shown once after the reconnect')
+    expect(model.requests.filter(r => askedBy(r.body) === 'chat' && hasTools(r.body) && lastUserText(r.body).includes(question))).toHaveLength(1)
+
+    await page.reload()
+    await expect(replies).toHaveCount(1, { timeout: 60_000 })
+    await expect(page.locator('[data-message-id]').filter({ hasText: reply })).toHaveCount(1)
+    await expect(questions).toHaveCount(1)
+  })
+
+  test('a reload while the coordinator answers: still working after it, the project claimed again, and the answer once', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(240_000)
+    const question = 'Reload check: what is in this repository?'
+    const answer = 'A greeting function and its failing test.'
+    const after = 'After the reload: is the chat still mine?'
+    const afterAnswer = 'Yes, the chat takes your messages.'
+    const release = gate()
+    const model = await scriptedModel((body) => {
+      if (askedBy(body) !== 'coordinator') return undefined
+      const said = personSaid(body)
+      if (said.includes(question)) return { content: answer, holdUntil: release.promise }
+      if (said.includes(after)) return { content: afterAnswer }
+      return { content: 'NO_REPLY' }
+    })
+    const { route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+    const input = page.getByTestId('project-chat-input')
+    await input.fill(question)
+    await input.press('Enter')
+    await expect(page.getByTestId('project-chat-working')).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => model.requests.some(r => personSaid(r.body).includes(question)), { timeout: 30_000 }).toBe(true)
+
+    const channels = recordSentChannels(page)
+    await page.reload()
+    await expect(projectHeading(page)).toBeVisible({ timeout: 60_000 })
+    expect(new URL(page.url()).searchParams.get('route')).toBe(route)
+    // A fresh client: the chat reads again, shows the turn still working, and the page claims the project again
+    await expect(chatTurns(page, 'user', question)).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.getByTestId('project-chat-working')).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => channels.includes('threads:openProject'), { timeout: 30_000 }).toBe(true)
+    await expect(page.getByTestId('project-running-elsewhere')).toHaveCount(0)
+
+    release.open()
+    await expect(chatTurns(page, 'coordinator', answer)).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.getByTestId('project-chat-working')).toHaveCount(0, { timeout: 30_000 })
+    // Claimed: the composer sends, and the coordinator answers
+    await input.fill(after)
+    await input.press('Enter')
+    await expect(chatTurns(page, 'user', after)).toHaveCount(1, { timeout: 30_000 })
+    await expect(input).toHaveValue('')
+    await expect(chatTurns(page, 'coordinator', afterAnswer)).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.getByTestId('project-running-elsewhere')).toHaveCount(0)
+
+    await page.reload()
+    await expect(chatTurns(page, 'coordinator', afterAnswer)).toHaveCount(1, { timeout: 60_000 })
+    await expect(chatTurns(page, 'coordinator', answer)).toHaveCount(1)
+    await expect(page.locator('[data-chat-kind="user"]')).toHaveCount(2)
+  })
+
+  test('a thread working when the workspace stops works again or is finished on the next visit, without Resume; axe with it Working', async ({ page, context, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(600_000)
+    const title = 'Durable task check'
+    const summary = 'Read the repository after the workspace woke.'
+    const coordinator = coordinatorStarting({ cue: title, title, task: 'Say what is in README.md, then report.' })
+    let stopped = false
+    let reported = false
+    // Never let go: the stop cuts that request off
+    const never = gate()
+    const model = await scriptedModel((body) => {
+      const who = askedBy(body)
+      if (who === 'reviewer') return { content: autoModeVerdict('allow') }
+      if (who === 'coordinator') return coordinator(body)
+      if (who !== 'thread') return undefined
+      // Before the stop the thread's turn holds, so it is Working when the workspace stops
+      if (!stopped) return { content: 'Reading the repository.', holdUntil: never.promise }
+      if (reported || lastMessageRole(body) === 'tool') return { content: 'Reported.' }
+      reported = true
+      const report = offeredToolName(body, /report_to_project$/)!
+      return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary, did: 'Read README.md.' } }] }
+    })
+    const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+    await startThreadsWithoutAsking(page, route)
+    const input = page.getByTestId('project-chat-input')
+    await input.fill(title)
+    await input.press('Enter')
+    await expect(cardState(page, title)).toHaveAttribute('data-thread-state', 'working', { timeout: 60_000 })
+    await expect.poll(() => model.requests.filter(r => askedBy(r.body) === 'thread').length, { timeout: 60_000 }).toBeGreaterThan(0)
+
+    // axe on the project page with the thread Working
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(page.getByTestId('project-chat-input')).toBeVisible()
+      await expectNoSeriousViolations(page)
+      await page.screenshot({ path: test.info().outputPath(`project-thread-working-${width}.png`) })
+    }
+
+    // The person leaves; the workspace stops (as an idle stop does) while the thread works
+    await page.close()
+    stopped = true
+    await asOwner(org, client => client.call('workspaces.stop', { params: { orgId: org.id, workspaceId: workspace.id } }))
+    await waitForState(org, workspace.id, 'stopped')
+
+    // The next visit wakes it; the runner resumes the thread by itself (RUN-08): nobody presses Resume
+    const again = await context.newPage()
+    await again.goto(workspaceAddress(org, workspace.id, route))
+    await expect(projectHeading(again)).toBeVisible({ timeout: 240_000 })
+    await expect(cardState(again, title)).toHaveAttribute('data-thread-state', /^(working|finished)$/, { timeout: 60_000 })
+    await expect(cardState(again, title)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
+    // Under its card: the stop (the runner going away cut it off), then its report from after the wake
+    const reports = again.locator('[data-chat-kind="thread-report"]')
+    await expect(reports.filter({ hasText: en('threads.state.stoppedAppClosed') })).toHaveAttribute('data-outcome', 'stopped')
+    await expect(reports.and(again.locator('[data-outcome="finished"]'))).toContainText(summary)
+    await expect(reports).toHaveCount(2)
+    expect(reported).toBe(true)
+  })
+})
+
+test.describe('several tabs and several people', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('two tabs of one person on one project: both send, neither is read-only, and each shows the other’s message within 2 s', async ({ page, context, org, fakeGithub, fakeModel }) => {
+    const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const second = await context.newPage()
+    await second.goto(workspaceAddress(org, workspace.id, route))
+    await expect(projectHeading(second)).toBeVisible({ timeout: 60_000 })
+
+    for (const [from, to, text] of [[page, second, 'Sent from the first tab'], [second, page, 'Sent from the second tab']] as const) {
+      const input = from.getByTestId('project-chat-input')
+      await input.fill(text)
+      const seen = chatTurns(to, 'user', text).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => Date.now())
+      const sentAt = Date.now()
+      await input.press('Enter')
+      await expect(chatTurns(from, 'user', text)).toHaveCount(1, { timeout: 30_000 })
+      await expect(input).toHaveValue('')
+      expect((await seen) - sentAt, `the other tab showing “${text}”`).toBeLessThan(2_000)
+    }
+    for (const tab of [page, second]) {
+      await expect(chatTurns(tab, 'user', 'Sent from the')).toHaveCount(2)
+      await expect(tab.getByTestId('project-running-elsewhere')).toHaveCount(0)
+      await expect(tab.getByTestId('project-chat-input')).toBeEditable()
+    }
+  })
+
+  test('ten tabs of one person all connect, and gateway_connections_open rises by ten', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+    test.setTimeout(300_000)
+    const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    // A seeded person no other web test signs in: PLT-08's maximum counts one person's connections in every organisation
+    const person = 'owner@globex.test'
+    const userId = await addMember(org, person, 'editor')
+    await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role: 'editor' } }))
+    const address = workspaceAddress(org, workspace.id, route)
+    const before = await internalMetric('gateway_connections_open')
+
+    const theirs = await browser.newContext()
+    try {
+      const tabs = [await theirs.newPage()]
+      await signInAs(tabs[0]!, person, address)
+      for (let i = 1; i < 10; i++) tabs.push(await theirs.newPage())
+      await Promise.all(tabs.slice(1).map(tab => tab.goto(address)))
+      for (const tab of tabs) await expect(projectHeading(tab)).toBeVisible({ timeout: 120_000 })
+      await expect.poll(async () => (await internalMetric('gateway_connections_open')) - before, { timeout: 30_000 }).toBe(10)
+      for (const tab of tabs) {
+        await expect(transportBanner(tab)).toHaveCount(0)
+        await expect(overlay(tab, 'limited')).toHaveCount(0)
+      }
+    } finally {
+      await theirs.close()
+    }
+    // Closed tabs give their connections back
+    await expect.poll(() => internalMetric('gateway_connections_open'), { timeout: 30_000 }).toBe(before)
+  })
+
+  test('a viewer sees “View only”, a refused send is one toast and the page stays usable; made an editor, the banner goes; access removed, not found', async ({ page, org, fakeGithub, fakeModel, addMember, signInAs, consoleGuard }) => {
+    // Once the access is gone, the page reads the workspace the person may no longer see (403 for a member of the
+    // organisation who is not on the workspace), and nothing else: no reconnect, so no refused WebSocket
+    consoleGuard.allow(/the server responded with a status of 403/)
+    // The gateway ends the connection when the owner changes the access (4106): a project read in flight then fails
+    // (in Firefox it often is: the change also reloads the project), as calls cut off by any close do; the page
+    // then loads again with the new role, or shows not found
+    consoleGuard.allow(/^(Connection lost|\[ProjectInfoPage\] Failed to load project: Error(: Connection lost)?)$/)
+    test.setTimeout(300_000)
+    const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    // An editor of the organisation and a viewer of the workspace (an organisation viewer could not be made a
+    // workspace editor later)
+    const viewerId = await addMember(org, 'viewer@acme.test', 'editor')
+    const setRole = (role: 'viewer' | 'editor') => asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId: viewerId }, body: { role } }))
+    await setRole('viewer')
+    // Off the owner's page first: it would follow its own session ending (the sign-in clears cookies) mid-navigation
+    await page.goto('about:blank')
+    await signInAs(page, 'viewer@acme.test', workspaceAddress(org, workspace.id, route))
+    await expect(projectHeading(page)).toBeVisible({ timeout: 120_000 })
+
+    const banner = page.locator('[data-view-only]')
+    await expect(banner).toBeVisible()
+    await expect(banner).toHaveAttribute('role', 'status')
+    await expect(banner).toContainText(en('cloud.workspace.viewOnly'))
+    await expect(banner).toContainText(en('cloud.workspace.viewOnlyDescription'))
+    // Above the shared app's screens
+    expect((await banner.boundingBox())!.y).toBeLessThan((await projectHeading(page).boundingBox())!.y)
+    // The same screens, read: nothing refused just by opening the project
+    const toasts = page.locator('[data-sonner-toast]')
+    await holds(() => toasts.count(), 0, 3_000, 'the toasts on opening')
+    await expect(page.locator('[data-chat-kind="user"]')).toHaveCount(0)
+
+    // A change the shared app still sends: the runner refuses it (FORBIDDEN_ROLE), the page says so once
+    const input = page.getByTestId('project-chat-input')
+    const text = 'A viewer tries to send this.'
+    await input.fill(text)
+    await input.press('Enter')
+    await expect(toasts.filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
+    await holds(() => toasts.count(), 1, 2_000, 'the toasts after a refused send')
+    await expect(input).toHaveValue(text)
+    await expect(chatTurns(page, 'user', text)).toHaveCount(0)
+    await expect(overlay(page, 'protocol-error')).toHaveCount(0)
+    await expect(transportBanner(page)).toHaveCount(0)
+    // Still usable: the threads panel opens and closes
+    await page.getByTestId('project-threads-button').click()
+    await expect(page.getByTestId('threads-panel')).toBeVisible()
+    await page.getByTestId('project-threads-button').click()
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(banner).toBeVisible()
+      await expectNoSeriousViolations(page)
+      await page.screenshot({ path: test.info().outputPath(`view-only-${width}.png`) })
+    }
+    await page.setViewportSize({ width: 1280, height: 844 })
+
+    // The owner makes them an editor: the gateway ends the connection for the role (4106 role_changed), the page reads
+    // the workspace again and comes back with the new role, not on the sign-in page
+    await setRole('editor')
+    await expect(banner).toHaveCount(0, { timeout: 60_000 })
+    await expect(projectHeading(page)).toBeVisible({ timeout: 60_000 })
+    expect(new URL(page.url()).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
+    await input.fill(text)
+    await input.press('Enter')
+    await expect(chatTurns(page, 'user', text)).toHaveCount(1, { timeout: 30_000 })
+    await expect(toasts.filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(0)
+
+    // The owner takes the access away (4106 access_removed): the not-found page, nothing of the workspace left
+    await asOwner(org, client => client.call('workspaces.access.remove', { params: { orgId: org.id, workspaceId: workspace.id, userId: viewerId } }))
+    await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 30_000 })
+    await expect(projectHeading(page)).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+  })
+})
+
+test.describe('threads in the web app', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('HTML in a message, a thread title and a file name shows as text in the chat, the threads panel and Review changes; More actions has no Copy wake link', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(420_000)
+    const name = '<img src=x onerror=alert(1)>'
+    const dialogs: string[] = []
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message())
+      void dialog.dismiss()
+    })
+    const cue = 'Names check'
+    const coordinator = coordinatorStarting({ cue, title: name, task: `Make a file named ${name} in the top folder, then report.` })
+    const model = await scriptedModel((body) => {
+      const who = askedBy(body)
+      if (who === 'reviewer') return { content: autoModeVerdict('allow') }
+      if (who === 'coordinator') return coordinator(body)
+      if (who !== 'thread') return undefined
+      const results = ((body as { messages?: Array<{ role?: string }> }).messages ?? []).filter(m => m?.role === 'tool').length
+      if (results === 0) return { toolCalls: [{ name: offeredToolName(body, /(^|_)write$/)!, arguments: { path: name, content: 'A file whose name holds HTML.\n' } }] }
+      if (results === 1) {
+        return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: `Made ${name}.`, did: 'One new file.' } }] }
+      }
+      return { content: 'Reported.' }
+    })
+    const { route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+    await startThreadsWithoutAsking(page, route)
+    const input = page.getByTestId('project-chat-input')
+    await input.fill(`${cue}: ${name}`)
+    await input.press('Enter')
+
+    // The chat: the person's message and the thread's card, as text
+    await expect(chatTurns(page, 'user', `${cue}: ${name}`)).toHaveCount(1, { timeout: 30_000 })
+    await expect(cardState(page, name)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
+    await expect(threadCard(page, name).getByText(name, { exact: true }).first()).toBeVisible()
+    // The threads panel
+    await page.getByTestId('project-threads-button').click()
+    await expect(page.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: name })).toHaveCount(1)
+    await page.getByTestId('project-threads-button').click()
+    // Review changes
+    await threadCard(page, name).getByText(name, { exact: true }).first().click()
+    const pane = page.getByTestId('thread-pane')
+    await expect(pane).toBeVisible()
+    await page.getByTestId('thread-pane-review').click()
+    const file = page.getByTestId('thread-review').locator('[data-review-file]').filter({ hasText: name })
+    await expect(file).toHaveCount(1, { timeout: 30_000 })
+    await expect(file).toHaveAttribute('data-review-file', name)
+    await expect(file).toHaveAttribute('data-status', 'added')
+
+    // Desktop-only: no Copy wake link among the thread's other actions
+    await pane.getByTestId('thread-pane-more').click()
+    await expect(page.getByTestId('thread-pane-steps')).toBeVisible()
+    await expect(page.getByTestId('thread-pane-copy-wake-link')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // Nothing ran: no dialog, and no image element made from the names
+    expect(dialogs).toEqual([])
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
+  })
+})

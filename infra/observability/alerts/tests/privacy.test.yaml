@@ -1,0 +1,94 @@
+# promtool unit tests of ../privacy.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../privacy.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # One request becomes overdue at minute 10 (the worker's gauge; the API instance exports none): the ticket at once,
+  # and it ends when the request is done.
+  - interval: 1m
+    input_series:
+      - series: 'privacy_deletion_overdue_requests{job="nexgile-platform-api",instance="worker"}'
+        values: '0x9 1x10 0x10'
+      - series: 'privacy_deletion_failing_requests{job="nexgile-platform-api",instance="worker"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 9m, alertname: PrivacyDeletionOverdue, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: PrivacyDeletionOverdue
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+            exp_annotations:
+              title: Deletion request overdue
+              summary: 'A deletion request is still not done 25 days after it was made; we promise deletion within 30 days.'
+              description: '1 request(s) overdue. Find them with the privacy.deletion.overdue log line and finish each one before day 30.'
+              runbook_url: docs/runbooks/privacy-requests.md#a-request-is-overdue
+      - { eval_time: 12m, alertname: PrivacyDeletionStepFailing, exp_alerts: [] }
+      - { eval_time: 25m, alertname: PrivacyDeletionOverdue, exp_alerts: [] }
+
+  # Two requests have a step failing for 24 hours: the ticket counts them; none overdue.
+  - interval: 1m
+    input_series:
+      - series: 'privacy_deletion_failing_requests{job="nexgile-platform-api",instance="worker"}'
+        values: '0x4 2x20'
+      - series: 'privacy_deletion_overdue_requests{job="nexgile-platform-api",instance="worker"}'
+        values: '0x25'
+    alert_rule_test:
+      - { eval_time: 4m, alertname: PrivacyDeletionStepFailing, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: PrivacyDeletionStepFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+            exp_annotations:
+              title: Deletion step failing
+              summary: 'A step of a deletion request has failed for 24 hours; the job keeps trying, but someone must look.'
+              description: '2 request(s) with a failing step. The privacy.deletion.step_failing log line names the request, the step and the error.'
+              runbook_url: docs/runbooks/privacy-requests.md#a-step-keeps-failing
+      - { eval_time: 6m, alertname: PrivacyDeletionOverdue, exp_alerts: [] }
+
+  # Nothing overdue or failing: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'privacy_deletion_overdue_requests{job="nexgile-platform-api",instance="worker"}'
+        values: '0x30'
+      - series: 'privacy_deletion_failing_requests{job="nexgile-platform-api",instance="worker"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: PrivacyDeletionOverdue, exp_alerts: [] }
+      - { eval_time: 30m, alertname: PrivacyDeletionStepFailing, exp_alerts: [] }
+      - { eval_time: 30m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+
+  # Four exports fail between minutes 10 and 13 (the worker's counter, by kind): the ticket while they are within the
+  # hour, and it ends once they are older. Two failures in an hour do not page.
+  - interval: 1m
+    input_series:
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="failed"}'
+        values: '0x9 1 2 3 3x80'
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="personal",result="failed"}'
+        values: '0x12 1x80'
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="ready"}'
+        values: '0+5x93'
+    alert_rule_test:
+      - { eval_time: 11m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: PrivacyExportsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+            exp_annotations:
+              title: Data exports failing
+              summary: 'Three or more data exports failed in the last hour; people who asked for their data are not getting it.'
+              description: 'The privacy.export.failed log lines name each export and its error.'
+              runbook_url: docs/runbooks/privacy-requests.md#exports-keep-failing
+      - { eval_time: 90m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+
+  - interval: 1m
+    input_series:
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="failed"}'
+        values: '0x9 1 2 2x60'
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="ready"}'
+        values: '0+20x70'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+      - { eval_time: 60m, alertname: PrivacyExportsFailing, exp_alerts: [] }

@@ -1,0 +1,155 @@
+/**
+ * The Network access page's rules (WEB-16 step 7), apart from the page so they are unit-tested:
+ *
+ * - The organisation's extra allowed hosts are typed one per line; each line is checked against PLT-04's `EgressHost`
+ *   (an exact lower-case host name, or `*.` and one), with its own words for the usual mistakes: a scheme or a path,
+ *   an IP address, a wildcard that is not `*.` at the front, more than 253 characters, a second copy, past 200.
+ * - Presets add the sign-in and API hosts of the built-in Google, Microsoft and Slack sources.
+ * - The hosts every workspace reaches anyway: RUN-09's starting list and RUN-11's AI provider hosts (a test keeps
+ *   them equal to the runner's own lists).
+ * - Who may change the list: `org.update` (owners and admins); the server decides again (403 otherwise).
+ * - A refused save (`validation_failed`) names each entry by `details[].path` (`body.allowedHosts.<n>`).
+ */
+import { EGRESS_MAX_HOSTS, EgressHost, roleAllows, type OrgRole } from '@nexgile/platform-client'
+import { PROVIDER_SIGN_IN_HOSTS } from '@/components/sources/provider-hosts'
+import providerHostsFile from '../../../../../infra/runner/security/provider-hosts.json'
+
+/**
+ * RUN-09's starting list (`GATEWAY_START_ALLOW_LIST` in `apps/cloud-runner/src/egress-allow-list.ts`): package
+ * registries, GitHub and the Anthropic API.
+ */
+export const BUILT_IN_START_HOSTS: readonly string[] = [
+  'registry.npmjs.org',
+  'registry.yarnpkg.com',
+  'pypi.org',
+  'files.pythonhosted.org',
+  'crates.io',
+  'static.crates.io',
+  'index.crates.io',
+  'proxy.golang.org',
+  'sum.golang.org',
+  'github.com',
+  '*.githubusercontent.com',
+  'api.github.com',
+  'api.anthropic.com',
+]
+
+/** Every host a workspace reaches without the organisation's list: the starting list, then RUN-11's provider hosts. */
+export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_HOSTS, ...providerHostsFile.hosts])]
+
+export interface NetworkPreset {
+  id: 'google' | 'microsoft' | 'slack'
+  labelKey: string
+  hosts: readonly string[]
+}
+
+/**
+ * The hosts the built-in Google, Microsoft and Slack sources sign in to and call (WEB-16, "What exists today"), the
+ * same the Sources screens check before saving such a source (`PROVIDER_SIGN_IN_HOSTS`).
+ */
+export const NETWORK_PRESETS: readonly NetworkPreset[] = [
+  { id: 'google', labelKey: 'web.settings.network.presetGoogle', hosts: PROVIDER_SIGN_IN_HOSTS.google },
+  { id: 'microsoft', labelKey: 'web.settings.network.presetMicrosoft', hosts: PROVIDER_SIGN_IN_HOSTS.microsoft },
+  { id: 'slack', labelKey: 'web.settings.network.presetSlack', hosts: PROVIDER_SIGN_IN_HOSTS.slack },
+]
+
+export type HostFault = 'scheme' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
+
+export const HOST_FAULT_KEYS: Readonly<Record<HostFault, string>> = {
+  scheme: 'web.settings.network.faultScheme',
+  address: 'web.settings.network.faultAddress',
+  wildcard: 'web.settings.network.faultWildcard',
+  tooLong: 'web.settings.network.faultTooLong',
+  invalid: 'web.settings.network.faultInvalid',
+  duplicate: 'web.settings.network.faultDuplicate',
+  tooMany: 'web.settings.network.faultTooMany',
+}
+
+/** One non-empty line of the list: its line number (from 1), the host as it will be sent, and what is wrong with it. */
+export interface HostEntry {
+  line: number
+  host: string
+  fault?: HostFault
+}
+
+export const HOST_MAX_CHARS = 253
+
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/
+const IPV6 = /^\[?[0-9a-f]*:[0-9a-f:.]*\]?$/
+
+/** What is wrong with one host on its own (not counting copies or the limit), or nothing. */
+export function hostFault(host: string): HostFault | undefined {
+  if (/^[a-z][a-z0-9+.-]*:\/\//.test(host) || host.includes('/')) return 'scheme'
+  if (IPV4.test(host) || IPV6.test(host)) return 'address'
+  if (host.includes('*') && !(host.startsWith('*.') && host.indexOf('*', 1) === -1)) return 'wildcard'
+  if (host.length > HOST_MAX_CHARS) return 'tooLong'
+  return EgressHost.safeParse(host).success ? undefined : 'invalid'
+}
+
+/** The lines typed, checked: blank lines are skipped, each host trimmed and in lower case. */
+export function checkHostLines(text: string): HostEntry[] {
+  const seen = new Set<string>()
+  const entries: HostEntry[] = []
+  text.split(/\r?\n/).forEach((raw, index) => {
+    const host = raw.trim().toLowerCase()
+    if (!host) return
+    const fault = hostFault(host) ?? (seen.has(host) ? 'duplicate' : entries.length >= EGRESS_MAX_HOSTS ? 'tooMany' : undefined)
+    seen.add(host)
+    entries.push({ line: index + 1, host, ...(fault ? { fault } : {}) })
+  })
+  return entries
+}
+
+/** The hosts to send (`orgs.egress.set`). */
+export function hostsOf(entries: readonly HostEntry[]): string[] {
+  return entries.map(entry => entry.host)
+}
+
+/** The list as the text area shows it. */
+export function hostsText(hosts: readonly string[]): string {
+  return hosts.join('\n')
+}
+
+/** Whether two lists hold the same hosts in the same order (Save stays off while nothing changed). */
+export function sameHosts(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((host, index) => host === b[index])
+}
+
+/** The text with a preset's hosts added at the end, leaving out those listed already. */
+export function addPreset(text: string, preset: Pick<NetworkPreset, 'hosts'>): string {
+  const listed = new Set(checkHostLines(text).map(entry => entry.host))
+  const added = preset.hosts.filter(host => !listed.has(host))
+  if (added.length === 0) return text
+  const base = text.replace(/\s+$/, '')
+  return base ? `${base}\n${added.join('\n')}` : added.join('\n')
+}
+
+/** Whether every host of a preset is listed already. */
+export function presetListed(text: string, preset: Pick<NetworkPreset, 'hosts'>): boolean {
+  const listed = new Set(checkHostLines(text).map(entry => entry.host))
+  return preset.hosts.every(host => listed.has(host))
+}
+
+export function networkControls(role: OrgRole): { canEdit: boolean } {
+  return { canEdit: roleAllows(role, 'org.update') }
+}
+
+/**
+ * The entries the server's `validation_failed` names (`details[].path` `body.allowedHosts.<n>`, the n-th host sent),
+ * by their index in `entries`; `list` when it names the whole list (more than 200).
+ */
+export function refusedEntries(error: unknown): { indexes: number[]; list: boolean } {
+  const details = error && typeof error === 'object' ? (error as { code?: unknown; details?: unknown }) : {}
+  if (details.code !== 'validation_failed' || !Array.isArray(details.details)) return { indexes: [], list: false }
+  const indexes = new Set<number>()
+  let list = false
+  for (const issue of details.details) {
+    const path = issue && typeof issue === 'object' ? (issue as { path?: unknown }).path : undefined
+    if (typeof path !== 'string') continue
+    const match = /^body\.allowedHosts(?:\.(\d+))?$/.exec(path)
+    if (!match) continue
+    if (match[1] === undefined) list = true
+    else indexes.add(Number(match[1]))
+  }
+  return { indexes: [...indexes].sort((a, b) => a - b), list }
+}

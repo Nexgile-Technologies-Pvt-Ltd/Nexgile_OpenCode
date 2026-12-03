@@ -55,6 +55,10 @@ interface OnboardingWizardProps {
   // Copilot device flow
   copilotDeviceCode?: { userCode: string; verificationUri: string }
 
+  // ChatGPT in the web app (WEB-06): the address its sign-in page ended on
+  isWaitingForChatGptAddress?: boolean
+  onSubmitChatGptAddress?: (address: string) => void
+
   // Git Bash (Windows)
   onBrowseGitBash?: () => Promise<string | null>
   onUseGitBashPath?: (path: string) => void
@@ -63,6 +67,8 @@ interface OnboardingWizardProps {
 
   // Provider select: one form (API Provider list, then what the provider needs). No "Set up later".
   onSelectProvider?: (choice: ProviderChoice) => void
+  /** A cloud workspace's first open (WEB-06 step 7): go on to the workspace without a connection */
+  onSkip?: () => void
 
   // Local model
   onSubmitLocalModel?: (data: LocalModelSubmitData) => void
@@ -119,6 +125,9 @@ export function OnboardingWizard({
   onCancelOAuth,
   // Copilot device flow
   copilotDeviceCode,
+  // ChatGPT in the web app
+  isWaitingForChatGptAddress,
+  onSubmitChatGptAddress,
   // Git Bash (Windows)
   onBrowseGitBash,
   onUseGitBashPath,
@@ -126,6 +135,7 @@ export function OnboardingWizard({
   onClearError,
   // Provider select
   onSelectProvider,
+  onSkip,
   // Local model
   onSubmitLocalModel,
   // Edit mode
@@ -166,6 +176,7 @@ export function OnboardingWizard({
             onSubmitCredential={onSubmitCredential}
             status={state.credentialStatus}
             errorMessage={state.errorMessage}
+            onSkip={onSkip}
           />
         )
 
@@ -193,6 +204,8 @@ export function OnboardingWizard({
             editInitialValues={editInitialValues}
             onCancelOAuth={onCancelOAuth}
             copilotDeviceCode={copilotDeviceCode}
+            isWaitingForChatGptAddress={isWaitingForChatGptAddress}
+            onSubmitChatGptAddress={onSubmitChatGptAddress}
           />
         )
 

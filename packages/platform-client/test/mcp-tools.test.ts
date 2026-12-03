@@ -1,0 +1,135 @@
+/**
+ * HND-01 step 8: the Specs MCP tools' schemas, which platform-api registers and the desktop (HND-03) parses results
+ * with. Inputs and outputs are strict (an unknown key is refused), the input limits hold, and the exported lists agree.
+ */
+import { describe, expect, test } from 'bun:test'
+import { z } from 'zod'
+import {
+  isSpecsMcpToolName,
+  SPECS_MCP_ERROR_CODES,
+  SPECS_MCP_LIMITS,
+  SPECS_MCP_READ_TOOLS,
+  SPECS_MCP_TOOL_NAMES,
+  SPECS_MCP_TOOLS,
+  SPECS_MCP_WRITE_TOOLS,
+  SpecsMcpToolError,
+} from '../src/mcp-tools.ts'
+
+const ITEM = 'NEX-2'
+const DOC = '01900000-0000-7000-8000-000000000001'
+
+/** A valid input of each tool. */
+const VALID: Record<string, Record<string, unknown>> = {
+  whoami: {},
+  list_projects: { organisation: 'acme' },
+  list_work_items: { project: 'NEX', assignee: 'anyone', status: ['in_progress'], limit: 10 },
+  get_work_item: { item: ITEM },
+  list_spec_documents: { project: 'NEX' },
+  read_spec_document: { document: DOC, offset: 0, limit: 1000 },
+  update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
+  link_pull_request: { item: ITEM, url: 'https://github.com/acme/app/pull/12' },
+  add_comment: { item: ITEM, body: 'Which branch?' },
+  suggest_spec_change: { document: DOC, kind: 'replace', quote: { exact: 'old text' }, text: 'new text', note: 'clearer' },
+}
+
+describe('SPECS_MCP_TOOLS', () => {
+  test('ten tools, snake_case, each read or write, with a title and a description', () => {
+    expect(SPECS_MCP_TOOL_NAMES).toEqual([
+      'whoami',
+      'list_projects',
+      'list_work_items',
+      'get_work_item',
+      'list_spec_documents',
+      'read_spec_document',
+      'update_work_item_status',
+      'link_pull_request',
+      'add_comment',
+      'suggest_spec_change',
+    ])
+    for (const name of SPECS_MCP_TOOL_NAMES) {
+      const def = SPECS_MCP_TOOLS[name]
+      expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
+      expect(def.title.length).toBeGreaterThan(0)
+      expect(def.description.length).toBeGreaterThan(20)
+      expect(def.description.length).toBeLessThanOrEqual(500)
+      expect(['read', 'write']).toContain(def.access)
+    }
+    expect([...SPECS_MCP_READ_TOOLS, ...SPECS_MCP_WRITE_TOOLS].sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
+    expect(isSpecsMcpToolName('whoami')).toBe(true)
+    expect(isSpecsMcpToolName('toString')).toBe(false)
+  })
+
+  test('every input and output is a strict object: an unknown key is refused', () => {
+    for (const name of SPECS_MCP_TOOL_NAMES) {
+      const def = SPECS_MCP_TOOLS[name]
+      expect({ name, valid: def.input.safeParse(VALID[name]).success }).toEqual({ name, valid: true })
+      expect({ name, extra: def.input.safeParse({ ...VALID[name], unexpected: true }).success }).toEqual({ name, extra: false })
+      expect(def.input).toBeInstanceOf(z.ZodObject)
+      expect(def.output).toBeInstanceOf(z.ZodObject)
+      // JSON Schema for tools/list: objects that refuse additional properties
+      const schema = z.toJSONSchema(def.input, { io: 'input' }) as { type: string; additionalProperties?: unknown }
+      expect({ name, type: schema.type, additional: schema.additionalProperties }).toEqual({ name, type: 'object', additional: false })
+      expect(JSON.stringify(schema)).not.toContain('\\p{')
+      const output = def.output as unknown as z.ZodObject
+      expect(output.safeParse({ unexpected: true }).success).toBe(false)
+    }
+  })
+
+  test('write tools take an optional requestId of 8 to 64 letters, digits, _ or -; read tools take none', () => {
+    for (const name of SPECS_MCP_WRITE_TOOLS) {
+      const input = SPECS_MCP_TOOLS[name].input
+      expect(input.safeParse({ ...VALID[name], requestId: 'a1_b2-c3' }).success).toBe(true)
+      expect(input.safeParse({ ...VALID[name], requestId: 'short' }).success).toBe(false)
+      expect(input.safeParse({ ...VALID[name], requestId: 'x'.repeat(65) }).success).toBe(false)
+      expect(input.safeParse({ ...VALID[name], requestId: 'has space!' }).success).toBe(false)
+    }
+    for (const name of SPECS_MCP_READ_TOOLS) expect(SPECS_MCP_TOOLS[name].input.safeParse({ ...VALID[name], requestId: 'abcdefgh' }).success).toBe(false)
+  })
+
+  test('the input limits: quote.exact at most 2000, prefix and suffix 64, text 20000, note 2000, url 500 and https only', () => {
+    const suggest = SPECS_MCP_TOOLS.suggest_spec_change.input
+    const base = VALID.suggest_spec_change!
+    expect(suggest.safeParse({ ...base, quote: { exact: 'x'.repeat(2000) } }).success).toBe(true)
+    expect(suggest.safeParse({ ...base, quote: { exact: 'x'.repeat(2001) } }).success).toBe(false)
+    expect(suggest.safeParse({ ...base, quote: { exact: 'a', prefix: 'p'.repeat(65) } }).success).toBe(false)
+    expect(suggest.safeParse({ ...base, text: 't'.repeat(20_001) }).success).toBe(false)
+    expect(suggest.safeParse({ ...base, note: 'n'.repeat(2001) }).success).toBe(false)
+    expect(suggest.safeParse({ ...base, note: undefined }).success).toBe(false)
+    const link = SPECS_MCP_TOOLS.link_pull_request.input
+    expect(link.safeParse({ item: ITEM, url: 'javascript:alert(1)' }).success).toBe(false)
+    expect(link.safeParse({ item: ITEM, url: 'http://github.com/acme/app/pull/1' }).success).toBe(false)
+    expect(link.safeParse({ item: ITEM, url: `https://github.com/${'a'.repeat(500)}` }).success).toBe(false)
+    const status = SPECS_MCP_TOOLS.update_work_item_status.input
+    expect(status.safeParse({ item: ITEM, status: 'canceled' }).success).toBe(false)
+    expect(status.safeParse({ item: ITEM, status: 'in_progress', note: 'bad\u0000note' }).success).toBe(false)
+    expect(status.safeParse({ item: ITEM, status: 'in_progress', note: 'two\nlines\tok' }).success).toBe(true)
+    const comment = SPECS_MCP_TOOLS.add_comment.input
+    expect(comment.safeParse({ item: ITEM, body: 'b'.repeat(SPECS_MCP_LIMITS.commentChars + 1) }).success).toBe(false)
+    expect(comment.safeParse({ item: ITEM, body: '' }).success).toBe(false)
+  })
+
+  test('keys, ids, projects and documents', () => {
+    const get = SPECS_MCP_TOOLS.get_work_item.input
+    expect(get.safeParse({ item: DOC }).success).toBe(true)
+    expect(get.safeParse({ item: 'nex-2' }).success).toBe(false)
+    expect(get.safeParse({ item: 'NEX-2', organisation: 'Not A Slug' }).success).toBe(false)
+    const list = SPECS_MCP_TOOLS.list_work_items.input
+    expect(list.safeParse({ project: DOC }).success).toBe(true)
+    expect(list.safeParse({ project: 'nex' }).success).toBe(false)
+    expect(list.safeParse({ limit: 101 }).success).toBe(false)
+    expect(list.safeParse({ status: [] }).success).toBe(false)
+    const read = SPECS_MCP_TOOLS.read_spec_document.input
+    expect(read.safeParse({ spec: 'demo', kind: 'tasks', project: 'NEX' }).success).toBe(true)
+    expect(read.safeParse({ spec: 'demo' }).success).toBe(false)
+    expect(read.safeParse({ document: DOC, spec: 'demo', kind: 'tasks' }).success).toBe(false)
+    expect(read.safeParse({ document: DOC, limit: SPECS_MCP_LIMITS.documentPageChars + 1 }).success).toBe(false)
+  })
+
+  test('a tool error is { code, message, details? } with a known code', () => {
+    expect(SpecsMcpToolError.safeParse({ code: 'not_found', message: 'Not found.' }).success).toBe(true)
+    expect(SpecsMcpToolError.safeParse({ code: 'ambiguous_item', message: 'm', details: { organisations: ['acme', 'globex'] } }).success).toBe(true)
+    expect(SpecsMcpToolError.safeParse({ code: 'nope', message: 'm' }).success).toBe(false)
+    expect(SPECS_MCP_ERROR_CODES).toContain('needs_person')
+    expect(new Set(SPECS_MCP_ERROR_CODES).size).toBe(SPECS_MCP_ERROR_CODES.length)
+  })
+})

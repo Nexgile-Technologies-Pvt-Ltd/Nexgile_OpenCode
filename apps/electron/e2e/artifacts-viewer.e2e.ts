@@ -195,8 +195,21 @@ test('artifact fullscreen hides native window controls and restores the window o
   await openArtifact(window, id)
   await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
 
+  // On the 1024 x 768 macOS runner the window starts zoomed (launchApp asks for more than the screen), and macOS brings
+  // a window back from fullscreen to the frame it had before any setBounds: launchApp's 1400 x 900, or the frame
+  // unzooming gave it (DSK-12, branch run 47097106168). So on macOS the test unzooms the window once and keeps that
+  // frame; elsewhere it tries two sizes inside the work area (1280 x 800 and 900 x 800 on a large screen)
+  const keepsFrame = process.platform === 'darwin'
+  if (keepsFrame) await app.evaluate(({ BrowserWindow }) => { const win = BrowserWindow.getAllWindows()[0]!; if (win.isMaximized()) win.unmaximize() })
   for (const theme of ['dark', 'light'] as const) {
-    await app.evaluate(({ BrowserWindow }, width) => { BrowserWindow.getAllWindows()[0]!.setSize(width, 800) }, theme === 'dark' ? 1280 : 900)
+    if (!keepsFrame) {
+      await app.evaluate(({ BrowserWindow, screen }, wanted) => {
+        const area = screen.getPrimaryDisplay().workArea
+        const width = Math.min(wanted, area.width - 100)
+        const height = Math.min(800, area.height - 60)
+        BrowserWindow.getAllWindows()[0]!.setBounds({ x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height })
+      }, theme === 'dark' ? 1280 : 900)
+    }
     const toggle = window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })
     if (await toggle.isVisible()) await toggle.click()
     const previousBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())

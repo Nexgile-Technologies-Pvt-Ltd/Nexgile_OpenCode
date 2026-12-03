@@ -1,0 +1,207 @@
+/**
+ * SPC-13 step 6: the repository views. The status line says "In sync with main at abc1234", "Export PR #12 open" and
+ * "Repository changed since last sync" with Import, and shows Export and Import only to the people allowed; refusals
+ * are read by code and reason (never the English message); the import plan lists every file with its result; a
+ * conflicting file's regions show both sides, and its resolution is a side for all, a side per region, or text
+ * without conflict markers.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { SpecImport, SpecImportFile, SpecRepoStatus } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { ConflictView } from '../ConflictView'
+import { Plan } from '../ImportDialog'
+import { exportOutcome, planChangesSomething, planCounts, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
+import { StatusRows } from '../RepoSyncStatus'
+import { documentDownloadPath } from '../index'
+
+const SHA = 'abc1234def5678abc1234def5678abc1234def56'
+const noop = () => undefined
+
+function status(overrides: Partial<SpecRepoStatus> = {}): SpecRepoStatus {
+  return {
+    repositoryId: '00000000-0000-4000-8000-000000000301',
+    repository: 'acme-dev/specs-demo',
+    defaultBranch: 'main',
+    removed: false,
+    specsRoot: '.nexgile/specs',
+    sync: { ref: 'main', commitSha: SHA, at: '2026-12-03T09:00:00.000Z' },
+    documents: 3,
+    synced: 3,
+    changedHere: 0,
+    lastExport: null,
+    changedThere: [],
+    pendingImport: null,
+    ...overrides,
+  }
+}
+
+function file(overrides: Partial<SpecImportFile> = {}): SpecImportFile {
+  return { path: '.nexgile/specs/demo/requirements.md', status: 'unchanged', reason: null, spec: 'demo', kind: 'requirements', documentId: null, revision: null, blobSha: null, chunks: [], approvals: [], ...overrides }
+}
+
+const conflict = file({
+  path: '.nexgile/specs/demo/requirements.md',
+  status: 'conflict',
+  chunks: [
+    { kind: 'merged', text: '# Requirements\n\n' },
+    { kind: 'conflict', mine: 'The shopper pays by card.\n', theirs: 'The shopper pays by card or by bank transfer.\n', base: 'The shopper pays.\n' },
+    { kind: 'merged', text: '\nMore.\n' },
+    { kind: 'conflict', mine: 'A.\n', theirs: 'B.\n', base: null },
+  ],
+})
+
+function anImport(files: SpecImportFile[], overrides: Partial<SpecImport> = {}): SpecImport {
+  return {
+    id: '00000000-0000-4000-8000-000000000401',
+    projectId: '00000000-0000-4000-8000-000000000501',
+    repositoryId: '00000000-0000-4000-8000-000000000301',
+    repository: 'acme-dev/specs-demo',
+    ref: 'main',
+    commitSha: SHA,
+    status: 'previewed',
+    files,
+    applied: [],
+    error: null,
+    errorDetails: null,
+    createdBy: null,
+    createdAt: '2026-12-03T09:00:00.000Z',
+    updatedAt: '2026-12-03T09:00:00.000Z',
+    ...overrides,
+  }
+}
+
+describe('the status line', () => {
+  test('in sync, with the branch and the short commit', () => {
+    expect(statusItems(status())).toEqual([{ kind: 'inSync', ref: 'main', sha: 'abc1234' }])
+    expect(en('specs.repo.status.inSync', { ref: 'main', sha: 'abc1234' })).toBe('In sync with main at abc1234')
+  })
+
+  test('never synced; documents changed here; the open pull request; changed in the repository with its preview', () => {
+    expect(statusItems(status({ sync: null, synced: 0, changedHere: 3 }))).toEqual([{ kind: 'neverSynced' }])
+    expect(statusItems(status({ changedHere: 2 }))[0]).toEqual({ kind: 'changedHere', count: 2, sha: 'abc1234' })
+    const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, at: '2026-12-03T09:00:00.000Z' }
+    expect(statusItems(status({ lastExport: pr }))[1]).toEqual({ kind: 'pullRequest', number: 12, url: pr.pullRequest.url })
+    const changed = status({ changedThere: ['.nexgile/specs/demo/tasks.md'], pendingImport: { id: '00000000-0000-4000-8000-000000000401', ref: 'main' } })
+    expect(statusItems(changed)[1]).toEqual({ kind: 'changedThere', count: 1, importId: '00000000-0000-4000-8000-000000000401' })
+    // a refusal for changed files is said once, by the repository item
+    expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'repository_changed' }, changedThere: ['a'] })).map((i) => i.kind)).toEqual(['inSync', 'changedThere'])
+    expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'secret_in_export' } }))[1]).toEqual({ kind: 'exportFailed', error: 'secret_in_export' })
+    expect(statusItems(status({ removed: true, changedHere: 2 }))).toEqual([{ kind: 'removed' }])
+  })
+
+  test('rendered: the pull request links out; Export for editors; Import (and the changed line\'s Import) for admins', () => {
+    const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'updated' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, at: '2026-12-03T09:00:00.000Z' }
+    const row = status({ lastExport: pr, changedThere: ['.nexgile/specs/demo/tasks.md'] })
+    const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(admin)).toContain('acme-dev/specs-demo In sync with main at abc1234 Export PR #12 open Repository changed 1 file since last sync Import Export Import')
+    expect(admin).toContain('href="https://github.test/acme-dev/specs-demo/pull/12" target="_blank" rel="noreferrer noopener"')
+    expect(admin).toContain('data-repo-status-import=""')
+    const editor = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: false, onExport: noop, onImport: noop }))
+    expect(editor).toContain('data-repo-export="acme-dev/specs-demo"')
+    expect(editor).not.toContain('data-repo-import=')
+    expect(editor).not.toContain('data-repo-status-import')
+    const viewer = render(createElement(StatusRows, { statuses: [row], mayExport: false, mayImport: false, onExport: noop, onImport: noop }))
+    expect(viewer).not.toContain('data-repo-export=')
+    expect(textOf(viewer)).toContain('Export PR #12 open')
+    // a repository gone from GitHub offers nothing
+    const gone = render(createElement(StatusRows, { statuses: [status({ removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(gone)).toBe('acme-dev/specs-demo Removed from GitHub')
+  })
+
+  test('a document downloads as SPC-01\'s Markdown file', () => {
+    expect(documentDownloadPath({ orgId: 'o 1', documentId: 'd' })).toBe('/api/v1/orgs/o%201/documents/d/markdown?download=1')
+  })
+})
+
+describe('refusals', () => {
+  const err = (code: string, details: Record<string, unknown> = {}, status = 409) => ({ status, code, message: 'English never shown', details })
+
+  test('repository_changed names the files and offers import first or overwrite', () => {
+    const p = repoProblem(err('repository_changed', { paths: ['.nexgile/specs/demo/tasks.md', 42], choices: ['import_first', 'overwrite'] }))
+    expect(p).toEqual({ key: 'specs.repo.errors.repositoryChanged', values: { count: 1 }, paths: ['.nexgile/specs/demo/tasks.md'], changedInRepository: true })
+  })
+
+  test('the secret names the file and line, never the value; who is exporting; an import being applied', () => {
+    expect(repoProblem(err('secret_in_export', { path: 'a/tasks.md', line: 4, kind: 'an AWS key' }, 422))).toEqual({ key: 'specs.repo.errors.secretInExportLine', values: { path: 'a/tasks.md', line: 4 } })
+    expect(en('specs.repo.errors.secretInExportLine', { path: 'a/tasks.md', line: 4 })).toBe('a/tasks.md looks like it holds a password, key or token on line 4. Remove it, then export again.')
+    expect(repoProblem(err('export_running', { startedBy: { userId: 'u', name: 'Dana' } }))).toEqual({ key: 'specs.repo.errors.exportRunningBy', values: { name: 'Dana' }, retryable: true })
+    expect(repoProblem(err('export_running', { reason: 'import_running', startedBy: null })).key).toBe('specs.repo.errors.importRunning')
+  })
+
+  test('GitHub\'s and the installation\'s reasons; a branch that does not exist; the hourly limit; anything else as SPC-16 says it', () => {
+    expect(repoProblem(err('conflict', { reason: 'installation_removed' })).key).toBe('specs.repo.errors.installationRemoved')
+    expect(repoProblem(err('unavailable', { reason: 'github_unavailable' }, 503))).toEqual({ key: 'specs.repo.errors.githubUnavailable', retryable: true })
+    expect(repoProblem(err('not_found', { reason: 'base_branch_not_found', branch: 'dev' }, 404))).toEqual({ key: 'specs.repo.errors.baseBranchNotFound', values: { branch: 'dev' } })
+    expect(repoProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 600, details: {} })).toEqual({ key: 'specs.repo.errors.rateLimited', values: { minutes: 10 }, retryable: true })
+    expect(repoProblem(err('forbidden', {}, 403)).key).toBe('specs.project.errors.forbidden')
+  })
+
+  test('an export read back: running, its pull request, or why it failed', () => {
+    const base = { id: 'x', projectId: 'p', repositoryId: 'r', repository: 'acme-dev/specs-demo', specIds: [], includeProjectDocuments: false, baseBranch: 'main', branch: 'b', commitSha: null, step: 'pull_request' as const, files: [], findings: [], createdBy: null, createdAt: '', updatedAt: '', finishedAt: null }
+    expect(exportOutcome({ ...base, status: 'running', pullRequest: null, error: null, errorDetails: null })).toEqual({ kind: 'running' })
+    expect(exportOutcome({ ...base, status: 'updated', pullRequest: { number: 3, url: 'u' }, error: null, errorDetails: null })).toEqual({ kind: 'pullRequest', number: 3, url: 'u', updated: true })
+    const failed = exportOutcome({ ...base, status: 'failed', pullRequest: null, error: 'conflict', errorDetails: { reason: 'github_refused', githubStatus: 422 } })
+    expect(failed).toEqual({ kind: 'failed', problem: { key: 'specs.repo.errors.githubRefused' } })
+  })
+})
+
+describe('the import plan', () => {
+  const files = [
+    file({ path: '.nexgile/specs/demo/design.md', status: 'unchanged', kind: 'design' }),
+    file({ path: '.nexgile/specs/Bad_Name/requirements.md', status: 'refused', reason: 'invalid_name', spec: null, kind: null }),
+    conflict,
+    file({ path: '.nexgile/specs/demo/tasks.md', status: 'tasks_status_only', kind: 'tasks' }),
+    file({ path: '.nexgile/specs/demo/workflow.json', status: 'merged', kind: 'workflow', approvals: ['requirements'] }),
+  ]
+
+  test('conflicts first, then what changes, then refused and unchanged; counts per result', () => {
+    expect(sortedPlan(files).map((f) => f.status)).toEqual(['conflict', 'tasks_status_only', 'merged', 'refused', 'unchanged'])
+    expect(planCounts(files)).toMatchObject({ conflict: 1, tasks_status_only: 1, merged: 1, refused: 1, unchanged: 1, new: 0 })
+    expect(planChangesSomething({ files })).toBe(true)
+    expect(planChangesSomething({ files: [files[0]!, files[1]!] })).toBe(false)
+  })
+
+  test('rendered: each file with its result and reason, the approvals workflow.json brings, and the conflict to resolve', () => {
+    const html = render(createElement(Plan, { plan: anImport(files), files: sortedPlan(files), choices: {}, onChoice: noop, busy: false, changes: true }))
+    const text = textOf(html)
+    expect(text).toContain('acme-dev/specs-demo at main (abc1234)')
+    expect(html).toContain('data-import-file=".nexgile/specs/Bad_Name/requirements.md" data-import-status="refused"')
+    expect(text).toContain('Not imported (a name the layout does not allow)')
+    expect(text).toContain('Task states only')
+    expect(text).toContain('Merged · approves requirements.md')
+    expect(text).toContain('1 file to resolve')
+    expect(html).toContain('data-conflict-file=".nexgile/specs/demo/requirements.md"')
+  })
+})
+
+describe('resolving a conflict', () => {
+  test('a side for the whole file, a side per region, or text; incomplete choices resolve nothing', () => {
+    expect(resolutionOf(conflict, { kind: 'take', side: 'theirs' })).toEqual({ take: 'theirs' })
+    expect(resolutionOf(conflict, { kind: 'regions', sides: ['theirs', 'mine'] })).toEqual({ regions: ['theirs', 'mine'] })
+    expect(resolutionOf(conflict, { kind: 'regions', sides: ['theirs', null] })).toBeNull()
+    expect(resolutionOf(conflict, { kind: 'edit', text: 'Mine and theirs.\n' })).toEqual({ text: 'Mine and theirs.\n' })
+    expect(resolutionOf(conflict, { kind: 'edit', text: '<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs\n' })).toBeNull()
+    expect(resolutionOf(conflict, undefined)).toBeNull()
+    const { resolutions, missing } = resolutionsFor([conflict, file({ path: 'x/tasks.md', status: 'conflict', chunks: conflict.chunks })], { [conflict.path]: { kind: 'take', side: 'mine' } })
+    expect(resolutions).toEqual({ [conflict.path]: { take: 'mine' } })
+    expect(missing).toEqual(['x/tasks.md'])
+  })
+
+  test('"Take theirs" in one region keeps the merged text around it', () => {
+    expect(textWith(conflict, ['theirs', 'mine'])).toBe('# Requirements\n\nThe shopper pays by card or by bank transfer.\n\nMore.\nA.\n')
+  })
+
+  test('rendered: both sides of each region in a table, Keep ours, Take theirs and Edit; the chosen side is pressed', () => {
+    const html = render(createElement(ConflictView, { file: conflict, choice: { kind: 'take', side: 'theirs' }, onChange: noop }))
+    expect(textOf(html)).toContain('Keep ours Take theirs Edit')
+    expect(html).toContain('aria-pressed="true" data-conflict-take="theirs"')
+    expect(html).toContain('<th scope="col" class="w-1/2 px-2 py-1 font-medium">In Nexgile Specs</th>')
+    expect(textOf(html)).toContain('The shopper pays by card. The shopper pays by card or by bank transfer.')
+    expect(html).toContain('data-conflict-region="1"')
+    expect(textOf(html)).toContain('Conflict 2 of 2')
+    const editing = render(createElement(ConflictView, { file: conflict, choice: { kind: 'edit', text: '<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n' }, onChange: noop }))
+    expect(editing).toContain('data-conflict-markers=""')
+    expect(editing).toContain('aria-invalid="true"')
+  })
+})

@@ -8,7 +8,8 @@
  *   - manual en.json edits that miss a referenced key
  *   - renamed keys with stragglers in source code
  *
- * Scans the desktop folders (`apps/electron/src`, `packages/{app-ui,shared,ui}/src`)
+ * Scans the desktop folders (`apps/electron/src`, `packages/{app-ui,shared,ui}/src`),
+ * the wire contract (`packages/protocol/src`, moved out of shared by FND-04)
  * and the new products' folders (`apps/web/src`, `apps/platform-api/src`,
  * `apps/cloud-runner/src`, `packages/{platform-client,spec-model,browser-host,spec-editor}/src`;
  * FND-08) for literal-string i18n key references and asserts each exists in
@@ -34,6 +35,8 @@ export const SCAN_DIRS: readonly string[] = [
   'apps/electron/src',
   'packages/app-ui/src',
   'packages/shared/src',
+  // The wire contract, moved out of packages/shared/src (FND-04).
+  'packages/protocol/src',
   'packages/ui/src',
   // New products (FND-08). Folders that do not exist yet are skipped.
   'apps/web/src',

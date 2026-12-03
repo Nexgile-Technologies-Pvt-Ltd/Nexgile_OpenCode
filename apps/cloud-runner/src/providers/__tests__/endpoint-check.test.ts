@@ -75,8 +75,9 @@ describe('endpointRefusal: hosts the runner reaches without the gateway', () => 
 
   it('reads the process environment by default', async () => {
     const before = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy }
-    process.env.NO_PROXY = 'internal-llm.example.com'
+    // Deleted first: on Windows no_proxy and NO_PROXY are one variable (names are case-insensitive)
     delete process.env.no_proxy
+    process.env.NO_PROXY = 'internal-llm.example.com'
     try {
       const { directHosts: _, ...rest } = offline()
       expect(await endpointRefusal('https://internal-llm.example.com', rest)).toMatchObject({ reason: 'direct_host' })

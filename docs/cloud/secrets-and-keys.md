@@ -76,6 +76,9 @@ model records this as an accepted risk.
 
 ## The secrets API
 
+The web app's pages on these routes (the organisation's Secrets page and a workspace's Secrets tab) are WEB-07's; how a
+person uses them is in [organisation-settings.md](organisation-settings.md#secrets).
+
 | Route | Method and path | Action |
 |---|---|---|
 | `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.manage` (owner, admin) |

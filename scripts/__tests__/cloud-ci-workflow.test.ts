@@ -73,7 +73,7 @@ describe('cloud-ci.yml', () => {
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
     // GitHub keeps one waiting run per group and cancels the older one: a push to main gets the group of its commit.
     expect(workflow.concurrency.group).toBe("${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}")
-    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
+    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
   })
 
   test('the pull request filter covers the issue list and every workspace package the API, runner and web app load', () => {
@@ -88,7 +88,7 @@ describe('cloud-ci.yml', () => {
     for (const folder of [...loaded, ...issueList]) {
       expect({ folder, covered: paths.some((f) => filterMatches(f, `${folder}/x.ts`)) }).toEqual({ folder, covered: true })
     }
-    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts']) {
+    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts', 'scripts/licenses/policy.json']) {
       expect({ file, covered: paths.some((f) => filterMatches(f, file)) }).toEqual({ file, covered: true })
     }
     // No filter names a folder that does not exist (a renamed package would silently stop running CI).
@@ -196,6 +196,19 @@ describe('cloud-ci.yml', () => {
       NEXGILE_STAGING_FRAMES_DOMAIN: '${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}',
     })
     expect(step('web', 'Build the web app').run).toBe('bun run web:build')
+    // OPS-14: the real build's notices, after the build
+    expect(names.indexOf("The build's notices")).toBeGreaterThan(names.indexOf('Build the web app'))
+    expect(step('web', "The build's notices")).toMatchObject({ env: { NEXGILE_WEB_BUILD_TESTS: '1' }, run: 'bun test ./apps/web/vite-plugins/' })
+  })
+
+  test('licenses: bun run licenses:check for the three cloud entries, then the collector\'s tests (OPS-14)', () => {
+    expect(step('licenses', 'Install dependencies').run).toBe('bun install --frozen-lockfile --ignore-scripts')
+    expect(step('licenses', 'Licence policy').run).toBe('bun run licenses:check')
+    expect(step('licenses', "The collector's tests").run).toBe('bun test ./scripts/licenses/')
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --check')
+    // A required check on main once the owner can require one (docs/ci.md, "Required checks")
+    expect(readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')).toContain('`Cloud CI / licenses`')
   })
 
   test('every bun install that runs install scripts has the GITHUB_TOKEN (@vscode/ripgrep downloads through the GitHub API)', () => {

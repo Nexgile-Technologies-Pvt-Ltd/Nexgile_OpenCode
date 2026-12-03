@@ -10,7 +10,7 @@ import { type FormCache, listItemContext, nodeHash } from './fingerprint.ts'
 import { assertSpecDocSize, kindHasFrontMatter, type SpecDocumentKind } from './kinds.ts'
 import { type Line, splitLines } from './lines.ts'
 import { END_OF_DOCUMENT, N } from './nodes.ts'
-import { serializeDocument } from './serialize.ts'
+import { serializeDocument, serializeDocumentLines } from './serialize.ts'
 
 export interface SpecDocMeta {
   kind: SpecDocumentKind
@@ -122,6 +122,18 @@ export function serializeSpecDoc(doc: JSONContent | ProseMirrorNode, meta?: Part
   const json = isProseMirrorNode(doc) ? (doc.toJSON() as JSONContent) : doc
   const derived = meta?.eol !== undefined && meta.finalNewline !== undefined ? undefined : specDocMetaOf(json)
   return serializeDocument(json, { eol: meta?.eol ?? derived!.eol, finalNewline: meta?.finalNewline ?? derived!.finalNewline })
+}
+
+/**
+ * The Markdown of a document, and the line (0-based) each top-level block starts on in it, by the block's index in
+ * the document (-1 for an empty paragraph, which writes no text). The checks (SPC-08) read findings by line and place
+ * each on its block with these lines.
+ */
+export function serializeSpecDocWithLines(doc: JSONContent | ProseMirrorNode, meta?: Partial<SpecDocMeta>): { markdown: string; blockLines: number[] } {
+  const json = isProseMirrorNode(doc) ? (doc.toJSON() as JSONContent) : doc
+  const derived = meta?.eol !== undefined && meta.finalNewline !== undefined ? undefined : specDocMetaOf(json)
+  const { markdown, lines } = serializeDocumentLines(json, { eol: meta?.eol ?? derived!.eol, finalNewline: meta?.finalNewline ?? derived!.finalNewline })
+  return { markdown, blockLines: (json.content ?? []).map((block) => lines.get(block) ?? -1) }
 }
 
 function isProseMirrorNode(doc: unknown): doc is ProseMirrorNode {

@@ -8,7 +8,8 @@
  *
  * Each issue that needs a platform call adds or extends its own entry in its own change:
  * `specs-agent` (SAG-01, SAG-08, SAG-09), `skills` (SAG-03), `code-index` (SAG-07), `handoff`
- * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). Only the `test` entry ships now.
+ * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). `test`, `source-oauth` and `privacy-export` ship
+ * now; `specs-agent`, `code-index` and `handoff` came with their issues.
  *
  * Browser-safe: no Node imports.
  */
@@ -23,6 +24,35 @@ export interface PlatformServiceEntry {
 export const PLATFORM_SERVICES = {
   /** Used only by tests (PLT-15 step 8, RUN-01). */
   test: { channels: ['test:echo'], pushes: ['test:tick'] },
+  /**
+   * Hosted source sign-in (WEB-16): the callback hands the provider's code to the runner that started the sign-in,
+   * and the sources route lists a workspace's sources for SAG-04's picker.
+   */
+  'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
+  /**
+   * Data exports (OPS-07): the export job lists a workspace's sessions and exports each one as a session bundle the
+   * desktop app imports, acting for the person who asked for the export. Both channels only read.
+   */
+  'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
+  /**
+   * Specs agent jobs (SAG-01): platform-api reads the runner's one local workspace id (`workspaces:get`), starts one
+   * hidden Explore turn per job and stops it on cancel; the answer comes back as `specs:agentJobFinished`. SAG-08 and
+   * SAG-09 extend this entry.
+   */
+  'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
+  /**
+   * The hosted code index (SAG-07): platform-api reads the runner's one local workspace id (`workspaces:get`), each
+   * repository's index status, refreshes it after a push to the default branch (or rebuilds it) and searches it for
+   * agent jobs. Nothing is pushed back.
+   */
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
+  /**
+   * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
+   * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an
+   * answer was lost. No channel here merges a pull request (`threads:prAction` is not in it): a person merges on
+   * GitHub. The thread's changes come back as the runner event `work_item_thread.changed`, not as pushes.
+   */
+  handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

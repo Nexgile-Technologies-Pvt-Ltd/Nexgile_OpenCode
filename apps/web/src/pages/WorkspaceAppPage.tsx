@@ -24,12 +24,13 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
+import type { HostFeatureFlags, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
 import { installWebFrames } from '../host/frames'
 import { sharedAppHost } from '../host/shared-app-host'
+import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -70,19 +71,23 @@ export interface WorkspaceAppPageProps {
   view?: 'app' | 'creation'
   /** The person's role in the workspace (WEB-05 step 5), for `useWorkspaceAccess()`; unset reads as the owner. */
   workspaceAccess?: WorkspaceAccess
+  /** The signed-in person's platform user id, the runner's `sub` for them (WEB-08: who has a cloud browser). */
+  memberId?: string
+  /** The organisation's switches for the terminal and the browser (WEB-08, `hostFeatureFlags`). */
+  featureFlags?: HostFeatureFlags
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -123,7 +128,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
       if (cancelled || !appElement.current) return
-      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess })
+      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, memberId: props.current.memberId, featureFlags: props.current.featureFlags, topBarEnd: TopBarNotificationBell })
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
       if (creation) {

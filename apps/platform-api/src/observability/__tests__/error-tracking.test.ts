@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { findLeaks } from '@nexgile/shared/telemetry/log-schema'
-import { beforeSend, pathOnly, type ErrorEvent } from '../error-tracking.ts'
+import { beforeSend, pathOnly, withoutQuery, type ErrorEvent } from '../error-tracking.ts'
 
 const j = (...parts: string[]) => parts.join('')
 const EMAIL = j('jane.doe', '@', 'example.org')
@@ -56,7 +56,7 @@ describe('beforeSend', () => {
     expect(out.request).toEqual({
       method: 'POST',
       url: '/api/v1/users/[REDACTED_EMAIL]/x',
-      headers: { Cookie: '[REDACTED]', Authorization: '[REDACTED]', 'X-Api-Key': '[REDACTED]', 'User-Agent': 'Mozilla/5.0', Referer: 'https://cloud.example/o/acme?invite=[REDACTED_EMAIL]' },
+      headers: { Cookie: '[REDACTED]', Authorization: '[REDACTED]', 'X-Api-Key': '[REDACTED]', 'User-Agent': 'Mozilla/5.0', Referer: 'https://cloud.example/o/acme' },
     })
     expect(out.message).toBe('failed for [REDACTED_EMAIL]')
     expect(out.exception!.values![0]).toMatchObject({ type: 'Error', value: 'cannot mail [REDACTED_EMAIL] with ghs_[REDACTED]', stacktrace: { frames: [{ filename: 'app.ts' }] } })
@@ -64,6 +64,35 @@ describe('beforeSend', () => {
     expect(out.extra).toEqual({ apiKey: '[REDACTED]', detail: 'bearer [REDACTED]', nested: { list: ['[REDACTED_EMAIL]'] } })
     // What it does not touch passes through
     expect(out).toMatchObject({ event_id: 'e1', level: 'error', server_name: 'api-1', tags: { route: 'orgs.get' } })
+  })
+
+  test('OPS-07 step 7: no query string in the Referer or a breadcrumb, and no local variables in any stack frame', () => {
+    const out = beforeSend({
+      request: { url: '/x', headers: { Referer: `https://cloud.example/o/acme/settings?invite=abc&token=${GHS}#top` } },
+      exception: {
+        values: [{ type: 'Error', value: 'boom', stacktrace: { frames: [{ filename: 'a.ts', lineno: 3, vars: { password: 'local-secret', email: EMAIL } }, { filename: 'b.ts' }] } }],
+      },
+      threads: { values: [{ id: 1, stacktrace: { frames: [{ filename: 'c.ts', vars: { token: 'thread-local' } }] } }] },
+      breadcrumbs: [
+        { category: 'fetch', data: { method: 'GET', url: '/api/v1/orgs?cursor=abc&email=x', 'http.query': 'cursor=abc', 'http.fragment': 'top', status_code: 200 } },
+        { category: 'navigation', data: { from: '/o/acme?invite=abc', to: '/o/acme/settings#restore=1' } },
+        { category: 'http', data: { url: 'https://api.example/v1?key=1', query: 'key=1', query_string: 'key=1' } },
+      ],
+    } as ErrorEvent)!
+    const text = JSON.stringify(out)
+    for (const gone of ['invite=', 'token=', 'cursor=', 'key=1', '#top', 'local-secret', 'thread-local', '"vars"', 'restore=1']) {
+      expect([gone, text.includes(gone)]).toEqual([gone, false])
+    }
+    expect(out.request!.headers).toEqual({ Referer: 'https://cloud.example/o/acme/settings' })
+    expect(out.exception!.values![0]!.stacktrace).toEqual({ frames: [{ filename: 'a.ts', lineno: 3 }, { filename: 'b.ts' }] })
+    expect(out.threads).toEqual({ values: [{ id: 1, stacktrace: { frames: [{ filename: 'c.ts' }] } }] })
+    expect(out.breadcrumbs!.map((b) => b.data)).toEqual([
+      { method: 'GET', url: '/api/v1/orgs', status_code: 200 },
+      { from: '/o/acme', to: '/o/acme/settings' },
+      { url: 'https://api.example/v1' },
+    ])
+    expect(withoutQuery(`/a?x=1#y`)).toBe('/a')
+    expect(withoutQuery(`/a/${EMAIL}`)).toBe('/a/[REDACTED_EMAIL]')
   })
 
   test('the original event is left as it was', () => {

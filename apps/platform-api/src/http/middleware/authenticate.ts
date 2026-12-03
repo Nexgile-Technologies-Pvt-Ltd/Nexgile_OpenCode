@@ -2,7 +2,7 @@
  * Authentication: who is calling. `operator` routes are checked here against PLATFORM_OPERATOR_TOKEN; `runner` routes
  * ask PLT-15's runner authenticator (`deps.runnerControl.authenticator`, modules/runners/control.ts); every other
  * route asks the `Authenticator`: PLT-03's session cookie (`modules/identity/sessions.ts`, wired in main.ts), then
- * PLT-14 API tokens. The default of `createDeps` (unit tests) answers `anonymous`, so `session` routes answer 401
+ * PLT-14 API tokens, then HND-06's OAuth access tokens (`ngat_`, modules/oauth/auth.ts). The default of `createDeps` (unit tests) answers `anonymous`, so `session` routes answer 401
  * there.
  */
 import type { AnyRouteDef, RouteAuth } from '@nexgile/platform-client'
@@ -37,9 +37,10 @@ export const ALLOWED_PRINCIPALS: Record<RouteAuth, readonly string[] | 'any'> = 
   public: 'any',
   webhook: 'any',
   session: ['user'],
-  session_or_token: ['user', 'api_token'],
+  session_or_token: ['user', 'api_token', 'oauth'],
   runner: ['runner'],
   operator: ['operator'],
+  oauth: ['oauth'],
 }
 
 export function principalSatisfies(auth: RouteAuth, principal: Principal): boolean {
@@ -72,12 +73,28 @@ export function authenticateOperator(config: PlatformConfig, headers: Headers): 
   return { kind: 'operator', name }
 }
 
-export function authenticateMiddleware(route: AnyRouteDef, config: PlatformConfig, authenticator: Authenticator): MiddlewareHandler<AppEnv> {
+export interface AuthenticateOptions {
+  /**
+   * A refused credential (401) makes the caller `anonymous` instead of an answer; the refusal's headers (the cleared
+   * session cookie) go on the route's answer. For a handler with `signedOut` (bind-routes.ts).
+   */
+  signedOutToHandler?: boolean
+}
+
+export function authenticateMiddleware(route: AnyRouteDef, config: PlatformConfig, authenticator: Authenticator, options: AuthenticateOptions = {}): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const principal =
-      route.auth === 'operator'
-        ? authenticateOperator(config, c.req.raw.headers)
-        : await authenticator.authenticate({ request: c.req.raw, route, requestId: c.get('requestId'), clientIp: c.get('clientIp'), log: c.get('log') })
+    let principal: Principal
+    try {
+      principal =
+        route.auth === 'operator'
+          ? authenticateOperator(config, c.req.raw.headers)
+          : await authenticator.authenticate({ request: c.req.raw, route, requestId: c.get('requestId'), clientIp: c.get('clientIp'), log: c.get('log') })
+    } catch (err) {
+      if (!(options.signedOutToHandler && err instanceof ApiError && err.code === 'unauthenticated')) throw err
+      const headers = c.get('responseHeaders')
+      for (const [name, value] of Object.entries(err.headers)) if (name.toLowerCase() === 'set-cookie') headers?.append(name, value)
+      principal = ANONYMOUS
+    }
     c.set('principal', principal)
     await next()
   }

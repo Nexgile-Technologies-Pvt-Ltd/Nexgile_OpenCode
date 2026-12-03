@@ -1,0 +1,99 @@
+/**
+ * Request review of the current phase (SPC-07 step 7): pick 1 to 20 of the people who may approve it (the server's
+ * list, `approvers`); they are notified in the inbox and by email. A phase can be asked about once every 10 minutes:
+ * the refusal says when to try again.
+ */
+import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { APPROVAL_LIMITS, type SpecApprovals } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SpecsProblemNotice } from '../components/parts'
+import type { ApprovalCallTarget } from './ApproveDialog'
+import { approvalProblem, nameOf, type ApprovalProblem, type StepView } from './model'
+
+export function RequestReviewDialog({ target, step, approvers, selfId, onClose, onDone }: {
+  target: ApprovalCallTarget
+  step: StepView
+  approvers: SpecApprovals['approvers']
+  /** The person asking (listed last: asking oneself is allowed but rare). */
+  selfId: string
+  onClose(): void
+  onDone(): void
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [chosen, setChosen] = useState<string[]>([])
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<ApprovalProblem | null>(null)
+  const running = useRef(false)
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  const someone = t('specs.approvals.someone')
+  const people = [...approvers].sort((a, b) => Number(a.userId === selfId) - Number(b.userId === selfId) || nameOf(a.displayName, someone).localeCompare(nameOf(b.displayName, someone)))
+  const fault = chosen.length === 0 ? 'specs.approvals.review.pickOne' : chosen.length > APPROVAL_LIMITS.reviewRequestPeople ? 'specs.approvals.review.tooMany' : null
+
+  async function send() {
+    setTouched(true)
+    if (running.current || fault) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      await target.client.call('specs.phases.requestReview', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { userIds: chosen } })
+      if (open.current) onDone()
+    } catch (error) {
+      if (open.current) setProblem(approvalProblem(error))
+    } finally {
+      running.current = false
+      if (open.current) setBusy(false)
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="request-review"
+      title={t('specs.approvals.review.title', { file: step.file })}
+      description={<p>{t('specs.approvals.review.description')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void send()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-request-review-confirm="">
+            {busy ? t('specs.approvals.review.sending') : t('specs.approvals.review.send')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      {people.length === 0
+        ? <p className="text-label-sm text-foreground/70">{t('specs.approvals.review.nobody')}</p>
+        : (
+            <fieldset className="flex max-h-64 flex-col gap-1 overflow-y-auto" aria-describedby={touched && fault ? `${id}-error` : undefined}>
+              <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.review.people')}</legend>
+              {people.map((person) => (
+                <label key={person.userId} className="flex items-center gap-2 text-label-sm">
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(person.userId)}
+                    disabled={busy}
+                    onChange={(event) => setChosen((now) => (event.target.checked ? [...now, person.userId] : now.filter((p) => p !== person.userId)))}
+                    data-review-person={person.userId}
+                  />
+                  <span>{nameOf(person.displayName, someone)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+      {touched && fault && <p id={`${id}-error`} className="text-label-sm text-destructive">{t(fault, { max: APPROVAL_LIMITS.reviewRequestPeople })}</p>}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}

@@ -16,6 +16,8 @@
  * POST /internal/v1/runner/file-transfers                               runner.fileTransfers.create    the session token (WEB-14)
  * PUT  /internal/v1/runner/file-transfers/:transferId/parts/:partNumber runner.fileTransfers.upload    the session token (WEB-14)
  * POST /internal/v1/runner/file-transfers/:transferId/complete          runner.fileTransfers.complete  the session token (WEB-14)
+ * POST /internal/v1/runner/source-sign-ins  runner.sourceSignIns.create  the session token (WEB-16)
+ * GET  /internal/v1/runner/ai-settings      runner.aiSettings            the session token (WEB-17)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -54,6 +56,8 @@ import {
   TRANSFER_PART_BYTES,
   TRANSFER_PART_TIMEOUT_SECONDS,
 } from './file-transfers.ts'
+import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordResponse } from './source-sign-ins.ts'
+import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -195,5 +199,26 @@ export const RUNNER_ROUTES = {
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.sourceSignIns.create': defineRoute({
+    id: 'runner.sourceSignIns.create',
+    method: 'POST',
+    path: `/internal/v1/runner/${SOURCE_SIGN_INS_ROUTE}`,
+    body: SourceSignInRecordRequest,
+    response: SourceSignInRecordResponse,
+    status: 201,
+    auth: 'runner',
+    scope: 'none',
+    idempotency: 'supported',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // WEB-17: the organisation's AI connections and policies for this workspace (internal/ai-settings.ts).
+  'runner.aiSettings': defineRoute({
+    id: 'runner.aiSettings',
+    method: 'GET',
+    path: `/internal/v1/runner/${AI_SETTINGS_ROUTE}`,
+    response: RunnerAiSettingsResponse,
+    auth: 'runner',
+    scope: 'none',
   }),
 } as const

@@ -72,7 +72,11 @@ test('ART-11: create, update, read, list and open an artifact through scripted t
   llm = await startFakeLlmServer({ reply: 'Noted.', respond: script.responder })
 
   const { app, window, pageErrors } = await launch()
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  // The screenshot below needs the window at the size asked for. Not 1440x900: that is the xvfb
+  // screen of the Linux runs (CI's test.yml), and on X11 Chromium makes a window asked for at a
+  // screen's exact size 1px smaller each way (1439x899), so a window manager does not take it as
+  // full screen.
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1400, 900) })
   const network = await blockNetwork(app)
   await setUpFakeModel(window, llm)
   useFolderForNewChats(profile.configDir, folder)

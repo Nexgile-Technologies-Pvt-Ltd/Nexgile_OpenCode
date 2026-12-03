@@ -34,6 +34,7 @@ function fakeStore() {
       lastSeenAt: new Date(NOW),
       userDisabledAt: null,
       userDeletedAt: null,
+      identityProviderId: null,
       ...newSessionLimits(limits, NOW),
     }
     sessions.set(Buffer.from(sha256(token)).toString('hex'), row)
@@ -98,7 +99,7 @@ describe('sessionCsrfVerifier', () => {
       clientIp: '127.0.0.1',
       log: t.deps.logger,
     })) as Principal
-    expect(principal).toEqual({ kind: 'user', userId: 'alice', sessionId: alice.row.id })
+    expect(principal).toEqual({ kind: 'user', userId: 'alice', sessionId: alice.row.id, identityProviderId: null })
     expect(sessionOf(principal)?.token).toBe(alice.token)
     const request = new Request('http://localhost/')
     expect(await sessionCsrfVerifier.verify({ principal, token: csrfTokenFor(alice.token), request })).toBe(true)

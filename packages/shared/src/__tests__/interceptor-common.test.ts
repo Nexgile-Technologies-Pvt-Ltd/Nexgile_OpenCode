@@ -124,8 +124,9 @@ describe('interceptor log bounding', () => {
   });
 
   it('rotates a log that has not been written to within the age limit', () => {
-    // -1 so the check is "any existing mtime is stale", independent of clock granularity.
-    _setLogLimitsForTesting({ maxBytes: Number.MAX_SAFE_INTEGER, maxAgeMs: -1 });
+    // Below zero so the check is "any existing mtime is stale", independent of clock granularity: on
+    // Windows a file's time can be up to a clock tick (about 16 ms) ahead of Date.now().
+    _setLogLimitsForTesting({ maxBytes: Number.MAX_SAFE_INTEGER, maxAgeMs: -60_000 });
 
     appendLogEntry('first');
     appendLogEntry('second');
@@ -153,7 +154,7 @@ describe('interceptor log bounding', () => {
   });
 
   it('rotates a stale log at startup', () => {
-    _setLogLimitsForTesting({ maxBytes: Number.MAX_SAFE_INTEGER, maxAgeMs: -1 });
+    _setLogLimitsForTesting({ maxBytes: Number.MAX_SAFE_INTEGER, maxAgeMs: -60_000 });
     writeFileSync(logFile, 'stale\n');
 
     initLogFile(logFile);

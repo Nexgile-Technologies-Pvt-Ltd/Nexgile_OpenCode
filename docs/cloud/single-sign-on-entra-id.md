@@ -1,0 +1,158 @@
+# Single sign-on with Microsoft Entra ID
+
+How an owner of a Nexgile organisation lets its people sign in with Microsoft Entra ID (formerly Azure Active
+Directory), and then requires it. How single sign-on works in Nexgile, and every rule this guide leans on, is in
+[single-sign-on.md](single-sign-on.md) (PLT-18).
+
+Entra ID can be connected with OpenID Connect (an app registration) or with SAML (an enterprise application). Use
+OpenID Connect unless your company requires SAML: it has fewer steps and no claim to add by hand.
+
+The Entra steps were checked against these Microsoft pages on 2026-12-01:
+[Register an application](https://learn.microsoft.com/en-us/graph/auth-register-app-v2),
+[OpenID Connect on the Microsoft identity platform](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc),
+[Optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference),
+[Enable SAML single sign-on for an enterprise application](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/add-application-portal-setup-sso)
+and [Customize SAML token claims](https://learn.microsoft.com/en-us/entra/identity-platform/saml-claims-customization).
+Microsoft renames menus from time to time; when a label here does not match your admin center, the page you see wins.
+Where those pages did not cover a step, this guide says so.
+
+## Before you start
+
+- You are an **owner** of the Nexgile organisation, and its plan includes single sign-on. Otherwise
+  **Settings → Single sign-on** says the feature is part of a higher plan.
+- In the [Microsoft Entra admin center](https://entra.microsoft.com) you can register applications (OpenID Connect) or
+  you are at least a Cloud Application Administrator (SAML).
+- Your company's email domains are verified on **Settings → Single sign-on → Domains**: add each domain, publish the
+  TXT record the page shows at your DNS provider, and press **Verify** ([Verifying a domain](single-sign-on.md#verifying-a-domain)).
+  Only people whose email is at a verified domain are sent to Entra ID, and only they are held to enforcement.
+- Your Nexgile address, for example `https://app.nexgile.example`. Below it is written `<nexgile>`.
+- Your people have an email address in Entra ID (the user's **Email** / `mail` attribute). Nexgile needs one for every
+  sign-in; an account without one is refused with "didn't send an email address". (Through the API a provider can
+  read the email from another claim instead: `attributeMap` in [Identity providers](single-sign-on.md#identity-providers).)
+
+## OpenID Connect
+
+### In Entra ID
+
+1. Go to **Entra ID → App registrations** and select **New registration**.
+2. Fill in:
+   - **Name**: for example `Nexgile`.
+   - **Supported account types**: **Accounts in this organizational directory only**.
+   - **Redirect URI**: platform **Web**, `<nexgile>/api/v1/auth/sso/oidc/callback`. It is the same for every OpenID
+     Connect provider, and Nexgile shows it again as **Redirect URI** once you add the provider.
+3. Select **Register**. On the app's **Overview** copy the **Application (client) ID** and the **Directory (tenant)
+   ID**.
+4. Under **Certificates & secrets → Client secrets** select **New client secret**, give it a description and an
+   expiry, and copy its **Value** at once: Entra shows it only now. Secrets last at most 24 months; Microsoft
+   recommends less than 12. Note the date (see [When the secret expires](#when-the-client-secret-expires)).
+5. Your issuer is `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0`. To be sure, open
+   `<issuer>/.well-known/openid-configuration` in a browser: the `issuer` value there is exactly what Nexgile needs.
+6. Optional but recommended: under **Token configuration** select **Add optional claim**, token type **ID**, and add
+   `email`. Nexgile asks for the `email` scope, which on the v2.0 endpoint gives the `email` claim when the person has
+   an email address; the optional claim makes sure of it.
+
+By default every account in your tenant can sign in to an app registration. To let in only some people, open the app
+under **Entra ID → Enterprise apps**, set **Assignment required?** to **Yes** on its **Properties**, and add them under
+**Users and groups**. (This step is not on the Microsoft pages listed above.)
+
+### In Nexgile
+
+1. On **Settings → Single sign-on → Identity providers** select **Add provider**.
+2. Fill in **Name** (what your people see, for example `Microsoft`), **Protocol**: OpenID Connect, **Issuer URL**,
+   **Client ID** (the Application (client) ID) and **Client secret** (the secret's Value), and select
+   **Add provider**. The secret is stored encrypted and not shown again.
+3. Continue with [Test, turn on and enforce](#test-turn-on-and-enforce).
+
+### When the client secret expires
+
+Nexgile cannot change the secret of the provider that is on. Before the secret expires, create a new secret in Entra
+ID, add a second provider in Nexgile with it and select **Test sign-in**. Then turn the old provider off (everyone
+who signed in through it is signed out, and enforcement stops), turn the new one on and turn enforcement on again.
+Do it at a quiet time.
+
+## SAML
+
+Nexgile's SAML entity ID contains the provider's id, which exists only after you add the provider in Nexgile, and
+Nexgile needs Entra's metadata to add it. So the enterprise application is saved with a placeholder and corrected
+afterwards.
+
+### In Entra ID: create the application
+
+1. Go to **Entra ID → Enterprise apps → All applications**, select **New application**, then
+   **Create your own application**, give it a name (for example `Nexgile`), choose the option for an application you
+   don't find in the gallery, and create it. (These creation steps are not on the Microsoft pages listed above.)
+2. In the application select **Single sign-on**, then **SAML**.
+3. In **Basic SAML Configuration** select **Edit** and fill in:
+   - **Identifier (Entity ID)**: for now `<nexgile>/api/v1/auth/sso/saml/acs`. You replace it in
+     [Point Entra ID at the provider](#in-entra-id-point-the-application-at-the-provider).
+   - **Reply URL (Assertion Consumer Service URL)**: `<nexgile>/api/v1/auth/sso/saml/acs`. Nexgile shows it again as
+     **Assertion consumer service (ACS) URL**.
+
+   Select **Save**.
+4. In **Attributes & Claims** select **Edit**, then **Add new claim**:
+   - **Name** `email`, **Namespace** empty, **Source** Attribute, **Source attribute** `user.mail`. Save.
+   - Optionally another with **Name** `name` and **Source attribute** `user.displayname`, which Nexgile shows on new
+     accounts.
+
+   Entra's own claims carry long names (such as `…/identity/claims/emailaddress`); the settings page reads the
+   attributes named `email` and `name`, which is why these two are added. The Microsoft page says a URI is only
+   needed in **Namespace** "if you need" one; it does not say more. The test sign-in below shows the names that
+   arrived.
+5. **Unique User Identifier (Name ID)** can stay as it is. If you choose the **Persistent** format, Entra's id for the
+   person links them to their Nexgile account; with any other format the email address does.
+6. Leave the token unencrypted and the assertion signed: Nexgile refuses an encrypted assertion and one without a
+   signature. The Microsoft pages above do not describe Entra's signing options or their defaults; if the test
+   sign-in later fails because of the signature, look there first.
+7. In **SAML Certificates**, download the **Federation Metadata XML**. (The page above names the
+   **Certificate (Raw)** download in this section, not the metadata; Nexgile's form needs the metadata file.)
+8. Under **Users and groups**, assign the people or groups who should sign in to Nexgile.
+
+### In Nexgile: add the provider
+
+1. On **Settings → Single sign-on → Identity providers** select **Add provider**.
+2. Fill in **Name**, **Protocol**: SAML, and choose the Federation Metadata XML file (or paste it into
+   **Identity provider metadata**). Select **Add provider**. Nexgile reads only the SAML part of the file and ignores
+   its WS-Federation parts.
+3. The provider shows **Our SAML metadata URL**, the **ACS URL** and Entra's signing certificate with its expiry date.
+   Copy **Our SAML metadata URL**: it is also Nexgile's entity ID for this provider.
+
+### In Entra ID: point the application at the provider
+
+1. In the application's **Single sign-on** page select **Edit** in **Basic SAML Configuration**.
+2. Replace **Identifier (Entity ID)** with **Our SAML metadata URL**, and select **Save**.
+
+Sign-ins start at Nexgile. A sign-in that Entra starts itself (from My Apps, or Entra's own **Test** when it signs
+you in directly) is refused, because Nexgile cannot tie it to a sign-in it started; test from Nexgile's settings page
+instead.
+
+Entra's signing certificate expires; the owners get a notification 30 and 7 days before it does. Add the new
+certificate to the provider before then, while the old one still works, and remove the old one once Entra signs with
+the new. The settings page cannot change a provider's certificates yet: use
+`PATCH /api/v1/orgs/<org id>/sso/providers/<provider id>` with both certificates in `samlCertificates`
+([SAML providers](single-sign-on.md#saml-providers)). Sign-in keeps working throughout.
+
+## Test, turn on and enforce
+
+1. On the provider select **Test sign-in**, and sign in at Microsoft as yourself. You come back to the settings page
+   with the result. **What your provider sent in the last test** lists the claims; check that `email` holds your
+   address.
+2. If the test failed, the page says why. The usual causes with Entra ID:
+
+   | The page says | Look at |
+   |---|---|
+   | didn't send an email address | the person has no email in Entra ID; for SAML, the `email` claim |
+   | the answer could not be checked | the client ID, the secret's Value (not its ID) and the issuer (OpenID Connect) |
+   | couldn't be reached | the issuer address: open its `/.well-known/openid-configuration` |
+   | meant for another service | **Identifier (Entity ID)** is not **Our SAML metadata URL** |
+   | signature didn't match | the metadata is of another application, or the assertion is not signed |
+   | cancelled at your provider | you are not assigned to the application, or you declined the consent |
+
+3. Select **Turn on**. Your people whose email is at a verified domain are now sent to Microsoft when they sign in
+   with **Continue with work email**, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in
+   through Entra ID for anyone (a link you can put on your intranet).
+4. Under **Enforcement and sign-in** choose whether people Entra ID lets in become members on their first sign-in,
+   with which role, and how long a sign-in lasts (1 to 168 hours).
+5. When the test worked and a colleague has signed in through Entra ID, select **Turn on enforcement**. Members at
+   your verified domains must then sign in through Entra ID to open the organisation, and their personal API tokens
+   stop working there. Owners can still get in with their usual sign-in if Entra ID is down; each time, the audit log
+   records it and the other owners are told.

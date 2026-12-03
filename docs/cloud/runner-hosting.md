@@ -19,7 +19,10 @@ other tenant's container, so one kernel bug is a way into another customer's wor
 sandboxed runtime (gVisor or Kata Containers on dedicated hosts) or a microVM, one per workspace, with RUN-09's profile
 on top: uid 10001, a read-only root, no capability, its own user namespace, seccomp and AppArmor, no service account
 token and no cloud credentials ([infra/runner/security](../../infra/runner/security/README.md)). The `runner-hosts`
-module refuses `isolation = "container"` and `user_namespaces = false`.
+module refuses `isolation = "container"`, and refuses `user_namespaces = false` except with a microVM per pod, where
+each pod already has its own guest kernel: AWS's `isolated-sandbox` does not start a pod with `hostUsers: false`
+([#437](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/437), a question for the security
+owner).
 
 ## What D2 still has to name
 
@@ -111,6 +114,13 @@ every provider implementation enforces; `network_rules` is its output:
 Runners run in their own subnets: the network module gives each zone a runner subnet from blocks 6 and 7 of the range
 (`runner_subnet_ids`, `runner_subnet_cidrs`), apart from the private subnets of the database and platform-api, and the
 composition lets only those subnets reach the internal listener (`internal_allowed_subnet_ids`).
+
+On Google Cloud a pod's address comes from a secondary range, not from its node's subnet. So each runner subnet also
+holds its runners' pod range (`runner-pods`, one /20 of the shared address space `100.64.0.0/10` per zone, outside the
+network's own range), and the cluster attaches the runner subnets with those ranges (`cluster`'s `runner_subnet_ids`):
+a GKE node pool may use only a subnet its cluster has
+([Add subnets to clusters](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/multi-subnet-cluster)). A
+runner's address is then in its runner subnet's ranges, as on the other clouds.
 
 ## Capacity
 

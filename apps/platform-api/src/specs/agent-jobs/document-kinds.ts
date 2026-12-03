@@ -1,0 +1,268 @@
+/**
+ * The `draft` and `refine` kinds of agent jobs (SAG-01): one spec document (requirements, bugfix, design, tasks) or one
+ * of the project's three steering documents (`product`, `tech`, `structure`), drafted whole or revised, and the answer
+ * diffed block by block into whole-block SPC-04 suggestions (block-diff.ts).
+ *
+ * Refusals of the create route (step 4): 422 `invalid_target` (no such document for the target), 403 / 404 through
+ * SPC-01's `authorizeSpecs` (`document.edit` on the spec, or on the project for steering), 409 `phase_approved` (the
+ * document's phase is approved, or the document is locked: reopen first) and 409 `phase_gate` (`gateBlockReason`'s
+ * text), 422 `document_too_large` (no selection and the stored Markdown is longer than the agent can return).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AGENT_JOB_LIMITS, type AgentJobTarget } from '@nexgile/platform-client'
+import {
+  buildSpecAgentJobPrompt,
+  canWritePhase,
+  currentPhase,
+  explainSpecAgentDocumentReply,
+  gateBlockReason,
+  isPhaseApproved,
+  parseWorkflowState,
+  type SpecAgentDocument,
+  type SpecAgentJobKind,
+  type SpecAgentJobPromptInput,
+  type SpecDocKind,
+  type SpecType,
+} from '@nexgile/spec-model'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { ApiError } from '../../http/errors.ts'
+import { authorizeSpecs } from '../authz.ts'
+import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
+import { placeHunk, planSuggestions, type SelectionQuote } from './block-diff.ts'
+import { codeQueryOf } from './code-query.ts'
+import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
+import type { AgentJobRow } from './store.ts'
+
+const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
+const STEERING_NAMES = { 'steering-product': 'product', 'steering-tech': 'tech', 'steering-structure': 'structure' } as const
+
+const steeringName = (t: AgentJobTarget): 'product' | 'tech' | 'structure' | null => (t in STEERING_NAMES ? STEERING_NAMES[t as keyof typeof STEERING_NAMES] : null)
+
+/** The target is gone or changed kind between the request and the dispatch: the job ends `failed` with `target_gone`. */
+export class AgentJobTargetGone extends Error {
+  constructor(readonly detail: string) {
+    super(`agent job target gone: ${detail}`)
+    this.name = 'AgentJobTargetGone'
+  }
+}
+
+const invalidTarget = (reason: string, message: string) => new ApiError('invalid_target', message, { details: { reason } })
+
+interface TargetDocument {
+  id: string
+  projectId: string
+  specId: string | null
+  kind: SpecDocumentKind
+  name: string | null
+  title: string
+  markdown: string
+  revision: number
+  lock: string
+}
+
+interface SpecInfo {
+  id: string
+  projectId: string
+  title: string
+  type: SpecType
+  workflow: Record<string, unknown>
+}
+
+const DOC_COLUMNS = (tx: OrgTx) => tx.fragment`
+  d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.name, d.title, d.markdown, d.revision::float8 as revision, d.lock`
+
+async function readSpec(tx: OrgTx, projectId: string, specId: string): Promise<SpecInfo | null> {
+  const rows = await tx.named('specs.agent_jobs.spec')<SpecInfo>`
+    select id, project_id as "projectId", title, type, workflow from specs where org_id = ${tx.orgId} and id = ${specId} and project_id = ${projectId} and deleted_at is null`
+  return rows[0] ?? null
+}
+
+async function readSpecDocument(tx: OrgTx, specId: string, kind: SpecDocKind): Promise<TargetDocument | null> {
+  const rows = await tx.named('specs.agent_jobs.spec_document')<TargetDocument>`
+    select ${DOC_COLUMNS(tx)} from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${kind} and d.deleted_at is null`
+  return rows[0] ?? null
+}
+
+async function readSteeringDocument(tx: OrgTx, projectId: string, documentId: string): Promise<TargetDocument | null> {
+  const rows = await tx.named('specs.agent_jobs.steering_document')<TargetDocument>`
+    select ${DOC_COLUMNS(tx)} from spec_documents d
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'steering' and d.deleted_at is null`
+  return rows[0] ?? null
+}
+
+/** The documents of the prompt: every live document of the spec (approved ones marked), or the project's steering set. */
+async function promptDocuments(tx: OrgTx, job: AgentJobRow, spec: SpecInfo | null): Promise<SpecAgentDocument[]> {
+  if (spec) {
+    const state = parseWorkflowState(spec.workflow)
+    const rows = await tx.named('specs.agent_jobs.spec_documents')<TargetDocument>`
+      select ${DOC_COLUMNS(tx)} from spec_documents d
+      where d.org_id = ${tx.orgId} and d.spec_id = ${spec.id} and d.deleted_at is null and d.kind = any(${`{${SPEC_TARGETS.join(',')}}`}::text[])
+      order by array_position(${`{${SPEC_TARGETS.join(',')}}`}::text[], d.kind::text)`
+    return rows.map((d) => ({
+      target: d.kind as SpecDocKind,
+      title: d.title,
+      markdown: d.markdown,
+      approved: d.lock === 'approved' || (state ? isPhaseApproved(state, d.kind as SpecDocKind) : false),
+    }))
+  }
+  const rows = await tx.named('specs.agent_jobs.steering_documents')<TargetDocument>`
+    select ${DOC_COLUMNS(tx)} from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${job.projectId} and d.spec_id is null and d.kind = 'steering' and d.deleted_at is null
+      and d.name in ('product', 'tech', 'structure')
+    order by array_position('{product,tech,structure}'::text[], d.name)`
+  return rows.map((d) => ({ target: `steering-${d.name}` as AgentJobTarget, title: d.title, markdown: d.markdown, approved: d.lock === 'approved' }))
+}
+
+/** What `onResult` needs from the time the prompt was built. */
+interface DocumentJobContext {
+  base: string
+  editorKind: SpecDocumentKind
+  documentId: string
+  selection: SelectionQuote | null
+}
+
+function documentKind(kind: SpecAgentJobKind): AgentJobKind {
+  return {
+    kind,
+
+    async authorize(tx, actor, input: CreateAgentJobInput, env) {
+      if (!input.target) throw invalid('body.target', 'is required')
+      if (input.selection && kind !== 'refine') throw invalid('body.selection', 'is only for refine')
+      const target = input.target
+      const steering = steeringName(target)
+      let doc: TargetDocument | null
+      let spec: SpecInfo | null = null
+      if (steering) {
+        if (input.specId) throw invalidTarget('spec_not_for_steering', 'A steering document belongs to the project, not to a spec: send documentId only.')
+        if (!input.documentId) throw invalidTarget('document_required', 'documentId is required for a steering document.')
+        doc = await readSteeringDocument(tx, input.projectId, input.documentId)
+        if (!doc || doc.name !== steering) throw invalidTarget('not_steering_document', `documentId is not the project's ${steering} steering document.`)
+        await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.edit', { projectId: input.projectId })
+      } else {
+        if (!input.specId) throw invalidTarget('spec_required', 'specId is required for a spec document.')
+        spec = await readSpec(tx, input.projectId, input.specId)
+        if (!spec) throw invalidTarget('spec_not_in_project', 'specId is not a spec of this project.')
+        await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.edit', { projectId: input.projectId, specId: spec.id })
+        doc = await readSpecDocument(tx, spec.id, target as SpecDocKind)
+        if (!doc) throw invalidTarget('no_document_of_kind', `This spec has no ${target} document.`)
+        if (input.documentId && input.documentId !== doc.id) throw invalidTarget('document_mismatch', `documentId is not the spec's ${target} document.`)
+      }
+      const state = spec ? parseWorkflowState(spec.workflow) : null
+      if (doc.lock === 'approved' || (state && isPhaseApproved(state, target as SpecDocKind))) {
+        throw new ApiError('phase_approved', 'This document is approved: reopen it before the agent works on it.')
+      }
+      if (spec && state && !canWritePhase(state, target as SpecDocKind)) {
+        throw new ApiError('phase_gate', gateBlockReason(spec.title, state, target as SpecDocKind), { details: { waitingFor: currentPhase(state) } })
+      }
+      if (!input.selection && doc.markdown.length > AGENT_JOB_LIMITS.replyChars) {
+        throw new ApiError('document_too_large', `This document is longer than ${AGENT_JOB_LIMITS.replyChars} characters: select the passage the agent should change.`, {
+          details: { max: AGENT_JOB_LIMITS.replyChars },
+        })
+      }
+      return { specId: spec?.id ?? null, documentId: doc.id, target, baseVersions: [{ documentId: doc.id, revision: doc.revision }] }
+    },
+
+    async buildRequest(tx, job, ctx) {
+      if (!job.target || !job.documentId) throw new AgentJobTargetGone('no_target')
+      const steering = steeringName(job.target)
+      let spec: SpecInfo | null = null
+      let doc: TargetDocument | null
+      if (steering) {
+        doc = await readSteeringDocument(tx, job.projectId, job.documentId)
+      } else {
+        spec = job.specId ? await readSpec(tx, job.projectId, job.specId) : null
+        if (!spec) throw new AgentJobTargetGone('spec_deleted')
+        doc = await readSpecDocument(tx, spec.id, job.target as SpecDocKind)
+        if (doc && doc.id !== job.documentId) doc = null
+      }
+      if (!doc) throw new AgentJobTargetGone('document_deleted')
+      const project = steering
+        ? (await tx.named('specs.agent_jobs.project_name')<{ name: string }>`select name from spec_projects where org_id = ${tx.orgId} and id = ${job.projectId}`)[0]
+        : null
+      const state = spec ? parseWorkflowState(spec.workflow) : null
+      const documents = await promptDocuments(tx, job, spec)
+      const input: SpecAgentJobPromptInput = {
+        kind,
+        specName: spec?.title ?? project?.name ?? 'Project',
+        specType: spec?.type ?? 'feature',
+        flow: state?.flow ?? 'quick',
+        ...(state?.designLevel ? { designLevel: state.designLevel } : {}),
+        target: job.target,
+        documents,
+        ...(job.instruction ? { instruction: job.instruction } : {}),
+        ...(job.selection && kind === 'refine' ? { selection: job.selection } : {}),
+        repositoryAvailable: ctx.repositoryAvailable,
+      }
+      const prompt = buildSpecAgentJobPrompt(input)
+      const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
+      // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
+      if (job.target !== 'design' || !ctx.repositoryAvailable) return { prompt, context }
+      const query = codeQueryOf(input.specName, documents)
+      return query ? { prompt, context, codeSearch: { query, render: (codeSnippets) => buildSpecAgentJobPrompt({ ...input, codeSnippets }) } } : { prompt, context }
+    },
+
+    async onResult(env: AgentJobsEnv, job, result, raw) {
+      const context = raw as DocumentJobContext
+      const parsed = explainSpecAgentDocumentReply(result.reply)
+      if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
+      const plan = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
+      if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }
+      if (!job.requestedBy) return { error: 'target_gone', detail: 'requester_deleted' }
+      const max = Math.min(env.suggestions.maxPending ?? 500, 500)
+      const pending = await env.db.withOrg(
+        job.orgId,
+        async (tx) =>
+          (
+            await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
+              select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${context.documentId} and status = 'pending'`
+          )[0]?.n ?? 0,
+        { name: 'specs.agent_jobs.pending_count' },
+      )
+      if (pending + plan.suggestions.length > max) return { error: 'too_many_pending', detail: `pending:${pending}` }
+      const actor: SuggestionActor = {
+        userId: job.requestedBy,
+        source: 'agent',
+        sourceRef: `agent-job:${job.id}`,
+        sourceDetails: { agentRunId: job.id, ...(result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}) },
+      }
+      const own = new Set<string>()
+      let made = 0
+      let skipped = plan.skipped
+      for (let i = 0; i < plan.suggestions.length; i++) {
+        const planned = plan.suggestions[i]!
+        try {
+          const out = await createBlockSuggestion(env.suggestions, actor, job.orgId, context.documentId, {
+            place: (doc) => {
+              const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
+              return at ? { ...at, markdown: planned.markdown } : null
+            },
+          })
+          if ('row' in out) {
+            own.add(out.row.id)
+            made++
+          } else skipped++
+        } catch (err) {
+          const code = err instanceof ApiError ? err.code : null
+          const rest = plan.suggestions.length - i
+          if (code === 'limit_reached' || code === 'suggestions_paused') return { suggestionCount: made, skippedCount: skipped + rest }
+          if (code === 'feature_disabled') return { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }
+          if (code === 'not_found') return { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }
+          throw err
+        }
+      }
+      return { suggestionCount: made, skippedCount: skipped } satisfies AgentJobOutcome
+    },
+  }
+}
+
+export const draftKind = documentKind('draft')
+export const refineKind = documentKind('refine')
+
+let registered = false
+/** Registers `draft` and `refine` (once per process). */
+export function registerDocumentJobKinds(): void {
+  if (registered) return
+  registered = true
+  registerAgentJobKind(draftKind)
+  registerAgentJobKind(refineKind)
+}

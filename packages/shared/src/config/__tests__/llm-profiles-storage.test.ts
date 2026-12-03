@@ -6,7 +6,7 @@
  * storage-update-llm-connection.test.ts).
  */
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { pathToFileURL } from 'url'
@@ -248,5 +248,62 @@ describe('PRV-03 add, rename and delete profiles', () => {
       originalKey: 'sk-ant-original',
       link: null,
     })
+  })
+})
+
+describe("WEB-17 an organisation's shared connection leaves a workspace", () => {
+  const ORG = {
+    slug: 'org-acme-openai',
+    name: 'Acme OpenAI',
+    providerType: 'pi',
+    authType: 'api_key',
+    piAuthProvider: 'openai',
+    models: ['pi/gpt-4.1'],
+    defaultModel: 'pi/gpt-4.1',
+    modelSelectionMode: 'userDefined3Tier',
+    createdAt: 1700000003000,
+  }
+
+  it('removes the only connection and its key, where deleteLlmConnection keeps it', () => {
+    const { run, readConfig, configDir } = setup([structuredClone(ORG)], { lastSessionChoice: { llmConnection: 'org-acme-openai' } })
+    const ws = readConfig().workspaces[0].rootPath
+    writeFileSync(join(ws, 'config.json'), JSON.stringify({ id: 'ws-config-1', name: 'My Workspace', slug: 'my-workspace', createdAt: 1, updatedAt: 1, defaults: { defaultLlmConnection: 'org-acme-openai', model: 'pi/gpt-4.1' } }, null, 2))
+    const result = run(`
+      await manager.setLlmApiKey('org-acme-openai', 'sk-org-shared-key-0001');
+      const kept = storage.deleteLlmConnection('org-acme-openai');
+      const removed = await storage.removeManagedLlmConnection('org-acme-openai');
+      const again = await storage.removeManagedLlmConnection('org-acme-openai');
+      return { kept, removed, again, key: await manager.getLlmApiKey('org-acme-openai'), connections: storage.getLlmConnections().length, def: storage.getDefaultLlmConnection() };
+    `)
+    expect(result).toEqual({ kept: false, removed: true, again: false, key: null, connections: 0, def: null })
+    const config = readConfig()
+    expect([config.llmConnections, config.defaultLlmConnection, config.lastSessionChoice]).toEqual([[], undefined, undefined])
+    expect(JSON.parse(readFileSync(join(ws, 'config.json'), 'utf-8')).defaults).toEqual({})
+    // Nothing of the key is left in the folder (the store is encrypted; this is the file's own bytes)
+    for (const name of ['config.json', 'credentials.enc']) {
+      const path = join(configDir, name)
+      if (existsSync(path)) expect(readFileSync(path).includes(Buffer.from('sk-org-shared-key-0001'))).toBe(false)
+    }
+  })
+
+  it("never hands its key to a profile that used its sign-in, and leaves the workspace's own connections", () => {
+    const { run, readConfig } = setup([structuredClone(ORG), structuredClone(LEGACY_CONNECTIONS[0]!), { ...structuredClone(LEGACY_CONNECTIONS[0]!), slug: 'borrower', name: 'Borrower', credentialsFrom: 'org-acme-openai' }])
+    const result = run(`
+      await manager.setLlmApiKey('org-acme-openai', 'sk-org-shared-key-0002');
+      await manager.setLlmApiKey('anthropic-api', 'sk-ant-own-key-0002');
+      const before = await manager.getLlmApiKey('borrower');
+      const removed = await storage.removeManagedLlmConnection('org-acme-openai');
+      return { before, removed, borrower: await manager.getLlmApiKey('borrower'), own: await manager.getLlmApiKey('anthropic-api'), org: await manager.getLlmApiKey('org-acme-openai'), def: storage.getDefaultLlmConnection() };
+    `)
+    expect(result).toEqual({ before: 'sk-org-shared-key-0002', removed: true, borrower: null, own: 'sk-ant-own-key-0002', org: null, def: 'anthropic-api' })
+    expect(readConfig().llmConnections.map((c: { slug: string; credentialsFrom?: string }) => [c.slug, c.credentialsFrom ?? null])).toEqual([['anthropic-api', null], ['borrower', null]])
+  })
+
+  it("refuses a workspace's own connection", () => {
+    const { run } = setup(structuredClone(LEGACY_CONNECTIONS))
+    const result = run(`
+      try { await storage.removeManagedLlmConnection('anthropic-api'); return 'removed' } catch (e) { return String(e.message) }
+    `)
+    expect(result).toBe('only an organisation connection (org-) is removed this way')
   })
 })

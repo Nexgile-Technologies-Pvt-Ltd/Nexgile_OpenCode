@@ -1,9 +1,10 @@
 /**
  * WEB-04's "Connect with Git" journeys on the local stack with the fake GitHub: the owner of a fresh organisation
  * installs the App from New workspace through the fake install page and PLT-05's callback, and New workspace lists the
- * account's repositories; the Git return page's error messages; an editor without install rights; the time zone
- * preset; a double click on Create; the New workspace form's rules; a quota refusal on create; the kill switch; axe
- * at 390 px on the empty home and each New workspace step (the journeys above check them at 1280 px).
+ * account's repositories; an editor without install rights; the time zone preset; a double click on Create; the New
+ * workspace form's rules; a quota refusal on create; the kill switch; axe at 390 px on the empty home and each New
+ * workspace step (the journeys above check them at 1280 px). The Git page's own tests, its callback errors included,
+ * are WEB-07's git-settings.e2e.ts.
  *
  * The journeys on the workspace page and its runner connection (WEB-05 M1: the start-up view's checkout and trust
  * phases, the project page, two repositories, a failed clone, an editor who waits for the owner, axe on each phase) need
@@ -19,7 +20,7 @@ import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { stack } from './support/stack.ts'
-import { addModelConnection, asOwner, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
+import { addModelConnection, allowFakeGithubFavicon, asOwner, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
 
 /** The `POST …/workspaces` requests this page sends. */
 function recordCreates(page: Page): Request[] {
@@ -36,7 +37,8 @@ async function choose(page: Page, ...fullNames: string[]): Promise<void> {
 }
 
 test.describe('installing the App', () => {
-  test('the owner installs from New workspace on the fake install page and sees the account’s repositories', async ({ page, org }) => {
+  test('the owner installs from New workspace on the fake install page and sees the account’s repositories', async ({ page, org, consoleGuard }) => {
+    allowFakeGithubFavicon(consoleGuard)
     await page.goto(`/o/${org.slug}/agents`)
     await expect(page.getByRole('heading', { level: 2, name: en('cloud.agents.empty.title') })).toBeVisible()
     await expectNoSeriousViolations(page)
@@ -55,10 +57,10 @@ test.describe('installing the App', () => {
     await page.getByRole('checkbox', { name: /specs-demo/ }).check()
     await page.getByRole('button', { name: /install/i }).click()
 
-    // PLT-05's callback brings the person back to the Git page
-    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git?installed=1`)
-    await expect(page.getByRole('heading', { level: 1, name: en('cloud.github.installed.title') })).toBeVisible()
-    await expect(page.getByText(account, { exact: true })).toBeVisible()
+    // PLT-05's callback brings the person back to WEB-07's Git page (`?installed=1`, then taken out of the address)
+    await expect(page.locator('[data-git-installed]')).toContainText(en('cloud.github.installed.title'))
+    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git`)
+    await expect(page.getByRole('heading', { level: 2, name: account })).toBeVisible()
     await expectNoSeriousViolations(page)
     await page.getByRole('button', { name: en('cloud.github.createWorkspace') }).click()
 
@@ -67,23 +69,6 @@ test.describe('installing the App', () => {
     await expect(page.getByRole('checkbox', { name: `${account}/specs-demo` })).toBeVisible()
     await expect(page.getByRole('button', { name: en('cloud.github.install') })).toHaveCount(0)
     await expectNoSeriousViolations(page)
-  })
-
-  test('the Git page says what went wrong for each callback error, never the raw value', async ({ page, org }) => {
-    await page.goto(`/o/${org.slug}/settings/git?error=already_attached&account=other-org`)
-    await expect(page.getByRole('alert')).toContainText(en('cloud.github.installError.already_attached'))
-    await expect(page.getByRole('alert')).toContainText('other-org')
-    await expect(page.getByRole('button', { name: en('cloud.common.tryAgain') })).toBeVisible()
-    await expectNoSeriousViolations(page)
-
-    await page.goto(`/o/${org.slug}/settings/git?error=github_unavailable`)
-    await expect(page.getByRole('alert')).toHaveText('GitHub did not answer. Try again in a moment.')
-    await expect(page.getByRole('button', { name: en('cloud.common.tryAgain') })).toBeVisible()
-
-    const raw = '<b>meteor_strike</b>'
-    await page.goto(`/o/${org.slug}/settings/git?error=${encodeURIComponent(raw)}`)
-    await expect(page.getByRole('alert')).toHaveText(en('cloud.github.installError.other'))
-    await expect(page.locator('body')).not.toContainText('meteor_strike')
   })
 
   test('an editor in an organisation without an installation is asked to ask an owner or admin, with no install button', async ({ page, org, addMember, signInAs }) => {
@@ -123,6 +108,9 @@ test.describe('creating a workspace', () => {
 
     await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).dblclick()
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
+    // The workspace page has loaded (its start-up view): leaving while the dev server still sends its module would
+    // log the aborted import as an error
+    await expect(page.locator('[data-startup]')).toBeVisible({ timeout: 30_000 })
     expect(creates).toHaveLength(1)
     const body = creates[0]!.postDataJSON() as { name: string; repositoryIds: string[]; timeZone: string }
     expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: browserZone })

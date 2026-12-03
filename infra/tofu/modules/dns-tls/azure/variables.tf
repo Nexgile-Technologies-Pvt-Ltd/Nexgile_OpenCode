@@ -1,0 +1,112 @@
+# Contract of the dns-tls module (OPS-02 step 2). Every provider
+# implementation keeps this file byte for byte.
+
+variable "env" {
+  description = "Environment: staging, production or ops."
+  type        = string
+  validation {
+    condition     = contains(["staging", "production", "ops"], var.env)
+    error_message = "env must be staging, production or ops."
+  }
+}
+
+variable "tags" {
+  description = "Tags for every resource. Must set nexgile:owner and nexgile:cost-center; the module sets nexgile:env and nexgile:service."
+  type        = map(string)
+  validation {
+    condition     = contains(keys(var.tags), "nexgile:owner") && contains(keys(var.tags), "nexgile:cost-center")
+    error_message = "tags must set nexgile:owner and nexgile:cost-center (OPS-02 step 10)."
+  }
+}
+
+variable "zone_name" {
+  description = "DNS zone of the environment: a sub-domain of nexgile.com delegated to this zone (Aryan delegates it), or the separate frames domain (WEB-13)."
+  type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.zone_name))
+    error_message = "zone_name must be a lower-case DNS name without a trailing dot, for example staging.example.com."
+  }
+}
+
+variable "records" {
+  description = "Records of the zone. Names are relative to the zone (\"@\" for the apex)."
+  type = list(object({
+    name   = string
+    type   = string
+    ttl    = optional(number, 300)
+    values = list(string)
+  }))
+  default = []
+  validation {
+    condition = alltrue([for r in var.records : (
+      contains(["A", "AAAA", "CNAME", "TXT", "MX", "CAA", "NS"], r.type) &&
+      length(r.values) >= 1 && r.ttl >= 60 && r.ttl <= 86400 &&
+      can(regex("^(@|[a-z0-9_*]([a-z0-9_.-]{0,250}[a-z0-9_])?)$", r.name))
+    )])
+    error_message = "Each record needs a type of A, AAAA, CNAME, TXT, MX, CAA or NS, at least one value, a TTL from 60 to 86400 and a relative name."
+  }
+}
+
+variable "certificate_names" {
+  description = "Host names that get a managed TLS certificate, each inside zone_name."
+  type        = list(string)
+  validation {
+    condition = alltrue([for n in var.certificate_names : (
+      n == var.zone_name || endswith(n, ".${var.zone_name}")
+    )]) && length(distinct(var.certificate_names)) == length(var.certificate_names)
+    error_message = "Each certificate name must be zone_name or a host inside it, listed once."
+  }
+}
+
+variable "cdn_certificate_names" {
+  description = "The certificate_names the CDN serves (the app and frames hosts). A cloud whose CDN takes certificates from one place issues these there: on AWS, CloudFront uses only us-east-1. Clouds whose CDN takes the usual certificates ignore it."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(setsubtract(toset(var.cdn_certificate_names), toset(var.certificate_names))) == 0
+    error_message = "Each CDN certificate name must also be in certificate_names."
+  }
+}
+
+variable "email" {
+  description = "Email sending records for the sending domain (values from the email provider chosen under D9; PLT-12 sends the mail). Null until the provider is chosen."
+  type = object({
+    domain       = string
+    spf          = string
+    dkim         = list(object({ selector = string, value = string }))
+    dmarc_policy = optional(string, "quarantine")
+    dmarc_rua    = optional(string)
+  })
+  default = null
+  validation {
+    condition = var.email == null || try(
+      (var.email.domain == var.zone_name || endswith(var.email.domain, ".${var.zone_name}")) &&
+      can(regex("^v=spf1 .* [-~]all$", var.email.spf)) &&
+      length(var.email.dkim) >= 1 &&
+      alltrue([for d in var.email.dkim : can(regex("^[a-z0-9][a-z0-9-]{0,62}$", d.selector)) && length(d.value) > 0]) &&
+      contains(["none", "quarantine", "reject"], var.email.dmarc_policy) &&
+      (var.email.dmarc_rua == null || can(regex("^[^@\\s]+@[^@\\s]+$", var.email.dmarc_rua))),
+      false
+    )
+    error_message = "email needs a domain in the zone, an SPF record starting v=spf1 and ending -all or ~all, at least one DKIM selector, a DMARC policy of none, quarantine or reject, and an optional report address."
+  }
+}
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
+  }
+}

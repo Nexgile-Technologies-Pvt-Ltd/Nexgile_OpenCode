@@ -16,6 +16,17 @@ import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person
 import { roleAllowsSpecs, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { changeFlag } from '../../flags/store.ts'
+import { startCollab, type CollabService } from '../collab/index.ts'
+import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
+import { createProjectDoc } from '../project-docs.ts'
+import { createAgentJobWith } from '../agent-jobs/service.ts'
+import { registerDocumentJobKinds } from '../agent-jobs/document-kinds.ts'
+import { agentJobsEnvOf } from '../agent-jobs/env.ts'
+import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
+import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
+import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
+import { createPhase, createView } from '../work-items/views.ts'
+import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
@@ -24,6 +35,7 @@ let c: TwoOrgContext
 let A = ''
 const P = {} as Record<FixturePerson, Person>
 let sctx: SpecsContext
+let collab: CollabService
 
 /** The world's limits: high enough that the hundreds of projects the matrix makes in A never reach one. */
 const WORLD_LIMITS: SpecsLimits = { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 100_000 }
@@ -41,8 +53,12 @@ beforeAll(async () => {
   P.orgAdmin = c.members.A.admin
   P.outsider = c.members.B.owner
   sctx = { audit: w.deps.auditSink, limits: WORLD_LIMITS, now: () => w.clock.now }
+  registerDocumentJobKinds()
+  // SPC-04: suggestions change live documents through this process's co-editing service, as main.ts starts it
+  collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
 }, 120_000)
 afterAll(async () => {
+  await collab?.close()
   await w?.close()
 })
 
@@ -69,22 +85,55 @@ async function aRepository(orgId = A): Promise<{ id: string; fullName: string }>
 }
 
 interface Scene {
+  /** SPC-11: a view the owner shared and a phase, when asked for them. */
+  viewId: string | null
+  phaseId: string | null
   projectId: string
   key: string
   specId: string
   slug: string
   documentIds: string[]
   connectionId: string | null
+  /** The design document (SPC-04's routes) and its pending suggestion, when asked for one. */
+  designId: string
+  suggestionId: string | null
+  /** A steering document of the project (SPC-08's routes), when asked for one. */
+  projectDocId: string | null
+  /** A queued agent job drafting the spec's requirements, started by the owner (SAG-01's routes), when asked for one. */
+  agentJobId: string | null
+  /** A thread on the design document (SPC-05's routes) and its first comment, when asked for one. */
+  threadId: string | null
+  commentId: string | null
+  /** The requirements document (SPC-07's routes: requirements is the current phase of the spec). */
+  requirementsId: string
+  /**
+   * SPC-10: three work items of the spec (the second waits for the first; the third, alone, is canceled when asked) and
+   * a thread linked to the first, when asked for them.
+   */
+  itemKey: string | null
+  otherKey: string | null
+  thirdKey: string | null
+  linkId: string | null
+  /** A named version of the design document (SPC-06's routes), when asked for one. */
+  versionId: string | null
 }
+
+/** The design document of a scene with a suggestion: one suggestion is on the first sentence, the second is free. */
+const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor sentence.\n'
 
 /**
  * A private project of A owned by the fixture's `owner`, with the fixture's project roles, a feature spec `login-flow`
- * and, when asked, a connected repository or the spec deleted: what the matrix calls each write route on.
+ * and, when asked, a connected repository, the spec deleted, a steering document, a queued agent job, a pending
+ * suggestion or a comment thread (open or resolved) on its design document (by `author`, the owner when none): what the
+ * matrix calls each write route on.
  */
-async function scene(opts: { repository?: boolean; deletedSpec?: boolean } = {}): Promise<Scene> {
+async function scene(
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean } = {},
+  author?: Person | null,
+): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const repo = opts.repository ? await aRepository() : null
-  return w.t.db.withOrg(
+  const made = await w.t.db.withOrg(
     A,
     async (tx) => {
       const key = nextKey()
@@ -92,13 +141,118 @@ async function scene(opts: { repository?: boolean; deletedSpec?: boolean } = {})
       for (const who of ['admin', 'editor', 'commenter', 'viewer', 'orgViewer'] as const) {
         await putMember(tx, sctx, owner, project.id, P[who].userId, FIXTURE_ROLES[who].projectRole as SpecsRole)
       }
-      const { spec, documents } = await createSpec(tx, sctx, owner, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
+      const { spec, documents } = await createSpec(tx, sctx, owner, project.id, {
+        name: 'Login flow',
+        type: 'feature',
+        description: 'Sign in with email',
+        ...(opts.suggestion ? { markdown: { design: SUGGESTION_DESIGN } } : {}),
+      })
       if (opts.deletedSpec) await deleteSpec(tx, sctx, owner, spec.id)
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
-      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, documentIds: documents.map((d) => d.id), connectionId: connection?.id ?? null }
+      const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
+      const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
+      // queued: no worker runs in this file, so it never reaches a runner
+      const agentJob = opts.agentJob
+        ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
+        : null
+      const version = opts.version
+        ? await writeDocumentVersion(tx, designId, { kind: 'named', name: 'Shared with the client', createdBy: P.owner.userId }, { audit: sctx.audit, maxDocumentBytes: 524_288 })
+        : null
+      return {
+        projectId: project.id,
+        key,
+        specId: spec.id,
+        slug: spec.slug,
+        documentIds: documents.map((d) => d.id),
+        connectionId: connection?.id ?? null,
+        designId,
+        suggestionId: null,
+        projectDocId: projectDoc?.id ?? null,
+        agentJobId: agentJob?.id ?? null,
+        threadId: null,
+        commentId: null,
+        requirementsId: documents.find((d) => d.kind === 'requirements')!.id,
+        itemKey: null as string | null,
+        otherKey: null as string | null,
+        thirdKey: null as string | null,
+        linkId: null as string | null,
+        versionId: version?.versionId ?? null,
+        // SPC-11: a view shared by the owner and a phase
+        viewId: opts.views ? (await createView(tx, wctx(), owner, project.id, { name: 'Team board', kind: 'board', query: {}, shared: true })).id : null,
+        phaseId: opts.views ? (await createPhase(tx, wctx(), owner, project.id, { name: 'Beta' })).id : null,
+      }
     },
     { userId: P.owner.userId },
   )
+  const by = { userId: (author ?? P.owner).userId, source: 'person' as const }
+  let result: Scene = made
+  if (opts.suggestion) {
+    const suggestion = await createSuggestion(suggestionsEnv(w.deps), by, A, made.designId, { kind: 'replace', anchor: { quote: { exact: 'First anchor' } }, text: 'Primary anchor' })
+    result = { ...result, suggestionId: suggestion.id }
+  }
+  if (opts.thread) {
+    // made outside the routes' rate limit, so the matrix's own calls are all it counts
+    const env = commentsEnv(w.deps)
+    delete env.rateLimits
+    const thread = await createThread(env, by, A, made.designId, { anchor: { type: 'document' }, body: 'Is this the final flow?' })
+    if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
+    result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
+  }
+  if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
+  if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
+  return result
+}
+
+/**
+ * SPC-10: three items of the scene's spec made by the owner (the second waits for the first, the third is alone and,
+ * when asked, canceled) and a thread linked to the first.
+ */
+async function workItemScene(s: { projectId: string; key: string; specId: string }, cancelThird: boolean): Promise<{ itemKey: string; otherKey: string; thirdKey: string; linkId: string }> {
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const first = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Sign in with email', specId: s.specId, description: { purpose: 'People sign in.' } })
+      const second = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Remember the device', specId: s.specId })
+      const third = await createWorkItem(tx, wctx, owner, s.projectId, { title: 'Sign out everywhere', status: 'ready' })
+      await addDependency(tx, wctx, owner, second.id, first.id)
+      const { link } = await addLink(tx, wctx, owner, first.id, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() })
+      if (cancelThird) await cancelWorkItem(tx, wctx, owner, third.id)
+      return { itemKey: `${s.key}-${first.number}`, otherKey: `${s.key}-${second.number}`, thirdKey: `${s.key}-${third.number}`, linkId: link.id }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+/**
+ * SPC-07's starting points, made through the service: `own`: requirements needs 2 approvals and `author` gave one (when
+ * they may: what withdraw takes back); `finishable`: the owner approved while 2 were needed, then 1 is (what Finish
+ * completes); `approved`: the owner approved requirements (what reopen opens again).
+ */
+type SceneApproval = 'own' | 'finishable' | 'approved'
+async function approvalScene(s: { specId: string; requirementsId: string }, kind: SceneApproval, author: Person): Promise<void> {
+  const env = approvalsEnv(w.deps)
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const policy = (required: number) => w.t.db.withOrg(A, (tx) => updatePolicyOf(env, tx, owner, s.specId, { required }), { userId: P.owner.userId })
+  const approveAs = async (who: Person) => {
+    const [row] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${s.requirementsId}`) as Array<{ revision: number }>
+    return approvePhaseOf(env, { userId: who.userId, source: 'person' }, A, s.specId, 'requirements', { revision: row!.revision })
+  }
+  if (kind === 'approved') {
+    await approveAs(P.owner)
+    return
+  }
+  await policy(2)
+  if (kind === 'own') await approveAs(author).catch(() => undefined)
+  else {
+    await approveAs(P.owner)
+    await policy(1)
+  }
+}
+
+function wctx() {
+  return { audit: w.deps.auditSink, now: () => w.clock.now }
 }
 
 const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: string }) => {
@@ -119,7 +273,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -179,7 +333,250 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.collab.ticket': { action: 'document.read', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/collab-ticket`) },
   // the project event stream (its events, resume and limit: src/specs/collab/__tests__/collab.integration.ts)
   'specs.events.stream': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/events`) },
+  // SPC-04 (the rest of the suggestion cases: src/specs/__tests__/suggestions.integration.ts)
+  'specs.suggestions.create': {
+    action: 'document.suggest',
+    ok: 201,
+    fresh: { suggestion: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'Second anchor' } }, text: 'Next anchor' }),
+  },
+  'specs.suggestions.register': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: { suggestion: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/register`, { id: Bun.randomUUIDv7(), kind: 'insert', anchor: { quote: { exact: 'Second anchor' } } }),
+  },
+  'specs.suggestions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/suggestions`) },
+  'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
+  'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
+  'specs.suggestions.reject': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/reject`, { note: 'Not now' }) },
+  'specs.suggestions.decide': {
+    action: 'suggestion.decide',
+    ok: 200,
+    fresh: { suggestion: true },
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/decide`, { decision: 'reject' }),
+  },
+  // the author withdraws (the scene's suggestion is the caller's own)
+  'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
+  // SPC-08 product and steering documents (the rest of their cases: src/specs/__tests__/project-docs.integration.ts)
+  'specs.projectDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/documents`) },
+  'specs.projectDocs.create': {
+    action: 'spec.create',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'steering', name: 'tech', title: 'Technology' }),
+  },
+  'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
+  'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
+  'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
+  'specs.agentJobs.create': {
+    action: 'document.edit',
+    ok: 202,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/agent-jobs`, { kind: 'draft', target: 'requirements', specId: s.specId }),
+  },
+  'specs.agentJobs.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agent-jobs`) },
+  'specs.agentJobs.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/agent-jobs/${s.agentJobId}`) },
+  // the scene's job is the owner's: its requester or a project Admin cancels it (a requester who is not an Admin: jobs.integration.ts)
+  'specs.agentJobs.cancel': { action: 'project.manage', ok: 200, fresh: { agentJob: true }, call: (s, who) => api(who, 'POST', `${org()}/agent-jobs/${s.agentJobId}/cancel`) },
+  // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)
+  'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
+  'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
+  'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },
+  // SPC-05: editing, deleting, resolving and reopening are the author's (the scene's thread is the caller's own); the
+  // rest of the comment cases: src/specs/__tests__/comments.integration.ts
+  'specs.comments.listThreads': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/comment-threads`) },
+  'specs.comments.createThread': {
+    action: 'document.comment',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads`, { anchor: { type: 'document' }, body: 'Who signs this off?' }),
+  },
+  'specs.comments.reply': {
+    action: 'document.comment',
+    ok: 201,
+    fresh: { thread: 'open' },
+    call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/comments`, { body: 'The design review does.' }),
+  },
+  'specs.comments.edit': {
+    action: 'document.comment',
+    ok: 200,
+    fresh: { thread: 'open' },
+    call: (s, who) => api(who, 'PATCH', `${org()}/comments/${s.commentId}`, { body: 'Is this the final sign-in flow?' }),
+  },
+  'specs.comments.delete': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'DELETE', `${org()}/comments/${s.commentId}`) },
+  'specs.comments.resolve': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/resolve`) },
+  'specs.comments.reopen': { action: 'document.comment', ok: 200, fresh: { thread: 'resolved' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/reopen`) },
+  'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
+  // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
+  'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },
+  'specs.approvals.updatePolicy': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/approval-policy`, { blockOnOpenComments: true }) },
+  'specs.phases.approve': {
+    action: 'phase.approve',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      const [row] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${s.requirementsId}`) as Array<{ revision: number }>
+      return api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/approve`, { revision: row!.revision })
+    },
+  },
+  'specs.phases.withdrawApproval': { action: 'phase.approve', ok: 200, fresh: { approval: 'own' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/approvals/withdraw`) },
+  'specs.phases.finish': { action: 'phase.approve', ok: 200, fresh: { approval: 'finishable' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/finish`) },
+  'specs.phases.reopen': { action: 'phase.reopen', ok: 200, fresh: { approval: 'approved' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/reopen`, { reason: 'One more look' }) },
+  'specs.phases.requestReview': {
+    action: 'document.edit',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/review-requests`, { userIds: [P.owner.userId] }),
+  },
+  // SPC-10 work items: viewers read, editors write, admins delete, commenters comment (the rest of their cases:
+  // src/specs/work-items/__tests__/work-items.integration.ts)
+  'specs.workItems.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items`) },
+  'specs.workItems.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/work-items`, { title: 'Reset a password', specId: s.specId }) },
+  'specs.workItems.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}?include=brief`) },
+  'specs.workItems.update': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'PATCH', `${org()}/work-items/${s.itemKey}`, { version: 1, priority: 'high' }) },
+  'specs.workItems.cancel': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/cancel`, {}) },
+  'specs.workItems.restore': { action: 'workItem.write', ok: 200, fresh: { workItems: 'canceled' }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.thirdKey}/restore`, {}) },
+  'specs.workItems.delete': { action: 'workItem.delete', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.otherKey}`) },
+  'specs.workItems.addDependency': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/dependencies`, { waitsFor: s.thirdKey }),
+  },
+  'specs.workItems.removeDependency': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.otherKey}/dependencies/${s.itemKey}`) },
+  'specs.workItems.addLink': {
+    action: 'workItem.write',
+    ok: 201,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() }),
+  },
+  'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
+  'specs.workItems.events': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/events`) },
+  'specs.workItems.comments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/comments`) },
+  'specs.workItems.comment': { action: 'document.comment', ok: 201, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/comments`, { body: 'Does this cover SSO?' }) },
+  // SPC-10 M2: the scene's tasks.md has no task lines, so a generation makes nothing (the cases with lines: work-items.integration.ts)
+  'specs.workItems.generate': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/work-items/generate`) },
+  // SPC-12 pull requests (the rest of their cases: src/specs/github/__tests__/pr-sync.integration.ts)
+  'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
+  // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
+  'specs.workItems.groups': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/groups?groupBy=status`) },
+  'specs.workItems.bulk': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/work-items/bulk`, { items: [{ key: s.thirdKey, version: 1 }], set: { priority: 'high' } }),
+  },
+  'specs.workItems.move': { action: 'workItem.write', ok: 200, fresh: { workItems: true }, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.thirdKey}/move`, { version: 1, status: 'in_progress', after: s.itemKey }) },
+  'specs.workItems.myWork': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/work-items?assignee=none&limit=5`) },
+  'specs.views.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/views`) },
+  'specs.views.create': { action: 'project.view', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/views`, { name: 'Ready work', kind: 'table', query: { status: ['ready'] } }) },
+  'specs.views.myWorkList': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/my-work/views`) },
+  'specs.views.myWorkCreate': { action: 'org.read', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/my-work/views`, { name: 'Urgent', kind: 'table', query: { priority: ['urgent'] } }) },
+  'specs.views.update': { action: 'project.manage', ok: 200, fresh: { views: true }, call: (s, who) => api(who, 'PATCH', `${org()}/views/${s.viewId}`, { name: 'Team board (Q1)' }) },
+  'specs.views.delete': { action: 'project.manage', ok: 204, fresh: { views: true }, call: (s, who) => api(who, 'DELETE', `${org()}/views/${s.viewId}`) },
+  'specs.phases.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/phases`) },
+  'specs.phases.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/phases`, { name: 'Launch' }) },
+  'specs.phases.update': { action: 'workItem.write', ok: 200, fresh: { views: true }, call: (s, who) => api(who, 'PATCH', `${org()}/phases/${s.phaseId}`, { name: 'Beta 2' }) },
+  'specs.phases.delete': { action: 'workItem.write', ok: 204, fresh: { views: true }, call: (s, who) => api(who, 'DELETE', `${org()}/phases/${s.phaseId}`) },
+  // HND-02 cloud runs (the rest of their cases: test/handoff.integration.ts). The create's budget is above the maximum,
+  // so a caller the matrix allows passes authorize() and gets 422 budget_invalid; nothing is written. A run is stopped
+  // by the person who started it (the owner here), the workspace's owner or a project Admin: the Admin row. They stay
+  // among the work item rows, so the kill switch test's last scene before the switch is not one with work items.
+  'specs.cloudRuns.options': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-run-options`) },
+  'specs.cloudRuns.create': {
+    action: 'workItem.write',
+    ok: 422,
+    call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/cloud-runs`, { workspaceId: crypto.randomUUID(), repositoryId: crypto.randomUUID(), budgetUsd: 1_000_000 }),
+  },
+  'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
+  'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
+  'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
+  'specs.projects.settings': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/settings`) },
+  'specs.projects.updateSettings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/settings`, { prSync: { commentOnPr: true } }) },
+  // each scene has its own repository, so no re-scan waits for another's 10 minutes
+  'specs.repositories.rescan': { action: 'repositories.manage', ok: 202, fresh: { repository: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}/rescan`) },
+  // SPC-06 versions (the rest of their cases: src/specs/versions/__tests__/versions.integration.ts)
+  'specs.versions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/versions`) },
+  'specs.versions.create': { action: 'version.name', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/versions`, { name: 'Before review' }) },
+  'specs.versions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}`) },
+  'specs.versions.download': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/download`) },
+  'specs.versions.rename': { action: 'version.name', ok: 200, fresh: { version: true }, call: (s, who) => api(who, 'PATCH', `${org()}/document-versions/${s.versionId}`, { name: 'After review' }) },
+  'specs.versions.timeline': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/versions`) },
+  'specs.versions.compare': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/compare?from=${s.versionId}&to=current`) },
+  // the scene's version holds the current text: the restore changes no word, and writes its versions
+  'specs.versions.restore': {
+    action: 'version.restore',
+    ok: 200,
+    fresh: { version: true },
+    call: async (s, who) => api(who, 'POST', `${org()}/document-versions/${s.versionId}/restore`, { revision: await revisionOf(s.designId) }),
+  },
+  'specs.versions.restoreToPreview': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/restore-to?at=${new Date(w.clock.now).toISOString()}`) },
+  'specs.versions.restoreTo': {
+    action: 'version.restore',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/restore-to`, { at: new Date(w.clock.now).toISOString(), revisions: {} }),
+  },
+  // SPC-13 (the export itself: src/specs/repo-sync/__tests__/export.integration.ts). This world has no GitHub App, so a
+  // caller the matrix allows passes authorize() and gets 503 github_app_not_configured; nothing is written.
+  'specs.exports.create': { action: 'repo.export', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/exports`, { repositoryId: crypto.randomUUID() }) },
+  'specs.exports.get': { action: 'project.view', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-exports/${await anExport(s)}`) },
+  'specs.archives.spec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/archive.zip`) },
+  'specs.archives.project': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/archive.zip`) },
+  // the import (src/specs/repo-sync/__tests__/apply.integration.ts): preview and apply answer 503 here too
+  'specs.imports.create': { action: 'repo.import', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/imports`, { repositoryId: crypto.randomUUID() }) },
+  'specs.imports.get': { action: 'document.read', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-imports/${await anImport(s)}`) },
+  'specs.imports.apply': { action: 'repo.import', ok: 503, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/spec-imports/${await anImport(s)}/apply`, {}) },
+  'specs.imports.discard': { action: 'repo.import', ok: 204, fresh: { repository: true }, call: async (s, who) => api(who, 'DELETE', `${org()}/spec-imports/${await anImport(s)}`) },
+  'specs.repoStatus.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/repo-status`) },
 }
+
+const runs = new Map<string, Promise<string>>()
+/** A queued cloud run of the scene's first item (HND-02), started by the owner in a workspace of theirs: one per item. */
+function aRun(s: Scene): Promise<string> {
+  const key = s.itemKey!
+  let run = runs.get(key)
+  if (!run) {
+    run = (async () => {
+      const repo = await aRepository()
+      const ws = Bun.randomUUIDv7()
+      const id = Bun.randomUUIDv7()
+      const now = new Date(w.clock.now)
+      await w.t.admin`
+        insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+        values (${ws}, ${A}, ${`spc-run-${id.slice(-8)}`}, ${P.owner.userId}, 'interactive', 'running', 'running', ${now}, 'fake', ${now})`
+      await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${ws}, ${A}, ${P.owner.userId}, 'owner', ${P.owner.userId}, ${now})`
+      await w.t.admin`
+        insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, created_at, updated_at)
+        select ${id}, ${A}, ${s.projectId}, i.id, ${ws}, ${repo.id}, ${P.owner.userId}, 5, 'queued', ${now}, ${now}
+        from work_items i where i.org_id = ${A} and i.project_id = ${s.projectId} and i.number = ${Number(key.split('-').pop())}`
+      return id
+    })()
+    runs.set(key, run)
+  }
+  return run
+}
+
+/** A previewed import of the scene's repository with nothing to apply (SPC-13). */
+async function anImport(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_imports (id, org_id, project_id, repository_id, ref, commit_sha, created_by)
+    values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', ${'a'.repeat(40)}, ${P.owner.userId})`
+  return id
+}
+
+/** A failed export of the scene's project to its repository (SPC-13), as the export writes it. */
+async function anExport(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, base_branch, status, error, finished_at, created_by)
+    values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', 'failed', 'repository_changed', now(), ${P.owner.userId})`
+  return id
+}
+
+/** The document's current revision (a restore names the one the person saw). */
+const revisionOf = async (documentId: string) => ((await w.t.admin`select revision::int as r from spec_documents where id = ${documentId}`) as Array<{ r: number }>)[0]!.r
 
 /** The status the matrix says `caller` gets on a route. */
 function expectedStatus(route: RouteCase, caller: Caller): number {
@@ -200,12 +597,12 @@ describe('the permission matrix over HTTP', () => {
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
-    const shared = await scene()
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true })
     const problems: string[] = []
     let calls = 0
     for (const [id, route] of Object.entries(MATRIX)) {
       for (const caller of CALLERS) {
-        const s = route.fresh ? await scene(route.fresh) : shared
+        const s = route.fresh ? await scene(route.fresh, caller === 'anonymous' ? null : P[caller]) : shared
         const want = expectedStatus(route, caller)
         const before = want >= 400 ? await count('spec_activity', {}) : 0
         const answer = await route.call(s, caller === 'anonymous' ? null : P[caller])
@@ -247,6 +644,40 @@ describe('the permission matrix over HTTP', () => {
     expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { visibility: 'organisation' })).status).toBe(200)
     const seen = await api(stranger, 'GET', `${org()}/spec-projects?limit=100`)
     expect(seen.body.items.find((p: { id: string }) => p.id === s.projectId)).toMatchObject({ myRole: 'viewer' })
+  })
+
+  test('each listed project carries its live specs count and when its newest activity was (SPC-16); without activity, its updatedAt', async () => {
+    const s = await scene()
+    const other = await scene()
+    const listed = async (projectId: string) => {
+      const list = await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)
+      expect(list.status).toBe(200)
+      return list.body.items.find((p: { id: string }) => p.id === projectId) as { specsCount: number; lastActivityAt: string; updatedAt: string }
+    }
+    const newest = async (projectId: string) =>
+      ((await w.t.admin`select max(at) as at from spec_activity where org_id = ${A} and project_id = ${projectId}`)[0] as { at: Date }).at.toISOString()
+    const before = await listed(s.projectId)
+    expect(before).toMatchObject({ specsCount: 1, lastActivityAt: await newest(s.projectId) })
+    // Two more specs, one deleted: two live ones; the newest activity is the deletion
+    const second = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Dark mode toggle', type: 'feature' })
+    const third = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Broken login', type: 'bugfix' })
+    expect([second.status, third.status]).toEqual([201, 201])
+    expect((await api(P.owner, 'DELETE', `${org()}/specs/${third.body.id}`)).status).toBe(204)
+    const after = await listed(s.projectId)
+    expect(after.specsCount).toBe(2)
+    expect(after.lastActivityAt).toBe(await newest(s.projectId))
+    expect(Date.parse(after.lastActivityAt)).toBeGreaterThanOrEqual(Date.parse(before.lastActivityAt))
+    const [deleted] = await w.t.admin`select verb, at from spec_activity where org_id = ${A} and project_id = ${s.projectId} order by id desc limit 1`
+    expect((deleted as { verb: string; at: Date }).verb).toBe('specs.spec.deleted')
+    expect(after.lastActivityAt).toBe((deleted as { at: Date }).at.toISOString())
+    // Another project's activity does not move this one's
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${other.projectId}/specs`, { name: 'Other spec', type: 'feature' })).status).toBe(201)
+    expect((await listed(s.projectId)).lastActivityAt).toBe(after.lastActivityAt)
+    expect((await listed(other.projectId)).specsCount).toBe(2)
+    // A project without activity rows (a seed that wrote none) reads its updatedAt
+    await w.t.admin`delete from spec_activity where org_id = ${A} and project_id = ${other.projectId}`
+    const bare = await listed(other.projectId)
+    expect(bare.lastActivityAt).toBe(bare.updatedAt)
   })
 })
 
@@ -738,7 +1169,7 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
     await w.deps.flags.start()
     try {
       // The data each route is called on (a fresh scene for a write route), made before the switch.
-      const shared = await scene()
+      const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true })
       const scenes = new Map<string, Scene>()
       for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
       const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)

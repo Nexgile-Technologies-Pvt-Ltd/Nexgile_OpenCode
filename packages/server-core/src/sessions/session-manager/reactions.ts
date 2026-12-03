@@ -5,9 +5,10 @@
  * SessionManager methods; the class delegates to them.
  *
  * - `toggleMessageReaction`: the person adds an emoji to a message, or takes back one they gave.
- * - `reactToPersonMessage`: after the person's message is in the chat, the utility model picks
- *   one emoji for the agent to react with, or none. Never awaited by the turn; a failure only
- *   means no reaction.
+ * - `reactToPersonMessage`: once the person's message has passed the hooks that may refuse it
+ *   (sendMessage calls it from the turn's `onPromptAccepted`; a steered message at once), the
+ *   utility model picks one emoji for the agent to react with, or none. Never awaited by the turn;
+ *   a failure only means no reaction.
  * - `personReactionsTurnNote`: the person's reactions since their previous message, as turn
  *   context for the agent.
  */
@@ -87,9 +88,9 @@ function replyBefore(messages: readonly Message[], message: Message): string | u
 }
 
 /**
- * After the person's message is in the chat: ask the utility model for the agent's reaction and
- * put it under the message. Uses the chat's agent (waiting briefly while it starts), else a
- * temporary one on the chat's connection.
+ * Once the person's message has passed the hooks that may refuse it (a refused prompt reaches no
+ * model, #561): ask the utility model for the agent's reaction and put it under the message. Uses
+ * the chat's agent (waiting briefly while it starts), else a temporary one on the chat's connection.
  */
 export async function reactToPersonMessage(this: SessionManager, managed: ManagedSession, message: Message, optimisticMessageId?: string): Promise<void> {
   if (!wantsAgentReactionTo(managed, message)) return

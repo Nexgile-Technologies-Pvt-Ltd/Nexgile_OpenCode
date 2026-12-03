@@ -253,8 +253,14 @@ test.describe('size', () => {
       return route.fulfill({ json: cursor ? { items: items.slice(100), nextCursor: null } : { items: items.slice(0, 100), nextCursor: 'page-2' } })
     })
     await page.goto(`/o/${org.slug}/agents`)
-    await expect(page.locator('[data-group="yours"] tbody tr')).toHaveCount(200)
-    const ms = Date.now() - answeredAt
+    // Checked in the page on every frame: `toHaveCount` polls at 100, 250, 500 and 1000 ms gaps, so its time added
+    // up to half a second of waiting to the render and failed on CI at 600 and 717 ms. Both clocks are the machine's.
+    const shown = await page.waitForFunction(
+      () => document.querySelectorAll('[data-group="yours"] tbody tr').length === 200 && Date.now(),
+      undefined,
+      { polling: 'raf', timeout: 30_000 },
+    )
+    const ms = (await shown.jsonValue() as number) - answeredAt
     console.log(`[web-04] 200 workspaces shown ${ms} ms after the second page`)
     expect(ms).toBeLessThan(500)
   })

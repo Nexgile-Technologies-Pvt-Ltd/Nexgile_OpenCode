@@ -1,0 +1,79 @@
+/**
+ * A project's work items, `/o/:orgSlug/specs/:projectKey/items` (SPC-11 step 3, in SPC-10's list's place): the table
+ * with its views, filters, groups, inline and bulk edits and live updates (`ViewsWorkspace`). The people of the project
+ * (assignee choices), its phases (read again when one changes) and its specs (the Spec column) are read here.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import type { TableLookups } from './cells'
+import { ViewsWorkspace } from './ViewsWorkspace'
+
+/** 100 a page: SPC-01 allows 500 members in a project. */
+export const PEOPLE_PAGES_MAX = 5
+
+type Person = TableLookups['people'][number]
+type Phase = TableLookups['phases'][number]
+
+/** The project's people, by name (the assignee choices). */
+export function useProjectPeople(client: SpecsClient, orgId: string, projectId: string): readonly Person[] {
+  const [people, setPeople] = useState<readonly Person[]>([])
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const out: Person[] = []
+      let cursor: string | undefined
+      try {
+        for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
+          const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+          out.push(...answer.items.map((m) => ({ userId: m.userId, displayName: m.displayName })))
+          if (!answer.nextCursor || answer.nextCursor === cursor) break
+          cursor = answer.nextCursor
+        }
+      } catch {
+        // the choices stay as read; the cells still show each item's own assignee
+      }
+      if (live) setPeople(out.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? '')))
+    })()
+    return () => {
+      live = false
+    }
+  }, [client, orgId, projectId])
+  return people
+}
+
+/** The project's phases in their order; `reload` reads them again (a phase changed). */
+export function usePhases(client: SpecsClient, orgId: string, projectId: string): [readonly Phase[], () => void] {
+  const [phases, setPhases] = useState<readonly Phase[]>([])
+  const reload = useCallback(() => {
+    void client.call('specs.phases.list', { params: { orgId, projectId } }).then(
+      (answer) => setPhases(answer.items.map((p) => ({ id: p.id, name: p.name }))),
+      () => {},
+    )
+  }, [client, orgId, projectId])
+  useEffect(reload, [reload])
+  return [phases, reload]
+}
+
+function ItemsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const people = useProjectPeople(client, org.orgId, project.id)
+  const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
+  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const lookups = useMemo<TableLookups>(
+    () => ({ people, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map() }),
+    [people, phases, specs.items],
+  )
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="items">
+      <ViewsWorkspace org={org} project={project} client={client} lookups={lookups} onPhasesChanged={reloadPhases} />
+    </ProjectFrame>
+  )
+}
+
+export default function WorkItemsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}

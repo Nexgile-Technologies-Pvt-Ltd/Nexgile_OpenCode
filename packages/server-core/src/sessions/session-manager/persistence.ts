@@ -270,8 +270,10 @@ export function hydrateMessagesForColdPersist(this: SessionManager, managed: Man
         })
       }
       if (!managed.isProcessing && managed.messageQueue.length > 0) {
+        // Due now, so a send that triggered this load is queued behind the recovered messages
+        const releaseReplay = this.reserveQueueReplay(managed)
         setImmediate(() => {
-          this.processNextQueuedMessage(managed.id)
+          this.processNextQueuedMessage(managed.id, releaseReplay)
         })
       }
     }
@@ -387,10 +389,12 @@ export async function loadMessagesFromDisk(this: SessionManager, managed: Manage
         })
       }
       // Process queue when session becomes active (will be triggered by first message or interaction)
-      // Use setImmediate to avoid blocking the load and allow session state to settle
+      // Use setImmediate to avoid blocking the load and allow session state to settle. Due now, so
+      // a send that triggered this load is queued behind the recovered messages.
       if (!managed.isProcessing && managed.messageQueue.length > 0) {
+        const releaseReplay = this.reserveQueueReplay(managed)
         setImmediate(() => {
-          this.processNextQueuedMessage(managed.id)
+          this.processNextQueuedMessage(managed.id, releaseReplay)
         })
       }
     }

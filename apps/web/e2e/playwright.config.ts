@@ -76,9 +76,14 @@ export default defineConfig({
     : {
         command: 'bun run cloud:dev',
         cwd: root,
-        // OPS-04's Help menu shows only with a status page (help-menu.e2e.ts); a placeholder address is enough
+        // OPS-04's Help menu shows only with a status page (help-menu.e2e.ts), and OPS-10's "Send feedback" only with
+        // a feedback address (beta.e2e.ts); placeholder addresses are enough
         env: Object.fromEntries(
-          Object.entries({ ...process.env, NEXGILE_WEB_PUBLIC_STATUS_URL: process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || 'http://127.0.0.1:5180/status-page-e2e' })
+          Object.entries({
+            ...process.env,
+            NEXGILE_WEB_PUBLIC_STATUS_URL: process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || 'http://127.0.0.1:5180/status-page-e2e',
+            NEXGILE_WEB_PUBLIC_FEEDBACK_URL: process.env.NEXGILE_WEB_PUBLIC_FEEDBACK_URL || 'http://127.0.0.1:5180/feedback-e2e',
+          })
             .filter((e): e is [string, string] => typeof e[1] === 'string'),
         ),
         url: `${stack.web}/`,

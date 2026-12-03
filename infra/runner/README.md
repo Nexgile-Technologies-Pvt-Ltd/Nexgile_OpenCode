@@ -32,7 +32,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
 | Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
-| `LICENSE`, `NOTICE`, `TRADEMARK.md` | `/app` and `/usr/share/doc/nexgile-runner` | the licence notices (OPS-14 adds the third-party notices from the SBOM) |
+| `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_LICENSES.txt` | `/app` (the first three) and `/usr/share/doc/nexgile` | the licence notices and the third-party list: every npm package of the production install with its licence texts (scripts/licenses/collect.ts) and the image's Debian packages (infra/notices/debian-packages.sh), OPS-14 |
 
 Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
 (emptied to their `package.json`, which `bun install --frozen-lockfile` needs), any `.env*` file, `.git`, tests,
@@ -216,16 +216,20 @@ itself sees the socket; the public page's fetch and image to `localhost:5173` (n
 ones, in the container (A9, under 20 ms added at the 95th percentile; the browser's own load times are recorded too);
 the runner's RPC and
 health ports, the browser proxy's port and the canary's from the browser (the "nothing listens" page, no request at
-the canary, A4); two chats each serving port 3000, each seeing its own server, the first again after the second
-started, and a third chat with none the newest (A3); a project whose run command serves on `PORT`, the coordinator
+the canary, A4); a member typing `bun -e "Bun.serve({ port: 3000, ... })" &` in a chat's terminal, the Browser
+panel (a new tab, `browser-pane:create` and `browser-pane:navigate`, as the panel does) and the agent's `browser_tool` opening
+`http://localhost:3000` (the title and a screenshot), the runner's network not reaching it, then `exit` in the shell
+ending the server and removing its socket, after which the panel gets the "nothing listens" page (RUN-22); two chats
+each serving port 3000, each seeing its own server, the first again after the second started, and a third chat with
+none the newest (A3); a project whose run command serves on `PORT`, the coordinator
 starting a thread whose `run_app` says the app answers and whose report lists its screenshot (A2); and the log (every
 router attempt as `port_router.connect`, no socket path, URL or token). One `PASS` or `FAIL` line per check; exit 1
 on any `FAIL`.
 
 | Option or variable | Default | What |
 |---|---|---|
-| `--model` | `scripted` | `deepseek` also asks `deepseek-chat` (`DEEPSEEK_API_KEY`) in plain words to start the server with `dev_server`, open it and tell the title (the key goes to the runner over RPC only and is never printed) |
-| `--shots` | none | a folder for the browser's screenshots (A1, A3, the DeepSeek chat) |
+| `--model` | `scripted` | `deepseek` also asks `deepseek-chat` (`DEEPSEEK_API_KEY`) in plain words to start the server with `dev_server`, open it and tell the title, then to open a server the member started in that chat's terminal and name its title (RUN-22; the key goes to the runner over RPC only and is never printed) |
+| `--shots` | none | a folder for the browser's screenshots (A1, A3, the terminal server in the panel, the DeepSeek chat) |
 | `--json` | none | write the checks and the measurements (check 27's look, the public page's results, page load times, router results) |
 | `--keep` | off | leave the container |
 | `--rpc-port`, `--health-port` | 9100, 9101 | host ports (the runner's defaults, which A4 opens from the browser) |

@@ -105,13 +105,32 @@ sign-on settings (PLT-18, 5 minutes).
 
 | Route | Method and path | Notes |
 |---|---|---|
-| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address |
+| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address. An email whose domain an organisation verified, with an active identity provider, goes to that provider instead ([single-sign-on.md](single-sign-on.md)) |
 | `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 20 a minute per address, 200 a minute in all |
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName }, csrfToken, session: { id, createdAt, expiresAt } }` |
 | `me.sessions.list` | `GET /api/v1/me/sessions` | the person's active sessions: `id`, `createdAt`, `lastSeenAt`, `userAgent`, `ipPrefix` (/24 or /48, never the address), `current` |
 | `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
 | `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |
+
+## Single sign-on: routing and enforcement
+
+Organisations can sign their people in through their own identity provider (PLT-18, [single-sign-on.md](single-sign-on.md)):
+
+- **Routing.** `auth.signIn` with a `loginHint` whose domain an organisation verified, with an active provider, goes to
+  that provider; `GET /api/v1/auth/sso/:orgSlug` goes to an organisation's provider by name. The sign-in page's
+  "Continue with work email" asks `POST /api/v1/auth/sso/discover` about the typed address (`{ method: 'sso' }` or
+  `'default'`, never which organisation), says when the company's sign-in is next, and starts the sign-in with the
+  address as `loginHint` either way; a failed discovery still signs in, since the server routes by the hint.
+- **Enforcement.** When an organisation enforces its provider, a member at one of its verified domains whose session
+  came from another provider (or who uses a personal API token) gets 403 `sso_required` on the organisation's routes,
+  with `details.signInUrl` (`/api/v1/auth/sso/<slug>?returnTo=/o/<slug>/agents`). The web app's platform client tells
+  the session, which shows `web.signIn.ssoRequired` like a `reauth_required` notice and then goes to that address with
+  `returnTo` set to the page the person was on; the session itself is kept until the new sign-in replaces it. Owners
+  are let in (the break-glass), contractors at other domains are not affected, and
+  `PLATFORM_SSO_ENFORCEMENT_OFF=1` turns it off everywhere ([single-sign-on.md](single-sign-on.md#enforcement)).
+- A session made through an organisation's provider records it (`identity_provider_id`) and ends at most the
+  provider's `sessionMaxHours` after it starts.
 
 ## Errors on `/sign-in?error=…`
 
@@ -128,6 +147,14 @@ sign-on settings (PLT-18, 5 minutes).
 | `account_suspended` | An operator suspended the person (OPS-13, `bun run admin suspend --user`); no session is made and no cookie set | `account_suspended` |
 | `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
 | `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour (OPS-13); existing accounts still sign in from it | `signup_limited` |
+| `sso_unavailable` | `/api/v1/auth/sso/:orgSlug` for an unknown organisation or one without an active identity provider ([single-sign-on.md](single-sign-on.md)) | (none) |
+| `attribute_missing` | An organisation's identity provider sent no usable email address | `attribute_missing` |
+| `seats_full` | Just-in-time membership of an organisation's provider found no free seat; no session is made | `seats_full` |
+
+A SAML response refused by its checks ([single-sign-on.md](single-sign-on.md#what-the-service-checks)) shows
+`token_invalid`, `state_invalid`, `attribute_missing` or `provider_error`, and is audited with the check that refused
+it: `signature_invalid`, `audience_mismatch`, `expired`, `replayed`, `not_in_response_to`, `attribute_missing` or
+`provider_error`.
 
 Every outcome writes an audit row with `org_id = null`: `auth.sign_in.succeeded`, `auth.sign_in.failed` (with the
 reason, never a token or code), `user.created`, `auth.sign_out` and `auth.session.revoked` (by whom, which session).

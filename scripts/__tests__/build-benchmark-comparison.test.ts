@@ -20,6 +20,15 @@ describe('benchmark prompts (ART-64)', () => {
       expect(quoted.length, `${p.id}: ${quoted.join(', ')}`).toBeLessThanOrEqual(p.id === 'tool-calculator' ? 1 : 0)
     }
   })
+
+  test('the calculator\'s payment fact is the real payment, in pence or whole pounds (#553)', () => {
+    const calc = bench.prompts.find((p: { id: string }) => p.id === 'tool-calculator')
+    // £250,000 at 4.5% a year over 25 years, paid monthly
+    const r = 0.045 / 12
+    const payment = 250_000 * r / (1 - (1 + r) ** -300)
+    const pounds = (n: number, digits: number) => n.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    expect(calc.facts.filter((f: string) => !calc.prompt.includes(f))).toEqual([`${pounds(payment, 2)}|${pounds(payment, 0)}`])
+  })
 })
 
 describe('scores', () => {

@@ -112,6 +112,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
+  'runner.aiSettings': 'runner credential: test/ai-settings.integration.ts',
   'runner.events': 'runner credential: test/runner-control.integration.ts',
   'me.notifications.stream': 'Server-Sent Events route: test/notification-stream.integration.ts (every event checked against NotificationStreamEvents)',
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
@@ -119,6 +120,9 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'usage.export': 'stream route: test/usage-api.integration.ts (header, rows parsed as CSV, csvCell, paging past 5000 rows)',
   'specs.collab.socket': 'WebSocket route: src/specs/collab/__tests__/collab.integration.ts (upgrade, refusals, sync)',
   'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
+  'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
+  // OPS-10: an operator route on the internal listener, with the operator token
+  'ops.launchStatus': 'internal listener and the operator token: test/launch-status.integration.ts (every answer parsed with its schema)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -224,6 +228,42 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' }, body: { value: guardedValue(), kind: 'env' } })
     return (await o.c.call('secrets.org.delete', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' } })) ?? 'no content'
+  },
+  // WEB-17: the organisation's shared AI connections and policy.
+  'ai.connections.create': async () => {
+    const o = await shared()
+    return o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-create', name: 'Contract', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } })
+  },
+  'ai.connections.list': async () => {
+    const o = await shared()
+    await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-listed', name: 'Listed', presetId: 'openai', providerType: 'pi', models: ['gpt-4.1'], defaultModel: 'gpt-4.1', apiKey: guardedValue(), workspaceScope: 'all' } })
+    return o.c.call('ai.connections.list', { params: { orgId: o.orgId } })
+  },
+  'ai.connections.update': async () => {
+    const o = await shared()
+    const { connection } = await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-update', name: 'Before', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } })
+    return o.c.call('ai.connections.update', { params: { orgId: o.orgId, connectionId: connection.id }, body: { expectedVersion: connection.version, name: 'After' } })
+  },
+  'ai.connections.rotateKey': async () => {
+    const o = await shared()
+    const { connection } = await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-rotate', name: 'Rotate', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } })
+    return o.c.call('ai.connections.rotateKey', { params: { orgId: o.orgId, connectionId: connection.id }, body: { apiKey: guardedValue() } })
+  },
+  'ai.connections.delete': async () => {
+    const o = await shared()
+    const { connection } = await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-delete', name: 'Delete', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } })
+    return (await o.c.call('ai.connections.delete', { params: { orgId: o.orgId, connectionId: connection.id } })) ?? 'no content'
+  },
+  'ai.policy.get': async () => {
+    const o = await shared()
+    return o.c.call('ai.policy.get', { params: { orgId: o.orgId } })
+  },
+  'ai.policy.put': async () => {
+    const o = await newOrg('ai-policy')
+    return o.c.call('ai.policy.put', {
+      params: { orgId: o.orgId },
+      body: { expectedVersion: 0, allowedModels: ['gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'ask', allowWorkspaceConnections: false, defaultConnectionSlug: null },
+    })
   },
   // PLT-09 workspace secrets, through PLT-07's `workspace` grant resolver: the workspace's owner manages them.
   'secrets.workspace.put': async () => {
@@ -350,6 +390,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const w = await workspace()
     const out = await w.c.call('workspaces.events.list', { params: { orgId: w.orgId, workspaceId: w.id }, query: { limit: 10 } })
     expect(out.items.map((e) => e.toState)).toContain('pending')
+    return out
+  },
+  // SAG-07: a workspace that is not running answers what platform-api kept (`cached: true`)
+  'workspaces.codeIndex.get': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.codeIndex.get', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.cached).toBe(true)
+    expect(out.repositories.map((r) => r.state)).toEqual(['unknown'])
     return out
   },
   'workspaces.access.list': async () => {
@@ -608,6 +656,13 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
     return out
   },
+  'me.notificationPreferences.reset': async () => {
+    const o = await shared()
+    await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.reminder', channel: 'in_app', enabled: false }] } })
+    const out = await o.c.call('me.notificationPreferences.reset', { query: { orgId: o.orgId } })
+    expect(out.items.filter((i) => i.orgId === o.orgId)).toEqual([])
+    return out
+  },
   'storage.usage': async () => {
     const o = await shared()
     const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
@@ -722,7 +777,9 @@ async function addMember(o: Awaited<ReturnType<typeof newOrg>>, role: 'admin' | 
 }
 
 describe('client against the real server', () => {
+  // Every route of ROUTES one after another: past bun's default 5 s once the table grew (WEB-17).
   test('every route with a fixture answers what its schema says; routes without one are listed', async () => {
+    const started = performance.now()
     const skipped: string[] = []
     const elsewhere: string[] = []
     for (const id of Object.keys(ROUTES) as RouteId[]) {
@@ -738,9 +795,9 @@ describe('client against the real server', () => {
       answers.push(JSON.stringify(out))
     }
     console.log(
-      `[contract] ${Object.keys(ROUTES).length - skipped.length - elsewhere.length} routes checked; covered elsewhere: ${elsewhere.join(', ') || 'none'}; skipped (no fixture yet): ${skipped.length ? skipped.join(', ') : 'none'}`,
+      `[contract] ${Object.keys(ROUTES).length - skipped.length - elsewhere.length} routes checked in ${Math.round(performance.now() - started)} ms; covered elsewhere: ${elsewhere.join(', ') || 'none'}; skipped (no fixture yet): ${skipped.length ? skipped.join(', ') : 'none'}`,
     )
-  })
+  }, 60_000)
 
   test('health.ready is typed and answers ready with the database ok', async () => {
     const ready = await client.call('health.ready', {})

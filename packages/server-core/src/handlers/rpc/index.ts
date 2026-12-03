@@ -24,6 +24,7 @@ export { getHealthCheck } from './server'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
+import { registerThreadsWorkItemHandlers } from './threads-work-items'
 import { registerPagesHandlers } from './pages'
 import { registerArtifactsHandlers } from './artifacts'
 import { registerSkillsHandlers } from './skills'
@@ -32,6 +33,7 @@ import { registerCatalogHandlers } from './catalog'
 import { registerMcpConfigHandlers } from './mcp-config'
 import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
+import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -76,6 +78,7 @@ export function registerCoreRpcHandlers(
   registerSettingsHandlers(server, deps)
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
+  registerThreadsWorkItemHandlers(server, deps)
   registerPagesHandlers(server, deps)
   registerArtifactsHandlers(server, deps)
   registerPrWatchHandlers(server, deps)
@@ -87,6 +90,7 @@ export function registerCoreRpcHandlers(
   registerMcpConfigHandlers(server, deps)
   registerMcpServersHandlers(server, deps)
   registerSpecsHandlers(server, deps)
+  registerSpecAgentJobHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)

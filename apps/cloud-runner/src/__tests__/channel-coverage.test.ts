@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 
-const TABLE_FILE = 'packages/shared/src/protocol/cloud-availability.ts'
+const TABLE_FILE = 'packages/protocol/src/cloud-availability.ts'
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-coverage-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
 

@@ -9,6 +9,10 @@
  * - Test accounts and Saved sign-ins of the folder's .nexgile/browser.json
  * - Sites: allow-list and block-list (issue #16, CW-54) and the project's .nexgile/browser.json
  * - Import cookies from Chrome, Edge or Firefox (issue #74, CW-52) ➕
+ *
+ * In the web app (WEB-08) the browser is the workspace runner's: the person's own Chrome (`chromeBrowser`, with "Use
+ * the browser installed on this machine") and cookie import (`browserCookies`) are not offered, so they do not show
+ * (`isMethodAvailable`), and neither do the separate window's two switches (the runner has no window to open).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -33,6 +37,7 @@ import {
 import { BrowserSitesSettings } from './BrowserSitesSettings'
 import { BrowserProjectFileCard, BrowserSavedSignInsSection, BrowserTestAccountsSection, useProjectFile } from './BrowserProjectSettings'
 import { useBrowserSettings } from '@/hooks/useBrowserSettings'
+import { useBrowserPageView, useHostCapabilities } from '@/host'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -45,7 +50,7 @@ function parseSites(input: string): string[] {
 
 /** The Browser settings, kept current when another window changes them. */
 /** Settings > Browser's switches, labelled as in the Coding Agent. */
-function BrowserBehaviourSection({ state, update, onChange }: { state: BrowserSettingsState | null; update: ReturnType<typeof useBrowserSettings>['update']; onChange: () => void }) {
+function BrowserBehaviourSection({ state, update, onChange, ownChrome, windows }: { state: BrowserSettingsState | null; update: ReturnType<typeof useBrowserSettings>['update']; onChange: () => void; ownChrome: boolean; windows: boolean }) {
   const { t } = useTranslation()
   const [check, setCheck] = useState<BrowserEngineCheck | null>(null)
   if (!state) return null
@@ -67,13 +72,15 @@ function BrowserBehaviourSection({ state, update, onChange }: { state: BrowserSe
           checked={enabled}
           onCheckedChange={(value) => { void update({ enabled: value }).then(onChange) }}
         />
-        <SettingsToggle
-          label={t('settings.browser.useSystemChrome.label')}
-          description={t('settings.browser.useSystemChrome.description')}
-          checked={settings.useSystemChrome}
-          disabled={!enabled}
-          onCheckedChange={(value) => set({ useSystemChrome: value })}
-        />
+        {ownChrome && (
+          <SettingsToggle
+            label={t('settings.browser.useSystemChrome.label')}
+            description={t('settings.browser.useSystemChrome.description')}
+            checked={settings.useSystemChrome}
+            disabled={!enabled}
+            onCheckedChange={(value) => set({ useSystemChrome: value })}
+          />
+        )}
         <SettingsToggle
           label={t('settings.browser.checkUiChanges.label')}
           description={t('settings.browser.checkUiChanges.description')}
@@ -88,19 +95,21 @@ function BrowserBehaviourSection({ state, update, onChange }: { state: BrowserSe
           disabled={!enabled}
           onCheckedChange={(value) => set({ showActions: value })}
         />
-        <SettingsToggle
-          label={t('settings.browser.window.label')}
-          description={t('settings.browser.window.description')}
-          checked={settings.window}
-          onCheckedChange={(value) => set({ window: value })}
-        />
-        <SettingsToggle
-          label={t('settings.browser.inlinePanel.label')}
-          description={t('settings.browser.inlinePanel.description')}
-          checked={settings.inlinePanel}
-          disabled={!settings.window}
-          onCheckedChange={(value) => set({ inlinePanel: value })}
-        />
+        {windows && (<>
+          <SettingsToggle
+            label={t('settings.browser.window.label')}
+            description={t('settings.browser.window.description')}
+            checked={settings.window}
+            onCheckedChange={(value) => set({ window: value })}
+          />
+          <SettingsToggle
+            label={t('settings.browser.inlinePanel.label')}
+            description={t('settings.browser.inlinePanel.description')}
+            checked={settings.inlinePanel}
+            disabled={!settings.window}
+            onCheckedChange={(value) => set({ inlinePanel: value })}
+          />
+        </>)}
         <SettingsRow label={t('settings.browser.download.label')} description={t('settings.browser.download.description')}>
           <Button variant="secondary" size="md" onClick={() => { void window.electronAPI.browserSettings.checkBrowser().then(setCheck) }}>
             {t('settings.browser.download.check')}
@@ -327,20 +336,26 @@ export default function BrowserSettingsPage() {
   const { state, update } = useBrowserSettings()
   const project = useProjectFile()
   const [refreshKey, setRefreshKey] = useState(0)
+  const { isMethodAvailable } = useHostCapabilities()
+  // The person's own Chrome and cookie import are the computer's; the web app's browser runs on the runner (WEB-08)
+  const ownChrome = isMethodAvailable('chromeBrowser.getStatus')
+  const cookieImport = isMethodAvailable('browserCookies.listSources')
+  // A session in its own window needs a window on this computer (BRW-13); the runner's browser has none
+  const windows = useBrowserPageView() !== 'stream'
   return (
     <SettingsPage
       title={t('settings.browser.title')}
       description={t('settings.browser.description')}
       actions={<HeaderMenu route={routes.view.settings('browser')} />}
     >
-      <BrowserBehaviourSection state={state} update={update} onChange={() => setRefreshKey(k => k + 1)} />
-      <AgentBrowserSection useSystemChrome={state?.settings.useSystemChrome ?? true} refreshKey={refreshKey} />
+      <BrowserBehaviourSection state={state} update={update} onChange={() => setRefreshKey(k => k + 1)} ownChrome={ownChrome} windows={windows} />
+      {ownChrome && <AgentBrowserSection useSystemChrome={state?.settings.useSystemChrome ?? true} refreshKey={refreshKey} />}
       <BrowserTestAccountsSection project={project} />
       <BrowserSavedSignInsSection project={project} />
       <BrowserSitesSettings>
         <BrowserProjectFileCard project={project} />
       </BrowserSitesSettings>
-      <CookieImportSection />
+      {cookieImport && <CookieImportSection />}
     </SettingsPage>
   )
 }

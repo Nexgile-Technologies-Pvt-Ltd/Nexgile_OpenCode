@@ -8,7 +8,7 @@ import { Icon_Folder } from '@nexgile/ui'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { PATH_SEP, getPathBasename } from '@/lib/platform'
+import { HOST_PATH_SEP, getPathBasename } from '@/lib/platform'
 import { useWorkingDirectoryState } from './use-working-directory-state'
 import { sessionAtomFamily } from '@/atoms/sessions'
 import { sessionFoldersDialogAtom } from '@/atoms/session-folders'
@@ -23,9 +23,10 @@ export function formatPathForDisplay(path: string | undefined, homeDir: string):
   if (homeDir && path.startsWith(homeDir)) {
     const relativePath = path.slice(homeDir.length)
     // Remove leading separator if present, show root separator if empty
-    displayPath = relativePath.startsWith(PATH_SEP)
+    // The host's separator: in the web app the runner's paths, whatever OS the browser is on (WEB-12)
+    displayPath = relativePath.startsWith(HOST_PATH_SEP)
       ? relativePath.slice(1)
-      : (relativePath || PATH_SEP)
+      : (relativePath || HOST_PATH_SEP)
   }
   return `in ${displayPath}`
 }
