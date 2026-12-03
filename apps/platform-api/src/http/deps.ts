@@ -37,6 +37,7 @@ import { createEmailProvider, type EmailProvider } from '../notifications/email/
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
+import { withKnowledgeLimits } from '../knowledge/object-class.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -233,6 +234,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       db,
       store: objectStore,
       env: config.env,
+      // SAG-02: the knowledge class takes KNOWLEDGE_FILE_MAX_BYTES as its size limit
+      classes: withKnowledgeLimits(OBJECT_CLASSES, config.knowledge.fileMaxBytes),
       queue: createJobQueue(db),
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max

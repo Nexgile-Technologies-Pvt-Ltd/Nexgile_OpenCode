@@ -235,6 +235,16 @@ export const FLAGS = [
     enforcedIn: 'code-index/push-events.ts (the push subscriber), code-index/refresh-job.ts (a queued refresh) and code-index/search.ts (searchCode)',
   },
   {
+    key: 'specs.knowledge',
+    description:
+      "Knowledge files (SAG-02): while off, files that finished uploading wait in processing (the ingest job looks again every 10 minutes) and nothing new is converted. Turning it on again processes the waiting files.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

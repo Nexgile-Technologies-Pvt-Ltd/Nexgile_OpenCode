@@ -21,6 +21,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { parseCidr } from './http/safe-fetch.ts'
+import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
@@ -199,6 +200,8 @@ export interface PlatformConfig {
   handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
   specsVersions: SpecsVersionsConfig
+  /** Knowledge files (SAG-02 steps 4 and 5): limits and where files are converted (src/knowledge/config.ts). */
+  knowledge: KnowledgeConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
@@ -1043,6 +1046,7 @@ const EnvSchema = z.object({
   SPECS_VERSIONS_KEEP_ALL_DAYS: int(1, 3650).default(30),
   SPECS_VERSIONS_KEEP_HOURLY_DAYS: int(1, 3650).default(90),
   SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
+  ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
@@ -1922,6 +1926,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 
   // SPC-02: the origins that may open a collaboration socket (default: the API's own allowed origins).
   const collabOrigins: string[] = []
+  const knowledge = knowledgeConfigOf(e, e.NEXGILE_ENV, problems)
   if (e.SPECS_VERSIONS_KEEP_HOURLY_DAYS < e.SPECS_VERSIONS_KEEP_ALL_DAYS) {
     problems.push(`SPECS_VERSIONS_KEEP_HOURLY_DAYS (${e.SPECS_VERSIONS_KEEP_HOURLY_DAYS}) is less than SPECS_VERSIONS_KEEP_ALL_DAYS (${e.SPECS_VERSIONS_KEEP_ALL_DAYS}); hourly versions are kept after every version is`)
   }
@@ -2056,6 +2061,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       activePerOrg: e.HND_CLOUD_RUNS_ACTIVE_PER_ORG,
       orgDailyBudgetUsd: e.HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD,
     },
+    knowledge,
     specsVersions: {
       keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
       keepHourlyDays: e.SPECS_VERSIONS_KEEP_HOURLY_DAYS,
@@ -2190,6 +2196,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_keep_all_days: config.specsVersions.keepAllDays,
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,
+    knowledge_file_max_bytes: config.knowledge.fileMaxBytes,
+    knowledge_project_max_files: config.knowledge.projectMaxFiles,
+    knowledge_org_max_bytes: config.knowledge.orgMaxBytes,
+    knowledge_versions_kept: config.knowledge.versionsKept,
+    knowledge_extract_mode: config.knowledge.extractMode,
+    knowledge_extract_timeout_ms: config.knowledge.extractTimeoutMs,
+    knowledge_ingest_concurrency: config.knowledge.ingestConcurrency,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

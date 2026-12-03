@@ -19,6 +19,7 @@ import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
 import { markUploadRejected, markUploadStored } from '../file-transfers/store.ts'
+import { KNOWLEDGE_OBJECT_CLASS } from '../../knowledge/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -35,7 +36,7 @@ export type ObjectState = (typeof OBJECT_STATES)[number]
 export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout', 'infected'] as const
 export type RejectReason = (typeof REJECT_REASONS)[number]
 
-export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download'] as const
+export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download', 'knowledge'] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
 /** A row of `objects` (migration 0016). */
@@ -75,7 +76,8 @@ export interface ObjectClassSpec {
   maxBytes: number
   /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */
   contentTypes: readonly string[] | 'any'
-  uploadedBy: 'browser' | 'server'
+  /** `both`: a browser through `createUpload` and the server through `putFromServer` (SAG-02's files and notes). */
+  uploadedBy: 'browser' | 'server' | 'both'
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
   retentionDays: number | null
   countsTowardQuota: boolean
@@ -172,6 +174,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     countsTowardQuota: false,
     canRead: creatorOnly,
   },
+  // SAG-02: the versions of knowledge files (from the browser) and notes (from the server), read by whoever may read
+  // the file (src/knowledge/object-class.ts); kept until the file is deleted.
+  knowledge: KNOWLEDGE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

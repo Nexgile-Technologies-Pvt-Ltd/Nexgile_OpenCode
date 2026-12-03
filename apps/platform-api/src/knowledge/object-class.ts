@@ -1,0 +1,100 @@
+/**
+ * PLT-17's `knowledge` object class (SAG-02 step 1): the bytes of each version of a knowledge file, in the `objects`
+ * bucket under the organisation's `knowledge/` prefix, kept until deleted and counted toward the storage quota. Each
+ * object's `owner_ref` is `knowledge_file:<fileId>`.
+ *
+ * - `canRead`: `knowledge.read` on the file (its project's or the organisation's rule, src/knowledge/authz.ts), on
+ *   the route's own transaction; anyone else gets PLT-17's 404.
+ * - `onReady` (in `storage.verify`'s transaction that makes the object `ready`): when the object is the file's
+ *   current version and the file is `uploading`, the file becomes `processing` and `knowledge.ingest` is enqueued.
+ *   An older version that becomes ready late changes nothing (it stays downloadable).
+ * - `onRejected`: the current version's upload was refused (size, type or checksum): the file is `failed` with
+ *   `upload_rejected`.
+ * The class's size limit is KNOWLEDGE_FILE_MAX_BYTES (`withKnowledgeLimits`, used where the service builds its
+ * objects service), so a larger upload is PLT-17's 413 `payload_too_large`.
+ */
+import type { OrgTx, Tx } from '@nexgile/db'
+import type { RequestContext } from '../http/context.ts'
+import type { ObjectClassSpec, ObjectRow } from '../modules/storage/classes.ts'
+import { KNOWLEDGE_FILE_RESOURCE, knowledgeResolvers } from './authz.ts'
+import { DEFAULT_KNOWLEDGE_CONFIG } from './config.ts'
+import { KNOWLEDGE_CONTENT_TYPES } from './limits.ts'
+import { enqueueIngest } from './queue.ts'
+
+const OWNER_REF = /^knowledge_file:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+
+export const ownerRefOf = (fileId: string) => `knowledge_file:${fileId}`
+
+/** The file id of a `knowledge_file:<id>` owner reference, or null. */
+export function fileIdOfOwnerRef(ownerRef: string | null | undefined): string | null {
+  return OWNER_REF.exec(ownerRef ?? '')?.[1] ?? null
+}
+
+const FILE_RESOLVER = knowledgeResolvers().find((r) => r.type === KNOWLEDGE_FILE_RESOURCE)!
+
+/** The class's read rule: `knowledge.read` on the file, for the caller of the route (API token scopes narrow it). */
+export async function canReadKnowledgeObject(ctx: Pick<RequestContext, 'principal' | 'org'>, object: ObjectRow): Promise<boolean> {
+  const fileId = fileIdOfOwnerRef(object.ownerRef)
+  const tx = ctx.org?.tx
+  if (!fileId || !tx || !object.orgId || object.orgId !== tx.orgId) return false
+  const actions = await FILE_RESOLVER.resolve(tx, ctx.principal, { type: KNOWLEDGE_FILE_RESOURCE, id: fileId, orgId: tx.orgId })
+  return actions?.has('knowledge.read') ?? false
+}
+
+interface VersionState {
+  version: number
+  status: string
+  currentVersion: number
+}
+
+async function versionOf(tx: OrgTx | Tx, object: ObjectRow): Promise<(VersionState & { fileId: string }) | null> {
+  const fileId = fileIdOfOwnerRef(object.ownerRef)
+  if (!fileId || !object.orgId) return null
+  const rows = await tx.named('knowledge.object_version')<VersionState>`
+    select v.version, f.status, f.current_version as "currentVersion"
+    from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
+    where v.object_id = ${object.id} and v.file_id = ${fileId} and v.org_id = ${object.orgId}
+    for update of f`
+  return rows[0] ? { ...rows[0], fileId } : null
+}
+
+/** `onReady`: the current version of an uploading file goes to the ingest job. */
+export async function knowledgeObjectReady(tx: OrgTx | Tx, object: ObjectRow): Promise<void> {
+  const v = await versionOf(tx, object)
+  if (!v || v.status !== 'uploading' || v.currentVersion !== v.version) return
+  await tx.named('knowledge.processing')`
+    update knowledge_files set status = 'processing', failed_reason = null, refused_reason = null, updated_at = now()
+    where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
+  await enqueueIngest(tx, { orgId: object.orgId!, fileId: v.fileId, version: v.version })
+}
+
+/** `onRejected`: the current version's upload was refused by PLT-17's checks. */
+export async function knowledgeObjectRejected(tx: OrgTx | Tx, object: ObjectRow): Promise<void> {
+  const v = await versionOf(tx, object)
+  if (!v || v.status !== 'uploading' || v.currentVersion !== v.version) return
+  await tx.named('knowledge.upload_rejected')`
+    update knowledge_files set status = 'failed', failed_reason = 'upload_rejected', updated_at = now()
+    where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
+}
+
+/** The class as PLT-17's registry holds it (classes.ts), with the default size limit. */
+export const KNOWLEDGE_OBJECT_CLASS: ObjectClassSpec = {
+  bucket: 'objects',
+  owner: 'SAG-02',
+  maxBytes: DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes,
+  contentTypes: KNOWLEDGE_CONTENT_TYPES,
+  // Files from the browser (createUpload); notes written in the web app from the server (putFromServer).
+  uploadedBy: 'both',
+  retentionDays: null,
+  countsTowardQuota: true,
+  canRead: canReadKnowledgeObject,
+  onReady: knowledgeObjectReady,
+  onRejected: knowledgeObjectRejected,
+}
+
+/** `classes` with the `knowledge` class's size limit set to KNOWLEDGE_FILE_MAX_BYTES. */
+export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number): T {
+  const spec = classes.knowledge
+  if (!spec) return classes
+  return { ...classes, knowledge: { ...spec, maxBytes: fileMaxBytes } }
+}

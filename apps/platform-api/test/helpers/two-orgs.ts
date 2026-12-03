@@ -26,6 +26,7 @@ import { registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
+import { registerKnowledgeResolvers } from '../../src/knowledge/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
 import { registerVersionResolver } from '../../src/specs/versions/store.ts'
@@ -113,6 +114,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerSuggestionResolver(workspaces.grants)
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver(workspaces.grants)
+  // SAG-02: knowledge files, a project's files and the organisation's files
+  registerKnowledgeResolvers(workspaces.grants)
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
   // SPC-10: the spec_work_item resolver

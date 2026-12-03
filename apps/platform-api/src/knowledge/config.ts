@@ -1,0 +1,131 @@
+/**
+ * The knowledge base's settings (SAG-02 steps 4 and 5), read once at start-up with the rest of the service's
+ * configuration (config.ts spreads `KNOWLEDGE_ENV` into its schema and calls `knowledgeConfigOf`). PLT-11 plans may
+ * lower the limits per organisation later; these are the deployment's defaults.
+ *
+ * Where the converter runs (`KNOWLEDGE_EXTRACT_MODE`, step 5):
+ * - `process`: a child process of platform-api with only PATH and TMPDIR in its environment (no database URL, no
+ *   storage keys). It still shares the container's network, so outside development and test the service logs
+ *   `knowledge.extract_unisolated` once at start-up.
+ * - `service`: the separate extract service (`extract-service.ts`, no database, no secrets but its token, no NAT
+ *   route), at KNOWLEDGE_EXTRACT_URL with KNOWLEDGE_EXTRACT_TOKEN.
+ * Unset, staging and production use `service` when KNOWLEDGE_EXTRACT_URL is set and `process` otherwise (whether
+ * production may launch with `process` is an open decision of the issue); development and test use `process`.
+ */
+import { z } from 'zod'
+
+export const KNOWLEDGE_EXTRACT_MODES = ['process', 'service'] as const
+export type KnowledgeExtractMode = (typeof KNOWLEDGE_EXTRACT_MODES)[number]
+
+export const MiB = 1024 * 1024
+
+export interface KnowledgeConfig {
+  /** KNOWLEDGE_FILE_MAX_BYTES: one file (each version); the `knowledge` object class takes this as its limit. */
+  fileMaxBytes: number
+  /** KNOWLEDGE_PROJECT_MAX_FILES: files of one project (and organisation files of one organisation). */
+  projectMaxFiles: number
+  /** KNOWLEDGE_ORG_MAX_BYTES: bytes of every knowledge version of an organisation. */
+  orgMaxBytes: number
+  /** KNOWLEDGE_VERSIONS_KEPT: versions of a file; the oldest go first, never version 1 or the current one. */
+  versionsKept: number
+  /** KNOWLEDGE_EXTRACT_TIMEOUT_MS: the converter is killed after this (`failed`, `timeout`). */
+  extractTimeoutMs: number
+  /** KNOWLEDGE_EXTRACT_MAX_CHARS: Markdown read from the converter; more is `failed`, `too_large`. */
+  extractMaxChars: number
+  /** KNOWLEDGE_EXTRACT_MAX_RSS_MB: the converter is killed above this resident memory (`too_large`). */
+  extractMaxRssMb: number
+  /** KNOWLEDGE_INGEST_CONCURRENCY: ingest jobs at a time per platform-api instance. */
+  ingestConcurrency: number
+  extractMode: KnowledgeExtractMode
+  /** KNOWLEDGE_EXTRACT_URL: the extract service (`service` mode). */
+  extractUrl: string | null
+  /** KNOWLEDGE_EXTRACT_TOKEN: its bearer token (`service` mode); never logged. */
+  extractToken: string | null
+  /** Whether `extractMode` was chosen without the variable (for the start-up log). */
+  extractModeDefaulted: boolean
+}
+
+export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
+  fileMaxBytes: 50 * MiB,
+  projectMaxFiles: 1000,
+  orgMaxBytes: 5 * 1024 * MiB,
+  versionsKept: 20,
+  extractTimeoutMs: 60_000,
+  extractMaxChars: 2_000_000,
+  extractMaxRssMb: 1024,
+  ingestConcurrency: 2,
+  extractMode: 'process',
+  extractUrl: null,
+  extractToken: null,
+  extractModeDefaulted: true,
+}
+
+/** The largest file a browser may send in one signed PUT (PLT-17's MAX_BROWSER_UPLOAD_BYTES). */
+const MAX_FILE_BYTES = 480 * MiB
+
+const int = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^\d+$/, 'must be a whole number')
+    .transform((v) => Number(v))
+    .pipe(z.number().int().min(min).max(max))
+
+/** The variables, as fields of config.ts's environment schema. */
+export const KNOWLEDGE_ENV = {
+  KNOWLEDGE_FILE_MAX_BYTES: int(1, MAX_FILE_BYTES).default(DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes),
+  KNOWLEDGE_PROJECT_MAX_FILES: int(1, 1_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.projectMaxFiles),
+  KNOWLEDGE_ORG_MAX_BYTES: int(1, Number.MAX_SAFE_INTEGER).default(DEFAULT_KNOWLEDGE_CONFIG.orgMaxBytes),
+  KNOWLEDGE_VERSIONS_KEPT: int(2, 1000).default(DEFAULT_KNOWLEDGE_CONFIG.versionsKept),
+  KNOWLEDGE_EXTRACT_TIMEOUT_MS: int(1000, 3_600_000).default(DEFAULT_KNOWLEDGE_CONFIG.extractTimeoutMs),
+  KNOWLEDGE_EXTRACT_MAX_CHARS: int(1000, 100_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxChars),
+  KNOWLEDGE_EXTRACT_MAX_RSS_MB: int(64, 65_536).default(DEFAULT_KNOWLEDGE_CONFIG.extractMaxRssMb),
+  KNOWLEDGE_INGEST_CONCURRENCY: int(1, 64).default(DEFAULT_KNOWLEDGE_CONFIG.ingestConcurrency),
+  KNOWLEDGE_EXTRACT_MODE: z.enum(KNOWLEDGE_EXTRACT_MODES).optional(),
+  KNOWLEDGE_EXTRACT_URL: z.string().max(2048).optional(),
+  KNOWLEDGE_EXTRACT_TOKEN: z.string().max(512).optional(),
+} as const
+
+const KnowledgeEnvSchema = z.object(KNOWLEDGE_ENV)
+export type KnowledgeEnv = z.output<typeof KnowledgeEnvSchema>
+
+/** The settings from the parsed variables; each problem is pushed to `problems` (start-up then stops). */
+export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string[]): KnowledgeConfig {
+  const cloud = env === 'staging' || env === 'production'
+  const url = e.KNOWLEDGE_EXTRACT_URL?.trim() || null
+  const token = e.KNOWLEDGE_EXTRACT_TOKEN || null
+  const mode: KnowledgeExtractMode = e.KNOWLEDGE_EXTRACT_MODE ?? (cloud && url ? 'service' : 'process')
+  if (mode === 'service') {
+    if (!url) problems.push('KNOWLEDGE_EXTRACT_URL: must be set when KNOWLEDGE_EXTRACT_MODE is service (the extract service, docs/specs/knowledge.md)')
+    else {
+      let parsed: URL | null = null
+      try {
+        parsed = new URL(url)
+      } catch {
+        parsed = null
+      }
+      if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+        problems.push('KNOWLEDGE_EXTRACT_URL: must be an http or https URL without a user name or password')
+      }
+    }
+    if (!token || token.length < 32) problems.push('KNOWLEDGE_EXTRACT_TOKEN: must be set to at least 32 characters when KNOWLEDGE_EXTRACT_MODE is service')
+  }
+  return {
+    fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
+    projectMaxFiles: e.KNOWLEDGE_PROJECT_MAX_FILES,
+    orgMaxBytes: e.KNOWLEDGE_ORG_MAX_BYTES,
+    versionsKept: e.KNOWLEDGE_VERSIONS_KEPT,
+    extractTimeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS,
+    extractMaxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS,
+    extractMaxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB,
+    ingestConcurrency: e.KNOWLEDGE_INGEST_CONCURRENCY,
+    extractMode: mode,
+    extractUrl: url,
+    extractToken: token,
+    extractModeDefaulted: e.KNOWLEDGE_EXTRACT_MODE === undefined,
+  }
+}
+
+/** Whether start-up logs `knowledge.extract_unisolated`: the converter shares platform-api's network outside development and test. */
+export function extractUnisolated(config: Pick<KnowledgeConfig, 'extractMode'>, env: string): boolean {
+  return config.extractMode === 'process' && env !== 'development' && env !== 'test'
+}

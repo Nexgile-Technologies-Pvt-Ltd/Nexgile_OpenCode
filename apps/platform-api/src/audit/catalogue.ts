@@ -18,6 +18,7 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
+import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
   ACCEPTED_DOCUMENTS,
   AI_PERMISSION_MODES,
@@ -1492,6 +1493,69 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ what: z.enum(['spec', 'project']), files: Count, bytes: Bytes }),
     description: "A spec's or a whole project's files were downloaded as a zip in the repository layout (the target is the spec or the project).",
     sample: { what: 'spec', files: 4, bytes: 12_288 },
+  },
+
+  // SAG-02: knowledge files of a project or of the organisation (ids, versions, sizes, types and reason codes; never a
+  // file name, a note's text or a chunk's text, which can hold personal data).
+  'specs.knowledge.file_added': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
+    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
+  },
+  'specs.knowledge.file_renamed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'A knowledge file was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.file_moved': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),
+    description: "A knowledge file was moved between a project and the organisation's own files (null: the organisation).",
+    sample: { from_project_id: '01a2273d-97a2-7000-9e62-918f72541c90', to_project_id: null },
+  },
+  'specs.knowledge.file_deleted': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), versions: Count }),
+    description: 'A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
+  'specs.knowledge.ingest_retried': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count }),
+    description: 'A person asked to convert a failed knowledge file again.',
+    sample: { version: 2 },
+  },
+  'specs.knowledge.file_downloaded': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, size_bytes: Bytes }),
+    description: 'A download link of one version of a knowledge file was handed out (5 minutes, as an attachment).',
+    sample: { version: 1, size_bytes: 3_145_728 },
+  },
+  'specs.knowledge.file_refused': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, rule: Code, line: Count }),
+    description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
+    sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  'specs.knowledge.file_failed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error']) }),
+    description: 'The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable.',
+    sample: { version: 1, reason: 'timeout' },
+  },
+  'specs.knowledge.link_added': {
+    targetType: 'knowledge_link',
+    details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),
+    description: "A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets.",
+    sample: { file_id: '01a2273d-97a2-7000-9e62-918f72541c90', target_type: 'work_item', target_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.knowledge.link_removed': {
+    targetType: 'knowledge_link',
+    details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),
+    description: 'A link between a knowledge file and a work item or a spec document was removed.',
+    sample: { file_id: '01a2273d-97a2-7000-9e62-918f72541c90', target_type: 'document', target_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
 
   // PLT-10: the audit log itself.

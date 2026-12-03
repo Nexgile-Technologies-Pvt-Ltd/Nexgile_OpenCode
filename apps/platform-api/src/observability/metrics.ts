@@ -376,6 +376,10 @@ export interface HttpMetrics {
   specsRepoImports: Counter
   specsRepoImportFiles: Counter
   specsRepoConflicts: Counter
+  /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
+  knowledgeIngest: Counter
+  /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
+  knowledgeIngestSeconds: Histogram
   residentMemory: Gauge
 }
 
@@ -524,6 +528,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoImports: registry.counter('specs_repo_imports_total', 'Imports of specs from a repository, by result (previewed, applied, failed; SPC-13).', ['result']),
     specsRepoImportFiles: registry.counter('specs_repo_import_files_total', 'Files of applied imports, by plan result (new, unchanged, fast_forward, tasks_status_only, merged, conflict, refused; SPC-13).', ['result']),
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
+    knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
+    knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

@@ -90,6 +90,10 @@ import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { registerKnowledgeResolvers } from './knowledge/authz.ts'
+import { extractUnisolated } from './knowledge/config.ts'
+import { extractorFor } from './knowledge/extractor.ts'
+import { registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
@@ -260,6 +264,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSavedViewHooks()
   // SPC-06: a document version resolves to its document's project (idempotent)
   registerVersionResolver()
+  // SAG-02: knowledge files, a project's files and the organisation's files resolve to knowledge.read and knowledge.manage
+  registerKnowledgeResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
@@ -460,6 +466,21 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // WEB-14: unfinished transfers expire after a day; rows go after 30 days
     registerFileTransferJobs(registry, deps.objects)
+    // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
+    registerKnowledgeJobs(registry, {
+      objects: deps.objects,
+      extractor: extractorFor(config.knowledge),
+      config: config.knowledge,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      auditSink: deps.auditSink,
+      metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds },
+    })
+    if (extractUnisolated(config.knowledge, config.env)) {
+      logger.warn('Knowledge files are converted in a child process of platform-api, which shares its network: set KNOWLEDGE_EXTRACT_MODE=service with the extract service', {
+        event: 'knowledge.extract_unisolated',
+        mode: config.knowledge.extractMode,
+      })
+    }
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
     // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse

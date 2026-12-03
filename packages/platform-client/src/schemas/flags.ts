@@ -35,6 +35,7 @@ export const FLAG_KEYS = [
   'specs.pr_sync',
   'specs.repo_sync',
   'specs.code_index',
+  'specs.knowledge',
   'cloud.uploads',
   'cloud.email',
 ] as const
