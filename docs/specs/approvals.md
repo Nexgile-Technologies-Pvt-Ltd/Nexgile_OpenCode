@@ -16,7 +16,8 @@ buttons are what you may do now; Owners and Admins of the project also see **App
 tab beside the document shows the policy and the history.
 
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
-  approve, how many approvals the phase has and needs, and its pending suggestions and open comments. When the phase has the approvals
+  approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
+  and its pending suggestions and open comments. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused

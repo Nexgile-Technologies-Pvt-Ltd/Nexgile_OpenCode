@@ -91,6 +91,14 @@ export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
   })
 }
 
+/**
+ * The revision the Approve dialog approves: the one a 409 `stale_revision` named, once there is one; else the page's
+ * latest read of the phase's document (`StepView.revision`), which the workflow bar takes again as the dialog opens.
+ */
+export function approveRevision(latest: number | null, refusedWith: number | undefined): number | null {
+  return refusedWith ?? latest
+}
+
 export interface Words {
   key: string
   values?: Record<string, string | number>
