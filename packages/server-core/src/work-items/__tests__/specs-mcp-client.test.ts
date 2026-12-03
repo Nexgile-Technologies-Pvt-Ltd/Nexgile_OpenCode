@@ -1,6 +1,6 @@
 /**
  * HND-03 steps 5 and 14: `SpecsMcpClient` against a fake Specs MCP server (the SDK's server and web-standard transport,
- * served by `Bun.serve` on 127.0.0.1; `fake-specs-cloud.ts`). No services, no mocked fetch.
+ * served by `Bun.serve` on 127.0.0.1; `fake-specs-cloud.ts`, `serve-fake-specs-cloud.ts`). No services, no mocked fetch.
  *
  * - One connection per workspace, kept for 5 minutes after its last call (a fake clock), and a new one for a new token.
  * - Every answer is parsed with HND-01's output schema: an unknown key is refused (`invalid_answer`), never passed on.
@@ -17,7 +17,8 @@ import { NEXGILE_SPECS_SOURCE_SLUG } from '@nexgile/shared/cloud/config'
 import { loadSourceConfig, saveSourceConfig, type LoadedSource } from '@nexgile/shared/sources'
 import { isRetryableProblem, retryAfterSeconds, SPECS_CONNECTION_IDLE_MS, SpecsMcpClient, SpecsMcpError, type SpecsWorkspace } from '../specs-mcp-client'
 import { WorkItemsService } from '../service'
-import { DANA, FakeSpecsCloud, ME, MY_KEYS, serveFakeSpecsCloud } from './fake-specs-cloud'
+import { DANA, FakeSpecsCloud, ME, MY_KEYS } from './fake-specs-cloud'
+import { serveFakeSpecsCloud } from './serve-fake-specs-cloud'
 
 let cloud: FakeSpecsCloud
 let address = ''

@@ -24,7 +24,16 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
 ] as const
 
-/** Called when a workspace is signed out of the cloud (M4: the work items outbox drops its entries). */
+/** Called when a workspace signed in to the cloud (the work items outbox sends what waits). */
+const signedInListeners = new Set<(workspaceId: string) => void>()
+
+/** Work items hear of a workspace's sign-in here. */
+export function onCloudSpecsSignedIn(listener: (workspaceId: string) => void): () => void {
+  signedInListeners.add(listener)
+  return () => signedInListeners.delete(listener)
+}
+
+/** Called when a workspace is signed out of the cloud (the work items outbox drops its entries). */
 const signedOutListeners = new Set<(workspaceId: string) => void | Promise<void>>()
 
 /** Work items (and later issues) hear of a workspace's sign-out here. */
@@ -84,8 +93,20 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
   server.handle(RPC_CHANNELS.cloudSpecs.GET_STATUS, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> =>
     service.getStatus(workspaceIdOf(ctx, workspaceId)))
 
-  server.handle(RPC_CHANNELS.cloudSpecs.SIGN_IN, async (ctx, workspaceId: unknown, address: unknown): Promise<CloudSpecsSignInResult> =>
-    service.signIn(workspaceIdOf(ctx, workspaceId), addressOf(address)))
+  server.handle(RPC_CHANNELS.cloudSpecs.SIGN_IN, async (ctx, workspaceId: unknown, address: unknown): Promise<CloudSpecsSignInResult> => {
+    const id = workspaceIdOf(ctx, workspaceId)
+    const result = await service.signIn(id, addressOf(address))
+    if (result.state === 'source_ready') {
+      for (const listener of signedInListeners) {
+        try {
+          listener(id)
+        } catch (error) {
+          deps.platform.logger.warn(`[cloud-account] ${id}: sign-in listener failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
+    return result
+  })
 
   server.handle(RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN, async (ctx, workspaceId?: unknown): Promise<CloudSpecsStatus> => {
     service.account.cancelSignIn()

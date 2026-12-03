@@ -1415,6 +1415,8 @@ export const RPC_CHANNELS = {
     START_THREAD: 'workItems:startThread',
     START_SPEC_TASK: 'workItems:startSpecTask',
     LOCAL_TARGETS: 'workItems:localTargets',
+    /** Send again what waits for an item: its outbox entries and a comment shown as Not sent */
+    RETRY: 'workItems:retry',
     /** Push: an item changed (its key), or the list (null) */
     CHANGED: 'workItems:changed',
   },

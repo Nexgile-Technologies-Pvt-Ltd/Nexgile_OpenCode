@@ -1203,13 +1203,14 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudSpecs:setAddress': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
   'cloudSpecs:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
 
-  // workItems (7): Work items on the desktop (HND-03).
+  // workItems (8): Work items on the desktop (HND-03).
   'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:get': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:setStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:startThread': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:startSpecTask': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:localTargets': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
+  'workItems:retry': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
   'workItems:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },
 
   // cloudWorkspace (9): The cloud workspace's connected repositories (RUN-03), their trust (RUN-05), its AI provider policy (RUN-11), its egress check and its source list (WEB-16).

@@ -10,6 +10,7 @@ import type {
   CloudWorkItemType,
   WorkItemsListFilter,
   WorkItemsProblem,
+  WorkItemStartRefusal,
 } from '@nexgile/shared/cloud/work-items'
 import { CLOUD_WORK_ITEM_STATUSES } from '@nexgile/shared/cloud/work-items'
 
@@ -138,3 +139,26 @@ export function isOpenableUrl(url: string | null | undefined): url is string {
     return false
   }
 }
+
+/** The refusals of **Start** the view words itself; any other shows the service's message. */
+const START_REFUSAL_KEYS: Record<string, string> = {
+  no_target: 'specs.workItems.desktop.refusal.noTarget',
+  several_targets: 'specs.workItems.desktop.refusal.severalTargets',
+  not_a_target: 'specs.workItems.desktop.refusal.severalTargets',
+  not_trusted: 'specs.workItems.desktop.refusal.notTrusted',
+  folder_not_trusted: 'specs.workItems.desktop.refusal.notTrusted',
+  no_spec_task: 'specs.workItems.desktop.refusal.noSpecTask',
+  already_running: 'specs.workItems.desktop.refusal.alreadyRunning',
+  threads_off: 'specs.workItems.desktop.refusal.threadsOff',
+}
+
+/** A refusal of **Start** in the view's words: its key and values (a folder by its name). */
+export function startRefusalView(refusal: WorkItemStartRefusal): { key: string; values?: Record<string, string> } {
+  const key = START_REFUSAL_KEYS[refusal.code]
+  if (!key) return { key: 'specs.workItems.desktop.refusal.other', values: { message: refusal.message } }
+  if (refusal.folder) return { key, values: { folder: refusal.folder.split(/[\\/]/).filter(Boolean).pop() ?? refusal.folder } }
+  return { key }
+}
+
+/** The refusal codes the view words (for the en.json check). */
+export const START_REFUSAL_CODES = Object.keys(START_REFUSAL_KEYS)

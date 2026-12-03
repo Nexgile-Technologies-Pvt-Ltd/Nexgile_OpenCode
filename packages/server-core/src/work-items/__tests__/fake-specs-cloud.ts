@@ -2,15 +2,16 @@
  * A fake Nexgile Cloud for HND-03's tests: HND-01's Specs MCP server (the ten tools, built with the SDK's `McpServer`
  * and `WebStandardStreamableHTTPServerTransport`, one server per request as platform-api runs it: stateless, JSON
  * answers) and HND-06's OAuth 2.1 endpoints (metadata, an authorize that approves at once, token with rotation,
- * revoke). It is a Web-standard `handle(Request): Promise<Response>`, so `Bun.serve` (unit tests) and Node's http server
- * (`apps/electron/e2e/support/fake-specs-cloud.ts`) can both serve it.
+ * revoke). It is a Web-standard `handle(Request): Promise<Response>`, so `Bun.serve` (unit tests,
+ * `serve-fake-specs-cloud.ts`) and Node's http server (`apps/electron/e2e/support/fake-specs-cloud.ts`) can both serve it.
  *
  * Fixture: organisation `acme-dev`, projects NEX ("Specs demo") and WEB ("Web app"), 30 items (NEX-1 to NEX-15, WEB-1 to
  * WEB-15), 12 of them assigned to the signed-in person (`ME`) and none of those done or canceled; NEX-2 "Add a health
  * check" names the repository `acme/web`; NEX-3 is Dana's.
  *
  * What a test can change: `validTokens` (bearer tokens the MCP endpoint takes), `queueHttp` (the next POSTs' HTTP
- * answers: 503 `mcp_disabled`, 403 `legal_not_accepted`, 429 with `Retry-After`, 401), `extraKey` (each answer
+ * answers: 503 `mcp_disabled`, 403 `legal_not_accepted`, 429 with `Retry-After`, 401), `answerAll` (every POST's HTTP
+ * answer until it is null again), `extraKey` (each answer
  * carries a key HND-01's schema does not have), `activeRuns` (items with another person's cloud run). What it reads:
  * `initializes`, `calls` (tool name and arguments), `comments`, `pullRequests`, `httpAnswers` (statuses answered).
  */
@@ -124,6 +125,8 @@ export class FakeSpecsCloud {
   readonly validTokens = new Set<string>()
   /** The next POSTs to /mcp answer these, in order. */
   readonly httpQueue: FakeHttpAnswer[] = []
+  /** Every POST to /mcp answers this (after the queue), until it is null again. */
+  answerAll: FakeHttpAnswer | null = null
   /** Every answer carries a key HND-01's schema does not have. */
   extraKey = false
   /** Items with another person's active cloud run (`run_active`). */
@@ -279,7 +282,7 @@ export class FakeSpecsCloud {
         'WWW-Authenticate': `Bearer resource_metadata="${this.address}/.well-known/oauth-protected-resource/mcp"`,
       })
     }
-    const queued = this.httpQueue.shift()
+    const queued = this.httpQueue.shift() ?? this.answerAll
     if (queued) {
       const headers: Record<string, string> = queued.retryAfter ? { 'Retry-After': queued.retryAfter } : {}
       return this.httpError(queued.status, queued.code ?? 'error', `Fake answer ${queued.status}`, headers)
@@ -446,11 +449,4 @@ export class FakeSpecsCloud {
         return refuse('not_found', 'No such document.')
     }
   }
-}
-
-/** Serves a fake on 127.0.0.1 with `Bun.serve` (unit tests). */
-export function serveFakeSpecsCloud(cloud = new FakeSpecsCloud()): { cloud: FakeSpecsCloud; address: string; stop: () => void } {
-  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: request => cloud.handle(request) })
-  cloud.address = `http://127.0.0.1:${server.port}`
-  return { cloud, address: cloud.address, stop: () => server.stop(true) }
 }

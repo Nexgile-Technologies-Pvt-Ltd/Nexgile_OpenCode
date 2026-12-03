@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-907 channels.
+908 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 712 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 141 | |
+| Not offered | 142 | |
 
 ### Planned, by issue
 
@@ -1921,7 +1921,7 @@ Not offered:
 
 ### workItems
 
-7 channels: 0 work, 7 not offered.
+8 channels: 0 work, 8 not offered.
 
 Not offered:
 
@@ -1933,6 +1933,7 @@ Not offered:
 | `workItems:startThread` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 | `workItems:startSpecTask` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 | `workItems:localTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:retry` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 | `workItems:changed` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 
 ### cloudWorkspace

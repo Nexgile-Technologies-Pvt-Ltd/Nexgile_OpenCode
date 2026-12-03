@@ -453,6 +453,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.workItems.START_THREAD,
   RPC_CHANNELS.workItems.START_SPEC_TASK,
   RPC_CHANNELS.workItems.LOCAL_TARGETS,
+  RPC_CHANNELS.workItems.RETRY,
   RPC_CHANNELS.workItems.CHANGED,
 ])
 

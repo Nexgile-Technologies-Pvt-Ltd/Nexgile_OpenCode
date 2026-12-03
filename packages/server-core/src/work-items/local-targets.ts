@@ -2,11 +2,13 @@
  * Where a work item can run on this computer (HND-03, issue #435, step 7): the workspace's projects whose folder is a
  * git checkout with an `origin` remote naming one of the item's repositories.
  *
- * `git remote get-url origin` runs with `Bun.spawn` and an argument array (no shell). Remote URLs are read in their
+ * `git remote get-url origin` runs with Node's `execFile` and an argument array (no shell), so it works in the desktop's
+ * main process (Node) as in Bun. Remote URLs are read in their
  * usual forms (`https://host/owner/name(.git)`, `ssh://git@host:port/owner/name.git`, `git@host:owner/name.git`) and
  * compared with `get_work_item`'s `repositories[].fullName` on `owner/name`, case-insensitively and ignoring the host,
  * so a clone from OPS-01's fake GitHub on `127.0.0.1:4110` matches `acme/web` too.
  */
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
@@ -53,21 +55,18 @@ export function remoteNamesRepository(remote: string, fullName: string): boolean
 /** The folder's `origin` URL, or null (not a git folder, no origin, git missing or too slow). */
 export async function originUrlOf(folder: string): Promise<string | null> {
   if (!existsSync(folder)) return null
-  try {
-    const child = Bun.spawn(['git', 'remote', 'get-url', 'origin'], {
-      cwd: folder,
-      stdin: 'ignore',
-      stdout: 'pipe',
-      stderr: 'ignore',
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    })
-    const timer = setTimeout(() => child.kill(), GIT_TIMEOUT_MS)
-    const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
-    clearTimeout(timer)
-    return code === 0 ? text.trim() || null : null
-  } catch {
-    return null
-  }
+  return new Promise(resolve => {
+    try {
+      execFile('git', ['remote', 'get-url', 'origin'], {
+        cwd: folder,
+        timeout: GIT_TIMEOUT_MS,
+        windowsHide: true,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      }, (error, stdout) => resolve(error ? null : String(stdout).trim() || null))
+    } catch {
+      resolve(null)
+    }
+  })
 }
 
 export interface LocalProjectFolder {

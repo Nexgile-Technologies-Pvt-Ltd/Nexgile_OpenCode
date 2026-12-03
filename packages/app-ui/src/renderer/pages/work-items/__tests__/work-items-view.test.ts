@@ -14,6 +14,8 @@ import {
   projectFilterValue,
   projectOfFilter,
   projectOfItem,
+  START_REFUSAL_CODES,
+  startRefusalView,
   STATUS_LABEL_KEYS,
   statusesOf,
   TYPE_LABEL_KEYS,
@@ -47,6 +49,7 @@ describe('work items view', () => {
       ...Object.values(TYPE_LABEL_KEYS),
       ...PROBLEMS.map(problem => problemView(problem).key),
       ...['open', 'draft', 'merged', 'closed'].map(state => `specs.workItems.pr.${state}`),
+      ...[...START_REFUSAL_CODES, 'paused'].map(code => startRefusalView({ code, message: 'x' }).key),
     ]
     expect(keys.filter(key => !(key in english))).toEqual([])
     expect(Object.keys(STATUS_LABEL_KEYS).sort()).toEqual([...CLOUD_WORK_ITEM_STATUSES].sort())
@@ -84,6 +87,12 @@ describe('work items view', () => {
     expect(projectOfFilter('all')).toBeNull()
     expect(projectOfItem([project], { organisation: 'acme-dev', key: 'NEX-12' })).toBe(project)
     expect(projectOfItem([project], { organisation: 'other', key: 'NEX-12' })).toBeUndefined()
+  })
+
+  it('words the refusals of Start, a folder by its name, and any other by its message', () => {
+    expect(startRefusalView({ code: 'not_trusted', message: 'x', folder: '/home/edith/code/web' })).toEqual({ key: 'specs.workItems.desktop.refusal.notTrusted', values: { folder: 'web' } })
+    expect(startRefusalView({ code: 'no_target', message: 'x' })).toEqual({ key: 'specs.workItems.desktop.refusal.noTarget' })
+    expect(startRefusalView({ code: 'daily_cap', message: 'The daily cap of 20 threads is reached.' })).toEqual({ key: 'specs.workItems.desktop.refusal.other', values: { message: 'The daily cap of 20 threads is reached.' } })
   })
 
   it('opens only web addresses in the browser', () => {

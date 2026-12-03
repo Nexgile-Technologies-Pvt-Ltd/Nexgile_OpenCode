@@ -111,7 +111,7 @@ export interface WorkItemsListFilter {
 
 export type WorkItemsListResult = WorkItemsResult<{ items: CloudWorkItemSummary[]; nextCursor: string | null; projects: CloudSpecProject[] }>
 
-/** A run of the item started on this computer (M4: a thread or a spec task) and what it last did to the item. */
+/** A run of the item started on this computer (a thread or a spec task) and what it last did to the item. */
 export interface WorkItemLocalRun {
   kind: 'thread' | 'spec_task'
   projectId: string
@@ -119,9 +119,13 @@ export interface WorkItemLocalRun {
   specName?: string
   taskId?: string
   startedAt: string
+  /** The thread was resolved or the task is done: the run tells the cloud nothing more. */
+  ended?: boolean
+  /** The item was not found any more (deleted, or access lost): the run stopped telling the cloud. */
+  gone?: boolean
   /** A person changed the item's status since this run last set it: the run sets no status any more. */
   statusSetByPeople?: boolean
-  /** The last change the run could not send (kept in the outbox, or a comment shown as Not sent). */
+  /** What waits: a status or pull request link in the outbox, a comment shown as Not sent (with Retry). */
   pending?: { status?: DesktopSetStatus | 'blocked'; prUrl?: string; commentNotSent?: boolean }
 }
 
@@ -155,13 +159,15 @@ export interface WorkItemStartOptions {
 
 /**
  * Why a start was refused here (no cloud problem): `no_target` (no local project has the repository: choose a folder),
- * `several_targets` (say which project), `not_trusted` (the folder needs the trust prompt), `no_spec_task` (no
- * `_Item: <KEY>_` task line in the project's specs), or a refusal of the threads service (`threads_off`, `paused`,
- * `daily_cap`, `cost_limit`, …) with its message.
+ * `several_targets` (say which project), `not_a_target` (the project named is not a checkout of the item's
+ * repository), `not_trusted` (the folder needs the trust prompt), `no_spec_task` (no `_Item: <KEY>_` task line in the
+ * project's specs), `already_running` (the item runs here the other way), `spec_run_failed`, or a refusal of the
+ * threads service (`threads_off`, `paused`, `daily_cap`, `cost_limit`, …) with its message.
  */
 export type WorkItemStartRefusal = { code: string; message: string; folder?: string }
 
 export type WorkItemStartResult =
-  | { ok: true; projectId: string; threadId?: string; specName?: string; taskId?: string }
+  /** `already`: the item's run on this computer was still going, and nothing new started (at most one at a time). */
+  | { ok: true; projectId: string; threadId?: string; specName?: string; taskId?: string; already?: boolean }
   | { ok: false; problem: WorkItemsProblem }
   | { ok: false; refused: WorkItemStartRefusal }

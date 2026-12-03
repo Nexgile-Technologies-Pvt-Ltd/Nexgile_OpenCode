@@ -128,7 +128,7 @@ function makeService(over: { workItemChanged?: boolean } = {}): ThreadsService {
     worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
     idleSweepMs: 0,
     retries: false,
-    ...(over.workItemChanged === false ? {} : { workItemChanged: (change: WorkItemThreadChanged) => { emitted.push(change) }, workItemEventTimers: timers }),
+    ...(over.workItemChanged === false ? { workItemEventTimers: timers } : { workItemChanged: (change: WorkItemThreadChanged) => { emitted.push(change) }, workItemEventTimers: timers }),
   } as never)
 }
 
@@ -436,6 +436,19 @@ describe('what a work item thread tells the platform (2 s apart, the latest wins
     expect(service.workItemEvents).toBeNull()
     expect((await start()).ok).toBe(true)
     expect(emitted).toHaveLength(0)
+  })
+
+  it('HND-03: the desktop follows its runs through onWorkItemThreadChanged, without the host hook', async () => {
+    service = makeService({ workItemChanged: false })
+    const heard: WorkItemThreadChanged[] = []
+    const off = service.onWorkItemThreadChanged(change => { heard.push(change) })
+    expect(service.workItemEvents).not.toBeNull()
+    const result = await start({ input: input({ item: { ...ITEM, runId: 'desktop-0123456789abcdef0123456789abcdef' } }) })
+    if (!result.ok) throw new Error(result.message)
+    expect(heard.map(e => [e.runId, e.state])).toEqual([['desktop-0123456789abcdef0123456789abcdef', 'queued']])
+    expect(emitted).toHaveLength(0)
+    off()
+    service.workItemEvents?.dispose()
   })
 
   describe('WorkItemThreadEvents', () => {

@@ -253,6 +253,7 @@ export const CHANNEL_MAP = {
   startWorkItemThread: invoke(RPC_CHANNELS.workItems.START_THREAD),
   startWorkItemSpecTask: invoke(RPC_CHANNELS.workItems.START_SPEC_TASK),
   getWorkItemLocalTargets: invoke(RPC_CHANNELS.workItems.LOCAL_TARGETS),
+  retryWorkItem: invoke(RPC_CHANNELS.workItems.RETRY),
   onWorkItemsChanged: listener(RPC_CHANNELS.workItems.CHANGED),
 
   // OpenTelemetry export (#80)

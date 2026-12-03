@@ -1,8 +1,9 @@
 /**
  * A work item's page in the desktop (HND-03, #435): title, status, the brief (other people's text: the app's Markdown
  * view with raw HTML shown as text and no preview blocks, links opened only in the browser), the acceptance criteria,
- * dependencies and links, **Set status** (In progress or In review only), **Open in browser**, and where the item can
- * run on this computer (the local projects checked out from its repository).
+ * dependencies and links, **Set status** (In progress or In review only), **Open in browser**, where the item can
+ * run on this computer (the local projects checked out from its repository) with **Start as a thread** and **Start as a
+ * spec task** (`WorkItemRun.tsx`).
  *
  * Status changes are announced (`aria-live="polite"`); a refusal because someone else works on the item names them and
  * offers **Take over**.
@@ -17,6 +18,7 @@ import { DESKTOP_SET_STATUSES } from '@nexgile/shared/cloud/work-items'
 import { StatusPill } from './WorkItemList'
 import { isOpenableUrl, PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS, TYPE_LABEL_KEYS } from './work-items-view'
 import { ProblemNote } from './ProblemNote'
+import { WorkItemRun } from './WorkItemRun'
 
 /** Preview blocks a brief never renders (its HTML, PDFs, images and nested Markdown previews). */
 const UNTRUSTED_PREVIEW_BLOCKS = new Set(['markdown-preview', 'html-preview', 'pdf-preview', 'image-preview'] as const)
@@ -103,7 +105,7 @@ export function WorkItemDetail({
     try {
       const result = await window.electronAPI.setWorkItemStatus(workspaceId, itemKey, status, { organisation, ...(takeOver ? { takeOver: true } : {}) })
       if (result.ok) {
-        setAnnouncement(t('specs.workItems.desktop.statusSet', { status: t(STATUS_LABEL_KEYS[result.status]) }))
+        setAnnouncement(t(result.queued ? 'specs.workItems.desktop.queuedStatus' : 'specs.workItems.desktop.statusSet', { status: t(STATUS_LABEL_KEYS[result.status]) }))
         await load()
       } else {
         setStatusProblem({ problem: result.problem, status })
@@ -260,6 +262,17 @@ export function WorkItemDetail({
               </li>
             ))}
           </ul>
+        )}
+        {(repositories.length > 0 || loaded.specTask || loaded.run) && (
+          <WorkItemRun
+            key={`${organisation}/${item.key}`}
+            workspaceId={workspaceId}
+            organisation={organisation}
+            loaded={loaded}
+            onChanged={() => void load()}
+            announce={setAnnouncement}
+            onSignIn={onRetrySignIn}
+          />
         )}
       </Section>
     </article>

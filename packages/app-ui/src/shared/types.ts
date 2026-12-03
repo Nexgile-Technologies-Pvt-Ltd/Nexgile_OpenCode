@@ -1201,6 +1201,8 @@ export interface ElectronAPI {
   startWorkItemThread(workspaceId: string, key: string, options?: import('@nexgile/shared/cloud/work-items').WorkItemStartOptions): Promise<import('@nexgile/shared/cloud/work-items').WorkItemStartResult>
   startWorkItemSpecTask(workspaceId: string, key: string, options?: import('@nexgile/shared/cloud/work-items').WorkItemStartOptions): Promise<import('@nexgile/shared/cloud/work-items').WorkItemStartResult>
   getWorkItemLocalTargets(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsResult<{ targets: import('@nexgile/shared/cloud/work-items').WorkItemLocalTarget[] }>>
+  /** Send again what waits for an item: its outbox entries and a comment shown as Not sent */
+  retryWorkItem(workspaceId: string, key: string, organisation?: string): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsResult<{ sent: boolean }>>
   /** A work item changed (its key), or the workspace's list (null) */
   onWorkItemsChanged(callback: (workspaceId: string, key: string | null) => void): () => void
 

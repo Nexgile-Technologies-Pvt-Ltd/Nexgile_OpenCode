@@ -5,7 +5,7 @@
  *
  * Every answer is `{ ok: true, … }` or `{ ok: false, problem }` (`WorkItemsProblem`, worded by the view): the cloud
  * being off, unreachable or refusing never throws to the renderer. Nothing here starts work by itself: only the
- * person's **Start** does (M4).
+ * person's **Start** does (`desktop-service.ts`).
  */
 import { randomUUID } from 'node:crypto'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -156,12 +156,13 @@ export class WorkItemsService {
     const workspace = this.workspace(workspaceId)
     return this.answer(async () => {
       const item = await this.readItem(workspace, key, organisation)
-      return { item: workItemDetailOf(item), targets: await this.targetsFor(workspace, item), ...(await this.localState(workspace, item)) }
+      const targets = await this.targetsFor(workspace, item)
+      return { item: workItemDetailOf(item), targets, ...(await this.localState(workspace, item, targets)) }
     })
   }
 
-  /** What this computer adds to an item's page (M4: a run started here, a spec task, a queued change). */
-  protected async localState(_workspace: SpecsWorkspace, _item: GetItemOutput): Promise<Omit<Extract<WorkItemGetResult, { ok: true }>, 'ok' | 'item' | 'targets'>> {
+  /** What this computer adds to an item's page (`desktop-service.ts`: a run started here, a spec task, a queued change). */
+  protected async localState(_workspace: SpecsWorkspace, _item: GetItemOutput, _targets: WorkItemLocalTarget[]): Promise<Omit<Extract<WorkItemGetResult, { ok: true }>, 'ok' | 'item' | 'targets'>> {
     return {}
   }
 
@@ -183,27 +184,28 @@ export class WorkItemsService {
   ): Promise<WorkItemSetStatusResult> {
     if (!(DESKTOP_SET_STATUSES as readonly string[]).includes(status)) throw new Error(`The desktop sets only ${DESKTOP_SET_STATUSES.join(' and ')}`)
     const workspace = this.workspace(workspaceId)
+    const requestId = newRequestId()
     const result = await this.answer(async () => {
       const answer = await this.client.call(workspace, 'update_work_item_status', {
         item: key,
         status,
         ...(options.organisation ? { organisation: options.organisation } : {}),
         ...(options.takeOver ? { takeOver: true } : {}),
-        requestId: newRequestId(),
+        requestId,
       })
       this.log('info', `${workspace.id} ${key}: status ${answer.status}`)
       return { status: answer.status }
     })
     if (result.ok) this.changed(workspace.id, key)
-    return this.afterSetStatus(workspace, key, status, options, result)
+    return this.afterSetStatus(workspace, key, status, { ...options, requestId }, result)
   }
 
-  /** M4: a change the cloud could not take now goes to the outbox. */
+  /** The desktop's service (`desktop-service.ts`): a change the cloud could not take now goes to the outbox. */
   protected async afterSetStatus(
     _workspace: SpecsWorkspace,
     _key: string,
     _status: DesktopSetStatus,
-    _options: { organisation?: string; takeOver?: boolean },
+    _options: { organisation?: string; takeOver?: boolean; requestId: string },
     result: WorkItemSetStatusResult,
   ): Promise<WorkItemSetStatusResult> {
     return result

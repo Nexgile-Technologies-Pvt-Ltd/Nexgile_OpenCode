@@ -284,6 +284,8 @@ export class ThreadsService {
   private notifierInstance: ThreadNotifier | null = null
   private statusBoardInstance: StatusBoardKeeper | null = null
   private workItemEventsInstance: WorkItemThreadEvents | null = null
+  /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
+  private readonly workItemListeners = new Set<(change: WorkItemThreadChanged) => void>()
   private githubEventsInstance: GitHubEventWatcher | null = null
   /** The hourly look at the open projects' idle threads (resolved after 7 days). */
   private idleSweep: ReturnType<typeof setInterval> | null = null
@@ -1819,17 +1821,37 @@ export class ThreadsService {
     this.workItemEvents?.changed(workspaceId, projectId)
   }
 
-  /** HND-02: what work item threads tell the platform; null where the host takes none (the desktop). */
+  /**
+   * HND-03: follow work item threads' changes in this process (the desktop app's runs of its work items, which the
+   * host's `workItemChanged` does not take there). Same changes, same 2 s spacing. Returns the unsubscribe.
+   */
+  onWorkItemThreadChanged(listener: (change: WorkItemThreadChanged) => void): () => void {
+    this.workItemListeners.add(listener)
+    return () => {
+      this.workItemListeners.delete(listener)
+    }
+  }
+
+  /** HND-02: what work item threads tell the platform (and HND-03's listeners); null where no one takes them. */
   get workItemEvents(): WorkItemThreadEvents | null {
-    const emit = this.host.workItemChanged
-    if (!emit) return null
+    if (!this.host.workItemChanged && this.workItemListeners.size === 0) return null
     this.workItemEventsInstance ??= new WorkItemThreadEvents({
       project: (workspaceId, projectId) => {
         const root = this.host.resolveWorkspaceRoot(workspaceId)
         const project = root ? loadProjectById(root, projectId) : null
         return root && project ? { root, slug: project.config.slug } : null
       },
-      emit,
+      // The host's hook is read at each change (the cloud runner may install it after the service was made)
+      emit: (change) => {
+        this.host.workItemChanged?.(change)
+        for (const listener of [...this.workItemListeners]) {
+          try {
+            listener(change)
+          } catch (error) {
+            this.host.log?.warn(`[threads] a work item listener failed: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+      },
       ...(this.host.log ? { log: this.host.log } : {}),
       ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
     })
@@ -1849,13 +1871,36 @@ export function configureThreadsService(factory: () => ThreadsServiceHost): void
   hostFactory = factory
 }
 
+const startListeners = new Set<(service: ThreadsService) => void>()
+
 export function getThreadsService(): ThreadsService {
   if (!instance) {
     if (!hostFactory) throw new Error('Threads service is not configured')
-    instance = new ThreadsService(hostFactory())
-    instance.host.log?.info('[threads] service started')
+    const made = new ThreadsService(hostFactory())
+    instance = made
+    made.host.log?.info('[threads] service started')
+    for (const listener of [...startListeners]) listener(made)
   }
   return instance
+}
+
+/**
+ * HND-03: `fn` runs once the service is made (at once when it already is), without making it: the desktop's work
+ * items follow their threads only once something started the service. Returns the unsubscribe.
+ */
+export function whenThreadsServiceStarts(fn: (service: ThreadsService) => void): () => void {
+  if (instance) {
+    fn(instance)
+    return () => {}
+  }
+  const once = (service: ThreadsService) => {
+    startListeners.delete(once)
+    fn(service)
+  }
+  startListeners.add(once)
+  return () => {
+    startListeners.delete(once)
+  }
 }
 
 export function threadsServiceStarted(): boolean {
@@ -1866,4 +1911,5 @@ export function threadsServiceStarted(): boolean {
 export function resetThreadsServiceForTests(): void {
   instance = null
   hostFactory = null
+  startListeners.clear()
 }
