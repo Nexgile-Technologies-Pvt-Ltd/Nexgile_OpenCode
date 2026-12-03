@@ -112,3 +112,22 @@ variable "frames_only" {
     error_message = "web-frames needs frames_only = true and no API origin or path routes (it serves frame.html and its kit only); web-static needs frames_only = false."
   }
 }
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
+  }
+}

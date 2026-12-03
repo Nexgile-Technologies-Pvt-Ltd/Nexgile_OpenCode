@@ -81,3 +81,22 @@ variable "email" {
     error_message = "email needs a domain in the zone, an SPF record starting v=spf1 and ending -all or ~all, at least one DKIM selector, a DMARC policy of none, quarantine or reject, and an optional report address."
   }
 }
+
+variable "oci" {
+  description = "Oracle Cloud only: the tenancy, the environment's compartment and the region, which the OCI provider cannot tell a module (each environment has its own compartment, ADR 0002). Null on the other clouds, which ignore it."
+  type = object({
+    tenancy_id     = string
+    compartment_id = string
+    region         = string
+  })
+  default = null
+  validation {
+    condition = var.oci == null || try(
+      can(regex("^ocid1\\.tenancy\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.tenancy_id)) &&
+      can(regex("^ocid1\\.(compartment|tenancy)\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$", var.oci.compartment_id)) &&
+      can(regex("^[a-z]+-[a-z]+-[0-9]+$", var.oci.region)),
+      false
+    )
+    error_message = "oci must be null, or set tenancy_id to the tenancy's OCID, compartment_id to a compartment OCID (ocid1.compartment.oc1..<id>) and region to a region identifier (us-ashburn-1)."
+  }
+}

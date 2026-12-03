@@ -155,10 +155,10 @@ describe('infra/tofu module contracts (static)', () => {
         expect(tests.length).toBeGreaterThanOrEqual(1)
       })
 
-      it('declares the inputs and outputs of OPS-02 step 2, plus env and tags', () => {
+      it('declares the inputs and outputs of OPS-02 step 2, plus env, tags and oci (D2)', () => {
         const inputs = names(file('variables.tf'), 'variable')
         const outputs = names(file('outputs.tf'), 'output')
-        for (const input of [...CONTRACTS[m].inputs, 'env', 'tags']) expect({ module: m, input, declared: inputs.includes(input) }).toEqual({ module: m, input, declared: true })
+        for (const input of [...CONTRACTS[m].inputs, 'env', 'tags', 'oci']) expect({ module: m, input, declared: inputs.includes(input) }).toEqual({ module: m, input, declared: true })
         for (const output of [...CONTRACTS[m].outputs, 'tags']) expect({ module: m, output, declared: outputs.includes(output) }).toEqual({ module: m, output, declared: true })
       })
 
