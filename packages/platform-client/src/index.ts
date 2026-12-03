@@ -23,7 +23,8 @@
  * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
- * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
+ * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
+ * - the Specs MCP endpoint (`MCP_ROUTES`, HND-01); its tools' schemas are in `@nexgile/platform-client/mcp-tools`.
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -50,6 +51,7 @@ export * from './schemas/invitations.ts'
 export * from './schemas/keys.ts'
 export * from './schemas/legal.ts'
 export * from './schemas/me.ts'
+export * from './schemas/mcp.ts'
 export * from './schemas/members.ts'
 export * from './schemas/notifications.ts'
 export * from './schemas/usage.ts'

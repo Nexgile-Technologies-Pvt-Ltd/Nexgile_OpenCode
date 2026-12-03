@@ -130,6 +130,8 @@ export interface AppVariables {
   credentialed: boolean
   /** A CORS preflight for a `cors: 'any'` route answered every origin (the security headers keep its CORS headers). */
   corsAny?: boolean
+  /** A module set this request's CORS headers itself (HND-01's `/mcp`, with MCP_ALLOWED_ORIGINS): the security headers keep them. */
+  corsByModule?: boolean
   /** A `rawBody` route's body, read from the start of the request (`bodyLimitMiddleware`). */
   rawBodyStream?: ReadableStream<Uint8Array>
 }

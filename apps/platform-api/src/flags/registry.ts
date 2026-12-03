@@ -160,7 +160,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: "HND-01's /mcp route (checks isEnabled when it lands)",
+    enforcedIn: 'mcp/gate.ts, in front of the route binder (with the whole Specs product, `specs.enabled`)',
   },
   {
     key: 'specs.oauth_registration',

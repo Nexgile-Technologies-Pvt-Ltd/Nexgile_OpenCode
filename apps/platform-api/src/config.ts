@@ -169,6 +169,23 @@ export interface PlatformConfig {
   sso: SsoConfig
   /** The OAuth authorization server for MCP clients and the desktop app (HND-06, docs/cloud/oauth.md). */
   oauth: OAuthConfig
+  /** The Specs MCP endpoint `/mcp` (HND-01, docs/specs/mcp.md). */
+  mcp: McpConfig
+}
+
+export interface McpConfig {
+  /**
+   * MCP_ALLOWED_ORIGINS: browser origins besides PLATFORM_ALLOWED_ORIGINS that may call `/mcp` (a browser-based MCP
+   * client such as the MCP Inspector's page). Empty by default; a request without `Origin` (command-line and desktop
+   * clients) is always allowed.
+   */
+  allowedOrigins: readonly string[]
+  /** MCP_CALLS_PER_HOUR_PER_GRANT: tool calls of one OAuth grant in an hour (600). */
+  callsPerHourPerGrant: number
+  /** MCP_WRITES_PER_HOUR_PER_GRANT: write tool calls of one OAuth grant in an hour (60). */
+  writesPerHourPerGrant: number
+  /** MCP_CALLS_PER_HOUR_PER_USER: requests of one person to `/mcp` in an hour, across clients (1200). */
+  callsPerHourPerUser: number
 }
 
 export interface OAuthConfig {
@@ -956,6 +973,10 @@ const EnvSchema = z.object({
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
   OAUTH_REFRESH_ABSOLUTE_DAYS: int(1, 365).default(90),
   OAUTH_EXTRA_REDIRECT_SCHEMES: z.string().max(1024).optional(),
+  MCP_ALLOWED_ORIGINS: z.string().max(8192).optional(),
+  MCP_CALLS_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(600),
+  MCP_WRITES_PER_HOUR_PER_GRANT: int(1, 1_000_000).default(60),
+  MCP_CALLS_PER_HOUR_PER_USER: int(1, 1_000_000).default(1200),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -1321,6 +1342,24 @@ function parseOAuth(e: z.infer<typeof EnvSchema>, problems: string[]): OAuthConf
     refreshIdleDays: e.OAUTH_REFRESH_IDLE_DAYS,
     refreshAbsoluteDays: e.OAUTH_REFRESH_ABSOLUTE_DAYS,
     extraRedirectSchemes: Object.freeze(schemes),
+  }
+}
+
+/** The MCP section (HND-01): the extra browser origins of `/mcp` and its hourly limits. */
+function parseMcp(e: z.infer<typeof EnvSchema>, problems: string[]): McpConfig {
+  const origins: string[] = []
+  for (const raw of (e.MCP_ALLOWED_ORIGINS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const origin = parseOrigin(raw)
+    if (!origin) problems.push(`MCP_ALLOWED_ORIGINS: "${raw.slice(0, 100)}" is not an origin like https://inspector.example.com`)
+    else if (e.NEXGILE_ENV === 'production' && !origin.startsWith('https:')) problems.push(`MCP_ALLOWED_ORIGINS: "${origin}" must be https in production`)
+    else if (!origins.includes(origin)) origins.push(origin)
+  }
+  if (e.MCP_WRITES_PER_HOUR_PER_GRANT > e.MCP_CALLS_PER_HOUR_PER_GRANT) problems.push('MCP_WRITES_PER_HOUR_PER_GRANT: must be at most MCP_CALLS_PER_HOUR_PER_GRANT')
+  return {
+    allowedOrigins: Object.freeze(origins),
+    callsPerHourPerGrant: e.MCP_CALLS_PER_HOUR_PER_GRANT,
+    writesPerHourPerGrant: e.MCP_WRITES_PER_HOUR_PER_GRANT,
+    callsPerHourPerUser: e.MCP_CALLS_PER_HOUR_PER_USER,
   }
 }
 
@@ -1768,6 +1807,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const gitHosts = parseGitHosts(e, problems)
   const sso = parseSso(e, problems)
   const oauth = parseOAuth(e, problems)
+  const mcp = parseMcp(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
@@ -1854,6 +1894,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     gitHosts,
     sso,
     oauth,
+    mcp,
   }
 }
 

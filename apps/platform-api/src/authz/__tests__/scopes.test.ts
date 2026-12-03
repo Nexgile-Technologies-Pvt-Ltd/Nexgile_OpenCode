@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
 import { roleAllows } from '../policy.ts'
-import { actionsOfScopes, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
+import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
 
 describe('scope registry', () => {
   test('names match ^[a-z_]+:[a-z_]+$, every scope maps to at least one known action, and API_TOKEN_SCOPES lists the same scopes', () => {
@@ -50,13 +50,16 @@ describe('scope registry', () => {
     expect(isScope('toString')).toBe(false)
   })
 
-  test('every session_or_token route names known scopes; no other route names any', () => {
+  test('every session_or_token route names known scopes, every oauth route OAuth scopes (HND-01: /mcp); no other route names any', () => {
     let tokenRoutes = 0
     for (const route of Object.values(ROUTES) as Array<{ id: string; auth: string; scopes?: readonly string[] }>) {
       if (route.auth === 'session_or_token') {
         tokenRoutes += 1
         expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
         for (const s of route.scopes ?? []) expect([route.id, s, isScope(s)]).toEqual([route.id, s, true])
+      } else if (route.auth === 'oauth') {
+        expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
+        for (const s of route.scopes ?? []) expect([route.id, s, isOAuthScope(s)]).toEqual([route.id, s, true])
       } else {
         expect([route.id, route.scopes ?? []]).toEqual([route.id, []])
       }

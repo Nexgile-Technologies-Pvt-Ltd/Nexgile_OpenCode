@@ -225,7 +225,8 @@ describe('browser build', () => {
 
   test('the package exports only browser-safe entries', () => {
     const pkg = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as { exports: Record<string, string>; dependencies?: Record<string, string> }
-    expect(pkg.exports).toEqual({ '.': './src/index.ts', './internal': './src/internal/index.ts', './schemas/*': './src/schemas/*.ts' })
+    // HND-01: the MCP tools' schemas are their own entry, so the web app's bundle does not carry them.
+    expect(pkg.exports).toEqual({ '.': './src/index.ts', './internal': './src/internal/index.ts', './mcp-tools': './src/mcp-tools.ts', './schemas/*': './src/schemas/*.ts' })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })
 })

@@ -1,0 +1,21 @@
+/**
+ * The tools of the Specs MCP server (HND-01 step 4). `registerSpecsMcpTools` registers every module of
+ * `SPECS_MCP_TOOL_MODULES` that the client's allow-list keeps (client-tools.ts), then answers `tools/call` through them
+ * (tools/define.ts). SAG-02 and SAG-05 add their tool modules to the array in their own pull requests, and their
+ * names and schemas to `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
+ */
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { allowedToolsOf } from '../client-tools.ts'
+import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { whoamiTool } from './whoami.ts'
+
+export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [whoamiTool]
+
+export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
+  const allowed = allowedToolsOf(ctx.principal.clientId)
+  for (const m of modules) if (allowed === null || allowed.includes(m.name)) m.register(server, deps, ctx)
+  installToolCalls(
+    server,
+    modules.map((m) => m.name),
+  )
+}

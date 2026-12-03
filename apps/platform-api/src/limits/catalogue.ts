@@ -28,6 +28,7 @@ import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modul
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
 import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
+import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -76,6 +77,7 @@ export type CountedAction =
   | 'sso_domain_verifies'
   | 'oauth_registrations'
   | 'oauth_token_requests'
+  | 'mcp_requests'
 
 export interface CountedLimit {
   route: string
@@ -203,6 +205,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     what: 'token requests (code exchanges and refreshes) of one OAuth client id',
     key: 'client',
     limit: TOKEN_REQUESTS_PER_CLIENT_MINUTE,
+    windowSeconds: 60,
+    over: RATE_LIMITED,
+  },
+  {
+    route: 'mcp.post',
+    action: 'mcp_requests',
+    what: 'MCP requests from one address, counted before the token is looked at',
+    key: 'ip',
+    limit: MCP_REQUESTS_PER_IP_PER_MINUTE,
     windowSeconds: 60,
     over: RATE_LIMITED,
   },

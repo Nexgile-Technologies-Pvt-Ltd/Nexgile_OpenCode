@@ -18,6 +18,7 @@ import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
 import { ME_ROUTES } from './schemas/me.ts'
+import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
@@ -88,6 +89,7 @@ export const ROUTES = {
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,
+  ...MCP_ROUTES,
   ...LEGAL_ROUTES,
   ...AI_SETTINGS_ROUTES,
 } as const
