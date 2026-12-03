@@ -137,6 +137,56 @@ A zip holds exactly the paths and bytes an export would commit, with the folders
 repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
 project's activity and the audit log, with the number of files and bytes.
 
+## In the web app
+
+**On a spec's page**, the **Repository** line shows each connected repository with where the spec stands:
+
+| Status | Meaning |
+|---|---|
+| "Not synced yet" | No export of this spec was merged and nothing was imported from this repository |
+| "In sync with main at abc1234" | Every document equals the text both sides last agreed on, at that commit of that branch |
+| "2 documents changed here since the sync at abc1234" | Edited in the browser since; the next export sends them |
+| "Export PR #12 open" | The last export opened or updated that pull request (with a link), which is not merged yet |
+| "Exporting…" or "Last export failed: <reason>" | An export runs, or the last one stopped (a changed repository is shown as the next line instead) |
+| "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview |
+| "Removed from GitHub" | The repository is no longer reachable through the organisation's installation |
+
+Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
+and **Download spec** saves the zip. A document's toolbar has **Download**. A viewer sees the status and the
+downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
+project** do the same for the whole project.
+
+**The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
+steering documents, the base branch and the pull request's title, and follows the export until it opens or updates
+the pull request ("Pull request #12 is open", with its link). When the repository changed since the last sync, it
+names the files (the first 20) and offers **Import first**, which opens the import dialog on the same repository and
+spec, or **Export and overwrite them**.
+
+**The import dialog** takes a branch or a full commit id, shows the preview as a list with each file's result (the
+refused ones with their reason) and the conflicts first. For each conflict, the conflict view puts both sides next to
+each other, "In Nexgile Specs" and "In the repository", one table per conflicting region, with **Keep ours**, **Take
+theirs** or **Edit** for the whole file, or a side per region. **Apply** names the conflicts still unresolved, and
+**Discard** drops the preview.
+
+## Agents and the Conductor
+
+The desktop app, its agents and the Conductor work on a clone of the repository, so what they may change is what an
+import takes back:
+
+- **Ticking tasks** in `tasks.md` (and `_Branch:_` lines) comes back as `tasks_status_only`: only the task states are
+  written, over whatever the browser changed meanwhile, and their work items follow.
+- **Editing a document** comes back as `fast_forward` when nobody edited it in the browser since the last sync, as
+  `merged` when the two sides changed different parts, and as a `conflict` someone resolves otherwise. A document
+  approved here is never changed by an import (`document_locked`): reopen its phase first.
+- **Approving a phase** in `workflow.json` comes back as an approval of the person who imports, marked "imported from
+  the repository".
+- **A new spec folder** comes back as a new spec, and a new steering file as a new steering document.
+- Anything else they write (other files in a spec folder, files outside the two folders) is not imported, and an
+  export never touches it.
+
+Agents push to their own branches; an import reads the branch or commit it is given, so import from the branch the
+agent pushed, or from the base branch after its pull request is merged.
+
 ## Turning it off
 
 The kill switch `specs.repo_sync` ([kill switches](../runbooks/kill-switches.md#specsrepo_sync)) stops new

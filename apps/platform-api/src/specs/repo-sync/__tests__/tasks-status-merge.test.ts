@@ -64,6 +64,13 @@ describe('tasksStatusMerge', () => {
     expect(planFile({ base: BASE, mine, theirs: conductor, kind: 'tasks' })).toEqual({ status: 'unchanged' })
   })
 
+  test('a tick in the repository while nothing changed here: tasks_status_only, not fast_forward', () => {
+    expect(planFile({ base: BASE, mine: BASE, theirs: conductor, kind: 'tasks' })).toEqual({ status: 'tasks_status_only', text: conductor })
+    // more than marks: still fast_forward
+    const renamed = conductor.replace('3. Add the projects page', '3. Add the projects page with search')
+    expect(planFile({ base: BASE, mine: BASE, theirs: renamed, kind: 'tasks' })).toEqual({ status: 'fast_forward', text: renamed })
+  })
+
   test('without a sync base, texts that differ only in check marks take the repository states', () => {
     const out = tasksStatusMerge(null, BASE, conductor)!
     expect(states(out)).toEqual(states(conductor))

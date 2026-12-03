@@ -6,7 +6,8 @@
  * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
  * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
- * it, and the locked banner names who approved the document.
+ * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
+ * where the spec stands with each connected repository, Export, Import and Download spec.
  *
  * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
  * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
@@ -28,6 +29,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { nameOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
+import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specPath } from '../paths'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
@@ -45,6 +47,8 @@ import '../comments'
 import '../approvals'
 // SPC-06: the History tab
 import '../versions'
+// SPC-13: Download in the document toolbar
+import '../repo'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
@@ -125,7 +129,12 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     if (documentId) void loadDocument(false)
   }, [documentId, loadDocument])
 
-  useProjectEvents(org.orgId, project.id, () => void loadSpec(true))
+  // the repository line reads its status again on the same events (one stream for the page)
+  const [eventsSeen, setEventsSeen] = useState(0)
+  useProjectEvents(org.orgId, project.id, () => {
+    void loadSpec(true)
+    setEventsSeen((n) => n + 1)
+  })
 
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals } = useSpecApprovals(client, org.orgId, ready?.id ?? null)
@@ -164,6 +173,7 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
               <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
             </div>
           </dl>
+          <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
           {session && (
             <SpecApprovalsBar
               client={client}

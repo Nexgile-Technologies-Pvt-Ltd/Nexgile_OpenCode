@@ -920,6 +920,11 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
   becomes the export version's text at the merge commit and the exports are `merged`; closed, they are `closed`. Any
   other pull request changes nothing.
+- **Status** (`status.ts`): the spec page's line, from the database only (no GitHub call): for each repository
+  connected to the spec's project, the newest sync state of its documents, how many equal their base, the newest
+  export of the spec, and the files changed in the repository since the sync, taken from the newest import preview
+  (a result other than `unchanged` or `refused`) or `repository_changed` export refusal after the sync, whichever is
+  newer, within the spec's folder.
 
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-repo.ts`, all under
 `/api/v1/orgs/:orgId`; an export resolves to its project as `spec_export`):
@@ -935,6 +940,7 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
 | `GET /spec-imports/:importId` | `specs.imports.get` (status, ref, commit, each file's result and conflicts, applied paths, error) | `specs.document.read` on its project |
 | `POST /spec-imports/:importId/apply` `{ resolutions? }` | `specs.imports.apply` (behind `specs.repo_sync`) | `specs.repo.import` |
 | `DELETE /spec-imports/:importId` | `specs.imports.discard` (204) | `specs.repo.import` |
+| `GET /specs/:specId/repo-status` | `specs.repoStatus.get` (per connected repository: the sync's ref and commit, documents in sync and changed here, the last export with its pull request, files changed in the repository since the sync, the pending import) | `specs.document.read` on the spec |
 
 An export is read at `/spec-exports/:exportId` because `/exports/:exportId` is the organisation's privacy export, and an
 import at `/spec-imports/:importId` likewise.
@@ -961,4 +967,10 @@ resolutions and their refusals), `tasks-status-merge.test.ts` (the check mark ru
 its refusals and limits, and the plan of each file), `webhook.test.ts` and `apply.integration.ts` (PostgreSQL with the
 in-memory host, SPC-02's co-editing and SPC-10's sync: a merged export, a tick on `main` that marks a work item Done
 while a title edit stays, a conflict and "Take theirs", import before export, refusals, a new spec with its
-approvals, front matter round trip, the webhook, a stopped apply resumed, and the routes).
+approvals, front matter round trip, the webhook, a stopped apply resumed, and the routes)). `repo-sync.integration.ts` runs
+the whole path against OPS-01's fake GitHub (`startFakeGitHub` with its Git Data routes, webhooks forwarded to the
+API): a never-synced export refused as `repository_changed`, an import with "Take mine", the pull request with the
+files byte for byte, a second export on it, the `_dev` merge and its webhook, a tick on `main`, two exports at once,
+the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
+`apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
+`apps/web/e2e/specs/specs-repo-sync.e2e.ts`.

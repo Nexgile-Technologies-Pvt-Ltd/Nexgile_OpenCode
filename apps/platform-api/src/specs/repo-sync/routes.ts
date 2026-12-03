@@ -4,7 +4,8 @@
  * `specs.repo.import` (admins and owners; the `spec_import` resolver for an import's id). Starting an export, a
  * preview and an apply are behind the `specs.repo_sync` kill switch (403 `feature_disabled` from the binder); reading
  * an export needs `specs.project.view` on its project (the `spec_export` resolver). The archives need
- * `specs.document.read` on the spec or the project and keep working while the kill switch is off. An export or import
+ * `specs.document.read` on the spec or the project and keep working while the kill switch is off, as does a spec's
+ * sync status (`specs.repoStatus.get`, `specs.document.read` on the spec; read from the database only). An export or import
  * id of another organisation, or of a project the caller cannot see, is 404.
  */
 import { SPEC_ZIP_MEDIA_TYPE, type SPECS_REPO_ROUTES } from '@nexgile/platform-client'
@@ -22,6 +23,7 @@ import { buildArchive, type ArchiveEnv } from './archive.ts'
 import { startExport, type ExportEnv } from './export.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from './import.ts'
+import { specRepoStatus } from './status.ts'
 import { connectedRepository, exportJson, exportResource, getExport, getImport, importJson, importResource, type ConnectedRepository } from './store.ts'
 
 type R = typeof SPECS_REPO_ROUTES
@@ -151,6 +153,17 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         await discardImport(importEnv(deps, ctx), params.orgId, params.importId, actorOf(ctx))
         return undefined
+      },
+    },
+
+    'specs.repoStatus.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { projectId, repositories } = await specRepoStatus(orgScope(ctx).tx, params.specId)
+        traceProject(ctx, projectId)
+        return { repositories }
       },
     },
 

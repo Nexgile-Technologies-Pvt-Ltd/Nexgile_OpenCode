@@ -9,6 +9,7 @@
  * GET   /api/v1/orgs/:orgId/spec-imports/:importId                   specs.imports.get       specs.document.read on its project
  * POST  /api/v1/orgs/:orgId/spec-imports/:importId/apply             specs.imports.apply     specs.repo.import on its project
  * DELETE /api/v1/orgs/:orgId/spec-imports/:importId                  specs.imports.discard   specs.repo.import on its project
+ * GET   /api/v1/orgs/:orgId/specs/:specId/repo-status                specs.repoStatus.get    specs.document.read on the spec
  *
  * One document's Markdown as a file is SPC-01's `GET …/documents/:documentId/markdown?download=1`. An export is read at
  * `/spec-exports/:exportId`, not `/exports/:exportId`, which is the organisation's privacy export (`orgs.exports.get`), and
@@ -241,6 +242,51 @@ export const ApplySpecImportBody = z.strictObject({
 })
 export type ApplySpecImportBody = z.input<typeof ApplySpecImportBody>
 
+// ── a spec's sync status ────────────────────────────────────────────────────
+
+/**
+ * Where one spec stands with one repository connected to its project (the spec page's status line). It is read from
+ * the database only, never from GitHub: what the repository changed since the last sync is what the newest import
+ * preview found, or what the newest export refused with `repository_changed`.
+ */
+export const SpecRepoStatus = z.strictObject({
+  repositoryId: Id,
+  /** `owner/name`. */
+  repository: z.string().min(1).max(300),
+  defaultBranch: z.string().max(255).nullable(),
+  /** The repository left its GitHub installation. */
+  removed: z.boolean(),
+  /** The connection's specs folder (`.nexgile/specs` unless changed): the spec's files are in `<specsRoot>/<slug>/`. */
+  specsRoot: z.string().max(200),
+  /** The newest commit both sides agreed on for the spec's files, with the branch when known (an export's base or an import's ref). */
+  sync: z.strictObject({ ref: z.string().max(255).nullable(), commitSha: BlobSha, at: Timestamp }).nullable(),
+  /** The spec's documents. */
+  documents: z.number().int().min(0),
+  /** Of them, the documents with a last sync. */
+  synced: z.number().int().min(0),
+  /** Of them, the documents whose text here is not the last sync's (never synced included). */
+  changedHere: z.number().int().min(0),
+  /** The newest export of the spec to the repository. */
+  lastExport: z
+    .strictObject({
+      id: Id,
+      status: z.enum(SPEC_EXPORT_STATUSES),
+      baseBranch: z.string().min(1).max(255),
+      pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().min(1).max(500) }).nullable(),
+      error: z.string().nullable(),
+      at: Timestamp,
+    })
+    .nullable(),
+  /** The spec's paths the repository changed since the last sync, as the newest import preview or refused export named them. */
+  changedThere: z.array(RepoPath).max(REPO_SYNC_LIMITS.filesPerTransfer),
+  /** The newest import preview of the spec's files that is still waiting to be applied. */
+  pendingImport: z.strictObject({ id: Id, ref: z.string().min(1).max(255) }).nullable(),
+})
+export type SpecRepoStatus = z.infer<typeof SpecRepoStatus>
+
+export const SpecRepoStatusList = z.strictObject({ repositories: z.array(SpecRepoStatus) })
+export type SpecRepoStatusList = z.infer<typeof SpecRepoStatusList>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const ExportParams = z.strictObject({ orgId: Id, exportId: Id })
@@ -330,6 +376,16 @@ export const SPECS_REPO_ROUTES = {
     params: ImportParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** The spec and each repository connected to its project: last sync, the export's pull request, changes on either side. */
+  'specs.repoStatus.get': defineRoute({
+    id: 'specs.repoStatus.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/repo-status',
+    params: SpecParams,
+    response: SpecRepoStatusList,
     auth: 'session',
     scope: 'org',
   }),

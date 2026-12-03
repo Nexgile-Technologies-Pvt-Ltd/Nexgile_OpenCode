@@ -10,12 +10,13 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' }` | a review of the first fixture user | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
- * | `POST /_dev/pulls/:owner/:repo/:number/merge`              | merged                          | `pull_request` `closed`, `merged: true` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/merge`              | merged; the base branch moves to a merge commit (SPC-13) | `pull_request` `closed`, `merged: true` |
  *
  * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
  * (an installation token with pull requests write, as GitHub accepts for a pull request's comments) are
  * `GET` and `POST /repos/:owner/:repo/issues/:number/comments` and `PATCH /repos/:owner/:repo/issues/comments/:id`.
  */
+import { mergeIntoBase } from './git-data.ts'
 import { git } from './repos.ts'
 import { authorJson, pullJson, repoJson, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type FakeState, type Pull } from './state.ts'
@@ -167,6 +168,10 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   }
   if (what === 'merge') {
     s.mergePull(p, {})
+    // SPC-13 step 11: the base branch moves to a merge commit, so it holds the merged files (a merge through the
+    // REST or GraphQL route only marks the pull request merged at its head)
+    const merge = mergeIntoBase(s, repo.fullName, p.base, p.frozenHeadSha!, `Merge pull request #${p.number} from ${repo.fullName.split('/')[0]}/${p.head}\n\n${p.title}`)
+    if (merge) p.mergeCommitSha = merge
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
   }
   return json({ message: 'unknown _dev/pulls route' }, 404)

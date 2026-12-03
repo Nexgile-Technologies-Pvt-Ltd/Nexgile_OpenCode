@@ -126,6 +126,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.exports.*', 'SPC-13'],
   ['specs.archives.*', 'SPC-13'],
   ['specs.imports.*', 'SPC-13'],
+  ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
   ['specs.comments.*', 'SPC-05'],

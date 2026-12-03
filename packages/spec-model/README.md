@@ -32,6 +32,26 @@ exchange format of repository export and import (SPC-13). `spec.json` (`SpecMeta
 Agent's name for its metadata file: the grammar keeps it for parity with the agent, and this app
 never writes one. `specMetaFromWorkflowState` and `specFlowFromMeta` convert between the two.
 
+## The exchange format (repository export and import)
+
+A connected repository holds a project's specs in the layout the desktop app reads (SPC-13; the
+full page is [`docs/specs/repository.md`](../../docs/specs/repository.md)): `<specs folder>/<slug>/`
+with `requirements.md` (or `bugfix.md`), `design.md`, `tasks.md` and `workflow.json`, and the
+steering folder's `<name>.md` files with their front matter. `platform-api`'s `repo-sync/` uses this
+package on both sides:
+
+| Step | What it uses |
+|---|---|
+| Export: `workflow.json` | `parseWorkflowState` of the stored state, then `JSON.stringify(state, null, 2)` and a newline without `sessionId`, as the desktop's `writeWorkflowState` writes it (so the desktop's key order) |
+| Export: the pull request's findings | `parseSpec` (with `specMetaFromWorkflowState` of the workflow) and `lintSpec` of the grammar; findings never stop an export |
+| Import: a spec folder | the folder name checked with `SPEC_NAME_REGEX`; `parseWorkflowState` of `workflow.json` (one it refuses is `invalid_workflow`); the type is the workflow's flow, or without `workflow.json` whether `bugfix.md` exists (the grammar's rule) |
+| Import: `tasks.md` | `parseTasks`, `specTaskMeta` and `specTaskTextWithoutStatus` tell a change of task states only from any other change; `specTaskStatusEdits` and `applySpecTextEdits` write just the states over the browser's text |
+| Import: approvals | `flowPhases` and `isPhaseApproved` of `workflow.json` |
+
+The Markdown files are the documents' text byte for byte, so nothing in this package rewrites them
+on the way out or in; a change to the `tasks.md` format or to `workflow.json`'s fields changes what
+an export writes and what an import reads, and needs the desktop app to read it too.
+
 ## Rules
 
 - **Pure and browser-safe.** No file outside the tests imports a Node built-in or anything from

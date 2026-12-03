@@ -480,6 +480,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.imports.get': { action: 'document.read', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-imports/${await anImport(s)}`) },
   'specs.imports.apply': { action: 'repo.import', ok: 503, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/spec-imports/${await anImport(s)}/apply`, {}) },
   'specs.imports.discard': { action: 'repo.import', ok: 204, fresh: { repository: true }, call: async (s, who) => api(who, 'DELETE', `${org()}/spec-imports/${await anImport(s)}`) },
+  'specs.repoStatus.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/repo-status`) },
 }
 
 /** A previewed import of the scene's repository with nothing to apply (SPC-13). */

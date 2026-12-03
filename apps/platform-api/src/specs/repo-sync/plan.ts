@@ -4,11 +4,12 @@
  * document was never synced with this repository:
  *
  * - `theirs` equals `mine`, or only `mine` changed since `base`: `unchanged` (nothing to apply);
- * - only `theirs` changed since `base`: `fast_forward` (the repository's text);
  * - `tasks.md` whose repository side changed only check marks (and `_Branch:_` lines) since `base`, or, without a base,
  *   differs from `mine` only so: `tasks_status_only`, the repository's state of each changed task written over the
  *   text here (`specTaskStatusEdits`, parents recomputed), so an edit made here meanwhile stays; when both sides
- *   changed the same task's mark differently the file goes to the three-way merge instead;
+ *   changed the same task's mark differently the file goes to the three-way merge instead. This comes before
+ *   `fast_forward`, so a tick reads as task states only whether or not `tasks.md` changed here;
+ * - only `theirs` changed since `base`: `fast_forward` (the repository's text);
  * - both changed: `merge3Chunks(base, mine, theirs)`, `merged` when no region conflicts, else `conflict` with the
  *   chunks; without a base the whole file is one conflicting region.
  *
@@ -36,11 +37,12 @@ export interface PlanInput {
 export function planFile({ base, mine, theirs, kind }: PlanInput): FilePlan {
   if (theirs === mine) return { status: 'unchanged' }
   if (base !== null && theirs === base) return { status: 'unchanged' }
-  if (base !== null && mine === base) return { status: 'fast_forward', text: theirs }
+  // before fast_forward: a tick in the repository reads as task states only, also when nothing changed here
   if (kind === 'tasks') {
     const merged = tasksStatusMerge(base, mine, theirs)
     if (merged !== null) return merged === mine ? { status: 'unchanged' } : { status: 'tasks_status_only', text: merged }
   }
+  if (base !== null && mine === base) return { status: 'fast_forward', text: theirs }
   if (base === null) return { status: 'conflict', chunks: [{ kind: 'conflict', mine, theirs, base: null }] }
   const chunks = merge3Chunks(base, mine, theirs)
   if (!chunks.some((c) => c.kind === 'conflict')) return { status: 'merged', text: chunks.map((c) => (c.kind === 'merged' ? c.text : '')).join('') }
