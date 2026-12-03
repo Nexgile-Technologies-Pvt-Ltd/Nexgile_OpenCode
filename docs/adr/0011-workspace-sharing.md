@@ -1,10 +1,10 @@
 # 0011. Workspace sharing: who may connect to a workspace runner
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D11
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -37,7 +37,7 @@ When an owner changes a member's role, the gateway closes that person's connecti
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended: option (a), with exactly the role table above.
 
 ## Consequences
 

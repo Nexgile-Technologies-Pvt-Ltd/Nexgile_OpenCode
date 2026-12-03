@@ -1,10 +1,10 @@
 # 0003. One web app and one API for Cloud and Specs
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D3
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -30,7 +30,7 @@ One of each (plan §5.3): `apps/web` with an Agents area and a Specs area, and `
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended: one web app (`apps/web`, Agents and Specs areas) and one API (`apps/platform-api`, cloud and specs modules behind one route map). `packages/server-core/src/webui` is not restored, and the ban in `desktop-only-scope.test.ts` stays.
 
 ## Consequences
 

@@ -1,10 +1,10 @@
 # 0010. Observability for the cloud services
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D10
-- Decided by: Aryan or the approver he names
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -43,7 +43,14 @@ An unreachable collector never slows a service: export is batched, bounded and d
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted, approved by Aryan, with these named services (all independent of the cloud D2 picks):
+
+- Backend: Grafana Cloud (metrics in Mimir, logs in Loki, traces in Tempo), one stack for staging and one for production; the same query languages and promtool rule format as the local `otel` profile.
+- Errors: Sentry, with the desktop's scrubbing rules.
+- Paging: Grafana IRM in the same Grafana Cloud account.
+- Synthetic checks: Grafana Cloud Synthetic Monitoring (k6 scripted and browser checks).
+- Status page: Atlassian Statuspage, outside every production cloud.
+- Retention: logs 30 days, traces 14 days, metrics 13 months.
 
 ## Consequences
 

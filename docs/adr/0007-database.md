@@ -1,10 +1,10 @@
 # 0007. Database and migrations for the control plane
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D7
-- Decided by: Aryan or the approver he names
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -31,7 +31,7 @@ PostgreSQL 16, typed query builder, SQL migrations, built the way PLT-02 describ
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended, approved by Aryan: PostgreSQL 16, Bun's `SQL` behind PLT-02's `Db`, forward-only SQL migrations, `postgres` 3.4.7 for `LISTEN` only. Added with D2: row-level security must not depend on `BYPASSRLS`, which managed PostgreSQL restricts differently on each cloud. PLT-02 adds permissive policies `TO nexgile_migrator, nexgile_system`, and every role is created `NOBYPASSRLS`.
 
 ## Consequences
 

@@ -1,10 +1,10 @@
 # 0009. Billing and email providers
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D9
-- Decided by: Aryan or the approver he names
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -30,7 +30,7 @@ Metering built in (PLT-11), with `BillingProvider` and `EmailProvider` interface
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended, approved by Aryan: metering built in, with `BillingProvider` and `EmailProvider` interfaces. Email is a setting: the `smtp` provider sends to the SMTP service the environment names; Nexgile's own environments use Amazon SES in the AWS account where they run (a deployment on Azure, OCI or GCP may name Azure Communication Services Email, OCI Email Delivery or any SMTP relay). SPF, DKIM and DMARC are set in OPS-02. The billing provider stays `none` in staging and production until plan names and prices exist; that choice gets its own ADR.
 
 ## Consequences
 

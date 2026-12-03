@@ -1,10 +1,10 @@
 # 0004. Identity through an OIDC IdentityProvider
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D4
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -39,7 +39,7 @@ Who confirms: the account server's owner, whom Aryan names, answering in a comme
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended: an OIDC client behind `IdentityProvider` (PLT-03), pointed at the Nexgile account server, with organisations and members in platform-api (PLT-04). The account server's owner is Aryan, who confirms the capability table from the server's settings. Until a row is confirmed, PLT-03 builds that row's "If missing" column.
 
 ## Consequences
 
