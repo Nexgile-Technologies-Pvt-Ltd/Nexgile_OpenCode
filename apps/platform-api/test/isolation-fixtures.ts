@@ -477,6 +477,37 @@ function viewFixture(make: (v: { projectId: string; phaseId: string; viewId: str
   }
 }
 
+/**
+ * HND-02: a cloud run of A's work item in A's workspace (the row written as `createCloudRun` would, `running` with a
+ * thread), so B's calls name A's run, item, workspace and thread.
+ */
+async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string; workspaceId: string; repoId: string; ids: string[] }> {
+  const i = await aWorkItem(ctx)
+  const ws = await aWorkspace(ctx)
+  const id = Bun.randomUUIDv7()
+  const threadId = `a-secret-thread-${++n}`
+  const rows = await ctx.world.t.admin<{ id: string; projectId: string }[]>`
+    select w.id, w.project_id as "projectId" from work_items w join spec_projects p on p.id = w.project_id
+    where w.org_id = ${ctx.orgA.id} and p.key || '-' || w.number = ${i.key}`
+  const item = rows[0] as { id: string; projectId: string }
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, thread_id, runner_project_id, created_at, started_at, updated_at)
+    values (${id}, ${ctx.orgA.id}, ${item.projectId}, ${item.id}, ${ws.id}, ${ws.repoId}, ${ctx.members.A.owner.userId}, 5, 'running', ${threadId}, 'a-secret-runner-project', ${now}, ${now}, ${now})`
+  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId] }
+}
+
+/** A fixture of a route that names A's cloud run (or its item) in its path. */
+function cloudRunFixture(make: (r: { id: string; key: string; workspaceId: string; repoId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aCloudRun(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SPC-05: a thread on A's document (on the whole document, so no live document is needed) with its first comment. */
 async function aCommentThread(ctx: TwoOrgContext): Promise<{ threadId: string; commentId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -1383,6 +1414,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projects.settings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   'specs.projects.updateSettings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { prSync: { commentOnPr: true } } })),
   'specs.repositories.rescan': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
+  'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
+  'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),
+  'specs.cloudRuns.list': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, query: { limit: '20' } })),
+  'specs.cloudRuns.get': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
+  'specs.cloudRuns.stop': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   // SPC-06: the versions of A's document and of A's project; B's owner gets 404, no name or text of A, and nothing is named
   'specs.versions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { limit: '20' } })),
   'specs.versions.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { name: 'Named by B' } })),

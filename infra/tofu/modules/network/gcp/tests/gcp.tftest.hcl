@@ -42,6 +42,10 @@ run "subnets_follow_the_contract_plan" {
     error_message = "Runner subnets use the contract's blocks."
   }
   assert {
+    condition     = [for s in google_compute_subnetwork.runner : [for r in s.secondary_ip_range : "${r.range_name}=${r.ip_cidr_range}"]] == [["runner-pods=100.64.0.0/20"], ["runner-pods=100.64.16.0/20"]]
+    error_message = "Each runner subnet holds its runners' pod addresses: a /20 of the shared address space per zone, outside the network's own range (runner-hosts/gcp, OPS-17)."
+  }
+  assert {
     condition     = alltrue([for s in concat(google_compute_subnetwork.private, google_compute_subnetwork.runner) : s.private_ip_google_access && s.region == "us-central1"])
     error_message = "Every subnet is in the provider's region and reaches Google APIs privately."
   }

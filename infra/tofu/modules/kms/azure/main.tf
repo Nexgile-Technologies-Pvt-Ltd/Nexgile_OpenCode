@@ -2,10 +2,13 @@
 # environment, in the environment's resource group (nexgile-<env>), holding one
 # RSA key per purpose. The vault uses Azure RBAC, keeps deleted keys for the
 # deletion window, cannot be purged early (purge protection), and its firewall
-# lets in trusted Azure services only. Keys rotate yearly and expire 30 days
-# after that, so a stuck rotation is noticed. Key Vault names are global, so the
-# vault's name ends with five characters derived from the subscription; key
-# names are the contract's aliases.
+# lets in trusted Azure services (AKS's KMS), the private subnets in subnet_ids
+# (through network/azure's service endpoint, so AKS can mount secrets in pods)
+# and the addresses in allowed_cidrs (the deploy job's own: creating keys and
+# secret entries are calls to the vault itself). Keys rotate yearly and expire
+# 30 days after that, so a stuck rotation is noticed. Key Vault names are
+# global, so the vault's name ends with five characters derived from the
+# subscription; key names are the contract's aliases.
 
 data "azurerm_client_config" "current" {}
 
@@ -28,6 +31,17 @@ resource "azurerm_key_vault" "this" {
   network_acls {
     default_action = "Deny"
     bypass         = "AzureServices"
+    # Key Vault keeps a single address without its /32, so it goes in that way
+    # and the next plan finds nothing to change.
+    ip_rules                   = [for c in var.allowed_cidrs : trimsuffix(c, "/32")]
+    virtual_network_subnet_ids = var.subnet_ids
+  }
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for s in var.subnet_ids : can(regex("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.Network/virtualNetworks/[^/]+/subnets/[^/]+$", s))])
+      error_message = "On Azure, subnet_ids are the network module's private subnet ids (/subscriptions/.../virtualNetworks/<network>/subnets/<name>), which have Key Vault's service endpoint."
+    }
   }
 }
 

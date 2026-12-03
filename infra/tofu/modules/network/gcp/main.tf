@@ -49,6 +49,18 @@ resource "google_compute_subnetwork" "public" {
   }
 }
 
+# A runner subnet also holds its runners' pod addresses (secondary range
+# runner-pods), so a runner's address is in its runner subnet as the contract
+# says: the cluster attaches these subnets with that range (cluster/gcp's
+# runner_subnet_ids) and the runners' node pool uses them (runner-hosts/gcp).
+# The ranges come from the shared address space 100.64.0.0/10, outside var.cidr,
+# whose /20s the contract's subnets already use: one /20 per zone, 4,096
+# addresses, 64 hosts at 32 pods each (GKE gives a node twice its pod count).
+locals {
+  runner_pod_range_name = "runner-pods"
+  runner_pod_cidrs      = [for i, zone in var.zones : cidrsubnet("100.64.0.0/10", 10, i)]
+}
+
 resource "google_compute_subnetwork" "runner" {
   count                    = length(var.zones)
   name                     = "nexgile-${var.env}-runner-${var.zones[count.index]}"
@@ -56,6 +68,10 @@ resource "google_compute_subnetwork" "runner" {
   region                   = local.region
   ip_cidr_range            = local.runner_subnet_cidrs[count.index]
   private_ip_google_access = true
+  secondary_ip_range {
+    range_name    = local.runner_pod_range_name
+    ip_cidr_range = local.runner_pod_cidrs[count.index]
+  }
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
     flow_sampling        = 1

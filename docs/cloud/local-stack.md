@@ -186,6 +186,7 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_SSO_DNS_RESOLVER` | `dev-test-tld`: domain verification finds the expected TXT record for any name under `.test` without DNS, so the single sign-on manual check and its web end-to-end case verify `acme.test` ([single-sign-on.md](single-sign-on.md)). Refused outside `development` and `test` | PLT-18 |
 | `OAUTH_ACCESS_TOKEN_TTL_SECONDS`, `OAUTH_REFRESH_IDLE_DAYS`, `OAUTH_REFRESH_ABSOLUTE_DAYS`, `OAUTH_EXTRA_REDIRECT_SCHEMES` | `3600`, `30`, `90` and empty: platform-api's own defaults, so changing one in `infra/.env.local` tries another lifetime or a private-use redirect scheme ([oauth.md](oauth.md)) | HND-06 |
 | `MCP_ALLOWED_ORIGINS`, `MCP_CALLS_PER_HOUR_PER_GRANT`, `MCP_WRITES_PER_HOUR_PER_GRANT`, `MCP_CALLS_PER_HOUR_PER_USER` | empty, `600`, `60` and `1200`: platform-api's own defaults; set `MCP_ALLOWED_ORIGINS` to the MCP Inspector's page (`http://localhost:6274`) for the manual check of [mcp.md](../specs/mcp.md) | HND-01 |
+| `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`, `HND_CLOUD_RUN_MAX_BUDGET_USD`, `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`, `HND_CLOUD_RUNS_ACTIVE_PER_ORG`, `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` | `5`, `50`, `20`, `20` and `200`: platform-api's own defaults, so changing one in `infra/.env.local` tries another budget or limit of Run in cloud ([platform-api.md](platform-api.md)) | HND-02 |
 | `PLATFORM_MASTER_KEY` | generated | PLT-09 |
 | `PLATFORM_EMAIL_PROVIDER`, `PLATFORM_SMTP_URL` | `smtp`, `smtp://127.0.0.1:1025` (Mailpit) | PLT-12 |
 | `PLATFORM_UNSUBSCRIBE_KEY` | generated | PLT-12 |

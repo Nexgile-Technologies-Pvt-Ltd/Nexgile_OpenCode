@@ -14,6 +14,7 @@ import { checkWorkflow, loadWorkflows } from '../ci/workflow-rules.ts'
 import {
   AZURE_AUDIENCE,
   CLOUDS,
+  OWN_ADDRESS_URL,
   type Cloud,
   type Deps,
   type Env,
@@ -31,6 +32,7 @@ import {
   ociDynamicGroupsCommand,
   ociDynamicGroupsLeft,
   ociProfile,
+  ownAddress,
   parseLeftovers,
   runName,
   tfvars,
@@ -71,6 +73,11 @@ const step = (name: string) => {
   const found = job.steps.find((s) => s.name === name)
   if (!found) throw new Error(`no step ${name}`)
   return found
+}
+
+/** Only its owner may read the file. Windows keeps no POSIX permission bits (each file reads 0o666), and the workflow runs on ubuntu-latest (DSK-06). */
+function expectOwnerOnly(file: string): void {
+  if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
 }
 
 // A workspace of fixtures: RUNNER_TEMP, GITHUB_ENV, GITHUB_STEP_SUMMARY and a home for ~/.oci.
@@ -281,12 +288,42 @@ describe('the variables', () => {
     const run = runName(GOOD.GITHUB_RUN_ID!, '1')
     const file = join(ws.dir, 'conformance', 'oci.tfvars.json')
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(tfvars('oci', GOOD, run, '2026-12-04T09:00:00Z'))
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expectOwnerOnly(file)
     expect(readFileSync(ws.githubEnv, 'utf8')).toBe(
       `NEXGILE_CONFORMANCE_RUN=${run}\nNEXGILE_CONFORMANCE_ENV=conf${run}\nNEXGILE_CONFORMANCE_EXPIRES=2026-12-04T09:00:00Z\nNEXGILE_CONFORMANCE_TFVARS=${file}\n`,
     )
     expect(ok.printed.join('\n')).not.toContain('client-secret-for-tests')
     expect(await main(['prepare', 'aws'], ok.deps)).toBe(2)
+  })
+
+  test("on Azure, prepare records the job's own address, which the run's Key Vault firewall admits, or stops", async () => {
+    const ws = workspace()
+    const ok = fake({ ...GOOD, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv }, { responses: [new Response('203.0.113.7\n')] })
+    expect(await main(['prepare', 'azure'], ok.deps)).toBe(0)
+    expect(ok.fetched.map((f) => f.url)).toEqual([OWN_ADDRESS_URL])
+    const run = runName(GOOD.GITHUB_RUN_ID!, '1')
+    const written = JSON.parse(readFileSync(join(ws.dir, 'conformance', 'azure.tfvars.json'), 'utf8'))
+    expect(written).toEqual(tfvars('azure', GOOD, run, '2026-12-04T09:00:00Z', ['203.0.113.7/32']))
+    expect(written.deployer_cidrs).toEqual(['203.0.113.7/32'])
+
+    for (const response of [new Response('down', { status: 503 }), new Response('<html>blocked</html>'), new Response('203.0.113.999')]) {
+      const failed = fake({ ...GOOD, RUNNER_TEMP: join(ws.dir, 'failed'), GITHUB_ENV: ws.githubEnv }, { responses: [response] })
+      expect(await main(['prepare', 'azure'], failed.deps)).toBe(1)
+      expect(failed.printed.at(-1)).toStartWith("::error title=Conformance variables::The job's own address, which the run's Key Vault firewall admits, is unknown:")
+      expect(existsSync(join(ws.dir, 'failed', 'conformance', 'azure.tfvars.json'))).toBe(false)
+    }
+
+    const gcp = fake({ ...GOOD, RUNNER_TEMP: ws.dir, GITHUB_ENV: ws.githubEnv })
+    expect(await main(['prepare', 'gcp'], gcp.deps)).toBe(0)
+    expect(gcp.fetched).toEqual([])
+  })
+
+  test('the own address is one IPv4 address, as a /32', async () => {
+    const answer = (text: string, status = 200) => (async () => new Response(text, { status })) as unknown as typeof fetch
+    expect(await ownAddress(answer(' 198.51.100.20\n'))).toBe('198.51.100.20/32')
+    await expect(ownAddress(answer('2001:db8::1'))).rejects.toThrow('did not answer with an IPv4 address')
+    await expect(ownAddress(answer('198.51.100.20, 203.0.113.7'))).rejects.toThrow('did not answer with an IPv4 address')
+    await expect(ownAddress(answer('', 500))).rejects.toThrow(`${OWN_ADDRESS_URL} answered 500`)
   })
 
   test("prepare runs without the OCI client's secret, which only the login steps get, and the login names it", async () => {
@@ -324,7 +361,7 @@ describe('logins', () => {
     expect(await main(['login', 'gcp'], f.deps)).toBe(0)
     const file = join(ws.dir, 'conformance', 'credentials', 'gcp.json')
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(credentials)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expectOwnerOnly(file)
     expect(f.printed[0]).toBe('::add-mask::request-token-for-tests')
     expect(readFileSync(ws.githubEnv, 'utf8')).toBe(`GOOGLE_APPLICATION_CREDENTIALS=${file}\nCLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=${file}\nCLOUDSDK_CORE_PROJECT=nexgile-conformance\n`)
   })
@@ -378,8 +415,10 @@ describe('logins', () => {
       subject_token_type: 'jwt',
       public_key: 'PUBLICKEY',
     })
-    expect(ociProfile(GOOD, '/home/runner/.oci/conformance')).toBe(
-      '[conformance]\ntenancy=ocid1.tenancy.oc1..aaaaaaaatenancy\nregion=us-ashburn-1\nkey_file=/home/runner/.oci/conformance/key.pem\nsecurity_token_file=/home/runner/.oci/conformance/token\n',
+    // The host's separators: the workflow runs on ubuntu-latest, where this is /home/runner/.oci/conformance/key.pem
+    const home = '/home/runner/.oci/conformance'
+    expect(ociProfile(GOOD, home)).toBe(
+      `[conformance]\ntenancy=ocid1.tenancy.oc1..aaaaaaaatenancy\nregion=us-ashburn-1\nkey_file=${join(home, 'key.pem')}\nsecurity_token_file=${join(home, 'token')}\n`,
     )
 
     const ws = workspace()
@@ -392,7 +431,7 @@ describe('logins', () => {
     expect(f.printed.slice(0, 3)).toEqual(['::add-mask::client-secret-for-tests', '::add-mask::github-jwt', '::add-mask::oci-upst'])
     const dir = join(ws.home, '.oci', 'conformance')
     expect(readFileSync(join(dir, 'token'), 'utf8')).toBe('oci-upst')
-    expect(statSync(join(dir, 'key.pem')).mode & 0o777).toBe(0o600)
+    expectOwnerOnly(join(dir, 'key.pem'))
     expect(readFileSync(join(ws.home, '.oci', 'config'), 'utf8')).toBe(ociProfile(GOOD, dir))
 
     const refused = fake({ ...GOOD, RUNNER_TEMP: ws.dir, HOME_FOR_TESTS: join(ws.dir, 'other-home') }, { responses: [Response.json({ value: 'github-jwt' }), new Response('{"error":"invalid_client"}', { status: 401 })] })

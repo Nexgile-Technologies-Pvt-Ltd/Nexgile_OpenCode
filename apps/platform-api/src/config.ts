@@ -149,6 +149,8 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
+  handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
   specsVersions: SpecsVersionsConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
@@ -537,6 +539,28 @@ export interface SpecsAgentConfig {
 }
 
 /**
+ * Run in cloud (HND-02 step 10): the defaults of every organisation; PLT-11 plans may override each. The per-person
+ * rate counts runs people start (`source = 'person'`); the active runs and the day's budget count every run (SAG-04's
+ * automation runs too).
+ */
+export interface HandoffConfig {
+  /** HND_CLOUD_RUN_DEFAULT_BUDGET_USD: a run's budget when the request names none. Default 5. */
+  defaultBudgetUsd: number
+  /** HND_CLOUD_RUN_MAX_BUDGET_USD: the largest budget of one run (422 `budget_invalid` above it). Default 50. */
+  maxBudgetUsd: number
+  /** HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: runs one person starts in an hour (429 `rate_limited`). Default 20. */
+  personRunsPerHour: number
+  /** HND_CLOUD_RUNS_ACTIVE_PER_ORG: runs not final at once per organisation (402 `quota_exceeded`). Default 20. */
+  activePerOrg: number
+  /**
+   * HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD (Proposed): what an organisation's runs may spend in a UTC day, counting what
+   * finished runs spent and the budget of every run not final (402 `quota_exceeded`,
+   * `handoff.cloud_run.daily_budget`). Default 200.
+   */
+  orgDailyBudgetUsd: number
+}
+
+/**
  * Retention of document versions (SPC-06 step 5), applied by the hourly `specs.versions.prune` job. Only unnamed `auto`
  * versions are ever pruned; the newest version of a document and a version a restore copied are kept.
  */
@@ -918,6 +942,11 @@ const EnvSchema = z.object({
   SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
   SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
+  HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
+  HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
+  HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
+  HND_CLOUD_RUNS_ACTIVE_PER_ORG: int(1, 10_000).default(20),
+  HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD: usd(1_000_000).default(200),
   GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
   GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: int(1, 100_000).default(20),
   GATEWAY_MAX_CONNECTIONS_PER_ORG: int(1, 1_000_000).default(200),
@@ -1355,6 +1384,7 @@ function parseMcp(e: z.infer<typeof EnvSchema>, problems: string[]): McpConfig {
     else if (!origins.includes(origin)) origins.push(origin)
   }
   if (e.MCP_WRITES_PER_HOUR_PER_GRANT > e.MCP_CALLS_PER_HOUR_PER_GRANT) problems.push('MCP_WRITES_PER_HOUR_PER_GRANT: must be at most MCP_CALLS_PER_HOUR_PER_GRANT')
+  if (e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD > e.HND_CLOUD_RUN_MAX_BUDGET_USD) problems.push('HND_CLOUD_RUN_DEFAULT_BUDGET_USD: must be at most HND_CLOUD_RUN_MAX_BUDGET_USD')
   return {
     allowedOrigins: Object.freeze(origins),
     callsPerHourPerGrant: e.MCP_CALLS_PER_HOUR_PER_GRANT,
@@ -1872,6 +1902,13 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
     },
+    handoff: {
+      defaultBudgetUsd: e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD,
+      maxBudgetUsd: e.HND_CLOUD_RUN_MAX_BUDGET_USD,
+      personRunsPerHour: e.HND_CLOUD_RUNS_PER_PERSON_PER_HOUR,
+      activePerOrg: e.HND_CLOUD_RUNS_ACTIVE_PER_ORG,
+      orgDailyBudgetUsd: e.HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD,
+    },
     specsVersions: {
       keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
       keepHourlyDays: e.SPECS_VERSIONS_KEEP_HOURLY_DAYS,
@@ -1995,6 +2032,11 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
+    hnd_cloud_run_default_budget_usd: config.handoff.defaultBudgetUsd,
+    hnd_cloud_run_max_budget_usd: config.handoff.maxBudgetUsd,
+    hnd_cloud_runs_per_person_per_hour: config.handoff.personRunsPerHour,
+    hnd_cloud_runs_active_per_org: config.handoff.activePerOrg,
+    hnd_cloud_run_org_daily_budget_usd: config.handoff.orgDailyBudgetUsd,
     specs_versions_keep_all_days: config.specsVersions.keepAllDays,
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,

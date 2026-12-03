@@ -19,6 +19,7 @@
  * - threaded comments on spec documents (`SPECS_COMMENTS_ROUTES`, `COMMENT_LIMITS`, `commentMentions`, SPC-05);
  * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07);
  * - work items (`SPECS_WORK_ITEM_ROUTES`, `WorkItem`, `WORK_ITEM_LIMITS`, `WORK_ITEM_KEY_PATTERN`, SPC-10);
+ * - Run in cloud: a work item's cloud run as a thread in a workspace (`HANDOFF_ROUTES`, `CloudRun`, `CLOUD_RUN_ERRORS`, HND-02);
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
  * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
@@ -48,6 +49,7 @@ export * from './schemas/file-transfers.ts'
 export * from './schemas/flags.ts'
 export * from './schemas/git.ts'
 export * from './schemas/git-connections.ts'
+export * from './schemas/handoff.ts'
 export * from './schemas/health.ts'
 export * from './schemas/invitations.ts'
 export * from './schemas/keys.ts'

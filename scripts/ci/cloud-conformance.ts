@@ -121,8 +121,28 @@ export function checkVariables(cloud: Cloud, env: Env, { secrets = true }: { sec
 
 export const value = (env: Env, name: string) => (env[name] ?? '').trim()
 
-/** The run's variables for `tofu apply -var-file` (envs/conformance-<cloud>/variables.tf); the rest is in terraform.tfvars. */
-export function tfvars(cloud: Cloud, env: Env, run: string, expires: string): Record<string, unknown> {
+/**
+ * Where the job learns its own public address. On Azure the run's Key Vault firewall admits that address alone
+ * (`deployer_cidrs`, kms `allowed_cidrs`): creating the keys and secret entries, writing the database's admin password
+ * and deleting them again are calls to the vault itself.
+ */
+export const OWN_ADDRESS_URL = 'https://checkip.amazonaws.com'
+
+/** The job's own public IPv4 address as a /32. */
+export async function ownAddress(fetchFn: typeof fetch): Promise<string> {
+  const response = await fetchFn(OWN_ADDRESS_URL)
+  if (!response.ok) throw new Error(`${OWN_ADDRESS_URL} answered ${response.status}`)
+  const text = (await response.text()).trim()
+  const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text)
+  if (!octets || octets.slice(1).some((o) => Number(o) > 255)) throw new Error(`${OWN_ADDRESS_URL} did not answer with an IPv4 address`)
+  return `${text}/32`
+}
+
+/**
+ * The run's variables for `tofu apply -var-file` (envs/conformance-<cloud>/variables.tf); the rest is in terraform.tfvars.
+ * `deployer` is the job's own address (ownAddress), which only Azure's environment takes.
+ */
+export function tfvars(cloud: Cloud, env: Env, run: string, expires: string, deployer: string[] = []): Record<string, unknown> {
   const common = {
     run,
     expires_at: expires,
@@ -141,6 +161,7 @@ export function tfvars(cloud: Cloud, env: Env, run: string, expires: string): Re
         ...common,
         subscription_id: value(env, 'NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID'),
         admin_identities: [value(env, 'NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID')],
+        deployer_cidrs: deployer,
       }
     case 'oci':
       return {
@@ -437,8 +458,17 @@ async function prepare(cloud: Cloud, deps: Deps): Promise<number> {
   }
   const run = runName(deps.env.GITHUB_RUN_ID ?? '', deps.env.GITHUB_RUN_ATTEMPT ?? '')
   const expires = expiresAt(deps.now())
+  let deployer: string[] = []
+  if (cloud === 'azure') {
+    try {
+      deployer = [await ownAddress(deps.fetch)]
+    } catch (error) {
+      deps.print(`::error title=Conformance variables::The job's own address, which the run's Key Vault firewall admits, is unknown: ${(error as Error).message}`)
+      return 1
+    }
+  }
   const file = join(workDir(deps.env), `${cloud}.tfvars.json`)
-  write(file, `${JSON.stringify(tfvars(cloud, deps.env, run, expires), null, 2)}\n`)
+  write(file, `${JSON.stringify(tfvars(cloud, deps.env, run, expires, deployer), null, 2)}\n`)
   exportEnv(deps.env, { NEXGILE_CONFORMANCE_RUN: run, NEXGILE_CONFORMANCE_ENV: `conf${run}`, NEXGILE_CONFORMANCE_EXPIRES: expires, NEXGILE_CONFORMANCE_TFVARS: file })
   deps.print(`Conformance run conf${run} on ${cloud}; it expires at ${expires}.`)
   return 0

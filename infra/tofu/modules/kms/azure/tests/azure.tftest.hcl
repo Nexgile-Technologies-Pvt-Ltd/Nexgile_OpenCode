@@ -48,8 +48,8 @@ run "one_rotated_key_per_purpose_in_a_closed_vault" {
     error_message = "The vault keeps deleted keys for the window, cannot be purged early and uses RBAC."
   }
   assert {
-    condition     = one(azurerm_key_vault.this.network_acls).default_action == "Deny" && one(azurerm_key_vault.this.network_acls).bypass == "AzureServices"
-    error_message = "The vault's firewall admits trusted Azure services only."
+    condition     = one(azurerm_key_vault.this.network_acls).default_action == "Deny" && one(azurerm_key_vault.this.network_acls).bypass == "AzureServices" && length(one(azurerm_key_vault.this.network_acls).ip_rules) == 0 && length(one(azurerm_key_vault.this.network_acls).virtual_network_subnet_ids) == 0
+    error_message = "Without subnet_ids and allowed_cidrs, the vault's firewall admits trusted Azure services only."
   }
   assert {
     condition     = toset(keys(azurerm_role_assignment.deployer)) == toset(["Key Vault Crypto Officer", "Key Vault Secrets Officer"]) && alltrue([for a in azurerm_role_assignment.deployer : a.principal_id == "33333333-3333-3333-3333-333333333333"])
@@ -59,6 +59,37 @@ run "one_rotated_key_per_purpose_in_a_closed_vault" {
     condition     = can(regex("^nxg-staging-kms-[0-9a-f]{5}$", azurerm_key_vault.this.name)) && length(azurerm_key_vault.this.name) <= 24
     error_message = "Vault names are global and at most 24 characters."
   }
+}
+
+run "the_deploy_job_and_the_private_subnets_reach_the_vault" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.113.7/32", "198.51.100.0/28"]
+    subnet_ids = [
+      "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Network/virtualNetworks/nexgile-staging/subnets/nexgile-staging-private-eastus2-1",
+      "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Network/virtualNetworks/nexgile-staging/subnets/nexgile-staging-private-eastus2-2",
+    ]
+  }
+  assert {
+    condition     = one(azurerm_key_vault.this.network_acls).default_action == "Deny" && one(azurerm_key_vault.this.network_acls).bypass == "AzureServices"
+    error_message = "Everything else stays refused, and AKS's KMS still comes in as a trusted service."
+  }
+  assert {
+    condition     = one(azurerm_key_vault.this.network_acls).ip_rules == toset(["203.0.113.7", "198.51.100.0/28"])
+    error_message = "The deploy job's address goes in without /32, as Key Vault keeps it, so the next plan finds nothing to change; a range keeps its prefix."
+  }
+  assert {
+    condition     = length(one(azurerm_key_vault.this.network_acls).virtual_network_subnet_ids) == 2 && alltrue([for s in one(azurerm_key_vault.this.network_acls).virtual_network_subnet_ids : endswith(s, "-private-eastus2-1") || endswith(s, "-private-eastus2-2")])
+    error_message = "The private subnets, which have Key Vault's service endpoint, are admitted."
+  }
+}
+
+run "a_subnet_id_that_is_not_azure_s_is_refused" {
+  command = plan
+  variables {
+    subnet_ids = ["subnet-0123456789abcdef0"]
+  }
+  expect_failures = [azurerm_key_vault.this]
 }
 
 run "the_deletion_window_is_the_contracts" {
@@ -103,5 +134,12 @@ run "a_conformance_run_s_vault_has_a_name_of_its_own" {
   assert {
     condition     = azurerm_key_vault.this.purge_protection_enabled && azurerm_key_vault.this.soft_delete_retention_days == 7 && azurerm_key_vault.this.tags["nexgile:env"] == "conformance"
     error_message = "Purge protection stays on; a conformance run's deleted vault is purged by Azure after the shortest retention."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

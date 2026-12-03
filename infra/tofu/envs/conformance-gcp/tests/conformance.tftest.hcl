@@ -62,7 +62,7 @@ mock_provider "google" {
 }
 
 # The mock gives every instance the same id; the cluster and the database need
-# two distinct private subnets.
+# two distinct private subnets, and the cluster two distinct runner subnets.
 override_resource {
   target = module.network.google_compute_subnetwork.private[0]
   values = {
@@ -74,6 +74,20 @@ override_resource {
   target = module.network.google_compute_subnetwork.private[1]
   values = {
     id = "projects/nexgile-conformance/regions/us-central1/subnetworks/nexgile-confab12cd-private-us-central1-b"
+  }
+}
+
+override_resource {
+  target = module.network.google_compute_subnetwork.runner[0]
+  values = {
+    id = "projects/nexgile-conformance/regions/us-central1/subnetworks/nexgile-confab12cd-runner-us-central1-a"
+  }
+}
+
+override_resource {
+  target = module.network.google_compute_subnetwork.runner[1]
+  values = {
+    id = "projects/nexgile-conformance/regions/us-central1/subnetworks/nexgile-confab12cd-runner-us-central1-b"
   }
 }
 

@@ -5,6 +5,10 @@
 # NetworkPolicy, a RuntimeClass and RUN-09's pod-security.yaml fields).
 
 locals {
+  # An OPS-17 conformance run (env conf<run>) is applied, tested and destroyed
+  # by a workflow: its resources say conformance.
+  conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))
+
   # Refused for every runner whatever else is configured (OPS-11 step 5).
   always_denied_cidrs = ["169.254.0.0/16", "fe80::/10"]
   denied_ports        = [25]
@@ -77,7 +81,7 @@ locals {
   }
 
   tags = merge(var.tags, {
-    "nexgile:env"     = var.env
+    "nexgile:env"     = local.conformance ? "conformance" : var.env
     "nexgile:service" = "runner-hosts"
   })
 }

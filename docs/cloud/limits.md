@@ -155,6 +155,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.options` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.cloudRuns.stop` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
 | `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
 | `specs.comments.createThread` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
@@ -386,6 +391,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `specs.agentJobs.create` | request | 32 KiB | — | 413 `payload_too_large` | SAG-01 |
+| A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -489,7 +495,7 @@ PLT-12.
 
 ## Specs
 
-SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of `specs.collab.ticket`), suggestions (SPC-04) and agent jobs (SAG-01); later SPC and SAG issues add theirs (see the last table).
+SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of `specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01) and cloud runs of work items (HND-02); later SPC and SAG issues add theirs (see the last table).
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -517,6 +523,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls that change something (status, links, comments, suggestions) of one app | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
+| A cloud run's budget when the request names none | run | 5.00 USD (`HND_CLOUD_RUN_DEFAULT_BUDGET_USD`) | — | the runner stops the thread at it: the run ends `stopped` / `budget_reached` | HND-02 |
+| A cloud run's budget | run | 50.00 USD (`HND_CLOUD_RUN_MAX_BUDGET_USD`) | — | 422 `budget_invalid` (`details.max`) | HND-02 |
+| Cloud runs a person starts | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After` | HND-02 |
+| Cloud runs not final | organisation | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | at once | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`) | HND-02 |
+| Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final) | organisation | 200.00 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`) | HND-02 |
+| Cloud runs not final | work item | 1 | at once | 409 `run_active`, naming who started it | HND-02 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | Comment threads | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `threads_per_document`) | SPC-05 |
 | Comments | comment thread | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_thread`) | SPC-05 |
@@ -576,4 +588,3 @@ Limits later issues add. When one lands, its variables are added to an area abov
 | Chat with the project agent | `SPECS_AGENT_CHAT_*` | SAG-09 |
 | Project knowledge: files, bytes and indexing | `KNOWLEDGE_*` | SAG-02 |
 | Feedback on specs | `FEEDBACK_*` | SAG-05 |
-| Hand-off runs from the desktop app to Nexgile Cloud | `HND_CLOUD_RUN*` | HND-02 |

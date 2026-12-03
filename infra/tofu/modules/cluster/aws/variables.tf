@@ -39,6 +39,16 @@ variable "subnet_ids" {
   }
 }
 
+variable "runner_subnet_ids" {
+  description = "The runner subnets (the network module's runner_subnet_ids), where runner-hosts puts the runners' node pool. GCP attaches them to the cluster with their pod ranges (a node pool may use only a subnet its cluster has); the other clouds give a node pool its subnet directly and ignore this."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(distinct(var.runner_subnet_ids)) == length(var.runner_subnet_ids)
+    error_message = "runner_subnet_ids must name each subnet once."
+  }
+}
+
 variable "kms_key_id" {
   description = "The environment's data key (the kms module's key_ids[\"data\"]): Kubernetes Secrets are encrypted with it, and so are the volumes the cluster creates."
   type        = string

@@ -148,6 +148,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projects.settings', 'SPC-12'],
   ['specs.projects.updateSettings', 'SPC-12'],
   ['specs.repositories.rescan', 'SPC-12'],
+  ['specs.cloudRuns.*', 'HND-02'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -188,7 +189,6 @@ export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
   { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
   { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
-  { what: 'Hand-off runs from the desktop app to Nexgile Cloud', variables: ['HND_CLOUD_RUN*'], owner: 'HND-02' },
 ]
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
@@ -590,7 +590,8 @@ function specsArea(c: PlatformConfig): LimitArea {
     title: 'Specs',
     intro:
       'SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of ' +
-      '`specs.collab.ticket`), suggestions (SPC-04) and agent jobs (SAG-01); later SPC and SAG issues add theirs (see the last table).',
+      '`specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01) and cloud runs of work items (HND-02); later SPC ' +
+      'and SAG issues add theirs (see the last table).',
     limits: [
       row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
       row('Members', 'project', num(s.maxMembersPerProject), 'SPECS_MAX_MEMBERS_PER_PROJECT', 'members_per_project'),
@@ -630,6 +631,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Findings the checks list', key: 'request', limit: num(MAX_SPEC_CHECK_FINDINGS), window: '—', over: 'the rest are counted in `omitted`', owner: 'SPC-08' },
       ...agentRows(c),
       ...mcpRows(c),
+      ...cloudRunRows(c),
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
@@ -733,6 +735,28 @@ function mcpRows(c: PlatformConfig): Limit[] {
     row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
     row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
     row('MCP tool calls that change something (status, links, comments, suggestions) of one app', 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
+  ]
+}
+
+/** HND-02's cloud runs of work items: each refusal of the person's hour, active runs and the day's budget is counted in `handoff_budget_refusals_total{limit}`. */
+function cloudRunRows(c: PlatformConfig): Limit[] {
+  const h = c.handoff
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'HND-02', variables: [variable] })
+  return [
+    row("A cloud run's budget when the request names none", 'run', usd(h.defaultBudgetUsd), 'HND_CLOUD_RUN_DEFAULT_BUDGET_USD', '—', 'the runner stops the thread at it: the run ends `stopped` / `budget_reached`'),
+    row("A cloud run's budget", 'run', usd(h.maxBudgetUsd), 'HND_CLOUD_RUN_MAX_BUDGET_USD', '—', '422 `budget_invalid` (`details.max`)'),
+    row('Cloud runs a person starts', 'person', num(h.personRunsPerHour), 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR', '1 h', RATE_LIMITED),
+    row('Cloud runs not final', 'organisation', num(h.activePerOrg), 'HND_CLOUD_RUNS_ACTIVE_PER_ORG', 'at once', '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`)'),
+    row(
+      'Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final)',
+      'organisation',
+      usd(h.orgDailyBudgetUsd),
+      'HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD',
+      '1 day (UTC)',
+      '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`)',
+    ),
+    { what: 'Cloud runs not final', key: 'work item', limit: '1', window: 'at once', over: '409 `run_active`, naming who started it', owner: 'HND-02' },
   ]
 }
 

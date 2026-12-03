@@ -157,6 +157,15 @@ export const ERROR_CODES = {
   // SPC-12: pull requests that follow work items.
   /** The repository was re-scanned less than 10 minutes ago (`Retry-After`, `details.retryAfterSeconds`). */
   rescan_too_soon: { status: 429, i18nKey: 'specs.prs.errors.rescanTooSoon' },
+  // HND-02: Run in cloud.
+  /** The item has an active cloud run (`details`: `runId`, `requestedBy`, `requestedByName`, `status`); its panel shows it. */
+  run_active: { status: 409, i18nKey: 'specs.cloudRun.errors.runActive' },
+  /** The item is Done or Canceled (`details.status`). */
+  item_closed: { status: 409, i18nKey: 'specs.cloudRun.errors.itemClosed' },
+  /** Items it waits for are not done (`details.keys`); `force: true` starts anyway and the thread's task says so. */
+  waits_for_open: { status: 409, i18nKey: 'specs.cloudRun.errors.waitsForOpen' },
+  /** The budget is not above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (`details.max`). */
+  budget_invalid: { status: 422, i18nKey: 'specs.cloudRun.errors.budgetInvalid' },
   // SPC-06: versions.
   /** The two versions of a compare belong to different documents. */
   different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },
