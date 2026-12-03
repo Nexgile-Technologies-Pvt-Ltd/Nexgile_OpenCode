@@ -8,7 +8,7 @@ import { describe, expect, it } from 'bun:test'
 import { EditorState } from '@tiptap/pm/state'
 import { parse } from 'yaml'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
-import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { DESIGN_SCOPES, newDesignDocMarkdown, STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { parseSpecMarkdown, roundTrip, serializeSpecDoc } from '../codec.ts'
 import {
   FRONT_MATTER_EDIT_MAX_BYTES,
@@ -287,10 +287,20 @@ describe('the starter documents (SPC-08 step 1) in the editor', () => {
   })
 })
 
+describe('the system design templates (SPC-09 step 2) in the editor', () => {
+  it.each(DESIGN_SCOPES.map((scope) => [scope]))('%s goes through the codec byte for byte and keeps its front matter', (scope) => {
+    const markdown = newDesignDocMarkdown(scope, 'Billing')
+    expect(roundTrip(markdown, 'system_design')).toBe(markdown)
+    expect(parseSpecMarkdown(markdown, 'system_design').doc.content?.[0]?.type).toBe('frontMatter')
+    expect(frontMatterProblem(frontMatterOfMarkdown(markdown))).toBeNull()
+  })
+})
+
 describe('documentByteLimit', () => {
-  it('is 256 KB for product and steering documents and 512 KB for the others', () => {
+  it('is 256 KB for product, steering and system design documents and 512 KB for the others', () => {
     expect(documentByteLimit('steering')).toBe(256 * 1024)
     expect(documentByteLimit('product')).toBe(256 * 1024)
-    for (const kind of ['requirements', 'bugfix', 'design', 'tasks', 'system_design'] as const) expect(documentByteLimit(kind)).toBe(SPECS_MAX_DOCUMENT_BYTES)
+    expect(documentByteLimit('system_design')).toBe(256 * 1024)
+    for (const kind of ['requirements', 'bugfix', 'design', 'tasks'] as const) expect(documentByteLimit(kind)).toBe(SPECS_MAX_DOCUMENT_BYTES)
   })
 })

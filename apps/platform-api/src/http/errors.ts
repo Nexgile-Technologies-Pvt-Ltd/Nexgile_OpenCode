@@ -96,6 +96,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   repository_changed: 'Someone changed these files in the repository since the last sync: import first, or overwrite them.',
   secret_in_export: 'A file holds what looks like a credential: remove it, then export again.',
   path_not_allowed: 'An export cannot write this path.',
+  export_path_taken: 'Another document of the project is already exported to this file.',
+  export_path_locked: 'The document has been exported: its file in the repository cannot change.',
   unresolved_conflicts: 'Resolve every conflict before applying the import.',
   import_too_large: 'The import would read too many files at once.',
   type_not_allowed: 'This file is not of a type that can be attached, or not of the type it says it is. It was deleted.',

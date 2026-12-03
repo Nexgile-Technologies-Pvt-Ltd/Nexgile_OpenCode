@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SAG-01's `agent-jobs/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -10,6 +10,7 @@ import type {
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENTS_ROUTES,
+  SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
   SPECS_PRS_ROUTES,
@@ -32,6 +33,7 @@ import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
+import { designDocHandlers } from './design-docs/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
@@ -54,6 +56,7 @@ export function specsHandlers(
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
+    typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_CHECKS_ROUTES &
@@ -77,6 +80,7 @@ export function specsHandlers(
     ...suggestionHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
+    ...designDocHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...checksHandlers(deps),

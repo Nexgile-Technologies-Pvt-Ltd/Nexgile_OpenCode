@@ -433,6 +433,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
   'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
   'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
+  'specs.designDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-documents`) },
+  'specs.designDocs.links': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/links`) },
+  'specs.designDocs.backlinks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/backlinks`) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {
     action: 'document.edit',

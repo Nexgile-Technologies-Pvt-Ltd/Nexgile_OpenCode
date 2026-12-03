@@ -4,17 +4,16 @@
  * spec model's and the editor's.
  */
 import { describe, expect, test } from 'bun:test'
-import type { SpecDocumentRow } from '@nexgile/db'
-import { PROJECT_DOC_KINDS, PROJECT_DOC_NAME_PATTERN, ProjectDocumentSummary, STARTER_PROJECT_DOC_NAMES, STEERING_INCLUSIONS } from '@nexgile/platform-client'
+import { DESIGN_SCOPES, PROJECT_DOC_KINDS, PROJECT_DOC_NAME_PATTERN, ProjectDocumentSummary, STARTER_PROJECT_DOC_NAMES, STEERING_INCLUSIONS } from '@nexgile/platform-client'
 import { frontMatterChanges, type FrontMatterChangedField } from '@nexgile/spec-editor/front-matter'
 import * as model from '@nexgile/spec-model/project-docs'
 import { STEERING_INCLUSION_MODES } from '@nexgile/spec-model/steering/types'
 import { FRONT_MATTER_FIELDS } from '../../audit/catalogue.ts'
-import { projectDocSummary } from '../project-docs.ts'
+import { projectDocSummary, type ProjectDocRow } from '../project-docs.ts'
 
 const at = new Date('2026-12-02T10:00:00.000Z')
 
-function row(markdown: string, over: Partial<SpecDocumentRow> = {}): SpecDocumentRow {
+function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow {
   return {
     id: '01a2273d-97a2-7000-9e62-0000000000d1',
     orgId: '01a2273d-97a2-7000-9e62-0000000000d0',
@@ -29,6 +28,9 @@ function row(markdown: string, over: Partial<SpecDocumentRow> = {}): SpecDocumen
     revision: 3,
     lock: 'none',
     deletedAt: null,
+    designScope: null,
+    exportPath: null,
+    repositoryId: null,
     createdAt: at,
     updatedAt: at,
     ...over,
@@ -90,6 +92,7 @@ describe('one list everywhere', () => {
   test('the name rule, the kinds, the inclusions and the starter names equal the spec model', () => {
     expect(PROJECT_DOC_NAME_PATTERN.source).toBe(model.PROJECT_DOC_NAME_PATTERN.source)
     expect([...PROJECT_DOC_KINDS]).toEqual([...model.PROJECT_DOC_KINDS])
+    expect([...DESIGN_SCOPES]).toEqual([...model.DESIGN_SCOPES])
     expect([...STEERING_INCLUSIONS]).toEqual([...STEERING_INCLUSION_MODES])
     expect<string[]>([...STARTER_PROJECT_DOC_NAMES]).toEqual(model.STARTER_PROJECT_DOCS.map((d) => d.name))
   })

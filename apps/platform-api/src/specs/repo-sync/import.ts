@@ -3,8 +3,12 @@
  *
  * Preview (`previewImport`, the route `specs.imports.create`): 10 an hour per project. The tree of the ref (a branch,
  * or a full commit sha) is listed once; under the specs folder each `<slug>/` folder's `requirements.md`, `bugfix.md`,
- * `design.md`, `tasks.md` and `workflow.json`, under the steering folder each `<name>.md` (`design-<name>.md` is the
- * system design document `<name>` when the project has one). Before any blob is read, the listing is checked: a file
+ * `design.md`, `tasks.md` and `workflow.json`, under the steering folder each `<name>.md`. A steering file goes to the
+ * document whose sync state with this repository is at its path, else to the system design document exported there
+ * (SPC-09), else to the product or steering document of its name (or the system design document `<x>` of an older
+ * `design-<x>.md`); a new one whose front matter says `kind: system-design` becomes a system design document (its
+ * `scope`, its path as the export path), any other a product or steering document. The sync state keeps the kind of a
+ * file whose front matter the desktop rewrote without `kind` (the plan notes `kind_from_export`). Before any blob is read, the listing is checked: a file
  * over 512 KB is `refused: too_large` and never read, a folder or file name the layout does not allow `invalid_name`,
  * a symlink or submodule `not_a_file`, any other file of a spec folder `unknown_file`; more than 2,000 files, 200
  * specs or 50 MB of text answers 422 `import_too_large`. Each spec's type is its `workflow.json` flow, or, without one,
@@ -55,7 +59,7 @@ import {
 } from '@nexgile/platform-client'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { designFrontMatterOf, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -66,7 +70,7 @@ import { addImportedImage } from '../attachments.ts'
 import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
-import { createProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
@@ -359,6 +363,8 @@ export interface PlanTargets {
   specs: Map<string, ImportTargetSpec>
   projectDocs: ImportTargetDocument[]
   states: Map<string, SyncState>
+  /** The repository imported from (`spec_project_repositories.id`): its system design documents and those of none. */
+  repositoryId?: string
 }
 
 /** The parsed `workflow.json` of a spec folder: undefined without one, null when it does not parse. */
@@ -382,10 +388,22 @@ export function approvalsToImport(theirs: SpecWorkflowState, ours: SpecWorkflowS
   return flowPhases(flow).filter((p) => isPhaseApproved(theirs, p) && !(ours && isPhaseApproved(ours, p))) as SpecPhase[]
 }
 
-/** Where a steering file goes: the document of that name here, or the system design document `<x>` for `design-<x>.md`. */
-function steeringTarget(name: string, docs: readonly ImportTargetDocument[]): ImportTargetDocument | null {
-  const design = name.startsWith('design-') ? docs.find((d) => d.kind === 'system_design' && d.name === name.slice('design-'.length)) : undefined
+/** Where a steering file goes (see the file comment). */
+export function steeringTarget(path: string, name: string, targets: Pick<PlanTargets, 'projectDocs' | 'states' | 'repositoryId'>): ImportTargetDocument | null {
+  const docs = targets.projectDocs
+  const synced = docs.find((d) => targets.states.get(d.id)?.path === path)
+  if (synced) return synced
+  const ofRepository = (d: ImportTargetDocument) => d.repositoryId === null || targets.repositoryId === undefined || d.repositoryId === targets.repositoryId
+  const exported = docs.find((d) => d.kind === 'system_design' && d.exportPath === path && ofRepository(d))
+  if (exported) return exported
+  const design = name.startsWith('design-') ? docs.find((d) => d.kind === 'system_design' && d.exportPath === null && d.name === name.slice('design-'.length)) : undefined
   return design ?? docs.find((d) => (d.kind === 'product' || d.kind === 'steering') && d.name === name) ?? null
+}
+
+/** The name of a system design document made from a new steering file: `design-<x>.md` is `<x>`, any other its file name. */
+export function designNameOf(fileName: string): string {
+  const stripped = fileName.startsWith('design-') ? fileName.slice('design-'.length) : ''
+  return PROJECT_DOC_NAME_PATTERN.test(stripped) ? stripped : fileName
 }
 
 /** The kind of a new steering file: a starter document's kind by name, else steering. */
@@ -449,13 +467,19 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
   for (const [name, f] of listing.steering) {
     const blobSha = blobShaOf(f.entry)
     const text = texts.get(f.path)
-    const doc = steeringTarget(name, targets.projectDocs)
-    const kind = (doc?.kind ?? newSteeringKind(name)) as SpecDocumentKind
+    const doc = steeringTarget(f.path, name, targets)
+    const systemDesign = typeof text === 'string' && designFrontMatterOf(text).systemDesign
+    const kind = (doc?.kind ?? (systemDesign ? 'system_design' : newSteeringKind(name))) as SpecDocumentKind
     if (text === null || text === undefined) {
       out.push(refusedFile(f.path, 'invalid_text', { kind, blobSha }))
       continue
     }
-    out.push(doc ? planDocument(f.path, null, kind, doc, text, blobSha, targets.states) : { ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind, blobSha })
+    if (!doc) {
+      out.push({ ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind, blobSha })
+      continue
+    }
+    const planned = planDocument(f.path, null, kind, doc, text, blobSha, targets.states)
+    out.push(kind === 'system_design' && !systemDesign ? { ...planned, note: 'kind_from_export' } : planned)
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
@@ -509,7 +533,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds) }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
@@ -806,16 +830,19 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
   )
 }
 
-/** A steering file the project does not have: SPC-08's document, then the repository's text. */
+/**
+ * A steering file the project does not have: SPC-08's document (a system design document of this repository, exported
+ * to the file's path, when the plan says so: SPC-09), then the repository's text.
+ */
 async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<void> {
   const { env, row, actor } = c
   const name = f.path.slice(c.repo.steeringRoot.length + 1, -3)
-  const kind = newSteeringKind(name)
-  const doc = await env.db.withOrg(
-    row.orgId,
-    (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, { kind, name, title: starterProjectDoc(name)?.title ?? name }),
-    { userId: actor.userId, name: 'specs.repo_sync.import.new_steering' },
-  )
+  const text = c.texts.get(f.path)!
+  const input: CreateProjectDocInput =
+    f.kind === 'system_design'
+      ? { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope: designFrontMatterOf(text).scope ?? 'overview', exportPath: f.path, repositoryId: c.repo.id }
+      : { kind: newSteeringKind(name), name, title: starterProjectDoc(name)?.title ?? name }
+  const doc = await env.db.withOrg(row.orgId, (tx) => createProjectDoc(tx, env.specs, actor, row.projectId, input), { userId: actor.userId, name: 'specs.repo_sync.import.new_steering' })
   await applyText(row.orgId, row.id, doc.id, c.texts.get(f.path)!, actor, null)
   await env.db.withOrg(
     row.orgId,

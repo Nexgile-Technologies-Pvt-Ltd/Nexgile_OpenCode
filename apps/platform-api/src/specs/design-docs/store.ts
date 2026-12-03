@@ -1,0 +1,275 @@
+/**
+ * The stored links of documents and the reads of SPC-09's routes (step 4).
+ *
+ * - `rebuildDocumentLinks`: after each new revision (`onDocumentMaterialized('design-docs.links')`, index.ts) the
+ *   document's links are read from its Markdown again (links.ts) and stored in `spec_document_links`, one row per
+ *   distinct link in order. A link that is still there with the same target keeps its last status; a new one starts
+ *   as `unchecked` (or `ok` for a document link, `outside_repo` for a path leaving the repository). It runs under an
+ *   advisory lock per document and reads the document's text inside it, so the last one to run stores the latest
+ *   text's links. When the links are the same as stored (most edits), nothing is written.
+ * - When a document's file appears at a path (a system design document made, or its export path changed), the
+ *   project's links to that path become document links to it (`documentAtPath`); when it leaves (deleted, moved),
+ *   the links to it become code links again (`documentLeft`). "Linked from" also finds links by path, so a link made
+ *   before its target existed is listed too.
+ *
+ * Paths are those of the project's first connected repository (`.nexgile/specs` and `.nexgile/steering` without one);
+ * a system design document's file is its export path.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type LinkCheckState } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { defaultDesignExportPath, type DesignScope } from '@nexgile/spec-model/project-docs'
+import { DEFAULT_STEERING_ROOT } from '../store.ts'
+import { designRoots, type DesignRoots } from './export-path.ts'
+import { candidatePaths, linksOfMarkdown, resolveLink, type ResolvedLink } from './links.ts'
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+// ── where documents are ─────────────────────────────────────────────────────
+
+export interface PathDocument {
+  kind: SpecDocumentKind
+  name: string | null
+  /** The slug of a spec's document; null for a project document. */
+  specSlug: string | null
+  exportPath: string | null
+}
+
+/** The file of a document in the repository (SPC-13's layout); null for a project document without a name. */
+export function documentFilePath(roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>, d: PathDocument): string | null {
+  if (d.specSlug) return `${roots.specsRoot}/${d.specSlug}/${d.kind}.md`
+  if (d.kind === 'system_design') return d.exportPath ?? (d.name ? defaultDesignExportPath(roots.steeringRoot, d.name) : null)
+  if ((d.kind === 'product' || d.kind === 'steering') && d.name) return `${roots.steeringRoot}/${d.name}.md`
+  return null
+}
+
+/** The live documents of the project whose files are at `paths`: path → document id. */
+async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots, paths: readonly string[]): Promise<Map<string, string>> {
+  if (paths.length === 0) return new Map()
+  const rows = await tx.named('specs.design_docs.documents_at_paths')<{ id: string; path: string }>`
+    select id, path from (
+      select d.id,
+        case
+          when d.spec_id is not null then ${roots.specsRoot} || '/' || s.slug || '/' || d.kind || '.md'
+          when d.kind = 'system_design' then coalesce(d.export_path, ${roots.steeringRoot} || '/design-' || d.name || '.md')
+          when d.kind in ('product', 'steering') then ${roots.steeringRoot} || '/' || d.name || '.md'
+        end as path
+      from spec_documents d
+      left join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.id is not null)
+    ) docs
+    where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))`
+  return new Map(rows.map((r) => [r.path, r.id]))
+}
+
+// ── the rebuild ─────────────────────────────────────────────────────────────
+
+interface StoredLink {
+  href: string
+  kind: ResolvedLink['kind']
+  targetPath: string | null
+  targetDocumentId: string | null
+  lineFrom: number | null
+  lineTo: number | null
+  status: DocumentLink['status']
+  checkedCommitSha: string | null
+  checkedAt: Date | null
+}
+
+const sameTarget = (a: StoredLink, b: ResolvedLink) =>
+  a.kind === b.kind && a.targetPath === b.targetPath && a.targetDocumentId === b.targetDocumentId && a.lineFrom === b.lineFrom && a.lineTo === b.lineTo
+
+/** A link worth storing at all (a place in the same document is not); the rest is decided by `resolveLink`. */
+const mayStore = (href: string, referencePath: string | null) => referencePath !== null || !/^[#?]/.test(href)
+
+export interface RebuildResult {
+  /** False when the stored links were already the document's. */
+  changed: boolean
+  links: number
+}
+
+/**
+ * Stores the links of the document's current text (see the file comment). Null for a document that is gone. With
+ * `force`, the links are resolved again even when they read the same (the document's own file moved).
+ */
+export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: { force?: boolean } = {}): Promise<RebuildResult | null> {
+  await tx.named('specs.design_docs.links.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-links:${documentId}`}, 0))`
+  const [doc] = await tx.named('specs.design_docs.links.document')<PathDocument & { projectId: string; markdown: string }>`
+    select d.project_id as "projectId", d.kind, d.name, d.markdown, d.export_path as "exportPath", s.slug as "specSlug"
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+  if (!doc) return null
+  const found = linksOfMarkdown(doc.markdown, doc.kind)
+  const existing = await tx.named('specs.design_docs.links.stored')<StoredLink>`
+    select href, kind, target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
+           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
+    from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
+  const storable = found.filter((l) => mayStore(l.href, l.referencePath))
+  if (!opts.force && storable.length === existing.length && storable.every((l, i) => l.href === existing[i]!.href)) return { changed: false, links: existing.length }
+
+  const roots = await designRoots(tx, doc.projectId)
+  const ownPath = documentFilePath(roots, doc) ?? `${DEFAULT_STEERING_ROOT}/${documentId}.md`
+  const documents = await documentsAtPaths(tx, doc.projectId, roots, candidatePaths(storable, ownPath))
+  documents.delete(ownPath)
+  const before = new Map(existing.map((l) => [l.href, l]))
+  const rows = storable
+    .map((l) => resolveLink(l, ownPath, documents))
+    .filter((l): l is ResolvedLink => l !== null)
+    .map((l, position) => {
+      const old = before.get(l.href)
+      const keep = old !== undefined && sameTarget(old, l) && l.kind !== 'document' && l.status !== 'outside_repo'
+      return {
+        id: Bun.randomUUIDv7(),
+        position,
+        kind: l.kind,
+        href: l.href,
+        target_path: l.targetPath,
+        target_document_id: l.targetDocumentId,
+        line_from: l.lineFrom,
+        line_to: l.lineTo,
+        status: keep ? old.status : l.status,
+        checked_commit_sha: keep ? old.checkedCommitSha : null,
+        checked_at: keep ? iso(old.checkedAt) : null,
+      }
+    })
+  await tx.named('specs.design_docs.links.clear')`delete from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}`
+  if (rows.length > 0) {
+    await tx.named('specs.design_docs.links.insert')`
+      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at)
+      select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at
+      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz)`
+  }
+  return { changed: true, links: rows.length }
+}
+
+/** The project's links to `path` become document links to `documentId` (its file is now there). */
+export async function documentAtPath(tx: OrgTx, projectId: string, path: string, documentId: string): Promise<void> {
+  await tx.named('specs.design_docs.links.target_arrived')`
+    update spec_document_links set kind = 'document', target_document_id = ${documentId}, status = 'ok', checked_commit_sha = null, checked_at = null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and target_path = ${path} and kind <> 'external' and document_id <> ${documentId}`
+}
+
+/** The links to `documentId` become code links again (it was deleted, or its file moved). */
+export async function documentLeft(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.design_docs.links.target_left')`
+    update spec_document_links set kind = 'code', target_document_id = null, status = 'unchecked', checked_commit_sha = null, checked_at = null
+    where org_id = ${tx.orgId} and target_document_id = ${documentId}`
+}
+
+// ── reads ───────────────────────────────────────────────────────────────────
+
+const NO_CHECK: Omit<LinkCheckState, 'paused'> = { repositoryId: null, checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, error: null }
+
+interface CheckRow {
+  repositoryId: string | null
+  commitSha: string | null
+  checkedAt: Date | null
+  attemptedAt: Date | null
+  nextCheckAt: Date | null
+  error: string | null
+}
+
+/** The last check of a document's links (no row before the first one). */
+export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<LinkCheckState, 'paused'>> {
+  const [row] = await tx.named('specs.design_docs.link_check')<CheckRow>`
+    select repository_id as "repositoryId", commit_sha as "commitSha", checked_at as "checkedAt", attempted_at as "attemptedAt", next_check_at as "nextCheckAt", error
+    from spec_document_link_checks where org_id = ${tx.orgId} and document_id = ${documentId}`
+  if (!row) return NO_CHECK
+  return {
+    repositoryId: row.repositoryId,
+    commitSha: row.commitSha,
+    checkedAt: iso(row.checkedAt),
+    attemptedAt: iso(row.attemptedAt),
+    nextCheckAt: iso(row.nextCheckAt),
+    error: row.error as LinkCheckState['error'],
+  }
+}
+
+/** A document's stored links, in order. */
+export async function documentLinks(tx: OrgTx, documentId: string): Promise<DocumentLink[]> {
+  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt'> & { checkedAt: Date | null }>`
+    select id, kind, href, target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
+           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
+    from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}
+    order by position limit ${DESIGN_DOC_LIMITS.linksStored}`
+  return rows.map((r) => ({ ...r, checkedAt: iso(r.checkedAt) }))
+}
+
+type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt'> &
+  DocumentLinkCounts & { checkedAt: Date | null; createdAt: Date; updatedAt: Date }
+
+/** The project's live system design documents (of one scope), overview first, with their link counts. */
+export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: DesignScope): Promise<DesignDocumentSummary[]> {
+  const rows = await tx.named('specs.design_docs.list')<DesignRow>`
+    select d.id, d.project_id as "projectId", d.name, d.title, coalesce(d.design_scope, 'overview') as scope,
+           coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') as "exportPath",
+           d.repository_id as "repositoryId", d.revision::float8 as revision, c.checked_at as "checkedAt", d.created_at as "createdAt", d.updated_at as "updatedAt",
+           coalesce(l.code, 0)::int as code, coalesce(l.document, 0)::int as document, coalesce(l.external, 0)::int as external,
+           coalesce(l.ok, 0)::int as ok, coalesce(l.missing, 0)::int as missing, coalesce(l.outside, 0)::int as "outsideRepo", coalesce(l.unchecked, 0)::int as unchecked
+    from spec_documents d
+    left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+    left join spec_document_link_checks c on c.org_id = d.org_id and c.document_id = d.id
+    left join lateral (
+      select count(*) filter (where kind = 'code') as code, count(*) filter (where kind = 'document') as document, count(*) filter (where kind = 'external') as external,
+             count(*) filter (where kind <> 'external' and status = 'ok') as ok, count(*) filter (where kind <> 'external' and status = 'missing') as missing,
+             count(*) filter (where kind <> 'external' and status = 'outside_repo') as outside, count(*) filter (where kind <> 'external' and status = 'unchecked') as unchecked
+      from spec_document_links where org_id = d.org_id and document_id = d.id
+    ) l on true
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null
+      and (${scope ?? null}::text is null or coalesce(d.design_scope, 'overview') = ${scope ?? null}::text)
+    order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 else 2 end, d.name, d.id
+    limit 1000`
+  return rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, ...d }) => ({
+    ...d,
+    links: { code, document, external, ok, missing, outsideRepo, unchecked },
+    checkedAt: iso(checkedAt),
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
+  }))
+}
+
+/**
+ * The live documents of the same project whose links point at this one, by id or at its file's path ("Linked from"),
+ * project documents first, then by spec; at most 500, each with up to 20 of its links to here. Null for a document
+ * that is gone.
+ */
+export async function backlinksOf(tx: OrgTx, documentId: string): Promise<Backlink[] | null> {
+  const [doc] = await tx.named('specs.design_docs.backlinks.document')<PathDocument & { projectId: string }>`
+    select d.project_id as "projectId", d.kind, d.name, d.export_path as "exportPath", s.slug as "specSlug"
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
+  if (!doc) return null
+  const path = documentFilePath(await designRoots(tx, doc.projectId), doc)
+  const rows = await tx.named('specs.design_docs.backlinks')<{
+    documentId: string
+    kind: SpecDocumentKind
+    title: string
+    name: string | null
+    specId: string | null
+    specSlug: string | null
+    specTitle: string | null
+    href: string
+    lineFrom: number | null
+    lineTo: number | null
+  }>`
+    select l.document_id as "documentId", d.kind, d.title, d.name, d.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", l.href, l.line_from as "lineFrom", l.line_to as "lineTo"
+    from spec_document_links l
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where l.org_id = ${tx.orgId} and l.project_id = ${doc.projectId} and l.document_id <> ${documentId}
+      and (l.target_document_id = ${documentId} or (${path}::text is not null and l.target_path = ${path}::text and l.kind <> 'external'))
+      and (d.spec_id is null or s.deleted_at is null)
+    order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position
+    limit ${DESIGN_DOC_LIMITS.backlinks * DESIGN_DOC_LIMITS.backlinkHrefs}`
+  const out = new Map<string, Backlink>()
+  for (const r of rows) {
+    let b = out.get(r.documentId)
+    if (!b) {
+      if (out.size >= DESIGN_DOC_LIMITS.backlinks) break
+      b = { documentId: r.documentId, kind: r.kind, title: r.title, name: r.name, specId: r.specId, specSlug: r.specSlug, specTitle: r.specTitle, links: [] }
+      out.set(r.documentId, b)
+    }
+    if (b.links.length < DESIGN_DOC_LIMITS.backlinkHrefs) b.links.push({ href: r.href, lineFrom: r.lineFrom, lineTo: r.lineTo })
+  }
+  return [...out.values()]
+}

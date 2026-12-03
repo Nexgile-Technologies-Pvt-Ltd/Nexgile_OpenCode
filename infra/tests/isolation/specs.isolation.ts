@@ -39,6 +39,9 @@
  * - Pull requests (SPC-12): Globex's people, under Acme's organisation and their own, read Acme's item's pull request
  *   links (by key and by id), and read, change and re-scan Acme's project's pull request settings, exactly as for ones
  *   that do not exist; Acme's settings, repositories and links read the same afterwards.
+ * - System design documents (SPC-09): Globex's people, under Acme's organisation and their own, list Acme's project's
+ *   system design documents, make one in it, change Acme's kept one, and read its links and backlinks, exactly as for
+ *   ones that do not exist, and no answer holds its title; Acme's documents and links read the same afterwards.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
  * it gets written): search SPC-14, attachments SPC-17, knowledge
@@ -53,6 +56,7 @@ import {
   BulkUpdateWorkItemsBody,
   CancelWorkItemBody,
   CreateDocumentVersionBody,
+  CreateProjectDocBody,
   CreateSavedViewBody,
   CreateWorkItemBody,
   CreateWorkItemCommentBody,
@@ -67,6 +71,7 @@ import {
   SPECS_COLLAB_CLOSE_CODES,
   SpecRestoreBody,
   UpdateApprovalPolicyBody,
+  UpdateProjectDocBody,
   UpdateProjectSettingsBody,
   UpdateSavedViewBody,
   UpdateWorkItemBody,
@@ -792,6 +797,63 @@ it("Globex cannot read Acme's pull request links or read, change or re-scan Acme
   recordRoutes('specs', [`GET ${ITEM}/pull-requests`, `GET ${PROJECT_SETTINGS}`, `PATCH ${PROJECT_SETTINGS}`, `POST ${RESCAN}`])
 }, 180_000)
 
+
+const PROJECT_DOCS = '/api/v1/orgs/:orgId/spec-projects/:projectId/documents'
+const DESIGN_DOCS = '/api/v1/orgs/:orgId/spec-projects/:projectId/design-documents'
+const DOC = '/api/v1/orgs/:orgId/documents/:documentId'
+
+const DESIGN_NAME = 'isolation-kept'
+const DESIGN_TITLE = 'isolation (OPS-12): a system design document kept on purpose'
+
+/** Acme's kept system design document (SPC-09): the one an earlier run left, else a new one. */
+async function acmeDesignDoc(w: World): Promise<string> {
+  const list = await callOk<{ items: Array<{ id: string; name: string }> }>(w.target, w.acme.owner, 'GET', fill(DESIGN_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }))
+  const kept = list.items.find((d) => d.name === DESIGN_NAME)
+  if (kept) return kept.id
+  const body = CreateProjectDocBody.parse({ kind: 'system_design', name: DESIGN_NAME, title: DESIGN_TITLE, scope: 'service' })
+  return (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(PROJECT_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }), body)).id
+}
+
+it("Globex cannot list, make, change or read the links of Acme's system design documents", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${DESIGN_DOCS}`)) waitsFor('SPC-09', 'system design documents')
+  const designId = await acmeDesignDoc(w)
+  const own = async () => {
+    const list = await callOk<{ items: unknown[] }>(w.target, w.acme.owner, 'GET', fill(DESIGN_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }))
+    const links = await callOk<unknown>(w.target, w.acme.owner, 'GET', `${fill(DOC, { orgId: w.acme.id, documentId: designId })}/links`)
+    return JSON.stringify({ list, links })
+  }
+  const before = await own()
+  const secrets = [...secretsOf(w.acme), DESIGN_TITLE]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-09's own schemas), so only the refusal can answer
+  const create = CreateProjectDocBody.parse({ kind: 'system_design', name: 'isolation-globex', title: 'Globex design', scope: 'overview' })
+  const change = UpdateProjectDocBody.parse({ scope: 'module' })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const project = (projectId: string) => ({ orgId, projectId })
+      const doc = (documentId: string) => fill(DOC, { orgId, documentId })
+      await compare(`list design documents (${org})`, who, 'GET', fill(DESIGN_DOCS, project(w.acme.project.id)), fill(DESIGN_DOCS, project(unknownId())))
+      await compare(`make a design document (${org})`, who, 'POST', fill(PROJECT_DOCS, project(w.acme.project.id)), fill(PROJECT_DOCS, project(unknownId())), create)
+      await compare(`change a design document (${org})`, who, 'PATCH', doc(designId), doc(unknownId()), change)
+      await compare(`read its links (${org})`, who, 'GET', `${doc(designId)}/links`, `${doc(unknownId())}/links`)
+      await compare(`read its backlinks (${org})`, who, 'GET', `${doc(designId)}/backlinks`, `${doc(unknownId())}/backlinks`)
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same documents and links as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [`GET ${DESIGN_DOCS}`, `POST ${PROJECT_DOCS}`, `PATCH ${DOC}`, `GET ${DOC}/links`, `GET ${DOC}/backlinks`])
+}, 180_000)
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
 // is there too, and the case must be written once both are

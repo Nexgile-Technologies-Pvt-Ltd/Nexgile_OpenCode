@@ -411,6 +411,54 @@ outdated, withdraw, approved documents, register, bulk decisions, notifications,
 `src/specs/__tests__/api.integration.ts`, `packages/spec-editor/src/__tests__/suggestion-marks.test.ts` and the web
 app's `apps/web/src/specs/suggestions/__tests__/` and `e2e/specs/specs-suggestions.e2e.ts`.
 
+## System design documents
+
+`src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one
+service or one module, kept next to its specs and exported by SPC-13 to a file of their own. They are `spec_documents`
+rows of kind `system_design` with `spec_id` null, created through the same `POST …/documents` route as product and
+steering documents, with three columns of their own (migration `0070_specs_design_docs.sql`): `design_scope`,
+`export_path` and `repository_id` ([docs/specs/design-documents.md](../../docs/specs/design-documents.md)).
+
+**Endpoints** (schemas in `packages/platform-client/src/schemas/specs-project-docs.ts` and `specs-design-docs.ts`,
+all under `/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name?, scope?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
+| `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, and its last check) | `specs.document.read` |
+| `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
+
+- **Templates.** `scope` picks the starting text (`newDesignDocMarkdown` of `@nexgile/spec-model/project-docs`):
+  overview, service or module, each with front matter `inclusion: manual`, `kind: system-design` and `scope:`, so the
+  exported file is a steering file the desktop reads only when a chat names it.
+- **Export path** (`design-docs/export-path.ts`), checked when the document is made and when it changes, not only at
+  export: SPC-13's path rules (at most 400 characters, relative, no `..`, `.` or empty segment, no backslash or control
+  character, no `.git` segment, not under `.github/`), a `.md` file, and not under the repository's specs folder; else
+  422 `path_not_allowed` with `details.path` and `details.reason`. Default `<steering_root>/design-<name>.md` of its
+  repository (`.nexgile/steering` without one). Unique per repository among system design documents (deleted ones
+  for their 30 days included, and one without a repository clashes with every repository) and against the files of
+  product and steering documents: 409 `export_path_taken` (also the unique index of `0067`, for a race). Once SPC-13 has
+  exported the document, its export path and repository are 409 `export_path_locked` and its name 409 `name_locked`.
+- **Repository.** `repositoryId` is a repository connected to the project (404 for any other id, another
+  organisation's included); default the project's first one, null when none is connected. An export to a repository
+  writes the system design documents of that repository and those of none.
+- **Links** (`design-docs/links.ts`, `store.ts`): after each new revision of any document (SPC-02's
+  `onDocumentMaterialized`), the links of its Markdown are stored in `spec_document_links`: its Markdown links (in
+  tables too) and its `#[[file:…]]` and `#[[folder:…]]` references, outside code, front matter and images. A link with a scheme or starting `//` is `external` (never fetched); a relative path is resolved against the
+  document's own file, so `../../src/a.ts#L10-L20` from a spec's design is `src/a.ts` lines 10 to 20; a path that leaves
+  the repository root is `outside_repo`; the file of another document of the project (spec documents, product,
+  steering and system design documents) is a `document` link (`ok`); any other path is a `code` link, `unchecked`
+  until M2's check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
+  revision whose links are the same writes nothing, and a code link to the same path keeps its last status. When a
+  document is made, moved or deleted, the links that point at its file become document or code links.
+- **Limits.** 200 system design documents a project (422 `limit_reached`, `design_documents_per_project`); 256 KB of
+  Markdown each.
+- **Audit.** `specs.design_document.created|updated|export_path_changed|deleted` (scope, repository, field names,
+  never paths or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
+  error name) and is made again at the next revision.
+
 ## Agent jobs
 
 `src/specs/agent-jobs/` is SAG-01's agent drafting: "Draft with agent" and "Ask agent" on a spec document (requirements,

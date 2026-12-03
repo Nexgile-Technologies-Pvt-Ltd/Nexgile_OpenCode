@@ -202,6 +202,11 @@ export const ERROR_CODES = {
   secret_in_attachment: { status: 422, i18nKey: 'specs.editor.attachments.secretFound' },
   /** An image wider or taller than 20,000 pixels, or with more than 100 million (`details.width`, `details.height`). */
   image_too_large: { status: 422, i18nKey: 'specs.editor.attachments.imageTooLarge' },
+  // SPC-09: system design documents.
+  /** Another document of the project already writes this file in the repository (`details.path`). */
+  export_path_taken: { status: 409, i18nKey: 'specs.designDocs.errors.exportPathTaken' },
+  /** The document has been exported: its file in the repository (path and repository) can no longer change. */
+  export_path_locked: { status: 409, i18nKey: 'specs.designDocs.errors.exportPathLocked' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

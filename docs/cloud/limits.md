@@ -180,6 +180,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.designDocs.backlinks` (GET /api/v1/orgs/:orgId/documents/:documentId/backlinks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.links` (GET /api/v1/orgs/:orgId/documents/:documentId/links) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -581,7 +584,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Suggestions from one agent run, automation, MCP client or API token | source and document | 200 | 1 h | 429 `suggestions_paused` with `Retry-After` until the oldest is an hour old; the people who may decide are told once | SPC-04 |
 | Suggestions decided at once | request | 500 | — | 400 `validation_failed` | SPC-04 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
-| The Markdown of one product or steering document | document | 256 KiB | — | co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit | SPC-08 |
+| System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
+| The Markdown of one product, steering or system design document | document | 256 KiB | — | co-editing refuses growth (the socket closes with 4413) and the stored Markdown stays at the last text within the limit | SPC-08 |
 | One run of the checks (`specs.checks.get`, `specs.document.checks`, `specs.traceability.get`) | request | 2 s | — | the run is stopped: 503 `unavailable` with `Retry-After: 5`, nothing kept (alert `SpecsChecksStopped`) | SPC-08 |
 | Runs of the checks waiting for a thread | platform-api instance | 32 | at once | 503 `unavailable` with `Retry-After: 5` | SPC-08 |
 | Findings the checks list | request | 1,000 | — | the rest are counted in `omitted` | SPC-08 |

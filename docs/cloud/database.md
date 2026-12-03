@@ -322,6 +322,16 @@ The base tables:
   and `token_id` (the PLT-14 token of an upload through the API, without a foreign key). Expand only.
 - `0069_feedback_attachments_indexes.sql` (SAG-05 M2, no transaction) builds concurrently the indexes from an object
   to its attachment, by uploader, and of rows that are not ready (the daily `feedback.attachments.sweep`).
+- `0070_specs_design_docs.sql` (SPC-09) adds to `spec_documents` three columns only a project's system design
+  documents use (a check keeps them null for every other kind): `design_scope` (overview, service or module),
+  `export_path` (the repository file SPC-13 writes, 1 to 400 characters) and `repository_id` (the connected repository
+  it belongs to, set to null when the connection is removed). On the tenant convention with the key `(org_id, id)`,
+  `spec_document_links` holds the links of each document's text (kind, the link as written, the repository path or
+  document it points at, a line anchor, and the status of the last check against the default branch), rebuilt after
+  each new revision, and `spec_document_link_checks` the last check per document (repository, commit, times, a failed
+  try's error code and GitHub status; never paths or file text). Rows go with their document; a link's target document
+  is set to null when that document goes. `0071_specs_design_docs_indexes.sql` builds, concurrently, the unique index
+  of a system design document's export path per repository ([../specs/design-documents.md](../specs/design-documents.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

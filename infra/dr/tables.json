@@ -245,6 +245,12 @@
   "spec_doc_clients": {
     "optional": true
   },
+  "spec_document_link_checks": {
+    "optional": true
+  },
+  "spec_document_links": {
+    "optional": true
+  },
   "spec_document_snapshots": {
     "optional": true
   },

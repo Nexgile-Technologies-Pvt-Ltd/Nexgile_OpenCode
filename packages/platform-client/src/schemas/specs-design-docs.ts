@@ -1,0 +1,186 @@
+/**
+ * System design documents and the links of every document (SPC-09 step 3). System design documents are made and
+ * changed through SPC-08's project document routes (`specs-project-docs.ts`, `kind: 'system_design'`); these routes
+ * read them and their links.
+ *
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents   specs.designDocs.list       specs.document.read
+ * GET  /api/v1/orgs/:orgId/documents/:documentId/links                  specs.designDocs.links      specs.document.read
+ * GET  /api/v1/orgs/:orgId/documents/:documentId/backlinks              specs.designDocs.backlinks  specs.document.read
+ *
+ * A link is a plain relative Markdown link, as it works in the repository and on GitHub: relative to the document's
+ * own file there (a system design document's export path; `<specs_root>/<slug>/<kind>.md` for a spec's documents;
+ * `<steering_root>/<name>.md` for product and steering documents), with an optional line anchor `#L10` or `#L10-L20`.
+ * `#[[file:path]]` and `#[[folder:path]]` references are relative to the repository root. A link to another document's
+ * file is a `document` link; any other path a `code` link; a link with a scheme (`https:`, `mailto:`, …) is `external`
+ * and is never fetched. Its `href` is stored as written: one that `isSafeHref` refuses (`javascript:`, `data:`) is
+ * shown as text, never as a link.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { SpecDocumentKindSchema } from './specs.ts'
+import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
+
+export const DOCUMENT_LINK_KINDS = ['code', 'document', 'external'] as const
+export const DocumentLinkKindSchema = z.enum(DOCUMENT_LINK_KINDS)
+export type DocumentLinkKind = z.infer<typeof DocumentLinkKindSchema>
+
+/**
+ * `ok`: the path is on the default branch (a line anchor within the file); `missing`: it is not (or the anchor is past
+ * the last line); `outside_repo`: it leaves the repository root (never sent to GitHub); `unchecked`: not checked yet,
+ * not checkable (an outside address, a link past the 500 checked) or not visible in a truncated tree.
+ */
+export const DOCUMENT_LINK_STATUSES = ['ok', 'missing', 'outside_repo', 'unchecked'] as const
+export const DocumentLinkStatusSchema = z.enum(DOCUMENT_LINK_STATUSES)
+export type DocumentLinkStatus = z.infer<typeof DocumentLinkStatusSchema>
+
+/** Limits of the links (the limits catalogue lists them). */
+export const DESIGN_DOC_LIMITS = {
+  /** Distinct links stored per document; the rest are not stored. */
+  linksStored: 1000,
+  /** Links checked against the repository per document; the rest stay `unchecked`. */
+  linksChecked: 500,
+  /** Characters of a stored link (`href`); a longer one is not stored. */
+  hrefChars: 2048,
+  /** Links listed per document in one backlink. */
+  backlinkHrefs: 20,
+  /** Documents listed by the backlinks route. */
+  backlinks: 500,
+} as const
+
+export const DocumentLink = z.strictObject({
+  id: Id,
+  kind: DocumentLinkKindSchema,
+  /** The link as written in the document. */
+  href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars),
+  /** The repository path it points at; null for an outside address or a path leaving the repository. */
+  targetPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
+  /** The document whose file that path is (a `document` link). */
+  targetDocumentId: Id.nullable(),
+  lineFrom: z.number().int().min(1).nullable(),
+  lineTo: z.number().int().min(1).nullable(),
+  status: DocumentLinkStatusSchema,
+  /** The default branch commit the status was read at. */
+  checkedCommitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  checkedAt: Timestamp.nullable(),
+})
+export type DocumentLink = z.infer<typeof DocumentLink>
+
+/** Why the last check of a document's links failed (its links keep their last status). */
+export const LINK_CHECK_ERRORS = ['github_unavailable', 'rate_limited', 'installation_suspended', 'installation_removed', 'repository_removed', 'no_repository'] as const
+export const LinkCheckErrorSchema = z.enum(LINK_CHECK_ERRORS)
+
+/** The last check of a document's links against its repository's default branch. */
+export const LinkCheckState = z.strictObject({
+  repositoryId: Id.nullable(),
+  /** When the last check succeeded, and the commit it read. */
+  checkedAt: Timestamp.nullable(),
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  /** When a check was last tried, and the next try after a failure. */
+  attemptedAt: Timestamp.nullable(),
+  nextCheckAt: Timestamp.nullable(),
+  error: LinkCheckErrorSchema.nullable(),
+  /** True while checks are switched off (`specs.repo_sync`): "Link checks are paused". */
+  paused: z.boolean(),
+})
+export type LinkCheckState = z.infer<typeof LinkCheckState>
+
+export const DocumentLinkList = z.strictObject({
+  items: z.array(DocumentLink).max(DESIGN_DOC_LIMITS.linksStored),
+  check: LinkCheckState,
+})
+export type DocumentLinkList = z.infer<typeof DocumentLinkList>
+
+/** Counts of a document's links: by kind, and the code and document links by status. */
+export const DocumentLinkCounts = z.strictObject({
+  code: z.number().int().min(0),
+  document: z.number().int().min(0),
+  external: z.number().int().min(0),
+  ok: z.number().int().min(0),
+  missing: z.number().int().min(0),
+  outsideRepo: z.number().int().min(0),
+  unchecked: z.number().int().min(0),
+})
+export type DocumentLinkCounts = z.infer<typeof DocumentLinkCounts>
+
+export const DesignDocumentSummary = z.strictObject({
+  id: Id,
+  projectId: Id,
+  name: z.string().max(64),
+  title: z.string().max(200),
+  scope: DesignScopeSchema,
+  exportPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS),
+  repositoryId: Id.nullable(),
+  revision: z.number().int().min(1),
+  links: DocumentLinkCounts,
+  /** When its links were last checked (null before the first check). */
+  checkedAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type DesignDocumentSummary = z.infer<typeof DesignDocumentSummary>
+
+export const DesignDocumentList = z.strictObject({
+  items: z.array(DesignDocumentSummary).max(1000),
+})
+export type DesignDocumentList = z.infer<typeof DesignDocumentList>
+
+export const ListDesignDocsQuery = z.strictObject({
+  scope: DesignScopeSchema.optional(),
+})
+
+/** A document whose links point at this one ("Linked from"). */
+export const Backlink = z.strictObject({
+  documentId: Id,
+  kind: SpecDocumentKindSchema,
+  title: z.string().max(200),
+  /** A project document's name; null for a spec's document. */
+  name: z.string().max(64).nullable(),
+  specId: Id.nullable(),
+  specSlug: z.string().max(64).nullable(),
+  specTitle: z.string().max(200).nullable(),
+  /** Its links to this document, as written (at most 20). */
+  links: z
+    .array(z.strictObject({ href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars), lineFrom: z.number().int().min(1).nullable(), lineTo: z.number().int().min(1).nullable() }))
+    .max(DESIGN_DOC_LIMITS.backlinkHrefs),
+})
+export type Backlink = z.infer<typeof Backlink>
+
+export const BacklinkList = z.strictObject({
+  items: z.array(Backlink).max(DESIGN_DOC_LIMITS.backlinks),
+})
+export type BacklinkList = z.infer<typeof BacklinkList>
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+
+export const SPECS_DESIGN_DOCS_ROUTES = {
+  'specs.designDocs.list': defineRoute({
+    id: 'specs.designDocs.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/design-documents',
+    params: ProjectParams,
+    query: ListDesignDocsQuery,
+    response: DesignDocumentList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.links': defineRoute({
+    id: 'specs.designDocs.links',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/links',
+    params: DocumentParams,
+    response: DocumentLinkList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.backlinks': defineRoute({
+    id: 'specs.designDocs.backlinks',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/backlinks',
+    params: DocumentParams,
+    response: BacklinkList,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

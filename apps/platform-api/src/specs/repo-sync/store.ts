@@ -73,9 +73,10 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 
 /**
  * The project's live specs (all of them, or `specIds`, each of which must be one of them: 404 otherwise) with their
- * live documents, and, with `projectDocuments`, its live product, steering and system design documents.
+ * live documents, and, with `projectDocuments`, its live product, steering and system design documents: with
+ * `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  */
-export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean }): Promise<Selection> {
+export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null }): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
     select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
@@ -90,11 +91,13 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     limit ${REPO_SYNC_LIMITS.specsPerTransfer + 1}`
   if (ids && specs.length !== ids.length) throw new ApiError('not_found', 'A spec is not one of this project.', { details: { missing: ids.filter((id) => !specs.some((s) => s.id === id)) } })
   if (specs.length > REPO_SYNC_LIMITS.specsPerTransfer) throw new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs: choose some.`, { details: { limit: 'specs_per_export', max: REPO_SYNC_LIMITS.specsPerTransfer } })
+  const repositoryId = opts.repositoryId ?? null
   const docs = await tx.named('specs.repo_sync.documents')<LayoutDocument & { specId: string | null }>`
-    select id, spec_id as "specId", kind, name, markdown, revision::int as revision from spec_documents
+    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])
-           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design')))
+           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design')
+               and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
     order by kind, name, id`
   return {
     project,
@@ -492,6 +495,9 @@ export interface ImportTargetDocument {
   markdown: string
   revision: number
   lock: string
+  /** A system design document's export path and repository (SPC-09); null for other kinds. */
+  exportPath: string | null
+  repositoryId: string | null
 }
 
 export interface ImportTargetSpec {
@@ -509,7 +515,7 @@ export async function importTargets(tx: OrgTx, projectId: string, slugs: readonl
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and slug in (select jsonb_array_elements_text((${{ v: [...slugs] }}::jsonb) -> 'v'))`
   const docs = await tx.named('specs.repo_sync.import.documents')<ImportTargetDocument>`
-    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock from spec_documents
+    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock, export_path as "exportPath", repository_id as "repositoryId" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design')))
     order by created_at, id`
@@ -530,9 +536,9 @@ export async function documentExported(tx: OrgTx, documentId: string): Promise<b
 let exportedCheckOff: (() => void) | null = null
 
 /**
- * Registers `documentExported` as SPC-08's exported-document check (main.ts), so an exported product or steering
- * document keeps its name (409 `name_locked`). A second call while it is registered does nothing. Returns a function
- * that removes it.
+ * Registers `documentExported` as SPC-08's exported-document check (main.ts), so an exported product, steering or
+ * system design document keeps its name (409 `name_locked`) and its export path (409 `export_path_locked`, SPC-09).
+ * A second call while it is registered does nothing. Returns a function that removes it.
  */
 export function registerDocumentExportedCheck(): () => void {
   if (!exportedCheckOff) exportedCheckOff = registerExportedDocumentCheck(documentExported)

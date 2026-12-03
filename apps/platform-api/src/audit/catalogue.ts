@@ -82,6 +82,7 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const ProjectDocKind = z.enum(['product', 'steering'])
+const DesignScope = z.enum(['overview', 'service', 'module'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-05: what every comment thread event says about it. */
@@ -1116,6 +1117,32 @@ export const AUDIT_ACTIONS = {
     description: "A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering', revision: 4, fields: ['inclusion', 'fileMatchPattern'] },
     },
+
+  // SPC-09: system design documents (ids, scope and field names; never a name, title, export path or text).
+  'specs.design_document.created': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, scope: DesignScope, repository_id: Uuid.nullable(), default_export_path: z.boolean(), size_bytes: Count }),
+    description: 'A system design document was created from its scope\'s template (its scope, repository, whether it exports to the default path, and its size).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'service', repository_id: '01a2273d-97a2-7000-9e62-918f72541c92', default_export_path: true, size_bytes: 702 },
+  },
+  'specs.design_document.updated': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'title', 'scope', 'export_path', 'repository'])).min(1).max(5) }),
+    description: "A system design document's name, title, scope, export path or repository changed (the field names only).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['title', 'scope'] },
+  },
+  'specs.design_document.export_path_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, repository_id: Uuid.nullable(), repository_changed: z.boolean() }),
+    description: 'The file a system design document is exported to changed: another path, or another connected repository (never the path itself).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', repository_id: '01a2273d-97a2-7000-9e62-918f72541c92', repository_changed: false },
+  },
+  'specs.design_document.deleted': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, scope: DesignScope }),
+    description: 'A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
+  },
 
   // SPC-05: threaded comments (ids, source and counts; never their text).
   'specs.comment.thread_created': {

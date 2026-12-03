@@ -167,6 +167,8 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
  * pixels a side or 100 million pixels (`image_too_large`), past 200 images on its document or past what one import
  * brings (`asset_limit_reached`), or past the organisation's storage quota when it was applied (`quota_exceeded`).
  */
+export const SPEC_IMPORT_NOTES = ['kind_from_export'] as const
+
 export const SPEC_IMPORT_REFUSALS = [
   'too_large',
   'invalid_name',
@@ -220,6 +222,11 @@ export const SpecImportFile = z.strictObject({
   chunks: z.array(SpecImportChunk),
   /** For `workflow.json`: the phases the repository approved that are not approved here (recorded as imported approvals). */
   approvals: z.array(z.enum(SPEC_PHASES)),
+  /**
+   * `kind_from_export`: the file's front matter no longer says `kind: system-design` (the desktop's steering editor
+   * rewrites it with its own keys), and it stays the system design document it was exported from (SPC-09).
+   */
+  note: z.enum(SPEC_IMPORT_NOTES).optional(),
 })
 export type SpecImportFile = z.infer<typeof SpecImportFile>
 

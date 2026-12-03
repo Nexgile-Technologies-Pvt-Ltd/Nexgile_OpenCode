@@ -120,6 +120,8 @@ describe('bun run db:migrate', () => {
       'spec_comment_threads',
       'spec_comments',
       'spec_doc_clients',
+      'spec_document_link_checks',
+      'spec_document_links',
       'spec_document_snapshots',
       'spec_document_updates',
       'spec_document_versions',

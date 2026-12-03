@@ -40,6 +40,7 @@ import '../repo'
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',
   steering: 'specs.productDocs.kind.steering',
+  system_design: 'specs.productDocs.kind.systemDesign',
 }
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
