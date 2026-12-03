@@ -868,7 +868,10 @@ bun scripts/release/update-key.ts id <key.pem>     # the key id of a public or p
 bun scripts/release/update-key.ts check            # every .pem is an Ed25519 public key named by its id
 ```
 
-**Making the key** (the owner, once; Ed25519 with OpenSSL 3):
+**Making the key** (Aryan, once, offline, as the owner decided on
+[#453](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/453#issuecomment-7363073078):
+it is a credential like the other signing keys; Ed25519 with OpenSSL 3 and `node:crypto`,
+no new dependency):
 
 ```bash
 openssl genpkey -algorithm ed25519 -out update-key.pem
@@ -887,7 +890,7 @@ where the copy is kept):
 
 | Key id | Made | Offline copy held by | In the app since |
 |---|---|---|---|
-| *waiting for the owner* | | | |
+| *waiting for the owner* | | Aryan | |
 
 **Changing keys.** A build accepts only the keys it shipped with, so:
 
