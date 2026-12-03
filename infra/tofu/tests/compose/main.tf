@@ -112,6 +112,9 @@ module "api" {
   origin_host_name            = local.api_origin_host
   certificate_id              = module.dns.certificate_ids[local.api_origin_host]
   env_vars = {
+    # PLT-19: required in staging and production; it fills the cloud's defaults
+    # (D2: staging and production start on AWS us-east-2).
+    NEXGILE_CLOUD                  = "aws"
     PLATFORM_PUBLIC_URL            = local.public_url
     PLATFORM_ALLOWED_ORIGINS       = local.public_url
     OBJECT_STORAGE_BUCKET          = module.object_storage.bucket_names["objects"]
