@@ -251,6 +251,27 @@ variable "secret_refs" {
     condition     = length(setintersection(toset(keys(var.secret_refs)), toset(keys(var.env_vars)))) == 0
     error_message = "A name cannot be both a plain setting (env_vars) and a secret (secret_refs)."
   }
+  validation {
+    condition     = length(setintersection(toset(keys(var.secret_refs)), toset(["INTERNAL_TLS_CERT", "INTERNAL_TLS_KEY"]))) == 0
+    error_message = "INTERNAL_TLS_CERT and INTERNAL_TLS_KEY are the mounts of internal_tls; secret_refs cannot use those names."
+  }
+}
+
+variable "internal_tls" {
+  description = "D2: the internal listener's certificate and its key (PEM), issued by the environment's internal CA, as references in the secrets module. They are mounted as files at /run/secrets/INTERNAL_TLS_CERT and /run/secrets/INTERNAL_TLS_KEY, which PLATFORM_INTERNAL_TLS_CERT and PLATFORM_INTERNAL_TLS_KEY name, since platform-api reads those two as paths. Null: the internal listener serves plain HTTP, which D2 allows in neither staging nor production for platform-api."
+  type = object({
+    cert_ref = string
+    key_ref  = string
+  })
+  default = null
+  validation {
+    condition     = var.internal_tls == null || try(length(trimspace(var.internal_tls.cert_ref)) > 0 && length(trimspace(var.internal_tls.key_ref)) > 0 && var.internal_tls.cert_ref != var.internal_tls.key_ref, false)
+    error_message = "internal_tls needs two different secret references, the certificate's and the key's."
+  }
+  validation {
+    condition     = var.internal_tls != null || var.name != "platform-api"
+    error_message = "platform-api's internal listener uses TLS in staging and production (D2): set internal_tls."
+  }
 }
 
 variable "public" {

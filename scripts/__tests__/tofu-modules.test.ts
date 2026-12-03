@@ -44,7 +44,7 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'api-service': {
     inputs: [
       'image', 'cpu', 'memory_mb', 'min_instances', 'max_instances', 'health_path', 'env_vars', 'secret_refs', 'lb_idle_timeout_seconds', 'internal_port',
-      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id',
+      'internal_allowed_subnet_ids', 'cluster_id', 'identity', 'origin_host_name', 'certificate_id', 'internal_tls',
     ],
     outputs: ['public_url', 'load_balancer', 'internal_address', 'service_identity', 'edge'],
   },

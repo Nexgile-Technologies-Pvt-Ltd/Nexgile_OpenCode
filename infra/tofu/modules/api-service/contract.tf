@@ -3,11 +3,21 @@
 # implementation keeps this file byte for byte.
 
 locals {
-  secret_mounts = { for k, s in var.secret_refs : k => {
-    ref  = s.ref
-    as   = s.as
-    path = s.as == "file" ? "/run/secrets/${k}" : null
-  } }
+  # The internal listener's certificate and key are mounted like secrets, but
+  # without <NAME>_FILE: platform-api reads PLATFORM_INTERNAL_TLS_CERT and
+  # PLATFORM_INTERNAL_TLS_KEY as paths.
+  internal_tls_refs = var.internal_tls == null ? {} : {
+    INTERNAL_TLS_CERT = var.internal_tls.cert_ref
+    INTERNAL_TLS_KEY  = var.internal_tls.key_ref
+  }
+  secret_mounts = merge(
+    { for k, s in var.secret_refs : k => {
+      ref  = s.ref
+      as   = s.as
+      path = s.as == "file" ? "/run/secrets/${k}" : null
+    } },
+    { for k, ref in local.internal_tls_refs : k => { ref = ref, as = "file", path = "/run/secrets/${k}" } },
+  )
 
   # Plain settings plus <NAME>_FILE for every secret mounted as a file. The
   # values of secrets mounted as env are injected by the platform at start.
@@ -27,6 +37,10 @@ locals {
       PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES = "1"
     },
     { for k, s in var.secret_refs : "${k}_FILE" => "/run/secrets/${k}" if s.as == "file" },
+    var.internal_tls == null ? {} : {
+      PLATFORM_INTERNAL_TLS_CERT = "/run/secrets/INTERNAL_TLS_CERT"
+      PLATFORM_INTERNAL_TLS_KEY  = "/run/secrets/INTERNAL_TLS_KEY"
+    },
   )
 
   # OPS-13 step 5: what the load balancer or WAF in front of a public service

@@ -22,6 +22,10 @@ variables {
     PLATFORM_SMTP_URL       = { ref = "stub-secret:nexgile/production/PLATFORM_SMTP_URL", as = "env" }
   }
   internal_allowed_subnet_ids = ["stub-production-runners-a"]
+  internal_tls = {
+    cert_ref = "stub-secret:nexgile/production/INTERNAL_TLS_CERT"
+    key_ref  = "stub-secret:nexgile/production/INTERNAL_TLS_KEY"
+  }
   tags = {
     "nexgile:owner"       = "platform"
     "nexgile:cost-center" = "cloud"
@@ -55,6 +59,30 @@ run "platform_api_in_production" {
     condition     = output.health_check.liveness_path == "/healthz" && output.health_check.readiness_path == "/readyz"
     error_message = "The load balancer probes PLT-01's health paths."
   }
+  assert {
+    condition     = output.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/INTERNAL_TLS_CERT" && output.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY" && output.secret_mounts["INTERNAL_TLS_KEY"].ref == var.internal_tls.key_ref && output.secret_mounts["INTERNAL_TLS_KEY"].as == "file"
+    error_message = "The internal listener's certificate and key are mounted as files, and platform-api gets their paths (D2: TLS on the internal listener)."
+  }
+  assert {
+    condition     = !contains(keys(output.environment), "INTERNAL_TLS_KEY_FILE") && !contains(keys(output.environment), "PLATFORM_INTERNAL_PLAINTEXT_OK")
+    error_message = "No <NAME>_FILE for the TLS mounts, and never plain HTTP on the internal listener."
+  }
+}
+
+run "platform_api_without_internal_tls_is_refused" {
+  command = plan
+  variables {
+    internal_tls = null
+  }
+  expect_failures = [var.internal_tls]
+}
+
+run "a_secret_named_like_a_tls_mount_is_refused" {
+  command = plan
+  variables {
+    secret_refs = { INTERNAL_TLS_KEY = { ref = "stub-secret:nexgile/production/OTHER" } }
+  }
+  expect_failures = [var.secret_refs]
 }
 
 run "knowledge_extract_service_is_private_without_egress_or_database" {
@@ -67,6 +95,7 @@ run "knowledge_extract_service_is_private_without_egress_or_database" {
     allowed_callers = ["stub-identity:production:platform-api"]
     env_vars        = { KNOWLEDGE_EXTRACT_MODE = "service" }
     secret_refs     = { KNOWLEDGE_EXTRACT_TOKEN = { ref = "stub-secret:nexgile/production/KNOWLEDGE_EXTRACT_TOKEN" } }
+    internal_tls    = null
   }
 
   assert {

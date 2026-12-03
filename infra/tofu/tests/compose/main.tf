@@ -29,6 +29,9 @@ locals {
     PLATFORM_METRICS_TOKEN      = "file"
     PLATFORM_OPERATOR_TOKEN     = "file"
   }
+  # D2: the internal listener's certificate and key (PEM), issued by the
+  # environment's internal CA and filled in by hand like the others.
+  internal_tls_secrets = { cert = "INTERNAL_TLS_CERT", key = "INTERNAL_TLS_KEY" }
   # Read only by OPS-03's migration task, never by the api-service.
   migration_secrets = ["DATABASE_MIGRATOR_URL"]
 }
@@ -57,11 +60,11 @@ module "registry" {
 module "secrets" {
   source     = "../../modules/secrets"
   env        = var.env
-  names      = concat(keys(local.api_secrets), local.migration_secrets)
+  names      = concat(keys(local.api_secrets), values(local.internal_tls_secrets), local.migration_secrets)
   kms_key_id = module.kms.key_ids["data"]
   # platform-api runs as object-storage's identity, which reads its own
   # secrets and nothing else; the migrator's waits for OPS-03's task.
-  readers = { for name in keys(local.api_secrets) : name => [module.object_storage.platform_api_identity] }
+  readers = { for name in concat(keys(local.api_secrets), values(local.internal_tls_secrets)) : name => [module.object_storage.platform_api_identity] }
   tags    = local.tags
 }
 
@@ -114,7 +117,11 @@ module "api" {
     PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
   }
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
-  tags        = local.tags
+  internal_tls = {
+    cert_ref = module.secrets.secret_refs[local.internal_tls_secrets.cert]
+    key_ref  = module.secrets.secret_refs[local.internal_tls_secrets.key]
+  }
+  tags = local.tags
 }
 
 module "postgres" {
