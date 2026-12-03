@@ -31,7 +31,9 @@ test.beforeEach(async () => {
     reply: 'ok',
     respond: (body) => {
       const text = lastUserText(body)
-      if (text.includes('Tell me a long story')) {
+      // Only the agent's turn carries tools. The emoji reaction to the message quotes its words too, and since the
+      // reaction waits for the prompt hooks (#561) it can reach this server after the turn and take the hold
+      if (text.includes('Tell me a long story') && Array.isArray(body?.tools) && body.tools.length > 0) {
         return { content: 'Once upon a time.', holdUntil: new Promise<void>(resolve => { release = resolve }) }
       }
       if (text.includes('and in production?')) return { content: 'In production, Postgres.' }
