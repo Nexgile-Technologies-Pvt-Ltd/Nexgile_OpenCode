@@ -143,6 +143,7 @@ describe('bun run db:migrate', () => {
       'work_item_labels',
       'work_item_links',
       'work_item_runs',
+      'work_item_status_proposals',
       'work_items',
       'workspace_access',
       'workspace_events',

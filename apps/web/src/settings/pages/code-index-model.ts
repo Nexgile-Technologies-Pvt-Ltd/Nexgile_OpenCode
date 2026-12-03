@@ -15,7 +15,7 @@
  * A `lastError` beside a usable index adds "The last update failed: <reason>. The previous index still answers.", and
  * `truncated` adds "Only the first 20,000 files are indexed."
  */
-import { roleAllows, type CODE_INDEX_ERROR_CODES, type CodeIndexRepository, type OrgRole, type Workspace } from '@nexgile/platform-client'
+import { roleAllows, type CODE_INDEX_ERROR_CODES, type CodeIndexRepository, type OrgRole, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
 
 export interface CodeIndexText {
   key: string
@@ -96,12 +96,18 @@ export function canRebuildNow(ws: Pick<Workspace, 'state'>): boolean {
 
 /**
  * How soon the open dialog reads the status again: every 10 seconds while something changes (a repository indexing,
- * waiting to be indexed or for the workspace to start, or a rebuild the person asked for), else every 30 seconds, so a
- * push shows its commit within a minute. The route allows 60 reads a minute.
+ * waiting to be indexed or for the workspace to start, a rebuild the person asked for, or the workspace itself starting
+ * or stopping, so Rebuild shows soon after it runs), else every 30 seconds, so a push shows its commit within a minute.
+ * The route allows 60 reads a minute.
  */
 export const CODE_INDEX_READ_MS = { changing: 10_000, steady: 30_000 } as const
 
-export function nextReadMs(repositories: readonly CodeIndexRepository[], asked: boolean): number {
-  const changing = asked || repositories.some(r => r.pendingCommit !== null || (r.state !== 'ready' && r.state !== 'error'))
+/** Workspace states that stay until someone acts; any other is on its way to one of these. */
+const SETTLED_STATES: ReadonlySet<WorkspaceState> = new Set<WorkspaceState>(['running', 'stopped', 'failed', 'deleted'])
+
+export function nextReadMs(repositories: readonly CodeIndexRepository[], asked: boolean, workspaceState?: WorkspaceState): number {
+  const changing = asked
+    || (workspaceState !== undefined && !SETTLED_STATES.has(workspaceState))
+    || repositories.some(r => r.pendingCommit !== null || (r.state !== 'ready' && r.state !== 'error'))
   return changing ? CODE_INDEX_READ_MS.changing : CODE_INDEX_READ_MS.steady
 }

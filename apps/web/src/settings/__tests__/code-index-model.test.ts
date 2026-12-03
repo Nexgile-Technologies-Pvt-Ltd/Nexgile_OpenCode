@@ -121,4 +121,15 @@ describe('rebuild', () => {
     expect(nextReadMs([], false)).toBe(CODE_INDEX_READ_MS.steady)
     expect(CODE_INDEX_READ_MS.steady).toBeLessThanOrEqual(60_000)
   })
+
+  test('a workspace starting or stopping is read every 10 s, so Rebuild shows soon after it runs; a settled one every 30 s', () => {
+    for (const state of ['pending', 'provisioning', 'starting', 'stopping', 'deleting'] as const) {
+      expect(nextReadMs([repo()], false, state)).toBe(CODE_INDEX_READ_MS.changing)
+    }
+    for (const state of ['running', 'stopped', 'failed', 'deleted'] as const) {
+      expect(nextReadMs([repo()], false, state)).toBe(CODE_INDEX_READ_MS.steady)
+    }
+    // A repository still indexing reads often whatever the workspace does
+    expect(nextReadMs([repo({ state: 'indexing' })], false, 'running')).toBe(CODE_INDEX_READ_MS.changing)
+  })
 })

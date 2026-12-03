@@ -100,7 +100,7 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
-import { useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
+import { peekAppHost, useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
@@ -495,6 +495,10 @@ function AppShellContent({
   useBrowserPaneSync(!isAutoCompact)
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
+  // A host's own control at the window's top right (the web's notification bell, WEB-15): in the compact top bar,
+  // and on the desktop layout in the title-bar controls, which then show on every page
+  const titleBarHostEnd = peekAppHost()?.topBarEnd
+  const showTitleBarControls = showTitleBarActions || !!titleBarHostEnd
 
   // Desktop shell arrangement (shell-layout.ts): sidebar and list on either window edge, the code
   // editor on either side of the chat panels. Decides which headers clear the title-bar controls.
@@ -513,8 +517,8 @@ function AppShellContent({
   const floatingSidebarToggle = effectiveSidebarAndNavigatorHidden
   // The rightmost header clears the window actions / caption buttons, and the floating sidebar
   // toggle when the hidden sidebar belongs on the right
-  const titleBarTrailingInset = (showTitleBarActions ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
-    + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarActions) : 0)
+  const titleBarTrailingInset = (showTitleBarControls ? titleBarRightInset : TITLE_BAR_CAPTION_INSET)
+    + (sidebarOnRight && floatingSidebarToggle ? titleBarFloatingToggleWidth(showTitleBarControls) : 0)
   // At the window's right edge the editor's title row also holds the title-bar controls (like the
   // sidebar on the right, TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH): it is never narrower than its own row
   // beside the corner it keeps free for them (PanelHeaderRow). Only the Windows caption buttons make
@@ -3225,9 +3229,11 @@ function AppShellContent({
           would swallow their clicks. */}
       {!isAutoCompact && (
         <>
-          {/* Browser belongs to sessions: shown while a session is open */}
-          {showTitleBarActions && (
+          {/* Browser belongs to sessions: shown while a session is open; the host's control on every page */}
+          {showTitleBarControls && (
             <TitleBarActions
+              sessionControls={showTitleBarActions}
+              hostEnd={titleBarHostEnd}
               browserOpen={!!effectiveSessionId && browserDockSessions.has(effectiveSessionId)}
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
               browserAvailable={browserAvailable}
@@ -3247,7 +3253,7 @@ function AppShellContent({
             <TitleBarFloatingToggle
               onToggleSidebar={handleToggleSidebarFromPointer}
               side={sidebarPosition}
-              rightOffset={showTitleBarActions ? titleBarRightInset : 0}
+              rightOffset={showTitleBarControls ? titleBarRightInset : 0}
             />
           )}
         </>

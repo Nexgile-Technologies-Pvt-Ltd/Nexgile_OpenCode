@@ -274,6 +274,17 @@ The base tables:
   at most 2,000 characters; never brief, task or reply text). The partial unique index `work_item_runs_one_active` keeps
   one run that is not final per item (409 `run_active`). Rows go with their item, project, workspace and organisation;
   the person who asked is set to null when the person is deleted.
+- `0061_agent_job_checks.sql` (SAG-08) adds to `agent_jobs` the commit a check read (`base_commit`) and its report
+  (`result`, at most 256 KB, cleared 90 days after the job ended except its counts), and, on the tenant convention with
+  the key `(org_id, id)`, `work_item_status_proposals`: one row per work item an agent check found done or partly done
+  (the item's version when the check started, the verdict, at most 500 characters of masked evidence, the commit, the
+  state and who decided). Rows go with their job, item and organisation; the person who decided is set to null when
+  the person is deleted.
+- `0062_work_item_runs_tasks.sql` (HND-02) lets a cloud run have no work item: SAG-04's `startCloudTask` runs a task
+  given as a prompt on one of the project's repositories. `task_title` (its first line, the thread's title) stays;
+  `task_prompt` is kept only until the thread has it (set to null once the run is running or final). Checks: a run has
+  an item or a title, never both, and only a task's run has a prompt. `enabled_source_slugs` holds the only sources the
+  thread's session may use (an automation's restrictions; null: the session's default). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

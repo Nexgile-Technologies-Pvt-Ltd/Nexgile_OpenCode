@@ -16,7 +16,7 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }) },
     now: deps.now,
     logger: deps.logger,
-    metrics: { jobs: m.specsAgentJobs, duration: m.specsAgentJobDuration, cost: m.specsAgentJobCost, limitRefusals: m.specsAgentLimitRefusals, failures: m.specsAgentJobFailures },
+    metrics: { jobs: m.specsAgentJobs, duration: m.specsAgentJobDuration, cost: m.specsAgentJobCost, limitRefusals: m.specsAgentLimitRefusals, failures: m.specsAgentJobFailures, proposals: m.specsStatusProposals },
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     quotas: deps.usage.quotas,
     usage: deps.usage.recorder,

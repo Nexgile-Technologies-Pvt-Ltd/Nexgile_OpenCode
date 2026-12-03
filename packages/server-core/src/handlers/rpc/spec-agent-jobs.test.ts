@@ -396,7 +396,8 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
       const cwd = r.folder()
       seenInTurn = {
         folder: existsSync(cwd),
-        file: existsSync(join(cwd, 'src', 'later.ts')) ? readFileSync(join(cwd, 'src', 'later.ts'), 'utf-8') : null,
+        // Git for Windows checks files out with CRLF (core.autocrlf)
+        file: existsSync(join(cwd, 'src', 'later.ts')) ? readFileSync(join(cwd, 'src', 'later.ts'), 'utf-8').replace(/\r\n/g, '\n') : null,
         head: git(cwd, 'rev-parse', 'HEAD'),
       }
       setTimeout(() => t.finish(REPLY), 10)
@@ -461,7 +462,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     expect(h.pushes).toEqual([])
     // A shape the request check refuses is an error of the call, as before
     await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main', depth: 1 } }))).rejects.toThrow('unknown field: depth')
-    await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: r.clone, checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).rejects.toThrow('not both')
+    await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ workingDirectory: '/data/workspace/app', checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).rejects.toThrow('not both')
   })
 
   it('answers ref_not_found for a ref the remote does not have, and on a runner with no connected repository', async () => {

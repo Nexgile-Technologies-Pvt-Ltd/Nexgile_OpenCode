@@ -1,8 +1,9 @@
 /**
- * The `work_item_runs` rows of HND-02 (migration 0059): reading one run (with its item's key, its workspace's and
- * repository's names and the requester's name), an item's active run and its history, and the answer of every cloud run
- * route. Every query runs in a transaction of the run's organisation (`withOrg`; the table has row-level security) and
- * names that organisation as well.
+ * The `work_item_runs` rows of HND-02 (migrations 0059 and 0062): reading one run (with its item's key, its workspace's
+ * and repository's names and the requester's name), an item's active run and its history, and the answer of every
+ * cloud run route. A cloud task's run (`startCloudTask`) has no item: its key is null and its title is the task's.
+ * Every query runs in a transaction of the run's organisation (`withOrg`; the table has row-level security) and names
+ * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey, type CloudRun, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
@@ -11,9 +12,14 @@ export interface RunRow {
   id: string
   orgId: string
   projectId: string
-  workItemId: string
+  /** Null for a cloud task's run (`startCloudTask` without a work item). */
+  workItemId: string | null
   projectKey: string
-  itemNumber: number
+  itemNumber: number | null
+  /** A cloud task's title (its prompt's first line); null for a work item's run. */
+  taskTitle: string | null
+  /** The only sources its thread's session may use; null: the session's default. */
+  enabledSourceSlugs: string[] | null
   workspaceId: string
   /** Null once the workspace is deleted. */
   workspaceName: string | null
@@ -64,11 +70,11 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.status_sync as "statusSync", r.thread_state as "threadState", r.thread_id as "threadId", r.runner_project_id as "runnerProjectId",
   r.branch, r.pr_url as "prUrl", r.spent_usd::float8 as "spentUsd", r.last_event_at as "lastEventAt", r.sync_key as "syncKey",
   r.error_code as "errorCode", r.error_message as "errorMessage", r.created_at as "createdAt", r.started_at as "startedAt",
-  r.finished_at as "finishedAt", r.updated_at as "updatedAt"`
+  r.finished_at as "finishedAt", r.updated_at as "updatedAt", r.task_title as "taskTitle", r.enabled_source_slugs as "enabledSourceSlugs"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   work_item_runs r
-  join work_items w on w.id = r.work_item_id and w.org_id = r.org_id
+  left join work_items w on w.id = r.work_item_id and w.org_id = r.org_id
   join spec_projects p on p.id = r.project_id and p.org_id = r.org_id
   left join workspaces ws on ws.id = r.workspace_id and ws.org_id = r.org_id
   left join repositories g on g.id = r.repository_id and g.org_id = r.org_id
@@ -106,7 +112,14 @@ export async function listRunsOfItem(tx: OrgTx, itemId: string, limit: number): 
   return rows.map(normalise)
 }
 
-export const itemKeyOf = (r: Pick<RunRow, 'projectKey' | 'itemNumber'>): string => workItemKey(r.projectKey, r.itemNumber)
+/** The run's item key (`NEX-12`); null for a cloud task's run. */
+export const itemKeyOf = (r: Pick<RunRow, 'projectKey' | 'itemNumber'>): string | null => (r.itemNumber === null ? null : workItemKey(r.projectKey, r.itemNumber))
+
+/** A cloud task's prompt while its thread does not have it yet (null once the run is running or final). */
+export async function readTaskPrompt(tx: OrgTx, id: string): Promise<string | null> {
+  const rows = await tx.named('handoff.runs.task_prompt')<{ prompt: string | null }>`select task_prompt as prompt from work_item_runs where id = ${id} and org_id = ${tx.orgId}`
+  return rows[0]?.prompt ?? null
+}
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null)
 
@@ -116,6 +129,7 @@ export function runJson(r: RunRow): CloudRun {
     id: r.id,
     workItemId: r.workItemId,
     itemKey: itemKeyOf(r),
+    taskTitle: r.taskTitle,
     projectId: r.projectId,
     workspaceId: r.workspaceId,
     workspaceName: r.workspaceName,

@@ -19,9 +19,19 @@ import { specsResolver } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, traceProject } from '../http.ts'
 import { runnerWorkspaceId } from './runner-workspace.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
+import { registerAgentCheckKinds } from './kinds/index.ts'
 import { agentJobsEnvOf } from './env.ts'
+import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
 import { actingForOf, cancelAgentJobWith, configuredAgentJobsEnv, createAgentJobWith, observeFinished, stopRunnerJob, type AgentJobsEnv } from './service.ts'
 import { jobJson, listJobs, readJob, type ListJobsQuery } from './store.ts'
+
+/** The route's permission by kind (SAG-01's draft and refine edit the document). */
+const CREATE_ACTIONS: Readonly<Record<string, 'specs.document.edit' | 'specs.document.suggest' | 'specs.workItem.write'>> = {
+  draft: 'specs.document.edit',
+  refine: 'specs.document.edit',
+  analyze_requirements: 'specs.document.suggest',
+  check_against_code: 'specs.workItem.write',
+}
 
 /** Step 11's route rules. */
 export const AGENT_JOB_CREATES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
@@ -30,6 +40,8 @@ export const AGENT_JOB_CANCELS: RateLimitRule = { key: 'user', limit: 30, window
 
 /** The `spec_agent_job` resolver: a job's project (its document's project; jobs of a purged project are gone with it). */
 export function registerAgentJobResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  // SAG-08: a status proposal resolves to its job's project
+  registerStatusProposalResolver(registry)
   if (registry.get('spec_agent_job')) return
   registry.register(
     specsResolver('spec_agent_job', async (tx, id) => {
@@ -43,12 +55,14 @@ export const agentJobResource = (i: { params: { orgId: string; jobId: string } }
 
 export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB_ROUTES> {
   registerDocumentJobKinds()
+  registerAgentCheckKinds()
   // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
   let own: AgentJobsEnv | null = null
   const envOf = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
   return {
     'specs.agentJobs.create': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      // SAG-08: an analysis needs suggest on the document, a check work item write; each kind checks its target again
+      authz: { action: (i) => CREATE_ACTIONS[i.body.kind] ?? 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: AGENT_JOB_CREATES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -56,16 +70,17 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
         const job = await createAgentJobWith(envOf(), orgScope(ctx).tx, {
           projectId: params.projectId,
           kind: body.kind,
-          target: body.target,
+          ...(body.target ? { target: body.target } : {}),
           ...(body.specId ? { specId: body.specId } : {}),
           ...(body.documentId ? { documentId: body.documentId } : {}),
           ...(body.instruction !== undefined ? { instruction: body.instruction } : {}),
           ...(body.selection ? { selection: body.selection } : {}),
+          ...(body.workItemIds ? { workItemIds: body.workItemIds } : {}),
           requestedBy: actor.userId,
           source: 'person',
           ...(actor.meta ? { meta: actor.meta } : {}),
         })
-        return { job: jobJson(job) }
+        return { job: jobJson(job, { withResult: true }) }
       },
     },
 
@@ -76,7 +91,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
       async handle(ctx, { params, query }) {
         try {
           const page = await listJobs(orgScope(ctx).tx, params.projectId, query as ListJobsQuery)
-          return { jobs: page.jobs.map(jobJson), next: page.next }
+          return { jobs: page.jobs.map((j) => jobJson(j)), next: page.next }
         } catch (err) {
           if (err instanceof RangeError) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
           throw err
@@ -92,7 +107,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
         const job = await readJob(orgScope(ctx).tx, params.jobId)
         if (!job) throw new ApiError('not_found')
         traceProject(ctx, job.projectId)
-        return { job: jobJson(job) }
+        return { job: jobJson(job, { withResult: true }) }
       },
     },
 

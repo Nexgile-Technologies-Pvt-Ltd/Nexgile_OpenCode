@@ -13,6 +13,7 @@ import type {
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
+  SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
@@ -23,6 +24,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
 import { approvalHandlers } from './approvals.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
+import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
@@ -49,6 +51,7 @@ export function specsHandlers(
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
+    typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
@@ -69,6 +72,7 @@ export function specsHandlers(
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...agentJobHandlers(deps),
+    ...statusProposalHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
     ...workItemHandlers(deps),

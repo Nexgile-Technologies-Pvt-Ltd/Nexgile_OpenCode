@@ -5,9 +5,11 @@ Status: Proposed with HND-02 (#411). Alerts: `HandoffCloudRunsFailing` and `Hand
 
 ## What it means
 
-"Run in cloud" on a work item (and, later, a cloud automation, SAG-04) creates a cloud run (`work_item_runs`): a thread
-in one of the person's cloud workspaces, on one repository of that workspace, that opens a pull request titled
-`<KEY>: …`. `POST /api/v1/orgs/<org>/work-items/<key>/cloud-runs` checks the item, the workspace, the repository and the
+"Run in cloud" on a work item (and a cloud automation, SAG-04, through `startCloudTask`) creates a cloud run
+(`work_item_runs`): a thread in one of the person's cloud workspaces, on one repository of that workspace, that opens a
+pull request titled `<KEY>: …`. An automation's run may have no item (a cloud task: its prompt is the thread's task, its
+`task_title` the prompt's first line, its item key null); such a run changes no item and comments nowhere, and its
+audit rows have no target. How it works for people: [run-in-cloud.md](../specs/run-in-cloud.md). `POST /api/v1/orgs/<org>/work-items/<key>/cloud-runs` checks the item, the workspace, the repository and the
 organisation's limits, assigns the item to the person and answers 202 with the run `queued`. PLT-02's worker dispatches
 it (`handoff.dispatch`): it wakes the workspace's runner when it is stopped and calls `threads:startWorkItemThread`
 (PLT-15, service `handoff`). The runner's `work_item_thread.changed` events then move the run (`running`, `needs_you`,
@@ -33,11 +35,16 @@ The codes a run ends with (`error_code`, shown on the run and in `handoff_cloud_
 | `quota_exceeded` | refused | The plan's quota refused waking the workspace (`runners.running.max`, `runner.seconds.monthly`). |
 | `feature_disabled` | refused | The kill switch was off when the run was about to start. |
 | `workspace_unavailable` | refused | The workspace cannot run now: its owner left, it or the organisation is suspended, waking is off, or the person who asked is no longer its owner or editor. |
-| `workspace_gone`, `requester_gone`, `repository_gone` | failed | The workspace, the person who asked, or the repository was removed before the run started. |
+| `workspace_gone`, `requester_gone`, `repository_gone` | failed | The workspace, the person who asked, or the repository was removed before the run started; `workspace_gone` also ends an active run whose workspace was deleted, at its next re-read (within 10 minutes). |
 | `start_failed` | failed | The runner answered the start with an error (or a code platform-api does not know). |
 | `threads_off`, `invalid_input`, `project_not_found`, `folder_missing`, `folder_not_trusted`, `paused`, `daily_cap`, `cost_limit`, `budget_invalid`, `disk_full` | refused | The runner refused the start with that code (M1's `WORK_ITEM_THREAD_REFUSALS`). |
 | `thread_failed` | failed | The thread failed; its masked summary is the run's `errorMessage`. |
 | `stopped_by_person`, `budget_reached`, `thread_stopped` | stopped | Stop was pressed, the thread reached the run's budget ("Stopped at its budget."), or it stopped for another reason. |
+
+`startCloudTask` refuses before any run exists with `run_as_no_access` (403: the person the automation runs as is not
+the owner or an editor of the workspace it named, or has no workspace that holds a repository of the project; the
+automation's owner adds that person to a workspace or picks another person), `feature_disabled`, `budget_invalid`,
+`quota_exceeded` and the work item's own refusals (`item_closed`, `run_active`, `assigned_to_other`, `waits_for_open`).
 
 ## Dashboard
 
@@ -54,14 +61,16 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "handoff.*"`. Each line has `run_id` and
   `org_id` (and the item's key as `item`, workspace and thread ids where it has them), never the brief, the task or the
   thread's summary:
-  - `handoff.run_requested` (`item`, `workspace_id`, `source`, `budget_usd`), `handoff.run_started`
+  - `handoff.run_requested` (`item`, `workspace_id`, `source`, `budget_usd`; a cloud task's has `item` null and
+    `task` true), `handoff.run_started`
     (`thread_id`, `attempt`, `duration_ms` from the request), `handoff.run_finished` (`status`, `error_code`,
     `spent_usd`);
   - `handoff.start_retry` and `handoff.start_failed` (`attempt`, `error_code`, `detail`: PLT-15's reason),
     `handoff.start_refused` (`code`), `handoff.run_unavailable` (the watchdog), `handoff.run_refused` (`limit`);
   - `handoff.event_ignored` (`reason`: `wrong_workspace`, `unknown_run`, `duplicate`), `handoff.status_sync_off`,
     `handoff.item_change_refused` and `handoff.comment_refused` (`code`), `handoff.stop_unsent`,
-    `handoff.late_thread_stopped`, `handoff.resynced`, `handoff.resync_failed`, `handoff.no_pr_checked` (`commented`:
+    `handoff.late_thread_stopped`, `handoff.resynced`, `handoff.resync_failed`, `handoff.workspace_gone` (an active
+    run whose workspace was deleted), `handoff.no_pr_checked` (`commented`:
     whether the item was told the run finished without a pull request).
 - Audit: `work_item.cloud_run_requested`, `_started`, `_finished`, `_stopped` and `_taken_over` on the item, with
   the run id, the key, the status, the codes and the amounts.

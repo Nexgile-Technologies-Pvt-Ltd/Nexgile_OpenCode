@@ -593,6 +593,22 @@ export const threadRecordSchema = z.object({
    */
   workItem: z.object({ id: nonEmpty, key: nonEmpty, url: z.string().url(), runId: nonEmpty }).optional().catch(undefined),
   /**
+   * HND-02 (`startCloudTask` for SAG-04's automations): the cloud run of a task with no work item that started this
+   * thread; its state changes are sent to the platform as `work_item_thread.changed` too. One that cannot be read is
+   * dropped.
+   */
+  cloudTask: z.object({ runId: nonEmpty }).optional().catch(undefined),
+  /**
+   * HND-02: this thread opens no pull request (a cloud run with "Open a pull request when done" off): its task says so
+   * and its first message leaves the landing rules out, whatever the project's "Threads open pull requests on GitHub".
+   */
+  noPullRequest: z.literal(true).optional().catch(undefined),
+  /**
+   * HND-02: the only sources its session may use (`enabledSourceSlugs` of its session, an automation's restrictions);
+   * absent: the session's own default.
+   */
+  sources: z.array(nonEmpty).max(100).optional().catch(undefined),
+  /**
    * THR-20: a run of one of the project's scheduled tasks started this thread: the task (its
    * automation id and name when the run started) and what started it (its time, the person's
    * **Run now**, a script's wake link). One that cannot be read is dropped.

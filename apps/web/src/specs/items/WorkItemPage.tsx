@@ -17,6 +17,8 @@
  *   reviews change a link without an activity event).
  * - Pull requests (SPC-12): `prs/PullRequestList.tsx`, with Unlink for people who may change the item; a change GitHub
  *   made names its pull request in the history (`GitHub · owner/repo#12`).
+ * - Run in cloud (HND-02): the button beside the page's back link (`RunInCloudButton`; **View run** while a run is
+ *   active), its dialog (`RunInCloudDialog`, also opened by `?runInCloud=1`: the way back from a new workspace) and the run panel above the fields (`CloudRunPanel`), read again with the item.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,7 +38,11 @@ import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/us
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
 import { PullRequestList } from '../prs/PullRequestList'
-import { specPath, workItemPath, workItemsPath } from '../paths'
+import { connectAgentPath, specPath, workItemPath, workItemsPath } from '../paths'
+import { RunInCloudButton } from './RunInCloudButton'
+import { RunInCloudDialog } from './RunInCloudDialog'
+import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
+import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import {
   historyWords,
@@ -503,7 +509,7 @@ interface ItemState {
 
 /** The page's work: reads, saves with the version, and the conflict's "apply again". */
 function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; client: SpecsClient }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { session } = useSession()
   const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
   const [saving, setSaving] = useState(false)
@@ -517,6 +523,26 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const cloudRuns = useCloudRuns(client, org.orgId, itemKey)
+  // the dialog: open with the workspace to prefer (one just created for it), from the address once
+  const [runDialog, setRunDialog] = useState<{ preferWorkspaceId: string | null } | null>(() => {
+    if (typeof window === 'undefined') return null
+    const request = runInCloudRequest(window.location.search)
+    return request.open ? { preferWorkspaceId: request.workspaceId } : null
+  })
+  /** The run this page just started: its notice shows until the run is past starting. */
+  const [started, setStarted] = useState<string | null>(null)
+  const runButton = useRef<HTMLButtonElement>(null)
+  const runPanel = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    // the address's request is taken once: a reload does not open the dialog again
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has(RUN_IN_CLOUD_PARAM) && !url.searchParams.has(CREATED_WORKSPACE_PARAM)) return
+    url.searchParams.delete(RUN_IN_CLOUD_PARAM)
+    url.searchParams.delete(CREATED_WORKSPACE_PARAM)
+    window.history.replaceState(window.history.state, '', url.toString())
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -538,6 +564,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     void load()
     void eventList.refresh()
     void commentList.refresh()
+    void cloudRuns.reload()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
   // checks and reviews of a linked pull request change it without an activity event: read again while one is open
@@ -573,12 +600,83 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const title = item ? <span className="flex min-w-0 flex-wrap items-baseline gap-2"><span className="font-mono">{item.key}</span><span className="min-w-0 break-words" {...nameProps(item.title, 300)} /></span> : itemKey
   const slug = item?.specId ? specs.items.find(s => s.id === item.specId)?.slug : undefined
   const tasksHref = item?.taskRef && slug ? specPath(org.slug, project.key, slug, 'tasks') : null
+  const activeRun = activeRunOf(cloudRuns.runs)
+  const startedRun = started ? cloudRuns.runs.find(r => r.id === started) : undefined
+  const startedPending = started !== null && (!startedRun || startedRun.status === 'queued' || startedRun.status === 'starting')
+  const buttonState = item ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
+  const viewRun = () => {
+    setRunDialog(null)
+    void cloudRuns.reload()
+    // the panel's heading takes the focus (after the dialog gave it back to the button)
+    setTimeout(() => {
+      runPanel.current?.focus()
+      runPanel.current?.scrollIntoView?.({ block: 'start' })
+    }, 0)
+  }
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={title}>
-      <nav aria-label={t('specs.workItems.page.backLabel')}>
-        <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label={t('specs.workItems.page.backLabel')}>
+          <ShellLink href={workItemsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-item-back="">{t('specs.workItems.page.back')}</ShellLink>
+        </nav>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* HND-04: how to connect a coding agent that then works on this item through the MCP endpoint */}
+          {item && <ShellLink href={connectAgentPath(org.slug)} className="text-label-sm underline underline-offset-2" data-item-connect-agent="">{t('specs.connectAgent.workOnThis')}</ShellLink>}
+          {buttonState && (
+            <RunInCloudButton
+              ref={runButton}
+              state={buttonState}
+              onRun={() => {
+                setStarted(null)
+                setRunDialog({ preferWorkspaceId: null })
+              }}
+              onView={viewRun}
+            />
+          )}
+        </div>
+      </div>
+      {item && runDialog && (
+        <RunInCloudDialog
+          client={client}
+          orgId={org.orgId}
+          orgSlug={org.slug}
+          projectKey={project.key}
+          itemKey={item.key}
+          preferWorkspaceId={runDialog.preferWorkspaceId}
+          onClose={() => {
+            setRunDialog(null)
+            // opened from the address, the dialog had no button to give the focus back to
+            setTimeout(() => {
+              if (document.activeElement === document.body) runButton.current?.focus()
+            }, 0)
+          }}
+          onStarted={run => {
+            setRunDialog(null)
+            setStarted(run.id)
+            void cloudRuns.reload()
+            void load()
+            void eventList.refresh()
+          }}
+          onView={viewRun}
+        />
+      )}
+      {startedPending && item && <RunStartedNotice itemKey={item.key} />}
+      {cloudRuns.runs.length > 0 && (
+        <CloudRunPanelView
+          ref={runPanel}
+          orgSlug={org.slug}
+          runs={cloudRuns.runs}
+          me={session?.user.id ?? ''}
+          allowed={project.allowed}
+          now={Date.now()}
+          locale={i18n.language || 'en'}
+          stopping={cloudRuns.stopping}
+          problem={cloudRuns.problem}
+          onStop={run => void cloudRuns.stop(run).then(() => load())}
+          onRetry={() => void cloudRuns.reload()}
+        />
+      )}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={workItemProblem(state.error)} onRetry={() => void load()} />}
       {item && (

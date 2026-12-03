@@ -76,9 +76,9 @@ describe('scripts/storage.ts', () => {
     expect(Date.now() - started).toBeLessThan(2000)
   })
 
-  test('check reads S3 bucket settings only: another driver exits 1 naming it', async () => {
+  test('check reads S3 and GCS bucket settings only: another driver exits 1 naming it', async () => {
     const r = await run(['check'], { NEXGILE_ENV: 'test', DATABASE_URL: 'postgres://nexgile_app:unused@127.0.0.1:1/nexgile', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, OBJECT_STORAGE_DRIVER: 'memory' })
     expect(r.code).toBe(1)
-    expect(r.err).toContain('check reads the settings of S3 buckets; OBJECT_STORAGE_DRIVER is memory')
+    expect(r.err).toContain('check reads the settings of S3 or GCS buckets; OBJECT_STORAGE_DRIVER is memory')
   })
 })

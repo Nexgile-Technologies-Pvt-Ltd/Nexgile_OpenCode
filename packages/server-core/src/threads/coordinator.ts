@@ -1241,7 +1241,13 @@ export class ProjectCoordinator {
     project: LoadedProject,
     fields: {
       title: string; task: string; doneWhen: readonly string[]; budgetUsd?: number; mode?: 'code' | 'chat'
-      workItem: NonNullable<ThreadRecord['workItem']>
+      /** The work item it works on; absent for a cloud task (then `cloudTask`). */
+      workItem?: NonNullable<ThreadRecord['workItem']>
+      cloudTask?: NonNullable<ThreadRecord['cloudTask']>
+      /** It opens no pull request. */
+      noPullRequest?: boolean
+      /** The only sources its session may use. */
+      sources?: readonly string[]
       /** The display name of the person who asked for the run. */
       requestedBy: string
     },
@@ -1249,6 +1255,10 @@ export class ProjectCoordinator {
     const { requestedBy, ...rest } = fields
     const started = this.createThread(workspaceId, project, { ...rest, isolation: 'worktree' })
     const { workspaceRootPath: root, config } = project
+    if (!fields.workItem) {
+      this.host.changed(workspaceId, config.id)
+      return started
+    }
     appendProjectChatEntry(root, config.slug, {
       id: newThreadsId('msg'),
       at: new Date().toISOString(),
@@ -1275,8 +1285,11 @@ export class ProjectCoordinator {
       repositories?: readonly string[]
       /** The thread that asked for it, and the person's words it passed on. */
       askedBy?: ThreadRecord['askedBy']
-      /** HND-02: the work item it works on. */
+      /** HND-02: the work item it works on, or the cloud task's run; no pull request; its sources. */
       workItem?: ThreadRecord['workItem']
+      cloudTask?: ThreadRecord['cloudTask']
+      noPullRequest?: boolean
+      sources?: readonly string[]
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1334,6 +1347,9 @@ export class ProjectCoordinator {
       ...(fields.attempt ? { attempt: fields.attempt } : {}),
       ...(fields.askedBy ? { askedBy: fields.askedBy } : {}),
       ...(fields.workItem ? { workItem: fields.workItem } : {}),
+      ...(fields.cloudTask ? { cloudTask: fields.cloudTask } : {}),
+      ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
+      ...(fields.sources ? { sources: [...fields.sources] } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)

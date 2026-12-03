@@ -288,10 +288,17 @@ interface TitleBarActionsProps {
   onToggleTerminal: () => void
   /** Reports the cluster's width (plus the caption-button strip) so the last panel header insets past it */
   onInsetChange: (inset: number) => void
+  /** The session's toggles show (a session is open); without them only the host's own control shows */
+  sessionControls?: boolean
+  /** A host's own control at the right end, as in the compact top bar (the web's notification bell, WEB-15) */
+  hostEnd?: React.ComponentType
 }
 
-/** Top-right of the window: the session terminal, code editor, Source Control and session browser toggles, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, terminalSwitchedOff = false, browserSwitchedOff = false, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
+/**
+ * Top-right of the window: the session terminal, code editor, Source Control and session browser toggles, then the
+ * host's own control (the web's bell), left of the caption buttons.
+ */
+export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, terminalSwitchedOff = false, browserSwitchedOff = false, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange, sessionControls = true, hostEnd: HostEnd }: TitleBarActionsProps) {
   const { t } = useTranslation()
   const sourceControlHotkey = useActionLabel('view.toggleSourceControl').hotkey
   const terminalHotkey = useActionLabel('view.toggleTerminal').hotkey
@@ -318,7 +325,7 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
       style={{ height: TITLE_BAR_HEIGHT, right: TITLE_BAR_CAPTION_INSET, paddingRight: TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING, zIndex: TITLE_BAR_CONTROLS_Z }}
     >
       {/* The shell runs in the app's main process (in the web app, in the workspace's runner) */}
-      {terminalAvailable && (
+      {sessionControls && terminalAvailable && (
         <Tooltip>
           <TooltipTrigger asChild>
             <TopBarButton
@@ -340,6 +347,8 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
           </TooltipContent>
         </Tooltip>
       )}
+      {sessionControls && (
+      <>
       <Tooltip>
         <TooltipTrigger asChild>
           <TopBarButton onClick={onToggleEditor} isActive={editorOpen} aria-pressed={editorOpen} aria-label={t("workbench.toggle")}>
@@ -373,6 +382,13 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
           </TooltipTrigger>
           <TooltipContent side="bottom">{browserBlocked ? t("web.flags.disabled") : t("browser.panelName")}</TooltipContent>
         </Tooltip>
+      )}
+      </>
+      )}
+      {HostEnd && (
+        <div className="flex shrink-0 items-center titlebar-no-drag" data-titlebar-host-end="">
+          <HostEnd />
+        </div>
       )}
     </div>
   )

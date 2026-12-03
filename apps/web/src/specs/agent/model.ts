@@ -101,6 +101,8 @@ export const STATUS_KEYS: Readonly<Record<AgentJobStatus, string>> = {
 export const KIND_KEYS: Readonly<Record<string, string>> = {
   draft: 'specs.agent.panel.kindDraft',
   refine: 'specs.agent.panel.kindRefine',
+  // SAG-08: an analysis is a job of its document too (its rewrites are the run's suggestions)
+  analyze_requirements: 'specs.agent.panel.kindAnalyze',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {

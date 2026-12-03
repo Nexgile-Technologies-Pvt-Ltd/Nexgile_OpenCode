@@ -18,7 +18,7 @@ import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { sortProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
-import { myWorkPath, newProjectPath, projectPath } from '../paths'
+import { connectAgentPath, myWorkPath, newProjectPath, projectPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem } from '../specs-errors'
@@ -83,6 +83,9 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
         <div className="flex flex-wrap items-center gap-2">
           <ShellLink href={myWorkPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-my-work-link="">
             {t('specs.views.myWork.title')}
+          </ShellLink>
+          <ShellLink href={connectAgentPath(orgSlug)} className="inline-flex items-center rounded-md border border-border px-4 py-1.5 text-label font-medium hover:bg-foreground/5" data-connect-agent-link="">
+            {t('specs.connectAgent.title')}
           </ShellLink>
           {mayCreate && projects.length > 0 && newButton}
         </div>

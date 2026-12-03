@@ -6,6 +6,11 @@ import { describe, expect, it } from 'bun:test'
 import { threadRecordSchema, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREADS_TITLE_MAX } from '../types.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import {
+  CLOUD_TASK_PROMPT_MAX,
+  cloudTaskThreadTask,
+  cloudTaskThreadTitle,
+  NO_PULL_REQUEST_RULE,
+  threadCloudRunId,
   WORK_ITEM_BRIEF_MAX,
   WORK_ITEM_SYNC_TEXT_MAX,
   workItemDoneWhen,
@@ -347,5 +352,50 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
       { ...a, state: 'stopped' as const, stopReason: 'person' as const },
     ].map(workItemThreadChangeKey)
     expect(new Set(keys).size).toBe(keys.length)
+  })
+})
+
+describe('a run without a pull request, and a cloud task with no work item (M3: startCloudTask)', () => {
+  it('noPullRequest: the rules say to open none, with no PR title or body line', () => {
+    const task = workItemThreadTask(input({ noPullRequest: true }))
+    expect(task).toContain(NO_PULL_REQUEST_RULE)
+    expect(task).not.toContain('The title of your pull request')
+    expect(task).not.toContain('Work item: [NEX-12]')
+    expect(workItemThreadTask(input())).not.toContain(NO_PULL_REQUEST_RULE)
+  })
+
+  it("a cloud task's title is its prompt's first line with words, cut at a word", () => {
+    expect(cloudTaskThreadTitle('\n\n  # Update the   dependencies \nthen run the tests')).toBe('Update the dependencies')
+    expect(cloudTaskThreadTitle('   \n ')).toBe('Cloud task')
+    const long = cloudTaskThreadTitle(`Refactor ${'the module '.repeat(30)}`)
+    expect(long.length).toBeLessThanOrEqual(THREADS_TITLE_MAX)
+    expect(long.endsWith('…')).toBe(true)
+    expect(long).not.toMatch(/\s…$/)
+  })
+
+  it("a cloud task's task: who it runs as, where, the prompt cut at its maximum, and the rules", () => {
+    const task = cloudTaskThreadTask({ runId: 'run_9', prompt: 'Bump lodash.\nRun the tests.', repository: 'acme/web', baseBranch: 'release/1', requestedBy: 'Ravi' })
+    expect(task).toContain('An automation that runs as Ravi started this task. Do it in acme/web, starting from the branch `release/1`.')
+    expect(task).toContain('Bump lodash.\nRun the tests.')
+    expect(task).toContain('Never merge your pull request on your own')
+    const none = cloudTaskThreadTask({ runId: 'run_9', prompt: 'x'.repeat(CLOUD_TASK_PROMPT_MAX + 50), repository: 'acme/web', requestedBy: '', noPullRequest: true })
+    expect(none).toContain('runs as A person')
+    expect(none).toContain(NO_PULL_REQUEST_RULE)
+    expect(none).toContain('[… 50 more characters not shown]')
+  })
+
+  it("a cloud task's thread tells the platform its run; the record keeps cloudTask, noPullRequest and sources", () => {
+    const at = new Date('2026-12-02T10:00:00.000Z')
+    expect(threadCloudRunId({ cloudTask: { runId: 'run_t' } })).toBe('run_t')
+    expect(threadCloudRunId({ workItem: ITEM })).toBe('run_1')
+    expect(threadCloudRunId({})).toBeNull()
+    expect(workItemThreadChange({ id: 'thr_9', cloudTask: { runId: 'run_t' } }, at)).toMatchObject({ runId: 'run_t', threadId: 'thr_9', state: 'queued' })
+    const record = { id: 'thr_1', title: 'Update deps', task: 'Do it', createdAt: '2026-12-02T10:00:00.000Z', folder: '/w', isolation: 'worktree', waitsFor: [], doneWhen: [], labels: [] }
+    const parsed = threadRecordSchema.parse({ ...record, cloudTask: { runId: 'run_t' }, noPullRequest: true, sources: ['linear'] })
+    expect(parsed).toMatchObject({ cloudTask: { runId: 'run_t' }, noPullRequest: true, sources: ['linear'] })
+    const bad = threadRecordSchema.parse({ ...record, cloudTask: { runId: '' }, noPullRequest: false, sources: [''] })
+    expect(bad.cloudTask).toBeUndefined()
+    expect(bad.noPullRequest).toBeUndefined()
+    expect(bad.sources).toBeUndefined()
   })
 })
