@@ -121,8 +121,7 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the "steps completed" button never shows on Linux. Owner: #565; remove .fixme with the fix.
-test.fixme('computer use: settings, order of preference, per-app prompt, blocklist and a real desktop app', async ({ launch, profile }) => {
+test('computer use: settings, order of preference, per-app prompt, blocklist and a real desktop app', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
@@ -228,7 +227,9 @@ test.fixme('computer use: settings, order of preference, per-app prompt, blockli
   const isScreenshot = (name: string) => name.startsWith('computer-use-screenshot') && name.endsWith('.png')
   const screenshots = [...findFiles(profile.configDir, isScreenshot), ...findFiles(profile.home, isScreenshot)]
   expect(screenshots.length).toBeGreaterThan(0)
-  await visible(window.getByRole('button', { name: /steps completed/ })).click()
+  // The turn's steps open from its work log row, which says what they did ("Used 5 tools", with a
+  // "1 failed" chip for the blocked app), as Claude Code words it (work-log-summary.ts).
+  await visible(window.getByRole('button', { name: /^Used 5 tools\b/ })).click()
   await expect(window.getByRole('img', { name: 'Computer use screenshot' }).first()).toBeVisible({ timeout: 30_000 })
 
   // "Always Allow" saved the app in Settings.
