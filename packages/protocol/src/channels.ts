@@ -1405,6 +1405,20 @@ export const RPC_CHANNELS = {
     CHANGED: 'cloudSpecs:changed',
   },
   /**
+   * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
+   * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
+   */
+  workItems: {
+    LIST: 'workItems:list',
+    GET: 'workItems:get',
+    SET_STATUS: 'workItems:setStatus',
+    START_THREAD: 'workItems:startThread',
+    START_SPEC_TASK: 'workItems:startSpecTask',
+    LOCAL_TARGETS: 'workItems:localTargets',
+    /** Push: an item changed (its key), or the list (null) */
+    CHANGED: 'workItems:changed',
+  },
+  /**
    * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
    * checkout is trusted (RUN-05); its AI provider policy (RUN-11); its egress check and source list (WEB-16). Only the cloud runner answers them; the
    * desktop has no cloud workspace.

@@ -445,6 +445,15 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT,
   RPC_CHANNELS.cloudSpecs.SET_ADDRESS,
   RPC_CHANNELS.cloudSpecs.CHANGED,
+
+  // workItems — Nexgile Cloud's work items on this computer, run in its local projects (HND-03)
+  RPC_CHANNELS.workItems.LIST,
+  RPC_CHANNELS.workItems.GET,
+  RPC_CHANNELS.workItems.SET_STATUS,
+  RPC_CHANNELS.workItems.START_THREAD,
+  RPC_CHANNELS.workItems.START_SPEC_TASK,
+  RPC_CHANNELS.workItems.LOCAL_TARGETS,
+  RPC_CHANNELS.workItems.CHANGED,
 ])
 
 // ---------------------------------------------------------------------------

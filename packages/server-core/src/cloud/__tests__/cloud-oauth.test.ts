@@ -31,7 +31,7 @@ interface Call { url: string; method: string; form: URLSearchParams; headers: He
 /** A `fetch` that records each call and answers with `answer(call)`. */
 function recordingFetch(answer: (call: Call) => Response) {
   const calls: Call[] = []
-  const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fn = (async (input: string | URL | Request, init?: RequestInit) => {
     const call: Call = {
       url: String(input),
       method: init?.method ?? 'GET',

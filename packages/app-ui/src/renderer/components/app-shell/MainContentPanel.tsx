@@ -39,6 +39,7 @@ import {
   isArtifactsNavigation,
   isHooksNavigation,
   isWorkflowsNavigation,
+  isWorkItemsNavigation,
 } from '@/contexts/NavigationContext'
 import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
@@ -53,6 +54,7 @@ import { PageView } from '../pages/PageView'
 import { ArtifactView } from '../artifacts/ArtifactView'
 import { ArtifactsGallery } from '../artifacts/ArtifactsGallery'
 import { WorkflowsPage } from '../workflows/WorkflowsPage'
+import { WorkItemsPage } from '@/pages/work-items/WorkItemsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
@@ -492,6 +494,15 @@ export function MainContentPanel({
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <WorkflowsPage selected={navState.details ? { workflowSlug: navState.details.workflowSlug, runId: navState.details.runId } : null} />
+      </Panel>
+    )
+  }
+
+  // Work items (HND-03) - full width: the person's cloud work items and the selected item's page
+  if (isWorkItemsNavigation(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <WorkItemsPage selected={navState.details ? { organisation: navState.details.organisation, key: navState.details.key } : null} />
       </Panel>
     )
   }
