@@ -220,6 +220,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.specs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.restore` (POST /api/v1/orgs/:orgId/specs/:specId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.update` (PATCH /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.statusProposals.accept` (POST /api/v1/orgs/:orgId/status-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
+| `specs.statusProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/status-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
+| `specs.statusProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/status-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
+| `specs.statusProposals.reject` (POST /api/v1/orgs/:orgId/status-proposals/:proposalId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
 | `specs.suggestions.accept` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
@@ -520,6 +524,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Agent jobs running | organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | at once | the next job stays `queued` and is looked at again 10 s later | SAG-01 |
 | Agent jobs a person starts | person | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After`; an automation's jobs do not count | SAG-01 |
 | Agent jobs not final | document | 1 | at once | 409 `job_running`, naming who started it | SAG-01 |
+| Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
+| An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | MCP requests (`POST /mcp`), every app together | person | 1,200 (`MCP_CALLS_PER_HOUR_PER_USER`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls of one app | OAuth grant | 600 (`MCP_CALLS_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
 | MCP tool calls that change something (status, links, comments, suggestions) of one app | OAuth grant | 60 (`MCP_WRITES_PER_HOUR_PER_GRANT`) | 1 hour | 429 `rate_limited` with `Retry-After` | HND-01 |
