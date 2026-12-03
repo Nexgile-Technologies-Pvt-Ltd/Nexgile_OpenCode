@@ -43,7 +43,7 @@ run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
     error_message = "The web app falls back to index.html for shell routes; TLS 1.2 or later."
   }
   assert {
-    condition     = output.cdn_host_name != "" && output.tags["nexgile:service"] == "web-static"
+    condition     = output.cdn_host_name != "" && length(output.dns_records) >= 1 && output.tags["nexgile:service"] == "web-static"
     error_message = "Every output of the contract must be present."
   }
   assert {

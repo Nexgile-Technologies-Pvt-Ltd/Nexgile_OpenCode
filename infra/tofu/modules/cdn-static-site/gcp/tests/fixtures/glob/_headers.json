@@ -1,0 +1,5 @@
+{
+  "/*.js": {
+    "X-Content-Type-Options": "nosniff"
+  }
+}

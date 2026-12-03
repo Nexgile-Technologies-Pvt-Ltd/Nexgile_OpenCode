@@ -534,5 +534,6 @@ resource "aws_cloudfront_distribution" "this" {
 locals {
   outputs = {
     cdn_host_name = aws_cloudfront_distribution.this.domain_name
+    dns_records   = [{ type = "CNAME", values = [aws_cloudfront_distribution.this.domain_name] }]
   }
 }
