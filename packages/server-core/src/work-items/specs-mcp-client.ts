@@ -121,7 +121,14 @@ export class SpecsMcpClient {
 
   private async token(source: LoadedSource): Promise<string | null> {
     if (this.deps.token) return this.deps.token(source)
-    this.refreshManager ??= new TokenRefreshManager(getSourceCredentialManager(), { log: message => this.log('info', message) })
+    const credentials = getSourceCredentialManager()
+    // No credential yet: the source's own sign-in is still running (Settings made the source and pushed; the view
+    // asked at once). Nothing to renew, and no failed renewal to remember: TokenRefreshManager would mark the source
+    // Needs sign-in and wait 5 minutes, so the view kept saying "Sign in" after the sign-in finished.
+    if (!(await credentials.load(source))) return null
+    // No 5-minute wait after a refused renewal either: every workspace's source has the same slug, the view asks at
+    // most once per 2 minutes, and a sign-in right after one must be used at once
+    this.refreshManager ??= new TokenRefreshManager(credentials, { cooldownMs: 0, log: message => this.log('info', message) })
     const result = await this.refreshManager.ensureFreshToken(source)
     return result.success && result.token ? result.token : null
   }

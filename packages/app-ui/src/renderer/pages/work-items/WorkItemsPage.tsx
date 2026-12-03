@@ -17,6 +17,8 @@ import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { Button } from '@/components/ui/button'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
+import { deriveConnectionStatus } from '@/components/ui/source-connection-status'
+import { NEXGILE_SPECS_SOURCE_SLUG } from '@nexgile/shared/cloud/config'
 import type { CloudSpecProject, CloudWorkItemSummary, WorkItemsListFilter, WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
 import { WorkItemList, type WorkItemListFilters } from './WorkItemList'
 import { WorkItemDetail } from './WorkItemDetail'
@@ -49,6 +51,8 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
   const [loadedOnce, setLoadedOnce] = useState(false)
   const [detailToken, setDetailToken] = useState(0)
   const lastListAt = useRef(0)
+  /** Whether the page shows the sign-in state, for the sources push (read outside render). */
+  const showsSignIn = useRef(false)
   const loadSeq = useRef(0)
 
   const load = useCallback(async () => {
@@ -129,9 +133,18 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
     const offCloud = window.electronAPI.onCloudSpecsChanged(workspaceId => {
       if (workspaceId === null || workspaceId === activeWorkspaceId) reload()
     })
+    // The source's own sign-in ends after Settings' push (the browser answers later), and a refused one marks it:
+    // read again when the source and the page disagree, so an open view never keeps saying "Sign in" after it finished
+    const offSources = window.electronAPI.onSourcesChanged((workspaceId, sources) => {
+      if (workspaceId !== activeWorkspaceId) return
+      const source = sources.find(s => s.config.slug === NEXGILE_SPECS_SOURCE_SLUG)
+      const signedIn = !!source?.config.enabled && deriveConnectionStatus(source) === 'connected'
+      if (signedIn === showsSignIn.current) reload()
+    })
     return () => {
       offItems()
       offCloud()
+      offSources()
     }
   }, [activeWorkspaceId, selected?.key, load, reload])
 
@@ -144,9 +157,13 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
 
   const openSettings = useCallback(() => navigate(routes.view.settings('account')), [navigate])
 
+  const signIn = problem && isSignInProblem(problem)
+  useEffect(() => {
+    showsSignIn.current = !!signIn
+  }, [signIn])
+
   if (!activeWorkspaceId) return null
 
-  const signIn = problem && isSignInProblem(problem)
   return (
     <div className="flex h-full flex-col" data-testid="work-items-page">
       <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">

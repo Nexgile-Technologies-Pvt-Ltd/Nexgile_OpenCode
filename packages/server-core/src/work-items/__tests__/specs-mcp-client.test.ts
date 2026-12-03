@@ -14,10 +14,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NEXGILE_SPECS_SOURCE_SLUG } from '@nexgile/shared/cloud/config'
-import { loadSourceConfig, saveSourceConfig, type LoadedSource } from '@nexgile/shared/sources'
+import { getSourceCredentialManager, loadSource, loadSourceConfig, saveSourceConfig, type LoadedSource } from '@nexgile/shared/sources'
 import { isRetryableProblem, retryAfterSeconds, SPECS_CONNECTION_IDLE_MS, SpecsMcpClient, SpecsMcpError, type SpecsWorkspace } from '../specs-mcp-client'
 import { WorkItemsService } from '../service'
-import { DANA, FakeSpecsCloud, ME, MY_KEYS } from './fake-specs-cloud'
+import { DANA, FakeSpecsCloud, ME, ME_EMAIL, MY_KEYS } from './fake-specs-cloud'
 import { serveFakeSpecsCloud } from './serve-fake-specs-cloud'
 
 let cloud: FakeSpecsCloud
@@ -154,6 +154,25 @@ describe('SpecsMcpClient', () => {
       expect(cloud.httpAnswers.length).toBe(before)
     } finally {
       await client.close()
+    }
+  })
+
+  it("uses the source's sign-in as soon as it finished: no credential before it is not a failed renewal", async () => {
+    // The stored credentials, as the app reads them (no token stub)
+    const client = makeClient({ token: undefined })
+    const credentials = getSourceCredentialManager()
+    try {
+      // Settings made the source; its sign-in in the browser has not finished: Needs sign-in, nothing marked
+      expect(await problemOf(client.call(workspace, 'whoami', {}))).toEqual({ code: 'needs_sign_in' })
+      expect(loadSourceConfig(root, NEXGILE_SPECS_SOURCE_SLUG)).toMatchObject({ isAuthenticated: true, connectionStatus: 'connected' })
+      expect(logs.some(line => line.includes('[TokenRefresh]'))).toBe(false)
+
+      // The sign-in finished a moment later: the next call uses it (it used to wait 5 minutes)
+      await credentials.save(loadSource(root, NEXGILE_SPECS_SOURCE_SLUG)!, { value: 'ngat_mcp_1', refreshToken: 'ngrt_src', clientId: 'nexgile-desktop-cloud', tokenType: 'Bearer', expiresAt: Date.now() + 3600_000 })
+      expect((await client.call(workspace, 'whoami', {})).user.email).toBe(ME_EMAIL)
+    } finally {
+      await client.close()
+      await credentials.delete(loadSource(root, NEXGILE_SPECS_SOURCE_SLUG)!).catch(() => {})
     }
   })
 

@@ -11,6 +11,8 @@
  *   comment of a run that ended without a pull request.
  * - The cloud's three answers (503 mcp_disabled, 403 legal_not_accepted, 429 with Retry-After) as the view words them;
  *   a status set while the cloud is away waits in the outbox and is sent once the cloud answers again.
+ * - Signed out of the workspace, the open view shows the sign-in state; its Sign in button opens Settings, and once the
+ *   source's own sign-in has finished the view lists the items again by itself (no Refresh).
  * - No axe violation at FAILING_IMPACTS in the Settings section, the list and the item's page.
  *
  * Linux only, like oauth.e2e.ts: the issue's manual check covers Windows and macOS until DSK-06 runs this suite there.
@@ -185,6 +187,18 @@ test('sign in, list the assigned items, start NEX-2 as a thread, and keep a stat
   expect(cloud.item('NEX-1').status).toBe('in_review')
   await expect.poll(() => existsSync(outbox)).toBe(false)
   await expect(detail.locator('[data-testid="work-item-set-in_review"][aria-pressed="true"]')).toBeVisible()
+
+  // Signed out of this workspace, then in again from the view's own button: the open view lists again by itself
+  await openSettingsPage(window, 'Account')
+  await section.getByTestId('cloud-workspace-sign-out').click()
+  await expect(section.getByTestId('cloud-sign-in')).toBeVisible()
+  await closeSettings(window)
+  await expect(page.getByTestId('work-items-empty')).toBeVisible()
+  await page.getByTestId('work-items-sign-in').click()
+  await section.getByTestId('cloud-sign-in').click()
+  await expect(section.getByTestId('cloud-workspace-sign-out')).toBeVisible()
+  await closeSettings(window)
+  await expect(page.getByTestId('work-items-count')).toHaveText(String(MY_KEYS.length))
 
   // Open thread: the thread "NEX-2: Add a health check" in its project, Finished
   await page.getByTestId('work-item-row-NEX-2').click()
