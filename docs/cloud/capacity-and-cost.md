@@ -51,6 +51,12 @@ OPS-08 replaces these with measured values: the runners one host runs at the p95
 times the most hosts the budget (`monthly_budget_usd`, OPS-02's `budgets` module) pays for. A larger or smaller host
 pool changes the cap in the same pull request.
 
+In production, the launch stage sets the cap below what the hosts can run (the owner's decision on #464; the stage
+limits of [docs/launch/cloud.md](../launch/cloud.md#stages), confirmed on #422): 20 or less in the closed beta, 50% of
+OPS-08's measured capacity in the open beta, and the measured capacity at general availability. The stage-change pull
+request sets `api.max_running_runners` to the new stage's value, and launch gate G10 checks the cap the launch status
+reports.
+
 ## How long one turn may run
 
 `RUNNER_MAX_TURN_MINUTES` (platform-api, default 240, 1 to 1,440) is passed to every runner as
