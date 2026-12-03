@@ -37,6 +37,8 @@ const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
 /** Without a working watcher, a search re-checks the tree at most this often. */
 const STALE_CHECK_MS = 30_000
+/** Once the watcher has started, the tree is checked once more after this long (`startWatching`). */
+const WATCH_CATCH_UP_MS = 1_000
 const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec|e2e)\/|\.(test|spec|e2e)\.[a-z]+$/i
 
 export type CodebaseIndexState = 'idle' | 'indexing' | 'ready' | 'error'
@@ -187,6 +189,7 @@ export class CodebaseIndex {
   private watcher: TreeWatcher | null = null
   private watching = false
   private saveTimer: ReturnType<typeof setTimeout> | null = null
+  private catchUpTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
   private reads = 0
 
@@ -308,6 +311,8 @@ export class CodebaseIndex {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    if (this.catchUpTimer) clearTimeout(this.catchUpTimer)
+    this.catchUpTimer = null
     this.watcher?.close()
     this.watcher = null
     this.watching = false
@@ -397,6 +402,15 @@ export class CodebaseIndex {
     this.watcher = watcher
     // Linux watches each walked (not ignored) folder
     this.watching = watcher.start(watcher.usesRecursiveWatcher ? [] : walkedDirs)
+    if (!this.watching) return
+    // A file changed while the first walk ran, or before the watcher reported anything (macOS FSEvents
+    // starts a moment after fs.watch returns: a macOS runner missed two new files for 5 s), would stay
+    // stale until it changed again, so the tree is checked once more
+    this.catchUpTimer = setTimeout(() => {
+      this.catchUpTimer = null
+      if (!this.disposed && this.watcher === watcher) void this.refresh()
+    }, WATCH_CATCH_UP_MS)
+    this.catchUpTimer.unref?.()
   }
 
   private async processChanges(relPaths: readonly string[]): Promise<void> {

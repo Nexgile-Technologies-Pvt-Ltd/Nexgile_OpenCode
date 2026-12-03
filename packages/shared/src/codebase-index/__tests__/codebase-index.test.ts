@@ -242,6 +242,8 @@ describe('CodebaseIndex', () => {
     // `#codebase computeShip` was typed was still in the watcher's batch, so the menu found nothing
     const index = open({ watch: true, watchDebounceMs: 10_000 })
     await index.ensureReady()
+    // Past the index's one check of the tree after its watcher starts (1 s), so only the watcher brings the file in
+    await new Promise(resolve => setTimeout(resolve, 1_500))
     write('src/mail/shipping.ts', 'export function computeShippingRate(weightKg: number) { return 4.99 + weightKg }\n')
     const started = Date.now()
     let symbols: string[] = []
@@ -251,6 +253,23 @@ describe('CodebaseIndex', () => {
     }
     expect(symbols).toContain('computeShippingRate')
     expect((await index.search('computeShippingRate')).hits[0]?.path).toBe('src/mail/shipping.ts')
+  }, 15_000)
+
+  it('checks the tree once more after the watcher starts, so a change it never reported is found', async () => {
+    const index = open({ watch: true, watchDebounceMs: 50 })
+    await index.ensureReady()
+    // A watcher that has not begun reporting yet (macOS FSEvents starts a moment after fs.watch returns)
+    const watcher = (index as unknown as { watcher: { record: (relPath: string) => void } }).watcher
+    watcher.record = () => {}
+
+    write('src/refunds/slip.ts', 'export function printRefundSlip(orderId: string) { return orderId }\n')
+    const deadline = Date.now() + 5000
+    let found = false
+    while (Date.now() < deadline && !found) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      found = (await index.search('printRefundSlip')).hits[0]?.path === 'src/refunds/slip.ts'
+    }
+    expect(found).toBe(true)
   }, 15_000)
 
   it('reports an error for a folder that does not exist', async () => {
