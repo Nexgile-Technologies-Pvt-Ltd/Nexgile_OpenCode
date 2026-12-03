@@ -232,21 +232,34 @@ export function replaceSessionFileSync(tmpFile: string, sessionFile: string): vo
 const REPLACE_REFUSED_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST']);
 
 /**
+ * The waits before Windows is asked again to rename over a file it refused, about 0.6 s in all. A
+ * refusal is mostly brief: a reader or a virus scanner that has just opened the file, or the temp
+ * file's own handle not yet closed. On the CI's Windows runner the first rename of a header patch
+ * was refused, and deleting the file at once left it missing while a chat was opened (DSK-06).
+ */
+const REPLACE_RETRY_MS = [10, 20, 40, 80, 160, 320];
+
+/**
  * Move a finished temp file over `target` in one step, so a reader finds the old file or the new
  * one, never none: a chat whose messages load while its file is missing loads empty, and its next
  * save drops the transcript. Node and Bun replace an existing file on every platform. Windows can
- * refuse while another process holds the file open, or when it's read-only; only then is the file
- * deleted first.
+ * refuse while another process holds the file open, or when it's read-only: it is asked again a few
+ * times (`REPLACE_RETRY_MS`), and only when it still refuses is the file deleted first.
  */
 async function replaceFile(tmpFile: string, target: string): Promise<void> {
-  try {
-    await rename(tmpFile, target);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (process.platform !== 'win32' || !code || !REPLACE_REFUSED_CODES.has(code)) throw error;
-    await unlink(target).catch(() => { /* missing, or locked: the rename reports it */ });
-    await rename(tmpFile, target);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(tmpFile, target);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform !== 'win32' || !code || !REPLACE_REFUSED_CODES.has(code)) throw error;
+      if (attempt >= REPLACE_RETRY_MS.length) break;
+      await new Promise((resolve) => setTimeout(resolve, REPLACE_RETRY_MS[attempt]));
+    }
   }
+  await unlink(target).catch(() => { /* missing, or locked: the rename reports it */ });
+  await rename(tmpFile, target);
 }
 
 /**
