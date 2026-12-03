@@ -147,3 +147,10 @@ run "outputs_after_apply" {
     error_message = "ca_bundle holds Azure's two root certificates."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

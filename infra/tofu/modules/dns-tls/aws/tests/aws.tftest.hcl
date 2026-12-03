@@ -145,3 +145,10 @@ run "a_cdn_name_outside_certificate_names_is_refused" {
   }
   expect_failures = [var.cdn_certificate_names]
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

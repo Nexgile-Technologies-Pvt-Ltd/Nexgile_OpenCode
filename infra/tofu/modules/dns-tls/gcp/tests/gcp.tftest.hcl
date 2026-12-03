@@ -75,3 +75,10 @@ run "a_certificate_outside_the_zone_is_refused" {
   }
   expect_failures = [var.certificate_names]
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

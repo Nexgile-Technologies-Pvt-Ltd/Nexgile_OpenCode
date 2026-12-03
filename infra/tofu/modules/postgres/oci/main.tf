@@ -23,9 +23,12 @@ locals {
   compartment = try(var.oci.compartment_id, "")
   freeform    = { for k, v in local.tags : replace(k, "/[^A-Za-z0-9_-]/", "_") => v }
   # instance_size on OCI: <flex shape>/<OCPUs>/<memory in GB>.
-  size     = try(regex("^(PostgreSQL\\.[A-Za-z0-9.]+)/([0-9]+)/([0-9]+)$", var.instance_size), ["", "0", "0"])
-  nsg      = "^ocid1\\.networksecuritygroup\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$"
-  clients  = toset([for a in var.allowed_from : a if can(regex(local.nsg, a))])
+  size = try(regex("^(PostgreSQL\\.[A-Za-z0-9.]+)/([0-9]+)/([0-9]+)$", var.instance_size), ["", "0", "0"])
+  nsg  = "^ocid1\\.networksecuritygroup\\.oc[0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$"
+  # Keyed by position: on an environment's first apply the groups do not exist
+  # yet, and the plan must still know how many rules there are. Anything but a
+  # group is refused by the database's precondition.
+  clients  = { for i, a in var.allowed_from : tostring(i) => a }
   username = "nexgile_admin"
 }
 
@@ -88,7 +91,7 @@ resource "oci_core_network_security_group_security_rule" "from_clients" {
   direction                 = "INGRESS"
   protocol                  = "6"
   source_type               = "NETWORK_SECURITY_GROUP"
-  source                    = each.key
+  source                    = each.value
   description               = "PostgreSQL from an allowed group"
 
   tcp_options {
@@ -101,7 +104,7 @@ resource "oci_core_network_security_group_security_rule" "from_clients" {
 
 resource "oci_core_network_security_group_security_rule" "to_database" {
   for_each                  = local.clients
-  network_security_group_id = each.key
+  network_security_group_id = each.value
   direction                 = "EGRESS"
   protocol                  = "6"
   destination_type          = "NETWORK_SECURITY_GROUP"

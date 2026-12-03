@@ -100,3 +100,10 @@ run "refs_are_arns_not_values" {
     error_message = "secret_refs are the entries' ARNs."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

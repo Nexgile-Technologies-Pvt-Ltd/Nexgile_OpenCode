@@ -213,3 +213,10 @@ run "outputs_after_apply" {
     error_message = "The contract's outputs pass through."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

@@ -31,14 +31,16 @@ resource "aws_security_group" "this" {
   }
 }
 
+# Keyed by position: on an environment's first apply the groups do not exist
+# yet, and the plan must still know how many rules there are.
 resource "aws_vpc_security_group_ingress_rule" "from_allowed" {
-  for_each                     = toset(var.allowed_from)
+  for_each                     = { for i, g in var.allowed_from : tostring(i) => g }
   security_group_id            = aws_security_group.this.id
-  description                  = "PostgreSQL from ${each.key}"
+  description                  = "PostgreSQL from an allowed_from group"
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
-  referenced_security_group_id = each.key
+  referenced_security_group_id = each.value
   tags                         = local.tags
 }
 

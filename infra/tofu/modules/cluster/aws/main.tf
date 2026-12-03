@@ -175,16 +175,25 @@ resource "aws_eks_cluster" "this" {
   ]
 }
 
+# Keyed by role and position: on an environment's first apply the deploy role
+# does not exist yet, and the plan must still know how many entries there are.
+locals {
+  identities = merge(
+    { for i, arn in var.admin_identities : "admin-${i}" => arn },
+    { for i, arn in var.deployer_identities : "deployer-${i}" => arn },
+  )
+}
+
 resource "aws_eks_access_entry" "this" {
-  for_each      = toset(concat(var.admin_identities, var.deployer_identities))
+  for_each      = local.identities
   cluster_name  = aws_eks_cluster.this.name
-  principal_arn = each.key
+  principal_arn = each.value
   type          = "STANDARD"
   tags          = local.tags
 }
 
 resource "aws_eks_access_policy_association" "admin" {
-  for_each      = toset(var.admin_identities)
+  for_each      = { for k, arn in local.identities : k => arn if startswith(k, "admin-") }
   cluster_name  = aws_eks_cluster.this.name
   principal_arn = aws_eks_access_entry.this[each.key].principal_arn
   policy_arn    = "${local.access_policy}/AmazonEKSClusterAdminPolicy"
@@ -195,7 +204,7 @@ resource "aws_eks_access_policy_association" "admin" {
 
 # The deploy identity changes workloads in the services' namespaces only.
 resource "aws_eks_access_policy_association" "deployer" {
-  for_each      = toset(var.deployer_identities)
+  for_each      = { for k, arn in local.identities : k => arn if startswith(k, "deployer-") }
   cluster_name  = aws_eks_cluster.this.name
   principal_arn = aws_eks_access_entry.this[each.key].principal_arn
   policy_arn    = "${local.access_policy}/AmazonEKSEditPolicy"

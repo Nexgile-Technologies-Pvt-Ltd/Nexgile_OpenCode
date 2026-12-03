@@ -86,3 +86,10 @@ run "refs_are_secret_ocids" {
     error_message = "secret_refs are secret OCIDs, never values."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

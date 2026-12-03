@@ -123,11 +123,15 @@ resource "google_sql_database_instance" "this" {
 }
 
 resource "google_project_iam_member" "clients" {
-  # Only IAM members; anything else is refused by the instance's precondition.
-  for_each = toset([for a in var.allowed_from : a if can(regex("^(serviceAccount|group|user):", a))])
+  # Keyed by position: on an environment's first apply a member may not exist
+  # yet, and the plan must still know how many grants there are. Anything but
+  # an IAM member is refused by the instance's precondition, which fails the
+  # plan; the placeholder only keeps the provider's own check of member from
+  # failing first, with a less helpful message.
+  for_each = { for i, a in var.allowed_from : tostring(i) => a }
   project  = data.google_client_config.current.project
   role     = "roles/cloudsql.client"
-  member   = each.key
+  member   = can(regex("^(serviceAccount|group|user):", each.value)) ? each.value : "serviceAccount:refused@nexgile.invalid"
 }
 
 resource "google_secret_manager_secret" "admin" {

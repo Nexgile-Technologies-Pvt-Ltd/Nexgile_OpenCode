@@ -96,11 +96,11 @@ run "the_admin_password_never_reaches_state" {
 run "only_the_allowed_groups_connect" {
   command = plan
   assert {
-    condition     = keys(oci_core_network_security_group_security_rule.from_clients) == ["ocid1.networksecuritygroup.oc1.iad.api"] && one(one(oci_core_network_security_group_security_rule.from_clients["ocid1.networksecuritygroup.oc1.iad.api"].tcp_options).destination_port_range).min == 5432
+    condition     = [for r in oci_core_network_security_group_security_rule.from_clients : r.source] == ["ocid1.networksecuritygroup.oc1.iad.api"] && one(one(oci_core_network_security_group_security_rule.from_clients["0"].tcp_options).destination_port_range).min == 5432
     error_message = "The database's group admits allowed_from's groups on 5432."
   }
   assert {
-    condition     = oci_core_network_security_group_security_rule.to_database["ocid1.networksecuritygroup.oc1.iad.api"].direction == "EGRESS" && oci_core_network_security_group_security_rule.to_database["ocid1.networksecuritygroup.oc1.iad.api"].destination == "ocid1.networksecuritygroup.oc1.iad.database"
+    condition     = oci_core_network_security_group_security_rule.to_database["0"].network_security_group_id == "ocid1.networksecuritygroup.oc1.iad.api" && oci_core_network_security_group_security_rule.to_database["0"].direction == "EGRESS" && oci_core_network_security_group_security_rule.to_database["0"].destination == "ocid1.networksecuritygroup.oc1.iad.database"
     error_message = "Each allowed group may reach the database."
   }
 }
@@ -131,5 +131,12 @@ run "outputs_after_apply" {
   assert {
     condition     = output.endpoint == "nexgile-staging-postgres.postgresql.us-ashburn-1.oci.oraclecloud.com" && output.port == 5432 && output.admin_secret_ref == "ocid1.vaultsecret.oc1.iad.admin" && output.ca_bundle == "mock CA certificate"
     error_message = "endpoint, port and ca_bundle come from the system's connection details."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

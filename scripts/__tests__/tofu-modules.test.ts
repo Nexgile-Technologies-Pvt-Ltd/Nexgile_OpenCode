@@ -95,6 +95,19 @@ const CLOUDS = ['aws', 'gcp', 'azure', 'oci']
 const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory()
 /** [module, cloud] of every provider implementation written so far. */
 const providerFolders = moduleNames.flatMap(m => readdirSync(join(MODULES_DIR, m)).filter(n => n !== 'tests' && n !== '.terraform' && isDir(join(MODULES_DIR, m, n))).map(p => [m, p] as const))
+/**
+ * Modules the composition (tests/compose, the shape of envs/<env>) feeds values made by other modules. On an
+ * environment's first apply those values (ids, ARNs) exist only after apply, so each provider folder of these
+ * modules has a run that plans with such values (tests/unknown-ids): its count and for_each must not need them.
+ */
+const FED_MODULES: string[] = (() => {
+  const main = join(TOFU_DIR, 'tests', 'compose', 'main.tf')
+  if (!existsSync(main)) return []
+  return blocks(readFileSync(main, 'utf-8'))
+    .filter(b => b.kind === 'module' && /\bmodule\./.test(b.body.replace(/^\s*#.*$/gm, '')))
+    .map(b => b.body.match(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/)?.[1] ?? '')
+    .filter(Boolean)
+})()
 const ENVS_DIR = join(TOFU_DIR, 'envs')
 const envNames = isDir(ENVS_DIR) ? readdirSync(ENVS_DIR).filter(n => isDir(join(ENVS_DIR, n))).sort() : []
 
@@ -194,6 +207,16 @@ describe('infra/tofu module contracts (static)', () => {
           }
           expect({ module: m, provider, stub: existsSync(join(dir, provider, 'stub.tf')) }).toEqual({ module: m, provider, stub: false })
           expect(requiredVersion(read(join(dir, provider, 'versions.tf')))).toBe(requiredVersion(file('versions.tf')))
+        }
+      })
+
+      it.skipIf(!FED_MODULES.includes(m))('every provider implementation plans with ids that exist only after apply (tests/unknown-ids)', () => {
+        const providers = readdirSync(dir).filter(n => n !== 'tests' && n !== '.terraform' && statSync(join(dir, n)).isDirectory())
+        for (const provider of providers) {
+          const tests = join(dir, provider, 'tests')
+          const helper = existsSync(join(tests, 'unknown-ids', 'main.tf'))
+          const run = readdirSync(tests).filter(n => n.endsWith('.tftest.hcl')).some(n => read(join(tests, n)).includes('source = "./tests/unknown-ids"'))
+          expect({ module: m, provider, helper, run }).toEqual({ module: m, provider, helper: true, run: true })
         }
       })
     })
@@ -330,6 +353,11 @@ const COMPOSE_DIR = join(TOFU_DIR, 'tests', 'compose')
 const tfvarsKeys = (env: string) => [...read(join(COMPOSE_DIR, `${env}.tfvars`)).matchAll(/^(\w+)\s*=/gm)].map(m => m[1]).sort()
 
 describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
+  it('feeds the modules that take other modules\' ids, so their folders are planned with ids known only after apply', () => {
+    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service']) expect(FED_MODULES).toContain(m)
+    expect(FED_MODULES).not.toContain('network')
+  })
+
   it('calls every module and nothing but the modules', () => {
     const main = read(join(COMPOSE_DIR, 'main.tf'))
     const sources = [...main.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/g)].map(m => m[1])

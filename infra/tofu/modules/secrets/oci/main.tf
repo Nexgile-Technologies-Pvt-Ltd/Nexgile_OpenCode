@@ -12,8 +12,11 @@ locals {
   compartment = try(var.oci.compartment_id, "")
   freeform    = { for k, v in local.tags : replace(k, "/[^A-Za-z0-9_-]/", "_") => v }
   reader      = "^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)?$"
+  # Keyed by position: on an environment's first apply a reader may not exist
+  # yet, and the plan must still know how many grants there are. A reader that
+  # is not a group name is refused by the precondition below.
   grants = merge([for n, ids in var.readers : {
-    for id in ids : "${n} ${id}" => { name = n, group = id } if can(regex(local.reader, id))
+    for i, id in ids : "${n} ${i}" => { name = n, group = id }
   }]...)
 }
 

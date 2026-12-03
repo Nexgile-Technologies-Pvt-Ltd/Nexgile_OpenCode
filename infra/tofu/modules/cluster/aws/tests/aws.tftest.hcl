@@ -104,15 +104,15 @@ run "admins_get_the_cluster_and_the_deploy_identity_only_its_namespaces" {
   command = plan
 
   assert {
-    condition     = endswith(aws_eks_access_policy_association.admin["arn:aws:iam::111111111111:role/nexgile-staging-break-glass"].policy_arn, "/AmazonEKSClusterAdminPolicy") && one(aws_eks_access_policy_association.admin["arn:aws:iam::111111111111:role/nexgile-staging-break-glass"].access_scope).type == "cluster"
+    condition     = endswith(aws_eks_access_policy_association.admin["admin-0"].policy_arn, "/AmazonEKSClusterAdminPolicy") && one(aws_eks_access_policy_association.admin["admin-0"].access_scope).type == "cluster"
     error_message = "admin_identities get cluster admin."
   }
   assert {
-    condition     = endswith(aws_eks_access_policy_association.deployer["arn:aws:iam::111111111111:role/nexgile-staging-deploy"].policy_arn, "/AmazonEKSEditPolicy") && one(aws_eks_access_policy_association.deployer["arn:aws:iam::111111111111:role/nexgile-staging-deploy"].access_scope).namespaces == toset(["nexgile-platform-api"])
+    condition     = endswith(aws_eks_access_policy_association.deployer["deployer-0"].policy_arn, "/AmazonEKSEditPolicy") && one(aws_eks_access_policy_association.deployer["deployer-0"].access_scope).namespaces == toset(["nexgile-platform-api"])
     error_message = "The deploy identity edits the services' namespaces only."
   }
   assert {
-    condition     = length(aws_eks_access_entry.this) == 2
+    condition     = length(aws_eks_access_entry.this) == 2 && aws_eks_access_entry.this["admin-0"].principal_arn == "arn:aws:iam::111111111111:role/nexgile-staging-break-glass" && aws_eks_access_entry.this["deployer-0"].principal_arn == "arn:aws:iam::111111111111:role/nexgile-staging-deploy"
     error_message = "One access entry per identity, and none for anyone else."
   }
 }
@@ -162,5 +162,12 @@ run "outputs_after_apply" {
   assert {
     condition     = output.cluster_id == "nexgile-staging" && output.api_endpoint == "https://0123456789ABCDEF.gr7.us-east-2.eks.amazonaws.com" && output.ca_certificate == "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t"
     error_message = "The cluster's name, API and certificate authority come from EKS."
+  }
+}
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
   }
 }

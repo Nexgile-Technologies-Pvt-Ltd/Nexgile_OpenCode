@@ -160,3 +160,10 @@ run "only_the_account_s_cdn_reads_the_web_buckets" {
     error_message = "No other bucket is readable by the CDN."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

@@ -58,3 +58,10 @@ run "urls_use_the_region_key_and_namespace" {
     error_message = "repository_urls are <region key>.ocir.io/<namespace>/<repository>."
   }
 }
+
+run "ids_known_only_after_apply_still_plan" {
+  command = plan
+  module {
+    source = "./tests/unknown-ids"
+  }
+}

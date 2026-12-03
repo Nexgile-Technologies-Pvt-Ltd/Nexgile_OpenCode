@@ -66,6 +66,8 @@ infra/tofu/
 
 **The contract rule.** A module's contract is its `variables.tf`, `outputs.tf` and `contract.tf`. A provider implementation (`modules/<name>/<provider>/`) keeps those three files byte for byte, adds its resources and a `local.outputs` with the same keys as `stub.tf`, and has no `stub.tf`. Environments call the provider folder; switching provider changes only `source` lines. `scripts/__tests__/tofu-modules.test.ts` enforces the copies.
 
+**Ids that exist only after apply.** On an environment's first apply, the ids one module hands another (a security group, a role, a key, a subnet) are unknown when OpenTofu plans, and a `count` or `for_each` that needs them fails the plan (`Invalid for_each argument`). So a provider folder keys such resources by position, or by a name its inputs already know, never by the id itself. Every provider folder of a module that `tests/compose` feeds another module's values has a run that plans it with those values unknown (`tests/unknown-ids`), and `tofu-modules.test.ts` checks that the run is there. A mocked provider alone cannot catch this, because its values are known at plan.
+
 ## Modules
 
 | Module | Inputs (OPS-02 step 2) | Outputs | Rules the contract enforces |
