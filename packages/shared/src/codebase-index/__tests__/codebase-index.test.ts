@@ -237,6 +237,22 @@ describe('CodebaseIndex', () => {
     // Its own 5 s after the first index, past Bun's 5 s for the whole test on an Intel Mac (#560)
   }, 15_000)
 
+  it('a search takes in the changes the watcher has seen, without waiting out its batch window', async () => {
+    // The `#` menu asks for symbols once, 120 ms after the last key: a file written just before
+    // `#codebase computeShip` was typed was still in the watcher's batch, so the menu found nothing
+    const index = open({ watch: true, watchDebounceMs: 10_000 })
+    await index.ensureReady()
+    write('src/mail/shipping.ts', 'export function computeShippingRate(weightKg: number) { return 4.99 + weightKg }\n')
+    const started = Date.now()
+    let symbols: string[] = []
+    while (Date.now() - started < 3000 && !symbols.includes('computeShippingRate')) {
+      await new Promise(resolve => setTimeout(resolve, 50))
+      symbols = (await index.searchSymbols('computeShip')).map(symbol => symbol.name)
+    }
+    expect(symbols).toContain('computeShippingRate')
+    expect((await index.search('computeShippingRate')).hits[0]?.path).toBe('src/mail/shipping.ts')
+  }, 15_000)
+
   it('reports an error for a folder that does not exist', async () => {
     const index = new CodebaseIndex(join(root, 'missing'), { watch: false })
     indexes.push(index)
