@@ -1088,7 +1088,7 @@ list always has the version that ships. Copy each licence text from the program'
 release of that version into `scripts/licenses/texts/` and record where it came from
 in `sourceUrl` (and `note`). The release check then requires the program in the list.
 
-**A policy failure.** `scripts/licenses/policy.json` (status Proposed) allows the usual
+**A policy failure.** `scripts/licenses/policy.json` (partly approved: its `status` says which rows wait) allows the usual
 permissive licences, denies `AGPL-*` and `SSPL-*`, and treats a package without a
 licence, `UNLICENSED` or `SEE LICENSE IN <file>` as unknown. A denied or unknown licence
 fails the build with the package, its licence and the chain that pulls it in, for
@@ -1104,6 +1104,14 @@ owner keeps it, add an exception with the exact licence that was reviewed and a 
 the name of whoever approved it on the issue, development builds and dry runs pass and
 print it as pending, and `bun run build --release` fails. An exception for another
 licence than the one installed does not apply, so a licence change is reviewed again.
+
+What the owner decided on DSK-14 (#441) shows the two other ways out. A package that is
+refused can be replaced by the repository's own version through the root `package.json`'s
+`overrides` (`"curry": "workspace:*"` installs `packages/curry`, an MIT implementation of
+the npm package's API, for `bash-parser`). A library under the LGPL can ship as its own
+file that a person can replace instead of inside `main.cjs`: libheif is copied unmodified
+to `dist/resources/libheif/` and loaded from there (`scripts/build/libheif.ts`), and the
+asset copy fails a build whose `main.cjs` contains it again.
 
 ### The web app, the images and the site (OPS-14)
 

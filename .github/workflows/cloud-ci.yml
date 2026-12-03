@@ -27,6 +27,7 @@ on:
       - "packages/app-ui/**"
       - "packages/browser-host/**"
       - "packages/core/**"
+      - "packages/curry/**"
       - "packages/db/**"
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"

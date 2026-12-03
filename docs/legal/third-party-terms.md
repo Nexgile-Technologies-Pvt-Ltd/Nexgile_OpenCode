@@ -21,17 +21,27 @@ beyond their licence, licences that need a decision, and the services that run o
 
 These ship today and pass `bun run licenses:check` only as exceptions with a reason and no approval yet
 (`scripts/licenses/policy.json`, `approvedBy` empty). A release build of the desktop app (`--require-approved`) fails
-until the owner approves them on the issue named in each reason.
+until they are approved on the issue named in each reason.
 
 | Package | Licence | Where | The question |
 |---|---|---|---|
 | `@img/sharp-libvips-*` | LGPL-3.0-or-later | Desktop app, both images (sharp, through `packages/server-core`) | libvips is loaded as its own, unmodified, replaceable shared library and its source is public; the owner or counsel accepts it. |
-| `libheif-js` | LGPL-3.0 | Desktop app, `cloud-runner` image | Bundled into the desktop app's `main.cjs`; keeping it as its own file would let a person replace it, as the LGPL asks. |
-| `elkjs` | EPL-2.0 | Desktop app, `cloud-runner` image | File-level copyleft, shipped unmodified with its licence. |
-| `curry` | none declared | Desktop app, `cloud-runner` image (`bash-parser`) | No licence at all: ask the author, or replace `bash-parser`'s use of it. |
 
-The other pending exceptions (small helpers in the public domain or under a permissive licence their files state, such
-as `deep-freeze`, `filter-iterator` and `duck`) are listed in `policy.json` with their reasons.
+The Claude Agent SDK and Copilot CLI rows (above) wait for counsel. `duck` (BSD 2-Clause, a helper of `lop` in the
+`cloud-runner` image) also waits, with its reason in `policy.json`.
+
+## Licences the owner decided
+
+The owner's decisions on DSK-14 (#441, 2026-12-03, delegated to dev209), recorded in `policy.json`'s `approvedBy`:
+
+| Package | Licence | Where | Decision |
+|---|---|---|---|
+| `bun` 1.3.10 | MIT AND LGPL-2.0-or-later | Desktop app | Approved. Bun's notice and the link to its published WebKit source ship in the list. |
+| `elkjs` 0.11.0 | EPL-2.0 | Desktop app, `cloud-runner` image | Approved: file-level copyleft, shipped unmodified with its licence. |
+| `filter-iterator` 0.0.1 | MIT, stated in its Readme | Desktop app, both images (`bash-parser`) | Approved as MIT; the list ships the Readme's licence section as its licence. |
+| `deep-freeze` 0.0.1, `identity-function` 1.0.0 | public domain | Desktop app, both images (`bash-parser`) | Approved. |
+| `libheif-js` 1.23.5 | LGPL-3.0 | Desktop app, `cloud-runner` image | Approved only as its own file. The desktop app ships it unmodified as `dist/resources/libheif/libheif-bundle.js` with its licence, and the main process loads it from there; it is never bundled into `main.cjs`, so a person can replace it (`scripts/build/libheif.ts`; a build that bundles it fails). |
+| `curry` 1.2.0 | none declared | was: desktop app, both images (`bash-parser`) | Not approved: replaced. `packages/curry` is the repository's own MIT implementation of its API, installed in its place through the root `package.json`'s `overrides`; the npm package is no longer installed. |
 
 ## Services in the local development stack only
 
