@@ -9,7 +9,8 @@
  *   dropped from this component's state when that dialog closes.
  * - "Revoke" asks first, then calls `me.apiTokens.revoke`; the row goes.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { dateTimeFormat } from '../../format'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiToken } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -51,13 +52,7 @@ export default function ApiTokensTab() {
     void load()
   }, [load])
 
-  const date = useMemo(() => {
-    try {
-      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
-    } catch {
-      return new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
-    }
-  }, [i18n.language])
+  const date = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
   const day = (iso: string | null) => (iso ? date.format(new Date(iso)) : t('web.apiTokens.list.never'))
 
   const now = new Date()
@@ -134,9 +129,10 @@ export default function ApiTokensTab() {
       )}
 
       {org && rows.length > 0 && (
-        <div className="overflow-x-auto">
+        // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
+        <div className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" data-api-tokens-table="">
-            <caption className="sr-only">{t('web.apiTokens.list.caption', { org: org.name })}</caption>
+            <caption id={`${id}-caption`} className="sr-only">{t('web.apiTokens.list.caption', { org: org.name })}</caption>
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.apiTokens.list.name')}</th>

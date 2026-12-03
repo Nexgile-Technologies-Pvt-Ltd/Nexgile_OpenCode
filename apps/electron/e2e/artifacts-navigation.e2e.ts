@@ -22,10 +22,11 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { sendPrompt, setUpFakeModel } from './support/chat'
+import { sendPrompt, setUpFakeModel, closeSessionDetails } from './support/chat'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { openSettingsPage, closeSettings } from './support/settings-dialog'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { startThreadsWithoutAsking } from './support/project-page'
 import {
   allMessagesText,
   lastMessageRole,
@@ -166,6 +167,8 @@ test('ART-30: the palette finds artifacts, Ctrl+] opens the latest, pins come fi
   // ── Pin from the chat card's menu: first in the gallery and in the palette's Pinned group ──
   const card = artifactCard(window, plan.id, 1)
   await card.scrollIntoViewIfNeeded()
+  // The panel beside the chat draws Session details on top of the transcript, over the card's buttons
+  await closeSessionDetails(window)
   await card.getByRole('button', { name: 'More for Launch plan' }).click()
   await window.getByRole('menuitem', { name: 'Add to Favorites', exact: true }).click()
   await expect.poll(async () => (await window.evaluate(async ({ ws, id }) => {
@@ -334,6 +337,7 @@ test('ART-30: Open in chat on a thread\'s artifact opens the thread pane at the 
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
   const ws = await currentWorkspace(window)
   const project = await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI

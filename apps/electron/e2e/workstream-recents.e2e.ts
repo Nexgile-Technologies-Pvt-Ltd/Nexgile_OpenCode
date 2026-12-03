@@ -18,7 +18,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
-import { openProjectSettings } from './support/project-page'
+import { openProjectSettings, startThreadsWithoutAsking } from './support/project-page'
 
 const TASK = 'Build the todo CLI'
 const HELPER = 'Helper: write the tests'
@@ -163,6 +163,7 @@ test('a workstream keeps its chats out of Recents, opens its threads in place an
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
   const [project] = await api<Array<{ config: { id: string; slug: string; name: string } }>>(window, 'getProjects', '$ws')
   const { id: projectId, slug, name: workstreamName } = project!.config
   await window.getByTestId('project-chat-input').fill(TASK)

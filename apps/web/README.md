@@ -383,6 +383,7 @@ address):
 | `/:KEY` | `ProjectHomePage.tsx`: the specs with type and phase filters (`data-ready` once every page is in, 500 at most), recent activity; read again on SPC-02's project events and on focus | New spec with `spec.create` |
 | `/:KEY/settings/:tab` | `ProjectSettingsPage.tsx`: `general` (`project.manage`), `members` (everyone; controls with `members.manage`), `repositories` (`repositories.manage`); `/settings` opens the first one the person may see | a tab the person may not see is the not-found page |
 | `/:KEY/s/:specSlug[/:kind]` | `SpecPage.tsx`: the spec's documents read-only until SPC-03's editor; `?thread=` keeps a comment link's thread for SPC-05 | |
+| `/:KEY/history` | `versions/ProjectHistoryPage.tsx` (SPC-06): the project's versions by day, filtered by spec, document (`?documentId=`), person, kind and dates; Open shows a version on its document | the server lists only documents the person can read |
 | `/:KEY/items/:itemKey` | WEB-01's placeholder naming SPC-10, once the project resolves | |
 
 - **Roles:** the pages never decide access. They show what the project's `allowed` (SPC-01's answer for the person)

@@ -6,6 +6,11 @@ output "public_url" {
   value       = local.outputs.public_url
 }
 
+output "load_balancer" {
+  description = "The public load balancer, for a CDN that reaches it from inside the network (the CDN's api_load_balancer): { id }, on AWS the internal load balancer's ARN, which CloudFront reaches through a VPC origin. Null when the service is not public or the CDN reaches public_url over the internet."
+  value       = local.outputs.load_balancer
+}
+
 output "internal_address" {
   description = "Private address of the internal listener (host:port), reachable only from internal_allowed_subnet_ids."
   value       = local.outputs.internal_address

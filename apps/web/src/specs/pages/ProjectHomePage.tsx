@@ -5,7 +5,8 @@
  * stream reconnects, and when the person comes back to the tab.
  *
  * The spec list shows its first page at once and sets `data-ready` once every page is in (500 specs at most).
- * Task progress is not shown: SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`).
+ * Task progress is not shown: SPC-01's list carries no task counts (SPC-03's editor reads `tasks.md`). SPC-13's
+ * Export to repository, Import from repository and Download project are above the list (`ProjectRepoActions`).
  * A key that does not resolve (another organisation's included) is WEB-01's not-found page.
  */
 import { useMemo, useState, type ReactElement } from 'react'
@@ -30,6 +31,7 @@ import type { ListSnapshot } from '../list-store'
 import { specPath, specsHomePath } from '../paths'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { projectAllows } from '../permissions'
+import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { specsProblem } from '../specs-errors'
 
 /** How often an open project home reads its lists again when no event came (and on focus). */
@@ -190,6 +192,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs">
+      <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}

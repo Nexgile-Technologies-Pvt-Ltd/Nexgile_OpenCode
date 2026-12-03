@@ -1,10 +1,10 @@
 # 0005. Real-time editing library for Specs
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D5
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -43,7 +43,7 @@ The ProseMirror peers of the binding (`prosemirror-model`, `prosemirror-state`, 
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended: Yjs with `@tiptap/y-tiptap` behind `packages/spec-editor/src/collab/adapter.ts`, at the exact versions in the table above.
 
 ## Consequences
 

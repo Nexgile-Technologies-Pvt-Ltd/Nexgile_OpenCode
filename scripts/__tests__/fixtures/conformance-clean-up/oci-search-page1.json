@@ -1,0 +1,157 @@
+{
+  "data": {
+    "items": [
+      {
+        "resource-type": "ClustersCluster",
+        "identifier": "ocid1.clusterscluster.oc1..nexgileconfab12cd",
+        "display-name": "nexgile-confab12cd",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "PostgresqlDbSystem",
+        "identifier": "ocid1.postgresqldbsystem.oc1..nexgileconfab12cdpostgres",
+        "display-name": "nexgile-confab12cd-postgres",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "ContainerRepo",
+        "identifier": "ocid1.containerrepo.oc1..nexgileconfab12cd/platformapi",
+        "display-name": "nexgile-confab12cd/platform-api",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "VssContainerScanTarget",
+        "identifier": "ocid1.vsscontainerscantarget.oc1..nexgileconfab12cd",
+        "display-name": "nexgile-confab12cd",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "VssContainerScanRecipe",
+        "identifier": "ocid1.vsscontainerscanrecipe.oc1..nexgileconfab12cd",
+        "display-name": "nexgile-confab12cd",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Vault",
+        "identifier": "ocid1.vault.oc1..nexgileconfab12cd",
+        "display-name": "nexgile-confab12cd",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Key",
+        "identifier": "ocid1.key.oc1..nexgileconfab12cddata",
+        "display-name": "nexgile-confab12cd-data",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ENABLED",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "VaultSecret",
+        "identifier": "ocid1.vaultsecret.oc1..nexgileconfab12cdDATABASE_URL",
+        "display-name": "nexgile-confab12cd-DATABASE_URL",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Budget",
+        "identifier": "ocid1.budget.oc1..nexgileconfab12cdmonthly",
+        "display-name": "nexgile-confab12cd-monthly",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Policy",
+        "identifier": "ocid1.policy.oc1..nexgileconfab12cdsecrets",
+        "display-name": "nexgile-confab12cd-secrets",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ACTIVE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      }
+    ]
+  },
+  "opc-next-page": "AAAAAAAAAApage2"
+}

@@ -1,0 +1,171 @@
+{
+  "data": {
+    "items": [
+      {
+        "resource-type": "NetworkSecurityGroup",
+        "identifier": "ocid1.networksecuritygroup.oc1..nexgileconfab12cdplatformapi",
+        "display-name": "nexgile-confab12cd-platform-api",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Subnet",
+        "identifier": "ocid1.subnet.oc1..nexgileconfab12cdprivatead1",
+        "display-name": "nexgile-confab12cd-private-ad-1",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "RouteTable",
+        "identifier": "ocid1.routetable.oc1..nexgileconfab12cdprivate",
+        "display-name": "nexgile-confab12cd-private",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "SecurityList",
+        "identifier": "ocid1.securitylist.oc1..Default Security List for nexgileconfab12cd",
+        "display-name": "Default Security List for nexgile-confab12cd",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "NatGateway",
+        "identifier": "ocid1.natgateway.oc1..nexgileconfab12cdnat",
+        "display-name": "nexgile-confab12cd-nat",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "ServiceGateway",
+        "identifier": "ocid1.servicegateway.oc1..nexgileconfab12cdservices",
+        "display-name": "nexgile-confab12cd-services",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "PublicIp",
+        "identifier": "ocid1.publicip.oc1..nexgileconfab12cdnat",
+        "display-name": "nexgile-confab12cd-nat",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "ASSIGNED",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Vcn",
+        "identifier": "ocid1.vcn.oc1..nexgileconfab12cd",
+        "display-name": "nexgile-confab12cd",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-04T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Subnet",
+        "identifier": "ocid1.subnet.oc1..nexgileconfzz99yyprivatead1",
+        "display-name": "nexgile-confzz99yy-private-ad-1",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "AVAILABLE",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-06T08:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Subnet",
+        "identifier": "ocid1.subnet.oc1..nexgileconfde1e7eprivatead1",
+        "display-name": "nexgile-confde1e7e-private-ad-1",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "TERMINATED",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-03T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      },
+      {
+        "resource-type": "Vault",
+        "identifier": "ocid1.vault.oc1..nexgileconfde1e7e",
+        "display-name": "nexgile-confde1e7e",
+        "compartment-id": "ocid1.compartment.oc1..aaaaaaaaconformance",
+        "lifecycle-state": "PENDING_DELETION",
+        "time-created": "2026-12-03T09:02:11.000000+00:00",
+        "freeform-tags": {
+          "nexgile_env": "conformance",
+          "nexgile_owner": "platform",
+          "nexgile_expires": "2026-12-03T09:00:00Z"
+        },
+        "defined-tags": {},
+        "availability-domain": null
+      }
+    ]
+  }
+}

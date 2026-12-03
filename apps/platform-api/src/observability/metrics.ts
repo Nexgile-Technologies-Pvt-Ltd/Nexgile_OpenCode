@@ -310,6 +310,11 @@ export interface HttpMetrics {
   specsAgentJobFailures: Counter
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
+  /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
+  handoffCloudRuns: Counter
+  handoffCloudRunStartSeconds: Histogram
+  handoffSyncEvents: Counter
+  handoffBudgetRefusals: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
   specsCommentThreadsOrphaned: Counter
@@ -335,20 +340,59 @@ export interface HttpMetrics {
   specsChecksCache: Counter
   specsChecksStopped: Counter
   specsChecksFindings: Counter
+  /** SPC-07: approve calls by result, reopens by cause, and how long an approval took (the version write included). */
+  specsPhaseApprovals: Counter
+  /** SPC-10: syncs of a `tasks.md` with its work items, their failures and conflicts, and items generated from task lines. */
+  specsWorkItemsSyncSeconds: Histogram
+  specsWorkItemsSyncConflicts: Counter
+  specsWorkItemsSyncFailures: Counter
+  specsWorkItemsGenerated: Counter
+  specsWorkItemsTotal: Gauge
+  /** SPC-11: bulk edits and the items they named (their ratio is the mean size), moves refused as stale, and saved views whose stored query no longer parses. */
+  specsWorkItemsBulkEdits: Counter
+  specsWorkItemsBulkItems: Counter
+  specsWorkItemsMoveConflicts: Counter
+  specsViewsOutdated: Counter
+  /** SPC-12: GitHub deliveries the pull request sync took, its GraphQL reads, delivery-to-item latency and reconciliation fixes. */
+  specsPrSyncDeliveries: Counter
+  specsPrSyncLatency: Histogram
+  specsPrSyncGraphqlCalls: Counter
+  specsPrSyncCorrections: Counter
+  specsPhaseReopens: Counter
+  specsApprovalDuration: Histogram
   specsCollabUpdateBytes: Counter
   specsCollabApplyLatency: Histogram
   specsCollabPropagation: Histogram
   specsCollabBufferedBytes: Gauge
+  /** SPC-06: versions written by kind, and versions the retention job deleted. */
+  specsVersionsWritten: Counter
+  specsVersionsPruned: Counter
+  specsVersionRestores: Counter
+  specsVersionsCompareSeconds: Histogram
+  /** SPC-13: exports to a repository by result, and their seconds from the request to the pull request. */
+  specsRepoExports: Counter
+  specsRepoExportSeconds: Histogram
+  specsRepoImports: Counter
+  specsRepoImportFiles: Counter
+  specsRepoConflicts: Counter
   residentMemory: Gauge
 }
 
 /** SAG-07: a code search is one or two runner calls; the runner answers within 30 s at most. */
+/** SPC-07: an approve call's seconds (the target is 0.5 s at the 95th percentile with a 512 KB document). */
+export const APPROVAL_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 2, 5] as const
+/** SPC-10's sync of a tasks.md, in milliseconds (a sync with a write-back is a few database round trips and one server change). */
+export const WORK_ITEMS_SYNC_SECONDS_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
+/** `specs_pr_sync_latency_seconds` (SPC-12): the 5-second debounce window plus a GraphQL read, 0.5 s to 2 minutes. */
+export const PR_SYNC_LATENCY_BUCKETS = [0.5, 1, 2, 5, 7.5, 10, 15, 30, 60, 120] as const
 export const CODE_INDEX_SEARCH_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 35] as const
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 /** SAG-01: an agent job takes seconds to the job timeout (10 minutes by default). */
 export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600, 900] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
+/** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
+export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -423,6 +467,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
     codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),
     specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
+    handoffCloudRuns: registry.counter('handoff_cloud_runs_total', 'Cloud runs of work items that ended, by outcome (finished, failed, stopped, refused), source (person, automation) and error code (a code of the run, none or other; HND-02).', ['outcome', 'source', 'error_code']),
+    handoffCloudRunStartSeconds: registry.histogram('handoff_cloud_run_start_seconds', 'Seconds from Run in cloud to the thread running on the runner (HND-02).', [], HANDOFF_START_BUCKETS),
+    handoffSyncEvents: registry.counter('handoff_sync_events_total', 'Thread changes of cloud runs (work_item_thread.changed events, and re-reads of quiet runs), by result (applied, duplicate, unknown_run, wrong_workspace, resynced; HND-02).', ['result']),
+    handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests refused at a limit (person_rate, active_runs, daily_budget; HND-02).', ['limit']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),
     specsCommentsRefused: registry.counter('specs_comments_refused_total', 'Comments refused, by reason (secret, mention_not_member, too_many_mentions, limit; SPC-05).', ['reason']),
@@ -440,6 +488,22 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsChecksCache: registry.counter('specs_checks_cache_total', 'Calls of the spec checks routes answered from the cache (hit) or by a run (miss; SPC-08).', ['result']),
     specsChecksStopped: registry.counter('specs_checks_runs_stopped_total', 'Spec checks runs stopped after 2 s, answered 503 (SPC-08).'),
     specsChecksFindings: registry.counter('specs_checks_findings_total', 'Findings of the spec checks routes, by code, counted once per set of document revisions (SPC-08).', ['code']),
+    specsWorkItemsSyncSeconds: registry.histogram('specs_work_items_sync_seconds', "Seconds a sync of a tasks.md with its work items took, the document's write-back included (SPC-10).", [], WORK_ITEMS_SYNC_SECONDS_BUCKETS),
+    specsWorkItemsSyncConflicts: registry.counter('specs_work_items_sync_conflicts_total', 'Changes of a tasks.md a sync could not apply to the work items, by reason (dependency_cycle, limit_reached; SPC-10).', ['reason']),
+    specsWorkItemsSyncFailures: registry.counter('specs_work_items_sync_failures_total', 'Syncs of a tasks.md with its work items that failed (the next revision or the job retry catches up; SPC-10).'),
+    specsWorkItemsGenerated: registry.counter('specs_work_items_generated_total', 'Work items made from task lines of tasks.md (SPC-10).'),
+    specsWorkItemsTotal: registry.gauge('specs_work_items', 'Work items by status, summed over every organisation and project, sampled every minute by the worker (SPC-10).', ['status']),
+    specsWorkItemsBulkEdits: registry.counter('specs_work_items_bulk_edits_total', 'Bulk edits of work items from the views that were applied (SPC-11).'),
+    specsWorkItemsBulkItems: registry.counter('specs_work_items_bulk_items_total', 'Work items changed by bulk edits from the views; divided by specs_work_items_bulk_edits_total, the mean size of an edit (SPC-11).'),
+    specsWorkItemsMoveConflicts: registry.counter('specs_work_items_move_conflicts_total', 'Moves of a work item refused because it changed since it was read (409; a high rate means people move the same cards; SPC-11).'),
+    specsViewsOutdated: registry.counter('specs_views_outdated_total', "Saved views answered as outdated: their stored query no longer parses with today's WorkItemQuery (SPC-11)."),
+    specsPrSyncDeliveries: registry.counter('specs_pr_sync_deliveries_total', 'GitHub deliveries the pull request sync took, by result (applied, duplicate, not_connected, disabled; SPC-12).', ['result']),
+    specsPrSyncLatency: registry.histogram('specs_pr_sync_latency_seconds', 'Seconds from a GitHub delivery being received to its pull request applied to the work items, debounce window included (SPC-12).', [], PR_SYNC_LATENCY_BUCKETS),
+    specsPrSyncGraphqlCalls: registry.counter('specs_pr_sync_graphql_calls_total', 'GraphQL reads of pull requests by the sync, by status (ok, not_found, rate_limited, error; SPC-12).', ['status']),
+    specsPrSyncCorrections: registry.counter('specs_pr_sync_reconcile_corrections_total', 'Links and status changes the pull request reconciliation made that the deliveries had missed (SPC-12).'),
+    specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
+    specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07).', ['cause']),
+    specsApprovalDuration: registry.histogram('specs_approval_duration_seconds', 'Seconds an approve call took, the approval version write included (SPC-07).', [], APPROVAL_DURATION_BUCKETS),
     specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
     specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
     specsCollabPropagation: registry.histogram(
@@ -449,6 +513,15 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       COLLAB_PROPAGATION_BUCKETS,
     ),
     specsCollabBufferedBytes: registry.gauge('specs_collab_buffered_bytes', 'Bytes of updates this instance holds that are not stored yet.'),
+    specsVersionsWritten: registry.counter('specs_versions_written_total', 'Versions of spec documents written, by kind (auto, named, approval, import, export, restore; SPC-06).', ['kind']),
+    specsVersionsPruned: registry.counter('specs_versions_pruned_total', 'Unnamed automatic versions of spec documents deleted by the retention job (SPC-06).'),
+    specsVersionRestores: registry.counter('specs_version_restores_total', 'Restores of spec documents to a version, by result (ok, stale, locked, mismatch; SPC-06).', ['result']),
+    specsVersionsCompareSeconds: registry.histogram('specs_versions_compare_seconds', 'Time to compare two versions of a spec document (SPC-06).', [], [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2.5]),
+    specsRepoExports: registry.counter('specs_repo_exports_total', 'Exports of specs to a repository, by result (opened, updated, failed, abandoned; SPC-13).', ['result']),
+    specsRepoExportSeconds: registry.histogram('specs_repo_export_duration_seconds', 'Seconds from an export request to its pull request (SPC-13).', [], [0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300]),
+    specsRepoImports: registry.counter('specs_repo_imports_total', 'Imports of specs from a repository, by result (previewed, applied, failed; SPC-13).', ['result']),
+    specsRepoImportFiles: registry.counter('specs_repo_import_files_total', 'Files of applied imports, by plan result (new, unchanged, fast_forward, tasks_status_only, merged, conflict, refused; SPC-13).', ['result']),
+    specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

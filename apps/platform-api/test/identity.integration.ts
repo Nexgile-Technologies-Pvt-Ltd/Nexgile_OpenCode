@@ -265,6 +265,8 @@ describe('the sign-in', () => {
         PATH: process.env.PATH ?? '',
         HOME: process.env.HOME ?? '',
         NEXGILE_ENV: 'staging',
+        NEXGILE_CLOUD: 'aws',
+        PLATFORM_KEY_PROVIDER: 'local',
         PLATFORM_METRICS_TOKEN: 'm'.repeat(32),
         PLATFORM_OIDC_ISSUER: 'http://127.0.0.1:9400',
         PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',

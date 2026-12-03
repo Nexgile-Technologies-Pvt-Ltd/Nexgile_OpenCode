@@ -1,7 +1,8 @@
 # Kill switches
 
 Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in
-`infra/observability/alerts/flags.yaml`. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
+`infra/observability/alerts/flags.yaml`, evaluated by Grafana Cloud and posted to the on-call channel through Grafana
+IRM (decision D10) once that account exists. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
 
 A kill switch turns one Cloud or Specs feature off for everyone, or for some organisations, within seconds and
 without a deploy. Every change is made with `bun run admin flags …`, needs a reason, and is kept with who made it
@@ -177,7 +178,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.mcp
 
-- **When**: the MCP endpoint (HND-01) is abused or broken.
+- **When**: the MCP endpoint (HND-01) is abused or broken. Runbook: [specs-mcp.md](specs-mcp.md).
 - **What people see**: the MCP endpoint answers 503 `mcp_disabled` with `Retry-After: 60`; the desktop app shows it as
   turned off for now. **Keeps working**: Specs in the web app.
 - **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.
@@ -203,15 +204,32 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   ends `refused` without reaching a runner, a running one is stopped and ends `canceled` / `feature_disabled` within
   10 seconds, and agents' suggestions are refused. Suggestions already made stay for people to accept or reject.
   **Keeps working**: editing specs by hand, and suggestions from people.
+  For `specs.run_in_cloud`: Run in cloud (`POST /api/v1/orgs/<org>/work-items/<key>/cloud-runs`) answers 403
+  `feature_disabled`, and a queued run ends `refused` / `feature_disabled` without reaching a runner. Running threads
+  keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
+  run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
+  items by hand.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
-### specs.pr_sync, specs.repo_sync
+### specs.pr_sync
 
-- **When**: GitHub pull request sync (SPC-12) or the repository export, import and apply (SPC-13) hammer GitHub or write
-  wrong data.
-- **What people see**: PR links keep their last state; export, import and apply answer 403 `feature_disabled`.
-  **Keeps working**: downloads, and everything else in Specs.
-- **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+- **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.
+- **What people see**: GitHub deliveries are still recorded (`specs_pr_sync_deliveries_total{result="disabled"}`,
+  logged `specs.pr_sync.disabled`) but read nothing; queued reads, backfills and PR comments do nothing; the
+  reconciliation skips the organisation. Pull request links keep their last state and no work item moves.
+  **Keeps working**: linking a pull request by hand (it stays unread until the switch is back on), and everything else
+  in Specs.
+- **Command and back on**: `kill specs.pr_sync`, then `set specs.pr_sync --enabled true`; the next delivery of each
+  pull request, or the next reconciliation (every 6 hours), applies what GitHub shows then, once. Runbook:
+  [specs-pr-sync.md](specs-pr-sync.md).
+
+### specs.repo_sync
+
+- **When**: the repository export, import and apply (SPC-13) hammer GitHub or write wrong data.
+- **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
+  `feature_disabled` before it calls GitHub. **Keeps working**: downloads (a document's Markdown and the spec and
+  project zips), reading an import's preview, and everything else in Specs.
+- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`.
 
 ### specs.code_index
 

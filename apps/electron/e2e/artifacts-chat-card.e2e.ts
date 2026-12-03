@@ -15,7 +15,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
+import { sendPrompt, setUpFakeModel, transcriptMessage, closeSessionDetails } from './support/chat'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeToolCall, type FakeTurn } from './support/fake-llm-server'
 import { scanAccessibility, formatViolations } from './support/axe'
 
@@ -124,6 +124,8 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
   await expect(cardFor(window, planId, 1).getByTestId('artifact-card-version')).toHaveText('v1 · newer v2 available')
   await expect(transcriptMessage(window, 'Done. The artifact is below.').last()).toBeVisible({ timeout: 30_000 })
   await shot(window, 'art21-card-version-2')
+  // With the artifact beside the chat, Session details is drawn over the transcript's right side, the card's buttons
+  await closeSessionDetails(window)
   await cardFor(window, planId, 1).getByRole('button', { name: 'Open Launch plan' }).click()
   await expect(window.getByTestId('artifact-version-label')).toHaveText('v1 of 2')
   await openSession(window, sessionId)

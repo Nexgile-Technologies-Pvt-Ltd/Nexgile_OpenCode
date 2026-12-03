@@ -6,10 +6,14 @@
  * Rows: KR-50 (/workflow-run starts a workflow), KR-124 (bundled recipes + "Use workflows"),
  * KR-125 (Workflows view: step tree, Pause/Resume/Stop, Approve/Reject, run search).
  */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { useFolderForNewChats } from './support/artifacts'
+import { trustFolder } from './support/trust'
 
 const RECIPE_TITLE = 'Plan, approve, implement'
 const REPLY = '1. Add README.md with a short project description.'
@@ -30,7 +34,7 @@ async function openWorkflows(window: Page): Promise<void> {
   await expect(window.getByRole('textbox', { name: 'Search runs' })).toBeVisible()
 }
 
-test('runs a bundled workflow recipe from /workflow-run and drives it in the Workflows view', async ({ launch }) => {
+test('runs a bundled workflow recipe from /workflow-run and drives it in the Workflows view', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
@@ -41,6 +45,13 @@ test('runs a bundled workflow recipe from /workflow-run and drives it in the Wor
   await useRecipe.click()
   await expect(useRecipe).toHaveText(/Added/)
   await expect(window.getByRole('button', { name: `Run: ${RECIPE_TITLE}` })).toBeVisible()
+
+  // A workflow run from a chat works in its task.yaml's cwd or the chat's folder, and refuses to start
+  // with neither: new chats start in this (trusted) folder
+  const folder = join(profile.home, 'code', 'app')
+  mkdirSync(folder, { recursive: true })
+  useFolderForNewChats(profile.configDir, folder)
+  await trustFolder(window, folder)
 
   // KR-50: "/workflow-run <id> key=value" in a chat starts the workflow on the server.
   await window.locator('[data-tutorial="new-chat-button"]').click()

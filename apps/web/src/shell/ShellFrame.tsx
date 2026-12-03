@@ -5,8 +5,13 @@
  * (`HelpMenu.tsx`, with OPS-14's "Terms and privacy" and OPS-10's "Send feedback"). OPS-10's beta badge
  * (`BetaBadge.tsx`) follows the product name. Under the header, OPS-14's line about changed legal documents
  * (`UpdatedBanner`).
+ *
+ * WEB-12: landmarks `header`, `nav` (the organisation switcher's, and each settings page's own) and `main#main`, and a
+ * "Skip to main content" link before them, which moves focus into `main`. WEB-01 focuses a page's heading when the page
+ * shows, so that a screen reader names it; Tab from there would pass the link, which comes before the header. While the
+ * page's heading still has the focus, Tab goes to the link instead, as it does from the page's start.
  */
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UpdatedBanner } from '../legal/UpdatedBanner'
 import { BetaBadge } from './BetaBadge'
@@ -14,20 +19,47 @@ import { HelpMenu } from './HelpMenu'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
   const { t } = useTranslation()
+  const skip = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return
+      const active = document.activeElement
+      if (active?.tagName !== 'H1' || !document.getElementById('main')?.contains(active)) return
+      event.preventDefault()
+      skip.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground" data-shell-frame="">
+      {/* WEB-12: the first thing Tab reaches, shown while it has focus. Not a hash link: an invitation keeps its token
+          in the address's fragment */}
+      <a
+        ref={skip}
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+        className="sr-only z-modal rounded-md border border-border bg-background px-3 py-2 text-label font-medium text-foreground shadow-elev-2 focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        data-skip-link=""
+      >
+        {t('web.a11y.skipToMain')}
+      </a>
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border/50 px-4">
         <a href="/" className="text-label font-semibold text-foreground no-underline">
           {t('web.shell.productName')}
         </a>
         <BetaBadge />
-        <div className="ml-auto flex items-center gap-2" data-shell-header-end="">
+        {/* min-w-0: on a narrow phone the organisation's name gives way, so Help stays in the window (WEB-12) */}
+        <div className="ml-auto flex min-w-0 items-center gap-2" data-shell-header-end="">
           {headerEnd}
           <HelpMenu />
         </div>
       </header>
       <UpdatedBanner />
-      <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+      <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">{children}</main>
     </div>
   )
 }

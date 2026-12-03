@@ -19,14 +19,60 @@
  * - Comments (SPC-05): Globex's people, under Acme's organisation and their own, list, start, reply to, edit, delete,
  *   resolve, reopen and mark read Acme's thread and comment exactly as unknown ones, and no answer holds Acme's text;
  *   Acme's thread stays open with the same comments (it is kept between runs).
+ * - Approvals (SPC-07): Globex's people, under Acme's organisation and their own, read Acme's spec's approvals, change
+ *   its policy, approve, withdraw, finish and reopen a phase and request a review exactly as for an unknown spec (bodies
+ *   the routes accept, so only the refusal answers); Acme's approvals, policy and workflow read the same afterwards.
+ * - Work items (SPC-10): Globex's people, under Acme's organisation and their own, list and make items in Acme's
+ *   project, read, change, cancel, restore and delete Acme's item (by key and by id), read its brief, history and
+ *   comments, comment, add and remove a dependency and a link, and generate items from Acme's spec, exactly as for ones
+ *   that do not exist, and no answer holds Acme's text; Acme's two items (kept between runs) read the same afterwards.
+ * - Work item views (SPC-11): Globex's people, under Acme's organisation and their own, count Acme's project's item
+ *   groups, bulk edit and move Acme's item (by key and by id), list and save views of Acme's project, change and delete
+ *   Acme's shared view, and list, add, change and delete Acme's phases, exactly as for ones that do not exist; "My
+ *   work" and its views under Acme's organisation answer as for an unknown organisation, and under Globex's own never
+ *   hold Acme's items. Acme's view, phase and item (kept between runs) read the same afterwards.
+ * - Versions (SPC-06): Globex's people, under Acme's organisation and their own, list, name, read, download, rename,
+ *   compare and restore Acme's document's versions, read Acme's project's history, and preview and restore Acme's spec
+ *   to a point in time, exactly as for ones that do not exist, and no answer holds Acme's text; Globex's owner comparing
+ *   Globex's own document with Acme's version is answered as for an unknown version. Acme's named version (kept between
+ *   runs), its named versions and its document's revision read the same afterwards.
+ * - Pull requests (SPC-12): Globex's people, under Acme's organisation and their own, read Acme's item's pull request
+ *   links (by key and by id), and read, change and re-scan Acme's project's pull request settings, exactly as for ones
+ *   that do not exist; Acme's settings, repositories and links read the same afterwards.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
+ * it gets written): search SPC-14, attachments SPC-17, knowledge
  * SAG-02, agent chats SAG-09, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
  * are used).
  */
 import { expect } from 'bun:test'
-import { DecideSuggestionsBody, RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import {
+  AddWorkItemDependencyBody,
+  AddWorkItemLinkBody,
+  ApprovePhaseBody,
+  BulkUpdateWorkItemsBody,
+  CancelWorkItemBody,
+  CreateDocumentVersionBody,
+  CreateSavedViewBody,
+  CreateWorkItemBody,
+  CreateWorkItemCommentBody,
+  CreateWorkItemPhaseBody,
+  DecideSuggestionsBody,
+  MoveWorkItemBody,
+  RegisterSuggestionBody,
+  RenameDocumentVersionBody,
+  ReopenPhaseBody,
+  RequestReviewBody,
+  RestoreVersionBody,
+  SPECS_COLLAB_CLOSE_CODES,
+  SpecRestoreBody,
+  UpdateApprovalPolicyBody,
+  UpdateProjectSettingsBody,
+  UpdateSavedViewBody,
+  UpdateWorkItemBody,
+  UpdateWorkItemPhaseBody,
+  WorkItemStateBody,
+} from '@nexgile/platform-client'
 import { recordRoutes, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
@@ -131,8 +177,6 @@ it("Globex's request for Acme's project event stream answers as for a project th
 })
 
 const PENDING: Array<[string, RegExp, string, string]> = [
-  ["Globex cannot read, compare or restore Acme's versions", /\/documents\/:documentId\/versions\b|\/document-versions\//, 'SPC-06', 'version history'],
-  ["Globex cannot read or change Acme's work items", /\/work-items\b/, 'SPC-10', 'work items'],
   ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
   ["Globex cannot read Acme's attachments", /\/attachments\b/, 'SPC-17', 'attachments'],
   ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
@@ -329,6 +373,425 @@ it("Globex cannot read or write Acme's comments", async () => {
   expect([after?.status, after?.comments.map((c) => [c.id, c.body])]).toEqual(['open', mine.comments.map((c) => [c.id, c.body])])
   recordRoutes('specs', [`GET ${DOC_THREADS}`, `POST ${DOC_THREADS}`, `POST ${THREAD}/comments`, `PATCH ${COMMENT}`, `DELETE ${COMMENT}`, ...['resolve', 'reopen', 'read'].map((a) => `POST ${THREAD}/${a}`)])
 })
+
+const SPEC_APPROVALS = '/api/v1/orgs/:orgId/specs/:specId/approvals'
+const SPEC_POLICY = '/api/v1/orgs/:orgId/specs/:specId/approval-policy'
+const SPEC_PHASE = '/api/v1/orgs/:orgId/specs/:specId/phases/:phase'
+
+it("Globex cannot read or decide Acme's approvals", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${SPEC_APPROVALS}`)) waitsFor('SPC-07', 'approvals')
+  const specId = w.acme.spec.id
+  const own = async () => {
+    const approvals = await callOk(w.target, w.acme.owner, 'GET', fill(SPEC_APPROVALS, { orgId: w.acme.id, specId }))
+    const spec = await callOk<{ workflow: unknown; documents: Array<{ kind: string; revision: number }> }>(w.target, w.acme.owner, 'GET', `/api/v1/orgs/${w.acme.id}/specs/${specId}`)
+    return { approvals: JSON.stringify(approvals), workflow: JSON.stringify(spec.workflow), revision: spec.documents.find((d) => d.kind === 'requirements')?.revision ?? 1 }
+  }
+  const before = await own()
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secretsOf(w.acme))
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-07's own schemas), so only the refusal can answer
+  const approve = ApprovePhaseBody.parse({ revision: before.revision, note: 'Globex approves' })
+  const reopen = ReopenPhaseBody.parse({ reason: 'Globex reopens' })
+  const review = RequestReviewBody.parse({ userIds: [unknownId()] })
+  const policy = UpdateApprovalPolicyBody.parse({ required: 1 })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's spec
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const at = (path: string, id: string, phase = 'requirements') => fill(path, { orgId, specId: id, phase })
+      await compare(`read approvals (${org})`, who, 'GET', at(SPEC_APPROVALS, specId), at(SPEC_APPROVALS, unknownId()))
+      await compare(`change the policy (${org})`, who, 'PATCH', at(SPEC_POLICY, specId), at(SPEC_POLICY, unknownId()), policy)
+      await compare(`approve (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/approve`, `${at(SPEC_PHASE, unknownId())}/approve`, approve)
+      await compare(`withdraw (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/approvals/withdraw`, `${at(SPEC_PHASE, unknownId())}/approvals/withdraw`)
+      await compare(`finish (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/finish`, `${at(SPEC_PHASE, unknownId())}/finish`)
+      await compare(`reopen (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/reopen`, `${at(SPEC_PHASE, unknownId())}/reopen`, reopen)
+      await compare(`request a review (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/review-requests`, `${at(SPEC_PHASE, unknownId())}/review-requests`, review)
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same approvals, policy and workflow as before
+  const after = await own()
+  expect([after.approvals, after.workflow]).toEqual([before.approvals, before.workflow])
+  recordRoutes('specs', [`GET ${SPEC_APPROVALS}`, `PATCH ${SPEC_POLICY}`, ...['approve', 'approvals/withdraw', 'finish', 'reopen', 'review-requests'].map((a) => `POST ${SPEC_PHASE}/${a}`)])
+})
+
+const PROJECT_ITEMS = '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items'
+const ITEM = '/api/v1/orgs/:orgId/work-items/:key'
+const GENERATE = '/api/v1/orgs/:orgId/specs/:specId/work-items/generate'
+/** The titles of the two items and the body of the comment the case keeps in Acme's project; no answer to Globex may hold them. */
+const ITEM_TITLE = 'isolation (OPS-12): a work item kept on purpose'
+const WAITED_TITLE = 'isolation (OPS-12): the item it waits for'
+const ITEM_COMMENT = 'isolation (OPS-12): a comment on the kept work item'
+
+interface KeptItem {
+  id: string
+  key: string
+  version: number
+  title: string
+  status: string
+  waitsFor: Array<{ key: string }>
+}
+
+/** An item of Acme's owner in Acme's project with `title` (SPC-10): the one an earlier run left, else a new one. */
+async function acmeItem(w: World, title: string): Promise<KeptItem> {
+  const list = fill(PROJECT_ITEMS, { orgId: w.acme.id, projectId: w.acme.project.id })
+  const found = await callOk<{ items: Array<{ key: string; title: string }> }>(w.target, w.acme.owner, 'GET', `${list}?q=${encodeURIComponent('isolation')}&limit=100`)
+  const key = found.items.find((i) => i.title === title)?.key ?? (await callOk<{ key: string }>(w.target, w.acme.owner, 'POST', list, CreateWorkItemBody.parse({ title }))).key
+  return callOk<KeptItem>(w.target, w.acme.owner, 'GET', fill(ITEM, { orgId: w.acme.id, key }))
+}
+
+/** Acme's kept item, waiting for the other kept item and with Acme's comment: what Globex must neither see nor change. */
+async function acmeItems(w: World): Promise<{ item: KeptItem; waited: KeptItem }> {
+  const waited = await acmeItem(w, WAITED_TITLE)
+  let item = await acmeItem(w, ITEM_TITLE)
+  const path = fill(ITEM, { orgId: w.acme.id, key: item.key })
+  if (!item.waitsFor.some((d) => d.key === waited.key)) {
+    await callOk(w.target, w.acme.owner, 'POST', `${path}/dependencies`, AddWorkItemDependencyBody.parse({ waitsFor: waited.key }))
+    item = await callOk<KeptItem>(w.target, w.acme.owner, 'GET', path)
+  }
+  const comments = await callOk<{ items: Array<{ body: string }> }>(w.target, w.acme.owner, 'GET', `${path}/comments`)
+  if (!comments.items.some((c) => c.body === ITEM_COMMENT)) await callOk(w.target, w.acme.owner, 'POST', `${path}/comments`, CreateWorkItemCommentBody.parse({ body: ITEM_COMMENT }))
+  return { item, waited }
+}
+
+it("Globex cannot read or change Acme's work items", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${ITEM}`)) waitsFor('SPC-10', 'work items')
+  const { item, waited } = await acmeItems(w)
+  const own = async () => {
+    const path = fill(ITEM, { orgId: w.acme.id, key: item.key })
+    const read = await callOk<KeptItem>(w.target, w.acme.owner, 'GET', path)
+    const comments = await callOk<{ items: Array<{ id: string; body: string }> }>(w.target, w.acme.owner, 'GET', `${path}/comments`)
+    const events = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `${path}/events?limit=100`)
+    const listed = await callOk<{ items: Array<{ key: string }> }>(w.target, w.acme.owner, 'GET', `${fill(PROJECT_ITEMS, { orgId: w.acme.id, projectId: w.acme.project.id })}?limit=100`)
+    return JSON.stringify({ item: [read.id, read.version, read.title, read.status, read.waitsFor.map((d) => d.key)], comments: comments.items.map((c) => [c.id, c.body]), events: events.items.map((e) => e.id), keys: listed.items.map((i) => i.key) })
+  }
+  const before = await own()
+  const secrets = [...secretsOf(w.acme), ITEM_TITLE, WAITED_TITLE, ITEM_COMMENT]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-10's own schemas), so only the refusal can answer
+  const create = CreateWorkItemBody.parse({ title: 'Globex was here' })
+  const update = UpdateWorkItemBody.parse({ version: item.version, title: 'Globex was here' })
+  const cancel = CancelWorkItemBody.parse({ version: item.version, children: true })
+  const restore = WorkItemStateBody.parse({})
+  const depend = AddWorkItemDependencyBody.parse({ waitsFor: waited.key })
+  const link = AddWorkItemLinkBody.parse({ kind: 'thread', workspaceId: unknownId(), threadId: 'isolation-thread' })
+  const comment = CreateWorkItemCommentBody.parse({ body: 'Globex was here' })
+  // An unknown item has a key of the same shape (a number nobody has) and an unknown id
+  const unknownKey = `${w.acme.project.key}-99999999`
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's project, spec and item
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const items = (projectId: string) => fill(PROJECT_ITEMS, { orgId, projectId })
+      await compare(`list (${org})`, who, 'GET', items(w.acme.project.id), items(unknownId()))
+      await compare(`create (${org})`, who, 'POST', items(w.acme.project.id), items(unknownId()), create)
+      await compare(`generate (${org})`, who, 'POST', fill(GENERATE, { orgId, specId: w.acme.spec.id }), fill(GENERATE, { orgId, specId: unknownId() }))
+      for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+        const by = ref === item.key ? 'by key' : 'by id'
+        const at = (key: string) => fill(ITEM, { orgId, key })
+        await compare(`read ${by} (${org})`, who, 'GET', at(ref), at(unknownRef))
+        await compare(`read the brief ${by} (${org})`, who, 'GET', `${at(ref)}?include=brief`, `${at(unknownRef)}?include=brief`)
+        await compare(`change ${by} (${org})`, who, 'PATCH', at(ref), at(unknownRef), update)
+        await compare(`cancel ${by} (${org})`, who, 'POST', `${at(ref)}/cancel`, `${at(unknownRef)}/cancel`, cancel)
+        await compare(`restore ${by} (${org})`, who, 'POST', `${at(ref)}/restore`, `${at(unknownRef)}/restore`, restore)
+        await compare(`history ${by} (${org})`, who, 'GET', `${at(ref)}/events`, `${at(unknownRef)}/events`)
+        await compare(`comments ${by} (${org})`, who, 'GET', `${at(ref)}/comments`, `${at(unknownRef)}/comments`)
+        await compare(`comment ${by} (${org})`, who, 'POST', `${at(ref)}/comments`, `${at(unknownRef)}/comments`, comment)
+        await compare(`add a dependency ${by} (${org})`, who, 'POST', `${at(ref)}/dependencies`, `${at(unknownRef)}/dependencies`, depend)
+        await compare(`remove a dependency ${by} (${org})`, who, 'DELETE', `${at(ref)}/dependencies/${waited.key}`, `${at(unknownRef)}/dependencies/${waited.key}`)
+        await compare(`link ${by} (${org})`, who, 'POST', `${at(ref)}/links`, `${at(unknownRef)}/links`, link)
+        await compare(`unlink ${by} (${org})`, who, 'DELETE', `${at(ref)}/links/${unknownId()}`, `${at(unknownRef)}/links/${unknownId()}`)
+        await compare(`delete ${by} (${org})`, who, 'DELETE', at(ref), at(unknownRef))
+      }
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same item, dependency, comments, history and list as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [
+    `GET ${PROJECT_ITEMS}`,
+    `POST ${PROJECT_ITEMS}`,
+    `POST ${GENERATE}`,
+    `GET ${ITEM}`,
+    `PATCH ${ITEM}`,
+    `DELETE ${ITEM}`,
+    ...['cancel', 'restore', 'comments', 'dependencies', 'links'].map((a) => `POST ${ITEM}/${a}`),
+    ...['events', 'comments'].map((a) => `GET ${ITEM}/${a}`),
+    `DELETE ${ITEM}/dependencies/:otherKey`,
+    `DELETE ${ITEM}/links/:linkId`,
+  ])
+}, 180_000)
+
+const ITEM_GROUPS = '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/groups'
+const ITEMS_BULK = '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/bulk'
+const MY_WORK = '/api/v1/orgs/:orgId/work-items'
+const PROJECT_VIEWS = '/api/v1/orgs/:orgId/spec-projects/:projectId/views'
+const MY_WORK_VIEWS = '/api/v1/orgs/:orgId/my-work/views'
+const VIEW = '/api/v1/orgs/:orgId/views/:viewId'
+const PROJECT_PHASES = '/api/v1/orgs/:orgId/spec-projects/:projectId/phases'
+const PHASE = '/api/v1/orgs/:orgId/phases/:phaseId'
+/** The names of the view and the phase the case keeps in Acme's project; no answer to Globex may hold them. */
+const VIEW_NAME = 'isolation (OPS-12): a shared view kept on purpose'
+const PHASE_NAME = 'isolation (OPS-12): a phase kept on purpose'
+
+/** Acme's shared view and phase (SPC-11): the ones an earlier run left, else new ones. */
+async function acmeViewAndPhase(w: World): Promise<{ viewId: string; phaseId: string }> {
+  const at = { orgId: w.acme.id, projectId: w.acme.project.id }
+  const views = await callOk<{ items: Array<{ id: string; name: string }> }>(w.target, w.acme.owner, 'GET', fill(PROJECT_VIEWS, at))
+  const viewId =
+    views.items.find((v) => v.name === VIEW_NAME)?.id ??
+    (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(PROJECT_VIEWS, at), CreateSavedViewBody.parse({ name: VIEW_NAME, kind: 'board', query: { status: ['ready'] }, shared: true }))).id
+  const phases = await callOk<{ items: Array<{ id: string; name: string }> }>(w.target, w.acme.owner, 'GET', fill(PROJECT_PHASES, at))
+  const phaseId = phases.items.find((p) => p.name === PHASE_NAME)?.id ?? (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(PROJECT_PHASES, at), CreateWorkItemPhaseBody.parse({ name: PHASE_NAME }))).id
+  return { viewId, phaseId }
+}
+
+it("Globex cannot count, bulk edit or move Acme's items, or see or change Acme's views and phases", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${ITEM_GROUPS}`)) waitsFor('SPC-11', 'work item views')
+  const { item, waited } = await acmeItems(w)
+  const { viewId, phaseId } = await acmeViewAndPhase(w)
+  const at = { orgId: w.acme.id, projectId: w.acme.project.id }
+  const own = async () => {
+    const read = await callOk<KeptItem>(w.target, w.acme.owner, 'GET', fill(ITEM, { orgId: w.acme.id, key: item.key }))
+    const views = await callOk<{ items: Array<{ id: string; name: string; updatedAt: string }> }>(w.target, w.acme.owner, 'GET', fill(PROJECT_VIEWS, at))
+    const phases = await callOk<{ items: Array<{ id: string; name: string; position: number; updatedAt: string }> }>(w.target, w.acme.owner, 'GET', fill(PROJECT_PHASES, at))
+    const groups = await callOk<{ total: number }>(w.target, w.acme.owner, 'GET', `${fill(ITEM_GROUPS, at)}?groupBy=status`)
+    return JSON.stringify({
+      item: [read.id, read.version, read.title, read.status],
+      views: views.items.map((v) => [v.id, v.name, v.updatedAt]),
+      phases: phases.items.map((p) => [p.id, p.name, p.position, p.updatedAt]),
+      total: groups.total,
+    })
+  }
+  const before = await own()
+  const secrets = [...secretsOf(w.acme), ITEM_TITLE, WAITED_TITLE, VIEW_NAME, PHASE_NAME]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-11's own schemas), so only the refusal can answer
+  const bulk = BulkUpdateWorkItemsBody.parse({ items: [{ key: item.key, version: item.version }], set: { priority: 'urgent' } })
+  const move = MoveWorkItemBody.parse({ version: item.version, status: 'in_progress', after: waited.key })
+  const view = CreateSavedViewBody.parse({ name: 'Globex was here', kind: 'table', query: {} })
+  const viewChange = UpdateSavedViewBody.parse({ name: 'Globex was here' })
+  const phase = CreateWorkItemPhaseBody.parse({ name: 'Globex was here' })
+  const phaseChange = UpdateWorkItemPhaseBody.parse({ name: 'Globex was here', position: 0 })
+  const unknownKey = `${w.acme.project.key}-99999999`
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const project = (route: string, projectId: string) => fill(route, { orgId, projectId })
+      await compare(`groups (${org})`, who, 'GET', `${project(ITEM_GROUPS, w.acme.project.id)}?groupBy=status`, `${project(ITEM_GROUPS, unknownId())}?groupBy=status`)
+      await compare(`bulk edit (${org})`, who, 'PATCH', project(ITEMS_BULK, w.acme.project.id), project(ITEMS_BULK, unknownId()), bulk)
+      for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+        const by = ref === item.key ? 'by key' : 'by id'
+        await compare(`move ${by} (${org})`, who, 'POST', `${fill(ITEM, { orgId, key: ref })}/move`, `${fill(ITEM, { orgId, key: unknownRef })}/move`, move)
+      }
+      await compare(`list views (${org})`, who, 'GET', project(PROJECT_VIEWS, w.acme.project.id), project(PROJECT_VIEWS, unknownId()))
+      await compare(`save a view (${org})`, who, 'POST', project(PROJECT_VIEWS, w.acme.project.id), project(PROJECT_VIEWS, unknownId()), view)
+      await compare(`change a view (${org})`, who, 'PATCH', fill(VIEW, { orgId, viewId }), fill(VIEW, { orgId, viewId: unknownId() }), viewChange)
+      await compare(`delete a view (${org})`, who, 'DELETE', fill(VIEW, { orgId, viewId }), fill(VIEW, { orgId, viewId: unknownId() }))
+      await compare(`list phases (${org})`, who, 'GET', project(PROJECT_PHASES, w.acme.project.id), project(PROJECT_PHASES, unknownId()))
+      await compare(`add a phase (${org})`, who, 'POST', project(PROJECT_PHASES, w.acme.project.id), project(PROJECT_PHASES, unknownId()), phase)
+      await compare(`change a phase (${org})`, who, 'PATCH', fill(PHASE, { orgId, phaseId }), fill(PHASE, { orgId, phaseId: unknownId() }), phaseChange)
+      await compare(`delete a phase (${org})`, who, 'DELETE', fill(PHASE, { orgId, phaseId }), fill(PHASE, { orgId, phaseId: unknownId() }))
+    }
+    // "My work" and its views: under Acme's organisation as under an unknown one; under Globex's own, none of Acme's
+    await compare('My work (Acme org)', who, 'GET', `${fill(MY_WORK, { orgId: w.acme.id })}?assignee=none`, `${fill(MY_WORK, { orgId: unknownId() })}?assignee=none`)
+    await compare('My work views (Acme org)', who, 'GET', fill(MY_WORK_VIEWS, { orgId: w.acme.id }), fill(MY_WORK_VIEWS, { orgId: unknownId() }))
+    await compare('save a My work view (Acme org)', who, 'POST', fill(MY_WORK_VIEWS, { orgId: w.acme.id }), fill(MY_WORK_VIEWS, { orgId: unknownId() }), view)
+    for (const query of ['assignee=none', `assignee=${w.acme.owner.userId}`, `q=${encodeURIComponent(w.acme.project.key)}`]) {
+      const mine = await call(w.target, who, 'GET', `${fill(MY_WORK, { orgId: w.globex.id })}?${query}&limit=200`)
+      if (mine.status !== 200) problems.push(`My work (Globex org, ${query}) as ${who.email}: ${mine.status} ${mine.text.slice(0, 120)}`)
+      const seen = leaked(mine.text, secrets)
+      if (seen.length) problems.push(`My work (Globex org, ${query}) as ${who.email}: the answer holds ${seen.join(', ')}`)
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same item, view, phases and counts as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [
+    `GET ${ITEM_GROUPS}`,
+    `PATCH ${ITEMS_BULK}`,
+    `POST ${ITEM}/move`,
+    `GET ${MY_WORK}`,
+    `GET ${PROJECT_VIEWS}`,
+    `POST ${PROJECT_VIEWS}`,
+    `GET ${MY_WORK_VIEWS}`,
+    `POST ${MY_WORK_VIEWS}`,
+    `PATCH ${VIEW}`,
+    `DELETE ${VIEW}`,
+    `GET ${PROJECT_PHASES}`,
+    `POST ${PROJECT_PHASES}`,
+    `PATCH ${PHASE}`,
+    `DELETE ${PHASE}`,
+  ])
+}, 240_000)
+
+const DOC_VERSIONS = '/api/v1/orgs/:orgId/documents/:documentId/versions'
+const DOC_COMPARE = '/api/v1/orgs/:orgId/documents/:documentId/compare'
+const VERSION = '/api/v1/orgs/:orgId/document-versions/:versionId'
+const PROJECT_VERSIONS = '/api/v1/orgs/:orgId/spec-projects/:projectId/versions'
+const SPEC_RESTORE_TO = '/api/v1/orgs/:orgId/specs/:specId/restore-to'
+/** The name of the version the case keeps on Acme's document; no answer to Globex may hold it. */
+const VERSION_NAME = 'isolation (OPS-12): a version kept on purpose'
+
+interface KeptVersion {
+  id: string
+  name: string | null
+  revision: number | null
+  markdownSha256: string
+}
+
+/** Acme's named version of its spec's first document (SPC-06): the one an earlier run left, else a new one. */
+async function acmeVersion(w: World): Promise<KeptVersion> {
+  const list = fill(DOC_VERSIONS, { orgId: w.acme.id, documentId: docOf(w.acme) })
+  const found = await callOk<{ items: Array<{ id: string; name: string | null }> }>(w.target, w.acme.owner, 'GET', `${list}?named=true&limit=100`)
+  const id = found.items.find((v) => v.name === VERSION_NAME)?.id ?? (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', list, CreateDocumentVersionBody.parse({ name: VERSION_NAME }))).id
+  return callOk<KeptVersion>(w.target, w.acme.owner, 'GET', fill(VERSION, { orgId: w.acme.id, versionId: id }))
+}
+
+it("Globex cannot read, compare or restore Acme's versions", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${DOC_VERSIONS}`)) waitsFor('SPC-06', 'version history')
+  const version = await acmeVersion(w)
+  const documentId = docOf(w.acme)
+  const own = async () => {
+    const read = await callOk<KeptVersion>(w.target, w.acme.owner, 'GET', fill(VERSION, { orgId: w.acme.id, versionId: version.id }))
+    const named = await callOk<{ items: Array<{ id: string; name: string | null }> }>(w.target, w.acme.owner, 'GET', `${fill(DOC_VERSIONS, { orgId: w.acme.id, documentId })}?named=true&limit=100`)
+    const spec = await callOk<{ documents: Array<{ id: string; revision: number }> }>(w.target, w.acme.owner, 'GET', `/api/v1/orgs/${w.acme.id}/specs/${w.acme.spec.id}`)
+    return JSON.stringify({ version: [read.id, read.name, read.revision, read.markdownSha256], named: named.items.map((v) => [v.id, v.name]), revisions: spec.documents.map((d) => [d.id, d.revision]) })
+  }
+  const before = await own()
+  const revision = (JSON.parse(before) as { revisions: Array<[string, number]> }).revisions.find(([id]) => id === documentId)?.[1] ?? 1
+  const secrets = [...secretsOf(w.acme), VERSION_NAME]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-06's own schemas), so only the refusal can answer
+  const name = CreateDocumentVersionBody.parse({ name: 'Globex was here' })
+  const rename = RenameDocumentVersionBody.parse({ name: 'Globex was here' })
+  const restore = RestoreVersionBody.parse({ revision })
+  const at = new Date().toISOString()
+  const restoreTo = (docId: string) => SpecRestoreBody.parse({ at, revisions: { [docId]: revision } })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's document, version, project and spec
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const unknownDoc = unknownId()
+      const versions = (docId: string) => fill(DOC_VERSIONS, { orgId, documentId: docId })
+      const v = (id: string) => fill(VERSION, { orgId, versionId: id })
+      const unknownVersion = unknownId()
+      await compare(`list (${org})`, who, 'GET', versions(documentId), versions(unknownDoc))
+      await compare(`name the current state (${org})`, who, 'POST', versions(documentId), versions(unknownDoc), name)
+      await compare(`read (${org})`, who, 'GET', v(version.id), v(unknownVersion))
+      await compare(`download (${org})`, who, 'GET', `${v(version.id)}/download`, `${v(unknownVersion)}/download`)
+      await compare(`rename (${org})`, who, 'PATCH', v(version.id), v(unknownVersion), rename)
+      await compare(`restore (${org})`, who, 'POST', `${v(version.id)}/restore`, `${v(unknownVersion)}/restore`, restore)
+      const cmp = (docId: string, from: string) => `${fill(DOC_COMPARE, { orgId, documentId: docId })}?from=${from}&to=current`
+      await compare(`compare (${org})`, who, 'GET', cmp(documentId, version.id), cmp(unknownDoc, unknownVersion))
+      await compare(`project history (${org})`, who, 'GET', fill(PROJECT_VERSIONS, { orgId, projectId: w.acme.project.id }), fill(PROJECT_VERSIONS, { orgId, projectId: unknownId() }))
+      const spec = (id: string) => fill(SPEC_RESTORE_TO, { orgId, specId: id })
+      const unknownSpec = unknownId()
+      await compare(`preview a spec restore (${org})`, who, 'GET', `${spec(w.acme.spec.id)}?at=${encodeURIComponent(at)}`, `${spec(unknownSpec)}?at=${encodeURIComponent(at)}`)
+      await compare(`restore the spec (${org})`, who, 'POST', spec(w.acme.spec.id), spec(unknownSpec), restoreTo(documentId))
+    }
+  }
+  // Globex's owner may compare Globex's own document: Acme's version id there answers as an unused one
+  const ownCompare = (from: string) => `${fill(DOC_COMPARE, { orgId: w.globex.id, documentId: docOf(w.globex) })}?from=${from}&to=current`
+  await compare("compare Globex's own document with Acme's version", w.globex.owner, 'GET', ownCompare(version.id), ownCompare(unknownId()))
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same version, named versions and revisions as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [
+    `GET ${DOC_VERSIONS}`,
+    `POST ${DOC_VERSIONS}`,
+    `GET ${DOC_COMPARE}`,
+    `GET ${VERSION}`,
+    `PATCH ${VERSION}`,
+    `GET ${VERSION}/download`,
+    `POST ${VERSION}/restore`,
+    `GET ${PROJECT_VERSIONS}`,
+    `GET ${SPEC_RESTORE_TO}`,
+    `POST ${SPEC_RESTORE_TO}`,
+  ])
+}, 180_000)
+
+const PROJECT_SETTINGS = '/api/v1/orgs/:orgId/spec-projects/:projectId/settings'
+const RESCAN = '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/rescan'
+
+it("Globex cannot read Acme's pull request links or read, change or re-scan Acme's pull request settings", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${PROJECT_SETTINGS}`)) waitsFor('SPC-12', 'pull requests that follow work items')
+  const { item } = await acmeItems(w)
+  const settingsOf = (orgId: string, projectId: string) => fill(PROJECT_SETTINGS, { orgId, projectId })
+  const own = async () => {
+    const settings = await callOk<{ prSync: unknown; pullRequests: { repositories: Array<{ id: string }> } }>(w.target, w.acme.owner, 'GET', settingsOf(w.acme.id, w.acme.project.id))
+    const prs = await callOk<{ items: Array<{ id: string }> }>(w.target, w.acme.owner, 'GET', `${fill(ITEM, { orgId: w.acme.id, key: item.key })}/pull-requests`)
+    return JSON.stringify({ prSync: settings.prSync, repositories: settings.pullRequests.repositories.map((r) => r.id), links: prs.items.map((l) => l.id) })
+  }
+  const before = await own()
+  const acmeConnection = (JSON.parse(before) as { repositories: string[] }).repositories[0] ?? unknownId()
+  const secrets = [...secretsOf(w.acme), ITEM_TITLE]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // A body the route accepts (SPC-12's own schema), so only the refusal can answer
+  const change = UpdateProjectSettingsBody.parse({ prSync: { commentOnPr: true, moveItems: false } })
+  const unknownKey = `${w.acme.project.key}-99999999`
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      for (const [ref, unknownRef] of [[item.key, unknownKey], [item.id, unknownId()]] as const) {
+        const at = (key: string) => `${fill(ITEM, { orgId, key })}/pull-requests`
+        await compare(`pull requests ${ref === item.key ? 'by key' : 'by id'} (${org})`, who, 'GET', at(ref), at(unknownRef))
+      }
+      await compare(`read the settings (${org})`, who, 'GET', settingsOf(orgId, w.acme.project.id), settingsOf(orgId, unknownId()))
+      await compare(`change the settings (${org})`, who, 'PATCH', settingsOf(orgId, w.acme.project.id), settingsOf(orgId, unknownId()), change)
+      await compare(`re-scan (${org})`, who, 'POST', fill(RESCAN, { orgId, projectId: w.acme.project.id, repositoryId: acmeConnection }), fill(RESCAN, { orgId, projectId: unknownId(), repositoryId: unknownId() }))
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same settings, repositories and links as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [`GET ${ITEM}/pull-requests`, `GET ${PROJECT_SETTINGS}`, `PATCH ${PROJECT_SETTINGS}`, `POST ${RESCAN}`])
+}, 180_000)
+
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
 // is there too, and the case must be written once both are

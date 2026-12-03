@@ -14,6 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -68,6 +69,13 @@ export const SpecsDocumentPayload = z.strictObject({
   specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).nullable(),
   documentKind: z.string().regex(/^[a-z_]{1,40}$/),
   documentId: Id,
+})
+/** A work item (SPC-10): its project and key, and who acted (null when not known). */
+export const SpecsWorkItemPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN),
+  actorName: Display.nullable(),
 })
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
@@ -299,6 +307,58 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentPayload.extend({ threadId: Id, actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-07: approvals of a spec's phases. The payload names the phase's document (`documentKind` is the phase) and the
+  // person who acted, never a note or a reason. `review.requested`: someone asked the recipient to review a phase (one
+  // per phase in 10 minutes); `phase.approved`: a phase the recipient owns the spec of, or asked review of, is approved;
+  // `phase.reopened`: a phase the recipient had approved was reopened. To people who may still read the document.
+  'specs.review.requested': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.approved': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.reopened': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
+  // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
+  // (or agent) who set Blocked wrote for the team, and the only text a work item notification carries. `assigned`: the
+  // item was assigned to the recipient by someone else; `unassigned`: someone else took over the recipient's item;
+  // `blocked`: an agent or another person set Blocked on an item the recipient is assigned to or created. To people
+  // who may still see the project.
+  'specs.work_item.assigned': {
+    category: 'specs',
+    owner: 'SPC-10',
+    payload: SpecsWorkItemPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.work_item.unassigned': {
+    category: 'specs',
+    owner: 'SPC-10',
+    payload: SpecsWorkItemPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.work_item.blocked': {
+    category: 'specs',
+    owner: 'SPC-10',
+    payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 

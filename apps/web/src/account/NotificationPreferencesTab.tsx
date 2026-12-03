@@ -126,52 +126,55 @@ export default function NotificationPreferencesTab() {
 
       {snap.status === 'ready' &&
         groups.map(group => (
-          <table key={group.category} className="w-full border-collapse text-left text-label-sm" data-preferences-category={group.category}>
-            <caption className="pb-2 text-left text-label-sm font-semibold">{t(`web.notifications.categories.${group.category}`)}</caption>
-            <thead>
-              <tr className="border-b border-border text-foreground/70">
-                <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.notifications.preferences.type')}</th>
-                <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.inApp')}</th>
-                <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.email')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {group.types.map(info => {
-                const title = t(info.titleKey)
-                const inApp = switchValue(snap.rows, orgId, info, 'in_app')
-                const email = switchValue(snap.rows, orgId, info, 'email')
-                return (
-                  <tr key={info.type} className="border-b border-border/60 align-top" data-preferences-type={info.type}>
-                    <th scope="row" className="py-2 pr-3 font-normal">
-                      <span className="block font-medium text-foreground">{title}</span>
-                      <span className="block text-foreground/70">{t(descriptionKeyOf(info.type))}</span>
-                      {email.locked && <span className="block text-foreground/60" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
-                    </th>
-                    <td className="px-2 py-2 text-center">
-                      {hasSwitch(info, 'in_app') ? (
-                        <Switch name={`${info.type}:in_app`} checked={inApp.enabled} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
-                      ) : (
-                        <>
-                          <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
-                          <span className="sr-only">{t('web.notifications.preferences.emailOnly')}</span>
-                        </>
-                      )}
-                    </td>
-                    <td className="px-2 py-2 text-center">
-                      <Switch
-                        name={`${info.type}:email`}
-                        checked={email.enabled}
-                        disabled={email.locked}
-                        describedBy={email.locked ? mandatoryNote : undefined}
-                        label={t('web.notifications.preferences.emailOf', { title })}
-                        onChange={next => change(info, 'email', next)}
-                      />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
+          <div key={group.category} className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-${group.category}`} tabIndex={0}>
+            <table className="w-full border-collapse text-left text-label-sm" data-preferences-category={group.category}>
+              <caption id={`${id}-${group.category}`} className="pb-2 text-left text-label-sm font-semibold">{t(`web.notifications.categories.${group.category}`)}</caption>
+              <thead>
+                <tr className="border-b border-border text-foreground/70">
+                  <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.notifications.preferences.type')}</th>
+                  <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.inApp')}</th>
+                  <th scope="col" className="w-20 px-2 py-1.5 text-center font-medium">{t('web.notifications.preferences.email')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {group.types.map(info => {
+                  const title = t(info.titleKey)
+                  const inApp = switchValue(snap.rows, orgId, info, 'in_app')
+                  const email = switchValue(snap.rows, orgId, info, 'email')
+                  return (
+                    <tr key={info.type} className="border-b border-border/60 align-top" data-preferences-type={info.type}>
+                      <th scope="row" className="py-2 pr-3 font-normal">
+                        <span className="block font-medium text-foreground">{title}</span>
+                        <span className="block text-foreground/70">{t(descriptionKeyOf(info.type))}</span>
+                        {email.locked && <span className="block text-foreground/60" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
+                      </th>
+                      <td className="px-2 py-2 text-center">
+                        {hasSwitch(info, 'in_app') ? (
+                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
+                        ) : (
+                          <>
+                            <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
+                            <span className="sr-only">{t('web.notifications.preferences.emailOnly')}</span>
+                          </>
+                        )}
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        <Switch
+                          name={`${info.type}:email`}
+                          checked={email.enabled}
+                          disabled={email.locked}
+                          describedBy={email.locked ? mandatoryNote : undefined}
+                          label={t('web.notifications.preferences.emailOf', { title })}
+                          onChange={next => change(info, 'email', next)}
+                        />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         ))}
 
       <BrowserNotificationsSection />

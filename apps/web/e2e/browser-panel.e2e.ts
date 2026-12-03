@@ -21,8 +21,14 @@
  * - Chromium: a paste of 10,001 characters says `cloud.browser.inputTooLarge` and sends nothing; without the
  *   clipboard permission a paste says `cloud.browser.pasteDenied` and sends nothing. Frames per second and bandwidth
  *   over 10 s of a page that scrolls itself; `@nightly`, the page's JavaScript heap over 10 minutes of streaming.
+ * - What the web app leaves out: the panel's own menu (reload, copy link, a new tab only for a public address), and
+ *   no separate window, cookie import or the person's own Chrome, also not in Settings > Browser. The panel's tools
+ *   used by a member who watches: Select element, Annotate, the issues, a GIF and the step rail; a page's confirm()
+ *   as a card the panel answers. OPS-16's kill switches for the terminal and the browser, and both back without a
+ *   reload.
  */
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, CDPSession, Page } from '@playwright/test'
 import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -34,6 +40,7 @@ import { askedBy, gate, hasTools } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { setFlag } from './support/admin.ts'
 
 const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 390, height: 844 }
@@ -139,7 +146,17 @@ const pageLog = (page: Page, target: Target, id: string) => inPage<string[]>(pag
  * live view with its shape kept and centred.
  */
 async function screenPointOf(page: Page, target: Target, id: string, selector: string): Promise<{ x: number; y: number }> {
-  const at = JSON.parse(await inPage<string>(page, target, id, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight }) })()`)) as { x: number; y: number; w: number; h: number }
+  return drawnAt(page, await pagePointOf(page, target, id, selector))
+}
+
+/** An element's middle in the runner's page, in the page's own pixels, with the page's size (read as the holder). */
+interface PagePoint { x: number; y: number; w: number; h: number }
+async function pagePointOf(page: Page, target: Target, id: string, selector: string): Promise<PagePoint> {
+  return JSON.parse(await inPage<string>(page, target, id, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight }) })()`)) as PagePoint
+}
+
+/** Where a point of the runner's page is drawn in the live view as it is laid out now. */
+async function drawnAt(page: Page, at: PagePoint): Promise<{ x: number; y: number }> {
   const box = (await liveView(page).boundingBox())!
   const scale = Math.min(box.width / at.w, box.height / at.h)
   return { x: box.x + (box.width - at.w * scale) / 2 + at.x * scale, y: box.y + (box.height - at.h * scale) / 2 + at.y * scale }
@@ -716,6 +733,279 @@ test.describe('who may do what in the Browser panel and the terminal (WEB-08)', 
     } finally {
       await leave([b])
     }
+  })
+})
+
+test.describe('what the web app leaves out, and the kill switches (WEB-08)', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.beforeEach(({ consoleGuard }) => {
+    consoleGuard.allow(/WebSocket is already in CLOSING or CLOSED state/)
+  })
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('the panel\'s own menu: reload, copy link, and a new tab only for a public address; a separate window, cookie import and your own Chrome appear nowhere, also not in Settings > Browser', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(300_000)
+    await page.setViewportSize(WIDE)
+    const { log, target, id, sessionId } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
+    // No Open window beside the menu (the runner's browser has no window to open)
+    await expect(page.getByRole('button', { name: en('browser.popOut') })).toHaveCount(0)
+
+    // The empty page: Reload, and no address to copy or open; never Import cookies
+    await takeOver(page, target, id)
+    const menuButton = page.locator('[data-browser-panel-menu]')
+    const menu = page.getByRole('menu')
+    const item = (action: string) => menu.locator(`[data-panel-menu-item="${action}"]`)
+    await menuButton.click()
+    await expect(menu.locator('[data-panel-menu-item]')).toHaveCount(3)
+    await expect(item('reload')).toHaveText(en('browser.reload'))
+    await expect(item('reload')).not.toHaveAttribute('data-disabled', '')
+    await expect(item('copyLink')).toHaveText(en('browser.copyLink'))
+    await expect(item('copyLink')).toHaveAttribute('data-disabled', '')
+    await expect(item('openExternal')).toHaveText(en('cloud.browser.openInNewTab'))
+    await expect(item('openExternal')).toHaveAttribute('data-disabled', '')
+    await expect(menu.getByText(en('browser.importCookies'))).toHaveCount(0)
+    await expectNoSeriousViolations(page, { include: '[role="menu"]' })
+    await shot(page, 'browser-panel-menu')
+    // Reload reloads the chat's browser
+    const reloadsBefore = calls(log, 'browser-pane:reload').length
+    await item('reload').click()
+    await expect(menu).toHaveCount(0)
+    await expect.poll(() => calls(log, 'browser-pane:reload').length).toBe(reloadsBefore + 1)
+    const reload = calls(log, 'browser-pane:reload').at(-1)!
+    await expect.poll(() => reload.answered, { message: 'the runner answers the reload' }).toBe(true)
+    expect(reload.error).toBeNull()
+
+    // An address inside the workspace (a dev server's): the menu says it opens only in this panel. The page needs the
+    // runner's browser to have a network, which RUN-09's gateway gives it, and platform-api does not start the gateway
+    // for runner containers on this stack yet (#501): until then the item's words are checked by panel-menu.test.ts
+    const navigated = await runnerCall(page, target, 'browser-pane:navigate', [id, 'http://localhost:3999/'])
+    expect(navigated.kind, JSON.stringify(navigated)).not.toBe('timeout')
+    const noGateway = navigated.kind === 'error' && navigated.message === 'The browser has no network gateway in this workspace.'
+    if (noGateway) {
+      test.info().annotations.push({ type: 'waits on #501', description: 'no network for the runner\'s browser on this stack: the menu on a localhost page is not reached' })
+    } else {
+      await expect(page.getByRole('textbox', { name: en('browser.urlPlaceholder'), exact: true })).toHaveValue(/localhost:3999/, { timeout: 30_000 })
+      await menuButton.click()
+      await expect(item('copyLink')).not.toHaveAttribute('data-disabled', '')
+      await expect(item('openExternal')).toContainText(en('cloud.browser.openInNewTabInside'))
+      await expect(item('openExternal')).toHaveAttribute('data-disabled', '')
+      await shot(page, 'browser-panel-menu-inside')
+      await page.keyboard.press('Escape')
+      await expect(menu).toHaveCount(0)
+    }
+    await giveBack(page)
+
+    // Settings > Browser: the runner's settings, without your own Chrome, cookie import or the separate window
+    await page.goto(workspaceAddress(org, target.workspaceId, 'settings/browser'))
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
+    await expect(settings.getByText(en('settings.browser.enabled.label'), { exact: true })).toBeVisible({ timeout: 60_000 })
+    for (const key of ['settings.browser.agentBrowser', 'settings.browser.importCookies', 'settings.browser.useSystemChrome.label', 'settings.browser.window.label', 'settings.browser.inlinePanel.label']) {
+      await expect(settings.getByText(en(key), { exact: true }), key).toHaveCount(0)
+    }
+    await expect(settings.getByText(en('settings.browser.checkUiChanges.label'), { exact: true })).toBeVisible()
+    await shot(page, 'settings-browser')
+    expect(sessionId).not.toBe('')
+  })
+
+  test('the panel\'s tools in the web app: Select element picks with a click in the live view without taking over, and Escape cancels it; Annotate sends a marked picture; the issues go to the chat; a GIF recorded from the toolbar opens from its notice and from the step rail, and downloads; a page\'s confirm() is a card answered in the panel', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(600_000)
+    await page.setViewportSize(WIDE)
+    const { log, target, id } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
+    const composer = page.locator('[contenteditable="true"]').first()
+    const issue = `panel-issue-${randomBytes(3).toString('hex')}`
+    // The test page with a counter that moves (something for the GIF) and an error in its console, written as the
+    // holder; the browser is then given back, so the tools below are used as a member who watches it
+    await takeOver(page, target, id)
+    expect(await inPage<string>(page, target, id, TEST_PAGE)).toBe('ok')
+    await inPage(page, target, id, `(() => { const tick = document.createElement('div'); tick.style.cssText = 'position:absolute;left:360px;top:24px;font:20px monospace'; document.body.appendChild(tick); let n = 0; setInterval(() => { tick.textContent = String(n++) }, 250); setTimeout(() => console.error(${JSON.stringify(issue)}), 0); return 'ok' })()`)
+    const buttonInPage = await pagePointOf(page, target, id, '#btn')
+    await giveBack(page)
+    // The issues line under the page takes room from the live view: the page is drawn smaller once it shows
+    const issues = page.locator('[data-browser-issues]')
+    await expect(issues).toContainText(/Browser issues: [1-9]/, { timeout: 30_000 })
+
+    // Select element: the person's click in the live view reaches the picker, not the page
+    const selectElement = page.getByRole('button', { name: en('browser.toolbar.selectElement'), exact: true })
+    const picking = page.locator('[data-browser-picking]')
+    const inputsBefore = calls(log, 'browser-pane:input').length
+    await selectElement.click()
+    await expect(picking).toContainText(en('browser.picker.hint'))
+    await expect(liveView(page)).toHaveAttribute('data-picking', '')
+    await expect(liveView(page)).not.toHaveAttribute('data-interactive', '')
+    // Where the button is drawn now, with the picker's hint above the page
+    const button = await drawnAt(page, buttonInPage)
+    await page.mouse.move(button.x, button.y)
+    await page.mouse.click(button.x, button.y)
+    await expect(picking).toHaveCount(0, { timeout: 15_000 })
+    await expect(liveView(page)).not.toHaveAttribute('data-picking', '')
+    await expect(composer).toContainText(`## ${en('browser.feedback.heading')}`)
+    await expect(composer).toContainText('- Selector: `#btn`')
+    await expect(composer).toContainText('- Element: `<button>`')
+    await expect(composer).toContainText('- Text: Press me')
+    await expect(page.getByRole('img', { name: 'browser-element.png' })).toBeVisible()
+    const picked = calls(log, 'browser-pane:input').slice(inputsBefore)
+    expect(picked.length, 'the click went to the runner as input').toBeGreaterThan(0)
+    await expect.poll(() => picked.every(r => r.answered)).toBe(true)
+    expect(picked.filter(r => r.error !== null).map(r => r.error)).toEqual([])
+    await shot(page, 'browser-panel-select-element')
+    // Escape stops a picker and leaves the composer as it was
+    const composerText = await composer.innerText()
+    await selectElement.click()
+    await expect(picking).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(picking).toHaveCount(0, { timeout: 15_000 })
+    expect(await composer.innerText()).toBe(composerText)
+
+    // Annotate: a box drawn on the picture of the page, with a note, goes to the chat as a picture and words
+    await page.getByRole('button', { name: en('browser.toolbar.annotate'), exact: true }).click()
+    const bar = page.locator('[data-browser-annotate-bar]')
+    await expect(bar).toContainText(en('browser.annotate.hint'), { timeout: 15_000 })
+    const canvas = page.getByRole('img', { name: en('browser.annotate.canvas') })
+    const box = (await canvas.boundingBox())!
+    await page.mouse.move(box.x + 10, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 200, box.y + 60, { steps: 5 })
+    await page.mouse.up()
+    await bar.getByRole('textbox', { name: en('browser.annotate.noteFor', { name: en('browser.annotate.mark', { number: 1 }) }) }).fill('The button says too little')
+    await expectNoSeriousViolations(page, { include: '[data-browser-annotate-bar]' })
+    await shot(page, 'browser-panel-annotate')
+    await bar.getByRole('button', { name: en('browser.annotate.send') }).click()
+    await expect(bar).toHaveCount(0, { timeout: 15_000 })
+    await expect(composer).toContainText('1. The button says too little (box from')
+    await expect(page.getByRole('img', { name: 'browser-annotated.png' })).toBeVisible()
+    await expect(liveView(page)).toHaveAttribute('data-live-state', 'live')
+
+    // The page's issues: the console error goes to the chat
+    await issues.getByRole('button', { name: en('browser.diagnostics.sendAll') }).click()
+    await expect(composer).toContainText(en('browser.diagnostics.chatHeading'))
+    await expect(composer).toContainText(issue)
+
+    // A GIF from the toolbar: Stop saves it, and the notice's Open shows it in the app's picture preview, read from the
+    // runner's file in the workspace (WEB-09's reads); the preview's Download saves those bytes
+    await page.getByRole('button', { name: en('browser.toolbar.record'), exact: true }).click()
+    const stop = page.getByRole('button', { name: en('browser.toolbar.stopRecording'), exact: true })
+    await expect(stop).toBeVisible({ timeout: 30_000 })
+    await holds(() => stop.isVisible(), true, 2_000, 'the recording')
+    await stop.click()
+    const notice = page.locator('[data-sonner-toast]').filter({ hasText: en('browser.recording.saved') })
+    await expect(notice).toBeVisible({ timeout: 60_000 })
+    await shot(page, 'browser-panel-gif-saved')
+    await notice.getByRole('button', { name: en('browser.recording.open') }).click()
+    const picture = page.getByTestId('image-preview-active')
+    await expect(picture).toHaveAttribute('alt', /\.gif$/, { timeout: 60_000 })
+    await expect(picture).toHaveAttribute('src', /^data:image\/gif;base64,/, { timeout: 60_000 })
+    const gif = Buffer.from((await picture.getAttribute('src'))!.split(',')[1]!, 'base64')
+    expect(gif.subarray(0, 6).toString('latin1')).toMatch(/^GIF8[79]a$/)
+    expect(gif.length).toBeGreaterThan(1_000)
+    const gifName = (await picture.getAttribute('alt'))!
+    await shot(page, 'browser-panel-gif-preview')
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: 'Download image' }).click()])
+    expect(download.suggestedFilename()).toMatch(/\.gif$/)
+    expect((await readFile((await download.path())!)).equals(gif)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(picture).toHaveCount(0)
+
+    // The step rail lists the recording and opens the same file
+    await page.getByRole('button', { name: en('browser.toolbar.steps'), exact: true }).click()
+    const rail = page.locator('[data-browser-steps]')
+    const openRecording = rail.getByRole('button', { name: en('browser.steps.open.recording') }).last()
+    await expect(openRecording).toBeVisible({ timeout: 30_000 })
+    await expectNoSeriousViolations(page, { include: '[data-browser-steps]' })
+    await shot(page, 'browser-panel-step-rail')
+    await openRecording.click()
+    await expect(picture).toHaveAttribute('alt', gifName, { timeout: 60_000 })
+    await page.keyboard.press('Escape')
+    await expect(picture).toHaveCount(0)
+
+    // The page never got the picker's click (read as its holder, with the rail closed: the page needs its room)
+    await rail.getByRole('button', { name: en('browser.steps.close') }).click()
+    await expect(rail).toHaveCount(0)
+    await takeOver(page, target, id)
+    expect(await pageLog(page, target, id)).not.toContain('click btn')
+
+    // A page card: the page's confirm() shows in the panel, and its OK is the page's answer
+    expect(await inPage<string>(page, target, id, `(() => { setTimeout(() => { window.__confirmed = confirm('Keep the changes?') }, 0); return 'ok' })()`)).toBe('ok')
+    const card = page.getByRole('alertdialog').filter({ hasText: 'Keep the changes?' })
+    await expect(card).toBeVisible({ timeout: 30_000 })
+    await expectNoSeriousViolations(page, { include: '[role="alertdialog"]' })
+    await shot(page, 'browser-panel-page-card')
+    await card.getByRole('button', { name: en('browser.pageCard.ok'), exact: true }).click()
+    await expect(card).toHaveCount(0, { timeout: 15_000 })
+    expect(await inPage<string>(page, target, id, 'String(window.__confirmed)')).toBe('true')
+  })
+
+  test('kill switches: with cloud.terminal off the terminal says it is turned off for now and its toggle opens nothing; the same with cloud.browser_tool for the Browser panel; on again, both come back without a reload', async ({ page, org, fakeGithub, fakeModel }) => {
+    // The page reads its flags every 60 s and the gateway every 10 s: each change shows within about a minute
+    test.setTimeout(900_000)
+    await page.setViewportSize(WIDE)
+    const { target } = await readyPanel(page, org, { fakeGithub, model: fakeModel })
+    await page.evaluate(() => { (window as unknown as { __samePage?: boolean }).__samePage = true })
+    const switchedOffTerminal = page.locator('[data-terminal-switched-off]')
+    const switchedOffBrowser = page.locator('[data-browser-switched-off]')
+    const terminal = page.locator('[data-terminal]').first()
+    const run = async (command: string, line: string) => {
+      await expect(terminal).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
+      await expect.poll(() => terminalLines(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toContainEqual(expect.stringMatching(/\$$/))
+      await page.locator('[data-terminal-view]').first().click()
+      await page.keyboard.type(command)
+      await page.keyboard.press('Enter')
+      await expect.poll(() => terminalLines(page), { timeout: 30_000 }).toContain(line)
+    }
+    await terminalToggle(page).click()
+    await run('echo before-$((1+1))', 'before-2')
+
+    // The terminal: off for this organisation (`flags kill` would turn it off for every parallel test)
+    await setFlag('cloud.terminal', '--deny-org', org.slug)
+    try {
+      await expect(switchedOffTerminal).toHaveText(en('cloud.terminal.switchedOff'), { timeout: 90_000 })
+      await expect(terminal.locator('[role="alert"]')).toHaveCount(0)
+      await expectNoSeriousViolations(page, { include: '[data-terminal]' })
+      await shot(page, 'terminal-switched-off')
+      // Closed, its toggle opens nothing and says why
+      await terminalToggle(page).click()
+      await expect(page.locator('[data-terminal]')).toHaveCount(0)
+      await expect(terminalToggle(page)).toHaveAttribute('aria-disabled', 'true')
+      await expect(terminalToggle(page)).toHaveAttribute('aria-description', en('web.flags.disabled'))
+      // Forced: Playwright waits for an aria-disabled button to be enabled, which a person's click does not
+      await terminalToggle(page).click({ force: true })
+      await holds(() => page.locator('[data-terminal]').count(), 0, 1_000, 'terminal panels after a click on the switched-off toggle')
+    } finally {
+      await setFlag('cloud.terminal', '--remove-deny-org', org.slug)
+    }
+    // On again: the toggle opens the terminal, which runs commands
+    await expect(terminalToggle(page)).not.toHaveAttribute('aria-disabled', 'true', { timeout: 90_000 })
+    await terminalToggle(page).click()
+    await expect(switchedOffTerminal).toHaveCount(0)
+    await run('echo back-$((2+3))', 'back-5')
+
+    // The browser: the Browser panel shows it is turned off; on again, the chat's browser shows again
+    await expect(liveView(page)).toHaveAttribute('data-live-state', 'live', { timeout: 30_000 })
+    await setFlag('cloud.browser_tool', '--deny-org', org.slug)
+    try {
+      await expect(switchedOffBrowser).toHaveText(en('cloud.browser.switchedOff'), { timeout: 90_000 })
+      await expect(liveView(page)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: en('browser.newTab') })).toHaveCount(0)
+      await shot(page, 'browser-panel-switched-off')
+      await togglePanel(page).click()
+      await expect(switchedOffBrowser).toHaveCount(0)
+      await expect(togglePanel(page)).toHaveAttribute('aria-disabled', 'true')
+      await expect(togglePanel(page)).toHaveAttribute('aria-description', en('web.flags.disabled'))
+      await togglePanel(page).click({ force: true })
+      await holds(async () => (await switchedOffBrowser.count()) + (await liveView(page).count()), 0, 1_000, 'Browser panels after a click on the switched-off toggle')
+    } finally {
+      await setFlag('cloud.browser_tool', '--remove-deny-org', org.slug)
+    }
+    await expect(togglePanel(page)).not.toHaveAttribute('aria-disabled', 'true', { timeout: 90_000 })
+    // The runner reads the switch with its heartbeat, maybe after this tab's flags: until it does, the panel says the
+    // browser is turned off and asks again every 15 s
+    await togglePanel(page).click()
+    await expect(liveView(page)).toHaveAttribute('data-live-state', 'live', { timeout: 150_000 })
+    await expect(switchedOffBrowser).toHaveCount(0)
+    expect(target.workspaceId).not.toBe('')
+    // Never reloaded
+    expect(await page.evaluate(() => (window as unknown as { __samePage?: boolean }).__samePage)).toBe(true)
   })
 })
 

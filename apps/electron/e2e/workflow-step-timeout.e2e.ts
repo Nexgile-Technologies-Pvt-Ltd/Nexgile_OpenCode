@@ -9,6 +9,8 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer } from './support/setup'
+import { useFolderForNewChats } from './support/artifacts'
+import { trustFolder } from './support/trust'
 
 let llm: FakeLlmServer
 let respond: ((body: any) => FakeTurn | undefined) | undefined
@@ -50,6 +52,12 @@ test('a step past its timeout is stopped and fails with the reason', async ({ la
     '    timeout: 3',
     '',
   ].join('\n'))
+  // A workflow run from a chat works in its task.yaml's cwd or the chat's folder, and refuses to start
+  // with neither: new chats start in this (trusted) folder
+  const folder = join(profile.home, 'code', 'app')
+  mkdirSync(folder, { recursive: true })
+  useFolderForNewChats(profile.configDir, folder)
+  await trustFolder(window, folder)
 
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await composer(window).click()

@@ -14,6 +14,7 @@ import { expect, test } from './support/fixtures'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { transcriptMessage } from './support/chat'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 const B_SLUG = 'pi-api-key-2'
 const B_MODEL = 'model-b'
@@ -172,6 +173,7 @@ test("in a workstream, a started thread's chat and the coordinator move to anoth
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Build the calculator API, please.')

@@ -221,7 +221,25 @@
   "spec_documents": {
     "optional": true
   },
+  "spec_exports": {
+    "optional": true
+  },
+  "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_imports": {
+    "optional": true
+  },
+  "spec_phase_approvals": {
+    "optional": true
+  },
+  "spec_phase_reopens": {
+    "optional": true
+  },
   "spec_project_members": {
+    "optional": true
+  },
+  "spec_project_phases": {
     "optional": true
   },
   "spec_project_repositories": {
@@ -230,7 +248,16 @@
   "spec_projects": {
     "optional": true
   },
+  "spec_review_requests": {
+    "optional": true
+  },
+  "spec_saved_views": {
+    "optional": true
+  },
   "spec_suggestions": {
+    "optional": true
+  },
+  "spec_sync_states": {
     "optional": true
   },
   "specs": {
@@ -264,6 +291,30 @@
     "optional": true
   },
   "webhook_deliveries": {
+    "optional": true
+  },
+  "work_item_comments": {
+    "optional": true
+  },
+  "work_item_dependencies": {
+    "optional": true
+  },
+  "work_item_events": {
+    "optional": true
+  },
+  "work_item_label_links": {
+    "optional": true
+  },
+  "work_item_labels": {
+    "optional": true
+  },
+  "work_item_links": {
+    "optional": true
+  },
+  "work_item_runs": {
+    "optional": true
+  },
+  "work_items": {
     "optional": true
   },
   "workspace_access": {

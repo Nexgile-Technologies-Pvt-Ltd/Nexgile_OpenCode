@@ -2,10 +2,12 @@
  * Recent activity of a project (SPC-16 step 7): SPC-01's feed (`GET …/activity`, newest first), read again when
  * SPC-02's event stream says something changed. An entry holds ids and codes only, never names (SPC-01), so the
  * sentence names people from the project's members and specs from the loaded list; someone or something the page
- * does not know reads "Someone" or "a spec". Agents, automations, GitHub and the system are named as such.
+ * does not know reads "Someone" or "a spec". Agents, automations, GitHub and the system are named as such. SPC-07's
+ * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecActivityEntry, SpecsRole } from '@nexgile/platform-client'
+import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
@@ -41,6 +43,16 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
   'specs.project_document.deleted': 'specs.project.activity.projectDocDeleted',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
+  // SPC-07: approvals (named by the phase's file)
+  'specs.phase.approval_added': 'specs.project.activity.phaseApprovalAdded',
+  'specs.phase.approved': 'specs.project.activity.phaseApproved',
+  'specs.phase.approval_withdrawn': 'specs.project.activity.phaseApprovalWithdrawn',
+  'specs.phase.reopened': 'specs.project.activity.phaseReopened',
+  'specs.phase.review_requested': 'specs.project.activity.phaseReviewRequested',
+  'specs.approval_policy.changed': 'specs.project.activity.approvalPolicyChanged',
+  // SPC-12: pull request settings and re-scans
+  'specs.pr_sync.settings_changed': 'specs.project.activity.prSettingsChanged',
+  'specs.pr_sync.rescanned': 'specs.project.activity.repositoryRescanned',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -66,10 +78,13 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const actor = sourceKey ? t(sourceKey) : shortName((entry.actorUserId && lookup.person(entry.actorUserId)) || someone)
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed') {
-    const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : null
+  const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || aboutApproval) {
+    const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
+  const phase = entry.data.phase
+  if (typeof phase === 'string' && Object.hasOwn(SPEC_DOC_FILE_NAMES, phase)) values.file = SPEC_DOC_FILE_NAMES[phase as SpecDocKind]
   // a product or steering document (SPC-08), named by its kind
   const aboutDocument = entry.verb.startsWith('specs.project_document.') || entry.verb === 'specs.steering.front_matter_changed'
   const docKey = typeof entry.data.kind === 'string' && Object.hasOwn(PROJECT_DOC_KEYS, entry.data.kind) ? PROJECT_DOC_KEYS[entry.data.kind] : undefined
@@ -77,7 +92,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const role = entry.verb === 'specs.member.role_changed' ? entry.data.to : entry.data.role
   if (isRole(role)) values.role = t(ROLE_KEYS[role])
   const key = VERB_KEYS[entry.verb]
-  if (!key || (aboutDocument && !values.document) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role)) {
+  if (!key || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   return { key, values }

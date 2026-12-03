@@ -21,13 +21,14 @@
   ],
   "overrides": {
     "cross-spawn": "7.1.2",
+    "curry": "workspace:*",
     "fast-xml-parser": "5.7.3"
   },
   "scripts": {
     "test": "bun run server:build:subprocess && bun test && bun scripts/run-isolated-tests.ts",
     "typecheck": "bun run typecheck:shared",
     "typecheck:shared": "cd packages/shared && bun run tsc --noEmit",
-    "typecheck:all": "cd packages/core && bun run tsc --noEmit && cd ../protocol && bun run typecheck && cd ../shared && bun run tsc --noEmit && cd ../server-core && bun run tsc --noEmit && cd ../server && bun run tsc --noEmit && cd ../session-tools-core && bun run tsc --noEmit && cd ../pi-agent-server && bun run typecheck && cd ../session-mcp-server && bun run typecheck && cd ../../apps/electron && bun run typecheck && cd ../cli && bun run typecheck && cd ../../packages/app-ui && bun run typecheck && cd ../ui && bun run tsc --noEmit && cd ../.. && bun run typecheck:platform && bun run typecheck:pages-worker && bun run typecheck:e2e",
+    "typecheck:all": "cd packages/core && bun run tsc --noEmit && cd ../curry && bun run typecheck && cd ../protocol && bun run typecheck && cd ../shared && bun run tsc --noEmit && cd ../server-core && bun run tsc --noEmit && cd ../server && bun run tsc --noEmit && cd ../session-tools-core && bun run tsc --noEmit && cd ../pi-agent-server && bun run typecheck && cd ../session-mcp-server && bun run typecheck && cd ../../apps/electron && bun run typecheck && cd ../cli && bun run typecheck && cd ../../packages/app-ui && bun run typecheck && cd ../ui && bun run tsc --noEmit && cd ../.. && bun run typecheck:platform && bun run typecheck:pages-worker && bun run typecheck:e2e",
     "cloud:dev": "bun run scripts/cloud-dev.ts",
     "cloud:down": "bun run scripts/cloud-dev.ts down",
     "cloud:reset": "bun run scripts/cloud-dev.ts reset",

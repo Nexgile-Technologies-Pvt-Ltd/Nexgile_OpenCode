@@ -1,8 +1,11 @@
 # Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab), suggestions (SPC-04,
-# apps/platform-api/src/specs/suggestions.ts) and the checks route (SPC-08, apps/platform-api/src/specs/checks).
-# Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts,
-# apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts
-# and apps/platform-api/src/specs/checks/__tests__/alerts.test.ts (every metric a rule reads is registered).
+# apps/platform-api/src/specs/suggestions.ts), the checks route (SPC-08, apps/platform-api/src/specs/checks),
+# versions (SPC-06, apps/platform-api/src/specs/versions), work items (SPC-10, apps/platform-api/src/specs/work-items;
+# Proposed) and their views (SPC-11, the same folder; Proposed). Prometheus rule format, as slo-api.yaml; checked by
+# scripts/__tests__/runbook-links.test.ts,
+# apps/platform-api/src/specs/collab/__tests__/alerts.test.ts, apps/platform-api/src/specs/__tests__/suggestion-alerts.test.ts,
+# apps/platform-api/src/specs/checks/__tests__/alerts.test.ts, apps/platform-api/src/specs/versions/__tests__/alerts.test.ts
+# and apps/platform-api/src/specs/work-items/__tests__/alerts.test.ts (every metric a rule reads is registered).
 #
 # Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
 # so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
@@ -80,3 +83,88 @@ groups:
           summary: More than 10 runs of the spec checks were stopped after 2 s in 15 minutes.
           description: '{{ $value | humanize }} runs stopped (each answered 503 with Retry-After 5, nothing kept). People still see the checks the browser runs; agents reading the checks route get none for those documents. The specs.checks.stopped lines name the documents, their size and the time.'
           runbook_url: docs/runbooks/specs-checks-stopped.md
+  - name: specs-versions
+    rules:
+      - alert: SpecsVersionRestoreMismatch
+        expr: |
+          sum(increase(specs_version_restores_total{job="nexgile-platform-api",result="mismatch"}[10m])) > 0
+        labels: { severity: page, owner: SPC-06, service: nexgile-platform-api }
+        annotations:
+          title: A restore did not give the version's text
+          summary: A restore of a spec document gave a text other than the version's in the last 10 minutes.
+          description: 'The restore was undone (the "Before restore" text was applied back) and the person saw an error, but SPC-15''s editor codec changed a document''s bytes: other edits may change text too. The specs.version.restore_failed lines name the version, the document and the two hashes.'
+          runbook_url: docs/runbooks/specs-restore-mismatch.md
+      - alert: SpecsVersionsPruneDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind="specs.versions.prune"}[2h])) > 0
+        labels: { severity: ticket, owner: SPC-06, service: nexgile-platform-api }
+        annotations:
+          title: Version retention job failing
+          summary: The hourly specs.versions.prune job failed its last attempt in the last 2 hours.
+          description: 'No version was lost: old automatic versions are kept longer than the retention rules say until a run succeeds, so documents keep growing toward SPECS_MAX_VERSIONS_PER_DOCUMENT. The job_dead and job_failed lines of the worker name the error.'
+          runbook_url: docs/runbooks/specs-versions-prune.md
+  - name: specs-work-items
+    rules:
+      - alert: SpecsWorkItemsGenerateDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind="specs.activity.work_items.generate"}[15m])) > 0
+        labels: { severity: ticket, owner: SPC-10, service: nexgile-platform-api }
+        annotations:
+          title: Work items not generated
+          summary: The work items of an approved tasks phase were not made; its generation job failed its last attempt in the last 15 minutes.
+          description: '{{ $value | humanize }} generation jobs dead. The spec''s tasks phase is approved but it has no items, or not all of them, so its people see no Work items and agents get no keys. The specs.work_items.generate_failed lines name the spec, the activity row and the error name.'
+          runbook_url: docs/runbooks/specs-work-items-generate.md
+      - alert: SpecsWorkItemsSyncFailing
+        expr: |
+          sum(increase(specs_work_items_sync_failures_total{job="nexgile-platform-api"}[15m])) > 5
+        labels: { severity: ticket, owner: SPC-10, service: nexgile-platform-api }
+        annotations:
+          title: tasks.md and work items out of step
+          summary: More than 5 syncs of a tasks.md with its work items failed in 15 minutes.
+          description: '{{ $value | humanize }} syncs failed. Ticks in tasks.md do not reach the items, or status changes on the items do not reach the checkboxes, until a later revision or a retried job catches up. The specs.work_items.sync_failed lines name the document or spec and the error.'
+          runbook_url: docs/runbooks/specs-work-items-generate.md#syncs-failing
+  - name: specs-work-item-views
+    rules:
+      - alert: SpecsWorkItemsListSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route="specs.workItems.list"}[5m]))
+          ) > 0.5
+        for: 15m
+        labels: { severity: ticket, owner: SPC-11, service: nexgile-platform-api }
+        annotations:
+          title: Work item lists slow
+          summary: The work item list (table, board and roadmap of a project) has answered in more than 500 ms at the 95th percentile for 15 minutes.
+          description: 'p95 {{ $value | humanizeDuration }} (the target is 200 ms on 20,000 items). People wait for their table, board or roadmap, and scrolling stalls. The specs.work_items.slow_query lines name the project and the filter keys of each query over 1 s.'
+          runbook_url: docs/runbooks/specs-work-items-list-slow.md
+  - name: specs-pr-sync
+    rules:
+      - alert: SpecsPrSyncDeliveriesLost
+        expr: |
+          sum(increase(specs_pr_sync_reconcile_corrections_total{job="nexgile-platform-api"}[1h])) > 20
+        labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
+        annotations:
+          title: Pull request deliveries being lost
+          summary: The pull request reconciliation fixed more than 20 links or statuses in its last run.
+          description: '{{ $value | humanize }} corrections. Each one is a pull request change whose GitHub delivery never reached the sync, so work items showed an old state for up to 6 hours. Start from PLT-05''s webhook delivery log: deliveries refused, failed or missing.'
+          runbook_url: docs/runbooks/specs-pr-sync.md
+      - alert: SpecsPrSyncGraphqlErrors
+        expr: |
+          sum(rate(specs_pr_sync_graphql_calls_total{job="nexgile-platform-api",status=~"error|rate_limited"}[5m]))
+            / sum(rate(specs_pr_sync_graphql_calls_total{job="nexgile-platform-api"}[5m])) > 0.1
+        for: 15m
+        labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
+        annotations:
+          title: Pull request reads from GitHub failing
+          summary: More than 10 % of the sync's GraphQL reads of pull requests failed or were rate limited for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of reads failed. Links keep their last state and statuses do not move until reads work again; failed reads are retried three times, then the 6-hourly reconciliation picks them up. The specs.pr_sync.read_failed lines give the GitHub status and attempt.'
+          runbook_url: docs/runbooks/specs-pr-sync.md#graphql-errors
+      - alert: SpecsPrSyncJobsDead
+        expr: |
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.pr_sync\\..+|specs\\.activity\\.pr_sync\\..+"}[15m])) > 0
+        labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
+        annotations:
+          title: Pull request sync jobs dead
+          summary: A pull request read, backfill, PR comment, reconciliation or link job of the sync failed its last attempt in the last 15 minutes.
+          description: '{{ $value | humanize }} jobs dead. A dead read leaves its links at their last state until the next reconciliation; a dead backfill leaves a newly connected repository''s pull requests unlinked until a re-scan; a dead comment leaves the PR comment out of date. The worker''s job_dead lines name the kind.'
+          runbook_url: docs/runbooks/specs-pr-sync.md#jobs-dead

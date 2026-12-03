@@ -22,10 +22,14 @@
  * - `openSpec(page, team, projectKey, specSlug, doc?)`: the spec's page, once it shows the spec.
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
+ * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
+ *   would: `openPullRequest(repo, { title, head, body?, draft? })` (resolves with its number), `markReady`,
+ *   `editPullRequest`, `setChecks`, `reviewPullRequest`, `closePullRequest` and `mergePullRequest(repo, number)`.
+ *   `repo` is `owner/name`, such as the `specs-demo` copy `fakeGithub.installApp` made.
  */
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import type { CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
-import { expect, test as base, type TestOrg } from '../../support/fixtures.ts'
+import { expect, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
@@ -64,14 +68,40 @@ export const specsPaths = {
   home: (orgSlug: string) => `/o/${encodeURIComponent(orgSlug)}/specs`,
   newProject: (orgSlug: string) => `${specsPaths.home(orgSlug)}/new`,
   project: (orgSlug: string, key: string) => `${specsPaths.home(orgSlug)}/${encodeURIComponent(key)}`,
-  settings: (orgSlug: string, key: string, tab?: 'general' | 'members' | 'repositories') => `${specsPaths.project(orgSlug, key)}/settings${tab ? `/${tab}` : ''}`,
+  settings: (orgSlug: string, key: string, tab?: 'general' | 'members' | 'repositories' | 'pull-requests') => `${specsPaths.project(orgSlug, key)}/settings${tab ? `/${tab}` : ''}`,
   spec: (orgSlug: string, key: string, specSlug: string, doc?: string) => `${specsPaths.project(orgSlug, key)}/s/${encodeURIComponent(specSlug)}${doc ? `/${encodeURIComponent(doc)}` : ''}`,
   item: (orgSlug: string, key: string, itemKey: string) => `${specsPaths.project(orgSlug, key)}/items/${encodeURIComponent(itemKey)}`,
 }
 
 export type SpecsTeamBuilder = (browser: Browser, members: readonly SpecsTeamMember[]) => Promise<SpecsTeam>
 
-export const test = base.extend<{ specsTeam: SpecsTeamBuilder }>({
+/** SPC-12 step 9's pull request helpers over the fake GitHub's development routes. */
+export interface SpecsPrHelpers {
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
+  markReady(repo: string, number: number): Promise<void>
+  editPullRequest(repo: string, number: number, change: { title?: string; body?: string }): Promise<void>
+  setChecks(repo: string, number: number, conclusion: 'pending' | 'success' | 'failure'): Promise<void>
+  reviewPullRequest(repo: string, number: number, state: 'APPROVED' | 'CHANGES_REQUESTED'): Promise<void>
+  closePullRequest(repo: string, number: number): Promise<void>
+  mergePullRequest(repo: string, number: number): Promise<void>
+}
+
+export function specsPrHelpers(fake: Pick<FakeGithubHelpers, 'openPullRequest' | 'changePullRequest' | 'mergePullRequest'>): SpecsPrHelpers {
+  return {
+    openPullRequest: (repo, pr) => fake.openPullRequest(repo, pr),
+    markReady: (repo, number) => fake.changePullRequest(repo, number, 'ready'),
+    editPullRequest: (repo, number, change) => fake.changePullRequest(repo, number, 'edit', change),
+    setChecks: (repo, number, conclusion) => fake.changePullRequest(repo, number, 'checks', { conclusion }),
+    reviewPullRequest: (repo, number, state) => fake.changePullRequest(repo, number, 'reviews', { state }),
+    closePullRequest: (repo, number) => fake.changePullRequest(repo, number, 'close'),
+    mergePullRequest: (repo, number) => fake.mergePullRequest(repo, number),
+  }
+}
+
+export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPrHelpers }>({
+  specsPrs: async ({ fakeGithub }, use) => {
+    await use(specsPrHelpers(fakeGithub))
+  },
   specsTeam: async ({ page, org, addMember }, use) => {
     const opened: SpecsPerson[] = []
     await use(async (browser, members) => {

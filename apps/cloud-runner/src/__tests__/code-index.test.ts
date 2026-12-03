@@ -8,7 +8,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { IgnoreRules, walkIndexableFiles } from '@nexgile/shared/codebase-index'
 import { spawnCodeIndexGit, type CodeIndexGit } from '@nexgile/server-core/services/code-index'
 import { makeCodeIndexFixture } from '../../scripts/make-code-index-fixture.ts'
@@ -132,11 +132,13 @@ afterEach(async () => {
     index.indexes.dispose()
   }
 })
+// Deleting thousands of fixture files (the 5,000 and 1,200 file repositories, their clones and worktrees) takes
+// about 10 s on the Windows runners, past the 5 s default
 afterAll(() => {
   stopListening()
   restoreWriters()
   rmSync(tmp, { recursive: true, force: true })
-})
+}, 120_000)
 
 describe('where the index lives', () => {
   it('one worktree per repository under .index, named owner__repo', () => {
@@ -349,7 +351,7 @@ describe('corner cases', () => {
     })
     const index = make(r)
     await index.catchUp()
-    expect(r.indexPath.endsWith('/.index/Acme-Org__my.repo_v2')).toBe(true)
+    expect(r.indexPath.endsWith(`${sep}${join('.index', 'Acme-Org__my.repo_v2')}`)).toBe(true)
     write(r.work, 'src/données/café.ts', 'export function calculerSoustraction(a: number) {\n  return -a\n}\n')
     write(r.work, 'docs/with space/read me.md', '# Release notes\n\nThe annualForecastReport replaced it.\n')
     const after = r.push('unicode and spaces')

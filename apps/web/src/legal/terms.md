@@ -29,8 +29,9 @@ While the Service is in beta, which we say on the sign-in page and in the app:
 ## Your account
 
 You sign in with a Nexgile account. Keep your sign-in details to yourself; you are responsible for what is done with
-your account and with the API tokens you create. Tell us at once at [TBD: support contact] if you think someone else
-used them. You must be at least 16 years old, and old enough to agree to these terms where you live.
+your account and with the API tokens you create. Tell us at once at [support@nexgile.com](mailto:support@nexgile.com) if
+you think someone else used them. You must be at least 16 years old, and old enough to agree to these terms where you
+live.
 
 An organisation's owners decide who belongs to it and what each member may do. Owners and admins can see and manage
 the organisation's workspaces, specs, members, settings and audit log.

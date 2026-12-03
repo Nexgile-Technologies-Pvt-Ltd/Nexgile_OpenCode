@@ -3,7 +3,8 @@
  * accepted), the real entry serving /healthz, /readyz and /metrics, audit rows, and no password in the log.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { readMigrationFiles } from '@nexgile/db'
+import { readMigrationFiles, scheduleKey } from '@nexgile/db'
+import { RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../src/jobs/platform-jobs.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { REPO_ROOT, baseEnv, spawnPlatform } from './helpers/process.ts'
 import { expectNoPassword, getJson, platformTestDb, spawnOnDb, within, type PlatformTestDb } from './helpers/platform-db.ts'
@@ -57,6 +58,7 @@ describe('the startup migration check', () => {
 describe('the real entry with a database', () => {
   test('`bun run --cwd apps/platform-api start` serves /healthz, /readyz and /metrics, counts system access, and exits 0 on SIGTERM', async () => {
     const t = await db()
+    const startedAt = Date.now()
     const p = track(
       spawnPlatform(['bun', 'run', '--cwd', 'apps/platform-api', 'start'], {
         cwd: REPO_ROOT,
@@ -67,19 +69,25 @@ describe('the real entry with a database', () => {
     expect(await getJson(`http://127.0.0.1:${publicPort}/healthz`)).toEqual({ status: 200, body: { status: 'ok', version: 'dev' } })
     expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     let metrics = ''
-    const seen = await within(5000, async () => {
+    // Wait for a claim, not only for system access of the task jobs.claim: enqueueing a scheduled platform job is
+    // such access too, so that counter moves after the first of the worker's ~47 schedules is enqueued. The worker
+    // claims only once its poll has enqueued them all.
+    const seen = await within(10_000, async () => {
       metrics = await (await fetch(`http://127.0.0.1:${internalPort}/metrics`)).text()
-      return /db_system_access_total\{task="jobs\.claim"\} [1-9]/.test(metrics)
+      return /db_system_access_total\{task="jobs\.claim"\} [1-9]/.test(metrics) && /^jobs_claimed_total\{[^}]*\} [1-9]/m.test(metrics)
     })
     expect(seen).not.toBeNull()
     for (const name of ['db_query_duration_seconds_bucket', 'db_pool_in_use', 'db_pool_waiting', 'jobs_claimed_total', 'jobs_queue_depth']) expect(metrics).toContain(name)
     expect(metrics).toContain('db_system_access_total{task="migrations"} 1')
-    // the worker's schedules were enqueued once each
-    const scheduled = await t.admin`select kind, count(*)::int as n from jobs where kind in ('retention.sweep', 'rate_limit.cleanup') group by kind order by kind`
-    expect(scheduled as unknown).toEqual([
-      { kind: 'rate_limit.cleanup', n: 1 },
-      { kind: 'retention.sweep', n: 1 },
-    ])
+    // the worker's schedules were enqueued once per period each (a run that crosses the end of rate_limit.cleanup's
+    // 5 minutes may also hold the next period's)
+    const periods = (kind: string, everySeconds: number) => [...new Set([startedAt, Date.now()].map((ms) => scheduleKey(kind, everySeconds, ms)))]
+    const scheduled = await t.admin`select kind, dedupe_key from jobs where kind in ('retention.sweep', 'rate_limit.cleanup') order by kind, dedupe_key`
+    const keys = (kind: string) => scheduled.filter((r: { kind: string }) => r.kind === kind).map((r: { dedupe_key: string }) => r.dedupe_key)
+    for (const [kind, every] of [['rate_limit.cleanup', RATE_LIMIT_CLEANUP_EVERY_SECONDS], ['retention.sweep', RETENTION_SWEEP_EVERY_SECONDS]] as const) {
+      expect(keys(kind).length).toBeGreaterThanOrEqual(1)
+      expect(periods(kind, every)).toEqual(expect.arrayContaining(keys(kind)))
+    }
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
     const events = p.entries().map((e) => e.event)

@@ -8,7 +8,9 @@ import { specSchema } from '../schema.ts'
 import { baseSeed, corpusFile, seededRandom, sourcesThatReadDifferently, stripSources } from './corpus.ts'
 
 /** The issue's limit for one hostile input on the CI Linux runner. */
-const LIMIT_MS = 2000
+// An Intel Mac (darwin x64: the CI runner by hand, DSK-12 step 7) is about a third slower than the runners of every
+// push: the time limits here are doubled there (#560)
+const LIMIT_MS = 2000 * (process.platform === 'darwin' && process.arch === 'x64' ? 2 : 1)
 
 const deepLines = (levels: number, line: (i: number) => string) => Array.from({ length: levels }, (_, i) => line(i)).join('\n') + '\n'
 
@@ -81,7 +83,8 @@ describe('hostile inputs round-trip byte for byte, quickly, and throw nothing', 
       const canonicalMs = performance.now() - canonicalStart
       expect(canonicalMs).toBeLessThan(LIMIT_MS)
       timings.push(`  ${name}: ${ms.toFixed(0)} ms / ${canonicalMs.toFixed(0)} ms`)
-    })
+      // The two limits and the checks between them, past Bun's 5 s on an Intel Mac (#560)
+    }, 4 * LIMIT_MS)
   }
 
   it('one byte over 512 KB is refused with SpecDocTooLarge, the only error the codec throws', () => {

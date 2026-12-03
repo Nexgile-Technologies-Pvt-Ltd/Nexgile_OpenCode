@@ -16,6 +16,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
+import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -242,12 +243,19 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   }
 
   const nameFault = checkWorkspaceName(name.value)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const timeZoneRef = useRef<HTMLSelectElement>(null)
   const held = form.heldSeconds() > 0
   const ready = selection.size > 0 && !nameFault && !creating && !held
 
   async function create() {
     if (!ready) {
       setNameTouched(true)
+      // WEB-12: a name in error takes the focus, under the summary
+      if (nameFault && !creating) {
+        errors.show()
+        nameRef.current?.focus()
+      }
       return
     }
     setCreating(true)
@@ -263,6 +271,11 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     if (outcome.kind === 'failed') setProblem(outcome.problem)
     if (outcome.kind === 'invalid') setNameTouched(true)
     setCreating(false)
+    const field = outcome.kind === 'invalid' ? 'name' : outcome.kind === 'failed' ? outcome.problem.field : undefined
+    if (field === 'name' || field === 'timeZone') {
+      errors.show()
+      ;(field === 'name' ? nameRef : timeZoneRef).current?.focus()
+    }
   }
 
   async function refreshList() {
@@ -280,6 +293,11 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const currentInstallation = installations?.find(i => i.id === current) ?? null
   const showNameError = (nameTouched || name.edited) && nameFault
   const nameError = problem?.field === 'name' ? t(problem.key) : showNameError ? t(NAME_FAULT_KEYS[nameFault]) : null
+  const timeZoneError = problem?.field === 'timeZone' ? t(problem.key) : null
+  const errors = useErrorSummary([
+    { id: `${id}-name`, label: t('cloud.newWorkspace.name.label'), message: nameError },
+    { id: `${id}-tz`, label: t('cloud.newWorkspace.timeZone.label'), message: timeZoneError },
+  ])
 
   if (!mayCreate) {
     return (
@@ -358,7 +376,9 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
             void create()
           }}
         >
+          {errors.summary}
           <TextField
+            ref={nameRef}
             id={`${id}-name`}
             label={t('cloud.newWorkspace.name.label')}
             hint={t('cloud.newWorkspace.name.hint')}
@@ -374,16 +394,18 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-tz`} className="text-label-sm font-medium">{t('cloud.newWorkspace.timeZone.label')}</label>
             <select
+              ref={timeZoneRef}
               id={`${id}-tz`}
               value={timeZone}
-              aria-describedby={`${id}-tz-hint${problem?.field === 'timeZone' ? ` ${id}-tz-error` : ''}`}
+              aria-invalid={timeZoneError ? true : undefined}
+              aria-describedby={`${id}-tz-hint${timeZoneError ? ` ${id}-tz-error` : ''}`}
               onChange={event => setTimeZone(event.target.value)}
               className="h-9 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {zones.map(zone => <option key={zone} value={zone}>{zone}</option>)}
             </select>
             <p id={`${id}-tz-hint`} className="text-label-sm text-foreground/60">{t('cloud.newWorkspace.timeZone.hint')}</p>
-            {problem?.field === 'timeZone' && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{t(problem.key)}</p>}
+            {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}
           </div>
           {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
           {selection.size === 0 && <p id={`${id}-needs`} className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.needsRepository')}</p>}

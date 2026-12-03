@@ -64,6 +64,9 @@ describe('scripts/storage.ts', () => {
       PLATFORM_EMAIL_FROM: 'no-reply@example.com',
       PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
       PLATFORM_MAX_RUNNING_RUNNERS: '100',
+      // PLT-19: staging needs the cloud; the local key provider is set as aws-kms (PLT-20) is not built yet
+      NEXGILE_CLOUD: 'aws',
+      PLATFORM_KEY_PROVIDER: 'local',
     }
     const started = Date.now()
     const r = await run(['demo', '--org', 'acme-dev'], staging)

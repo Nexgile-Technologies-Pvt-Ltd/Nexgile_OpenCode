@@ -374,12 +374,18 @@ describe('callRunner', () => {
         const r = Bun.spawnSync([openssl, ...args], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
         if (r.exitCode !== 0) throw new Error(r.stderr.toString())
       }
-      writeFileSync(join(dir, 'ext.cnf'), 'subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n')
+      // The test's own configuration, so every openssl makes the same certificates: with the system's and `-addext`,
+      // the Intel macOS runner's OpenSSL 1.1.1 wrote basicConstraints twice, which Bun refuses (DSK-12, #560)
+      writeFileSync(
+        join(dir, 'test.cnf'),
+        '[req]\ndistinguished_name = dn\n[dn]\n[authority]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n' +
+          '[server]\nsubjectAltName = IP:127.0.0.1\nbasicConstraints = CA:FALSE\nextendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid\n',
+      )
       run(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'ca.key'])
-      run(['req', '-x509', '-new', '-key', 'ca.key', '-subj', '/CN=plt15 test authority', '-days', '2', '-out', 'ca.pem', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign'])
+      run(['req', '-config', 'test.cnf', '-x509', '-new', '-sha256', '-key', 'ca.key', '-subj', '/CN=plt15 test authority', '-days', '2', '-extensions', 'authority', '-out', 'ca.pem'])
       run(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'srv.key'])
-      run(['req', '-new', '-key', 'srv.key', '-subj', '/CN=127.0.0.1', '-out', 'srv.csr'])
-      run(['x509', '-req', '-in', 'srv.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-out', 'srv.pem', '-extfile', 'ext.cnf'])
+      run(['req', '-config', 'test.cnf', '-new', '-sha256', '-key', 'srv.key', '-subj', '/CN=127.0.0.1', '-out', 'srv.csr'])
+      run(['x509', '-req', '-sha256', '-in', 'srv.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-extfile', 'test.cnf', '-extensions', 'server', '-out', 'srv.pem'])
       const tlsRunner = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true, tls: { cert: readFileSync(join(dir, 'srv.pem'), 'utf8'), key: readFileSync(join(dir, 'srv.key'), 'utf8') } })
       tlsRunner.handle('test:echo', (_ctx, ...args: unknown[]) => args)
       await tlsRunner.listen()

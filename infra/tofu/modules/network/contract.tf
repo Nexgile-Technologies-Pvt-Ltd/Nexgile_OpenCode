@@ -2,6 +2,10 @@
 # Every provider implementation keeps this file byte for byte.
 
 locals {
+  # An OPS-17 conformance run (env conf<run>) is applied, tested and destroyed
+  # by a workflow: its resources say conformance, and nothing blocks a destroy.
+  conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))
+
   # Sixteen equal blocks of the range: private subnets in blocks 0 to 5, public
   # subnets in blocks 8 to 13, so the two never overlap and leave room to grow.
   private_subnet_cidrs = [for i, zone in var.zones : cidrsubnet(var.cidr, 4, i)]
@@ -13,7 +17,7 @@ locals {
   runner_subnet_cidrs = [for i, zone in var.zones : cidrsubnet(var.cidr, 6, 24 + i)]
 
   tags = merge(var.tags, {
-    "nexgile:env"     = var.env
+    "nexgile:env"     = local.conformance ? "conformance" : var.env
     "nexgile:service" = "network"
   })
 }

@@ -37,6 +37,11 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'browser_secret.deleted': { testAccount: 'staging.admin_2' },
   'browser_project_file.approved': { repository: 'acme/app', path: '.nexgile/browser.json', contentHash: 'a'.repeat(64) },
   'browser_project_file.revoked': { path: 'web/.nexgile/browser.json', contentHash: '0'.repeat(64) },
+  'work_item_thread.changed': {
+    runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', state: 'finished',
+    pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' }, branch: 'nexgile/thread-abcd1234/nex-3-fix-login',
+    summary: 'Fixed the login page and opened PR #7.', spentUsd: 0.4213, at: '2026-12-02T12:00:00.000Z',
+  },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -128,6 +133,20 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('browser_project_file.revoked', { contentHash: 'a'.repeat(64) }))).toBeNull()
     expect(runnerEventRejection(event('browser_project_file.revoked', { path: '.nexgile/browser.json' }))).toBe('invalid_data')
     expect(runnerEventRejection(event('browser_project_file.revoked', { path: 'p'.repeat(201), contentHash: 'a'.repeat(64) }))).toBe('invalid_data')
+  })
+
+  test('HND-02: work_item_thread.changed takes a state, the PR, the branch, a summary of at most 2,000 characters and a stop code', () => {
+    const base = { runId: 'run_1', threadId: 'thr_1', state: 'working', spentUsd: 0, at: '2026-12-02T12:00:00.000Z' }
+    expect(runnerEventRejection(event('work_item_thread.changed', base))).toBeNull()
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, state: 'stopped', stopReason: 'cost_limit' }))).toBeNull()
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, state: 'sleeping' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, summary: 's'.repeat(2_001) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, stopReason: 'Stopped at its budget' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, spentUsd: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, pr: { url: 'not a url', number: 7, state: 'open' } }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, task: 'the whole task' }))).toBe('invalid_data')
+    const { runId: _r, ...noRun } = base
+    expect(runnerEventRejection(event('work_item_thread.changed', noRun))).toBe('invalid_data')
   })
 
   test('the thread, task and warning events take counts and codes only', () => {

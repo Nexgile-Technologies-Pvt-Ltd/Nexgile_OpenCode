@@ -60,9 +60,16 @@ import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapsh
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
+import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerWorkItemResolver } from './specs/work-items/records.ts'
+import { registerSavedViewHooks } from './specs/work-items/views.ts'
+import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
+import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
+import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
+import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -71,6 +78,11 @@ import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
 import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
+import { handoffEnvOf } from './handoff/env.ts'
+import { registerHandoffJobs } from './handoff/dispatcher.ts'
+import { registerCloudRunResolver } from './handoff/handlers.ts'
+import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
+import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
@@ -93,6 +105,12 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerVersionJobs } from './specs/versions/prune.ts'
+import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
+import { exportEnv } from './specs/repo-sync/routes.ts'
+import { registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
+import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
+import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
 import { startCollab } from './specs/collab/index.ts'
@@ -233,6 +251,21 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerAgentJobResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
   registerCommentResolvers()
+  // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
+  registerWorkItemResolver()
+  // SPC-11: a person who leaves the organisation loses their personal saved views (idempotent)
+  registerSavedViewHooks()
+  // SPC-06: a document version resolves to its document's project (idempotent)
+  registerVersionResolver()
+  // SPC-13: an export resolves to its project (idempotent)
+  registerExportResolver()
+  registerImportResolver()
+  // HND-02: a cloud run resolves to its item's project; SPC-10's claim check `handoff.run_active`; the runner's
+  // `work_item_thread.changed` events move runs and their items (the sink needs `configureHandoff`, below)
+  registerCloudRunResolver()
+  registerHandoffClaimCheck()
+  const removeHandoffSink = registerHandoffEventSink()
+  deps.lifecycle.onShutdown('handoff.event_sink', async () => removeHandoffSink())
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
@@ -349,9 +382,22 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
+    // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)
+    configureHandoff(handoffEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
     const stopComments = startComments(commentsEnv(deps))
     deps.lifecycle.onShutdown('specs.comments', async () => stopComments())
+    // SPC-07: suggestions decided on an approved document reopen it (people who may reopen); an approver who leaves the
+    // organisation loses their open approvals
+    const stopApprovals = startApprovals(approvalsEnv(deps))
+    deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
+    // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
+    const stopWorkItems = startWorkItems(workItemsEnv(deps))
+    deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
+    // SPC-12: links made on an item and repositories connected start reads (both roles enqueue them); GitHub deliveries
+    // are taken where the github.webhook job runs (worker)
+    const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('specs.pr_sync', async () => stopPrSync())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -389,8 +435,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
+    registerWorkItemJobs(registry)
+    startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
+    // SPC-12: reads of pull requests, the reconciliation, the backfill and the PR comment
+    registerPrSyncJobs(registry)
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
+    // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
+    registerHandoffJobs(registry)
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })
@@ -415,6 +468,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOAuthDeletionStep()
     // SPC-05: a person's comments and read markers are part of their personal export
     registerCommentsExportPart()
+    // SPC-11: a person's saved views are part of their personal export
+    registerSavedViewsExportPart()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
@@ -437,6 +492,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
+    // SPC-06: the hourly retention of document versions
+    registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
+    // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
+    registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
+    const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
+    deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())
     // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)

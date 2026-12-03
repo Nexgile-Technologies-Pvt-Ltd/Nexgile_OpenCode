@@ -5,6 +5,10 @@
 # NetworkPolicy, a RuntimeClass and RUN-09's pod-security.yaml fields).
 
 locals {
+  # An OPS-17 conformance run (env conf<run>) is applied, tested and destroyed
+  # by a workflow: its resources say conformance.
+  conformance = can(regex("^conf[a-z0-9]{1,6}$", var.env))
+
   # Refused for every runner whatever else is configured (OPS-11 step 5).
   always_denied_cidrs = ["169.254.0.0/16", "fe80::/10"]
   denied_ports        = [25]
@@ -35,27 +39,31 @@ locals {
   # What every runner gets, whatever the provider (RUN-09's profile.json, OPS-11
   # step 3). Limits come from the resource class, never from the request.
   runner_settings = {
-    user_id                 = 10001
-    run_as_non_root         = true
-    read_only_root          = true
-    writable_paths          = ["/data", "/tmp", "/run/nexgile"]
-    host_paths              = []
-    runtime_socket          = false
-    service_account_token   = false
-    cloud_credentials       = false
-    capabilities_dropped    = ["ALL"]
-    no_new_privileges       = true
-    user_namespaces         = var.runtime.user_namespaces
-    isolation               = var.runtime.isolation
-    runtime_class           = var.runtime.runtime_class
-    bootstrap_mount         = "/run/nexgile-bootstrap"
-    image_repository        = var.image_repository
-    image_must_be_digest    = true
-    resource_limits         = { for name, c in var.resource_classes : name => merge(c, { ephemeral_gib = 1 }) }
-    requests_equal_limits   = true
-    swap                    = false
-    pids_limit_per_runner   = true
-    ports                   = { rpc = var.rpc_port, health = var.health_port }
+    user_id               = 10001
+    run_as_non_root       = true
+    read_only_root        = true
+    writable_paths        = ["/data", "/tmp", "/run/nexgile"]
+    host_paths            = []
+    runtime_socket        = false
+    service_account_token = false
+    cloud_credentials     = false
+    capabilities_dropped  = ["ALL"]
+    no_new_privileges     = true
+    user_namespaces       = var.runtime.user_namespaces
+    isolation             = var.runtime.isolation
+    runtime_class         = var.runtime.runtime_class
+    bootstrap_mount       = "/run/nexgile-bootstrap"
+    image_repository      = var.image_repository
+    image_must_be_digest  = true
+    resource_limits       = { for name, c in var.resource_classes : name => merge(c, { ephemeral_gib = 1 }) }
+    requests_equal_limits = true
+    swap                  = false
+    pids_limit_per_runner = true
+    ports                 = { rpc = var.rpc_port, health = var.health_port }
+    namespace             = var.namespace
+    # Runner pods select the runners' node pool and tolerate its taint, so
+    # they share hosts with no other workload, and nothing else lands there.
+    host_pool_label         = { key = "nexgile.com/host-pool", value = "runners" }
     warm_pool               = var.warm_pool
     autoscaling             = { min_hosts = var.min_hosts, max_hosts = var.max_hosts, scale_in_only_empty = true }
     one_runner_per_sandbox  = true
@@ -73,7 +81,7 @@ locals {
   }
 
   tags = merge(var.tags, {
-    "nexgile:env"     = var.env
+    "nexgile:env"     = local.conformance ? "conformance" : var.env
     "nexgile:service" = "runner-hosts"
   })
 }

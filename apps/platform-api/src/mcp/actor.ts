@@ -1,0 +1,88 @@
+/**
+ * Who an MCP tool acts as (HND-01 step 3): the token's person, through the SPC services, never the HTTP routes, so
+ * SPC-01's `authorizeSpecs` is the only permission check. The token's OAuth scopes become `specs.<action>` scopes that
+ * only narrow the person's role: a token with only `specs:read` acts at most as a Viewer.
+ *
+ * The token is an OAuth access token of a grant (HND-06), or a personal API token (PLT-14) for a client that cannot
+ * sign in through OAuth (HND-04). Such a token belongs to one organisation, so its calls see only that one; the item
+ * history names the token (`source_ref` is its name) and the client id is `api_token`.
+ */
+import { actionsOfScopes } from '../authz/scopes.ts'
+import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
+import { principalKey } from '../http/middleware/idempotency.ts'
+import type { SpecsActor } from '../specs/authz.ts'
+
+/** The client id of a call made with a personal API token (audit details, the per-client allow-list). */
+export const API_TOKEN_CLIENT_ID = 'api_token'
+
+/** A personal API token on `/mcp`, with the token's name where an OAuth grant has its client's name. */
+export interface McpTokenPrincipal extends ApiTokenPrincipal {
+  tokenKind: 'personal'
+  clientId: typeof API_TOKEN_CLIENT_ID
+  /** The token's name (PLT-14), as the item history and `whoami` show it. */
+  clientName: string
+  grantId: null
+}
+
+/** Who calls `/mcp`: an OAuth grant's access token, or a personal API token. */
+export type McpPrincipal = OAuthPrincipal | McpTokenPrincipal
+
+/** A personal API token as `/mcp` sees it (`name` is the token's name). */
+export function mcpTokenPrincipal(principal: ApiTokenPrincipal & { tokenKind: 'personal' }, name: string): McpTokenPrincipal {
+  return { ...principal, clientId: API_TOKEN_CLIENT_ID, clientName: name, grantId: null }
+}
+
+/**
+ * The key of the caller's own limits, stored answers and activity: `oauth:<grant id>` or `token:<token id>`, as
+ * PLT-13 keys a principal's stored answers.
+ */
+export function callerKeyOf(principal: McpPrincipal): string {
+  return principalKey(principal) as string
+}
+
+/** The one organisation a personal API token's calls may see, or null for an OAuth grant (every one of the person's). */
+export function tokenOrgOf(principal: McpPrincipal): string | null {
+  return principal.kind === 'api_token' ? principal.orgId : null
+}
+
+/** The MCP client as its `initialize` named itself (`clientInfo`), each part cut to 100 characters. */
+export interface McpClientInfo {
+  name: string
+  version: string
+}
+
+/** The longest `name` and `version` kept from `initialize`. */
+export const CLIENT_INFO_MAX_CHARS = 100
+
+/** `clientInfo` of an `initialize` request's params, cut to 100 characters each; null when it has no name. */
+export function clientInfoOf(params: unknown): McpClientInfo | null {
+  const info = (params as { clientInfo?: unknown } | null | undefined)?.clientInfo as { name?: unknown; version?: unknown } | undefined
+  if (!info || typeof info !== 'object') return null
+  const name = typeof info.name === 'string' ? clean(info.name) : ''
+  if (!name) return null
+  const version = typeof info.version === 'string' ? clean(info.version) : ''
+  return { name, version }
+}
+
+function clean(value: string): string {
+  // One line of text: control characters would end up in the audit log and the item history.
+  return value.replace(/\p{Cc}/gu, ' ').trim().slice(0, CLIENT_INFO_MAX_CHARS)
+}
+
+/**
+ * `<client name> <version>`, as the item history and suggestions show the source (`source_ref`); a personal API
+ * token's name, whatever client uses it.
+ */
+export function sourceRefOf(principal: Pick<McpPrincipal, 'kind' | 'clientName'>, client: McpClientInfo | null): string {
+  const ref = client && principal.kind !== 'api_token' ? `${client.name} ${client.version}`.trim() : principal.clientName
+  return ref.slice(0, 200)
+}
+
+/** The `specs.<action>` names the token's scopes allow. */
+export function specsScopesOf(principal: Pick<McpPrincipal, 'scopes'>): string[] {
+  return [...actionsOfScopes(principal.scopes)].filter((a) => a.startsWith('specs.')).sort()
+}
+
+export function specsActorOf(principal: McpPrincipal, client: McpClientInfo | null): SpecsActor {
+  return { userId: principal.userId, source: 'mcp', sourceRef: sourceRefOf(principal, client), scopes: specsScopesOf(principal) }
+}

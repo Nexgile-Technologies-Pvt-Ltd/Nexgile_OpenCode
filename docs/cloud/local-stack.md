@@ -71,7 +71,7 @@ Flags of `cloud:dev` and `cloud:reset`:
 | `--detach` | Exit after the ready table. |
 | `--only=<ids>` | Start only these host services and the ones they depend on. |
 | `--no-web` | Do not start the web app. |
-| `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. |
+| `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. With `dist` the web service runs `web:build` first, which takes about 2 minutes on 4 cores, so its start may take up to 6 minutes instead of the dev server's 90 s (a failed build stops `cloud:dev` at once). |
 | `--github=fake\|app` | The fake GitHub (default) or your own test GitHub App. |
 | `--llm=fake\|real` | Configure the host runner with the fake model (default), or add nothing (you enter your own key in the web app). |
 | `--profile=<name>` | Turn on a Compose profile of `infra/compose.yaml`: `otel` (OPS-04) starts the local telemetry, see "Local telemetry". An unknown profile name is an error. |
@@ -185,6 +185,8 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_OIDC_ISSUER`, `PLATFORM_OIDC_CLIENT_ID`, `PLATFORM_OIDC_CLIENT_SECRET` | `http://127.0.0.1:9400`, `nexgile-web-dev`, `dev-only` | PLT-03 |
 | `PLATFORM_SSO_DNS_RESOLVER` | `dev-test-tld`: domain verification finds the expected TXT record for any name under `.test` without DNS, so the single sign-on manual check and its web end-to-end case verify `acme.test` ([single-sign-on.md](single-sign-on.md)). Refused outside `development` and `test` | PLT-18 |
 | `OAUTH_ACCESS_TOKEN_TTL_SECONDS`, `OAUTH_REFRESH_IDLE_DAYS`, `OAUTH_REFRESH_ABSOLUTE_DAYS`, `OAUTH_EXTRA_REDIRECT_SCHEMES` | `3600`, `30`, `90` and empty: platform-api's own defaults, so changing one in `infra/.env.local` tries another lifetime or a private-use redirect scheme ([oauth.md](oauth.md)) | HND-06 |
+| `MCP_ALLOWED_ORIGINS`, `MCP_CALLS_PER_HOUR_PER_GRANT`, `MCP_WRITES_PER_HOUR_PER_GRANT`, `MCP_CALLS_PER_HOUR_PER_USER` | empty, `600`, `60` and `1200`: platform-api's own defaults; set `MCP_ALLOWED_ORIGINS` to the MCP Inspector's page (`http://localhost:6274`) for the manual check of [mcp.md](../specs/mcp.md) | HND-01 |
+| `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`, `HND_CLOUD_RUN_MAX_BUDGET_USD`, `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`, `HND_CLOUD_RUNS_ACTIVE_PER_ORG`, `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` | `5`, `50`, `20`, `20` and `200`: platform-api's own defaults, so changing one in `infra/.env.local` tries another budget or limit of Run in cloud ([platform-api.md](platform-api.md)) | HND-02 |
 | `PLATFORM_MASTER_KEY` | generated | PLT-09 |
 | `PLATFORM_EMAIL_PROVIDER`, `PLATFORM_SMTP_URL` | `smtp`, `smtp://127.0.0.1:1025` (Mailpit) | PLT-12 |
 | `PLATFORM_UNSUBSCRIBE_KEY` | generated | PLT-12 |
@@ -225,7 +227,7 @@ them in dependency order and waits for each health check before the services tha
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
-| `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /health` | stand-in |
+| `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /ready` (200 once bootstrap is done and the engine's WebSocket listens; `/health` answers from process start, seconds earlier, and the stand-in served only that) | stand-in |
 | `webhook-proxy` | `smee-client` from `NEXGILE_DEV_WEBHOOK_PROXY_URL` to platform-api's webhook route; only with `--github=app` and that variable set | none | runs without exiting | off with `--github=fake` |
 | `container-gateway` | `bun infra/dev/relay.ts --host <bridge gateway> --ports 4100,4101,4110,4111,4112,4120,4130`; only with `NEXGILE_DEV_RUNNERS=provider` on Docker Engine for Linux | those ports on the gateway address | the fake GitHub's `GET /healthz` through the relay | off in host mode and on Docker Desktop |
 
@@ -433,10 +435,17 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET /installation/repositories` | The token's repositories, with `per_page` and `page` and a `Link` header. |
 | `GET /repos/:owner/:repo`, `.../branches`, `.../branches/:name` | The repository (`default_branch`) and the branches of its bare repository. |
 | `POST`, `GET /repos/:owner/:repo/pulls`, `GET .../pulls/:n/comments` | Pull requests kept in memory, numbered from 1 per repository; a second open PR from the same branch is a 422 as on GitHub. |
+| `PATCH /repos/:owner/:repo/pulls/:n` `{ title?, body?, base?, state? }` | Edits a pull request (SPC-13's next export to an open PR rewrites its description). Needs `pull_requests: write`. |
+| `GET /repos/:owner/:repo/git/trees/:sha` (`?recursive=1`), `GET .../git/blobs/:sha` | The Git Data reads of SPC-13's import, from the bare repository: a tree (`:sha` may be a commit, a branch or a tree) and a blob in base64. |
+| `POST /repos/:owner/:repo/git/blobs`, `.../git/trees`, `.../git/commits`, `.../git/refs`, `PATCH .../git/refs/heads/:branch` `{ sha, force? }` | The Git Data writes of SPC-13's export, written into the bare repository with `git hash-object -w`, `read-tree` and `update-index` on a temporary index, `commit-tree` and `update-ref` (so the exported branch is the one a runner clones). A tree takes `base_tree` and entries with `content` or `sha` (`sha: null` removes a path); an unsafe path is a 422. `POST .../git/refs` for a ref that exists is a 422 "Reference already exists"; the `PATCH` refuses a move that is not a fast-forward without `force: true` with 422 "Update is not a fast forward", as GitHub does. Writing needs `contents: write`. |
 | `POST`, `PATCH`, `GET /repos/:owner/:repo/check-runs[/:id]`, `GET .../commits/:ref/check-runs`, `GET .../commits/:ref/status`, `POST .../statuses/:sha` | Check runs and commit statuses kept in memory. A token needs the App's `checks` (write) or `statuses` (write) permission to post them, as on GitHub. |
 | `POST /api/graphql`, `POST /graphql` | GraphQL, served by graphql-js from `infra/dev/fake-github/schema.graphql`: what `gh pr list`, `pr create`, `pr view`, `pr edit` and `pr merge`, `repo view` and the PR watcher's queries select. A stale `expectedHeadOid` fails with "Head branch was modified. Review and try the merge again." A field the schema does not have fails validation with its name, recorded with the request. |
 | `/<owner>/<repo>.git/*`, `/git/<owner>/<repo>.git/*` | Git smart HTTP through `git http-backend`, Basic auth `x-access-token:<token>`; push needs `contents: write`. |
 | `POST /_dev/webhooks/:event` | Sends a webhook to platform-api's `/api/v1/webhooks/github` (see below). |
+| `GET`, `POST /repos/:owner/:repo/issues/:n/comments`, `PATCH .../issues/comments/:id` | A pull request's issue comments (SPC-12's PR comment), kept in memory: list with `per_page` and `page`, create and edit. Writing needs `pull_requests: write`, as GitHub accepts for a pull request's comments. |
+| `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft? }` | No auth (SPC-12). Opens a pull request (`base` defaults to the default branch; a missing head branch is made from the base with one empty commit) and sends `pull_request` `opened`. Answers `{ number, delivery, status, response }`: the delivery id and platform-api's answer (502 when the webhook was refused, with the change made). |
+| `POST /_dev/pulls/:owner/:repo/:n/edit` `{ title?, body? }`, `.../ready`, `.../close`, `.../merge` | No auth (SPC-12). Edits it, marks a draft ready, closes it without merge or merges it, and sends `pull_request` `edited`, `ready_for_review` or `closed` (`merged: false` or `true`). The merge moves the base branch in the bare repository to a merge commit with both parents (a fast-forward tree when the base did not move; SPC-13), so `main` holds the merged files and the webhook's `merge_commit_sha` is that commit. A merge through the REST or GraphQL route only marks the pull request merged. |
+| `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
@@ -520,9 +529,10 @@ await github.stop() // frees the ports and deletes its temporary data folder
 PLT-05 added, for tests: `callbackUrl` (where the install page sends the person), `lazyRepos`
 (each fixture repository's bare repository is built on its first use, API or Git, instead of at
 start: tests with hundreds of repositories), the fixtures' `statelessTokens`, and
-`fault({ method?, path, status, headers?, body?, times? })`, which answers matching requests with
+`fault({ method?, path, status, headers?, body?, times?, delayMs? })`, which answers matching requests with
 that status (a token endpoint answering 500, GitHub's rate limit with `x-ratelimit-remaining: 0`)
-and returns a function that removes it. `apps/platform-api/test/helpers/github-world.ts` wraps the
+and returns a function that removes it; `delayMs` waits first, and with `status: 0` the request is then answered as
+usual (SPC-12: a GraphQL read that times out). `apps/platform-api/test/helpers/github-world.ts` wraps the
 fake with a database, a worker and an organisation of every role. WEB-04 added `setFault({ kind:
 'git', repository, status })` and `clearFaults()` (the `/_dev/faults` switch; `clearFaults()` also
 removes the faults of `fault()`), and `state.installOnAccount(account, repositories)`, what the
@@ -531,8 +541,8 @@ install page's Install does.
 **Later issues add their routes here**, in their own pull requests, and a line to this list:
 PLT-05 (install page, installation `1003`, stateless tokens, narrowed permissions, faults: done,
 above), WEB-04 (HTML install page,
-`/_dev/faults`, `setFault()` and `clearFaults()`: done, above), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
-route then moves the base branch, which it does not do yet), SAG-06 (`refs/pull/<n>/head`,
+`/_dev/faults`, `setFault()` and `clearFaults()`: done, above), SPC-12 (`/_dev/pulls/...`, issue comments, `delayMs`: done, above), SPC-13 (Git Data routes, `PATCH .../pulls/:n`, and the `_dev` merge
+moving the base branch: done, above), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 (`DELETE /app/installations/:id`: done, above) and OPS-12 (the isolation
 fixtures).
 
@@ -592,6 +602,7 @@ again next time. The ready table ends with one result per seed.
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
+| `spec-work-items` | the work items `NEX-1` to `NEX-5` of the spec `demo`, one for each of its task lines 1, 2, 2.1, 2.2 and 3 (below); after `spec-project` | SPC-10 |
 | `isolation-fixtures` | the organisation Globex Dev with `owner@globex.test` (owner), `member@globex.test` (editor) and `viewer@globex.test` (viewer), the fake's installation 1002 (`globex-dev/secret-repo`) attached to it, and `CANARY.txt` with a random value in that repository (kept in `infra/.data/isolation/canary.json`); after `orgs-and-members`, `github-fixtures` and `github-installation`; with `--github=app` only the organisation and its people. See [tenant-isolation-tests.md](../security/tenant-isolation-tests.md) | OPS-12 |
 
 **`github-fixtures`.** Each fixture repository is one commit built from its folder in
@@ -624,6 +635,14 @@ project also gets `acme-dev/specs-demo` (folders `.nexgile/specs` and `.nexgile/
 that row was skipped. The seed calls the specs service functions the API calls, so the rows, versions, activity and
 audit rows are the API's. Signed in as `member@acme.test`, `GET /api/v1/orgs/<acme-dev id>/spec-projects/by-key/NEX`
 shows `myRole: 'commenter'`. Running it again adds nothing.
+
+**`spec-work-items`** turns the task lines of the `demo` spec into work items with SPC-10's generation, as
+`owner@acme.test` (the same code as the **Create work items** button): `NEX-1` (task 1, Ready), `NEX-2` (task 2,
+Ready), `NEX-3` (task 2.1, Done, under `NEX-2`), `NEX-4` (task 2.2, Ready, under `NEX-2`) and `NEX-5` (task 3, In
+progress), and an `_Item:` line under each task in the live `tasks.md`. It starts a co-editing service of its own for
+the run, so platform-api's instances get the change as from any other instance. Open
+`http://localhost:5180/o/acme-dev/specs/NEX/items` to see them. Running it again adds nothing; it is skipped until the
+`work_items` table exists ([docs/specs/work-items.md](../specs/work-items.md)).
 
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
 Running it again keeps the buckets and their objects. platform-api uses them through its `s3` driver

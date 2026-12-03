@@ -9,6 +9,7 @@ export const SAMPLE_ORG = { name: 'Acme Robotics', slug: 'acme' } as const
 
 const WORKSPACE = '0195d8a4-6c1e-7a00-8000-0000000000c1'
 const thread = { workspaceId: WORKSPACE, projectSlug: 'web-app', threadId: 'thr_7f3a', title: 'Fix the flaky sign-in test' }
+const WORK_ITEM = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', itemKey: 'NEX-3' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
 export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
@@ -58,4 +59,10 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.comment.mentioned': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
   'specs.comment.replied': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Ben Editor' },
   'specs.comment.resolved': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
+  'specs.review.requested': { ...SPEC_DOCUMENT, actorName: 'Ben Editor' },
+  'specs.phase.approved': { ...SPEC_DOCUMENT, actorName: 'Dana Owner' },
+  'specs.phase.reopened': { ...SPEC_DOCUMENT, actorName: 'Ada Admin' },
+  'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
+  'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
+  'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
 }

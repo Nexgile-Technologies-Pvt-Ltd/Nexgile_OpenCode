@@ -1,0 +1,88 @@
+/**
+ * Downloads in the repository layout (SPC-13 step 7): a spec, or a whole project with its product, steering and
+ * system design documents, as a zip whose paths and bytes are what an export would commit (layout.ts), with
+ * `workflow.json`. The roots are those of the project's first connected repository, or the defaults
+ * (`.nexgile/specs`, `.nexgile/steering`) when none is connected.
+ *
+ * The secret check applies as for an export (422 `secret_in_export`, naming the file and line), an archive holds at
+ * most 2,000 files and 50 MB (422 `limit_reached`), and every download is recorded (`specs.repo.downloaded`, with
+ * counts and bytes, never the text). The zip's entries carry a fixed time, so the same documents give the same bytes.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { zipSync, type Zippable } from 'fflate'
+import { ApiError } from '../../http/errors.ts'
+import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { assertNoSecrets, exportFiles } from './export.ts'
+import type { LayoutFile } from './layout.ts'
+import { loadSelection } from './store.ts'
+
+export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
+export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
+/** 1980-01-01, the earliest time a zip entry holds: every entry gets it, so the bytes depend on the files only. */
+const ZIP_TIME = new Date(1980, 0, 1)
+
+/** The zip of `files` at their paths, deflated, with a fixed time on every entry. */
+export function zipFiles(files: readonly Pick<LayoutFile, 'path' | 'content'>[]): Uint8Array {
+  const tree: Zippable = {}
+  for (const f of files) tree[f.path] = [new TextEncoder().encode(f.content), { mtime: ZIP_TIME, level: 6 }]
+  return zipSync(tree, { mtime: ZIP_TIME })
+}
+
+/** The roots of the project's first connected repository, or the defaults. */
+async function rootsOf(tx: OrgTx, projectId: string): Promise<{ specsRoot: string; steeringRoot: string }> {
+  const rows = await tx.named('specs.repo_sync.roots')<{ specsRoot: string; steeringRoot: string }>`
+    select specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
+    where org_id = ${tx.orgId} and project_id = ${projectId} order by created_at, id limit 1`
+  return rows[0] ?? { specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }
+}
+
+export interface ArchiveEnv {
+  db: Db
+  events: SpecsEventContext
+}
+
+export interface Archive {
+  bytes: Uint8Array
+  fileName: string
+  projectId: string
+}
+
+/** One spec's archive (`<slug>.zip`), or the whole project's (`<project key>.zip`); 404 for a deleted spec or archived project. */
+export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsChangeActor, of: { specId: string } | { projectId: string }): Promise<Archive> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      let projectId: string
+      let specIds: string[] | null = null
+      if ('specId' in of) {
+        const rows = await tx.named('specs.repo_sync.archive.spec')<{ projectId: string }>`
+          select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${of.specId} and deleted_at is null`
+        if (!rows[0]) throw new ApiError('not_found')
+        projectId = rows[0].projectId
+        specIds = [of.specId]
+      } else projectId = of.projectId
+      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null })
+      const files = exportFiles(await rootsOf(tx, projectId), sel)
+      assertNoSecrets(files)
+      const bytes = zipFiles(files)
+      if (bytes.byteLength > REPO_SYNC_LIMITS.archiveBytes) {
+        throw new ApiError('limit_reached', 'The archive is larger than 50 MB: download the specs one at a time.', { details: { limit: 'archive_bytes', max: REPO_SYNC_LIMITS.archiveBytes } })
+      }
+      await recordSpecsEvent(tx, env.events, {
+        projectId,
+        verb: 'specs.repo.downloaded',
+        objectType: specIds ? 'spec' : 'spec_project',
+        objectId: specIds ? specIds[0]! : projectId,
+        ...(specIds ? { specId: specIds[0]! } : {}),
+        source: actor.source,
+        actorUserId: actor.userId,
+        data: { what: specIds ? 'spec' : 'project', files: files.length, bytes: bytes.byteLength },
+      })
+      const fileName = specIds ? `${sel.specs[0]!.slug}.zip` : `${sel.project.key.toLowerCase()}.zip`
+      return { bytes, fileName, projectId }
+    },
+    { userId: actor.userId, name: 'specs.repo_sync.archive' },
+  )
+}

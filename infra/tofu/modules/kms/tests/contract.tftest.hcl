@@ -68,3 +68,103 @@ run "short_deletion_window_is_refused" {
   }
   expect_failures = [var.deletion_window_days]
 }
+
+run "a_conformance_run_says_conformance" {
+  command = plan
+  variables {
+    env = "confab12cd"
+  }
+
+  assert {
+    condition     = local.conformance && local.tags["nexgile:env"] == "conformance"
+    error_message = "An OPS-17 conformance run (env conf<run>) tags its resources nexgile:env = conformance."
+  }
+}
+
+run "a_conformance_env_without_its_run_is_refused" {
+  command = plan
+  variables {
+    env = "conf"
+  }
+  expect_failures = [var.env]
+}
+
+run "a_conformance_env_longer_than_production_is_refused" {
+  command = plan
+  variables {
+    env = "conformance"
+  }
+  expect_failures = [var.env]
+}
+
+run "the_deploy_job_s_address_and_the_private_subnets_are_accepted" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.113.7/32", "198.51.100.0/24"]
+    subnet_ids    = ["subnet-a", "subnet-b"]
+  }
+}
+
+run "an_open_range_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["0.0.0.0/0"]
+  }
+  expect_failures = [var.allowed_cidrs]
+}
+
+run "a_range_wider_than_a_24_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.0.0/16"]
+  }
+  expect_failures = [var.allowed_cidrs]
+}
+
+run "a_private_address_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["10.20.0.5/32"]
+  }
+  expect_failures = [var.allowed_cidrs]
+}
+
+run "a_shared_or_link_local_address_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.113.7/32", "100.64.1.1/32", "169.254.169.254/32"]
+  }
+  expect_failures = [var.allowed_cidrs]
+}
+
+run "an_ipv6_range_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["2001:db8::/64"]
+  }
+  expect_failures = [var.allowed_cidrs]
+}
+
+run "a_bare_address_is_refused" {
+  command = plan
+  variables {
+    allowed_cidrs = ["203.0.113.7"]
+  }
+  expect_failures = [var.allowed_cidrs]
+}
+
+run "a_subnet_given_twice_is_refused" {
+  command = plan
+  variables {
+    subnet_ids = ["subnet-a", "subnet-a"]
+  }
+  expect_failures = [var.subnet_ids]
+}
+
+run "a_wildcard_subnet_is_refused" {
+  command = plan
+  variables {
+    subnet_ids = ["*"]
+  }
+  expect_failures = [var.subnet_ids]
+}

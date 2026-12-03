@@ -217,7 +217,8 @@ test('installs, updates and uninstalls marketplace servers, with secrets kept ou
     await expect(installedRow(window, 'Weather Tools')).toHaveAttribute('data-scope', 'global')
     await expect(installedRow(window, 'Notes Remote')).toHaveAttribute('data-scope', 'project')
     await expect(installedRow(window, 'Notes Remote').getByTestId('mcp-installed-path')).toHaveText(projectMcp)
-    await expect(window.getByText('hand-made')).toHaveCount(0)
+    // Only in the Installed list: the chat behind it suggests "What can I do with hand-made?"
+    await expect(window.getByTestId('mcp-installed-entry').filter({ hasText: 'hand-made' })).toHaveCount(0)
     await shot(window, 'installed')
 
     // AC2: a newer version in the registry → Update available; Update changes the package version.

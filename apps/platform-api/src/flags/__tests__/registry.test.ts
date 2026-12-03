@@ -35,8 +35,16 @@ describe('the registry', () => {
     const channels = channelGates()
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
-    // SAG-01: creating an agent job is also behind its own kill switch
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(id === 'specs.agentJobs.create' ? ['specs.enabled', 'specs.agent_drafting'] : ['specs.enabled'])
+    // SAG-01: creating an agent job is also behind its own kill switch; SPC-13: so is starting an export (downloads are
+    // not); HND-02: so is Run in cloud (reading and stopping runs are not)
+    const own: Record<string, string> = {
+      'specs.agentJobs.create': 'specs.agent_drafting',
+      'specs.exports.create': 'specs.repo_sync',
+      'specs.imports.create': 'specs.repo_sync',
+      'specs.imports.apply': 'specs.repo_sync',
+      'specs.cloudRuns.create': 'specs.run_in_cloud',
+    }
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])

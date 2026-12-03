@@ -1,0 +1,176 @@
+/**
+ * SPC-12 step 9: the fake's `_dev/pulls` routes change its pull requests and send the matching signed webhook (shaped
+ * like GitHub's, with installation 1001 and the repository), and its issue comment routes list, create and edit a pull
+ * request's comments with an installation token that has pull requests write.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { signAppJwt } from '../keys.ts'
+import { startFakeGitHub, type FakeGitHub } from '../server.ts'
+import { verifySignature } from '../webhooks.ts'
+
+setDefaultTimeout(30_000)
+
+const SECRET = 'dev-pulls-webhook-secret'
+interface Received { event: string; delivery: string; signed: boolean; body: Record<string, any> }
+let received: Received[] = []
+let answer = 202
+let target: ReturnType<typeof Bun.serve>
+let gh: FakeGitHub
+
+beforeAll(async () => {
+  target = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(req) {
+      const text = await req.text()
+      received.push({ event: req.headers.get('x-github-event') ?? '', delivery: req.headers.get('x-github-delivery') ?? '', signed: verifySignature(SECRET, text, req.headers.get('x-hub-signature-256')), body: JSON.parse(text) })
+      return new Response('ok', { status: answer })
+    },
+  })
+  gh = await startFakeGitHub({ port: 0, webhookSecret: SECRET, webhookTarget: `http://127.0.0.1:${target.port}/api/v1/webhooks/github` })
+})
+afterAll(async () => {
+  await gh.stop()
+  target.stop(true)
+})
+beforeEach(() => {
+  received = []
+  answer = 202
+})
+
+const dev = async (path: string, body?: unknown, method = 'POST') => {
+  const res = await fetch(`${gh.apiUrl}/_dev/pulls/${path}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  return { status: res.status, body: (await res.json()) as Record<string, any> }
+}
+const last = () => received.at(-1)!
+
+async function token(permissions?: Record<string, string>): Promise<string> {
+  const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
+  const res = await fetch(`${gh.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' }, body: permissions ? JSON.stringify({ permissions }) : undefined })
+  expect(res.status).toBe(201)
+  return ((await res.json()) as { token: string }).token
+}
+
+describe('_dev/pulls', () => {
+  it('opens a pull request, making its head branch, and sends pull_request opened signed, with installation 1001', async () => {
+    const res = await dev('acme-dev/specs-demo', { title: 'NEX-2 Implement the data models', head: 'nex-2-models', body: 'Closes NEX-2' })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ number: expect.any(Number), status: 202 })
+    expect(res.body.delivery).toBe(last().delivery)
+    expect(last()).toMatchObject({ event: 'pull_request', signed: true })
+    expect(last().body).toMatchObject({
+      action: 'opened',
+      number: res.body.number,
+      installation: { id: 1001 },
+      repository: { full_name: 'acme-dev/specs-demo' },
+      pull_request: { number: res.body.number, title: 'NEX-2 Implement the data models', body: 'Closes NEX-2', state: 'open', draft: false, head: { ref: 'nex-2-models' }, base: { ref: 'main' } },
+    })
+    // the head branch exists in the bare repository now
+    const branch = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/branches/nex-2-models`, { headers: { authorization: `token ${await token()}` } })
+    expect(branch.status).toBe(200)
+  })
+
+  it('opens a draft, marks it ready, edits it, closes it, and merges another', async () => {
+    const { body } = await dev('acme-dev/specs-demo', { title: 'Draft', head: 'nex-3-draft', draft: true })
+    expect(last().body.pull_request).toMatchObject({ draft: true })
+    await dev(`acme-dev/specs-demo/${body.number}/ready`, {})
+    expect(last().body).toMatchObject({ action: 'ready_for_review', pull_request: { draft: false } })
+    await dev(`acme-dev/specs-demo/${body.number}/edit`, { body: 'Now NEX-3' })
+    expect(last().body).toMatchObject({ action: 'edited', pull_request: { body: 'Now NEX-3' } })
+    await dev(`acme-dev/specs-demo/${body.number}/close`, {})
+    expect(last().body).toMatchObject({ action: 'closed', pull_request: { state: 'closed', merged: false } })
+    expect((await dev(`acme-dev/specs-demo/${body.number}/close`, {})).status).toBe(422)
+
+    const other = await dev('acme-dev/specs-demo', { title: 'To merge', head: 'nex-4-merge' })
+    await dev(`acme-dev/specs-demo/${other.body.number}/merge`, {})
+    expect(last().body).toMatchObject({ action: 'closed', pull_request: { state: 'closed', merged: true } })
+  })
+
+  it('sets the check rollup and sends check_suite naming the pull request', async () => {
+    const { body } = await dev('acme-dev/specs-demo', { title: 'Checks', head: 'nex-5-checks' })
+    await dev(`acme-dev/specs-demo/${body.number}/checks`, { conclusion: 'pending' })
+    expect(last()).toMatchObject({ event: 'check_suite', body: { action: 'requested', installation: { id: 1001 }, check_suite: { conclusion: null, head_branch: 'nex-5-checks', pull_requests: [{ number: body.number }] } } })
+    await dev(`acme-dev/specs-demo/${body.number}/checks`, { conclusion: 'failure' })
+    expect(last().body).toMatchObject({ action: 'completed', check_suite: { conclusion: 'failure', status: 'completed' } })
+    const runs = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/commits/${last().body.check_suite.head_sha}/check-runs`, { headers: { authorization: `token ${await token()}` } })
+    expect(((await runs.json()) as { check_runs: { name: string; conclusion: string }[] }).check_runs).toMatchObject([{ name: 'ci', conclusion: 'failure' }])
+    await dev(`acme-dev/specs-demo/${body.number}/checks`, { conclusion: 'success' })
+    expect(last().body.check_suite.conclusion).toBe('success')
+    expect((await dev(`acme-dev/specs-demo/${body.number}/checks`, { conclusion: 'maybe' })).status).toBe(400)
+  })
+
+  it('adds a review and sends pull_request_review submitted', async () => {
+    const { body } = await dev('acme-dev/specs-demo', { title: 'Review', head: 'nex-6-review' })
+    await dev(`acme-dev/specs-demo/${body.number}/reviews`, { state: 'APPROVED' })
+    expect(last()).toMatchObject({ event: 'pull_request_review', body: { action: 'submitted', review: { state: 'approved' }, pull_request: { number: body.number }, installation: { id: 1001 } } })
+    expect((await dev(`acme-dev/specs-demo/${body.number}/reviews`, { state: 'COMMENTED' })).status).toBe(400)
+  })
+
+  it('answers 502 with the change made when the webhook target refuses it', async () => {
+    answer = 500
+    const res = await dev('acme-dev/specs-demo', { title: 'Refused', head: 'nex-7-refused' })
+    expect(res.status).toBe(502)
+    expect(res.body).toMatchObject({ number: expect.any(Number), status: 500 })
+  })
+
+  it('refuses unknown repositories, numbers and routes, a missing title or head, and methods other than POST', async () => {
+    expect((await dev('acme-dev/nope', { title: 'x', head: 'y' })).status).toBe(404)
+    expect((await dev('acme-dev/specs-demo', { head: 'y' })).status).toBe(400)
+    expect((await dev('acme-dev/specs-demo', { title: 'x' })).status).toBe(400)
+    expect((await dev('acme-dev/specs-demo', { title: 'x', head: '../bad' })).status).toBe(422)
+    expect((await dev('acme-dev/specs-demo/99999/ready', {})).status).toBe(404)
+    expect((await dev('acme-dev/specs-demo/1/rebase', {})).status).toBe(404)
+    expect((await dev('acme-dev/specs-demo', undefined, 'GET')).status).toBe(405)
+    expect(received).toHaveLength(0)
+  })
+})
+
+describe('issue comments of a pull request', () => {
+  it('creates, lists and edits comments with pull requests write', async () => {
+    const { body } = await dev('acme-dev/specs-demo', { title: 'Comments', head: 'nex-8-comments' })
+    const t = await token()
+    const api = (path: string, init: RequestInit = {}) => fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/${path}`, { ...init, headers: { authorization: `token ${t}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' } })
+    const created = await api(`issues/${body.number}/comments`, { method: 'POST', body: JSON.stringify({ body: '<!-- nexgile-specs-links -->\nNEX-8' }) })
+    expect(created.status).toBe(201)
+    const comment = (await created.json()) as { id: number; body: string; user: { login: string } }
+    expect(comment.body).toContain('nexgile-specs-links')
+    expect(comment.user.login).toBe('nexgile-dev[bot]')
+
+    const listed = (await (await api(`issues/${body.number}/comments?per_page=100`)).json()) as { id: number }[]
+    expect(listed.map((c) => c.id)).toEqual([comment.id])
+
+    const edited = await api(`issues/comments/${comment.id}`, { method: 'PATCH', body: JSON.stringify({ body: '<!-- nexgile-specs-links -->\nNEX-8, NEX-9' }) })
+    expect(edited.status).toBe(200)
+    expect(((await edited.json()) as { body: string }).body).toContain('NEX-9')
+    expect(((await (await api(`issues/${body.number}/comments`)).json()) as { body: string }[]).map((c) => c.body)).toEqual(['<!-- nexgile-specs-links -->\nNEX-8, NEX-9'])
+
+    expect((await api(`issues/comments/987654321`, { method: 'PATCH', body: JSON.stringify({ body: 'x' }) })).status).toBe(404)
+    expect((await api(`issues/${body.number}/comments`, { method: 'POST', body: JSON.stringify({ body: '' }) })).status).toBe(422)
+    expect((await api(`issues/99999/comments`)).status).toBe(404)
+  })
+
+  it('refuses writes to a token with pull requests read only', async () => {
+    const { body } = await dev('acme-dev/specs-demo', { title: 'Read only', head: 'nex-9-read' })
+    const t = await token({ pull_requests: 'read', metadata: 'read' })
+    const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/issues/${body.number}/comments`, { method: 'POST', headers: { authorization: `token ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ body: 'x' }) })
+    expect(res.status).toBe(403)
+    const list = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/issues/${body.number}/comments`, { headers: { authorization: `token ${t}` } })
+    expect(list.status).toBe(200)
+  })
+})
+
+describe('a delaying fault (status 0)', () => {
+  it('waits delayMs, then answers as usual, for its number of requests', async () => {
+    const t = await token()
+    const graphql = () => fetch(`${gh.apiUrl}/graphql`, { method: 'POST', headers: { authorization: `token ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ query: '{ repository(owner: "acme-dev", name: "specs-demo") { nameWithOwner } }' }) })
+    const remove = gh.fault({ path: '/graphql', status: 0, delayMs: 300, times: 1 })
+    let started = performance.now()
+    const slow = await graphql()
+    expect(performance.now() - started).toBeGreaterThanOrEqual(290)
+    expect(await slow.json()).toEqual({ data: { repository: { nameWithOwner: 'acme-dev/specs-demo' } } })
+    started = performance.now()
+    expect((await graphql()).status).toBe(200)
+    expect(performance.now() - started).toBeLessThan(290)
+    remove()
+  })
+})

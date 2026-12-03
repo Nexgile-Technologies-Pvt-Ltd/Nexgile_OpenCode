@@ -5,6 +5,10 @@
  * for approval (else the first). A `?thread=` link (an inbox comment item, or a thread's **Copy link**) opens that
  * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
+ * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
+ * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
+ * where the spec stands with each connected repository, Export, Import and Download spec.
+ *
  * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
  * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
  * details (title, lock) are read here, once per document.
@@ -23,6 +27,10 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { nameOf } from '../approvals/model'
+import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
+import { RepoSyncStatus } from '../repo/RepoSyncStatus'
+import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specPath } from '../paths'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -35,6 +43,12 @@ import '../checks'
 import '../agent'
 // SPC-05: Comments
 import '../comments'
+// SPC-07: the Approvals tab
+import '../approvals'
+// SPC-06: the History tab
+import '../versions'
+// SPC-13: Download in the document toolbar
+import '../repo'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
@@ -115,7 +129,22 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     if (documentId) void loadDocument(false)
   }, [documentId, loadDocument])
 
-  useProjectEvents(org.orgId, project.id, () => void loadSpec(true))
+  // the repository line reads its status again on the same events (one stream for the page)
+  const [eventsSeen, setEventsSeen] = useState(0)
+  useProjectEvents(org.orgId, project.id, () => {
+    void loadSpec(true)
+    setEventsSeen((n) => n + 1)
+  })
+
+  // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
+  const { state: approvals } = useSpecApprovals(client, org.orgId, ready?.id ?? null)
+  const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
+  const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => nameOf(a.displayName, t('specs.approvals.someone'))) : []
+  const afterApproval = useCallback(() => {
+    void loadSpec(true)
+    // the lock: an approval locks the document, a reopen unlocks it
+    void loadDocument(true)
+  }, [loadSpec, loadDocument])
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
@@ -144,6 +173,18 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
               <dd data-spec-phase={phaseOf(ready)}>{t(phaseWords(ready).key, phaseWords(ready).values)}</dd>
             </div>
           </dl>
+          <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
+          {session && (
+            <SpecApprovalsBar
+              client={client}
+              orgId={org.orgId}
+              projectId={project.id}
+              specId={ready.id}
+              userId={session.user.id}
+              hrefOf={phase => specPath(org.slug, project.key, ready.slug, phase)}
+              onChanged={afterApproval}
+            />
+          )}
           {specDocumentKinds(ready).length === 0
             ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
             : (
@@ -173,10 +214,12 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                         key={doc.value.id}
                         orgId={org.orgId}
                         projectId={project.id}
+                        orgSlug={org.slug}
                         allowed={project.allowed}
                         specId={ready.id}
                         document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
                         approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
+                        approvedBy={approvedBy}
                         user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
                         onRightsChanged={onRightsChanged}
                       />

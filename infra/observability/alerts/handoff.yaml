@@ -1,0 +1,40 @@
+# Alerts as code for the cloud runs of work items (HND-02, apps/platform-api/src/handoff). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts, its promtool tests in tests/handoff.test.yaml, and
+# apps/platform-api/src/handoff/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, project, person, item, workspace or run id: `handoff_cloud_runs_total` counts runs
+# that ended by outcome, source and error code (a catalogued code, `none` or `other`). A run refused by the plan's quota
+# (`quota_exceeded`) is the organisation's limit working, not a failure, so the first rule leaves it out. Dead PLT-02
+# jobs of the kinds `handoff.dispatch`, `handoff.watchdog` and `handoff.resync` are ticketed by the "Dead jobs" rule.
+
+groups:
+  - name: handoff
+    rules:
+      - alert: HandoffCloudRunsFailing
+        expr: |
+          (
+            (
+              sum(increase(handoff_cloud_runs_total{job="nexgile-platform-api",outcome=~"failed|refused"}[1h]))
+              -
+              (sum(increase(handoff_cloud_runs_total{job="nexgile-platform-api",outcome="refused",error_code="quota_exceeded"}[1h])) or vector(0))
+            )
+            /
+            sum(increase(handoff_cloud_runs_total{job="nexgile-platform-api"}[1h]))
+          ) > 0.25
+          and
+          sum(increase(handoff_cloud_runs_total{job="nexgile-platform-api"}[1h])) >= 10
+        labels: { severity: ticket, owner: HND-02, service: nexgile-platform-api }
+        annotations:
+          title: Cloud runs failing
+          summary: 'More than 25% of the cloud runs that ended in the last hour failed or were refused (other than by the plan''s quota).'
+          description: 'People see the run end failed or refused on the work item, with a comment saying why. The handoff.run_finished lines carry the run ids and error codes; read them by error_code first.'
+          runbook_url: docs/runbooks/handoff-cloud-runs.md
+      - alert: HandoffRunnerUnavailable
+        expr: |
+          sum(increase(handoff_cloud_runs_total{job="nexgile-platform-api",error_code="runner_unavailable"}[15m])) > 5
+        labels: { severity: ticket, owner: HND-02, service: nexgile-platform-api }
+        annotations:
+          title: Cloud runs cannot reach their runner
+          summary: 'More than 5 cloud runs ended runner_unavailable in the last 15 minutes.'
+          description: 'Their workspace runner did not answer the start after 3 attempts, or the run was still not started after the runner start timeout and a minute. Check the runner and gateway alerts first.'
+          runbook_url: docs/runbooks/handoff-cloud-runs.md#runner-unavailable

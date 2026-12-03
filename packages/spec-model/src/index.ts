@@ -111,6 +111,7 @@ export {
 } from './tasks-md.ts';
 export {
   buildSyncFilesPrompt,
+  parseImplementedVerdict,
   parseSyncFilesReply,
   applySyncFiles,
   type SyncFilesVerdict,
@@ -141,6 +142,15 @@ export {
   explainSpecAgentDocumentReply,
   parseSpecAgentDocumentReply,
   checkSpecAgentJobRequest,
+  escapeUntrustedData,
+  untrustedAttr,
+  specAgentCheckoutProblem,
+  SPEC_AGENT_DIFF_STAT_PLACEHOLDER,
+  SPEC_AGENT_DIFF_MAX_FILES_DEFAULT,
+  SPEC_AGENT_DIFF_MAX_FILES_LIMIT,
+  type SpecAgentCheckoutRequest,
+  type SpecAgentCheckoutError,
+  type SpecAgentJobStart,
   type SpecAgentJobKind,
   type SpecAgentSteeringTarget,
   type SpecAgentTarget,
@@ -155,4 +165,23 @@ export {
   type SpecAgentJobError,
   type SpecAgentJobResult,
 } from './agent-jobs.ts';
+export {
+  ANALYZE_JOB_CATEGORIES,
+  ANALYZE_JOB_MAX_FINDINGS,
+  ANALYZE_JOB_MESSAGE_MAX_CHARS,
+  ANALYZE_JOB_REWRITE_MAX_CHARS,
+  ANALYZE_JOB_REPLY_SHAPE,
+  CHECK_AGAINST_CODE_MAX_ITEMS,
+  CHECK_ITEM_MAX_DETAIL_LINES,
+  CHECK_EVIDENCE_MAX_CHARS,
+  buildAnalyzeRequirementsJobPrompt,
+  parseAnalyzeRequirementsJobReply,
+  buildCheckAgainstCodePrompt,
+  parseCheckAgainstCodeReply,
+  applyCriterionRewrites,
+  type AnalyzeJobFinding,
+  type AnalyzeRewriteDropped,
+  type CheckItem,
+} from './agent-jobs-checks.ts';
 export { specMetaFromWorkflowState, specFlowFromMeta } from './spec-meta.ts';
+export { ORDER_KEY_DIGITS, ORDER_KEY_MAX_CHARS, isOrderKey, keyBetween, spreadKeys } from './order-key.ts';

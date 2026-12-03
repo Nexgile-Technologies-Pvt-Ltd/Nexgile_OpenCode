@@ -29,6 +29,8 @@ export interface SecurityHeaderInput {
   credentialed: boolean
   /** The route is `cors: 'any'` (it reads no cookie): every origin gets `*`, without credentials. */
   corsAny?: boolean
+  /** A module set the CORS headers of this answer itself (HND-01's `/mcp`): they are kept as they are. */
+  corsByModule?: boolean
 }
 
 export function applySecurityHeaders(headers: Headers, input: SecurityHeaderInput): void {
@@ -43,6 +45,8 @@ export function applySecurityHeaders(headers: Headers, input: SecurityHeaderInpu
     headers.set('Access-Control-Allow-Origin', '*')
     headers.delete('Access-Control-Allow-Credentials')
     headers.set('Access-Control-Expose-Headers', CORS_EXPOSED_HEADERS)
+  } else if (input.corsByModule) {
+    // The module checked the origin against its own list and set the headers (HND-01: MCP_ALLOWED_ORIGINS).
   } else if (isCorsOrigin(input.config, input.origin)) {
     headers.set('Access-Control-Allow-Origin', input.origin)
     headers.set('Access-Control-Allow-Credentials', 'true')
@@ -63,6 +67,12 @@ export function securityHeadersMiddleware(config: PlatformConfig): MiddlewareHan
       // Immutable headers (a fetched or redirect Response): copy it so the headers can be set.
       c.res = new Response(c.res.body, c.res)
     }
-    applySecurityHeaders(c.res.headers, { config, origin: c.req.header('origin'), credentialed, corsAny: c.get('corsAny') === true || c.get('route')?.cors === 'any' })
+    applySecurityHeaders(c.res.headers, {
+      config,
+      origin: c.req.header('origin'),
+      credentialed,
+      corsAny: c.get('corsAny') === true || c.get('route')?.cors === 'any',
+      corsByModule: c.get('corsByModule') === true,
+    })
   }
 }

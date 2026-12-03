@@ -156,6 +156,8 @@ test('a new chat starts on the model and effort chosen last, unless set to alway
       Object.assign(connection, { providerType: 'anthropic', authType: 'api_key', baseUrl: 'http://127.0.0.1:9', defaultModel: 'claude-opus-4-8', models: ['claude-opus-4-8', 'claude-sonnet-4-5'] })
       delete connection.customEndpoint
     }
+    // New chats start on the defaults unless the person turned "Always start new chats on the default" off
+    config.newSessionModelChoice = 'last'
     writeFileSync(configPath, JSON.stringify(config, null, 2))
     await first.app.close()
 

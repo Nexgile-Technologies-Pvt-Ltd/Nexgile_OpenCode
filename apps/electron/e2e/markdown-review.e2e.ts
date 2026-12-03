@@ -193,7 +193,9 @@ test('global Markdown preview: workbench uses the same review and edits the file
   const headingSizes = await dock.evaluate(element => ['h1', 'h2'].map(tag => parseFloat(getComputedStyle(element.querySelector(tag)!).fontSize)))
   expect(headingSizes[0]).toBeGreaterThan(headingSizes[1]!)
   await dock.getByRole('button', { name: 'Copy Markdown', exact: true }).click()
-  expect((await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n')).toBe(SPEC)
+  // The button copies with navigator.clipboard.writeText, which is asynchronous: the click returns a
+  // few milliseconds before the text reaches the clipboard. Wait for it, as the other Copy tests do
+  await expect.poll(async () => (await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n')).toBe(SPEC)
   const exported = join(profile.home, 'exported-notes.md')
   await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = (async () => ({ canceled: false, filePath: path })) as typeof dialog.showSaveDialog }, exported)
   await dock.getByRole('button', { name: 'Download Markdown', exact: true }).click()

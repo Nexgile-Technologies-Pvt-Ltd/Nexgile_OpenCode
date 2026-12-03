@@ -1,0 +1,403 @@
+/**
+ * Reading work items (SPC-10): the `spec_work_item` resolver (a key such as `NEX-12`, or an id, to its project), one item
+ * as the API answers it, its page (dependencies both ways, links, children, linked criteria) and the lists. Every query
+ * names the transaction's organisation as well as relying on row-level security, so a key of another organisation
+ * finds nothing.
+ */
+import type { OrgTx } from '@nexgile/db'
+import {
+  WORK_ITEM_KEY_PATTERN,
+  WORK_ITEM_REF_PATTERN,
+  workItemKey,
+  type WorkItem,
+  type WorkItemDependencyOrigin,
+  type WorkItemLink,
+  type WorkItemLinkKind,
+  type WorkItemLinkOrigin,
+  type WorkItemPriority,
+  type WorkItemStatus,
+  type WorkItemType,
+} from '@nexgile/platform-client'
+import { parseRequirements, parseBugfix } from '@nexgile/spec-model/grammar'
+import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
+import { ApiError } from '../../http/errors.ts'
+import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
+import { specsResolver } from '../authz.ts'
+import { isUuid, uuidArray } from './rules.ts'
+import type { StoredTaskRef } from './tasks-doc.ts'
+
+// ---- the resolver ----
+
+export interface ItemLocation {
+  id: string
+  projectId: string
+  specId: string | null
+}
+
+/**
+ * The item a key or an id names in the transaction's organisation, or null. An item of a deleted spec is not found
+ * (it comes back when the spec is restored); one of an archived project is found here and refused by the resolver.
+ */
+export async function findItem(tx: OrgTx, ref: string): Promise<ItemLocation | null> {
+  if (isUuid(ref)) {
+    const rows = await tx.named('specs.work_items.find_id')<ItemLocation>`
+      select w.id, w.project_id as "projectId", w.spec_id as "specId"
+      from work_items w left join specs s on s.id = w.spec_id and s.org_id = w.org_id
+      where w.id = ${ref} and w.org_id = ${tx.orgId} and s.deleted_at is null`
+    return rows[0] ?? null
+  }
+  if (!WORK_ITEM_KEY_PATTERN.test(ref)) return null
+  const dash = ref.lastIndexOf('-')
+  const rows = await tx.named('specs.work_items.find_key')<ItemLocation>`
+    select w.id, w.project_id as "projectId", w.spec_id as "specId"
+    from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+    left join specs s on s.id = w.spec_id and s.org_id = w.org_id
+    where p.org_id = ${tx.orgId} and p.key = ${ref.slice(0, dash)} and w.number = ${Number(ref.slice(dash + 1))} and s.deleted_at is null`
+  return rows[0] ?? null
+}
+
+/** The item a route names (404 when it is gone since `authorize()` resolved it). */
+export async function requireItem(tx: OrgTx, ref: string): Promise<ItemLocation> {
+  const found = await findItem(tx, ref)
+  if (!found) throw new ApiError('not_found')
+  return found
+}
+
+/**
+ * Register the `spec_work_item` resolver (a key or an id) and SPC-11's `spec_phase` (a phase of a project, by id);
+ * once per registry.
+ */
+export function registerWorkItemResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  if (!registry.get('spec_phase')) {
+    registry.register(
+      specsResolver('spec_phase', async (tx, id) => {
+        const rows = await tx.named('specs.authz.phase')<{ projectId: string }>`select project_id as "projectId" from spec_project_phases where id = ${id} and org_id = ${tx.orgId}`
+        return rows[0] ? { projectId: rows[0].projectId } : null
+      }),
+    )
+  }
+  if (registry.get('spec_work_item')) return
+  registry.register(
+    specsResolver(
+      'spec_work_item',
+      async (tx, ref) => {
+        const found = await findItem(tx, ref)
+        return found ? { projectId: found.projectId } : null
+      },
+      WORK_ITEM_REF_PATTERN,
+    ),
+  )
+}
+
+export const itemResource = (i: { params: { orgId: string; key: string } }): ResourceRef => ({ type: 'spec_work_item', id: i.params.key, orgId: i.params.orgId })
+
+// ---- one item ----
+
+export interface WorkItemRow {
+  id: string
+  orgId: string
+  number: number
+  projectId: string
+  projectKey: string
+  specId: string | null
+  title: string
+  status: WorkItemStatus
+  priority: WorkItemPriority
+  type: WorkItemType
+  assigneeId: string | null
+  assigneeName: string | null
+  assigneeFormer: boolean
+  parentId: string | null
+  parentNumber: number | null
+  phaseId: string | null
+  startDate: string | null
+  dueDate: string | null
+  labels: Array<{ id: string; name: string; colour: string }>
+  purpose: string
+  acceptance: string[]
+  outOfScope: string
+  requirementIds: string[]
+  blockedReason: string | null
+  blockedBy: string | null
+  blockedSource: 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'system' | null
+  canceledFrom: WorkItemStatus | null
+  /** The task line (`taskId`), with what the sync keeps about it (tasks-doc.ts); the API shows the line only. */
+  taskRef: StoredTaskRef | null
+  orderKey: string | null
+  detachedAt: Date | null
+  pendingLink: boolean
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+  version: number
+}
+
+const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
+  w.id, w.org_id as "orgId", w.number, w.project_id as "projectId", p.key as "projectKey", w.spec_id as "specId", w.title, w.status,
+  w.priority, w.type, w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
+  (w.assignee_user_id is not null and not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.assignee_user_id)) as "assigneeFormer",
+  w.parent_id as "parentId", wp.number as "parentNumber", w.phase_id as "phaseId", w.start_date::text as "startDate", w.due_date::text as "dueDate",
+  coalesce((select json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour) order by lower(l.name), l.id)
+            from work_item_label_links ll join work_item_labels l on l.id = ll.label_id and l.org_id = ll.org_id
+            where ll.org_id = w.org_id and ll.item_id = w.id), '[]'::json) as labels,
+  w.purpose, w.acceptance, w.out_of_scope as "outOfScope", w.requirement_ids::text[] as "requirementIds", w.blocked_reason as "blockedReason",
+  w.blocked_by as "blockedBy", w.blocked_source as "blockedSource", w.canceled_from as "canceledFrom", w.task_ref as "taskRef",
+  w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink", w.created_by as "createdBy",
+  w.created_at as "createdAt", w.updated_at as "updatedAt", w.version`
+
+const ITEM_FROM = (tx: OrgTx) => tx.fragment`
+  work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+  left join users ua on ua.id = w.assignee_user_id
+  left join work_items wp on wp.id = w.parent_id and wp.org_id = w.org_id`
+
+/** One item by id (any state), or null; `forUpdate` locks its row first. */
+export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<WorkItemRow | null> {
+  if (opts.forUpdate) {
+    const locked = await tx.named('specs.work_items.lock')<{ id: string }>`select id from work_items where id = ${id} and org_id = ${tx.orgId} for update`
+    if (!locked[0]) return null
+  }
+  const rows = await tx.named('specs.work_items.read')<WorkItemRow>`select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)} where w.id = ${id} and w.org_id = ${tx.orgId}`
+  return rows[0] ? normalise(rows[0]) : null
+}
+
+/** Items by id (any state; one query), in no particular order: a page of SPC-11's query reads its rows here. */
+export async function readItemsByIds(tx: OrgTx, ids: readonly string[]): Promise<WorkItemRow[]> {
+  if (ids.length === 0) return []
+  const rows = await tx.named('specs.work_items.read_many')<WorkItemRow>`
+    select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)} where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(ids)}::uuid[])`
+  return rows.map(normalise)
+}
+
+function normalise(r: WorkItemRow): WorkItemRow {
+  return { ...r, labels: r.labels ?? [], acceptance: Array.isArray(r.acceptance) ? r.acceptance : [], requirementIds: r.requirementIds ?? [] }
+}
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null)
+
+export const keyOf = (r: Pick<WorkItemRow, 'projectKey' | 'number'>): string => workItemKey(r.projectKey, r.number)
+
+/** An item as the API answers it. */
+export function itemJson(r: WorkItemRow): WorkItem {
+  return {
+    id: r.id,
+    key: keyOf(r),
+    number: r.number,
+    projectId: r.projectId,
+    specId: r.specId,
+    title: r.title,
+    status: r.status,
+    priority: r.priority,
+    type: r.type,
+    assigneeId: r.assigneeId,
+    assigneeName: r.assigneeName ? r.assigneeName.slice(0, 200) : null,
+    assigneeFormer: r.assigneeFormer,
+    parentId: r.parentId,
+    parentKey: r.parentNumber !== null && r.parentId ? workItemKey(r.projectKey, r.parentNumber) : null,
+    phaseId: r.phaseId,
+    startDate: r.startDate,
+    dueDate: r.dueDate,
+    labels: r.labels,
+    description: { purpose: r.purpose, acceptance: r.acceptance, outOfScope: r.outOfScope },
+    requirementIds: r.requirementIds,
+    blockedReason: r.blockedReason,
+    blockedBy: r.status === 'blocked' && r.blockedSource ? { userId: r.blockedBy, source: r.blockedSource } : null,
+    taskRef: r.taskRef ? { specId: r.taskRef.specId, documentId: r.taskRef.documentId, taskId: r.taskRef.taskId } : null,
+    orderKey: r.orderKey,
+    detachedAt: iso(r.detachedAt),
+    pendingLink: r.pendingLink,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    version: r.version,
+  }
+}
+
+// ---- the page of an item ----
+
+export interface DependencyView {
+  id: string
+  key: string
+  title: string
+  status: WorkItemStatus
+  origin: WorkItemDependencyOrigin
+}
+
+/** The items `itemId` waits for, and those waiting for it, in key order. */
+export async function dependenciesOf(tx: OrgTx, itemId: string): Promise<{ waitsFor: DependencyView[]; blocks: DependencyView[] }> {
+  const rows = await tx.named('specs.work_items.dependencies')<{ dir: 'waits' | 'blocks'; id: string; projectKey: string; number: number; title: string; status: WorkItemStatus; origin: WorkItemDependencyOrigin }>`
+    select 'waits' as dir, o.id, p.key as "projectKey", o.number, o.title, o.status, d.origin
+    from work_item_dependencies d join work_items o on o.id = d.waits_for_id and o.org_id = d.org_id join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
+    where d.org_id = ${tx.orgId} and d.item_id = ${itemId}
+    union all
+    select 'blocks' as dir, o.id, p.key as "projectKey", o.number, o.title, o.status, d.origin
+    from work_item_dependencies d join work_items o on o.id = d.item_id and o.org_id = d.org_id join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
+    where d.org_id = ${tx.orgId} and d.waits_for_id = ${itemId}
+    order by number`
+  const view = (r: (typeof rows)[number]): DependencyView => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status, origin: r.origin })
+  return { waitsFor: rows.filter((r) => r.dir === 'waits').map(view), blocks: rows.filter((r) => r.dir === 'blocks').map(view) }
+}
+
+export interface LinkRow {
+  id: string
+  itemId: string
+  kind: WorkItemLinkKind
+  ref: Record<string, unknown>
+  origin: WorkItemLinkOrigin
+  createdBy: string | null
+  createdAt: Date
+}
+
+export async function linksOf(tx: OrgTx, itemId: string): Promise<LinkRow[]> {
+  return tx.named('specs.work_items.links')<LinkRow>`
+    select id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt"
+    from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and unlinked_at is null
+    order by created_at, id`
+}
+
+export function linkJson(l: LinkRow): WorkItemLink {
+  const base = { id: l.id, origin: l.origin, createdBy: l.createdBy, createdAt: l.createdAt.toISOString() }
+  if (l.kind === 'pull_request') {
+    const r = l.ref as { repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null; headRef?: string | null; author?: string | null; updatedAt?: string | null; mergedAt?: string | null; staleSince?: string | null }
+    // SPC-12's fields once the pull request has been read (absent on a link never read)
+    const read = r.headRef !== undefined || r.staleSince !== undefined
+    return {
+      ...base,
+      kind: 'pull_request',
+      ref: {
+        repo: r.repo,
+        number: r.number,
+        url: r.url,
+        title: r.title ?? null,
+        state: (r.state ?? null) as never,
+        checks: (r.checks ?? null) as never,
+        review: (r.review ?? null) as never,
+        ...(read ? { headRef: r.headRef ?? null, author: r.author ?? null, updatedAt: r.updatedAt ?? null, mergedAt: r.mergedAt ?? null, staleSince: r.staleSince ?? null } : {}),
+      },
+    }
+  }
+  const r = l.ref as { workspaceId: string; threadId: string; url?: string | null }
+  return { ...base, kind: 'thread', ref: { workspaceId: r.workspaceId, threadId: r.threadId, url: r.url ?? null } }
+}
+
+export async function childrenOf(tx: OrgTx, itemId: string): Promise<Array<{ id: string; key: string; title: string; status: WorkItemStatus }>> {
+  const rows = await tx.named('specs.work_items.children')<{ id: string; projectKey: string; number: number; title: string; status: WorkItemStatus }>`
+    select c.id, p.key as "projectKey", c.number, c.title, c.status
+    from work_items c join spec_projects p on p.id = c.project_id and p.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.parent_id = ${itemId}
+    order by c.number limit 1000`
+  return rows.map((r) => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status }))
+}
+
+/** What the brief and the page say about the item's spec: its name, folder and documents. */
+export interface SpecInfo {
+  id: string
+  slug: string
+  title: string
+  type: string
+  /** The connected repository's specs folder (`.nexgile/specs` unless the connection says otherwise). */
+  specsRoot: string
+  documents: Array<{ kind: string; markdown: string }>
+}
+
+export async function specInfo(tx: OrgTx, specId: string): Promise<SpecInfo | null> {
+  const rows = await tx.named('specs.work_items.spec')<{ id: string; slug: string; title: string; type: string; specsRoot: string | null }>`
+    select s.id, s.slug, s.title, s.type, c.specs_root as "specsRoot"
+    from specs s left join spec_project_repositories c on c.id = s.repository_id and c.org_id = s.org_id
+    where s.id = ${specId} and s.org_id = ${tx.orgId} and s.deleted_at is null`
+  const spec = rows[0]
+  if (!spec) return null
+  const documents = await tx.named('specs.work_items.spec_documents')<{ kind: string; markdown: string }>`
+    select kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null order by kind`
+  return { id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, specsRoot: spec.specsRoot ?? '.nexgile/specs', documents }
+}
+
+/** The text of each criterion id in the spec's requirements (or bugfix) document now; null for one it does not have. */
+export function criteriaText(spec: SpecInfo | null, ids: readonly string[]): Array<{ id: string; text: string | null }> {
+  if (ids.length === 0) return []
+  const texts = new Map<string, string>()
+  for (const d of spec?.documents ?? []) {
+    const file = d.kind === 'requirements' ? parseRequirements(d.markdown) : d.kind === 'bugfix' ? parseBugfix(d.markdown) : null
+    for (const c of file?.criteria ?? []) if (!texts.has(c.id)) texts.set(c.id, c.text.slice(0, 4000))
+  }
+  const prefix = spec ? `${spec.slug}:` : null
+  return ids.map((id) => {
+    const own = prefix && id.startsWith(prefix) ? id.slice(prefix.length) : id
+    return { id, text: texts.get(own) ?? null }
+  })
+}
+
+// ---- lists ----
+
+export interface EventRow {
+  id: string
+  field: string
+  old: unknown
+  new: unknown
+  source: string
+  actorUserId: string | null
+  actorName: string | null
+  sourceRef: string | null
+  at: Date
+}
+
+/** An item's history, oldest first. */
+export async function listEvents(tx: OrgTx, itemId: string, page: { limit: number; cursor?: string }): Promise<{ items: EventRow[]; nextCursor: string | null }> {
+  const after = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.work_items.events')<EventRow & { us: string }>`
+    select e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at,
+           (extract(epoch from e.at) * 1000000)::bigint::text as us
+    from work_item_events e left join users u on u.id = e.actor_user_id
+    where e.org_id = ${tx.orgId} and e.item_id = ${itemId}
+      and (${after?.us ?? null}::bigint is null
+           or (e.at, e.id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by e.at, e.id
+    limit ${page.limit + 1}`
+  const more = rows.length > page.limit
+  const items = rows.slice(0, page.limit)
+  const last = items[items.length - 1]
+  return { items: items.map(({ us: _us, ...e }) => e), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
+}
+
+export interface CommentRow {
+  id: string
+  authorUserId: string | null
+  authorName: string | null
+  source: 'person' | 'agent' | 'automation' | 'mcp' | 'api'
+  body: string
+  createdAt: Date
+}
+
+/** An item's discussion, oldest first. */
+export async function listComments(tx: OrgTx, itemId: string, page: { limit: number; cursor?: string }): Promise<{ items: CommentRow[]; nextCursor: string | null }> {
+  const after = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.work_items.comments')<CommentRow & { us: string }>`
+    select c.id, c.author_user_id as "authorUserId", u.display_name as "authorName", c.source, c.body, c.created_at as "createdAt",
+           (extract(epoch from c.created_at) * 1000000)::bigint::text as us
+    from work_item_comments c left join users u on u.id = c.author_user_id
+    where c.org_id = ${tx.orgId} and c.item_id = ${itemId}
+      and (${after?.us ?? null}::bigint is null
+           or (c.created_at, c.id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by c.created_at, c.id
+    limit ${page.limit + 1}`
+  const more = rows.length > page.limit
+  const items = rows.slice(0, page.limit)
+  const last = items[items.length - 1]
+  return { items: items.map(({ us: _us, ...c }) => c), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
+}
+
+export function commentJson(c: CommentRow) {
+  return { id: c.id, authorUserId: c.authorUserId, authorName: c.authorName ? c.authorName.slice(0, 200) : null, source: c.source, body: c.body, createdAt: c.createdAt.toISOString() }
+}
+
+export function eventJson(e: EventRow) {
+  return { id: e.id, field: e.field, old: e.old ?? null, new: e.new ?? null, source: e.source as never, actorUserId: e.actorUserId, actorName: e.actorName ? e.actorName.slice(0, 200) : null, sourceRef: e.sourceRef ?? null, at: e.at.toISOString() }
+}
+
+/** Items by id with their keys (for messages naming a loop of dependencies). */
+export async function keysOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('specs.work_items.keys')<{ id: string; projectKey: string; number: number }>`
+    select w.id, p.key as "projectKey", w.number from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+    where w.org_id = ${tx.orgId} and w.id = any(${uuidArray(ids)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, workItemKey(r.projectKey, r.number)]))
+}

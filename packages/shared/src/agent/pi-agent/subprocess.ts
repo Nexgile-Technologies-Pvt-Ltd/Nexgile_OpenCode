@@ -99,8 +99,23 @@ export async function ensureSubprocess(this: PiAgent): Promise<void> {
     await this.subprocessReady;
     return;
   }
+  // A start already under way: wait for it. spawnSubprocess sets `subprocess` only after its
+  // awaits (credentials, provider env), so a second caller in that time started a second process:
+  // the chat's emoji reaction asks the session's agent just as its turn starts (#561), and the
+  // turn's prompt and the reaction went to two processes, one of them left running. (Checked
+  // after the process exists: the start's own requests once it is ready come back here.)
+  if (this.subprocessStarting) {
+    await this.subprocessStarting;
+    return;
+  }
 
-  await this.spawnSubprocess();
+  const starting = this.spawnSubprocess();
+  this.subprocessStarting = starting;
+  try {
+    await starting;
+  } finally {
+    if (this.subprocessStarting === starting) this.subprocessStarting = null;
+  }
 }
 
 /**

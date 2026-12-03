@@ -4,12 +4,13 @@
  * events), a new version that asks again or only shows the banner, and the runner gateway's upgrade.
  *
  * The world's own app has the allow-all gate (test/helpers/test-app.ts), so people sign in there; `gated` is an app on
- * the same database and clock with the real gate, as main.ts has. HND-01's `/mcp` does not exist yet: its case prints
- * that it waits for HND-01. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * the same database and clock with the real gate, as main.ts has. HND-01's `POST /mcp` (route auth 'oauth') is called
+ * with an HND-06 grant of a person who has not accepted. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ACCEPTED_DOCUMENTS, isNonJsonResponse, LEGAL_VERSIONS, LegalAcceptResponse, LegalRequiredResponse, ROUTES, type AcceptedDocument, type AnyRouteDef, type LegalVersion } from '@nexgile/platform-client'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { BASE, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { isRefused, RawWs } from '../../../scripts/lib/raw-ws.ts'
 import { splitByListener } from '../../http/bind-routes.ts'
@@ -126,13 +127,30 @@ describe('a person who has not accepted', () => {
     }
   })
 
-  test('/mcp waits for HND-01', () => {
-    const mcp = Object.values(ROUTES as Record<string, AnyRouteDef>).filter((r) => r.path === '/mcp' || r.path.startsWith('/mcp/'))
-    if (mcp.length === 0) {
-      console.log('[OPS-14] /mcp waits for HND-01: platform-api has no /mcp endpoint yet; HND-01 calls requireLegalAcceptance before any tool call')
-      return
-    }
-    throw new Error('/mcp exists now: add its legal_not_accepted case here (OPS-14)')
+  test('POST /mcp (HND-01) with an OAuth token: 403 legal_not_accepted with the three documents before any tool runs; after accepting, whoami answers', async () => {
+    // The sweep above takes the routes a session reaches; /mcp is the only route a person reaches with an OAuth token
+    expect(Object.entries(ROUTES as Record<string, AnyRouteDef>).filter(([, r]) => r.auth === 'oauth').map(([id, r]) => [id, r.method, r.path])).toEqual([['mcp.post', 'POST', '/mcp']])
+    const q = await newPerson('mcp')
+    const grant = await issueTestGrant({ db: w.t.db, userId: q.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const whoami = () =>
+      gated.fetch(`${BASE}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'whoami', arguments: {} } }),
+      })
+    const toolCalls = async () => (await w.t.admin`select count(*)::int as n from audit_events where action = 'mcp.tool_called' and details->>'grantId' = ${grant.grantId}`)[0]!.n as number
+    const refused = await whoami()
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { error: unknown }).error).toMatchObject({ code: 'legal_not_accepted', details: { required: everything.map((r) => ({ ...r, url: `/legal/${r.document}` })) } })
+    expect(await toolCalls()).toBe(0)
+    expect((await w.call(q, 'POST', '/api/v1/legal/accept', everything)).status).toBe(200)
+    const answered = await whoami()
+    expect(answered.status).toBe(200)
+    const body = (await answered.json()) as { result?: { isError?: boolean; structuredContent?: { user?: { id?: string } } } }
+    expect(body.result?.isError).toBeUndefined()
+    expect(body.result?.structuredContent?.user?.id).toBe(q.userId)
+    // The refused call ran no tool: the one that answered is the grant's only mcp.tool_called row
+    expect(await toolCalls()).toBe(1)
   })
 })
 

@@ -4,7 +4,9 @@
 # growth budget). Publishing is OPS-03.
 # The security job checks RUN-09's runner security profile (infra/runner/security/README.md), and the breakout
 # job runs RUN-09's break-out suite (infra/runner/breakout/run.sh) against the image with AppArmor loaded; run by
-# hand with jobs=security or jobs=breakout, each runs alone.
+# hand with jobs=security or jobs=breakout, each runs alone. The kill-switch job (OPS-16) starts the local stack
+# with workspaces in runner containers of this image and runs the web app's task kill switch case against it
+# (jobs=kill-switch runs it alone).
 name: Cloud runner image
 
 on:
@@ -32,7 +34,7 @@ on:
       jobs:
         description: "Which jobs to run"
         type: choice
-        options: [all, security, breakout]
+        options: [all, security, breakout, kill-switch]
         default: all
 
 permissions:
@@ -192,6 +194,120 @@ jobs:
           name: breakout-report
           path: breakout-report.json
           if-no-files-found: warn
+
+  # OPS-16's AC2 against `cloud:dev`: `cloud.tasks.start` off for one organisation makes a new message in an open
+  # project fail with feature_disabled within 30 s, the text and the connection kept, and back on it sends
+  # (apps/web/e2e/reconnect.e2e.ts, "the task kill switch"). A workspace reaches Running only in runner containers,
+  # so the stack runs with NEXGILE_DEV_RUNNERS=provider and this image (docs/cloud/local-stack.md, "Runner
+  # containers"), built from the image job's cache.
+  kill-switch:
+    name: task kill switch end to end (runner containers)
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'kill-switch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUNNER_IMAGE: nexgile/cloud-runner:dev
+      # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it
+      NEXGILE_DEV_RUNNERS: provider
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      # The Playwright test runner runs on Node (its request API does not work under Bun).
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Version
+        id: version
+        run: |
+          echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # The image job's cache, read only (that job writes it)
+      - name: Build the image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/Dockerfile.runner
+          platforms: linux/amd64
+          tags: ${{ env.RUNNER_IMAGE }}
+          load: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=cloud-runner-amd64
+          provenance: false
+
+      # Every workspace container runs with RUN-09's profile; cloud:dev's doctor checks it is loaded.
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      - name: Start the local stack (runner containers)
+        run: bun run cloud:dev --detach
+
+      - name: Task kill switch (Chromium)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: kill-switch
+        run: bun run test:e2e:web -- --project=chromium --grep "the task kill switch"
+
+      # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Stack status
+        if: failure()
+        run: bun run cloud:status || true
+
+      # The token and the stack's generated secrets must not reach an artifact (as in web-e2e.yml).
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results infra/.data/logs
+
+      - name: Upload the report, traces and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kill-switch-e2e-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 14
 
   image:
     name: image (${{ matrix.arch }})

@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
-import { roleAllows } from '../policy.ts'
-import { actionsOfScopes, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
+import { POLICY, roleAllows } from '../policy.ts'
+import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
 
 describe('scope registry', () => {
   test('names match ^[a-z_]+:[a-z_]+$, every scope maps to at least one known action, and API_TOKEN_SCOPES lists the same scopes', () => {
@@ -17,12 +17,13 @@ describe('scope registry', () => {
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
-  test('the OAuth scopes (HND-06): specs:read and specs:write, apart from the API token scopes, each mapping to spec actions', () => {
+  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions', () => {
     expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
     expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
     for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
       expect(name).toMatch(SCOPE_NAME)
-      expect(isScope(name)).toBe(false)
+      expect(isScope(name)).toBe(true)
+      expect([...actions] as string[]).toEqual([...SCOPES[name as keyof typeof SCOPES]])
       for (const a of actions) expect([name, a, isAction(a), a.startsWith('specs.')]).toEqual([name, a, true, true])
     }
     expect(OAUTH_SCOPE_ACTIONS['specs:read']).not.toContain('specs.workItem.write')
@@ -31,7 +32,8 @@ describe('scope registry', () => {
   test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {
     const order: OrgRole[] = ['viewer', 'editor', 'admin', 'owner']
     for (const info of API_TOKEN_SCOPES) {
-      const restricted = SCOPES[info.scope].filter((a) => !ORG_ROLES.every((r) => roleAllows(r, a)))
+      // an action decided inside a resource (a spec project's roles) depends on no organisation role
+      const restricted = SCOPES[info.scope].filter((a) => POLICY[a] !== 'resource' && !ORG_ROLES.every((r) => roleAllows(r, a)))
       const lowest = restricted.length === 0 ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
       expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
       expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
@@ -50,13 +52,16 @@ describe('scope registry', () => {
     expect(isScope('toString')).toBe(false)
   })
 
-  test('every session_or_token route names known scopes; no other route names any', () => {
+  test('every session_or_token route names known scopes, every oauth route OAuth scopes (HND-01: /mcp); no other route names any', () => {
     let tokenRoutes = 0
     for (const route of Object.values(ROUTES) as Array<{ id: string; auth: string; scopes?: readonly string[] }>) {
       if (route.auth === 'session_or_token') {
         tokenRoutes += 1
         expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
         for (const s of route.scopes ?? []) expect([route.id, s, isScope(s)]).toEqual([route.id, s, true])
+      } else if (route.auth === 'oauth') {
+        expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
+        for (const s of route.scopes ?? []) expect([route.id, s, isOAuthScope(s)]).toEqual([route.id, s, true])
       } else {
         expect([route.id, route.scopes ?? []]).toEqual([route.id, []])
       }

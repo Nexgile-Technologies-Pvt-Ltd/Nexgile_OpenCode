@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useRegisterModal } from '@/context/ModalContext'
 import { navigate, routes } from '@/lib/navigate'
-import { isWindows } from '@/lib/platform'
+import { hostIsWindows } from '@/lib/platform'
 import {
   STARTER_HOOK_CATEGORIES,
   STARTER_HOOKS,
@@ -54,8 +54,8 @@ export function StarterHooksDialog({ open, onOpenChange, workspaceId, workingDir
   const [adding, setAdding] = useState<string | null>(null)
   const [shown, setShown] = useState<string | null>(null)
   const { data, reload } = useHooksList(open ? workspaceId : null, workingDirectory)
-  // Hook commands run on this computer: pick the shell spelling for it
-  const platform = isWindows ? 'win32' : 'posix'
+  // Hook commands run where the host runs commands (the runner in the web app, WEB-12): its shell spelling
+  const platform = hostIsWindows ? 'win32' : 'posix'
 
   const added = useMemo(
     () => new Set((data?.hooks ?? []).filter(h => h.scope === scope).map(h => h.id)),

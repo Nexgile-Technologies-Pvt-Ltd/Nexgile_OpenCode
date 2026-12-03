@@ -17,6 +17,9 @@
  *    watch reads the workspace again on every reconnect: a changed role redraws the banner, and once the shared app
  *    runs, loads the page again so its screens get the new role too.
  *
+ * 6. When the preferences name no time zone, the time zone notice offers the browser's, once per workspace (WEB-12,
+ *    `TimeZoneNotice`), to an owner or editor (the runner refuses a viewer's changes), not in a creation's tab.
+ *
  * `document.title` is `<workspace name> · <organisation name>`.
  *
  * `/o/:orgSlug/agents/w/:workspaceId/creation` is the same page with `view="creation"` (`WorkspaceCreationPage`): a
@@ -33,6 +36,7 @@ import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
+import { hostFeatureFlags } from '../../host/feature-flags'
 import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
 import type { WorkspaceAccess } from '@/host/types'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
@@ -51,6 +55,7 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
+import { TimeZoneNotice } from './TimeZoneNotice'
 import { createWorkspaceMenu } from './workspace-menu'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
@@ -81,22 +86,22 @@ const watchCrash: NonNullable<WatchDeps['crash']> = {
 }
 
 /** The page's own words over the shared app: announced, with Retry focused when there is one. */
-function Overlay({ children, label }: { children: ReactNode; label: string }) {
+function Overlay({ children, kind }: { children: ReactNode; kind: string }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground backdrop-blur-sm" data-workspace-overlay={label}>
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground backdrop-blur-sm" data-workspace-overlay={kind}>
       {children}
     </div>
   )
 }
 
-function StatusOverlay({ label, title, description, onRetry }: { label: string; title: string; description?: string; onRetry?: () => void }) {
+function StatusOverlay({ kind, title, description, onRetry }: { kind: string; title: string; description?: string; onRetry?: () => void }) {
   const { t } = useTranslation()
   const retry = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (onRetry) retry.current?.focus()
   }, [onRetry])
   return (
-    <Overlay label={label}>
+    <Overlay kind={kind}>
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
         <div role="status" aria-live="polite" className="flex flex-col items-center gap-1">
           <p className="text-label-lg font-semibold">{title}</p>
@@ -274,6 +279,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   // WEB-08: the runner names a cloud browser's holder by the platform user id
   const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
+  // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
+  const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -295,26 +302,26 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const overlay = (() => {
     switch (screen) {
       case 'waking':
-        return phase === 'app' ? <StatusOverlay label="waking" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingDescription')} /> : null
+        return phase === 'app' ? <StatusOverlay kind="waking" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingDescription')} /> : null
       case 'wakingSlow':
-        return <StatusOverlay label="waking-slow" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingSlow')} onRetry={retry} />
+        return <StatusOverlay kind="waking-slow" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingSlow')} onRetry={retry} />
       case 'limited':
-        return <StatusOverlay label="limited" title={t('cloud.connect.limited')} description={t('cloud.connect.limitedDescription')} onRetry={retry} />
+        return <StatusOverlay kind="limited" title={t('cloud.connect.limited')} description={t('cloud.connect.limitedDescription')} onRetry={retry} />
       case 'error':
         return (
-          <Overlay label="error">
+          <Overlay kind="error">
             <ErrorScreen title={t('cloud.connect.lost')} message={t('cloud.connect.lostDescription', { code: watchSnap.lastCloseCode ?? '—' })} onRetry={retry} focusRetry />
           </Overlay>
         )
       case 'protocolError':
         return (
-          <Overlay label="protocol-error">
+          <Overlay kind="protocol-error">
             <ErrorScreen title={t('cloud.connect.protocolError')} message={t('cloud.connect.protocolErrorDescription')} onRetry={() => window.location.reload()} focusRetry />
           </Overlay>
         )
       case 'failed':
         return (
-          <Overlay label="failed">
+          <Overlay kind="failed">
             <div className="w-full max-w-xl rounded-lg border border-border bg-background p-6 shadow-elev-2">
               <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} onOpen={retry} />
             </div>
@@ -323,7 +330,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       case 'signIn':
       case 'gone':
       case 'notFound':
-        return <Overlay label="leaving"><LoadingScreen /></Overlay>
+        return <Overlay kind="leaving"><LoadingScreen /></Overlay>
       default:
         return null
     }
@@ -333,6 +340,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
+        {(access === 'owner' || access === 'editor') && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} />}
         <div className="relative min-h-0 flex-1">
           <WorkspaceAppPage
             connection={() => { throw new Error('the workspace page passes its host') }}
@@ -341,6 +349,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
             workspaceMenu={workspaceMenu}
             workspaceAccess={access}
             memberId={memberId}
+            featureFlags={featureFlags}
           />
         </div>
         {overlay}

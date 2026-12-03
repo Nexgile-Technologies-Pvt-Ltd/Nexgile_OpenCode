@@ -18,6 +18,7 @@ import {
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
+  APPROVAL_LIMITS,
   COMMENT_LIMITS,
   EGRESS_MAX_HOSTS,
   IDLE_STOP_MINUTES_DEFAULT,
@@ -25,6 +26,12 @@ import {
   IDLE_STOP_MINUTES_MIN,
   SECRET_VALUE_MAX_BYTES,
   SUGGESTION_LIMITS,
+  WORK_ITEM_LIMITS,
+  VERSION_LIMITS,
+  VIEW_LIMITS,
+  WORK_ITEM_QUERY_LIMITS,
+  REPO_SYNC_LIMITS,
+  SPEC_DOCUMENT_MAX_BYTES,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -117,9 +124,31 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.checks.*', 'SPC-08'],
+  ['specs.versions.*', 'SPC-06'],
+  ['specs.exports.*', 'SPC-13'],
+  ['specs.archives.*', 'SPC-13'],
+  ['specs.imports.*', 'SPC-13'],
+  ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
   ['specs.comments.*', 'SPC-05'],
+  ['specs.approvals.*', 'SPC-07'],
+  ['specs.phases.*', 'SPC-07'],
+  ['specs.workItems.*', 'SPC-10'],
+  ['specs.workItems.pullRequests', 'SPC-12'],
+  ['specs.workItems.groups', 'SPC-11'],
+  ['specs.workItems.bulk', 'SPC-11'],
+  ['specs.workItems.move', 'SPC-11'],
+  ['specs.workItems.myWork', 'SPC-11'],
+  ['specs.views.*', 'SPC-11'],
+  ['specs.phases.list', 'SPC-11'],
+  ['specs.phases.create', 'SPC-11'],
+  ['specs.phases.update', 'SPC-11'],
+  ['specs.phases.delete', 'SPC-11'],
+  ['specs.projects.settings', 'SPC-12'],
+  ['specs.projects.updateSettings', 'SPC-12'],
+  ['specs.repositories.rescan', 'SPC-12'],
+  ['specs.cloudRuns.*', 'HND-02'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -137,6 +166,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['billing.*', 'PLT-16'],
   ['sso.*', 'PLT-18'],
   ['oauth.*', 'HND-06'],
+  ['mcp.*', 'HND-01'],
   ['ops.*', 'OPS-10'],
 ]
 
@@ -155,13 +185,10 @@ export function routeOwner(id: string): string | null {
 
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
   { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
   { what: 'Project knowledge: files, bytes and indexing', variables: ['KNOWLEDGE_*'], owner: 'SAG-02' },
   { what: 'Feedback on specs', variables: ['FEEDBACK_*'], owner: 'SAG-05' },
-  { what: 'MCP calls from the desktop app, per person and per organisation', variables: ['MCP_*_PER_HOUR_*'], owner: 'HND-01' },
-  { what: 'Hand-off runs from the desktop app to Nexgile Cloud', variables: ['HND_CLOUD_RUN*'], owner: 'HND-02' },
 ]
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
@@ -200,6 +227,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   installation: 'GitHub installation',
   domain: 'domain',
   client: 'OAuth client',
+  repository: 'repository',
 }
 
 const code = (s: string) => `\`${s}\``
@@ -562,7 +590,8 @@ function specsArea(c: PlatformConfig): LimitArea {
     title: 'Specs',
     intro:
       'SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of ' +
-      '`specs.collab.ticket`), suggestions (SPC-04) and agent jobs (SAG-01); later SPC and SAG issues add theirs (see the last table).',
+      '`specs.collab.ticket`), suggestions (SPC-04), agent jobs (SAG-01) and cloud runs of work items (HND-02); later SPC ' +
+      'and SAG issues add theirs (see the last table).',
     limits: [
       row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
       row('Members', 'project', num(s.maxMembersPerProject), 'SPECS_MAX_MEMBERS_PER_PROJECT', 'members_per_project'),
@@ -601,11 +630,91 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Runs of the checks waiting for a thread', key: 'platform-api instance', limit: num(CHECKS_MAX_QUEUED), window: 'at once', over: `503 \`unavailable\` with \`Retry-After: ${CHECKS_RETRY_AFTER_SECONDS}\``, owner: 'SPC-08' },
       { what: 'Findings the checks list', key: 'request', limit: num(MAX_SPEC_CHECK_FINDINGS), window: '—', over: 'the rest are counted in `omitted`', owner: 'SPC-08' },
       ...agentRows(c),
+      ...mcpRows(c),
+      ...cloudRunRows(c),
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
       { what: 'One comment', key: 'comment', limit: `${num(COMMENT_LIMITS.bodyChars)} characters, ${num(COMMENT_LIMITS.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'SPC-05' },
       { what: 'Editing a comment', key: 'comment', limit: `${num(COMMENT_LIMITS.editDays)} days after it was written`, window: '—', over: '403 `edit_window_closed`', owner: 'SPC-05' },
+      { what: 'Review requests', key: 'phase of a spec', limit: '1', window: `${num(APPROVAL_LIMITS.reviewRequestMinutes)} min`, over: RATE_LIMITED, owner: 'SPC-07' },
+      { what: 'People asked in one review request', key: 'review request', limit: num(APPROVAL_LIMITS.reviewRequestPeople), window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      {
+        what: 'Approvals a phase needs (`required`)',
+        key: 'spec',
+        limit: `${num(APPROVAL_LIMITS.requiredMin)} to ${num(APPROVAL_LIMITS.requiredMax)}`,
+        window: '—',
+        over: '400 `validation_failed`; more than the people who may approve: 422 `not_enough_approvers`',
+        owner: 'SPC-07',
+      },
+      { what: 'People named in an approval policy (`approvers`)', key: 'spec', limit: num(APPROVAL_LIMITS.approvers), window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      { what: 'Approval note', key: 'approval', limit: `${num(APPROVAL_LIMITS.noteChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      { what: 'Reopen reason', key: 'reopen', limit: `${num(APPROVAL_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      { what: 'Work items', key: 'spec project', limit: num(WORK_ITEM_LIMITS.itemsPerProject), window: '—', over: reached('work_items_per_project'), owner: 'SPC-10' },
+      { what: 'Items a work item waits for', key: 'work item', limit: num(WORK_ITEM_LIMITS.dependenciesPerItem), window: '—', over: reached('dependencies_per_item'), owner: 'SPC-10' },
+      { what: 'Pull requests and threads linked to a work item', key: 'work item', limit: num(WORK_ITEM_LIMITS.linksPerItem), window: '—', over: reached('links_per_item'), owner: 'SPC-10' },
+      { what: 'Work item labels', key: 'spec project', limit: num(WORK_ITEM_LIMITS.labelsPerProject), window: '—', over: reached('labels_per_project'), owner: 'SPC-10' },
+      {
+        what: 'One work item',
+        key: 'work item',
+        limit: `title ${num(WORK_ITEM_LIMITS.titleChars)} characters, each description section ${bytes(WORK_ITEM_LIMITS.sectionBytes)}, ${num(WORK_ITEM_LIMITS.acceptanceLines)} acceptance lines, ${num(WORK_ITEM_LIMITS.labelsPerItem)} labels, Blocked reason ${num(WORK_ITEM_LIMITS.blockedReasonChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-10',
+      },
+      { what: 'Work item comments', key: 'work item', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_item'), owner: 'SPC-10' },
+      {
+        what: 'One work item query (list, groups, "My work")',
+        key: 'request',
+        limit: `${num(WORK_ITEM_QUERY_LIMITS.pageMax)} items a page (${num(WORK_ITEM_QUERY_LIMITS.pageDefault)} by default), ${num(WORK_ITEM_QUERY_LIMITS.valuesPerFilter)} values a filter, ${num(WORK_ITEM_QUERY_LIMITS.sortKeys)} sort keys, a cursor of ${num(WORK_ITEM_QUERY_LIMITS.cursorChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-11',
+      },
+      { what: 'Groups one count answers', key: 'request', limit: '1,000 people, phases or labels (the largest)', window: '—', over: '`truncated: true`', owner: 'SPC-11' },
+      { what: 'Items one bulk edit changes', key: 'request', limit: num(WORK_ITEM_QUERY_LIMITS.bulkItems), window: '—', over: '400 `validation_failed`', owner: 'SPC-11' },
+      { what: 'Personal saved views', key: 'person and spec project (or "My work")', limit: num(VIEW_LIMITS.personalPerProject), window: '—', over: reached('saved_views_per_person'), owner: 'SPC-11' },
+      { what: 'Shared saved views', key: 'spec project', limit: num(VIEW_LIMITS.sharedPerProject), window: '—', over: reached('shared_views_per_project'), owner: 'SPC-11' },
+      { what: 'Phases', key: 'spec project', limit: num(VIEW_LIMITS.phasesPerProject), window: '—', over: reached('phases_per_project'), owner: 'SPC-11' },
+      { what: 'A saved view or a phase', key: 'view or phase', limit: `name ${num(VIEW_LIMITS.nameChars)} characters; a view's query and layout 16 KB each, ${num(VIEW_LIMITS.columns)} columns`, window: '—', over: '400 `validation_failed`', owner: 'SPC-11' },
+      { what: 'Work item comments written', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-10' },
+      { what: 'Work item brief (`?include=brief`)', key: 'work item', limit: `${bytes(WORK_ITEM_LIMITS.briefBytes)}; ${num(WORK_ITEM_LIMITS.briefSectionMs / 1000)} s per added section`, window: '—', over: 'the text is cut with a note; a slower or failing section is left out and logged', owner: 'SPC-10' },
+      { what: 'Version names (naming the current state, naming or renaming a version)', key: 'person', limit: num(VERSION_LIMITS.namesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version compares', key: 'person', limit: num(VERSION_LIMITS.comparesPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'Version restores (a document, or a spec to a point in time)', key: 'person', limit: num(VERSION_LIMITS.restoresPerMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-06' },
+      { what: 'A version name', key: 'version', limit: `${num(VERSION_LIMITS.nameChars)} characters, unique in its document`, window: '—', over: '400 `validation_failed`; 409 `name_taken`', owner: 'SPC-06' },
+      { what: 'Exports to a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.exportsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `exports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Running exports', key: 'spec project and repository', limit: '1', window: 'at once', over: '409 `export_running` with the running export and who started it', owner: 'SPC-13' },
+      {
+        what: 'One export, or one archive',
+        key: 'export',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, paths of ${num(REPO_SYNC_LIMITS.pathChars)} characters`,
+        window: '—',
+        over: `${reached('specs_per_export')} or ${code('files_per_export')}`,
+        owner: 'SPC-13',
+      },
+      { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
+      { what: 'An export left running', key: 'export', limit: `${num(REPO_SYNC_LIMITS.abandonedAfterMinutes)} minutes after its last step`, window: 'the next export, or the hourly sweep', over: '`failed` with `error: abandoned`, which frees the project and repository', owner: 'SPC-13' },
+      { what: 'Import previews from a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.importsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Applying an import', key: 'spec project and repository', limit: '1', window: 'at once, and none while an export runs', over: '409 `export_running` (`details.reason`: `import_running` for another apply)', owner: 'SPC-13' },
+      {
+        what: 'One import',
+        key: 'import',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, ${bytes(REPO_SYNC_LIMITS.importTextBytes)} of text`,
+        window: '—',
+        over: `422 ${code('import_too_large')} (${code('details.limit')}: ${code('specs_per_import')}, ${code('files_per_import')} or ${code('import_text_bytes')})`,
+        owner: 'SPC-13',
+      },
+      { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
+      {
+        what: 'Versions of a document',
+        key: 'document',
+        limit: withVariable(num(c.specsVersions.maxPerDocument), 'SPECS_MAX_VERSIONS_PER_DOCUMENT'),
+        window: 'hourly retention job',
+        over: `the oldest unnamed automatic versions are deleted first; past ${num(c.specsVersions.keepAllDays)} days one is kept per hour, past ${num(c.specsVersions.keepHourlyDays)} days one per day`,
+        owner: 'SPC-06',
+        variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'],
+      },
       collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
       collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),
@@ -616,6 +725,39 @@ function specsArea(c: PlatformConfig): LimitArea {
       collab('Offline edits sent without asking', 'person', `${num(k.offlineMaxDays)} days`, 'SPECS_COLLAB_OFFLINE_MAX_DAYS', '—', 'older offline edits wait for the person to send or discard them'),
     ],
   }
+}
+
+/** HND-01's Specs MCP endpoint (`POST /mcp`): the person's requests across apps, and each app's (OAuth grant's) tool calls. */
+function mcpRows(c: PlatformConfig): Limit[] {
+  const m = c.mcp
+  const row = (what: string, key: string, value: number, variable: string): Limit => ({ what, key, limit: withVariable(num(value), variable), window: '1 hour', over: RATE_LIMITED, owner: 'HND-01', variables: [variable] })
+  return [
+    row('MCP requests (`POST /mcp`), every app together', 'person', m.callsPerHourPerUser, 'MCP_CALLS_PER_HOUR_PER_USER'),
+    row('MCP tool calls of one app', 'OAuth grant', m.callsPerHourPerGrant, 'MCP_CALLS_PER_HOUR_PER_GRANT'),
+    row('MCP tool calls that change something (status, links, comments, suggestions) of one app', 'OAuth grant', m.writesPerHourPerGrant, 'MCP_WRITES_PER_HOUR_PER_GRANT'),
+  ]
+}
+
+/** HND-02's cloud runs of work items: each refusal of the person's hour, active runs and the day's budget is counted in `handoff_budget_refusals_total{limit}`. */
+function cloudRunRows(c: PlatformConfig): Limit[] {
+  const h = c.handoff
+  const usd = (n: number) => `${n.toFixed(2)} USD`
+  const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'HND-02', variables: [variable] })
+  return [
+    row("A cloud run's budget when the request names none", 'run', usd(h.defaultBudgetUsd), 'HND_CLOUD_RUN_DEFAULT_BUDGET_USD', '—', 'the runner stops the thread at it: the run ends `stopped` / `budget_reached`'),
+    row("A cloud run's budget", 'run', usd(h.maxBudgetUsd), 'HND_CLOUD_RUN_MAX_BUDGET_USD', '—', '422 `budget_invalid` (`details.max`)'),
+    row('Cloud runs a person starts', 'person', num(h.personRunsPerHour), 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR', '1 h', RATE_LIMITED),
+    row('Cloud runs not final', 'organisation', num(h.activePerOrg), 'HND_CLOUD_RUNS_ACTIVE_PER_ORG', 'at once', '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`)'),
+    row(
+      'Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final)',
+      'organisation',
+      usd(h.orgDailyBudgetUsd),
+      'HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD',
+      '1 day (UTC)',
+      '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`)',
+    ),
+    { what: 'Cloud runs not final', key: 'work item', limit: '1', window: 'at once', over: '409 `run_active`, naming who started it', owner: 'HND-02' },
+  ]
 }
 
 /** SAG-01's agent jobs: each refusal is counted in `specs_agent_limit_refusals_total{limit}`. */

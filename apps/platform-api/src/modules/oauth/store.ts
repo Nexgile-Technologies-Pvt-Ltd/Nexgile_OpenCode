@@ -402,13 +402,17 @@ export interface CodeExchange {
   userAgent: string | null
 }
 
-/** The grant's `last_client_info`: the client's `User-Agent` (200 characters at most), written when it changed. */
+/**
+ * The grant's `last_client_info`: the client's `User-Agent` (200 characters at most), written when it changed. Merged
+ * into the object, so the MCP client's name and version that HND-01's `/mcp` keeps there (`mcpClient`) stay.
+ */
 async function recordClientInfo(tx: Tx, grantId: string, userAgent: string | null): Promise<void> {
   const ua = userAgent?.trim().slice(0, 200)
   if (!ua) return
   const info = { userAgent: ua }
   await tx.named('oauth.grant.client_info')`
-    update oauth_grants set last_client_info = ${info}::jsonb where id = ${grantId} and last_client_info is distinct from ${info}::jsonb`
+    update oauth_grants set last_client_info = coalesce(last_client_info, '{}'::jsonb) || ${info}::jsonb
+    where id = ${grantId} and (last_client_info ->> 'userAgent') is distinct from ${ua}`
 }
 
 interface CodeRow extends Holder {

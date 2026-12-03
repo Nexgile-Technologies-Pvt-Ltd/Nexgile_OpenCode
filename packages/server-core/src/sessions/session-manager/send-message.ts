@@ -64,7 +64,7 @@ import { parseReplyRef, replyTurnNote } from '@nexgile/shared/sessions/reply-to'
 import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
-import { personReactionsTurnNote } from './reactions'
+import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 
 /**
  * A person's reply to an earlier message: the checked reference stored on their message (never on
@@ -398,8 +398,10 @@ export async function sendAdmittedMessage(
       status: delivery.shouldQueue ? 'queued' : 'accepted',
       optimisticMessageId: options?.optimisticMessageId
     }, managed.workspace.id)
-    // The agent's emoji reaction to the person's message (in the background)
-    if (!_isAuthRetry && !activationResend) void this.reactToPersonMessage(managed, userMessage, options?.optimisticMessageId)
+    // The agent's emoji reaction to the person's message (in the background). A steered message
+    // goes into the running turn as it is, so it gets its reaction now; a queued one gets it when
+    // its own turn's prompt has passed the hooks that may refuse it (#561, below).
+    if (steered && !_isAuthRetry && !activationResend) void this.reactToPersonMessage(managed, userMessage, options?.optimisticMessageId)
 
     if (delivery.shouldQueue) {
       // Push for FIFO replay on next onProcessingStopped tick. Same shape
@@ -474,8 +476,6 @@ export async function sendAdmittedMessage(
       status: 'accepted',
       optimisticMessageId: options?.optimisticMessageId
     }, managed.workspace.id)
-    // The agent's emoji reaction to the person's message (in the background)
-    if (!_isAuthRetry && !activationResend) void this.reactToPersonMessage(managed, userMessage, options?.optimisticMessageId)
 
     // If this is the first user message and no title exists, set one immediately
     // AI generation will enhance it later, but we always have a title from the start
@@ -610,7 +610,8 @@ export async function sendAdmittedMessage(
   managed.lastSentOptions = options
   const replayedIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) : undefined
   if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
-  managed.lastSentMessageIds = replayedIds ?? [userMessage.id]
+  const sentMessageIds = replayedIds ?? [userMessage.id]
+  managed.lastSentMessageIds = sentMessageIds
 
   // Capture the generation to detect if a new request supersedes this one.
   // This prevents the finally block from clobbering state when a follow-up message arrives.
@@ -897,10 +898,22 @@ export async function sendAdmittedMessage(
     // A /compact turn takes no context: text around it would become compaction instructions (a
     // task's spec then goes with the next turn).
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
+    // The agent's emoji reaction to the person's messages this turn takes (in the background), once
+    // its prompt has passed the hooks that may refuse it: a prompt a hook refused reaches no model,
+    // not even the one picking the emoji (#561). Not again for a resend of the same turn.
+    const reactTo = _isAuthRetry || activationResend || isCompactCommand
+      ? []
+      : sentMessageIds.map(id => managed.messages.find(m => m.id === id)).filter((m): m is Message => !!m && wantsAgentReactionTo(managed, m))
+    const onPromptAccepted = reactTo.length > 0
+      ? () => {
+          for (const m of reactTo) void this.reactToPersonMessage(managed, m, m === userMessage ? options?.optimisticMessageId : undefined)
+        }
+      : undefined
     const chatOptions: ChatOptions = {
       ...(thinkingOverride ? { thinkingOverride } : {}),
       ...(sessionContext ? { sessionContext } : {}),
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
+      ...(onPromptAccepted ? { onPromptAccepted } : {}),
     }
 
     if (commandShellPlan && agent.expandCommandShell) {

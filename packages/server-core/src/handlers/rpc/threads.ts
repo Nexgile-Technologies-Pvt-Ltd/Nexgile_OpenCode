@@ -236,6 +236,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     // THR-23: a project's notifications (the desktop app's native ones), and where the person is.
     notify: (notification) => sessionRuntimeHooks.notifyThreads?.(notification),
     focus: () => sessionRuntimeHooks.threadsFocus?.() ?? { focused: false, clientId: null },
+    // HND-02: a work item thread's changes, for the platform (only the cloud runner installs the hook, maybe after
+    // the service was made, so it is read at each change).
+    get workItemChanged() {
+      return sessionRuntimeHooks.workItemThreadChanged
+    },
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.

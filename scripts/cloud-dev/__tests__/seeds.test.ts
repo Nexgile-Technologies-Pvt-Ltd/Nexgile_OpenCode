@@ -242,8 +242,9 @@ describe('registry', () => {
     expect([...RESERVED_SEED_NAMES]).toEqual(['orgs-and-members', 'github-installation', 'workspace', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
     // orgs-and-members: PLT-04 (its test is apps/platform-api/test/seed-orgs-and-members.integration.ts);
     // github-installation: PLT-05 (apps/platform-api/test/seed-github-installation.integration.ts);
-    // spec-project: SPC-01 (apps/platform-api/test/seed-spec-project.integration.ts)
-    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members', 'github-installation', 'spec-project', 'isolation-fixtures'])
+    // spec-project: SPC-01 (apps/platform-api/test/seed-spec-project.integration.ts);
+    // spec-work-items: SPC-10 (apps/platform-api/test/seed-spec-work-items.integration.ts)
+    expect(SEEDS.map(s => s.name)).toEqual(['github-fixtures', 'runner-fake-llm', 'object-storage-buckets', 'orgs-and-members', 'github-installation', 'spec-project', 'spec-work-items', 'isolation-fixtures'])
     expect(SEEDS.find(s => s.name === 'github-fixtures')!.services).toEqual(['fake-github'])
     expect(SEEDS.find(s => s.name === 'github-installation')!).toMatchObject({ services: ['fake-github'], dependsOn: ['orgs-and-members', 'github-fixtures'] })
     // it runs after both seeds it needs
@@ -253,6 +254,9 @@ describe('registry', () => {
     // spec-project needs the people, and comes after github-installation so it can connect acme-dev/specs-demo
     expect(SEEDS.find(s => s.name === 'spec-project')!).toMatchObject({ dependsOn: ['orgs-and-members'] })
     expect(order.indexOf('spec-project')).toBeGreaterThan(order.indexOf('github-installation'))
+    // spec-work-items turns the demo spec's task lines into items
+    expect(SEEDS.find(s => s.name === 'spec-work-items')!).toMatchObject({ dependsOn: ['spec-project'] })
+    expect(order.indexOf('spec-work-items')).toBeGreaterThan(order.indexOf('spec-project'))
   })
 })
 

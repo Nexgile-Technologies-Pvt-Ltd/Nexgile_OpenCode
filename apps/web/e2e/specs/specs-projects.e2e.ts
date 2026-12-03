@@ -279,7 +279,8 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   await expect(viewerRole).toHaveValue('viewer')
   expect(await viewerRole.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expect(memberRow(admin.page, team.owner.userId).locator('select[data-member-role]')).toHaveCount(0)
-  await expect(admin.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories')])
+  // SPC-12 added Pull requests for whoever manages the project or its repositories
+  await expect(admin.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories'), en('specs.project.settings.pullRequests')])
   await expectNoSeriousViolations(admin.page)
 
   // An organisation editor who is the project's Admin manages its members, but has no invite link
@@ -333,7 +334,7 @@ test('the last owner cannot step down: the sentence shows and nothing changes; w
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
   await expect(mine).toHaveValue('editor')
   expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
-  await expect(page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories')])
+  await expect(page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories'), en('specs.project.settings.pullRequests')])
   expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
   const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })
   expect(detail.myRole).toBe('admin')
@@ -468,6 +469,8 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: `Inbox ${hex()}`, key: 'IN' })
   await createSpec(team, project.id, { name: 'Inbox target', type: 'feature' })
+  // SPC-10's item page reads the item: IN-1 is real
+  await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Inbox item' } })
   // SPC-04, SPC-05 and SPC-10 add the specs.* types to PLT-12's catalogue: until then the items come from the test
   const now = Date.now()
   const item = (n: number, type: string, payload: Record<string, unknown>): NotificationItem => ({
@@ -483,7 +486,7 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   })
   const items = [
     item(1, 'specs.comment.mentioned', { title: 'Mentioned in design', projectKey: 'IN', specSlug: 'inbox-target', documentKind: 'design', threadId: 'thread_e2e_1' }),
-    item(2, 'specs.work_item.assigned', { title: 'Assigned IN-7', projectKey: 'IN', itemKey: 'IN-7' }),
+    item(2, 'specs.work_item.assigned', { title: 'Assigned IN-1', projectKey: 'IN', itemKey: 'IN-1' }),
     item(3, 'specs.suggestion.created', { title: 'Bad slug', projectKey: 'IN', specSlug: 'Not a slug!', documentKind: 'requirements' }),
   ]
   await page.route(/\/api\/v1\/me\/notifications\?/, async (route) => {
@@ -501,7 +504,7 @@ test('specs inbox items: a comment opens its document with the thread, a work it
 
   await openInbox()
   await expect(link('Mentioned in design')).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, 'IN', 'inbox-target', 'design')}?thread=thread_e2e_1`)
-  await expect(link('Assigned IN-7')).toHaveAttribute('href', specsPaths.item(team.orgSlug, 'IN', 'IN-7'))
+  await expect(link('Assigned IN-1')).toHaveAttribute('href', specsPaths.item(team.orgSlug, 'IN', 'IN-1'))
   await expect(link('Bad slug')).toHaveAttribute('href', specsPaths.project(team.orgSlug, 'IN'))
   await expectNoSeriousViolations(page)
 
@@ -514,9 +517,9 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await expect(page.locator('[data-comment-thread-view]')).toHaveCount(0)
 
   await openInbox()
-  await link('Assigned IN-7').click()
-  await expect(page).toHaveURL(`${stack.web}${specsPaths.item(team.orgSlug, 'IN', 'IN-7')}`)
-  await expect(page.locator('[data-route-owner="SPC-10"]')).toBeVisible()
+  await link('Assigned IN-1').click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.item(team.orgSlug, 'IN', 'IN-1')}`)
+  await expect(page.locator('[data-work-item]')).toHaveAttribute('data-work-item', 'IN-1')
 
   await openInbox()
   await link('Bad slug').click()

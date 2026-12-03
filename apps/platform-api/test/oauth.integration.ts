@@ -18,10 +18,8 @@ import { createHash } from 'node:crypto'
 import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { Tx } from '@nexgile/db'
-import { defineRoute, FIRST_PARTY_CLIENT_ID, OAuthTokenResponse, ROUTES, type OAuthScope } from '@nexgile/platform-client'
-import { z } from 'zod'
+import { FIRST_PARTY_CLIENT_ID, OAuthTokenResponse, type OAuthScope } from '@nexgile/platform-client'
 import { parseOAuthProbeArgs, runOAuthProbe } from '../scripts/oauth-probe.ts'
-import type { OAuthPrincipal } from '../src/http/context.ts'
 import { runAdmin } from '../src/admin/cli.ts'
 import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
@@ -241,7 +239,9 @@ describe('POST /api/v1/oauth/register', () => {
     // Refused registrations count toward the hour too, so probing redirect URIs cannot go on for ever.
     expect((await register({ ...CLIENT, redirect_uris: ['http://evil.example/cb'] }, ip)).status).toBe(429)
     expect((await register(CLIENT, '10.77.1.2')).status).toBe(201)
-    w.clock.now += 3601_000
+    // The count is a sliding window: in the first tenth of the next hour, the previous hour's 10 still fill it.
+    // An hour and six minutes on, the address registers again
+    w.clock.now += 3_961_000
     expect((await register(CLIENT, ip)).status).toBe(201)
   })
 
@@ -1134,26 +1134,11 @@ describe('Connected apps, controls and deletion (M3)', () => {
  * client ID metadata document, and the desktop's two flows from `packages/shared/src/auth/oauth.ts` unchanged. The
  * server answers at `https://specs.nexgile.test` (the desktop's discovery fetches only https, non-private hosts), served
  * in process: the global fetch sends that host to the app and everything else (the fake identity provider, the
- * desktop's loopback callback server) to the network. A probe `oauth` route stands at `/mcp` until HND-01 puts the MCP
- * endpoint there; `openUrl` is replaced (mock.module) by the browser step of `approveConsentForTest`.
+ * desktop's loopback callback server) to the network. HND-01's MCP endpoint answers at `/mcp` (its `whoami` tool names
+ * the token's person, and the desktop's two sign-ins end with `list_work_items`); `openUrl` is replaced (mock.module) by the browser step of `approveConsentForTest`.
  */
 describe('clients signing in end to end (M2)', () => {
   const HOST = 'https://specs.nexgile.test'
-  const probe = defineRoute({
-    id: 'probe.mcp',
-    method: 'GET',
-    path: '/mcp',
-    response: z.strictObject({ userId: z.string(), clientId: z.string(), resource: z.string(), scopes: z.array(z.string()) }),
-    auth: 'oauth',
-    scope: 'user',
-    scopes: ['specs:read', 'specs:write'],
-  })
-  const probeHandler = {
-    authz: async (ctx: { principal: { kind: string } }) => (ctx.principal.kind === 'oauth' ? 'allow' : 'deny'),
-    rateLimit: { key: 'user', limit: 100, windowSeconds: 60 },
-    audit: null,
-    handle: async (ctx: { principal: OAuthPrincipal }) => ({ userId: ctx.principal.userId, clientId: ctx.principal.clientId, resource: ctx.principal.resource, scopes: [...ctx.principal.scopes] }),
-  }
   let desk: WorldApp
   let browser: (url: string) => Promise<void> = async () => {
     throw new Error('no browser step set')
@@ -1161,7 +1146,28 @@ describe('clients signing in end to end (M2)', () => {
   const realFetch = globalThis.fetch
   const deskFetch = (url: string | URL, init?: RequestInit) => desk.fetch(String(url), init)
   const verifyDesk = (token: string) => desk.deps.oauth.verifier.verifyAccessToken(token, `${HOST}/mcp`)
-  const callMcp = (token?: string) => desk.fetch(`${HOST}/mcp`, token ? { headers: { authorization: `Bearer ${token}` } } : {})
+  /** `tools/call whoami` on HND-01's MCP endpoint, with `token` when given. */
+  const callMcp = (token?: string) =>
+    desk.fetch(`${HOST}/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': '2025-06-18',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'whoami', arguments: {} } }),
+    })
+  /** HND-01: the desktop's sign-in ends with `tools/call list_work_items`; a new person has no items. */
+  const listWorkItems = async (token: string) => {
+    const res = await desk.fetch(`${HOST}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_work_items', arguments: {} } }),
+    })
+    const body = (await res.json()) as { result?: { isError?: boolean; structuredContent?: unknown } }
+    return { status: res.status, isError: body.result?.isError ?? false, structuredContent: body.result?.structuredContent }
+  }
   const documents = new Map<string, unknown>()
   /** A person signed in through the main app (the fake identity provider answers only loopback redirect URIs), with the session under this host's cookie name. */
   const deskPerson = async (email: string) => {
@@ -1171,7 +1177,7 @@ describe('clients signing in end to end (M2)', () => {
   const consent = async (authorizeUrl: string, email: string) => approveConsentForTest({ baseUrl: HOST, authorizeUrl, email, person: await deskPerson(email), fetch: desk.fetch })
 
   beforeAll(async () => {
-    desk = w.app({ config: { publicUrl: HOST, publicOrigin: HOST, allowedOrigins: [HOST] }, routes: { ...ROUTES, 'probe.mcp': probe }, handlers: { 'probe.mcp': probeHandler } })
+    desk = w.app({ config: { publicUrl: HOST, publicOrigin: HOST, allowedOrigins: [HOST] } })
     globalThis.fetch = Object.assign(
       async (input: string | URL | Request, init?: RequestInit) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -1237,7 +1243,8 @@ describe('clients signing in end to end (M2)', () => {
     const person = await deskPerson(uniqueEmail('e2e-probe'))
     const g = await issueTestGrant({ db: w.t.db, userId: person.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
     const ok = await callMcp(g.accessToken)
-    expect([ok.status, await ok.json()]).toEqual([200, { userId: person.userId, clientId: FIRST_PARTY_CLIENT_ID, resource: `${HOST}/mcp`, scopes: ['specs:read'] }])
+    expect(ok.status).toBe(200)
+    expect(((await ok.json()) as { result: { structuredContent: { user: { id: string } } } }).result.structuredContent.user.id).toBe(person.userId)
   })
 
   test("the SDK's auth() signs in by dynamic registration, and the token passes verifyAccessToken for <url>/mcp", async () => {
@@ -1286,6 +1293,7 @@ describe('clients signing in end to end (M2)', () => {
     const p = await verifyDesk(tokens.accessToken)
     expect(p).toMatchObject({ clientId, clientName: 'Nexgile Code', resource: `${HOST}/mcp` })
     expect((await callMcp(tokens.accessToken)).status).toBe(200)
+    expect(await listWorkItems(tokens.accessToken)).toEqual({ status: 200, isError: false, structuredContent: { items: [], nextCursor: null } })
     const refreshed = await craft.refreshAccessToken(tokens.refreshToken!, clientId)
     expect(await verifyDesk(refreshed.accessToken)).toMatchObject({ clientId })
     expect(refreshed.refreshToken).not.toBe(tokens.refreshToken)
@@ -1302,6 +1310,7 @@ describe('clients signing in end to end (M2)', () => {
     const result = await shared.exchangeMcpOAuth({ ...flow, code: back.searchParams.get('code')! })
     expect(result.success).toBe(true)
     expect(await verifyDesk(result.accessToken!)).toMatchObject({ clientId: flow.clientId, clientName: 'Nexgile Code' })
+    expect(await listWorkItems(result.accessToken!)).toEqual({ status: 200, isError: false, structuredContent: { items: [], nextCursor: null } })
   })
 
   test("the manual check's probe (scripts/oauth-probe.ts) registers, signs in through the consent page and prints the token response masked", async () => {

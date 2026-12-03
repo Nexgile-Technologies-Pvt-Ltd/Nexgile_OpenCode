@@ -1,7 +1,7 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (Specs, Product, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (Specs, Work items, Product, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,11 +9,11 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { productPath, projectPath, projectSettingsPath, specsHomePath } from '../paths'
+import { productPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 
-export type ProjectTab = 'specs' | 'product' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'product' | 'history' | 'settings'
 
 export function ProjectFrame({ orgSlug, project, current, title, children, wide = true }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean }) {
   const { t } = useTranslation()
@@ -21,7 +21,9 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
   const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
     { id: 'specs', label: t('specs.project.tabs.specs'), href: projectPath(orgSlug, project.key) },
+    { id: 'items', label: t('specs.project.tabs.items'), href: workItemsPath(orgSlug, project.key) },
     { id: 'product', label: t('specs.project.tabs.product'), href: productPath(orgSlug, project.key) },
+    { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
   return (
@@ -49,15 +51,16 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
           <RoleBadge role={project.myRole} />
         </div>
         {project.description && title === undefined && <p className="whitespace-pre-line break-words text-label-sm text-foreground/70" data-project-description="">{project.description}</p>}
-        <nav aria-label={t('specs.project.tabs.label')} className="border-b border-border">
-          <ul className="-mb-px flex gap-1">
+        {/* five tabs are wider than a phone: the row scrolls by itself, not the page (its focus ring drawn inside) */}
+        <nav aria-label={t('specs.project.tabs.label')} className="overflow-x-auto" data-project-tabs="">
+          <ul className="flex w-max min-w-full gap-1 border-b border-border">
             {tabs.map(tab => (
-              <li key={tab.id}>
+              <li key={tab.id} className="-mb-px shrink-0">
                 <ShellLink
                   href={tab.href}
                   aria-current={tab.id === current ? 'page' : undefined}
                   data-project-tab={tab.id}
-                  className={`inline-block border-b-2 px-3 py-2 text-label no-underline ${tab.id === current ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
+                  className={`inline-block whitespace-nowrap border-b-2 px-3 py-2 text-label no-underline focus-visible:ring-inset ${tab.id === current ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
                 >
                   {tab.label}
                 </ShellLink>

@@ -39,6 +39,8 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
   A mode that is not offered is not in the picker; a mode change is announced to screen readers.
 - What Suggesting does, and how suggestions are accepted and rejected, is in [suggestions.md](suggestions.md).
 - Comment threads on the text (Ctrl+Alt+M, Cmd+Option+M on macOS, in any mode) are in [comments.md](comments.md).
+- Work items made from a spec's tasks (the chip on each task line, the **Create work items** bar, and how ticks and statuses follow each other) are in [work-items.md](work-items.md).
+- Approving a phase, which makes its document read-only until it is reopened, is in [approvals.md](approvals.md).
 - An approved document shows "Approved on <date>. Changes are suggestions until someone reopens it." and offers
   Suggesting and Viewing only, to Editors too.
 - When the server holds someone read-only, the page says why: their role only lets them read, their role changed

@@ -278,7 +278,10 @@ test('the picker stays in the window and clear of the title row, also zoomed in,
     }
     return { status: face?.status ?? 'none', bodyFont: getComputedStyle(document.body).fontFamily, inked, same }
   })
-  expect(flags.status, 'the bundled flags font loaded').toBe('loaded')
+  // The app adds its flags face only where the system draws no flags (Windows). With a colour emoji font of the
+  // system's (macOS, Linux with Noto Color Emoji) the face is left out and the system's flags show (index.css)
+  if (process.platform === 'win32') expect(flags.status, 'the bundled flags font loaded').toBe('loaded')
+  else expect(['loaded', 'none'], 'the bundled flags font loaded, or left out for the system\'s flags').toContain(flags.status)
   expect(flags.bodyFont).toContain('Twemoji Country Flags')
   expect(flags.inked, 'the flag drew something').toBeGreaterThan(100)
   expect(flags.same, 'the flag is a colour glyph, not letters').toBe(true)

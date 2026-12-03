@@ -5,6 +5,7 @@
  * `aria-describedby` and takes the focus, the form's problems are read out (`role="alert"`) and so
  * is the thanks (`role="status"`). It works with the keyboard alone (Enter sends it from any one-line field).
  */
+import { formatNumber } from '../format'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { platform } from '../shell/platform'
@@ -22,7 +23,7 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
   const fields = useRef<Partial<Record<WaitlistField, HTMLInputElement | HTMLTextAreaElement | null>>>({})
   const fieldId = (field: WaitlistField) => `${id}-${field}`
   const invalid = outcome?.kind === 'invalid' ? outcome.fields : []
-  const errorOf = (field: WaitlistField) => (invalid.includes(field) ? t(fieldErrorKey(field), { max: maxLengthOf(field).toLocaleString('en') }) : null)
+  const errorOf = (field: WaitlistField) => (invalid.includes(field) ? t(fieldErrorKey(field), { max: formatNumber(maxLengthOf(field)) }) : null)
 
   async function submit(event: FormEvent) {
     event.preventDefault()

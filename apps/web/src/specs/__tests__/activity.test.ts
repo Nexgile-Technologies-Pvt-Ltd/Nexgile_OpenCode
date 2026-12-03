@@ -34,6 +34,8 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.member.removed', objectType: 'user', objectId: BOB }))).toBe('Alice removed Bob')
     expect(say(entry({ verb: 'specs.repository.connected', objectType: 'spec_project_repository' }))).toBe('Alice connected a repository')
     expect(say(entry({ verb: 'specs.repository.disconnected', objectType: 'spec_project_repository' }))).toBe('Alice disconnected a repository')
+    expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
+    expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")
     expect(say(entry({ verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('Alice created Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.updated', objectType: 'spec', objectId: SPEC }))).toBe('Alice renamed Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: SPEC }))).toBe('Alice deleted Dark mode toggle')
@@ -60,6 +62,21 @@ describe('activityWords', () => {
     expect(say(entry({ source: 'agent', verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('An agent created Dark mode toggle')
     expect(say(entry({ source: 'automation' }))).toBe('An automation created the project')
     expect(say(entry({ source: 'github', verb: 'specs.document.changed', objectType: 'document', data: {} }))).toBe('GitHub changed a document of a spec')
+  })
+
+  test('approvals (SPC-07), named by the phase\'s file and the spec', () => {
+    const phase = (verb: string, data: Record<string, unknown>, source: SpecActivityEntry['source'] = 'person') =>
+      say(entry({ verb, objectType: 'approval', objectId: SPEC, source, data: { specId: SPEC, ...data } }))
+    expect(phase('specs.phase.approval_added', { phase: 'requirements', count: 1, required: 2 })).toBe('Alice approved requirements.md of Dark mode toggle')
+    expect(phase('specs.phase.approved', { phase: 'design' })).toBe('design.md of Dark mode toggle was approved')
+    expect(phase('specs.phase.approval_withdrawn', { phase: 'requirements', reason: 'withdrawn' })).toBe('Alice withdrew an approval of requirements.md of Dark mode toggle')
+    expect(phase('specs.phase.approval_withdrawn', { phase: 'requirements', reason: 'approver_removed' }, 'system')).toBe('Nexgile withdrew an approval of requirements.md of Dark mode toggle')
+    expect(phase('specs.phase.reopened', { phase: 'bugfix', cause: 'person' })).toBe('Alice reopened bugfix.md of Dark mode toggle')
+    expect(phase('specs.phase.review_requested', { phase: 'tasks', recipients: 2 })).toBe('Alice asked for review of tasks.md of Dark mode toggle')
+    expect(phase('specs.approval_policy.changed', { fields: ['required'] })).toBe('Alice changed who approves Dark mode toggle')
+    // a phase that is not one, or a spec the page does not know
+    expect(phase('specs.phase.reopened', { phase: 'toString' })).toBe('Alice made a change')
+    expect(say(entry({ verb: 'specs.phase.reopened', objectType: 'approval', objectId: 'gone', data: { specId: 'gone', phase: 'requirements' } }))).toBe('Alice reopened requirements.md of a spec')
   })
 
   test('an unknown verb, or a role that is not one, is a plain change', () => {

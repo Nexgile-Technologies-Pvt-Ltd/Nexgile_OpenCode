@@ -1877,7 +1877,8 @@ export class ThreadRunner {
       doneWhen: thread.doneWhen,
       ...(place.kind === 'worktree'
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt ? {} : { landing: projectLanding(config) }) }
+        // HND-02: a work item thread's PR title starts with the item's key.
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}) } }) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,

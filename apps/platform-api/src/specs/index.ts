@@ -1,32 +1,44 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SAG-01's `agent-jobs/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
 import type {
   SPECS_AGENT_JOB_ROUTES,
+  SPECS_APPROVAL_ROUTES,
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENTS_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
+  SPECS_PRS_ROUTES,
+  SPECS_REPO_ROUTES,
   SPECS_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
+  SPECS_WORK_ITEM_ROUTES,
+  SPECS_VERSIONS_ROUTES,
+  SPECS_VIEW_ROUTES,
 } from '@nexgile/platform-client'
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
+import { approvalHandlers } from './approvals.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
 import { documentHandlers } from './documents.ts'
+import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
+import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
+import { workItemHandlers } from './work-items/routes.ts'
+import { savedViewHandlers } from './work-items/view-routes.ts'
+import { versionHandlers } from './versions/routes.ts'
 
 export function specsHandlers(
   deps: AppDeps,
@@ -37,7 +49,13 @@ export function specsHandlers(
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
-    typeof SPECS_CHECKS_ROUTES
+    typeof SPECS_CHECKS_ROUTES &
+    typeof SPECS_APPROVAL_ROUTES &
+    typeof SPECS_WORK_ITEM_ROUTES &
+    typeof SPECS_VERSIONS_ROUTES &
+    typeof SPECS_REPO_ROUTES &
+    typeof SPECS_PRS_ROUTES &
+    typeof SPECS_VIEW_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -52,6 +70,12 @@ export function specsHandlers(
     ...projectDocHandlers(deps),
     ...agentJobHandlers(deps),
     ...checksHandlers(deps),
+    ...approvalHandlers(deps),
+    ...workItemHandlers(deps),
+    ...versionHandlers(deps),
+    ...repoSyncHandlers(deps),
+    ...prSyncHandlers(deps),
+    ...savedViewHandlers(deps),
   })
 }
 

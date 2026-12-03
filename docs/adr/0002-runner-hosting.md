@@ -1,10 +1,10 @@
 # 0002. Runner hosting behind a RunnerProvider interface
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D2
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -36,7 +36,18 @@ The production choice comes with the cloud provider and region for OPS-02 (stagi
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted with a wider scope than the recommendation: **AWS, Google Cloud, Azure and Oracle Cloud (OCI) are all supported, and settings pick the cloud** (Aryan, 2026-12-03: "We need to support GCP, AWS and Azure based on settings" and "and support OCI too"). The `RunnerProvider` interface and the Docker provider stay; production runners use one `kubernetes` provider on each cloud's managed Kubernetes, one pod and one volume per workspace, in a per-pod microVM runtime class.
+
+| Setting | aws | gcp | azure | oci |
+|---|---|---|---|---|
+| `cloud` (OpenTofu) and `NEXGILE_CLOUD` (platform-api defaults) | `aws` | `gcp` | `azure` | `oci` |
+| Kubernetes | EKS Auto Mode | GKE | AKS | OKE, bare-metal managed nodes |
+| `RUNNER_K8S_RUNTIME_CLASS` | `isolated-sandbox` | GKE Sandbox microVM (`microvm`, confirmed by OPS-11) | `kata-vm-isolation` | `kata` (Kata Containers we install) |
+| Object storage driver | `s3` | `gcs` | `azure-blob` | `s3` (S3 Compatibility API) |
+| Key provider | `aws-kms` | `gcp-kms` | `azure-key-vault` | `oci-vault` |
+| Default region, backup region | `us-east-2`, `us-west-2` | `us-central1`, `us-east1` | `eastus2`, `centralus` | `us-ashburn-1`, `us-phoenix-1` |
+
+Nexgile's own staging and production start on AWS. GCP, Azure and OCI each keep a conformance environment that a workflow applies, tests (provider contract, RUN-09 break-out, OPS-12 isolation) and destroys. Each environment has its own account, project, subscription or compartment (`ops`, `staging`, `production`, `backup`, `dr`). Row-level security does not depend on `BYPASSRLS` (PLT-02 adds policies for the migrator and system roles), and the internal listener uses TLS on every cloud. OCI's virtual nodes are not used for runners: they support no `NetworkPolicy`, `seccompProfile` or Block Volume claims. The full record, with every setting and the list of what only Aryan can provide, is the linked comment.
 
 ## Consequences
 

@@ -1,10 +1,10 @@
 # 0007. Database and migrations for the control plane
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D7
-- Decided by: Aryan or the approver he names
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -31,12 +31,12 @@ PostgreSQL 16, typed query builder, SQL migrations, built the way PLT-02 describ
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended, approved by Aryan: PostgreSQL 16, Bun's `SQL` behind PLT-02's `Db`, forward-only SQL migrations, `postgres` 3.4.7 for `LISTEN` only. Added with D2: row-level security must not depend on `BYPASSRLS`, which managed PostgreSQL restricts differently on each cloud. PLT-02 adds permissive policies `TO nexgile_migrator, nexgile_system`, and every role is created `NOBYPASSRLS`.
 
 ## Consequences
 
 - Every new table follows PLT-02's conventions (UUIDv7 ids, `org_id` with forced row-level security, `created_at` and `updated_at`), checked by its test harness (`bun run test:platform`).
-- OPS-02 confirms that the chosen managed PostgreSQL lets its admin user create roles with `BYPASSRLS`; if it does not, this ADR is revisited before the first migration in that environment.
+- No role needs `BYPASSRLS` (PLT-02's `0049_platform_roles_policy.sql`, which `migrate.ts verify` enforces on every table with row-level security), so OPS-02's `infra/db/bootstrap-roles.sql` needs only `CREATEROLE` and `CREATEDB` from each cloud's admin user.
 - Backups, point-in-time recovery and restore drills are OPS-06.
 
 ## Issues this unblocks
@@ -49,4 +49,4 @@ PostgreSQL 16, typed query builder, SQL migrations. Use Bun's built-in `SQL` cli
 
 ## How to revisit
 
-Look at this again if hand-written queries cause repeated type or SQL bugs (then approve a query builder behind `Db`), if the managed PostgreSQL refuses `BYPASSRLS` roles, or when PostgreSQL 16 nears its end of support (November 2028). A change gets a new ADR that supersedes this one.
+Look at this again if hand-written queries cause repeated type or SQL bugs (then approve a query builder behind `Db`), if a cloud's managed PostgreSQL refuses `CREATEROLE` or `CREATEDB` to its admin user, or when PostgreSQL 16 nears its end of support (November 2028). A change gets a new ADR that supersedes this one.

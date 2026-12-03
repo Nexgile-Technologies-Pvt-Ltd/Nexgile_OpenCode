@@ -158,6 +158,11 @@ transfers them. The removal holds the membership row until it commits; code that
 reads their membership `for share` first (PLT-07's `lockMembership`), so it waits for a removal in progress and then
 sees that they are gone.
 
+**Role changes.** `registerOnMemberRoleChanged(name, hook)` is called inside the transaction that changes a member's
+organisation role, after `member.role_changed` is recorded, with `{ orgId, userId, from, to, at, audit }`; a hook that
+throws fails the change. SPC-07 withdraws the open approvals of a person who may no longer approve (an organisation
+admin demoted to a role below the spec's approval policy, [approvals](../specs/approvals.md)).
+
 **Transfer.** `POST …/transfer { toUserId }`: the target must be a member of this organisation (anyone else, a member
 of another organisation included, is 404). The target becomes `owner` and the caller `admin`.
 

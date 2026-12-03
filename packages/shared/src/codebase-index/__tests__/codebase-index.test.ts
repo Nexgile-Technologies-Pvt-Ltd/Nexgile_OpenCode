@@ -234,7 +234,43 @@ describe('CodebaseIndex', () => {
       found = credit.hits[0]?.path === 'src/payments/charge.ts' && label.hits[0]?.path === 'src/shipping/label.ts'
     }
     expect(found).toBe(true)
-  })
+    // Its own 5 s after the first index, past Bun's 5 s for the whole test on an Intel Mac (#560)
+  }, 15_000)
+
+  it('a search takes in the changes the watcher has seen, without waiting out its batch window', async () => {
+    // The `#` menu asks for symbols once, 120 ms after the last key: a file written just before
+    // `#codebase computeShip` was typed was still in the watcher's batch, so the menu found nothing
+    const index = open({ watch: true, watchDebounceMs: 10_000 })
+    await index.ensureReady()
+    // Past the index's one check of the tree after its watcher starts (1 s), so only the watcher brings the file in
+    await new Promise(resolve => setTimeout(resolve, 1_500))
+    write('src/mail/shipping.ts', 'export function computeShippingRate(weightKg: number) { return 4.99 + weightKg }\n')
+    const started = Date.now()
+    let symbols: string[] = []
+    while (Date.now() - started < 3000 && !symbols.includes('computeShippingRate')) {
+      await new Promise(resolve => setTimeout(resolve, 50))
+      symbols = (await index.searchSymbols('computeShip')).map(symbol => symbol.name)
+    }
+    expect(symbols).toContain('computeShippingRate')
+    expect((await index.search('computeShippingRate')).hits[0]?.path).toBe('src/mail/shipping.ts')
+  }, 15_000)
+
+  it('checks the tree once more after the watcher starts, so a change it never reported is found', async () => {
+    const index = open({ watch: true, watchDebounceMs: 50 })
+    await index.ensureReady()
+    // A watcher that has not begun reporting yet (macOS FSEvents starts a moment after fs.watch returns)
+    const watcher = (index as unknown as { watcher: { record: (relPath: string) => void } }).watcher
+    watcher.record = () => {}
+
+    write('src/refunds/slip.ts', 'export function printRefundSlip(orderId: string) { return orderId }\n')
+    const deadline = Date.now() + 5000
+    let found = false
+    while (Date.now() < deadline && !found) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      found = (await index.search('printRefundSlip')).hits[0]?.path === 'src/refunds/slip.ts'
+    }
+    expect(found).toBe(true)
+  }, 15_000)
 
   it('reports an error for a folder that does not exist', async () => {
     const index = new CodebaseIndex(join(root, 'missing'), { watch: false })

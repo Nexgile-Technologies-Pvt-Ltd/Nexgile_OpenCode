@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readMigrationFiles } from '../src/migrate.ts'
+import { PLATFORM_ROLES_POLICY_SQL, readMigrationFiles } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
@@ -112,10 +112,19 @@ describe('bun run db:migrate', () => {
       'spec_document_updates',
       'spec_document_versions',
       'spec_documents',
+      'spec_exports',
+      'spec_github_deliveries',
+      'spec_imports',
+      'spec_phase_approvals',
+      'spec_phase_reopens',
       'spec_project_members',
+      'spec_project_phases',
       'spec_project_repositories',
       'spec_projects',
+      'spec_review_requests',
+      'spec_saved_views',
       'spec_suggestions',
+      'spec_sync_states',
       'specs',
       'sso_break_glass_uses',
       'sso_saml_assertions',
@@ -127,6 +136,14 @@ describe('bun run db:migrate', () => {
       'users',
       'waitlist',
       'webhook_deliveries',
+      'work_item_comments',
+      'work_item_dependencies',
+      'work_item_events',
+      'work_item_label_links',
+      'work_item_labels',
+      'work_item_links',
+      'work_item_runs',
+      'work_items',
       'workspace_access',
       'workspace_events',
       'workspace_keys',
@@ -352,7 +369,8 @@ ${rest}`
 alter table ${name} force row level security;
 create policy org_isolation on ${name}
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
-  with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);`
+  with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+${PLATFORM_ROLES_POLICY_SQL(name)}`
 
   const cases: Array<[string, string, string]> = [
     ['a table with org_id and RLS enabled but not forced', tenantTable('plt02_notes', `alter table plt02_notes enable row level security;
@@ -365,6 +383,11 @@ create policy org_isolation on plt02_notes using (org_id = nullif(current_settin
     ['a table without an index starting with org_id', `create table plt02_notes (id uuid primary key, org_id uuid not null references organizations(id));\n${policy('plt02_notes')}`, 'plt02_notes: needs an index that starts with org_id'],
     ['a tenant table whose org_id may be null', `create table plt02_notes (id uuid primary key, org_id uuid references organizations(id));\ncreate index on plt02_notes (org_id);\n${policy('plt02_notes')}`, 'plt02_notes: org_id must be not null'],
     ['organizations losing its policy', 'drop policy org_isolation on organizations;', 'organizations: needs the org_isolation policy on id = app.org_id'],
+    ['a table with row-level security but no platform_roles policy', tenantTable('plt02_notes', policy('plt02_notes').replace(PLATFORM_ROLES_POLICY_SQL('plt02_notes'), '')), `plt02_notes: has row-level security but no platform_roles policy; add \`${PLATFORM_ROLES_POLICY_SQL('plt02_notes')}\``],
+    ['a platform_roles policy limited to SELECT', tenantTable('plt02_notes', policy('plt02_notes').replace('as permissive for all', 'as permissive for select').replace(' with check (true)', '')), `plt02_notes: the platform_roles policy must be \`${PLATFORM_ROLES_POLICY_SQL('plt02_notes')}\``],
+    ['a platform_roles policy that names nexgile_app too', tenantTable('plt02_notes', policy('plt02_notes').replace('to nexgile_migrator, nexgile_system', 'to nexgile_migrator, nexgile_system, nexgile_app')), `plt02_notes: the platform_roles policy must be`],
+    ['another policy that names a platform role', tenantTable('plt02_notes', `${policy('plt02_notes')}\ncreate policy system_read on plt02_notes for select to nexgile_system using (true);`), 'plt02_notes: policy system_read names nexgile_system; only platform_roles may name the platform roles'],
+    ['an existing table losing its platform_roles policy', 'drop policy platform_roles on memberships;', 'memberships: has row-level security but no platform_roles policy'],
   ]
 
   test.each(cases)('fails on %s', async (_label, sql, problem) => {

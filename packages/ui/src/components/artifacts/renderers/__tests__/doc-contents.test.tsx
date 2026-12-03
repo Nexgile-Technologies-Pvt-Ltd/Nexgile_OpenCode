@@ -100,7 +100,9 @@ describe('extractDocContents (ART-17)', () => {
       extractDocContents(long)
       return performance.now() - start
     })
-    expect(Math.min(...times)).toBeLessThan(200)
+    // An Intel Mac (darwin x64: the CI runner by hand, DSK-12 step 7) is about a third slower than the runners of
+    // every push: the limit is doubled there (#560)
+    expect(Math.min(...times)).toBeLessThan(200 * (process.platform === 'darwin' && process.arch === 'x64' ? 2 : 1))
   })
 })
 

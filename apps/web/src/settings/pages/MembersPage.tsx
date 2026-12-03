@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InvitableRole, InvitationSummary, Member, OrgRole } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
+import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
@@ -385,6 +386,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
   const fault = touched ? checkInviteEmail(email) : undefined
   const emailError = fault ? t(fault === 'required' ? 'web.settings.members.emailRequired' : 'web.settings.members.emailInvalid') : problem?.field === 'email' ? t(problem.key, problem.values) : null
   const formProblem = problem && !problem.field ? (held > 0 && problem.retryAfterSeconds ? { ...problem, values: { seconds: held } } : problem) : null
+  const errors = useErrorSummary([{ id: `${id}-email`, label: t('web.settings.members.email'), message: emailError }])
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
@@ -395,6 +397,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
     const outcome = await form.submit({ email, role })
     setBusy(false)
     if (outcome.kind === 'invalid') {
+      errors.show()
       emailRef.current?.focus()
     } else if (outcome.kind === 'invited') {
       setSent({ email: outcome.invitation.email, acceptUrl: outcome.acceptUrl })
@@ -402,6 +405,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
     } else if (outcome.kind === 'failed') {
       setProblem(outcome.problem)
       if (outcome.problem.retryAfterSeconds) setHeld(form.heldSeconds())
+      if (outcome.problem.field) errors.show()
       if (outcome.problem.field === 'email') emailRef.current?.focus()
     }
   }
@@ -451,6 +455,7 @@ function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(): vo
         </>
       }
     >
+      {errors.summary}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-email`} className="text-label-sm font-medium">{t('web.settings.members.email')}</label>
         <input

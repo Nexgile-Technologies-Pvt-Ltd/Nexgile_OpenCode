@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
+import { startThreadsWithoutAsking } from './support/project-page'
 import {
   allMessagesText,
   lastMessageRole,
@@ -288,6 +289,7 @@ test('in a project: the thread names its artifacts in its report and the coordin
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+  await startThreadsWithoutAsking(window)
 
   const input = window.getByTestId('project-chat-input')
   await input.fill('Draft the launch notes, please.')

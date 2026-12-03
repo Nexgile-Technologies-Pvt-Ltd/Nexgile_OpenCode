@@ -25,6 +25,7 @@ import { ssoHandlers } from './modules/sso/handlers.ts'
 import { ssoProviderHandlers } from './modules/sso/provider-handlers.ts'
 import { ssoSamlHandlers } from './modules/sso/saml-handlers.ts'
 import { specsHandlers } from './specs/index.ts'
+import { handoffHandlers } from './handoff/handlers.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
@@ -35,6 +36,7 @@ import { privacyExportHandlers } from './privacy/export-handlers.ts'
 import { privacyHandlers } from './privacy/handlers.ts'
 import { oauthHandlers } from './modules/oauth/handlers.ts'
 import { legalHandlers } from './legal/handlers.ts'
+import { mcpHandlers } from './mcp/route.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -50,6 +52,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...codeIndexHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
+    ...handoffHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...sourceSignInHandlers(deps),
@@ -67,6 +70,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...privacyHandlers(deps),
     ...privacyExportHandlers(deps),
     ...oauthHandlers(deps),
+    ...mcpHandlers(deps),
     ...legalHandlers(deps),
     ...aiSettingsHandlers(deps),
     ...opsHandlers(deps),

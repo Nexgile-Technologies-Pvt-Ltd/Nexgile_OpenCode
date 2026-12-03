@@ -440,6 +440,11 @@ for await (const finished of runnerCalls.subscribeRunner({ orgId, workspaceId },
 }
 ```
 
+HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `threads:startWorkItemThread`,
+`threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no
+pushes (a run's thread reports back through the runner event `work_item_thread.changed`,
+[handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
+
 Each call:
 
 1. is refused before any network call (`RunnerCallError` `refused`) when the service is not a key of

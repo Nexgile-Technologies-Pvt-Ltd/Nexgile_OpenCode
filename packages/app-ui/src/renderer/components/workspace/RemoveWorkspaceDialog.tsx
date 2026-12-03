@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { useRegisterModal } from "@/context/ModalContext"
-import { PATH_SEP, getFileManagerName } from "@/lib/platform"
+import { HOST_PATH_SEP, getFileManagerName } from "@/lib/platform"
 import type { Workspace } from "../../../shared/types"
 
 interface RemoveWorkspaceDialogProps {
@@ -133,12 +133,12 @@ export function RemoveWorkspaceDialog({ workspace, iconUrl, onClose, onRemoved }
   )
 }
 
-/** `~/…` for paths in the home folder. */
+/** `~/…` for paths in the home folder (the host's separator, WEB-12). */
 function withTilde(path: string, homeDir: string): string {
-  return homeDir && path.startsWith(homeDir + PATH_SEP) ? `~${path.slice(homeDir.length)}` : path
+  return homeDir && path.startsWith(homeDir + HOST_PATH_SEP) ? `~${path.slice(homeDir.length)}` : path
 }
 
 /** Lets a long path wrap after `/` rather than mid-name (each separator gets a <wbr>). */
 function breakAfterSeparators(path: string): ReactNode[] {
-  return path.split(PATH_SEP).flatMap((part, i) => (i === 0 ? [part] : [PATH_SEP, <wbr key={i} />, part]))
+  return path.split(HOST_PATH_SEP).flatMap((part, i) => (i === 0 ? [part] : [HOST_PATH_SEP, <wbr key={i} />, part]))
 }

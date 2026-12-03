@@ -23,9 +23,13 @@ let web: Server
 let webOrigin: string
 let repo: string
 
-/** The session's chat turns (not the connection check or the background title request). */
+/**
+ * The session's chat turns: they offer the agent's tools. The connection check and the background
+ * requests (title, emoji reaction, next-message suggestion) offer none, and the reaction request
+ * carries the person's text without its context blocks.
+ */
 function chatRequests() {
-  return llm.requests.filter(r => r.body?.stream === true && !lastUserText(r.body).startsWith('What topic'))
+  return llm.requests.filter(r => r.body?.stream === true && Array.isArray(r.body?.tools) && r.body.tools.length > 0)
 }
 
 function gitIn(dir: string, ...args: string[]): void {

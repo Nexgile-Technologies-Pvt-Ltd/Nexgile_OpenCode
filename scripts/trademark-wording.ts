@@ -17,6 +17,8 @@ export const SCANNED_PATHS = ['apps/web/src', 'apps/web/public', 'apps/platform-
 export const ATTRIBUTION_FILES = ['NOTICE', 'TRADEMARK.md', 'LICENSE'] as const
 
 const NAMES = /Craft Agents|craft-agents-oss/
+/** The same names as bytes, to skip a file that holds neither without decoding it */
+const NAME_BYTES = ['Craft Agents', 'craft-agents-oss'].map(name => Buffer.from(name))
 /** A line that says where the code comes from */
 const ATTRIBUTION = /based on|Fork/
 /** Folders a walk skips when the root is not a Git checkout (build output, installs, local data) */
@@ -61,6 +63,10 @@ export function trademarkFindings(root: string, paths: readonly string[] = SCANN
     if (!existsSync(full) || statSync(full).size > MAX_BYTES) continue
     const content = readFileSync(full)
     if (content.subarray(0, 8000).includes(0)) continue
+    // Neither name holds a line break, so a file without either has no finding. Checking the bytes first keeps the
+    // split and the regular expressions to the few files that name them: under Bun 1.3.10 on Windows, splitting
+    // every scanned file crashed `bun test` (DSK-06)
+    if (!NAME_BYTES.some(name => content.includes(name))) continue
     content.toString('utf8').split(/\r?\n/).forEach((text, index) => {
       if (NAMES.test(text) && !ATTRIBUTION.test(text)) findings.push({ file, line: index + 1, text: text.trim() })
     })

@@ -1,0 +1,83 @@
+/**
+ * SPC-06 step 6: the History panel's rows without React: newest first under "Current", grouped by the day in the
+ * person's time zone, "Named only", the pair Compare starts with, the badges, what the person may do, the restore notice.
+ */
+import { describe, expect, test } from 'bun:test'
+import { en } from '../../__tests__/fixtures'
+import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoreNotice, versionSourceBadges, versionTitle } from '../history-model'
+import { ANA, BEN, version } from './fixtures'
+
+describe('rows', () => {
+  test('newest first, one group per day in the time zone, a version read twice shown once', () => {
+    const a = version({ createdAt: '2026-12-01T22:30:00.000Z' })
+    const b = version({ createdAt: '2026-12-02T08:00:00.000Z' })
+    const c = version({ createdAt: '2026-12-02T09:00:00.000Z', kind: 'named', name: 'Shared with the client' })
+    const utc = historyGroups([a, b, c, b], { timeZone: 'UTC' })
+    expect(utc.map((g) => [g.day, g.rows.map((r) => r.version.id)])).toEqual([
+      ['2026-12-02', [c.id, b.id]],
+      ['2026-12-01', [a.id]],
+    ])
+    // in Kolkata (UTC+5:30) 22:30 UTC is already the 2nd
+    const kolkata = historyGroups([a, b, c], { timeZone: 'Asia/Kolkata' })
+    expect(kolkata.map((g) => [g.day, g.rows.length])).toEqual([['2026-12-02', 3]])
+    expect(dayOf('2026-12-01T22:30:00.000Z', 'Asia/Kolkata')).toBe('2026-12-02')
+  })
+
+  test('the same time orders by id; Named only keeps versions with a name; isLatest only when it holds the current text', () => {
+    const x = version({ id: '00000000-0000-4000-8000-0000000000a1', createdAt: '2026-12-02T10:00:00.000Z', revision: 4 })
+    const y = version({ id: '00000000-0000-4000-8000-0000000000b1', createdAt: '2026-12-02T10:00:00.000Z', revision: 5, name: 'Draft for review', kind: 'named' })
+    expect(historyGroups([x, y], { timeZone: 'UTC' })[0]!.rows.map((r) => r.version.id)).toEqual([y.id, x.id])
+    expect(historyGroups([x, y], { namedOnly: true, timeZone: 'UTC' })[0]!.rows.map((r) => r.version.id)).toEqual([y.id])
+    expect(historyGroups([x, y], { timeZone: 'UTC', currentRevision: 5 })[0]!.rows.map((r) => r.isLatest)).toEqual([true, false])
+    expect(historyGroups([x, y], { timeZone: 'UTC', currentRevision: 6 })[0]!.rows.map((r) => r.isLatest)).toEqual([false, false])
+    expect(historyGroups([], {})).toEqual([])
+  })
+})
+
+describe('Compare', () => {
+  const old = version({ createdAt: '2026-12-02T08:00:00.000Z', revision: 2 })
+  const newest = version({ createdAt: '2026-12-02T09:00:00.000Z', revision: 5 })
+
+  test('a version against the current text', () => {
+    expect(comparePairFor(old.id, [newest, old], 5)).toEqual({ from: old.id, to: 'current' })
+    expect(comparePairFor(newest.id, [newest, old], 7)).toEqual({ from: newest.id, to: 'current' })
+    expect(comparePairFor(newest.id, [newest, old], null)).toEqual({ from: newest.id, to: 'current' })
+  })
+
+  test('the newest version holding the current text: the version before it against it; alone, nothing', () => {
+    expect(comparePairFor(newest.id, [newest, old], 5)).toEqual({ from: old.id, to: newest.id })
+    expect(comparePairFor(newest.id, [newest], 5)).toBeNull()
+    expect(comparePairFor('nope', [newest, old], 5)).toBeNull()
+  })
+})
+
+describe('words', () => {
+  test('kind badges and source badges (SPC-04 words for programs; import, restore, suggestions; anything else)', () => {
+    for (const key of Object.values(KIND_KEYS)) expect(en(key)).not.toBe(key)
+    const badges = versionSourceBadges(['agent', 'mcp', 'import', 'restore', 'suggestions', 'github'], en)
+    expect(badges.map((b) => b.source)).toEqual(['agent', 'mcp', 'import', 'restore', 'suggestions', 'github'])
+    for (const b of badges) expect(b.label).not.toMatch(/^specs\./)
+    expect(badges[5]!.label).toBe(en('specs.versions.source.other'))
+  })
+
+  test('authors by name (a deleted account is Someone), initials, titles and the restore notice', () => {
+    expect(authorNames({ authors: [{ id: ANA, name: 'Ana Lima' }, { id: BEN, name: null }] }, en)).toEqual(['Ana Lima', 'Someone'])
+    expect(initialsOf('Ana Lima')).toBe('AL')
+    expect(initialsOf('  ana  maria lima ')).toBe('AL')
+    expect(initialsOf('Ömer')).toBe('ÖM')
+    expect(initialsOf('')).toBe('?')
+    const at = (iso: string) => iso.slice(11, 16)
+    expect(versionTitle({ name: 'Shared with the client', kind: 'named', createdAt: '2026-12-02T14:05:00.000Z' }, en, at)).toBe('Shared with the client')
+    expect(versionTitle({ name: null, kind: 'auto', createdAt: '2026-12-02T14:05:00.000Z' }, en, at)).toBe('Automatic version, 14:05')
+    expect(restoreNotice('Ana Lima', '2026-12-02T14:05:00.000Z', en, at)).toBe('Ana Lima restored the version of 14:05.')
+    expect(restoreNotice(null, '2026-12-02T14:05:00.000Z', en, at)).toBe('Someone restored the version of 14:05.')
+  })
+})
+
+test('Editors, Admins and Owners name; Admins and Owners restore, not on an approved document', () => {
+  expect(historyRights(['spec.read'], false)).toEqual({ name: false, restore: false, restoreBlocked: null })
+  expect(historyRights(['version.name'], false)).toEqual({ name: true, restore: false, restoreBlocked: null })
+  expect(historyRights(['version.name', 'version.restore'], false)).toEqual({ name: true, restore: true, restoreBlocked: null })
+  expect(historyRights(['version.name', 'version.restore'], true)).toEqual({ name: true, restore: true, restoreBlocked: 'locked' })
+  expect(historyRights(['version.name'], true)).toEqual({ name: true, restore: false, restoreBlocked: null })
+})

@@ -1,0 +1,11 @@
+{
+  "name": "curry",
+  "version": "1.2.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Nexgile's own MIT implementation of the curry 1.2.0 API, installed in place of the npm package (which has no licence) through the root package.json's overrides, for bash-parser and its helpers (DSK-14, #441)",
+  "main": "./src/index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

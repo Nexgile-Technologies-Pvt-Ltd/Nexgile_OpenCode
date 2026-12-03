@@ -515,6 +515,11 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('spec_project_repositories', tx.named('privacy.authors_spec_repos')`update spec_project_repositories set created_by = null where created_by = ${id} returning id`),
         await n('specs', tx.named('privacy.authors_specs')`update specs set created_by = null where created_by = ${id} returning id`),
         await n('spec_document_versions', tx.named('privacy.authors_spec_versions')`update spec_document_versions set created_by = null where created_by = ${id} returning id`),
+        // SPC-06: version authors and who named a version (arrays cannot hold a foreign key; `named_by` has one)
+        await n('spec_document_version_authors', tx.named('privacy.authors_spec_version_authors')`
+          update spec_document_versions set authors = array_remove(authors, ${id}::uuid) where authors @> array[${id}::uuid] returning id`),
+        await n('spec_document_authors', tx.named('privacy.authors_spec_document_authors')`
+          update spec_documents set authors_since_version = array_remove(authors_since_version, ${id}::uuid) where authors_since_version @> array[${id}::uuid] returning id`),
         await n('spec_document_updates', tx.named('privacy.authors_spec_updates')`update spec_document_updates set actor_user_id = null where actor_user_id = ${id} returning id`),
         await n('spec_activity', tx.named('privacy.authors_spec_activity')`update spec_activity set actor_user_id = null where actor_user_id = ${id} returning id`),
       ]

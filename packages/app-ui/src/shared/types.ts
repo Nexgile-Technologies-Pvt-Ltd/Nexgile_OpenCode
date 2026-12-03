@@ -1341,7 +1341,8 @@ export interface ElectronAPI {
     /** What the agent did in a browser, oldest first, for the step rail (BRW-05) */
     steps(id: string): Promise<import('@nexgile/shared/protocol').BrowserStep[]>
     /** Open a file one of the browser's steps produced (BRW-05) */
-    openStepArtifact(id: string, filePath: string): Promise<void>
+    /** The desktop opens the file; the cloud runner answers its place in the workspace's folder (WEB-08, WEB-09) */
+    openStepArtifact(id: string, filePath: string): Promise<void | { path: string }>
     /** Record a GIF of the browser from the panel's toolbar, or stop (any) recording and save it (BRW-08) */
     record(id: string, op: 'start' | 'stop'): Promise<import('@nexgile/shared/protocol').BrowserRecordingSummary | null>
     /** Select an element (BRW-07): the picker runs in the page until a click (the element) or a cancel (null) */

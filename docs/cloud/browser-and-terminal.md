@@ -25,6 +25,10 @@ in the chat's title bar. They show only when the workspace's runner offers them.
 - **If you can only view the workspace.** A viewer's terminal shows "View only" and the output of the chat's terminal
   as an editor left it, read again every second. You cannot type in it, restart it or end it. Until an editor opens the
   chat's terminal, it says that none is open yet.
+- **Turned off for now.** An operator can turn the workspace's terminals off for a while. The terminal then says "The
+  terminal is turned off for now" instead of an error, the runner stops its shells, and the terminal button opens
+  nothing until it is back (its tooltip says the feature is turned off for now). When it is back, within about a
+  minute, the button works again and the terminal starts again, without reloading the page.
 
 ## The Browser panel
 
@@ -51,6 +55,19 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   without Done or Skip.
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.
+- **The panel's menu** (the "…" button) reloads the page, copies its address, or opens the address in a new tab of your
+  own browser. A new tab works only for a public address: one inside the workspace, such as `localhost`, says that it
+  opens only in the panel.
+- **Kept sign-ins live in the workspace.** When you sign in to one of the project's test environments in the panel and
+  keep the sign-in (Save in "Remember this sign-in"), it is kept in the workspace's credential store on the runner for
+  30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
+  production.
+- **What the web app leaves out.** The runner has no window to open, so there is no Open window, and Settings > Browser
+  has no separate-window switches. Your own Chrome and importing cookies from the browsers on your computer are desktop
+  features, so Settings > Browser does not show them.
+- **Turned off for now.** An operator can turn the workspace's browser off for a while. The Browser panel then says "The
+  browser is turned off for now", the runner closes its pages, and the browser button opens nothing until it is back.
+  When it is back, within about a minute, the panel shows the chat's browser again, without reloading the page.
 - **Shortcuts your browser keeps.** As in the terminal, Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac)
   stay with your browser and never reach the page.
 
@@ -61,11 +78,16 @@ the terminal, in a chat or on a thread app's Open, opens it in the chat's Browse
 reaches the sandbox that runs the server. Where the runner has no Browser panel, a notice says the address is inside the
 workspace, and nothing opens.
 
-The runner's browser reaches the dev servers the workspace starts as dev servers: the ones the agent starts (each in its
-own terminal tab, "Nexgile: <command>"), a thread's app and a project's Run. A server you start yourself in the
-terminal's shell, for example with `npm run dev &`, runs in the shell's own sandbox, which the browser does not reach:
-its address opens in the Browser panel, and the panel says that nothing listens on that port. Ask the agent to start it
-as a dev server instead.
+The runner's browser reaches the dev servers the workspace starts as dev servers (the ones the agent starts, each in
+its own terminal tab "Nexgile: <command>", a thread's app and a project's Run) and the servers you start yourself in a
+chat's terminal, for example with `npm run dev &`. When two of them use the same port, the agent's browser in a chat
+opens its own chat's server first; a tab you open in the Browser panel opens the newest one. Only this workspace's
+browser reaches them: not the public network, not another workspace, and not the runner itself. When a port has
+nothing listening, the Browser panel says that nothing listens on it.
+
+A server you started in the terminal stops with the shell: when you type `exit`, close or restart the terminal or
+delete the chat, when an operator turns the terminal off, and when the workspace's runner stops. To keep a server
+running after you close the terminal, ask the agent to start it as a dev server.
 
 On the local stack (`NEXGILE_DEV_RUNNERS=provider`), the runner's browser has no network until RUN-09's egress gateway
 is started for runner containers (#501): every page, a dev server's too, answers "The browser has no network gateway in

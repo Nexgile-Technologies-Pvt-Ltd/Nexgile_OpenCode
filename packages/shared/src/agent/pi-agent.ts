@@ -112,6 +112,9 @@ export class PiAgent extends BaseAgent {
 
   subprocessReady: Promise<void> | null = null;
 
+  /** The start of the subprocess under way, which every caller of ensureSubprocess waits for */
+  subprocessStarting: Promise<void> | null = null;
+
   subprocessReadyResolve: (() => void) | null = null;
 
   /** Fails the ready wait when the subprocess exits or is stopped before it reports ready */

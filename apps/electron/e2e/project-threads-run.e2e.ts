@@ -16,6 +16,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 const WORK = ['Stop me', 'Blocked one', 'Failed one', 'Fourth']
 let llm: FakeLlmServer
@@ -56,7 +57,11 @@ function thread(body: any, report: string): FakeTurn | undefined {
       delayMs: title === 'Fourth' ? 0 : 20_000,
     }
   }
-  if (brief.includes('"Read the README"')) return { content: 'The README says: # shop.' }
+  // A thread that ends its turn without report_to_project is Blocked (#343), so it reports what the README says
+  if (brief.includes('"Read the README"')) {
+    if (afterTool) return { content: 'The README says: # shop.' }
+    return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The README says: # shop.', did: 'Read the README.' } }] }
+  }
   return undefined
 }
 
@@ -105,6 +110,7 @@ async function readyProject(app: ElectronApplication, window: Page, home: string
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 }
 
 async function send(window: Page, text: string): Promise<void> {

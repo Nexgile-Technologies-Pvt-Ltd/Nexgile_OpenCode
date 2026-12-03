@@ -16,6 +16,7 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { startSiteServer, type SiteServer } from './support/site-server'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 const COMMAND = `node -e "console.log('devsrv-'+6*7);setInterval(()=>0,1e3)"`
 /** A long first message: the thread's transcript is taller than its chat */
@@ -51,6 +52,8 @@ test.beforeEach(async () => {
   site = await startSiteServer()
   llm = await startFakeLlmServer({
     reply: 'ok',
+    // A thread runs in Auto mode, whose reviewer checks each command: allow the ones the thread was asked to run
+    autoModeReview: 'allow',
     respond: (body) => {
       const startThread = offeredToolName(body, /start_thread$/)
       if (startThread) return coordinator(body, startThread)
@@ -124,6 +127,7 @@ test('a thread\'s dev server and browser open in its pane without moving the pro
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  await startThreadsWithoutAsking(window)
 
   // The coordinator starts the thread; its card opens the pane beside the project chat
   const input = window.getByTestId('project-chat-input')

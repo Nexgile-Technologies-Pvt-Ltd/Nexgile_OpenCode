@@ -1,0 +1,941 @@
+/**
+ * The Specs MCP endpoint against PostgreSQL (HND-01, docs/specs/mcp.md), with HND-06's real token verifier and grants
+ * made by `issueTestGrant`.
+ *
+ * M1: the SDK `Client` over `StreamableHTTPClientTransport` with a bearer token completes `initialize` and keeps the
+ * client's name and version on the grant, `whoami` reads the person and their organisations, a token refresh keeps
+ * that name (HND-06 merges its User-Agent into the same object), an expired token answers the `invalid_token`
+ * challenge, and the bearer token never reaches the log.
+ *
+ * M2: the ten tools on SPC-01's `createSpecsFixture` and SPC-10's `createWorkItemsFixture` (project NEX of
+ * organisation A, items NEX-1 to NEX-5, NEX-2 and NEX-4 assigned to Dana, an Editor; Erin is a member of B only;
+ * Viktor is a Viewer of NEX): the lists, the reads, the status rules (needs_person, Blocked with its notification, a
+ * claim race), links, comments with the secret check, a suggestion, the per-grant write limit, a 250,000-character
+ * document in pages, two instances, the agent client's allow-list, the kill switch, the legal check, requestId
+ * replay, input limits, and the desktop's `CraftMcpClient`. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { FIRST_PARTY_CLIENT_ID, type OAuthScope } from '@nexgile/platform-client'
+import { SPECS_MCP_READ_TOOLS, SPECS_MCP_SERVER_NAME, SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
+import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
+import { auditEventProblems, createAuditSink } from '../src/audit/sink.ts'
+import { FlagService } from '../src/flags/flags.ts'
+import { changeFlag, dbFlagSource } from '../src/flags/store.ts'
+import { generateApiToken } from '../src/auth/api-token-format.ts'
+import { createLegalGate } from '../src/legal/acceptance.ts'
+import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
+import { insertToken } from '../src/modules/api-tokens/store.ts'
+import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
+import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
+import { connectRepository } from '../src/specs/store.ts'
+import { findItem, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
+import { updateWorkItem } from '../src/specs/work-items/service.ts'
+import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
+import { issueTestGrant } from './helpers/oauth.ts'
+import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
+
+setDefaultTimeout(30_000)
+
+let w: OrgsWorld
+let dana: Person
+let acme: { id: string; slug: string; name: string }
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  dana = await w.signIn(uniqueEmail('dana'))
+  const slug = `acme-mcp-${Date.now().toString(36)}`
+  acme = await createOrg(w, dana, 'Acme MCP', slug)
+})
+afterAll(async () => {
+  await w?.close()
+})
+
+/** An SDK client of `app` (the world's by default) with `token`. */
+async function connect(token: string, name = 'Integration client', version = '3.4.5', app: Pick<WorldApp, 'fetch'> = w): Promise<Client> {
+  const client = new Client({ name, version })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), {
+      fetch: (url, init) => app.fetch(String(url), init),
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  )
+  return client
+}
+
+const clientInfo = async (grantId: string) => {
+  const [row] = (await w.t.admin`select last_client_info as info from oauth_grants where id = ${grantId}`) as Array<{ info: Record<string, unknown> | null }>
+  return row?.info ?? null
+}
+
+describe('POST /mcp with a real grant', () => {
+  test('initialize keeps the client on the grant; whoami reads the person and their organisations', async () => {
+    const grant = await issueTestGrant({ db: w.t.db, userId: dana.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const client = await connect(grant.accessToken)
+    try {
+      expect(client.getServerVersion()?.name).toBe(SPECS_MCP_SERVER_NAME)
+      expect(await clientInfo(grant.grantId)).toEqual({ mcpClient: { name: 'Integration client', version: '3.4.5' } })
+      const result = await client.callTool({ name: 'whoami', arguments: {} })
+      expect(result.isError).toBeUndefined()
+      const out = result.structuredContent as { user: { id: string; email: string }; organisations: Array<{ id: string; slug: string; name: string }>; client: { name: string } }
+      expect(out.user).toMatchObject({ id: dana.userId, email: dana.email })
+      expect(out.organisations).toContainEqual({ id: acme.id, slug: acme.slug, name: 'Acme MCP' })
+      expect(out.client.name.length).toBeGreaterThan(0)
+    } finally {
+      await client.close()
+    }
+  })
+
+  test('a token refresh records the User-Agent beside the MCP client, not over it', async () => {
+    const grant = await issueTestGrant({ db: w.t.db, userId: dana.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const client = await connect(grant.accessToken, 'Refreshing client', '1.0.0')
+    await client.close()
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: grant.refreshToken, client_id: FIRST_PARTY_CLIENT_ID, resource: `${BASE}/mcp` })
+    const res = await w.fetch(`${BASE}/api/v1/oauth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'refresh-agent/1.0' },
+      body: body.toString(),
+    })
+    expect(res.status).toBe(200)
+    expect(await clientInfo(grant.grantId)).toEqual({ userAgent: 'refresh-agent/1.0', mcpClient: { name: 'Refreshing client', version: '1.0.0' } })
+  })
+
+  test('an expired token answers 401 with error="invalid_token" and the resource metadata', async () => {
+    const grant = await issueTestGrant({ db: w.t.db, userId: dana.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now - 2 * 3_600_000) })
+    const res = await w.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    })
+    expect(res.status).toBe(401)
+    expect(res.headers.get('www-authenticate')).toBe(`Bearer error="invalid_token", resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`)
+  })
+
+  test('no log line holds a bearer token', async () => {
+    const grant = await issueTestGrant({ db: w.t.db, userId: dana.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const client = await connect(grant.accessToken)
+    await client.callTool({ name: 'whoami', arguments: {} })
+    await client.close()
+    const text = w.lines.join('\n')
+    expect(text).not.toContain(grant.accessToken)
+    expect(text).not.toMatch(/ngat_[A-Za-z0-9_-]{20,}/)
+  })
+})
+
+// ---- M2: the tools on the specs fixtures ---------------------------------------------------------------------------
+
+interface ToolResult {
+  isError?: boolean
+  // biome-ignore lint/suspicious/noExplicitAny: each test reads the fields of its own tool
+  structuredContent?: any
+  content: Array<{ type: string; text?: string }>
+}
+
+const OPERATOR = 'ops@nexgile.test'
+const REQUIREMENTS = `# Requirements: Login flow
+
+## Requirement 1: Sign in
+
+**User Story:** As a person, I want to sign in with email, so that I need no password.
+
+### Acceptance Criteria
+
+1. WHEN a person asks for a link THE SYSTEM SHALL email one within a minute
+2. THE SYSTEM SHALL accept each link once
+`
+
+let f: SpecsFixture
+let items: WorkItemsFixture
+let flags: FlagService
+let collab: CollabService
+/** The app the tool tests call: the world's, with a flag service over the database (the kill switch test changes it). */
+let app: WorldApp
+let K: string[]
+const P = {} as Record<'dana' | 'erin' | 'viktor' | 'owner' | 'admin', { userId: string }>
+const doc = (kind: string) => f.documents.find((d) => d.kind === kind)!
+
+beforeAll(async () => {
+  flags = new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: w.deps.logger })
+  await flags.start()
+  app = w.app({ deps: { flags } })
+  // SPC-04: suggestions change live documents through this process's co-editing service, as main.ts starts it
+  collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+  f = await createSpecsFixture(w.t.db)
+  items = await createWorkItemsFixture(w.t.db, f)
+  K = items.keys
+  P.dana = f.people.editor
+  P.erin = f.people.outsider
+  P.viktor = f.people.viewer
+  P.owner = f.people.owner
+  P.admin = f.people.admin
+  await w.t.admin`update users set display_name = 'Dana Editor' where id = ${P.dana.userId}`
+  await w.t.admin`update users set display_name = 'Ada Admin' where id = ${P.admin.userId}`
+  // NEX-2 and NEX-4 are Dana's (an owner's change, as the web app makes it)
+  for (const key of [K[1]!, K[3]!]) {
+    await f.inA((tx) => updateWorkItem(tx, { audit: f.ctx.audit, now: Date.now }, f.people.owner, items.items[key]!.id, { assigneeId: P.dana.userId }), P.owner.userId)
+  }
+  await applyServerChange(f.orgA.id, doc('requirements').id, { kind: 'api', actorUserId: P.owner.userId, ref: 'mcp-test' }, ({ doc: live, adapter, kind }) =>
+    adapter.applyMarkdown(live, REQUIREMENTS, kind, 'mcp-test'),
+  )
+  // SAG-09's chat client: the allow-list keeps its tokens to the read tools
+  await w.t.admin`
+    insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+    values (${SPECS_AGENT_CLIENT_ID}, 'first_party', 'Nexgile Ask the agent', array['https://localhost/never'], array['/mcp'])
+    on conflict (id) do nothing`
+  await w.t.admin`
+    insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+    values ('mcp-limit-probe', 'registered', 'Limit probe', array['http://127.0.0.1:7000/callback'], array['/mcp'])
+    on conflict (id) do nothing`
+}, 120_000)
+
+afterAll(async () => {
+  await collab?.close()
+  await flags?.stop()
+})
+
+/** A token of `who` for `/mcp`. */
+const tokenOf = (who: { userId: string }, scopes: OAuthScope[] = ['specs:read', 'specs:write'], clientId?: string) =>
+  issueTestGrant({ db: w.t.db, userId: who.userId, scopes, resources: ['/mcp'], now: new Date(w.clock.now), ...(clientId ? { clientId } : {}) })
+
+/** A connected client of `who` named `name`; closed by the caller. */
+async function clientOf(who: { userId: string }, name = 'Dana agent', options: { scopes?: OAuthScope[]; clientId?: string; via?: Pick<WorldApp, 'fetch'> } = {}): Promise<Client> {
+  const grant = await tokenOf(who, options.scopes, options.clientId)
+  return connect(grant.accessToken, name, '2.0.1', options.via ?? app)
+}
+
+async function call(client: Client, name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
+  return (await client.callTool({ name, arguments: args })) as ToolResult
+}
+
+/** The code of a tool error (null for a result). */
+const codeOf = (r: ToolResult): string | null => (r.isError ? (r.structuredContent as { code: string }).code : null)
+
+const itemNow = (key: string): Promise<WorkItemRow> =>
+  f.inA(async (tx) => {
+    const at = await findItem(tx, key)
+    const row = at && (await readItem(tx, at.id))
+    if (!row) throw new Error(`${key} is gone`)
+    return row
+  })
+
+async function withClient<T>(client: Client, fn: (c: Client) => Promise<T>): Promise<T> {
+  try {
+    return await fn(client)
+  } finally {
+    await client.close()
+  }
+}
+
+describe('reading work items', () => {
+  test("the client lists the ten tools; Dana's list_work_items is NEX-2 and NEX-4; anyone lists the four open ones, every status all five", async () => {
+    await withClient(await clientOf(P.dana), async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
+      const mine = await call(c, 'list_work_items')
+      expect(mine.isError).toBeUndefined()
+      expect(mine.structuredContent.items.map((i: { key: string }) => i.key).sort()).toEqual([K[1], K[3]].sort())
+      expect(mine.structuredContent.items[0]).toMatchObject({ organisation: f.orgA.slug, assignee: { id: P.dana.userId, name: 'Dana Editor' } })
+      expect(mine.structuredContent.items[0].url).toMatch(new RegExp(`^${BASE}/o/${f.orgA.slug}/specs/${f.project.key}/items/${f.project.key}-\\d$`))
+      expect(mine.content[0]?.text).toContain(K[1]!)
+      // NEX-3 is Done: the default statuses leave it out
+      const anyone = await call(c, 'list_work_items', { assignee: 'anyone' })
+      expect(anyone.structuredContent.items.map((i: { key: string }) => i.key).sort()).toEqual([K[0], K[1], K[3], K[4]].sort())
+      const all = await call(c, 'list_work_items', { assignee: 'anyone', status: ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] })
+      expect(all.structuredContent.items.map((i: { key: string }) => i.key).sort()).toEqual([...K].sort())
+      // paging with a cursor gives the same five once each
+      const first = await call(c, 'list_work_items', { assignee: 'anyone', status: ['ready', 'done', 'in_progress'], limit: 2 })
+      expect(first.structuredContent.items).toHaveLength(2)
+      const second = await call(c, 'list_work_items', { assignee: 'anyone', status: ['ready', 'done', 'in_progress'], limit: 2, cursor: first.structuredContent.nextCursor })
+      const third = await call(c, 'list_work_items', { assignee: 'anyone', status: ['ready', 'done', 'in_progress'], limit: 2, cursor: second.structuredContent.nextCursor })
+      const paged = [...first.structuredContent.items, ...second.structuredContent.items, ...third.structuredContent.items].map((i: { key: string }) => i.key)
+      expect(paged.sort()).toEqual([...K].sort())
+      expect(third.structuredContent.nextCursor).toBeNull()
+      // in one project, and unassigned
+      const unassigned = await call(c, 'list_work_items', { project: f.project.key, assignee: 'unassigned' })
+      expect(unassigned.structuredContent.items.map((i: { key: string }) => i.key).sort()).toEqual([K[0], K[4]].sort())
+    })
+  })
+
+  test("the desktop's CraftMcpClient connects with a bearer header and lists Dana's work items (before anything assigns her more)", async () => {
+    const { CraftMcpClient } = (await import(SHARED_MCP_CLIENT)) as SharedMcpClient
+    let handle: (req: Request) => Promise<Response> = async () => new Response('starting', { status: 503 })
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (req) => handle(req) })
+    handle = async (req) => {
+      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : new Uint8Array(await req.arrayBuffer())
+      return app.fetch(req.url.replace(/^http:\/\/[^/]+/, BASE), { method: req.method, headers: req.headers, ...(body ? { body } : {}) })
+    }
+    const grant = await tokenOf(P.dana)
+    const client = new CraftMcpClient({ transport: 'http', url: `http://127.0.0.1:${server.port}/mcp`, headers: { Authorization: `Bearer ${grant.accessToken}` } })
+    try {
+      await client.connect()
+      const result = (await client.callTool('list_work_items', {})) as ToolResult
+      expect(result.isError).toBeFalsy()
+      expect(result.structuredContent.items.map((i: { key: string }) => i.key).sort()).toEqual([K[1], K[3]].sort())
+    } finally {
+      await client.close()
+      server.stop(true)
+    }
+  })
+
+  test('get_work_item reads the item with its brief, acceptance, spec and documents; list_projects and list_spec_documents', async () => {
+    await withClient(await clientOf(P.dana), async (c) => {
+      const got = await call(c, 'get_work_item', { item: K[1]! })
+      expect(got.isError).toBeUndefined()
+      const out = got.structuredContent
+      expect(out).toMatchObject({ organisation: f.orgA.slug, project: { id: f.project.id, key: f.project.key }, key: K[1], status: 'ready', assignee: { id: P.dana.userId } })
+      expect(out.spec).toMatchObject({ slug: f.spec.slug })
+      expect(out.spec.documents.map((d: { kind: string }) => d.kind).sort()).toEqual(f.documents.map((d) => d.kind).sort())
+      expect(out.brief.length).toBeGreaterThan(0)
+      expect(got.content[0]?.text).toBe(out.brief)
+      expect(out.version).toBeGreaterThan(0)
+      // by id too, and in the named organisation
+      expect((await call(c, 'get_work_item', { item: items.items[K[1]!]!.id, organisation: f.orgA.slug })).structuredContent.key).toBe(K[1])
+      const projects = await call(c, 'list_projects')
+      expect(projects.structuredContent.projects).toContainEqual(expect.objectContaining({ organisation: f.orgA.slug, id: f.project.id, key: f.project.key, myRole: 'editor' }))
+      const docs = await call(c, 'list_spec_documents', { project: f.project.key })
+      const spec = docs.structuredContent.specs.find((s: { spec: { slug: string } }) => s.spec.slug === f.spec.slug)
+      expect(spec.documents.map((d: { id: string }) => d.id).sort()).toEqual(f.documents.map((d) => d.id).sort())
+      const read = await call(c, 'read_spec_document', { project: f.project.key, spec: f.spec.slug, kind: 'requirements' })
+      expect(read.structuredContent).toMatchObject({ id: doc('requirements').id, kind: 'requirements', offset: 0, truncated: false })
+      expect(read.structuredContent.markdown).toContain('THE SYSTEM SHALL accept each link once')
+    })
+  })
+
+  test('Erin, of organisation B only, gets not_found for NEX-2 and her list_projects has no NEX', async () => {
+    await withClient(await clientOf(P.erin, 'Erin agent'), async (c) => {
+      expect(codeOf(await call(c, 'get_work_item', { item: K[1]! }))).toBe('not_found')
+      expect(codeOf(await call(c, 'get_work_item', { item: items.items[K[1]!]!.id }))).toBe('not_found')
+      expect(codeOf(await call(c, 'get_work_item', { item: K[1]!, organisation: f.orgA.slug }))).toBe('not_found')
+      const projects = await call(c, 'list_projects')
+      expect(projects.isError).toBeUndefined()
+      expect(projects.structuredContent.projects.map((p: { id: string }) => p.id)).not.toContain(f.project.id)
+      expect(codeOf(await call(c, 'read_spec_document', { document: doc('requirements').id }))).toBe('not_found')
+    })
+  })
+
+  test('Viktor, a Viewer of NEX, reads items and documents and gets forbidden from update_work_item_status and add_comment', async () => {
+    await withClient(await clientOf(P.viktor, 'Viktor agent'), async (c) => {
+      expect((await call(c, 'get_work_item', { item: K[1]! })).isError).toBeUndefined()
+      expect((await call(c, 'read_spec_document', { document: doc('requirements').id })).isError).toBeUndefined()
+      expect(codeOf(await call(c, 'update_work_item_status', { item: K[0]!, status: 'in_progress' }))).toBe('forbidden')
+      expect(codeOf(await call(c, 'add_comment', { item: K[0]!, body: 'Can I help?' }))).toBe('forbidden')
+    })
+    expect((await itemNow(K[0]!)).assigneeId).toBeNull()
+  })
+})
+
+describe('changing work items', () => {
+  test('a specs:read token gets HTTP 403 insufficient_scope on update_work_item_status and nothing changes', async () => {
+    const grant = await tokenOf(P.dana, ['specs:read'])
+    const res = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[1], status: 'in_progress' } } }),
+    })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"')
+    expect((await itemNow(K[1]!)).status).toBe('ready')
+  })
+
+  test('update_work_item_status NEX-2 in_progress changes the item with an mcp event; done answers needs_person while no linked pull request is merged', async () => {
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      const res = await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_progress' })
+      expect(res.isError).toBeUndefined()
+      expect(res.structuredContent).toMatchObject({ key: K[1], status: 'in_progress', assignee: { id: P.dana.userId, name: 'Dana Editor' } })
+      expect((await itemNow(K[1]!)).status).toBe('in_progress')
+      const events = (await w.t.admin`
+        select source, field, new from work_item_events where item_id = ${items.items[K[1]!]!.id} and field = 'status' order by at desc limit 1`) as Array<{ source: string; field: string; new: unknown }>
+      expect(events[0]).toEqual({ source: 'mcp', field: 'status', new: 'in_progress' })
+      // the same call again changes nothing
+      const again = await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_progress' })
+      expect(again.structuredContent.version).toBe(res.structuredContent.version)
+      const done = await call(c, 'update_work_item_status', { item: K[1]!, status: 'done' })
+      expect(codeOf(done)).toBe('needs_person')
+      expect((await itemNow(K[1]!)).status).toBe('in_progress')
+      // a stale expectedVersion answers version_conflict with the current one
+      const stale = await call(c, 'update_work_item_status', { item: K[1]!, status: 'in_review', expectedVersion: 1 })
+      expect(codeOf(stale)).toBe('version_conflict')
+    })
+  })
+
+  test('NEX-4 blocked with a note sets the reason and notifies the assignee once; without a note blocked_reason_required', async () => {
+    const notes = async () =>
+      (await w.t.admin`
+        select payload from notifications where org_id = ${f.orgA.id} and user_id = ${P.dana.userId} and type = 'specs.work_item.blocked' and payload->>'itemKey' = ${K[3]!}`) as Array<{ payload: Record<string, unknown> }>
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      expect(codeOf(await call(c, 'update_work_item_status', { item: K[3]!, status: 'blocked' }))).toBe('blocked_reason_required')
+      expect((await itemNow(K[3]!)).status).toBe('ready')
+      const res = await call(c, 'update_work_item_status', { item: K[3]!, status: 'blocked', note: 'Needs the staging database password' })
+      expect(res.isError).toBeUndefined()
+      const row = await itemNow(K[3]!)
+      expect([row.status, row.blockedReason]).toEqual(['blocked', 'Needs the staging database password'])
+      const got = await notes()
+      expect(got).toHaveLength(1)
+      expect(got[0]!.payload).toMatchObject({ itemKey: K[3], reason: 'Needs the staging database password' })
+      // the note is on the item as a comment of the client
+      const comments = (await w.t.admin`select source, body from work_item_comments where item_id = ${row.id}`) as Array<{ source: string; body: string }>
+      expect(comments).toEqual([{ source: 'mcp', body: 'Needs the staging database password' }])
+    })
+  })
+
+  test('two agents of two people claim the unassigned NEX-1 at once: one gets it, the other assigned_to_other naming that person', async () => {
+    const [a, b] = await Promise.all([clientOf(P.dana, 'Dana agent'), clientOf(P.admin, 'Ada agent')])
+    try {
+      const [ra, rb] = await Promise.all([call(a, 'update_work_item_status', { item: K[0]!, status: 'in_progress' }), call(b, 'update_work_item_status', { item: K[0]!, status: 'in_progress' })])
+      const won = [ra, rb].filter((r) => !r.isError)
+      const lost = [ra, rb].filter((r) => r.isError)
+      expect([won.length, lost.length]).toEqual([1, 1])
+      const winner = won[0] === ra ? P.dana : P.admin
+      const winnerName = winner === P.dana ? 'Dana Editor' : 'Ada Admin'
+      expect((await itemNow(K[0]!)).assigneeId).toBe(winner.userId)
+      expect(lost[0]!.structuredContent).toMatchObject({ code: 'assigned_to_other', details: { assigneeId: winner.userId, assigneeName: winnerName } })
+    } finally {
+      await Promise.all([a.close(), b.close()])
+    }
+  })
+
+  test('link_pull_request: a repository not connected to the project is refused; a connected one links', async () => {
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      const full = `acme-mcp/app-${Date.now().toString(36)}`
+      const url = `https://github.com/${full}/pull/12`
+      expect(codeOf(await call(c, 'link_pull_request', { item: K[1]!, url }))).toBe('repository_not_connected')
+      await connectRepo(full)
+      const res = await call(c, 'link_pull_request', { item: K[1]!, url })
+      expect(res.isError).toBeUndefined()
+      expect(res.structuredContent.link.url).toBe(url)
+      const links = (await w.t.admin`select kind, origin, ref from work_item_links where item_id = ${items.items[K[1]!]!.id} and unlinked_at is null`) as Array<{ kind: string; origin: string; ref: Record<string, unknown> }>
+      expect(links).toHaveLength(1)
+      expect(links[0]).toMatchObject({ kind: 'pull_request', origin: 'mcp' })
+      // linking it again is the same link
+      expect((await call(c, 'link_pull_request', { item: K[1]!, url })).structuredContent.link.id).toBe(res.structuredContent.link.id)
+      const got = await call(c, 'get_work_item', { item: K[1]! })
+      expect(got.structuredContent.links).toContainEqual(expect.objectContaining({ kind: 'pull_request', url }))
+      expect(got.structuredContent.repositories).toContainEqual({ fullName: full, defaultBranch: 'main' })
+    })
+  })
+
+  test('add_comment: a test credential is refused with secret_found; a normal comment is stored from the client', async () => {
+    const key = ['sk', 'live', 'Zq8wE2rT4yU6iO8pA1sD'].join('-')
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      const secret = await call(c, 'add_comment', { item: K[1]!, body: `Deploy with ${key}` })
+      expect(codeOf(secret)).toBe('secret_found')
+      expect(JSON.stringify(secret)).not.toContain(key)
+      const res = await call(c, 'add_comment', { item: K[1]!, body: 'Is the login link valid for 15 minutes or 30?' })
+      expect(res.isError).toBeUndefined()
+      expect(res.structuredContent.comment.url).toContain(`#comment-${res.structuredContent.comment.id}`)
+    })
+    const comments = (await w.t.admin`select source, body from work_item_comments where item_id = ${items.items[K[1]!]!.id} order by created_at`) as Array<{ source: string; body: string }>
+    expect(comments).toEqual([{ source: 'mcp', body: 'Is the login link valid for 15 minutes or 30?' }])
+    expect(w.lines.join('\n')).not.toContain(key)
+  })
+
+  test('add_comment twice with one requestId writes once and answers the same; the same requestId with another body answers request_id_reused', async () => {
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      const requestId = `retry-${Date.now().toString(36)}`
+      const first = await call(c, 'add_comment', { item: K[3]!, body: 'Asked ops for the password', requestId })
+      const second = await call(c, 'add_comment', { item: K[3]!, body: 'Asked ops for the password', requestId })
+      expect(first.isError).toBeUndefined()
+      expect(second.structuredContent).toEqual(first.structuredContent)
+      const n = (await w.t.admin`select count(*)::int as n from work_item_comments where item_id = ${items.items[K[3]!]!.id} and body = 'Asked ops for the password'`) as Array<{ n: number }>
+      expect(n[0]!.n).toBe(1)
+      expect(codeOf(await call(c, 'add_comment', { item: K[3]!, body: 'Something else', requestId }))).toBe('request_id_reused')
+    })
+  })
+
+  test('suggest_spec_change makes a pending MCP suggestion with the client name; the text is unchanged until a person accepts', async () => {
+    const requirements = doc('requirements')
+    const before = (await w.t.admin`select markdown from spec_documents where id = ${requirements.id}`) as Array<{ markdown: string }>
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      const res = await call(c, 'suggest_spec_change', {
+        document: requirements.id,
+        kind: 'replace',
+        quote: { exact: 'within a minute' },
+        text: 'within 30 seconds',
+        note: 'The login story says links arrive at once',
+      })
+      expect(res.isError).toBeUndefined()
+      expect(res.structuredContent.suggestion).toMatchObject({ status: 'pending' })
+      expect(res.structuredContent.suggestion.url).toContain(`suggestion=${res.structuredContent.suggestion.id}`)
+      const [row] = (await w.t.admin`select source, source_ref as ref, status from spec_suggestions where id = ${res.structuredContent.suggestion.id}`) as Array<{ source: string; ref: Record<string, unknown>; status: string }>
+      expect(row).toMatchObject({ source: 'mcp', status: 'pending', ref: { clientName: 'Dana agent', clientVersion: '2.0.1' } })
+      expect(codeOf(await call(c, 'suggest_spec_change', { document: requirements.id, kind: 'replace', quote: { exact: 'not in the document' }, text: 'x', note: 'n' }))).toBe('anchor_not_found')
+    })
+    const after = (await w.t.admin`select markdown from spec_documents where id = ${requirements.id}`) as Array<{ markdown: string }>
+    expect(after[0]!.markdown).toBe(before[0]!.markdown)
+  })
+})
+
+/** A GitHub repository of organisation A (rows as PLT-05's sync writes them), connected to NEX by the owner. */
+async function connectRepo(fullName: string): Promise<void> {
+  const inst = Bun.randomUUIDv7()
+  const id = Bun.randomUUIDv7()
+  const n = Math.floor(Math.random() * 1_000_000)
+  const now = new Date(w.clock.now)
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${inst}, ${f.orgA.id}, 'github', ${String(800_000 + n)}, ${`mcp-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${id}, ${f.orgA.id}, ${inst}, 'github', ${String(920_000 + n)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${now})`
+  await f.inA((tx) => connectRepository(tx, f.ctx, f.people.owner, f.project.id, { gitRepositoryId: id }), P.owner.userId)
+}
+
+describe('limits and sizes', () => {
+  test('the 61st write of an hour from one grant answers 429 with Retry-After', async () => {
+    const grant = await tokenOf(P.dana, ['specs:read', 'specs:write'], 'mcp-limit-probe')
+    const body = (id: number) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[1], status: 'in_progress' } } })
+    const post = (id: number) =>
+      app.fetch(`${BASE}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: body(id),
+      })
+    for (let i = 1; i <= 60; i++) expect((await post(i)).status).toBe(200)
+    const over = await post(61)
+    expect(over.status).toBe(429)
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(((await over.json()) as { error: { code: string } }).error.code).toBe('rate_limited')
+  })
+
+  test('read_spec_document pages a 250,000-character document in three pages that join to it, never splitting a surrogate pair', async () => {
+    const design = doc('design')
+    // an emoji across the 100,000th character: the first page stops before it
+    const text = `${'a'.repeat(99_999)}😀${'line of the design\n'.repeat(Math.ceil(150_000 / 19))}`.slice(0, 250_000)
+    expect(text.length).toBe(250_000)
+    await w.t.admin`update spec_documents set markdown = ${text} where id = ${design.id}`
+    await withClient(await clientOf(P.viktor, 'Viktor agent'), async (c) => {
+      const pages: string[] = []
+      let offset = 0
+      for (let n = 0; n < 5; n++) {
+        const page = await call(c, 'read_spec_document', { document: design.id, offset })
+        expect(page.isError).toBeUndefined()
+        pages.push(page.structuredContent.markdown)
+        expect(page.structuredContent.total).toBe(250_000)
+        offset = page.structuredContent.offset + page.structuredContent.markdown.length
+        if (!page.structuredContent.truncated) break
+      }
+      expect(pages).toHaveLength(3)
+      expect(pages[0]!.length).toBe(99_999)
+      expect(pages.join('')).toBe(text)
+    })
+  })
+
+  test('invalid input: a 2,001-character quote, a javascript: url, an unknown argument; a 1.1 MB body answers 413', async () => {
+    await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+      expect(codeOf(await call(c, 'suggest_spec_change', { document: doc('requirements').id, kind: 'replace', quote: { exact: 'x'.repeat(2001) }, text: 'y', note: 'n' }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'link_pull_request', { item: K[1]!, url: 'javascript:alert(1)' }))).toBe('invalid_input')
+      expect(codeOf(await call(c, 'get_work_item', { item: K[1]!, extra: true }))).toBe('invalid_input')
+    })
+    const grant = await tokenOf(P.dana)
+    const big = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[1], body: 'x'.repeat(1_150_000) } } }),
+    })
+    expect(big.status).toBe(413)
+  })
+})
+
+describe('clients and instances', () => {
+  test('two platform-api instances answer alternate requests of one client without errors', async () => {
+    const second = w.app({ deps: { flags } })
+    let n = 0
+    const alternate: Pick<WorldApp, 'fetch'> = { fetch: (url, init) => (n++ % 2 === 0 ? app : second).fetch(url, init) }
+    await withClient(await clientOf(P.dana, 'Alternating agent', { via: alternate }), async (c) => {
+      for (let i = 0; i < 3; i++) {
+        expect((await c.listTools()).tools).toHaveLength(SPECS_MCP_TOOL_NAMES.length)
+        expect((await call(c, 'list_work_items')).isError).toBeUndefined()
+        expect((await call(c, 'get_work_item', { item: K[3]! })).isError).toBeUndefined()
+      }
+    })
+    expect(n).toBeGreaterThan(6)
+  })
+
+  test("a token of the nexgile-specs-agent client lists only the read tools; its writes answer forbidden", async () => {
+    await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+      expect((await call(c, 'get_work_item', { item: K[1]! })).isError).toBeUndefined()
+      for (const [name, args] of [
+        ['update_work_item_status', { item: K[1]!, status: 'in_review' }],
+        ['add_comment', { item: K[1]!, body: 'From the chat' }],
+        ['suggest_spec_change', { document: doc('requirements').id, kind: 'replace', quote: { exact: 'accept each link once' }, text: 'accept a link once', note: 'n' }],
+      ] as const) {
+        expect(codeOf(await call(c, name, args))).toBe('forbidden')
+      }
+    })
+    expect((await itemNow(K[1]!)).status).toBe('in_progress')
+  })
+
+})
+
+// ---- M3: the audit event, the logs and the metrics ----------------------------------------------------------------
+
+/** A registered client of its own, so its grant is new and every event of it is this describe's. */
+const AUDIT_CLIENT_ID = 'ngc_mcpauditprobe000000001'
+const UUID_LABEL = /="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/i
+
+interface AuditRow {
+  org_id: string | null
+  actor_type: string
+  actor_id: string
+  target_type: string | null
+  target_id: string | null
+  outcome: string
+  request_id: string | null
+  details: Record<string, unknown>
+}
+
+const toolEvents = (grantId: string): Promise<AuditRow[]> =>
+  w.t.admin`
+    select org_id, actor_type, actor_id, target_type, target_id, outcome, request_id, details
+    from audit_events where action = 'mcp.tool_called' and details->>'grantId' = ${grantId}
+    order by occurred_at, id` as Promise<AuditRow[]>
+
+describe('audit, logs and metrics', () => {
+  beforeAll(async () => {
+    await w.t.admin`
+      insert into oauth_clients (id, kind, client_name, redirect_uris, allowed_resources)
+      values (${AUDIT_CLIENT_ID}, 'registered', 'Audit probe', array['http://127.0.0.1:7001/callback'], array['/mcp'])
+      on conflict (id) do nothing`
+  })
+
+  test('each tools/call writes exactly one mcp.tool_called event: the person, the client from initialize, the tool, the outcome, no argument text', async () => {
+    const grant = await tokenOf(P.dana, ['specs:read', 'specs:write'], AUDIT_CLIENT_ID)
+    const body = `Audit check ${Date.now().toString(36)}: is the login flow ready for review?`
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['whoami', {}],
+      ['get_work_item', { item: K[3]! }],
+      ['get_work_item', { item: 'NEX-999' }],
+      ['add_comment', { item: K[3]!, body }],
+      ['update_work_item_status', { item: K[3]!, status: 'blocked' }],
+      ['list_work_items', { project: 'NEX' }],
+    ]
+    const codes = await withClient(await connect(grant.accessToken, 'Audit agent', '9.8.7', app), async (c) => {
+      const out: Array<string | null> = []
+      for (const [name, args] of calls) out.push(codeOf(await call(c, name, args)))
+      return out
+    })
+    expect(codes).toEqual([null, null, 'not_found', null, 'blocked_reason_required', null])
+
+    const rows = await toolEvents(grant.grantId)
+    expect(rows.map((r) => [r.details.tool, r.details.code, r.outcome])).toEqual([
+      ['whoami', 'ok', 'success'],
+      ['get_work_item', 'ok', 'success'],
+      ['get_work_item', 'not_found', 'denied'],
+      ['add_comment', 'ok', 'success'],
+      ['update_work_item_status', 'blocked_reason_required', 'failure'],
+      ['list_work_items', 'ok', 'success'],
+    ])
+    for (const r of rows) {
+      expect(r).toMatchObject({ actor_type: 'user', actor_id: P.dana.userId })
+      expect(r.details).toMatchObject({ clientId: AUDIT_CLIENT_ID, clientName: 'Audit agent', clientVersion: '9.8.7', grantId: grant.grantId })
+      expect(typeof r.details.durationMs).toBe('number')
+      expect(r.request_id).toBeTruthy()
+      const target = r.target_type ? { type: r.target_type, id: r.target_id! } : undefined
+      expect(auditEventProblems(AUDIT_ACTIONS['mcp.tool_called'], { details: r.details, ...(target ? { target } : {}) })).toEqual([])
+    }
+    // where each call acted: Dana's only organisation for whoami, nowhere for the unknown key and the refusal before
+    // any lookup, organisation A and NEX for the others
+    expect(rows.map((r) => r.org_id)).toEqual([f.orgA.id, f.orgA.id, null, f.orgA.id, null, f.orgA.id])
+    expect(rows[1]!.details.projectId).toBe(f.project.id)
+    expect(rows[5]!.details.projectId).toBe(f.project.id)
+    expect(rows.map((r) => r.target_id)).toEqual([null, K[3], 'NEX-999', K[3], K[3], 'NEX'])
+    expect(JSON.stringify(rows)).not.toContain(body)
+
+    // mcp.request for each request of the grant, never the token
+    const requests = app.logs().filter((l) => l.event === 'mcp.request' && l.grant_id === grant.grantId)
+    const toolCalls = requests.filter((l) => l.method === 'tools/call')
+    expect(toolCalls).toHaveLength(calls.length)
+    expect(toolCalls.every((l) => l.status === 200)).toBe(true)
+    expect(requests.every((l) => typeof l.duration_ms === 'number')).toBe(true)
+    expect(app.lines.join('\n')).not.toContain(grant.accessToken)
+    expect(app.lines.join('\n')).not.toContain(body)
+  })
+
+  test('a write refused for the token\'s scope runs no tool and is one denied event with the code insufficient_scope', async () => {
+    const grant = await tokenOf(P.dana, ['specs:read'], AUDIT_CLIENT_ID)
+    const before = (await toolEvents(grant.grantId)).length
+    const res = await app.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_comment', arguments: { item: K[3], body: 'scope probe text' } } }),
+    })
+    expect(res.status).toBe(403)
+    const rows = (await toolEvents(grant.grantId)).slice(before)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ org_id: null, outcome: 'denied', target_type: 'work_item', target_id: K[3], details: { tool: 'add_comment', code: 'insufficient_scope', clientVersion: null } })
+    expect(JSON.stringify(rows)).not.toContain('scope probe text')
+    expect(app.logs().some((l) => l.event === 'mcp.request' && l.grant_id === grant.grantId && l.status === 403 && l.method === 'tools/call')).toBe(true)
+  })
+
+  test('the internal /metrics has the MCP series and no id in any label', async () => {
+    const res = await app.request('/metrics', { listener: 'internal' })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="get_work_item",outcome="success",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="get_work_item",outcome="denied",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="update_work_item_status",outcome="refused",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_calls_total\{tool="add_comment",outcome="denied",client_kind="registered"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_requests_total\{method="tools\/call",status="200"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_requests_total\{method="tools\/call",status="403"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_tool_duration_ms_bucket\{tool="list_work_items",le="\+Inf"\} [1-9]/m)
+    expect(text).toMatch(/^mcp_clients_active [1-9]/m)
+    expect(text).not.toMatch(UUID_LABEL)
+  })
+})
+
+// ---- HND-04: personal API tokens -------------------------------------------------------------------------------
+
+/** A personal API token of `who` in `orgId`, made as PLT-14's create route makes it; `expired` ends it an hour ago. */
+async function apiTokenOf(who: { userId: string }, orgId: string, scopes: string[], options: { name?: string; expired?: boolean } = {}): Promise<{ id: string; token: string }> {
+  const now = w.clock.now
+  const at = options.expired ? now - 2 * 86_400_000 : now
+  const { row, token } = await w.t.db.withOrg(
+    orgId,
+    (tx) =>
+      insertToken(tx, {
+        kind: 'personal',
+        userId: who.userId,
+        name: options.name ?? 'Token agent',
+        scopes,
+        serviceRole: null,
+        createdBy: who.userId,
+        createdAt: new Date(at),
+        expiresAt: new Date(options.expired ? now - 3_600_000 : now + 7 * 86_400_000),
+      }),
+    { userId: who.userId },
+  )
+  return { id: row.id, token }
+}
+
+const tokenEvents = (tokenId: string): Promise<AuditRow[]> =>
+  w.t.admin`
+    select org_id, actor_type, actor_id, target_type, target_id, outcome, request_id, details
+    from audit_events where action = 'mcp.tool_called' and actor_type = 'api_token' and actor_id = ${tokenId}
+    order by occurred_at, id` as Promise<AuditRow[]>
+
+const postMcp = (token: string, message: unknown, via: Pick<WorldApp, 'fetch'> = app) =>
+  via.fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify(message),
+  })
+
+describe('personal API tokens (HND-04)', () => {
+  test("a token with specs:read and specs:write lists Dana's items and starts one: history source mcp, the audit actor is the token", async () => {
+    const item = items.items[K[3]!]!
+    // NEX-4 back to Ready (earlier tests block it), still Dana's
+    await f.inA((tx) => updateWorkItem(tx, { audit: f.ctx.audit, now: Date.now }, f.people.owner, item.id, { status: 'ready', assigneeId: P.dana.userId }), P.owner.userId)
+    const name = `Dana's laptop ${Date.now().toString(36)}`
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read', 'specs:write'], { name })
+    const body = `Token check ${Date.now().toString(36)}: starting with the data models.`
+    await withClient(await connect(t.token, 'Token agent', '1.2.3', app), async (c) => {
+      expect((await c.listTools()).tools.map((x) => x.name).sort()).toEqual([...SPECS_MCP_TOOL_NAMES].sort())
+      const who = await call(c, 'whoami')
+      expect(who.structuredContent.client.name).toBe(name)
+      expect(who.content[0]?.text).toContain(`through the API token "${name}"`)
+      // Dana's own open items only (NEX-1 too when she won the claim race above)
+      const mine = await call(c, 'list_work_items')
+      expect(mine.structuredContent.items.map((i: { key: string }) => i.key)).toEqual(expect.arrayContaining([K[1], K[3]]))
+      expect(mine.structuredContent.items.every((i: { assignee: { id: string } }) => i.assignee.id === P.dana.userId)).toBe(true)
+      const started = await call(c, 'update_work_item_status', { item: K[3]!, status: 'in_progress' })
+      expect(codeOf(started)).toBeNull()
+      expect(codeOf(await call(c, 'add_comment', { item: K[3]!, body }))).toBeNull()
+    })
+    expect((await itemNow(K[3]!)).status).toBe('in_progress')
+    // the history shows the source mcp, as for an OAuth client (naming the client there is HND-01's open question);
+    // the newest row by id, since the owner's reset above is timed by the real clock and the call by the world's
+    const [event] = (await w.t.admin`
+      select source, actor_user_id from work_item_events where item_id = ${item.id} and field = 'status' order by id desc limit 1`) as Array<{ source: string; actor_user_id: string }>
+    expect(event).toEqual({ source: 'mcp', actor_user_id: P.dana.userId })
+    const [info] = (await w.t.admin`select last_client_info as info from api_tokens where id = ${t.id}`) as Array<{ info: unknown }>
+    expect(info?.info).toEqual({ mcpClient: { name: 'Token agent', version: '1.2.3' } })
+
+    const rows = await tokenEvents(t.id)
+    expect(rows.map((r) => [r.details.tool, r.outcome])).toEqual([
+      ['whoami', 'success'],
+      ['list_work_items', 'success'],
+      ['update_work_item_status', 'success'],
+      ['add_comment', 'success'],
+    ])
+    for (const r of rows) {
+      expect(r).toMatchObject({ org_id: f.orgA.id, actor_type: 'api_token', actor_id: t.id })
+      expect(r.details).toMatchObject({ clientId: 'api_token', clientName: 'Token agent', clientVersion: '1.2.3', grantId: null })
+      const target = r.target_type ? { type: r.target_type, id: r.target_id! } : undefined
+      expect(auditEventProblems(AUDIT_ACTIONS['mcp.tool_called'], { details: r.details, ...(target ? { target } : {}) })).toEqual([])
+    }
+    expect(JSON.stringify(rows)).not.toContain(body)
+    // the request lines name the token by id; no line holds the token or the comment
+    expect(app.logs().some((l) => l.event === 'mcp.request' && l.actor_type === 'api_token' && l.actor_id === t.id && l.method === 'tools/call')).toBe(true)
+    expect(app.lines.join('\n')).not.toContain(t.token)
+    expect(app.lines.join('\n')).not.toContain(body)
+    const metrics = await (await app.request('/metrics', { listener: 'internal' })).text()
+    expect(metrics).toMatch(/^mcp_tool_calls_total\{tool="update_work_item_status",outcome="success",client_kind="api_token"\} [1-9]/m)
+    expect(metrics).not.toMatch(UUID_LABEL)
+    expect(metrics).not.toContain("Dana's laptop")
+  })
+
+  test('a token with only specs:read lists, and gets 403 insufficient_scope on update_work_item_status; nothing changes', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
+    const before = await itemNow(K[1]!)
+    await withClient(await connect(t.token, 'Read-only agent', '1.0.0', app), async (c) => {
+      expect(codeOf(await call(c, 'list_work_items'))).toBeNull()
+    })
+    const res = await postMcp(t.token, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[1], status: 'in_review' } } })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('error="insufficient_scope"')
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain('API token that has the specs:write scope')
+    expect((await itemNow(K[1]!)).version).toBe(before.version)
+    expect((await tokenEvents(t.id)).at(-1)).toMatchObject({ outcome: 'denied', details: { tool: 'update_work_item_status', code: 'insufficient_scope', grantId: null } })
+  })
+
+  test('a token without a specs scope gets 403 insufficient_scope before anything runs', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['org:read'])
+    const res = await postMcp(t.token, { jsonrpc: '2.0', id: 1, method: 'ping' })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toBe('Bearer error="insufficient_scope", scope="specs:read specs:write"')
+    expect(((await res.json()) as { error: { details: unknown } }).error.details).toEqual({ requiredScopes: ['specs:read', 'specs:write'] })
+  })
+
+  test("a token sees only its organisation: whoami lists it alone, and an item of Dana's other organisation is not found", async () => {
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${f.orgB.id}, ${P.dana.userId}, 'viewer') on conflict do nothing`
+    try {
+      const t = await apiTokenOf(P.dana, f.orgB.id, ['specs:read', 'specs:write'], { name: 'Dana in B' })
+      await withClient(await connect(t.token, 'Org B agent', '1.0.0', app), async (c) => {
+        const who = await call(c, 'whoami')
+        expect(who.structuredContent.organisations.map((o: { id: string }) => o.id)).toEqual([f.orgB.id])
+        expect(codeOf(await call(c, 'get_work_item', { item: K[1]! }))).toBe('not_found')
+        expect(codeOf(await call(c, 'get_work_item', { item: K[1]!, organisation: f.orgA.slug }))).toBe('not_found')
+        expect((await call(c, 'list_work_items', { assignee: 'anyone' })).structuredContent.items).toEqual([])
+      })
+      // the same person through OAuth sees both
+      await withClient(await clientOf(P.dana, 'Dana agent'), async (c) => {
+        const who = await call(c, 'whoami')
+        expect(who.structuredContent.organisations.map((o: { id: string }) => o.id).sort()).toEqual([f.orgA.id, f.orgB.id].sort())
+      })
+    } finally {
+      await w.t.admin`delete from memberships where org_id = ${f.orgB.id} and user_id = ${P.dana.userId}`
+    }
+  })
+
+  test('expired, revoked, unknown and malformed ngp_ tokens and an ngs_ service token get the same 401 and challenge; the log names the reason', async () => {
+    const expired = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'], { expired: true })
+    const revoked = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
+    await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${revoked.id}`
+    const service = await w.t.db.withOrg(
+      f.orgA.id,
+      (tx) =>
+        insertToken(tx, {
+          kind: 'service',
+          userId: null,
+          name: 'CI service',
+          scopes: ['specs:read'],
+          serviceRole: 'editor',
+          createdBy: P.owner.userId,
+          createdAt: new Date(w.clock.now),
+          expiresAt: new Date(w.clock.now + 86_400_000),
+        }),
+      { userId: P.owner.userId },
+    )
+    const unknown = generateApiToken('personal').token
+    const cases: Array<[string, string]> = [
+      ['expired', expired.token],
+      ['revoked', revoked.token],
+      ['unknown', unknown],
+      ['malformed', 'ngp_not-a-real-token'],
+      ['service_token', service.token],
+    ]
+    // a fresh address: PLT-14 counts refused bearer tokens per address
+    const via = w.app({ deps: { flags } })
+    const answers: Array<{ status: number; challenge: string | null; error: Record<string, unknown> }> = []
+    for (const [, token] of cases) {
+      const res = await postMcp(token, { jsonrpc: '2.0', id: 1, method: 'ping' }, via)
+      // the same body but for the request's own id
+      const { requestId: _own, ...error } = ((await res.json()) as { error: Record<string, unknown> }).error
+      answers.push({ status: res.status, challenge: res.headers.get('www-authenticate'), error })
+    }
+    const challenge = `Bearer error="invalid_token", resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`
+    for (const a of answers) expect(a).toEqual({ status: 401, challenge, error: answers[0]!.error })
+    expect(answers[0]!.error.code).toBe('unauthenticated')
+    const reasons = via.logs().filter((l) => l.event === 'mcp_auth_failed').map((l) => l.reason)
+    expect(reasons).toEqual(cases.map(([reason]) => reason))
+    const text = via.lines.join('\n')
+    for (const [, token] of cases) expect(text).not.toContain(token)
+    const metrics = await (await via.request('/metrics', { listener: 'internal' })).text()
+    for (const [reason] of cases) expect(metrics).toMatch(new RegExp(`^mcp_auth_failures_total\\{reason="${reason}"\\} [1-9]`, 'm'))
+  })
+
+  test('the 61st write of an hour from one personal token answers 429 with Retry-After', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read', 'specs:write'])
+    const write = (id: number) => postMcp(t.token, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[3], status: 'in_progress' } } })
+    for (let i = 1; i <= 60; i++) expect((await write(i)).status).toBe(200)
+    const over = await write(61)
+    expect(over.status).toBe(429)
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
+  })
+
+  test('a token revoked between two calls is refused on the next one', async () => {
+    const t = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
+    expect((await postMcp(t.token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200)
+    await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${t.id}`
+    expect((await postMcp(t.token, { jsonrpc: '2.0', id: 2, method: 'ping' })).status).toBe(401)
+  })
+})
+
+/** `packages/shared/src/mcp/client.ts`, imported at run time so this package's type check does not follow it. */
+const SHARED_MCP_CLIENT = '../../../packages/shared/src/mcp/client.ts'
+interface SharedMcpClient {
+  CraftMcpClient: new (config: { transport: 'http'; url: string; headers?: Record<string, string> }) => {
+    connect(): Promise<void>
+    callTool(name: string, args: Record<string, unknown>): Promise<unknown>
+    close(): Promise<void>
+  }
+}
+
+describe('switches', () => {
+  test('with specs.mcp off POST /mcp answers 503 mcp_disabled within 30 s; on again, calls work', async () => {
+    const audit = createAuditSink({ db: w.t.db, env: 'test' })
+    const grant = await tokenOf(P.dana)
+    const ping = () =>
+      app.fetch(`${BASE}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'whoami', arguments: {} } }),
+      })
+    expect((await ping()).status).toBe(200)
+    await changeFlag(w.t.db, 'specs.mcp', () => ({ enabled: false }), { audit, operator: OPERATOR, reason: 'HND-01 integration test' })
+    try {
+      await within(30_000, async () => (await ping()).status === 503)
+      const off = await ping()
+      expect(off.headers.get('retry-after')).toBe('60')
+      expect(((await off.json()) as { error: { code: string } }).error.code).toBe('mcp_disabled')
+    } finally {
+      await changeFlag(w.t.db, 'specs.mcp', () => ({ enabled: true }), { audit, operator: OPERATOR, reason: 'HND-01 integration test done' })
+    }
+    await within(30_000, async () => (await ping()).status === 200)
+  })
+
+  test('a person who has not accepted the current terms gets 403 legal_not_accepted before any tool runs', async () => {
+    const strict = w.app({ deps: { flags, legal: createLegalGate({ db: w.t.db, now: () => w.clock.now }) } })
+    const grant = await tokenOf(P.dana)
+    const before = await itemNow(K[3]!)
+    const res = await strict.fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${grant.accessToken}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'update_work_item_status', arguments: { item: K[3], status: 'in_progress' } } }),
+    })
+    expect(res.status).toBe(403)
+    expect(((await res.json()) as { code?: string; error?: { code: string } }).error?.code ?? 'none').toBe('legal_not_accepted')
+    expect((await itemNow(K[3]!)).version).toBe(before.version)
+  })
+})
+
+/** Polls `check` every 25 ms until it is true (throws after `limitMs`). */
+async function within(limitMs: number, check: () => Promise<boolean>): Promise<void> {
+  const start = Date.now()
+  while (Date.now() - start < limitMs) {
+    if (await check()) return
+    await Bun.sleep(25)
+  }
+  throw new Error(`not within ${limitMs} ms`)
+}

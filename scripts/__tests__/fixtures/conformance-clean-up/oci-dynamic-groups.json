@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "id": "ocid1.dynamicgroup.oc1..aaaaaaaaconfab12cd",
+      "name": "nexgile-confab12cd-platform-api",
+      "description": "platform-api stand-in",
+      "lifecycle-state": "ACTIVE",
+      "matching-rule": "ALL {instance.compartment.id = 'ocid1.compartment.oc1..aaaaaaaaconformance'}",
+      "freeform-tags": {
+        "nexgile_env": "conformance",
+        "nexgile_owner": "platform",
+        "nexgile_expires": "2026-12-04T09:00:00Z"
+      },
+      "compartment-id": "ocid1.tenancy.oc1..aaaaaaaatenancy"
+    },
+    {
+      "id": "ocid1.dynamicgroup.oc1..aaaaaaaaother",
+      "name": "OKE_nodes",
+      "description": "not a conformance run's",
+      "lifecycle-state": "ACTIVE",
+      "matching-rule": "ALL {instance.compartment.id = 'x'}",
+      "freeform-tags": {},
+      "compartment-id": "ocid1.tenancy.oc1..aaaaaaaatenancy"
+    }
+  ]
+}

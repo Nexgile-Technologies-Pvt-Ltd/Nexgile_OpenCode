@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronLeft, ChevronRight, Copy, Minus, Square, X, Code2, GitBranch, Globe, SquareTerminal, TextAlignStart } from "lucide-react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@nexgile/ui"
 import { isMac, isWindows } from "@/lib/platform"
+import { peekAppHost } from "@/host"
 import { useActionLabel } from "@/actions"
 import { TopBarButton } from "../ui/TopBarButton"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
@@ -27,10 +28,20 @@ import { AppMenu, type AppMenuProps } from "../AppMenu"
 import { TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_WIDTH } from "../../../shared/window-chrome"
 import type { ShellSide } from "./shell-layout"
 
+/**
+ * The space the window's own controls take at the title row's ends: the macOS traffic lights (left)
+ * and the Windows caption buttons (right). Only a host with window controls has them (FND-03's
+ * `windowControls`): a browser tab has none on any OS (WEB-12), the desktop window always has them.
+ */
+export function windowControlInsets(mac: boolean, windows: boolean, windowControls: boolean): { stoplight: number; caption: number } {
+  return { stoplight: mac && windowControls ? 86 : 0, caption: windows && windowControls ? TITLE_BAR_OVERLAY_WIDTH : 0 }
+}
+// Read when the shell loads, after the host is installed (mountApp); with no host (tests, the playground) as on desktop
+const INSETS = windowControlInsets(isMac, isWindows, peekAppHost()?.capabilities.windowControls ?? true)
 /** Space the macOS traffic lights take at the row's left edge (Electron window only) */
-export const TITLE_BAR_STOPLIGHT_INSET = isMac ? 86 : 0
+export const TITLE_BAR_STOPLIGHT_INSET = INSETS.stoplight
 /** Space Windows reserves for its caption buttons at the row's right edge (Electron window only) */
-export const TITLE_BAR_CAPTION_INSET = isWindows ? TITLE_BAR_OVERLAY_WIDTH : 0
+export const TITLE_BAR_CAPTION_INSET = INSETS.caption
 /** Floating title-bar controls sit over the panels' header row: above --z-panel (50), below popovers/modals */
 const TITLE_BAR_CONTROLS_Z = 'calc(var(--z-panel) + 1)'
 /** First glyph of the row lands on the 16px gutter (28px buttons pad 6px) */
@@ -76,12 +87,15 @@ export function TitleBarNav({
   const goBackHotkey = useActionLabel('nav.goBackAlt').hotkey
   const goForwardHotkey = useActionLabel('nav.goForwardAlt').hotkey
 
+  // Like the panel headers (index.css [data-panel-header]), the row ends with a 1px hairline: the
+  // toggle sits 10px above the row's end counting it (9px + 1px), and the full row's buttons get 1px
+  // on top to balance it, so their glyphs stay level with the headers' and the window actions'.
   if (collapsed) {
     return (
       <div
         data-titlebar-nav={side}
         className="titlebar-drag-region flex shrink-0 flex-col items-center justify-end border-b border-subtle"
-        style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 10 }}
+        style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 9 }}
       >
         <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
       </div>
@@ -104,6 +118,7 @@ export function TitleBarNav({
         className="flex items-center gap-1 overflow-hidden border-b border-subtle"
         style={{
           height: TITLE_BAR_HEIGHT,
+          paddingTop: 1,
           paddingInline: ROW_EDGE_PADDING,
         }}
       >
@@ -247,6 +262,9 @@ export function WindowsCaptionButtons() {
   )
 }
 
+/** A toggle OPS-16 switched off: still focusable, so its tooltip says why (`aria-disabled`, not `disabled`) */
+const SWITCHED_OFF_BUTTON = "text-disabled hover:bg-transparent hover:text-disabled cursor-default"
+
 interface TitleBarActionsProps {
   /** The focused session's browser pane is open */
   browserOpen: boolean
@@ -255,6 +273,10 @@ interface TitleBarActionsProps {
   browserAvailable?: boolean
   /** The server offers terminals (`terminal:open`); without them there is no terminal toggle (WEB-08) */
   terminalAvailable?: boolean
+  /** OPS-16 turned the terminal off for now (`cloud.terminal`): the toggle only closes an open panel (WEB-08) */
+  terminalSwitchedOff?: boolean
+  /** OPS-16 turned the workspace's browser off for now (`cloud.browser_tool`): the toggle only closes an open panel (WEB-08) */
+  browserSwitchedOff?: boolean
   /** The code editor (workbench) is open */
   editorOpen: boolean
   onToggleEditor: () => void
@@ -269,11 +291,14 @@ interface TitleBarActionsProps {
 }
 
 /** Top-right of the window: the session terminal, code editor, Source Control and session browser toggles, left of the caption buttons. */
-export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
+export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable = true, terminalAvailable = true, terminalSwitchedOff = false, browserSwitchedOff = false, editorOpen, onToggleEditor, sourceControlOpen, onToggleSourceControl, terminalOpen, onToggleTerminal, onInsetChange }: TitleBarActionsProps) {
   const { t } = useTranslation()
   const sourceControlHotkey = useActionLabel('view.toggleSourceControl').hotkey
   const terminalHotkey = useActionLabel('view.toggleTerminal').hotkey
   const ref = React.useRef<HTMLDivElement>(null)
+  // A switched-off panel cannot be opened, but an open one can still be closed (it says it is turned off)
+  const terminalBlocked = terminalSwitchedOff && !terminalOpen
+  const browserBlocked = browserSwitchedOff && !browserOpen
 
   React.useLayoutEffect(() => {
     const el = ref.current
@@ -296,12 +321,22 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
       {terminalAvailable && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <TopBarButton onClick={onToggleTerminal} isActive={terminalOpen} aria-pressed={terminalOpen} aria-label={t("terminal.togglePane")}>
+            <TopBarButton
+              onClick={terminalBlocked ? undefined : onToggleTerminal}
+              isActive={terminalOpen}
+              aria-pressed={terminalOpen}
+              aria-label={t("terminal.togglePane")}
+              aria-disabled={terminalBlocked || undefined}
+              aria-description={terminalBlocked ? t("web.flags.disabled") : undefined}
+              className={terminalBlocked ? SWITCHED_OFF_BUTTON : undefined}
+            >
               <SquareTerminal className="size-4" strokeWidth={1.75} />
             </TopBarButton>
           </TooltipTrigger>
           <TooltipContent side="bottom">
-            {t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}
+            {terminalBlocked
+              ? t("web.flags.disabled")
+              : <>{t("terminal.togglePane")}{terminalHotkey ? <span className="ml-2 text-tertiary">{terminalHotkey}</span> : null}</>}
           </TooltipContent>
         </Tooltip>
       )}
@@ -324,11 +359,19 @@ export function TitleBarActions({ browserOpen, onToggleBrowser, browserAvailable
       {browserAvailable && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <TopBarButton onClick={onToggleBrowser} isActive={browserOpen} aria-pressed={browserOpen} aria-label={t("browser.togglePane")}>
+            <TopBarButton
+              onClick={browserBlocked ? undefined : onToggleBrowser}
+              isActive={browserOpen}
+              aria-pressed={browserOpen}
+              aria-label={t("browser.togglePane")}
+              aria-disabled={browserBlocked || undefined}
+              aria-description={browserBlocked ? t("web.flags.disabled") : undefined}
+              className={browserBlocked ? SWITCHED_OFF_BUTTON : undefined}
+            >
               <Globe className="size-4" strokeWidth={1.75} />
             </TopBarButton>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{t("browser.panelName")}</TooltipContent>
+          <TooltipContent side="bottom">{browserBlocked ? t("web.flags.disabled") : t("browser.panelName")}</TooltipContent>
         </Tooltip>
       )}
     </div>

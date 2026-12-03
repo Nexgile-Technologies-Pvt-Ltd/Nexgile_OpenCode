@@ -69,7 +69,7 @@ test('Use an existing folder: unreadable folder reported with Check again, form 
   const dialog = window.getByRole('dialog')
   // The chooser has two starts: a project starts in a folder or from another project, never from scratch.
   await expect(dialog.getByRole('button', { name: /^Use an existing folder/ })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /^Import from project/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Import from workstream/ })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /^Start from scratch/ })).toHaveCount(0)
   await expect(dialog.getByRole('list', { name: 'New workstream' }).getByRole('button')).toHaveCount(2)
   await screenshot(window, 'prj01-1-chooser')
@@ -188,7 +188,7 @@ test('Import from project copies instructions, files and links and leaves the so
 
   // Import: the workspace's other projects, with a search field.
   await openNewProject(window)
-  await dialog.getByRole('button', { name: /^Import from project/ }).click()
+  await dialog.getByRole('button', { name: /^Import from workstream/ }).click()
   await dialog.getByRole('textbox', { name: 'Search workstreams' }).fill('zzz')
   await expect(dialog.getByText('No workstreams match your search')).toBeVisible()
   await dialog.getByRole('textbox', { name: 'Search workstreams' }).fill('web')

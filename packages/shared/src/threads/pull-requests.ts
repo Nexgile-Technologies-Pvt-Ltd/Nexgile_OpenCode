@@ -21,6 +21,7 @@
 import type { ThreadPr, ThreadRecord } from './types.ts'
 import type { ThreadState } from './state.ts'
 import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
+import { workItemPrBodyLine } from './work-items.ts'
 
 // ─── How threads land their work ────────────────────────────────────────────
 
@@ -45,6 +46,8 @@ export interface ThreadLandingContext {
   base: string
   landing: ThreadLanding
   landingPrompt?: string
+  /** HND-02: the PR title must start with this (`NEX-12: ` for a work item thread). */
+  titlePrefix?: string
 }
 
 /** A base as `gh pr create --base` takes it: `origin/main` → `main`. */
@@ -55,7 +58,7 @@ export function prBaseBranch(base: string): string {
 const NEVER = (base: string) => `never merge a pull request on your own, never force-push, and never push to \`${base}\` or the repository's default branch`
 
 /** The rules under "## Pull requests" in a thread's first message. */
-export function threadPullRequestRules({ branch, base, landing, landingPrompt }: ThreadLandingContext): string {
+export function threadPullRequestRules({ branch, base, landing, landingPrompt, titlePrefix }: ThreadLandingContext): string {
   const target = prBaseBranch(base)
   const when = (() => {
     switch (landing) {
@@ -73,13 +76,15 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt }:
         return '- Open a pull request when the person asks for one. You may also open one on your own for a bug fix or another concrete change, unless your task or the project instructions say otherwise (for example "only when I ask" or "draft PRs only"): then do as they say.'
     }
   })()
+  const prefix = titlePrefix?.replace(/\s+/g, ' ').trimStart()
   return [
     '## Pull requests',
     `- Your work lands through a pull request from \`${branch}\` into \`${target}\`.`,
     when,
-    `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
+    `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
     '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>`, using a merge method the repository allows. If it cannot be merged, say why; do not force it.',
+    ...(prefix ? [`- The title of every pull request you open starts with "${prefix}", as your task says.`] : []),
   ].join('\n')
 }
 
@@ -163,10 +168,13 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
   }
 }
 
-/** The body **Create PR** writes: the thread's last summary, and that Nexgile OpenCode opened it. */
-export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'>): string {
+/**
+ * The body **Create PR** writes: the thread's last summary, the work item it works on (HND-02), and that Nexgile
+ * OpenCode opened it.
+ */
+export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem'>>): string {
   const summary = thread.lastReport?.report.summary.trim()
-  return [summary, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
+  return [summary, thread.workItem ? workItemPrBodyLine(thread.workItem) : undefined, `Opened by Nexgile OpenCode from the thread "${thread.title}".`].filter(Boolean).join('\n\n')
 }
 
 /** `owner/name` from a PR's address, on github.com or a GitHub Enterprise host. */

@@ -1,10 +1,10 @@
 # 0008. HTTP framework and schemas for platform-api
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D8
-- Decided by: Aryan or the approver he names
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -33,7 +33,7 @@ Runs on Bun; schemas in `packages/platform-client` shared with the web app. Name
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended, approved by Aryan: Hono 4.11.4 on `Bun.serve`, Zod 4.3.5 as `packages/platform-client`'s only runtime dependency, every route declared once with `defineRoute`, OpenAPI generated from the same schemas.
 
 ## Consequences
 

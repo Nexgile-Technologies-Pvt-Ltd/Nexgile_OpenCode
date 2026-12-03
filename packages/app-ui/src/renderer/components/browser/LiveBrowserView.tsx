@@ -11,7 +11,9 @@
  *   an input method or a dead key composes is sent as text when it is done (`createLiveKeys`). Ctrl or Cmd+V reads
  *   the clipboard (only then) and sends it as text: over 10,000 characters it is refused here, and a refused
  *   permission is said. Escape twice within 1 s leaves the view for the panel (one Escape goes to the page).
- * - `interactive` false (the agent's session before Take over, another member holds it, a viewer): nothing is sent.
+ * - `interactive` false (the agent's session before Take over, another member holds it, a viewer): nothing is sent,
+ *   except, while the person's own Select element runs (`picking`), the mouse and the wheel: RUN-14 lets those reach
+ *   the picker without the browser, so the next click picks an element.
  *   A refusal from the runner is said once and noted as `browser_input_refused` with its reason (no keys or text).
  * - The tab hidden stops the stream; shown again, a new picture comes at once.
  */
@@ -35,6 +37,8 @@ export interface LiveBrowserViewProps {
   pageName: string
   /** Input goes to the page; otherwise the view only shows it. */
   interactive: boolean
+  /** The person's Select element runs on this page: the mouse and the wheel go to the picker. */
+  picking?: boolean
   /** The person has the browser (after Take over): the page is laid out for the view. */
   holding: boolean
   /** Another member signs in: this person gets no picture (RUN-14 step 5). */
@@ -62,7 +66,7 @@ function wheelPixels(delta: number, mode: number, page: number): number {
   return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta
 }
 
-export function LiveBrowserView({ instanceId, pageName, interactive, holding, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
+export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, holding, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
   const { t } = useTranslation()
   // The stream lives as long as the browser shown, not as long as one `t` (a new one when translations load)
   const tRef = React.useRef(t)
@@ -76,6 +80,9 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
   const [state, setState] = React.useState<LiveStreamState>({ kind: 'starting' })
   const interactiveRef = React.useRef(interactive)
   interactiveRef.current = interactive
+  // The mouse and the wheel also go while the person's element picker runs
+  const pointerRef = React.useRef(interactive || picking)
+  pointerRef.current = interactive || picking
   const callbacksRef = React.useRef({ onNotHolder, onClosed, onLeave })
   callbacksRef.current = { onNotHolder, onClosed, onLeave }
   const keysRef = React.useRef<LiveKeys | null>(null)
@@ -163,10 +170,10 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
     }
   }, [instanceId])
 
-  // A new holder, or Take over again: input goes again
+  // A new holder, Take over again, or a picker started: input goes again
   React.useEffect(() => {
-    if (interactive) inputRef.current?.resume()
-  }, [interactive, holding])
+    if (interactive || picking) inputRef.current?.resume()
+  }, [interactive, holding, picking])
 
   React.useEffect(() => { streamRef.current?.setWithheld(withheld) }, [withheld])
   React.useEffect(() => { if (pageRevision > 0) streamRef.current?.expectFrame() }, [pageRevision])
@@ -195,8 +202,8 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
     }
   }, [instanceId, holding])
 
-  const send = (event: BrowserPanelInput) => {
-    if (interactiveRef.current) inputRef.current?.push(event)
+  const sendPointer = (event: BrowserPanelInput) => {
+    if (pointerRef.current) inputRef.current?.push(event)
   }
 
   const localPoint = (event: { clientX: number; clientY: number }) => {
@@ -205,12 +212,12 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
   }
 
   const pointer = (event: React.PointerEvent, action: 'move' | 'down' | 'up') => {
-    if (!interactiveRef.current || !areaRef.current) return
+    if (!pointerRef.current || !areaRef.current) return
     const point = toFramePoint(localPoint(event), frameSizeRef.current, areaSize(), action === 'up')
     if (!point) return
     const held = action === 'move' ? (event.buttons & 1 ? 'left' : event.buttons & 4 ? 'middle' : event.buttons & 2 ? 'right' : undefined) : buttonOf(event.button)
     if (action !== 'move' && !held) return
-    send({
+    sendPointer({
       kind: 'mouse',
       action,
       x: point.x,
@@ -226,12 +233,12 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
     const area = areaRef.current
     if (!area) return
     const onWheel = (event: WheelEvent) => {
-      if (!interactiveRef.current) return
+      if (!pointerRef.current) return
       event.preventDefault()
       const point = toFramePoint(localPoint(event), frameSizeRef.current, areaSize())
       if (!point) return
       const page = areaSize().height
-      send({ kind: 'wheel', x: point.x, y: point.y, deltaX: wheelPixels(event.deltaX, event.deltaMode, page), deltaY: wheelPixels(event.deltaY, event.deltaMode, page) })
+      sendPointer({ kind: 'wheel', x: point.x, y: point.y, deltaX: wheelPixels(event.deltaX, event.deltaMode, page), deltaY: wheelPixels(event.deltaY, event.deltaMode, page) })
     }
     area.addEventListener('wheel', onWheel, { passive: false })
     return () => area.removeEventListener('wheel', onWheel)
@@ -288,10 +295,11 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
       data-browser-live-view=""
       data-live-state={state.kind}
       data-interactive={interactive ? '' : undefined}
+      data-picking={picking ? '' : undefined}
       className={cn('relative min-h-0 flex-1 overflow-hidden bg-background focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent', className)}
       onPointerDown={(event) => {
         sinkRef.current?.focus({ preventScroll: true })
-        if (!interactiveRef.current) return
+        if (!pointerRef.current) return
         event.preventDefault()
         ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
         pointer(event, 'down')
@@ -300,7 +308,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, holding, wi
       onPointerUp={event => pointer(event, 'up')}
       onContextMenu={(event) => { if (interactiveRef.current) event.preventDefault() }}
     >
-      <canvas ref={canvasRef} aria-hidden="true" className={cn('absolute inset-0 h-full w-full', interactive ? 'cursor-default' : 'cursor-not-allowed')} />
+      <canvas ref={canvasRef} aria-hidden="true" className={cn('absolute inset-0 h-full w-full', picking ? 'cursor-crosshair' : interactive ? 'cursor-default' : 'cursor-not-allowed')} />
       <textarea
         ref={sinkRef}
         aria-label={t('cloud.browser.liveViewLabel', { name: pageName })}

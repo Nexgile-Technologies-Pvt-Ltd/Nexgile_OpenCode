@@ -798,6 +798,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `keepThreadsAwake` | installed | The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits. |
 | `onSessionStarted`, `onSessionStopped` | installed | The activity tracker (RUN-08): a session's turn keeps the runner busy. |
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
+| `workItemThreadChanged` | installed | Runner-only: a work item thread's changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
@@ -1034,7 +1035,8 @@ session's through `packages/pi-agent-server/src/sandboxed-bash.ts`), stdio MCP s
 in Settings, and the Settings and pages pools), command hooks (an event's and the Run button's), thread setup
 commands and the `!` commands of skills. A session's own sandbox uses the forced settings (`enabled`, `requireSandbox`
 and `mcpServers` on; the network `limited` when the person chose `open`; the allow-list within
-`NEXGILE_EGRESS_ALLOWED_DOMAINS`), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
+`NEXGILE_EGRESS_ALLOWED_DOMAINS`, where a host the list names only as `host:port` is reached on those ports alone,
+`egressPortAllowed` in `packages/shared/src/sandbox/settings.ts`, #474), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
 `sandbox:setSettings` refuses a change to `enabled`, `requireSandbox` or `mcpServers`, `src/handlers/sandbox.ts`). The
 runner's own spawns go through its launcher (`src/sandbox-launcher.ts`, RUN-09's `limit-run` in front). When
 bubblewrap cannot start, the command does not run: it fails with the sandbox's refusal, logged as
@@ -1112,6 +1114,10 @@ from a member other than the one who opened the terminal (for a dev server the a
 started the session) is logged as `terminal.shared_write` with both `sub` values, at most once a minute for each
 terminal and writer. Typed input is never logged.
 
+**Ports (RUN-22).** A server the member starts in the shell (`npm run dev &`) opens in the workspace's browser
+through the shell's own inbound socket and the port router ("Dev servers and the browser", item 7), and stops with
+the shell.
+
 **Limits** (server-core's `CLOUD_TERMINAL_LIMITS`): 16 terminals on the runner (running or ended; the 17th `open` or
 start is refused with "This workspace already has 16 terminals open, the most it allows. Close one to open
 another."), one shell per session (a second `open` of a session attaches to its shell), 4 running dev servers per
@@ -1160,15 +1166,20 @@ desktop:
    each connection starts with `PORT <n>\n` (at most 32 bytes, within 1 s), and the bridge connects to
    `127.0.0.1:<n>`, then `[::1]:<n>`, inside the sandbox and answers `OK\n` (the connection is then the dev
    server's) or `ERR\n`. Any other first line is closed without connecting; at most 64 connections are open at
-   once (the 65th is closed at once); a connection idle for 10 minutes is closed. The socket goes when its command
-   exits. No other sandbox has the socket or its variable (`NEXGILE_SANDBOX_INBOUND_SOCKET`, unset in every other
+   once (the 65th is closed at once); a connection idle for 10 minutes is closed. The bridge's own port inside the
+   sandbox (its egress proxy, 3128) answers `ERR\n`, so the inbound path never reaches the sandbox's way out
+   (RUN-22). The socket goes when its command exits. No other sandbox has the socket or its variable (`NEXGILE_SANDBOX_INBOUND_SOCKET`, unset in every other
    one), and the dev server's own command does not see the variable. The desktop asks for none.
 2. **Port router.** The dev-server host keeps each running dev server's socket with its terminal, and
    `@nexgile/server-core/dev-servers/port-router` asks them for a port: the asking chat's own dev servers first,
    newest first, then the workspace's others (so two chats that both serve port 3000 each see their own), 1 s for
    each answer, a socket whose bridge is gone dropped until its dev server starts again, at most 64 streams through
    one socket. It never connects to an address, so the runner's own ports (RPC 9100, health 9101, the browser
-   proxy) cannot be reached through it.
+   proxy) cannot be reached through it. It looks at each socket's path first (`lstat`) and never follows a link: a
+   path that is a link or anything but a socket is dropped as gone (the folder is writable inside its sandbox, so a
+   process there could put a link to another Unix socket of the runner in its place), and a path not there yet (a
+   bridge still starting) is passed over and asked again next time. Bun 1.3.10 answers a refused Unix socket (a
+   killed bridge whose file is left) with `ENOENT`, so only `lstat`'s `ENOENT` means "not there yet".
 3. **Browser.** The browser proxy (`src/browser.ts`, `src/dev-server-ports.ts`) gives every request for
    `localhost`, `127.0.0.1` or `[::1]`, on any port, to the router: a plain HTTP request is written onto the
    router's stream and its answer read back (`@nexgile/shared/sandbox/http-relay`: lengths, chunks, bodies to the
@@ -1187,6 +1198,16 @@ desktop:
 6. **Thread apps.** A thread's app answers, and a port is free, as the router finds them (`threads:runApp`,
    `threads:stopApp` and `threads:getApps` are served): a port another sandbox serves is taken, while the runner's
    own 9100 is free for an app.
+7. **Servers started in a terminal (RUN-22).** A member's shell (RUN-07) gets an inbound socket of its own in the
+   same way (`inbound/sh-<12 hex>/`, a new one for each start), so `npm run dev &` or
+   `bun -e "Bun.serve({ port: 3000, ... })" &` typed in the terminal opens in the Browser panel. The router lists it
+   with the shell's chat as its owner, so that chat's agent browser asks it first, as it does its own dev servers;
+   a tab the member opens in the panel belongs to no chat and asks the newest first. The
+   runner removes its folder as soon as the shell is no longer running: it exits, is restarted or closed, its chat
+   is deleted, the kill switch stops it, the pty host is lost or the runner stops; it looks again at every change of
+   the terminal list and every time the router asks. Whatever the shell started ends with it (the sandbox's PID
+   namespace goes, so `setsid nohup … & disown` too), so the port closes. A process in the shell could answer on
+   that socket itself instead of the bridge; it would only get what this workspace's browser sends to `localhost`.
 
 Logs: `port_router.connect` (debug) and `port_router.refused` ("Logs"). Metrics:
 `runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds` ("Metrics").
@@ -1199,10 +1220,17 @@ chat's proxy user, on Chromium) and `src/__tests__/dev-server-ports.integration.
 and Chromium, two chats each serving port 3000, a public page's fetch, image and WebSocket to `localhost:3000`
 (nothing reaches the server), a bridge killed with `kill -9` (its port stops answering within 2 s) and 100 page loads
 through the router against 100 direct ones (about 6 ms added at the 95th percentile on a development machine).
-Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_server` and `browser_tool` end to end
-(two chats on port 3000, the runner's own ports, a public page, a thread's app; infra/runner/README.md), and RUN-09's
-break-out check 27 (`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the
-same chat finds no inbound socket.
+`src/__tests__/terminal-ports.integration.test.ts` (RUN-22) runs a member's shell on a real PTY in its bubblewrap
+sandbox with Chromium: a server typed in the shell is reached as `localhost`, `127.0.0.1` and `[::1]` by its chat's
+browser and another chat's, never by the runner's own server on the same port or the runner's network; two shells on
+one port each reach their own chat; a link planted in place of the socket is never followed; `exit`, closing the
+terminal (a `setsid nohup … & disown` server too), Restart and the runner's stop end the server and remove the
+socket. Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_server` and `browser_tool` end to
+end (two chats on port 3000, the runner's own ports, a public page, a thread's app, a member's terminal server opened
+in the Browser panel; infra/runner/README.md), RUN-09's break-out check 27
+(`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the same chat finds no
+inbound socket, and check 37 (`37-terminal-server.sh`) that a terminal's server is reached by the workspace's browser
+only: not by the runner, the gateway, another workspace or the host, and not after the shell's `exit`.
 
 ## Language servers and debugger (RUN-13)
 

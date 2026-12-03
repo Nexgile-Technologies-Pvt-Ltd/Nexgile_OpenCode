@@ -27,9 +27,11 @@ on:
       - "packages/app-ui/**"
       - "packages/browser-host/**"
       - "packages/core/**"
+      - "packages/curry/**"
       - "packages/db/**"
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"
+      - "packages/protocol/**"
       - "packages/server-core/**"
       - "packages/session-tools-core/**"
       - "packages/shared/**"
@@ -426,11 +428,12 @@ jobs:
         run: bun run web:build
 
       # OPS-14: LICENSE.txt and NOTICE.txt equal the repository's, and THIRD_PARTY_LICENSES.txt lists exactly the
-      # packages of the bundle's module list (apps/web/dist/meta/web-bundle.json)
+      # packages of the bundle's module list (apps/web/dist/meta/web-bundle.json). OPS-05: .well-known/security.txt
+      # names SECURITY.md's address and passes the expiry check.
       - name: The build's notices
         env:
           NEXGILE_WEB_BUILD_TESTS: "1"
-        run: bun test ./apps/web/vite-plugins/
+        run: bun test ./apps/web/vite-plugins/ ./apps/web/build/__tests__/security-txt.test.ts
 
   licenses:
     runs-on: ubuntu-24.04

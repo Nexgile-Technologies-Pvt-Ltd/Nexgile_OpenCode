@@ -1246,6 +1246,8 @@ export const RPC_CHANNELS = {
     COMPARE_THREADS: 'threads:compareThreads',
     /** THR-17: Keep this one: the other attempts of its card are resolved, their work saved. */
     KEEP_ATTEMPT: 'threads:keepAttempt',
+    /** HND-02: a thread for a work item (Run in cloud from platform-api's handoff service; HND-03 on the desktop). */
+    START_WORK_ITEM_THREAD: 'threads:startWorkItemThread',
   },
   pages: {
     GET: 'pages:get',

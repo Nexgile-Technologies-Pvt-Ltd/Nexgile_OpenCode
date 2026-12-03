@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -192,7 +193,7 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(0)
 
   // ── Pause / Resume ──
-  await runCommand(window, 'threads pause', 'threads.pause')
+  await runCommand(window, 'workstreams pause', 'threads.pause')
   await expect(window.getByTestId('project-paused')).toBeVisible()
   await expect(window.locator('[data-event="paused"]')).toHaveCount(1)
   await expect(window.getByTestId('project-chat-input')).toBeDisabled()
@@ -203,6 +204,7 @@ test('Threads commands: Continue a chat as a project, Pause / Resume, and the da
   await expect(window.getByTestId('project-chat-input')).toBeEnabled()
 
   // ── The daily cap of 1: today's first thread starts, the next one is refused ──
+  await startThreadsWithoutAsking(window)
   await window.evaluate(async () => {
     const api = (window as unknown as { electronAPI: any }).electronAPI
     await api.threads.setSettings({ dailyCap: 1 })

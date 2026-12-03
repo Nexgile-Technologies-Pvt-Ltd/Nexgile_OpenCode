@@ -25,6 +25,7 @@ import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, startF
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { currentWorkspace, openArtifactPage } from './support/artifacts'
 import { formatViolations, scanAccessibility } from './support/axe'
+import { startThreadsWithoutAsking } from './support/project-page'
 
 const T = (name: string) => `mcp__session__${name}`
 const NOTES = '# Release notes\n\n## Introduction\n\nThis release brings faster sync and a new editor.\n\n## Setup\n\nInstall the app, then sign in.\n'
@@ -283,6 +284,7 @@ test("ART-40: a comment on a thread's artifact goes to that thread, not the proj
     await dialog.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(window.getByTestId('project-chat')).toBeVisible()
     await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
+    await startThreadsWithoutAsking(window)
 
     const input = window.getByTestId('project-chat-input')
     await input.fill('Compare our competitors, please.')

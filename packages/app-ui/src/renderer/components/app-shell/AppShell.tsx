@@ -100,7 +100,7 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
-import { useHostCapabilities, useRoleAllows } from "@/host"
+import { useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { CommandPalette } from "./CommandPalette"
@@ -111,6 +111,7 @@ import { SettingsModal } from "@/components/settings/SettingsModal"
 import { browserDockSessionsAtom, toggleBrowserDockAtom } from "@/atoms/browser-dock"
 import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from "@/atoms/source-control-dock"
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from "@/atoms/terminal-dock"
+import { noteTerminalSwitchedOff } from "@/components/terminal/terminal-switch"
 import { statusBarVisibleAtom } from "@/atoms/status-bar"
 import { StatusBar, STATUS_BAR_HEIGHT } from "./StatusBar"
 import { SessionFilterMenu } from "./SessionFilterMenu"
@@ -485,6 +486,11 @@ function AppShellContent({
   const browserOpenable = useChannelAvailable('browser-pane:create')
   const browserWatchable = useChannelAvailable('browser-pane:list')
   const browserAvailable = browserOpenable || browserWatchable
+  // OPS-16's switches (the web app's organisation flags): a switched-off panel says so, and its toggle opens nothing
+  const terminalSwitchedOff = !useFeatureOn('cloud.terminal')
+  const browserSwitchedOff = !useFeatureOn('cloud.browser_tool')
+  // The runner stops the terminals while the switch is off: once it is on, a stopped one starts again when shown
+  React.useEffect(() => { if (terminalSwitchedOff) noteTerminalSwitchedOff() }, [terminalSwitchedOff])
   // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
   useBrowserPaneSync(!isAutoCompact)
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
@@ -1252,7 +1258,7 @@ function AppShellContent({
   // Terminal toggle (Ctrl+`) - the focused session's terminal panel
   useAction('view.toggleTerminal', () => {
     if (effectiveSessionId) toggleTerminalDock({ sessionId: effectiveSessionId })
-  }, { enabled: () => !!effectiveSessionId && !isAutoCompact && terminalAvailable })
+  }, { enabled: () => !!effectiveSessionId && !isAutoCompact && terminalAvailable && (!terminalSwitchedOff || terminalDockSessions.has(effectiveSessionId)) })
 
   // The status bar along the bottom of the window (desktop)
   const showStatusBar = statusBarVisible && !isAutoCompact
@@ -3226,6 +3232,8 @@ function AppShellContent({
               onToggleBrowser={() => { if (effectiveSessionId) toggleBrowserDock({ sessionId: effectiveSessionId }) }}
               browserAvailable={browserAvailable}
               terminalAvailable={terminalAvailable}
+              browserSwitchedOff={browserSwitchedOff}
+              terminalSwitchedOff={terminalSwitchedOff}
               editorOpen={workbenchOpen}
               onToggleEditor={() => toggleWorkbench()}
               sourceControlOpen={!!effectiveSessionId && sourceControlDockSessions.has(effectiveSessionId)}

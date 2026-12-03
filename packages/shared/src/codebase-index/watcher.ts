@@ -111,6 +111,20 @@ export class TreeWatcher {
     return this.usesRecursiveWatcher ? (this.recursive ? 1 : 0) : this.dirWatchers.size
   }
 
+  /**
+   * Hands over at once the changes still waiting out the batch window. A search calls it so it
+   * answers with every change the watcher has seen: `#codebase computeShip` typed right after a file
+   * appeared asked before the batch was taken, found nothing, and the menu never asked again.
+   */
+  flush(): void {
+    if (!this.timer) return
+    clearTimeout(this.timer)
+    this.timer = null
+    const batch = [...this.pending]
+    this.pending = new Set()
+    if (batch.length > 0) this.onChange(batch)
+  }
+
   close(): void {
     this.closed = true
     if (this.timer) clearTimeout(this.timer)
@@ -126,12 +140,7 @@ export class TreeWatcher {
     if (this.closed) return
     this.pending.add(relPath)
     if (this.timer) return
-    this.timer = setTimeout(() => {
-      this.timer = null
-      const batch = [...this.pending]
-      this.pending = new Set()
-      if (batch.length > 0) this.onChange(batch)
-    }, this.debounceMs)
+    this.timer = setTimeout(() => this.flush(), this.debounceMs)
     this.timer.unref?.()
   }
 

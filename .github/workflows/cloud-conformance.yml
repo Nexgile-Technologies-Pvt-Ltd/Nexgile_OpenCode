@@ -1,0 +1,147 @@
+# OPS-17 step 3: a conformance run on GCP, Azure and OCI, weekly and by hand. For each cloud: name the run (conf<run>,
+# every resource expiring 24 hours on), log in with the job's GitHub OIDC token (no stored cloud key), apply
+# infra/tofu/envs/conformance-<cloud>, run the suites the run holds today and list those that wait (with what they wait
+# on), then destroy even after a failure, check the cloud's own listing for anything of the run left, and attach the
+# reports. The logic is in scripts/ci/cloud-conformance.ts; the setup each cloud needs is in
+# docs/cloud/infrastructure.md, "Conformance runs".
+#
+# State stays on the job's disk (the environments have no backend): if a job dies before its destroy, the clean-up job
+# (OPS-17 step 4) deletes what the run left once its nexgile:expires has passed.
+#
+# Variables and the secret live in the `conformance` environment (set by the account's owner, #378 item 2):
+# NEXGILE_CONFORMANCE_BUDGET_USD, NEXGILE_CONFORMANCE_ALERT_EMAILS; GCP: NEXGILE_CONFORMANCE_GCP_PROJECT,
+# NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER, NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT; Azure:
+# NEXGILE_CONFORMANCE_AZURE_TENANT_ID, NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID, NEXGILE_CONFORMANCE_AZURE_CLIENT_ID,
+# NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID; OCI: NEXGILE_CONFORMANCE_OCI_TENANCY_ID,
+# NEXGILE_CONFORMANCE_OCI_COMPARTMENT_ID, NEXGILE_CONFORMANCE_OCI_REGION, NEXGILE_CONFORMANCE_OCI_DOMAIN_URL,
+# NEXGILE_CONFORMANCE_OCI_CLIENT_ID, NEXGILE_CONFORMANCE_OCI_ADMIN_GROUP_ID and the secret
+# NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET (the token exchange's client).
+name: Cloud conformance
+
+on:
+  schedule:
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      cloud:
+        description: The cloud to run on (all runs the three)
+        type: choice
+        options: [all, gcp, azure, oci]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    name: Conformance on ${{ matrix.cloud }}
+    # Not on forks: their scheduled runs have no environment
+    if: github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode'
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: ${{ fromJSON((github.event_name == 'schedule' || inputs.cloud == 'all') && '["gcp","azure","oci"]' || format('["{0}"]', inputs.cloud)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: conformance
+    # One run per cloud at a time, never cancelled: a cancelled job could leave its run undestroyed
+    concurrency:
+      group: cloud-conformance-${{ matrix.cloud }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLOUD: ${{ matrix.cloud }}
+      ENV_DIR: infra/tofu/envs/conformance-${{ matrix.cloud }}
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      NEXGILE_CONFORMANCE_BUDGET_USD: ${{ vars.NEXGILE_CONFORMANCE_BUDGET_USD }}
+      NEXGILE_CONFORMANCE_ALERT_EMAILS: ${{ vars.NEXGILE_CONFORMANCE_ALERT_EMAILS }}
+      NEXGILE_CONFORMANCE_GCP_PROJECT: ${{ vars.NEXGILE_CONFORMANCE_GCP_PROJECT }}
+      NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER: ${{ vars.NEXGILE_CONFORMANCE_GCP_WORKLOAD_PROVIDER }}
+      NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT: ${{ vars.NEXGILE_CONFORMANCE_GCP_SERVICE_ACCOUNT }}
+      NEXGILE_CONFORMANCE_AZURE_TENANT_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_TENANT_ID }}
+      NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_SUBSCRIPTION_ID }}
+      NEXGILE_CONFORMANCE_AZURE_CLIENT_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_CLIENT_ID }}
+      NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID: ${{ vars.NEXGILE_CONFORMANCE_AZURE_ADMIN_OBJECT_ID }}
+      NEXGILE_CONFORMANCE_OCI_TENANCY_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_TENANCY_ID }}
+      NEXGILE_CONFORMANCE_OCI_COMPARTMENT_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_COMPARTMENT_ID }}
+      NEXGILE_CONFORMANCE_OCI_REGION: ${{ vars.NEXGILE_CONFORMANCE_OCI_REGION }}
+      NEXGILE_CONFORMANCE_OCI_DOMAIN_URL: ${{ vars.NEXGILE_CONFORMANCE_OCI_DOMAIN_URL }}
+      NEXGILE_CONFORMANCE_OCI_CLIENT_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_CLIENT_ID }}
+      NEXGILE_CONFORMANCE_OCI_ADMIN_GROUP_ID: ${{ vars.NEXGILE_CONFORMANCE_OCI_ADMIN_GROUP_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install OpenTofu 1.13.10 (infra/tofu/versions.tf)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tofu.zip" \
+            https://github.com/opentofu/opentofu/releases/download/v1.13.10/tofu_1.13.10_linux_amd64.zip
+          echo "c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f  $RUNNER_TEMP/tofu.zip" | sha256sum --check --strict
+          unzip -q -o "$RUNNER_TEMP/tofu.zip" tofu -d "$RUNNER_TEMP/tofu-bin"
+          echo "$RUNNER_TEMP/tofu-bin" >> "$GITHUB_PATH"
+
+      - name: Install the OCI CLI (for the leftover listing)
+        if: matrix.cloud == 'oci'
+        run: pipx install oci-cli==3.96.3
+
+      - name: Check the variables and name the run
+        id: prepare
+        run: bun scripts/ci/cloud-conformance.ts prepare "$CLOUD"
+
+      - name: Log in with the job's OIDC token
+        env:
+          NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: ${{ secrets.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET }}
+        run: bun scripts/ci/cloud-conformance.ts login "$CLOUD"
+
+      - name: Apply
+        run: |
+          tofu -chdir="$ENV_DIR" init
+          tofu -chdir="$ENV_DIR" apply -auto-approve -var-file="$NEXGILE_CONFORMANCE_TFVARS"
+          tofu -chdir="$ENV_DIR" output -json > "$RUNNER_TEMP/conformance/outputs.json"
+
+      - name: Suites
+        run: bun scripts/ci/cloud-conformance.ts suites "$CLOUD" --outputs "$RUNNER_TEMP/conformance/outputs.json"
+
+      # OCI's session token lasts an hour: a fresh login for the destroy, on every cloud alike
+      - name: Log in again for the destroy
+        if: always() && steps.prepare.outcome == 'success'
+        env:
+          NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET: ${{ secrets.NEXGILE_CONFORMANCE_OCI_CLIENT_SECRET }}
+        run: bun scripts/ci/cloud-conformance.ts login "$CLOUD"
+
+      - name: Destroy, even after a failure
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          tofu -chdir="$ENV_DIR" init
+          for attempt in 1 2 3; do
+            if tofu -chdir="$ENV_DIR" destroy -auto-approve -var-file="$NEXGILE_CONFORMANCE_TFVARS"; then exit 0; fi
+            echo "::warning title=Destroy::attempt $attempt failed; trying again in a minute"
+            sleep 60
+          done
+          echo "::error title=Destroy::the run's resources are not all destroyed; the clean-up job deletes them after $NEXGILE_CONFORMANCE_EXPIRES"
+          exit 1
+
+      - name: Nothing of the run is left
+        if: always() && steps.prepare.outcome == 'success'
+        run: bun scripts/ci/cloud-conformance.ts leftovers "$CLOUD"
+
+      - name: Forget the credentials
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/conformance/credentials" "$HOME/.oci"
+
+      - name: Attach the reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: conformance-${{ matrix.cloud }}
+          path: ${{ runner.temp }}/conformance/reports/
+          if-no-files-found: warn
+          retention-days: 90

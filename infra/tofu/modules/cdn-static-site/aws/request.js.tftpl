@@ -1,0 +1,52 @@
+// CloudFront Function (viewer request) of cdn-static-site/aws, rendered by
+// OpenTofu. It answers the bucket's paths the way apps/web/scripts/serve-dist.ts
+// serves the build (web:serve):
+// - / is the default document;
+// - on web-static, a path with no file extension, outside /assets/ and with no
+//   dot segment is a shell route of the app (/o/<orgSlug>/...) and gets
+//   index.html, the fallback document. The frames origin has none, so anything
+//   not in its bucket is a 404;
+// - build files (_headers.json, the bundle report), source maps, dot files and
+//   folders (except /.well-known/security.txt), and paths with a backslash or
+//   NUL are never read from the bucket: a 404, even if the deploy left one there.
+var ROOT = ${root};
+var FALLBACK = ${fallback};
+var NEVER_SERVED = ['/_headers.json', '/bundle-report.json'];
+// RFC 9116's file is the one dot path the app host serves from its bucket (the
+// contract routes the rest of /.well-known/ to platform-api; launch check G06).
+var DOT_PATHS_SERVED = ['/.well-known/security.txt'];
+
+function notFound() {
+  return { statusCode: 404, statusDescription: 'Not Found' };
+}
+
+// path.extname: the last segment's extension, none for a leading dot alone.
+function hasExtension(path) {
+  var segments = path.split('/').filter(function (s) { return s !== ''; });
+  var base = segments.length ? segments[segments.length - 1] : '';
+  return base.lastIndexOf('.') > 0;
+}
+
+function handler(event) {
+  var request = event.request;
+  var path;
+  try {
+    path = decodeURIComponent(request.uri);
+  } catch (e) {
+    return { statusCode: 400, statusDescription: 'Bad Request' };
+  }
+  if (path === '/') {
+    request.uri = ROOT;
+    return request;
+  }
+  var dotPath = path.split('/').some(function (s) { return s.charAt(0) === '.'; });
+  // A shell route (web:serve: no extension, not under /assets/, no dot segment).
+  if (FALLBACK !== null && !hasExtension(path) && path.indexOf('/assets/') !== 0 && !dotPath) {
+    request.uri = FALLBACK;
+    return request;
+  }
+  // Never a file from the bucket (web:serve's siteFile).
+  if (NEVER_SERVED.indexOf(path) !== -1 || path.slice(-4) === '.map' || /[\\\0]/.test(path)) return notFound();
+  if (dotPath && DOT_PATHS_SERVED.indexOf(path) === -1) return notFound();
+  return request;
+}
