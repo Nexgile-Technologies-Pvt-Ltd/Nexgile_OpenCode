@@ -1,7 +1,8 @@
 # Kill switches
 
 Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in
-`infra/observability/alerts/flags.yaml`. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
+`infra/observability/alerts/flags.yaml`, evaluated by Grafana Cloud and posted to the on-call channel through Grafana
+IRM (decision D10) once that account exists. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
 
 A kill switch turns one Cloud or Specs feature off for everyone, or for some organisations, within seconds and
 without a deploy. Every change is made with `bun run admin flags …`, needs a reason, and is kept with who made it

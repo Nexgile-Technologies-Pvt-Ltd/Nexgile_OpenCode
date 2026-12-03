@@ -1,4 +1,5 @@
-/** Dates on the settings pages, in the person's language and time zone (`Intl.DateTimeFormat`). */
+/** Dates on the settings pages, in the person's language and time zone (`Intl.DateTimeFormat` from `../format`). */
+import { dateTimeFormat } from '../format'
 
 /** "1 Dec 2026", or null for a time that does not parse. */
 export function formatDate(iso: string, locale: string, timeZone?: string): string | null {
@@ -19,27 +20,7 @@ export function formatDateTime(at: Date, locale: string, timeZone?: string): str
   return format(at, locale, { dateStyle: 'long', timeStyle: 'short' }, timeZone)
 }
 
-/**
- * One formatter per language, style and time zone: making an `Intl.DateTimeFormat` costs far more than using one, and
- * a table formats up to three dates a row (500 secrets took over 500 ms to render in WebKit, most of it here).
- */
-const formatters = new Map<string, Intl.DateTimeFormat>()
-
-function formatter(locale: string, options: Intl.DateTimeFormatOptions, timeZone?: string): Intl.DateTimeFormat {
-  const key = `${locale}|${options.dateStyle ?? ''}|${options.timeStyle ?? ''}|${timeZone ?? ''}`
-  let found = formatters.get(key)
-  if (!found) {
-    const withZone = timeZone ? { ...options, timeZone } : options
-    try {
-      found = new Intl.DateTimeFormat(locale, withZone)
-    } catch {
-      found = new Intl.DateTimeFormat('en', withZone)
-    }
-    formatters.set(key, found)
-  }
-  return found
-}
-
+/** A table formats up to three dates a row, so each formatter is made once (`dateTimeFormat` keeps them). */
 function format(at: Date, locale: string, options: Intl.DateTimeFormatOptions, timeZone?: string): string {
-  return formatter(locale, options, timeZone).format(at)
+  return dateTimeFormat(locale, timeZone ? { ...options, timeZone } : options).format(at)
 }

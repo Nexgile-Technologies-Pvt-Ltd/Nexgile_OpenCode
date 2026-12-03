@@ -8,6 +8,8 @@
  * this release is not applied ("run bun run db:migrate"). A database migrated by a newer release is accepted.
  * Then the keys (PLT-09): the service refuses to serve when rows use a master key it was not given (naming the key
  * id), creates the first signing key on an empty database, and listens for organisation key rotations.
+ * Before all of that, with the Docker runner provider in development, RUN-09's egress gateway is registered
+ * (`wireDockerEgress`, providers/docker-egress-wiring.ts); a gateway module that cannot be loaded stops the start.
  *
  * Shutdown (SIGTERM or SIGINT): /readyz answers 503 at once, the listeners stop accepting new connections, running
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
@@ -56,6 +58,7 @@ import { readBlocklist } from './modules/abuse/blocklist.ts'
 import { registerAbuseJobs } from './modules/abuse/jobs.ts'
 import { createAbuseMetrics } from './modules/abuse/metrics.ts'
 import { createAbuseSource, type AbuseSource } from './modules/abuse/source.ts'
+import { DockerEgressWiringError, wireDockerEgress } from './modules/runners/providers/docker-egress-wiring.ts'
 import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapshots.ts'
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
@@ -564,6 +567,7 @@ function startupFailure(err: unknown): { msg: string; fields: Record<string, unk
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
   if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
+  if (err instanceof DockerEgressWiringError) return { msg: err.message, fields: { event: 'runner_docker_egress_unavailable' } }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {
@@ -612,6 +616,8 @@ export async function main(env: Record<string, string | undefined> = process.env
   signalSource.on('SIGINT', () => onSignal('SIGINT'))
 
   try {
+    // RUN-09's egress gateway for the Docker provider in development, before the reconciler's first pass.
+    await wireDockerEgress(config, logger)
     platform = await startPlatform(config, logger, options)
   } catch (err) {
     const { msg, fields } = startupFailure(err)

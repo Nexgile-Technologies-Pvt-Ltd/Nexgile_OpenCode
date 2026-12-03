@@ -16,6 +16,7 @@
  *   their front matter changes only through the Front matter panel, and a long `always` or `fileMatch` document says
  *   how much of it reaches a chat (`SteeringPromptNotice`).
  */
+import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
@@ -190,7 +191,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [editor, contentReady])
   useSpecChecks(checkedEditor === editor ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
 
-  const lockedDate = approvedAt ? new Date(approvedAt).toLocaleDateString(i18n.language || 'en', { dateStyle: 'medium' }) : null
+  const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
 
   const showRefusal = useCallback((key: string) => {

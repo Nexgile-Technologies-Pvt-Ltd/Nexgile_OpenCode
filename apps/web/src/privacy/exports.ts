@@ -13,6 +13,7 @@
  * - An export another person asked for (another admin's) is listed without a Download button: its link is issued only
  *   to the person who asked (`requestedByMe`).
  */
+import { numberFormat } from '../format'
 import { createIdempotencyKey, ORG_EXPORTS_PER_DAY, PERSONAL_EXPORTS_PER_DAY, type DataExport } from '@nexgile/platform-client'
 import { exportProblem, type PrivacyProblem } from './privacy-errors'
 
@@ -254,9 +255,5 @@ const GIB = 1024 * MIB
 export function formatExportSize(bytes: number, locale: string): string {
   const [value, unit] = bytes >= GIB ? [bytes / GIB, 'gigabyte'] : bytes >= MIB ? [bytes / MIB, 'megabyte'] : [Math.max(bytes / KIB, bytes > 0 ? 0.1 : 0), 'kilobyte']
   const digits = value < 10 ? 1 : 0
-  try {
-    return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits }).format(value)
-  } catch {
-    return new Intl.NumberFormat('en', { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits }).format(value)
-  }
+  return numberFormat(locale, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits }).format(value)
 }

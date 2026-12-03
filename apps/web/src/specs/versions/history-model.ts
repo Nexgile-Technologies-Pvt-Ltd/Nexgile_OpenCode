@@ -4,6 +4,7 @@
  * zone, the "Named only" filter, the pair Compare starts with, the kind and source badges, what a person may do, and
  * the notice editors see after a restore.
  */
+import { dateTimeFormat } from '../../format'
 import type { DocumentVersionKind, DocumentVersionSummary, SuggestionSource } from '@nexgile/platform-client'
 import { SOURCE_BADGE_KEYS } from '../suggestions/panel-model'
 
@@ -52,7 +53,7 @@ export interface HistoryGroup {
 
 /** The day of an instant in a time zone, as `YYYY-MM-DD`. */
 export function dayOf(at: string | Date, timeZone?: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(typeof at === 'string' ? new Date(at) : at)
+  const parts = dateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(typeof at === 'string' ? new Date(at) : at)
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }

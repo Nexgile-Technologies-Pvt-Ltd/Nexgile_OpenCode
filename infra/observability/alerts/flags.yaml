@@ -5,9 +5,11 @@
 # `flags_kill_switch_changes_total{flag}` counts, on every platform-api instance, the reads of the stored rules that
 # found a kill switch changed (each series starts at 0, so the first change is an increase). Every instance sees the
 # same change, so the rule takes the largest increase per flag, not the sum. Each environment's backend evaluates its
-# own instances' series; OPS-04 M3 routes production's tickets to the on-call channel. The key is the `flag` label; who
-# changed it and why are in `bun run admin flags history <flag>` and the `flags.changed` log line of the command (the
-# runbook shows both), never in a metric label.
+# own instances' series: OPS-04's backend is Grafana Cloud (decision D10), which loads these rules as they are, and
+# production's tickets reach the on-call channel through Grafana IRM once that account exists (OPS-04 M3); alerts are
+# tested in the IRM integration nexgile-staging-test, which pages no one (docs/runbooks/abuse.md). The key is the
+# `flag` label; who changed it and why are in `bun run admin flags history <flag>` and the `flags.changed` log line of
+# the command (the runbook shows both), never in a metric label.
 
 groups:
   - name: feature-flags

@@ -10,7 +10,8 @@
  *   apps, until the person connects them again.
  * Organisation owners never see this page for other people: each person sees only their own grants.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { dateTimeFormat } from '../format'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, OAuthGrantsList } from '@nexgile/platform-client'
 import { OAUTH_SCOPE_KEYS } from '../oauth/consent'
@@ -43,13 +44,7 @@ export default function ConnectedApps() {
     void load()
   }, [load])
 
-  const date = useMemo(() => {
-    try {
-      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
-    } catch {
-      return new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
-    }
-  }, [i18n.language])
+  const date = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
   const day = (iso: string | null) => (iso ? date.format(new Date(iso)) : t('web.oauth.connectedApps.never'))
 
   const drop = (grantId: string) =>

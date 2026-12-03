@@ -21,6 +21,7 @@ import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webLegalDocuments } from './build/legal-documents'
+import { webSecurityTxtPlugin } from './build/security-txt'
 
 const ROOT = resolve(__dirname, '../..')
 // FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it
@@ -49,6 +50,8 @@ export default defineConfig(({ command }): UserConfig => ({
     notices.devPlugin(),
     // OPS-14: the legal pages' texts (src/legal/*.md), checked when the build starts
     webLegalDocuments(),
+    // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
+    webSecurityTxtPlugin(),
   ],
   worker: { plugins: () => [notices.workerPlugin()] },
   define: editionViteDefine('standard'),

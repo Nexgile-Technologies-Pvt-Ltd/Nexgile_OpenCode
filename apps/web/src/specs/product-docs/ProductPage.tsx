@@ -9,6 +9,7 @@
  * Retry; a failed starter set leaves the list as it was and says why. The starter set takes no idempotency key: a
  * second call creates only what is missing (nothing), so a repeated click or Retry is safe.
  */
+import { formatNumber } from '../../format'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
@@ -121,7 +122,7 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
                   </td>
                   <td className={cell}>
                     <span className="md:hidden">{t('specs.productDocs.page.columnChars')}: </span>
-                    {doc.promptChars.toLocaleString(locale)}
+                    {formatNumber(doc.promptChars, { locale })}
                   </td>
                   <td className={`${cell} text-foreground/70`}>
                     <span className="md:hidden">{t('specs.productDocs.page.columnUpdated')}: </span>
@@ -138,7 +139,7 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
   return (
     <div className="flex flex-col gap-6" data-product-lists="">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-label-sm" data-always-chars={total}>{t('specs.productDocs.page.alwaysChars', { count: total, chars: total.toLocaleString(locale) })}</p>
+        <p className="text-label-sm" data-always-chars={total}>{t('specs.productDocs.page.alwaysChars', { count: total, chars: formatNumber(total, { locale }) })}</p>
         {mayCreate && <PrimaryButton onClick={onNew} data-new-project-doc="">{t('specs.productDocs.page.newDocument')}</PrimaryButton>}
       </div>
       {list('product')}

@@ -1,0 +1,199 @@
+/**
+ * Dates, numbers, money and sizes in the web app (WEB-12 step 8). Every `Intl` formatter under `apps/web/src` is made
+ * here, so a shell page shows a time or an amount the same way on every page, in the person's language
+ * (`i18n.resolvedLanguage`) and the browser's time zone. The shared screens (`packages/app-ui`) keep `getDateLocale`.
+ *
+ * - `formatDate`, `formatDateTime`, `formatRelative`, `formatNumber`, `formatMoney`, `formatBytes`: what a page shows.
+ *   Server times arrive as ISO strings or epoch numbers and are formatted here, in the browser.
+ * - `dateTimeFormat`, `numberFormat`, `relativeTimeFormat`, `listFormat`: the formatters themselves, for a page with
+ *   its own rule (the usage meters, an export's size). One per language and options: making an `Intl` formatter costs
+ *   far more than using one (500 secrets took over 500 ms to render in WebKit, most of it making formatters). A
+ *   language `Intl` does not know falls back to English.
+ */
+import { i18n } from '@nexgile/shared/i18n'
+
+/** The language and time zone to format in; each defaults to the person's (the active language, the browser's zone). */
+export interface FormatOptions {
+  locale?: string
+  timeZone?: string
+}
+
+/** The active language: what i18next resolved, else English. */
+export function activeLanguage(): string {
+  return i18n.resolvedLanguage || i18n.language || 'en'
+}
+
+const caches = {
+  date: new Map<string, Intl.DateTimeFormat>(),
+  number: new Map<string, Intl.NumberFormat>(),
+  relative: new Map<string, Intl.RelativeTimeFormat>(),
+  list: new Map<string, Intl.ListFormat>(),
+}
+
+/**
+ * The formatter for `locale` and `options`, made once. A language `Intl` refuses is read as English; options it refuses
+ * (an unknown currency or time zone) throw, as `Intl` does.
+ */
+function cached<T>(cache: Map<string, T>, locale: string, options: object, make: (locale: string) => T): T {
+  const key = `${locale}|${JSON.stringify(options)}`
+  let found = cache.get(key)
+  if (!found) {
+    try {
+      found = make(locale)
+    } catch {
+      found = make('en')
+    }
+    cache.set(key, found)
+  }
+  return found
+}
+
+export function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {
+  return cached(caches.date, locale, options, l => new Intl.DateTimeFormat(l, options))
+}
+
+export function numberFormat(locale: string, options: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
+  return cached(caches.number, locale, options, l => new Intl.NumberFormat(l, options))
+}
+
+export function relativeTimeFormat(locale: string, options: Intl.RelativeTimeFormatOptions = { numeric: 'auto' }): Intl.RelativeTimeFormat {
+  return cached(caches.relative, locale, options, l => new Intl.RelativeTimeFormat(l, options))
+}
+
+export function listFormat(locale: string, options: Intl.ListFormatOptions = { style: 'long', type: 'conjunction' }): Intl.ListFormat {
+  return cached(caches.list, locale, options, l => new Intl.ListFormat(l, options))
+}
+
+/**
+ * Zones whose name the IANA database has changed while `Intl` keeps the old one (CLDR keeps its identifiers stable):
+ * Chromium and WebKit answer `Asia/Calcutta` in Kolkata. Both names work everywhere; a person reads the current one.
+ */
+const RENAMED_ZONES: Readonly<Record<string, string>> = {
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Godthab': 'America/Nuuk',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+}
+
+/** A zone's current IANA name: `Asia/Kolkata` for `Asia/Calcutta`; any other name as it is. */
+export function currentZoneName(zone: string): string {
+  return RENAMED_ZONES[zone] ?? zone
+}
+
+/** The browser's IANA time zone by its current name ("Asia/Kolkata"), or null when it names none. */
+export function browserTimeZone(): string | null {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return zone ? currentZoneName(zone) : null
+  } catch {
+    return null
+  }
+}
+
+/** A time from the server (ISO string or epoch milliseconds) or the browser, or null when it does not parse. */
+function toDate(d: Date | number | string): Date | null {
+  const at = d instanceof Date ? d.getTime() : typeof d === 'number' ? d : Date.parse(d)
+  return Number.isFinite(at) ? new Date(at) : null
+}
+
+function zoned(options: Intl.DateTimeFormatOptions, timeZone: string | undefined): Intl.DateTimeFormatOptions {
+  return timeZone ? { ...options, timeZone } : options
+}
+
+/** "1 Dec 2026" in the person's language and time zone; empty for a time that does not parse. */
+export function formatDate(d: Date | number | string, options: FormatOptions = {}): string {
+  const at = toDate(d)
+  return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium' }, options.timeZone)).format(at) : ''
+}
+
+/** "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. */
+export function formatDateTime(d: Date | number | string, options: FormatOptions = {}): string {
+  const at = toDate(d)
+  return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).format(at) : ''
+}
+
+/** The largest unit a time difference reaches, from years down to minutes. */
+export const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
+  ['year', 365 * 86_400_000],
+  ['month', 30 * 86_400_000],
+  ['week', 7 * 86_400_000],
+  ['day', 86_400_000],
+  ['hour', 3_600_000],
+  ['minute', 60_000],
+]
+
+/** A difference in milliseconds (negative: in the past) as "5 minutes ago", "yesterday", "in 2 hours"; "now" under a minute. */
+export function relativeDifference(diffMs: number, locale: string): string {
+  const format = relativeTimeFormat(locale)
+  for (const [unit, ms] of RELATIVE_UNITS) {
+    if (Math.abs(diffMs) >= ms) return format.format(Math.round(diffMs / ms), unit)
+  }
+  return format.format(0, 'second')
+}
+
+/** "5 minutes ago", "yesterday", "now" (under a minute), from `now`; empty for a time that does not parse. */
+export function formatRelative(d: Date | number | string, now: number = Date.now(), options: Pick<FormatOptions, 'locale'> = {}): string {
+  const at = toDate(d)
+  return at ? relativeDifference(at.getTime() - now, options.locale ?? activeLanguage()) : ''
+}
+
+/** "1,234.5" in the person's language. */
+export function formatNumber(n: number, options: Pick<FormatOptions, 'locale'> = {}): string {
+  return numberFormat(options.locale ?? activeLanguage()).format(n)
+}
+
+/** The digits after the decimal point of a currency's minor unit (USD 2, JPY 0, KWD 3); 2 for a currency `Intl` refuses. */
+export function currencyDigits(currency: string): number {
+  try {
+    return numberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+  } catch {
+    return 2
+  }
+}
+
+/**
+ * An amount in a currency's minor unit (cents for USD, yen for JPY) in the person's language: "$20.00", "¥2,000",
+ * "KWD 1.500". A currency `Intl` refuses shows as the amount and the code ("20.00 XYZ").
+ */
+export function formatMoney(amountMinor: number, currency: string, options: Pick<FormatOptions, 'locale'> = {}): string {
+  const digits = currencyDigits(currency)
+  const amount = amountMinor / 10 ** digits
+  const locale = options.locale ?? activeLanguage()
+  try {
+    return numberFormat(locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)
+  } catch {
+    return `${numberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)} ${currency}`
+  }
+}
+
+const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
+
+/**
+ * A size in the person's language: "512 byte", "1.5 kB", "3.0 MB", "1.2 GB". The same 1,024 steps and digits as the
+ * desktop's `formatBytes` (`packages/shared/src/utils/binary-detection.ts`, which the web app cannot import: it reads
+ * `fs`), so a size reads the same in both; only the unit's name comes from `Intl`.
+ */
+export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'> = {}): string {
+  const i = bytes > 0 ? Math.min(BYTE_UNITS.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(1024)))) : 0
+  const digits = i > 0 ? 1 : 0
+  return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: 'short', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
+}
+
+/** Names joined as the person's language joins a list: "Acme, Globex and Initech". */
+export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle } = {}): string {
+  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: 'conjunction' }).format(items)
+}

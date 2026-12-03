@@ -1,6 +1,6 @@
 # Nexgile Code Privacy Policy
 
-Last updated: 30 November 2026
+Last updated: 3 December 2026
 
 This policy explains what data the Nexgile Code desktop app ("the app"), published by Nexgile Technologies Pvt Ltd ("Nexgile", "we"), handles, what leaves your computer, and the choices you have. It covers the desktop app for macOS, Windows and Linux. Nexgile's hosted products, Cloud and Specs, have their own privacy notice, at `/legal/privacy` in their web app. It is published at [code.nexgile.com/privacy](https://code.nexgile.com/privacy), and the app shows the same text from **Settings > App > Privacy**.
 
@@ -55,7 +55,7 @@ A crash report can contain:
 
 While crash reports are on, the app also tells Sentry when a session of the app starts and ends and whether it crashed (release health), so we can see how often a version crashes. These go through the same switch.
 
-Before a report is sent, the app removes authorization headers, cookies, API keys, tokens and passwords that it can recognise, replaces your home folder with `~` and your user name with `<user>` wherever they appear, removes the text of prompts and messages it finds in the report's extra data, and leaves out your computer's name. Error messages and log lines can still contain fragments of what you were doing, such as the name of a file in a project or part of a prompt. We use crash reports only to diagnose and fix problems. Sentry processes them for us as a data processor. We keep crash reports for up to 90 days. Uninstalling the app deletes nothing in Sentry; see [Your rights](#your-rights) to have reports deleted.
+Before a report is sent, the app removes authorization headers, cookies, API keys, tokens and passwords that it can recognise, replaces your home folder with `~` and your user name with `<user>` wherever they appear, removes the text of prompts and messages it finds in the report's extra data, and leaves out your computer's name. Error messages and log lines can still contain fragments of what you were doing, such as the name of a file in a project or part of a prompt. We use crash reports only to diagnose and fix problems. Sentry (Functional Software, Inc.) processes them for us as a data processor, in its United States data region. We keep crash reports for up to 90 days. Uninstalling the app deletes nothing in Sentry; see [Your rights](#your-rights) to have reports deleted.
 
 Builds that were compiled without a Nexgile Sentry key (for example builds from source) cannot send crash reports at all, whatever the setting.
 
@@ -73,7 +73,7 @@ The app is not directed at children under 16.
 
 ## Your rights
 
-You can turn crash reports off at any time. To ask what crash report data we hold about your installation, or to have it deleted, write to <privacy contact> with the **Crash report ID** from Settings > App > Privacy (copy it before you turn crash reports off, which deletes it). We find that installation's reports by the ID, delete them and tell you when it is done. Please do not post personal data in a public issue.
+You can turn crash reports off at any time. To ask what crash report data we hold about your installation, or to have it deleted, write to [privacy@nexgile.com](mailto:privacy@nexgile.com) with the **Crash report ID** from Settings > App > Privacy (copy it before you turn crash reports off, which deletes it). We find that installation's reports by the ID, delete them and tell you when it is done. Please do not post personal data in a public issue.
 
 ## Changes to this policy
 
@@ -81,4 +81,4 @@ We will update the "Last updated" date above and describe material changes in th
 
 ## Contact
 
-Nexgile Technologies Pvt Ltd — <privacy contact>
+Nexgile Technologies Pvt Ltd: [privacy@nexgile.com](mailto:privacy@nexgile.com). To report a security problem, see the [security policy](https://code.nexgile.com/security) or write to [security@nexgile.com](mailto:security@nexgile.com).

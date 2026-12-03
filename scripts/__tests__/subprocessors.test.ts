@@ -45,10 +45,19 @@ describe(REGISTER, () => {
     expect(unnamedProviders(added, register)).toEqual(['apps/cloud-runner: stripe'])
   })
 
-  test('lists each role the issue names, and every row says where it waits when no provider is chosen', () => {
-    for (const role of ['Hosting', 'Email delivery', 'Error tracking, servers', 'Error tracking, web app', 'Status page', 'Paging', 'Payments']) expect({ role, listed: register.includes(`| ${role}`) }).toEqual({ role, listed: true })
+  test('lists each role the issue names, the providers the owner chose (#383), and every row says where it waits when no provider is chosen', () => {
+    for (const role of ['Hosting', 'Email delivery', 'Telemetry', 'Error tracking, servers', 'Error tracking, web app', 'Status page', 'Paging', 'Git hosting', 'Payments']) expect({ role, listed: register.includes(`| ${role}`) }).toEqual({ role, listed: true })
     const rows = register.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Role') && !l.startsWith('|---'))
-    expect(rows.length).toBe(7)
+    expect(rows.length).toBe(9)
     for (const row of rows) expect(row.split('|').length - 2).toBe(7)
+    const provider = (role: string) => rows.find((r) => r.startsWith(`| ${role}`))!.split('|')[2]!.trim()
+    expect(provider('Hosting')).toStartWith('AWS (Amazon Web Services)')
+    expect(provider('Email delivery')).toStartWith('AWS: Amazon SES')
+    expect(provider('Telemetry')).toStartWith('Grafana Labs: Grafana Cloud')
+    expect(provider('Error tracking, servers')).toStartWith('Functional Software: Sentry')
+    expect(provider('Status page')).toStartWith('Atlassian: Statuspage')
+    expect(provider('Paging')).toStartWith('Grafana Labs: Grafana IRM')
+    expect(provider('Git hosting')).toStartWith('GitHub')
+    for (const row of rows.filter((r) => r.split('|')[2]!.includes('not chosen yet'))) expect(row.split('|')[2]).toMatch(/decision D\d+/)
   })
 })
