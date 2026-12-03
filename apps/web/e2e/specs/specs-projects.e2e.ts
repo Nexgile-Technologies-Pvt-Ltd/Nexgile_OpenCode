@@ -279,7 +279,8 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   await expect(viewerRole).toHaveValue('viewer')
   expect(await viewerRole.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
   await expect(memberRow(admin.page, team.owner.userId).locator('select[data-member-role]')).toHaveCount(0)
-  await expect(admin.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories')])
+  // SPC-12 added Pull requests for whoever manages the project or its repositories
+  await expect(admin.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories'), en('specs.project.settings.pullRequests')])
   await expectNoSeriousViolations(admin.page)
 
   // An organisation editor who is the project's Admin manages its members, but has no invite link
@@ -333,7 +334,7 @@ test('the last owner cannot step down: the sentence shows and nothing changes; w
   await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
   await expect(mine).toHaveValue('editor')
   expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
-  await expect(page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories')])
+  await expect(page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories'), en('specs.project.settings.pullRequests')])
   expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
   const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })
   expect(detail.myRole).toBe('admin')
