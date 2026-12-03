@@ -32,14 +32,21 @@ would otherwise stay hidden on a developer machine. Migrations and `Db.system()`
 | Role | Attributes | Used by | URL |
 |---|---|---|---|
 | `nexgile_app` | no `BYPASSRLS`; `SELECT, INSERT, UPDATE, DELETE` on tenant tables, only `SELECT, INSERT` on `audit_events` | request handlers, `withOrg`, `withUser` | `DATABASE_URL` |
-| `nexgile_system` | `BYPASSRLS` | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
-| `nexgile_migrator` | `BYPASSRLS`, owns the schema | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
+| `nexgile_system` | no `BYPASSRLS`; sees every row through the `platform_roles` policy | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
+| `nexgile_migrator` | no `BYPASSRLS`; owns the schema, sees every row through the `platform_roles` policy | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
 
 `0001_base.sql` creates each role only when it is missing, and sets no password. Roles belong to the whole server and
 the test harness migrates many databases on one server. In staging and production the roles and their passwords are
 created before the first migration with `infra/db/bootstrap-roles.sql` (OPS-02), so these blocks do nothing.
-`nexgile_migrator` needs `BYPASSRLS` because `force row level security` applies to the table owner too. Without it, a
-backfill in a migration would see no rows and silently change nothing.
+
+No role has `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)). Managed PostgreSQL services
+restrict it, each in its own way, and Nexgile runs on AWS, GCP, Azure and Oracle Cloud. Instead, every table with
+row-level security has a permissive `platform_roles` policy for `nexgile_migrator` and `nexgile_system`
+([0049_platform_roles_policy.sql](../../packages/db/migrations/0049_platform_roles_policy.sql)), so both see and write
+every row. The migrator needs it because `force row level security` applies to the table owner too: without it, a
+backfill in a migration would see no rows and silently change nothing. In development and test, `0001_base.sql` still
+creates both roles with `BYPASSRLS` when they are missing (an applied migration never changes); 0049 takes it away
+when the migrating user is a superuser, so a developer's server follows the same rules. A role that is a member of `nexgile_system` (with `INHERIT`) gets the policy too.
 
 `0001_base.sql` runs `alter default privileges in schema public grant select, insert, update, delete on tables to
 nexgile_app, nexgile_system`. Every table that a later migration creates with the same migrating role gets those
@@ -61,7 +68,12 @@ alter table <t> force row level security;
 create policy org_isolation on <t>
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
   with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+create policy platform_roles on <t> as permissive for all to nexgile_migrator, nexgile_system using (true) with check (true);
 ```
+
+Every migration that enables row-level security on a table adds the `platform_roles` policy in the same file, exactly
+as above. `migrate.ts verify` reports a table with row-level security that lacks it, a `platform_roles` policy with
+any other shape, and any other policy that names one of the two roles.
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.

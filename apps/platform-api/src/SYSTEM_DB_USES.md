@@ -1,6 +1,7 @@
 # Cross-organisation database access
 
-`Db.system(task, …)` runs as the `nexgile_system` role, which has `BYPASSRLS`: row-level security does not
+`Db.system(task, …)` runs as the `nexgile_system` role, which sees every row through the permissive `platform_roles`
+policy on every table with row-level security (it has no `BYPASSRLS`; D7 in ADR 0007): row-level security does not
 separate organisations there. Every call site is listed below with its reason, and
 `src/__tests__/system-db-uses.test.ts` fails, naming the file and line, when a `db.system('<task>', …)` call in
 `apps/platform-api/src` or `packages/db/src` has no row here, or a row no longer has a call.
