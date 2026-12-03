@@ -242,10 +242,11 @@ describe('grants and the guard trigger', () => {
     expect(await asAdmin(() => t.admin`insert into audit_events (id, org_id, actor_type, action, outcome, seq) values (${Bun.randomUUIDv7()}, ${org}, 'system', 'org.updated', 'success', 5)`)).toContain('cannot arrive sealed')
   })
 
-  test('a sealer connected as a role with nothing but nexgile_system grants (and BYPASSRLS) seals', async () => {
+  test('a sealer connected as a role with nothing but nexgile_system membership (no BYPASSRLS) seals', async () => {
     const role = `test_sealer_${Date.now().toString(36)}`
     const password = crypto.randomUUID()
-    await t.admin.unsafe(`create role ${role} login bypassrls password '${password}' in role nexgile_system`)
+    // No BYPASSRLS, as on every cloud (D7 in ADR 0007): the platform_roles policy is what lets it see every chain.
+    await t.admin.unsafe(`create role ${role} login nobypassrls password '${password}' in role nexgile_system`)
     await t.admin.unsafe(`grant connect on database ${t.name} to ${role}`)
     const u = new URL(t.url)
     u.username = role

@@ -231,6 +231,18 @@ describe('filters and bulk decisions', () => {
     expect(textOf(render(<SuggestionsPanelView {...props({ confirming: 'accept', pending: [record(1)] })} />))).toContain('Accept this suggestion? Accept Cancel')
   })
 
+  test('on an approved document (SPC-07) each decision asks first: deciding reopens the phase (AC6)', () => {
+    const one = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', reopening: { id: id(2), decision: 'accept' } })} />)
+    expect(one).toContain('data-suggestions-reopen="accept"')
+    expect(textOf(one)).toContain('requirements.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
+    const reject = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', reopening: { id: id(2), decision: 'reject' } })} />)
+    expect(textOf(reject)).toContain('requirements.md is approved. Rejecting reopens it and every later phase, and withdraws their approvals. Reopen and reject Cancel')
+    const bulk = render(<SuggestionsPanelView {...props({ lockedFile: 'design.md', confirming: 'accept' })} />)
+    expect(textOf(bulk)).toContain('Accept these 5 suggestions? design.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
+    // not approved: no reopen sentence
+    expect(textOf(render(<SuggestionsPanelView {...props({ reopening: { id: id(2), decision: 'accept' } })} />))).not.toContain('is approved')
+  })
+
   test('what a bulk accept did; a skipped one shows "Changed after it was proposed" (AC13)', () => {
     const result = { decided: [record(2, { status: 'accepted' })], skipped: [{ id: id(3), reason: 'changed_after_proposal' as const }, { id: id(4), reason: 'outdated' as const }] }
     const outcome = bulkOutcome(result, 'accept')

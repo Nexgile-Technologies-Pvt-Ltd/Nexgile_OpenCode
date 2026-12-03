@@ -62,6 +62,21 @@ describe('activityWords', () => {
     expect(say(entry({ source: 'github', verb: 'specs.document.changed', objectType: 'document', data: {} }))).toBe('GitHub changed a document of a spec')
   })
 
+  test('approvals (SPC-07), named by the phase\'s file and the spec', () => {
+    const phase = (verb: string, data: Record<string, unknown>, source: SpecActivityEntry['source'] = 'person') =>
+      say(entry({ verb, objectType: 'approval', objectId: SPEC, source, data: { specId: SPEC, ...data } }))
+    expect(phase('specs.phase.approval_added', { phase: 'requirements', count: 1, required: 2 })).toBe('Alice approved requirements.md of Dark mode toggle')
+    expect(phase('specs.phase.approved', { phase: 'design' })).toBe('design.md of Dark mode toggle was approved')
+    expect(phase('specs.phase.approval_withdrawn', { phase: 'requirements', reason: 'withdrawn' })).toBe('Alice withdrew an approval of requirements.md of Dark mode toggle')
+    expect(phase('specs.phase.approval_withdrawn', { phase: 'requirements', reason: 'approver_removed' }, 'system')).toBe('Nexgile withdrew an approval of requirements.md of Dark mode toggle')
+    expect(phase('specs.phase.reopened', { phase: 'bugfix', cause: 'person' })).toBe('Alice reopened bugfix.md of Dark mode toggle')
+    expect(phase('specs.phase.review_requested', { phase: 'tasks', recipients: 2 })).toBe('Alice asked for review of tasks.md of Dark mode toggle')
+    expect(phase('specs.approval_policy.changed', { fields: ['required'] })).toBe('Alice changed who approves Dark mode toggle')
+    // a phase that is not one, or a spec the page does not know
+    expect(phase('specs.phase.reopened', { phase: 'toString' })).toBe('Alice made a change')
+    expect(say(entry({ verb: 'specs.phase.reopened', objectType: 'approval', objectId: 'gone', data: { specId: 'gone', phase: 'requirements' } }))).toBe('Alice reopened requirements.md of a spec')
+  })
+
   test('an unknown verb, or a role that is not one, is a plain change', () => {
     expect(say(entry({ verb: 'specs.something.new' }))).toBe('Alice made a change')
     expect(say(entry({ verb: 'specs.member.added', objectType: 'user', objectId: BOB, data: { role: 'superuser' } }))).toBe('Alice made a change')

@@ -1,10 +1,10 @@
 # 0006. Product names, i18n prefixes and web route words
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D6
-- Decided by: Aryan (owner)
-- Decision record:
+- Decided by: Aryan (owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -36,7 +36,7 @@ FND-08 defines the full key layout and the `lint:i18n:prefixes` check, which mus
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted as recommended: the products are "Cloud" and "Specs"; prefixes `web.*`, `cloud.*` and `specs.*`, with the 152 desktop `specs.*` keys unchanged and new keys under `specs.collab.*` and the other sub-prefixes; organisation pages under `/o/<orgSlug>/...`. Key prefixes and route words are fixed now; display names may still change in strings alone.
 
 ## Consequences
 

@@ -60,9 +60,10 @@ export function ExportsSection({ store, startLabel, showRequester = false, name 
       {snap.status === 'ready' && (snap.exports.length === 0 ? (
         <p className="text-label-sm text-foreground/70" data-exports-empty="">{t('web.privacy.export.none')}</p>
       ) : (
-        <div className="overflow-x-auto">
+        // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
+        <div className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" aria-describedby={`${id}-note`}>
-            <caption className="pb-2 text-left text-label-sm font-semibold">{t('web.privacy.export.recent')}</caption>
+            <caption id={`${id}-caption`} className="pb-2 text-left text-label-sm font-semibold">{t('web.privacy.export.recent')}</caption>
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.privacy.export.columnRequested')}</th>

@@ -13,6 +13,7 @@
 import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiTokenScope, OrgRole } from '@nexgile/platform-client'
+import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
@@ -79,15 +80,21 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
     setChecks(found)
     setProblem(null)
     const body = createTokenBody(values, role, now)
-    if (!body) return
+    if (!body) {
+      // WEB-12: the summary, and the first field in error takes the focus
+      errors.show(true)
+      return
+    }
     sending.current = true
     setBusy(true)
     try {
       const created = await send(body)
       onCreated(created)
     } catch (error) {
-      setProblem(describe(error))
+      const found = describe(error)
+      setProblem(found)
       setBusy(false)
+      if (found.field) errors.show(true)
     } finally {
       sending.current = false
     }
@@ -98,6 +105,12 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
   const scopesError = fieldProblem('scopes')
   const expiryError = fieldProblem('expiry')
   const expiryValue = values.expiry.kind === 'days' ? String(values.expiry.days) : 'date'
+  const firstScope = scopeGroups().flatMap(group => group.scopes).find(info => scopeAllowed(info, role))
+  const errors = useErrorSummary([
+    { id: `${id}-name`, label: t('web.apiTokens.create.name'), message: nameError },
+    { id: values.expiry.kind === 'date' ? `${id}-expiry-date` : `${id}-expiry`, label: t('web.apiTokens.create.expiry'), message: expiryError },
+    { id: `${id}-scope-${firstScope?.scope ?? ''}`, label: t('web.apiTokens.create.scopes'), message: scopesError },
+  ])
 
   return (
     <SettingsDialog
@@ -116,6 +129,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
         </>
       }
     >
+      {errors.summary}
       <TextField
         id={`${id}-name`}
         label={t('web.apiTokens.create.name')}
@@ -140,6 +154,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
               const next = event.target.value
               setValues(v => ({ ...v, expiry: next === 'date' ? { kind: 'date', date: v.expiry.kind === 'date' ? v.expiry.date : '' } : { kind: 'days', days: Number(next) } }))
             }}
+            aria-invalid={expiryError && values.expiry.kind === 'days' ? true : undefined}
             aria-describedby={expiryError ? `${id}-expiry-error` : undefined}
             data-create-token-expiry=""
             className={FIELD}
@@ -151,6 +166,7 @@ export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCrea
           </select>
           {values.expiry.kind === 'date' && (
             <input
+              id={`${id}-expiry-date`}
               type="date"
               aria-label={t('web.apiTokens.create.date')}
               min={bounds.min}

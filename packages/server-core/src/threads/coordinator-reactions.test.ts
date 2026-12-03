@@ -20,6 +20,8 @@ class FakeSessions {
   readonly wakes: string[] = []
   readonly reactionPrompts: Array<{ sessionId: string; prompt: string; purpose: string }> = []
   reaction: string | null | Error = '👀'
+  /** Whether a hook may refuse a prompt in the coordinator's chat (#561); undefined: its agent is not running */
+  promptHooks: boolean | undefined = false
   pending: Promise<unknown>[] = []
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private count = 0
@@ -36,6 +38,7 @@ class FakeSessions {
       return () => { this.complete.delete(listener) }
     },
     onSessionActivity: () => () => {},
+    sessionHasPromptHooks: () => this.promptHooks,
     runSessionMiniCompletion: (sessionId: string, prompt: string, purpose: string) => {
       this.reactionPrompts.push({ sessionId, prompt, purpose })
       const answer = this.reaction
@@ -128,6 +131,26 @@ describe('project chat reactions', () => {
     const chat = readProjectChat(root, project.slug)
     expect(chat.find(e => e.id === second.id)).not.toHaveProperty('reactions')
     expect(chat.find(e => e.id === third.id)).not.toHaveProperty('reactions')
+  })
+
+  it('does not react while a hook may refuse the coordinator\'s prompt, which carries the message (#561)', async () => {
+    sessions.promptHooks = true
+    const c = coordinator()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const entry = c.postMessage('ws', project.slug, 'Please fix the checkout bug')
+    await c.idle('ws', project.id)
+    await new Promise(resolve => setTimeout(resolve, 500))
+    expect(sessions.reactionPrompts).toEqual([])
+    expect(readProjectChat(root, project.slug).find(e => e.id === entry.id)).not.toHaveProperty('reactions')
+    // Its hooks known only once its agent runs: it waits for that, then reacts when none applies
+    sessions.promptHooks = undefined
+    c.postMessage('ws', project.slug, 'And the cart too')
+    await c.idle('ws', project.id)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(sessions.reactionPrompts).toEqual([])
+    sessions.promptHooks = false
+    await sessions.settled(1)
+    expect(sessions.reactionPrompts.map(p => p.prompt).join('\n')).toContain('And the cart too')
   })
 
   it('does not react with the setting off', async () => {

@@ -7,6 +7,7 @@
  * (`sourceCallbackUrl`) is shown to people who bring their own Google client. In development builds the local stack's
  * model addresses (`devEndpointHosts`) pass the AI connection form's address check (WEB-06). The person's platform
  * user id (`memberId`, the runner's `sub` for them) tells the Browser panel whether they have a cloud browser (WEB-08).
+ * The shortcuts the browser keeps for itself have web defaults (`hotkeyDefaults`, WEB-12).
  */
 import type { ComponentType } from 'react'
 import type { AppHost, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
@@ -16,6 +17,7 @@ import type { WebHost } from './create-web-host'
 import { webCrashReporter, webLogger } from './shell-host'
 import { SOURCE_CALLBACK_PATH } from './source-oauth'
 import { devEndpointHosts } from './dev-endpoint-hosts'
+import { WEB_HOTKEY_DEFAULTS } from './hotkey-defaults'
 
 export interface SharedAppHostExtras {
   workspaceMenu?: HostWorkspaceMenu
@@ -38,6 +40,8 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     logger: webLogger,
     crash: webCrashReporter,
     filesPlatform: 'posix',
+    // WEB-12: keys the browser keeps for itself move to others
+    hotkeyDefaults: WEB_HOTKEY_DEFAULTS,
     ...(extras.workspaceMenu ? { workspaceMenu: extras.workspaceMenu } : {}),
     ...(extras.workspaceAccess ? { workspaceAccess: extras.workspaceAccess, minRoleOf: channelMinRole, ...callbackOf(extras.origin) } : {}),
     ...(extras.memberId ? { memberId: extras.memberId } : {}),

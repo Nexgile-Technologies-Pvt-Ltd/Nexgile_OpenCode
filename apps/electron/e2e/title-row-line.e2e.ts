@@ -14,8 +14,7 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the row's glyph centres differ by 0.5 px. Owner: #566; remove .fixme with the fix.
-test.fixme("the chat's title row ends with a hairline, its buttons level with the title-bar buttons", async ({ launch }) => {
+test("the chat's title row ends with a hairline, its buttons level with the title-bar buttons", async ({ launch }) => {
   const reply = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a reply that scrolls under the header.`).join('\n\n')
   llm = await startFakeLlmServer({ reply })
   const { window, pageErrors } = await launch()

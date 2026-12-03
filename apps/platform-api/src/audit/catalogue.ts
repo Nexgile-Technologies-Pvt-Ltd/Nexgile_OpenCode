@@ -39,6 +39,10 @@ import {
   SECRET_KINDS,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  WORK_ITEM_FIELDS,
+  WORK_ITEM_LINK_KINDS,
+  WORK_ITEM_LINK_ORIGINS,
+  WORK_ITEM_STATUSES,
   WORKSPACE_STATES,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -60,6 +64,8 @@ export interface AuditActionSpec {
 
 const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+/** An `authorize()` action (authz/actions.ts): lower-case words, and camelCase ones such as SPC-01's `specs.workItem.write`. */
+const ActionName = z.string().max(64).regex(/^[a-z][a-zA-Z0-9_.:-]{0,63}$/)
 const Role = z.enum(ORG_ROLES)
 const InvitableRole = z.enum(INVITABLE_ROLES)
 /** SPC-01: spec project roles and visibility. */
@@ -85,6 +91,22 @@ const CommentDetails = CommentThreadDetails.extend({
 })
 
 /** SPC-04: what every suggestion event says about it. */
+/** SPC-07: a spec's phases and the approvals a phase needs. */
+const SpecPhase = z.enum(['requirements', 'bugfix', 'design', 'tasks'])
+const ApprovalsRequired = z.number().int().min(1).max(5)
+/**
+ * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
+ * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
+ * SAG-04's status trigger matches them).
+ */
+const WorkItemStatus = z.enum(WORK_ITEM_STATUSES)
+const WorkItemDetails = z.strictObject({
+  item: z.string().max(20).regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/),
+  fields: z.array(z.enum(WORK_ITEM_FIELDS)).max(WORK_ITEM_FIELDS.length),
+  statusFrom: WorkItemStatus.optional(),
+  statusTo: WorkItemStatus.optional(),
+})
+const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
 const SuggestionDetails = z.strictObject({
   project_id: z.uuid(),
   document_id: z.uuid(),
@@ -255,7 +277,7 @@ export const AUDIT_ACTIONS = {
   // PLT-04: organisations, members, invitations and refusals.
   'authz.denied': {
     targetType: null,
-    details: z.strictObject({ action: Code, reason: Code }),
+    details: z.strictObject({ action: ActionName, reason: Code }),
     description: 'A request was refused by authorize(): the action asked for and why (not a member, role, resource).',
     sample: { action: 'audit.read', reason: 'role' },
   },
@@ -1050,6 +1072,99 @@ export const AUDIT_ACTIONS = {
     details: CommentThreadDetails,
     description: 'The text a comment thread was on was removed from the document; the thread stays listed with its quote.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range' },
+  },
+  // SPC-07: approvals of a spec's phases (ids, phases, codes and counts; never a note or a reason).
+  'specs.phase.approval_added': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsRequired }),
+    description: "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
+  },
+  'specs.phase.approved': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, versionId: Uuid }),
+    description: "A spec's phase is approved (its open approvals reached the policy's count): the document is locked at the version named.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', versionId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+  },
+  'specs.phase.approval_withdrawn': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed']), count: Count, required: ApprovalsRequired }),
+    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, or because the approver may no longer approve.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', reason: 'approver_removed', count: 0, required: 2 },
+  },
+  'specs.phase.reopened': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4) }),
+    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
+  },
+  'specs.phase.review_requested': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, requestId: Uuid, recipients: Count }),
+    description: 'Someone asked people who may approve to review a phase.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'design', requestId: '01a2273d-97a2-7000-9e62-918f72541c9b', recipients: 2 },
+  },
+  'specs.approval_policy.changed': {
+    targetType: 'approval',
+    details: z.strictObject({
+      specId: Uuid,
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions'])).min(1).max(5),
+      approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
+      approvers: Count,
+      required: ApprovalsRequired,
+      withdrawn: Count,
+    }),
+    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals of people it no longer lets approve.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
+  },
+  // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
+  'specs.work_item.created': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'Someone made a work item (on its own, for a spec, or from a task line of `tasks.md`); `fields` names those set besides the title.',
+    sample: { item: 'NEX-12', fields: ['title', 'status', 'assignee'], statusTo: 'ready' },
+  },
+  'specs.work_item.updated': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: "A work item's fields changed (`fields`); a status change also names the status before and after.",
+    sample: { item: 'NEX-12', fields: ['status', 'blockedReason'], statusFrom: 'in_progress', statusTo: 'blocked' },
+  },
+  'specs.work_item.canceled': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'A work item was canceled (its task line leaves `tasks.md`, so the Conductor does not run it).',
+    sample: { item: 'NEX-5', fields: ['status'], statusFrom: 'ready', statusTo: 'canceled' },
+  },
+  'specs.work_item.restored': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'A canceled work item was restored to the status it had.',
+    sample: { item: 'NEX-5', fields: ['status'], statusFrom: 'canceled', statusTo: 'ready' },
+  },
+  'specs.work_item.deleted': {
+    targetType: 'work_item',
+    details: WorkItemDetails,
+    description: 'An admin deleted a work item (one with no linked pull request or thread); its key is never used again.',
+    sample: { item: 'NEX-7', fields: [] },
+  },
+  'specs.work_item.linked': {
+    targetType: 'work_item',
+    details: WorkItemLinkDetails,
+    description: 'A pull request or a cloud thread was linked to a work item.',
+    sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'pull_request', origin: 'manual' },
+  },
+  'specs.work_item.unlinked': {
+    targetType: 'work_item',
+    details: WorkItemLinkDetails,
+    description: 'A pull request or a cloud thread was unlinked from a work item.',
+    sample: { item: 'NEX-12', fields: ['links'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', linkKind: 'thread', origin: 'thread' },
+  },
+  'specs.work_item.commented': {
+    targetType: 'work_item',
+    details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),
+    description: "Someone wrote in a work item's discussion (the comment's id, source and length; never its text).",
+    sample: { item: 'NEX-12', commentId: '01a2273d-97a2-7000-9e62-918f72541ca2', source: 'person', body_chars: 42 },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {

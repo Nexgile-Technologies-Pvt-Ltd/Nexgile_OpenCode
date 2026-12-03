@@ -58,4 +58,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.comment.mentioned': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
   'specs.comment.replied': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Ben Editor' },
   'specs.comment.resolved': { ...SPEC_DOCUMENT, threadId: '0195d8a4-6c1e-7a00-8000-0000000000b4', actorName: 'Dana Owner' },
+  'specs.review.requested': { ...SPEC_DOCUMENT, actorName: 'Ben Editor' },
+  'specs.phase.approved': { ...SPEC_DOCUMENT, actorName: 'Dana Owner' },
+  'specs.phase.reopened': { ...SPEC_DOCUMENT, actorName: 'Ada Admin' },
 }

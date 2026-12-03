@@ -19,9 +19,10 @@ function run(dir: string, args: string[]): void {
 }
 
 /**
- * The test's own openssl configuration: every extension comes from here and SHA-256 is named, so OpenSSL 3 and
- * LibreSSL make the same certificates. With the system's configuration and `-addext`, Bun refused the authority that
- * the Intel macOS runner's `openssl` (LibreSSL) made, while OpenSSL 3's was taken (DSK-12, #560).
+ * The test's own openssl configuration: every extension comes from here and SHA-256 is named, so every openssl makes
+ * the same certificates. With the system's configuration and `-addext`, the Intel macOS runner's `openssl` (OpenSSL
+ * 1.1.1) wrote basicConstraints into the authority twice, its configuration's `v3_ca` one and ours (OpenSSL 3 replaces
+ * it), and Bun refuses a certificate with an extension twice (DSK-12, #560).
  */
 const OPENSSL_CONFIG = [
   '[req]',

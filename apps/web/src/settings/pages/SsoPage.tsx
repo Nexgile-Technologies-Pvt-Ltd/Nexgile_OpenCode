@@ -13,6 +13,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SsoDomain, SsoProvider } from '@nexgile/platform-client'
+import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -364,11 +365,26 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
   const faults = draftFaults(draft)
   const fault = (field: DraftField) => (tried && faults.includes(field) ? t(FAULT_KEYS[field]) : null)
   const set = (patch: Partial<ProviderDraft>) => setDraft(current => ({ ...current, ...patch }))
+  const errors = useErrorSummary(draft.kind === 'oidc'
+    ? [
+        { id: `${id}-name`, label: t('web.sso.providers.form.displayName'), message: fault('displayName') },
+        { id: `${id}-issuer`, label: t('web.sso.providers.form.issuer'), message: fault('oidcIssuer') },
+        { id: `${id}-client`, label: t('web.sso.providers.form.clientId'), message: fault('oidcClientId') },
+        { id: `${id}-secret`, label: t('web.sso.providers.form.clientSecret'), message: fault('oidcClientSecret') },
+      ]
+    : [
+        { id: `${id}-name`, label: t('web.sso.providers.form.displayName'), message: fault('displayName') },
+        { id: `${id}-metadata`, label: t('web.sso.providers.form.metadata'), message: fault('samlMetadataXml') },
+      ])
 
   function submit(event: FormEvent) {
     event.preventDefault()
     setTried(true)
-    if (faults.length > 0) return
+    if (faults.length > 0) {
+      // WEB-12: the summary, and the first field in error takes the focus
+      errors.show(true)
+      return
+    }
     void write.run(() => platform.call('sso.providers.create', { params: { orgId: org.orgId }, body: createBody(draft) }), onDone)
   }
 
@@ -383,6 +399,7 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
           </label>
         ))}
       </fieldset>
+      {errors.summary}
       <TextField id={`${id}-name`} label={t('web.sso.providers.form.displayName')} value={draft.displayName} maxLength={80} error={fault('displayName')} onChange={e => set({ displayName: e.target.value })} />
       {draft.kind === 'oidc' ? (
         <>

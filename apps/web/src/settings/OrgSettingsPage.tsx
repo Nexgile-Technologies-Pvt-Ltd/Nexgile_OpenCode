@@ -17,6 +17,7 @@ import PlaceholderPage from '../shell/PlaceholderPage'
 import { nameProps } from '../shell/display'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
+import { useShellTitle } from '../shell/titles'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
 import { pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } from './registry'
@@ -48,6 +49,9 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const pageId = params.page ?? ''
   const pages = useMemo(() => orgSettingsRegistry.allowedPages(org.role), [org.role])
   const def = orgSettingsRegistry.page(pageId)
+  // WEB-12: the page's name in the tab's title (a page the role may not see is named too; an unknown one is the
+  // not-found page, which sets its own)
+  useShellTitle(def ? 'web.titles.settings' : null, def ? { page: t(def.titleKey) } : undefined)
 
   let content
   if (def && pageAllowed(def, org.role)) {
@@ -90,7 +94,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           </ul>
         </nav>
       </aside>
-      <div className="border-b border-border/50 px-4 py-3 md:hidden">
+      {/* Below 768 px the navigation is this list of the pages at the top (WEB-12: still a navigation landmark) */}
+      <nav aria-label={t('web.settings.navLabel')} className="border-b border-border/50 px-4 py-3 md:hidden">
         <label htmlFor="settings-page-picker" className="mr-2 text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
         <select
           id="settings-page-picker"
@@ -101,7 +106,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           {!pages.some(page => page.id === pageId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {pages.map(page => <option key={page.id} value={page.id}>{t(page.titleKey)}</option>)}
         </select>
-      </div>
+      </nav>
       <div className="min-w-0 flex-1">
         <Suspense fallback={<LoadingScreen />}>{content}</Suspense>
       </div>

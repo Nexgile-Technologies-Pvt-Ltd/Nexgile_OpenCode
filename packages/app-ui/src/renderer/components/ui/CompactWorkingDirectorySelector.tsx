@@ -14,7 +14,7 @@ import {
 import { FreeFormInputContextBadge } from '../app-shell/input/FreeFormInputContextBadge'
 import { useWorkingDirectoryState } from '../app-shell/input/use-working-directory-state'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
-import { PATH_SEP, getPathBasename } from '@/lib/platform'
+import { HOST_PATH_SEP, getPathBasename } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 
 export interface CompactWorkingDirectorySelectorProps {
@@ -233,8 +233,9 @@ function formatPath(path: string | undefined, homeDir: string): string {
   if (!path) return ''
   if (homeDir && path.startsWith(homeDir)) {
     const relativePath = path.slice(homeDir.length)
-    if (!relativePath || relativePath === PATH_SEP) return '~'
-    return '~' + (relativePath.startsWith(PATH_SEP) ? relativePath : PATH_SEP + relativePath)
+    // The host's separator (WEB-12): the runner's paths in the web app
+    if (!relativePath || relativePath === HOST_PATH_SEP) return '~'
+    return '~' + (relativePath.startsWith(HOST_PATH_SEP) ? relativePath : HOST_PATH_SEP + relativePath)
   }
   return path
 }

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_AGENT_JOB_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES } from '@nexgile/platform-client'
+import { SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,7 +53,7 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-08 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-07, SPC-08, SPC-10 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
     const jsonRoutes = [
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
@@ -62,6 +62,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
       ...Object.keys(SPECS_AGENT_JOB_ROUTES),
       ...Object.keys(SPECS_CHECKS_ROUTES),
+      ...Object.keys(SPECS_APPROVAL_ROUTES),
+      ...Object.keys(SPECS_WORK_ITEM_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
@@ -81,6 +83,8 @@ describe('the specs module sources', () => {
         'specs.agentJobs.create specs.document.edit spec_project',
         'specs.agentJobs.get specs.project.view spec_agent_job',
         'specs.agentJobs.list specs.project.view spec_project',
+        'specs.approvals.get specs.document.read spec',
+        'specs.approvals.updatePolicy specs.document.read spec',
         'specs.checks.get specs.document.read spec',
         'specs.collab.ticket specs.document.read spec_document',
         'specs.comments.createThread specs.document.comment spec_document',
@@ -98,6 +102,11 @@ describe('the specs module sources', () => {
         'specs.members.list specs.project.view spec_project',
         'specs.members.put specs.members.manage spec_project',
         'specs.members.remove specs.members.manage spec_project',
+        'specs.phases.approve specs.document.read spec',
+        'specs.phases.finish specs.document.read spec',
+        'specs.phases.reopen specs.document.read spec',
+        'specs.phases.requestReview specs.document.read spec',
+        'specs.phases.withdrawApproval specs.document.read spec',
         'specs.projects.create specs.project.create -',
         'specs.projects.delete specs.project.delete spec_project',
         'specs.projects.get specs.project.view spec_project',
@@ -128,6 +137,20 @@ describe('the specs module sources', () => {
         'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
         'specs.suggestions.withdraw specs.document.suggest spec_suggestion',
         'specs.traceability.get specs.document.read spec',
+        'specs.workItems.addDependency specs.workItem.write spec_work_item',
+        'specs.workItems.addLink specs.workItem.write spec_work_item',
+        'specs.workItems.cancel specs.workItem.write spec_work_item',
+        'specs.workItems.comment specs.document.comment spec_work_item',
+        'specs.workItems.comments specs.project.view spec_work_item',
+        'specs.workItems.create specs.workItem.write spec_project',
+        'specs.workItems.delete specs.workItem.delete spec_work_item',
+        'specs.workItems.events specs.project.view spec_work_item',
+        'specs.workItems.get specs.project.view spec_work_item',
+        'specs.workItems.list specs.project.view spec_project',
+        'specs.workItems.removeDependency specs.workItem.write spec_work_item',
+        'specs.workItems.removeLink specs.workItem.write spec_work_item',
+        'specs.workItems.restore specs.workItem.write spec_work_item',
+        'specs.workItems.update specs.workItem.write spec_work_item',
       ].sort(),
     )
   })

@@ -11,6 +11,8 @@
  *   not stubbed, the box gets no inline height (the desktop's path).
  * - A browser that never runs the app (JavaScript off stands in for one that cannot parse the bundle) shows the static
  *   notice after 15 s and not before; where the app runs, the notice is gone.
+ * - Step 4: in a browser on Windows (`navigator.platform` stubbed) the workspace page keeps no space for window controls
+ *   and names the project from the runner's path, as on Linux.
  */
 import type { Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -63,7 +65,7 @@ test.describe('the feature check', () => {
     const unsupported = unsupportedPage(page)
     await expect(unsupported).toBeVisible()
     await expect(page.getByRole('heading', { level: 1, name: en('web.browser.unsupported.title') })).toBeFocused()
-    await expect(page).toHaveTitle(en('web.titles.unsupported'))
+    await expect(page).toHaveTitle(`${en('web.titles.unsupported')} · ${en('web.shell.productName')}`)
     const rows = unsupported.getByTestId('supported-browsers').getByRole('listitem')
     await expect(rows).toHaveCount(POLICY.length)
     for (const [index, [name, versions]] of POLICY.entries()) {
@@ -152,6 +154,34 @@ test.describe('growing text boxes', () => {
     await box.fill('')
     await expect.poll(async () => (await size()).height).toBe(one.height)
     console.log(`[web-12] growing box (${test.info().project.name}, native field-sizing ${native}): 1 line ${one.height} px, 5 lines ${five.height} px, 12 lines ${twelve.height} px`)
+  })
+})
+
+test.describe('a browser on Windows', () => {
+  // The page leaves the app before its workspace's runner goes, so no read is cut off by the deletion
+  test.afterEach(async ({ page, org }) => {
+    await page.goto('about:blank')
+    await deleteWorkspaces(org)
+  })
+
+  // Step 4: paths and the title row follow the host (the runner, a Linux container), not the person's OS
+  test('the workspace page keeps no space for window controls and reads the runner\'s paths', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(300_000)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const inset = () => page.locator('[data-shell-desktop]').evaluate(el => (el as HTMLElement).style.getPropertyValue('--titlebar-right-inset'))
+    const project = page.getByTestId('project-name-menu')
+    const here = { inset: await inset(), project: await project.textContent() }
+    expect(here.inset).toMatch(/^\d+px$/)
+
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32', configurable: true }))
+    await page.goto(`/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(route)}`)
+    await expect(project).toBeVisible({ timeout: 60_000 })
+    expect(await page.evaluate(() => navigator.platform)).toBe('Win32')
+    // The desktop app on Windows reserves 138 px for its caption buttons; the browser has none
+    expect(await inset()).toBe(here.inset)
+    expect(await project.textContent()).toBe(here.project)
+    await expect(project).toContainText('hello-world')
   })
 })
 

@@ -20,6 +20,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
+import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -408,6 +409,38 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
       const j = await anAgentJob(ctx)
       const input = make(j.id, ctx)
       return { input, ids: j.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-10: two work items of A's project (the second waits for the first) and a thread link on the first. */
+async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: string; linkId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+  const actor = { userId: owner, source: 'person' as const }
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const first = await createWorkItem(tx, wctx, actor, p.projectId, { title: 'A secret work item', specId: p.specId, description: { purpose: 'A secret purpose' } })
+      const second = await createWorkItem(tx, wctx, actor, p.projectId, { title: 'A secret second item' })
+      await addDependency(tx, wctx, actor, second.id, first.id)
+      const { link } = await addLink(tx, wctx, actor, first.id, { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() })
+      const key = `${p.key}-${first.number}`
+      const otherKey = `${p.key}-${second.number}`
+      return { key, otherKey, linkId: link.id, ids: [...p.ids, first.id, second.id, key, otherKey, link.id, 'A secret work item', 'A secret purpose'] }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route that names A's work item (by key) in its path. */
+function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const i = await aWorkItem(ctx)
+      const input = make(i, ctx)
+      return { input, ids: i.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1177,6 +1210,29 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.checks.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.document.checks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.traceability.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  // SPC-07: approvals of A's spec; B's owner gets 404 and nothing is approved, reopened, asked or changed in A
+  'specs.approvals.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.approvals.updatePolicy': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { required: 1 } })),
+  'specs.phases.approve': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { revision: 1 } })),
+  'specs.phases.withdrawApproval': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
+  'specs.phases.finish': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
+  'specs.phases.reopen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Reopened by B' } })),
+  'specs.phases.requestReview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { userIds: [ctx.members.A.owner.userId] } })),
+  // SPC-10: work items of A's project, named by key (or by A's project); B's owner gets 404 and nothing is made or changed in A
+  'specs.workItems.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.workItems.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { title: 'Made by B' } })),
+  'specs.workItems.get': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { include: 'brief' } })),
+  'specs.workItems.update': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, title: 'Renamed by B' } })),
+  'specs.workItems.cancel': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: {} })),
+  'specs.workItems.restore': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: {} })),
+  'specs.workItems.delete': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.otherKey } })),
+  'specs.workItems.addDependency': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { waitsFor: i.otherKey } })),
+  'specs.workItems.removeDependency': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.otherKey, otherKey: i.key } })),
+  'specs.workItems.addLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() } })),
+  'specs.workItems.removeLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.linkId } })),
+  'specs.workItems.events': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
+  'specs.workItems.comments': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
+  'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',

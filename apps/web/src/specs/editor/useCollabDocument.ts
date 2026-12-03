@@ -90,7 +90,7 @@ export interface CollabDocumentState {
   generation: number
   status: CollabStatus
   readOnlyReason: CollabReadOnlyReason | null
-  /** The last ticket's `access` (null before the first ticket). */
+  /** The last ticket's `access`, then what the socket says (null before the first ticket). */
   access: 'write' | 'read' | null
   /** Local edits the server has not been sent yet. */
   pending: number
@@ -177,7 +177,9 @@ export function useCollabDocument({ orgId, documentId, kind, userId, client }: U
           onStatus: () => {
             if (cancelled || !provider) return
             const p = provider
-            setState(s => ({ ...s, ...read(p) }))
+            // after the first ticket, what the socket says: a document opened while approved can be written once it is
+            // reopened (SPC-07), and one locked while open is read-only
+            setState(s => ({ ...s, ...read(p), ...(s.access !== null ? { access: p.access() } : {}) }))
           },
           onDocReplaced: fresh => {
             if (cancelled || !provider) return

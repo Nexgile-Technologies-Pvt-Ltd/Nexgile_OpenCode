@@ -19,6 +19,9 @@
  * - Comments (SPC-05): Globex's people, under Acme's organisation and their own, list, start, reply to, edit, delete,
  *   resolve, reopen and mark read Acme's thread and comment exactly as unknown ones, and no answer holds Acme's text;
  *   Acme's thread stays open with the same comments (it is kept between runs).
+ * - Approvals (SPC-07): Globex's people, under Acme's organisation and their own, read Acme's spec's approvals, change
+ *   its policy, approve, withdraw, finish and reopen a phase and request a review exactly as for an unknown spec (bodies
+ *   the routes accept, so only the refusal answers); Acme's approvals, policy and workflow read the same afterwards.
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
  * it gets written): versions SPC-06, work items SPC-10, search SPC-14, attachments SPC-17, knowledge
@@ -26,7 +29,7 @@
  * are used).
  */
 import { expect } from 'bun:test'
-import { DecideSuggestionsBody, RegisterSuggestionBody, SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import { ApprovePhaseBody, DecideSuggestionsBody, RegisterSuggestionBody, ReopenPhaseBody, RequestReviewBody, SPECS_COLLAB_CLOSE_CODES, UpdateApprovalPolicyBody } from '@nexgile/platform-client'
 import { recordRoutes, suiteCases, waitsFor, waitsForRoute } from './helpers/cases.ts'
 import { call, callOk, callStream, comparable, socketOutcome, unknownId, type Session } from './helpers/http.ts'
 import { leaked, secretsOf, world, type OrgSide, type World } from './helpers/world.ts'
@@ -328,6 +331,55 @@ it("Globex cannot read or write Acme's comments", async () => {
   const after = (await callOk<{ items: CommentThread[] }>(w.target, w.acme.owner, 'GET', `${fill(DOC_THREADS, { orgId: w.acme.id, documentId })}?status=all`)).items.find((t) => t.id === mine.id)
   expect([after?.status, after?.comments.map((c) => [c.id, c.body])]).toEqual(['open', mine.comments.map((c) => [c.id, c.body])])
   recordRoutes('specs', [`GET ${DOC_THREADS}`, `POST ${DOC_THREADS}`, `POST ${THREAD}/comments`, `PATCH ${COMMENT}`, `DELETE ${COMMENT}`, ...['resolve', 'reopen', 'read'].map((a) => `POST ${THREAD}/${a}`)])
+})
+
+const SPEC_APPROVALS = '/api/v1/orgs/:orgId/specs/:specId/approvals'
+const SPEC_POLICY = '/api/v1/orgs/:orgId/specs/:specId/approval-policy'
+const SPEC_PHASE = '/api/v1/orgs/:orgId/specs/:specId/phases/:phase'
+
+it("Globex cannot read or decide Acme's approvals", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${SPEC_APPROVALS}`)) waitsFor('SPC-07', 'approvals')
+  const specId = w.acme.spec.id
+  const own = async () => {
+    const approvals = await callOk(w.target, w.acme.owner, 'GET', fill(SPEC_APPROVALS, { orgId: w.acme.id, specId }))
+    const spec = await callOk<{ workflow: unknown; documents: Array<{ kind: string; revision: number }> }>(w.target, w.acme.owner, 'GET', `/api/v1/orgs/${w.acme.id}/specs/${specId}`)
+    return { approvals: JSON.stringify(approvals), workflow: JSON.stringify(spec.workflow), revision: spec.documents.find((d) => d.kind === 'requirements')?.revision ?? 1 }
+  }
+  const before = await own()
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secretsOf(w.acme))
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-07's own schemas), so only the refusal can answer
+  const approve = ApprovePhaseBody.parse({ revision: before.revision, note: 'Globex approves' })
+  const reopen = ReopenPhaseBody.parse({ reason: 'Globex reopens' })
+  const review = RequestReviewBody.parse({ userIds: [unknownId()] })
+  const policy = UpdateApprovalPolicyBody.parse({ required: 1 })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // Under Acme's organisation, and under Globex's own with Acme's spec
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const at = (path: string, id: string, phase = 'requirements') => fill(path, { orgId, specId: id, phase })
+      await compare(`read approvals (${org})`, who, 'GET', at(SPEC_APPROVALS, specId), at(SPEC_APPROVALS, unknownId()))
+      await compare(`change the policy (${org})`, who, 'PATCH', at(SPEC_POLICY, specId), at(SPEC_POLICY, unknownId()), policy)
+      await compare(`approve (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/approve`, `${at(SPEC_PHASE, unknownId())}/approve`, approve)
+      await compare(`withdraw (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/approvals/withdraw`, `${at(SPEC_PHASE, unknownId())}/approvals/withdraw`)
+      await compare(`finish (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/finish`, `${at(SPEC_PHASE, unknownId())}/finish`)
+      await compare(`reopen (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/reopen`, `${at(SPEC_PHASE, unknownId())}/reopen`, reopen)
+      await compare(`request a review (${org})`, who, 'POST', `${at(SPEC_PHASE, specId)}/review-requests`, `${at(SPEC_PHASE, unknownId())}/review-requests`, review)
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same approvals, policy and workflow as before
+  const after = await own()
+  expect([after.approvals, after.workflow]).toEqual([before.approvals, before.workflow])
+  recordRoutes('specs', [`GET ${SPEC_APPROVALS}`, `PATCH ${SPEC_POLICY}`, ...['approve', 'approvals/withdraw', 'finish', 'reopen', 'review-requests'].map((a) => `POST ${SPEC_PHASE}/${a}`)])
 })
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)

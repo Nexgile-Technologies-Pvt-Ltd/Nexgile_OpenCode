@@ -134,7 +134,9 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
       )}
       {snapshot.status === 'ready' && snapshot.items.length === 0 && <p className="text-label-sm text-foreground/70">{emptyText}</p>}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
-        <div className="overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
+        // WEB-12: relative keeps the table's hidden texts (sr-only, absolutely placed) inside the region it scrolls in;
+        // placed against the page's root, they would widen it past the window
+        <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm">
             <caption id={`${id}-caption`} className="sr-only">{caption}</caption>
             <thead className="bg-foreground/[0.03] text-foreground/70">

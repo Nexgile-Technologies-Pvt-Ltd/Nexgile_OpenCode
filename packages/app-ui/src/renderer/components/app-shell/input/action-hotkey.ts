@@ -1,4 +1,5 @@
-import { actions, type ActionId } from '@/actions/definitions'
+import type { ActionId } from '@/actions/definitions'
+import { defaultHotkeyOf } from '@/actions/effective-hotkey'
 import { formatHotkeyKeys } from '@/actions/hotkeys'
 import { useOptionalActionRegistry } from '@/actions/registry'
 import { isMac } from '@/lib/platform'
@@ -24,7 +25,7 @@ function keyLabel(part: string): string {
 export function useActionHotkeyKeys(actionId: ActionId): string[] {
   const registry = useOptionalActionRegistry()
   if (registry) return registry.getHotkeyKeys(actionId)
-  const hotkey = actions[actionId].defaultHotkey
+  const hotkey = defaultHotkeyOf(actionId)
   return hotkey ? formatHotkeyKeys(hotkey) : []
 }
 

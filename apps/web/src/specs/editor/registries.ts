@@ -34,6 +34,8 @@ export interface SpecDocumentContext {
   selection: { from: number; to: number; text: string } | null
   allowed: readonly string[]
   mode: SpecEditorMode
+  /** The document is approved (SPC-07): a decision on a suggestion reopens its phase first. */
+  locked?: boolean
 }
 
 export interface SpecSidePanel {

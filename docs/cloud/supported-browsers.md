@@ -48,3 +48,33 @@ Send the browser's name and version, the operating system, the page's address, w
 "This browser is not supported" page, add the list under "Details". In the app, **Help > Send feedback** in the header
 sends a note when your deployment has a feedback address; otherwise tell your organisation's admin, who reports it to the
 team that runs Nexgile Cloud.
+
+## Keyboard shortcuts the browser keeps
+
+A browser keeps some shortcuts for itself: a page never sees ⌘N or Ctrl+N (new window), ⌘T, ⌘W, ⌘Q or Ctrl+Tab. The web
+app's shortcuts avoid them (`apps/web/src/host/hotkey-defaults.ts`, Proposed until the manual check below confirms it):
+
+| Action | Desktop app | Web app |
+|---|---|---|
+| New chat | ⌘N / Ctrl+N | ⌥N / Alt+N |
+| New chat in a new panel | ⌘T / Ctrl+T | ⌥⇧N / Alt+Shift+N |
+| New window | ⌘⇧N / Ctrl+Shift+N | none (the command palette still offers it) |
+| Quit | ⌘Q / Ctrl+Q | none (a tab is closed by the browser) |
+
+Every other action keeps the desktop's shortcut. A person's own shortcut (Settings > Shortcuts) wins over both tables. The
+labels follow the person's computer (⌘ on a Mac, Ctrl elsewhere); the paths and shell commands the app shows follow the
+runner, a Linux container, whatever the browser runs on. A unit test (`apps/web/src/host/__tests__/hotkey-defaults.test.ts`)
+keeps every web default out of the browser's list, and two actions on one key only where the desktop already has them.
+
+### Manual check, once per browser in the policy table
+
+Playwright sends keys straight to the page, so it cannot see what the browser keeps. Before each release, open a workspace,
+put the focus on the page (not the address bar), press each web default and write down whether the app or the browser acted.
+When the browser takes a key, change `WEB_HOTKEY_DEFAULTS` and this table.
+
+| Shortcut | Chrome | Edge | Firefox | Safari |
+|---|---|---|---|---|
+| Alt+N / ⌥N (New chat) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Alt+Shift+N / ⌥⇧N (New chat in a new panel) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Ctrl+K / ⌘K (search) | not yet checked | not yet checked | not yet checked | not yet checked |
+| Ctrl+, / ⌘, (Settings) | not yet checked | not yet checked | not yet checked | not yet checked |

@@ -282,12 +282,31 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.comment.mentioned': (data, ctx) => commentEmail('mentioned', data, ctx),
   'specs.comment.replied': (data, ctx) => commentEmail('replied', data, ctx),
   'specs.comment.resolved': (data, ctx) => commentEmail('resolved', data, ctx),
+  'specs.review.requested': (data, ctx) => phaseEmail('review.requested', data, ctx),
+  'specs.phase.approved': (data, ctx) => phaseEmail('phase.approved', data, ctx),
+  'specs.phase.reopened': (data, ctx) => phaseEmail('phase.reopened', data, ctx),
 }
 
 /**
  * SPC-05's comment emails: who did it, never the comment's text; the link opens the document with the thread
  * (`?thread=`, SPC-16 step 9).
  */
+/**
+ * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
+ * phase), with the link to the document. Never a note or a reason.
+ */
+function phaseEmail(kind: 'review.requested' | 'phase.approved' | 'phase.reopened', data: NotificationPayload<'specs.phase.approved'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md` }
+  const subject: Msg = { key: `${P}.specs.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.phase.action` }, href: specsDocumentPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
 function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: NotificationPayload<'specs.comment.mentioned'>, ctx: RenderContext): EmailBody {
   const actorName = data.actorName ?? String(ctx.t(`${P}.specs.comment.someone`))
   const subject: Msg = { key: `${P}.specs.comment.${kind}.subject`, params: { actorName } }

@@ -374,8 +374,8 @@ describe('callRunner', () => {
         const r = Bun.spawnSync([openssl, ...args], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
         if (r.exitCode !== 0) throw new Error(r.stderr.toString())
       }
-      // The test's own configuration, so OpenSSL 3 and LibreSSL make the same certificates: with the system's and
-      // `-addext`, Bun refused the authority that the Intel macOS runner's LibreSSL made (DSK-12, #560)
+      // The test's own configuration, so every openssl makes the same certificates: with the system's and `-addext`,
+      // the Intel macOS runner's OpenSSL 1.1.1 wrote basicConstraints twice, which Bun refuses (DSK-12, #560)
       writeFileSync(
         join(dir, 'test.cnf'),
         '[req]\ndistinguished_name = dn\n[dn]\n[authority]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n' +

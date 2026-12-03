@@ -126,12 +126,14 @@ function MetersSection() {
 
 function MetersTable({ summary }: { summary: Summary }) {
   const { t, i18n } = useTranslation()
+  const id = useId()
   const locale = i18n.language || 'en'
   if (summary.meters.length === 0) return <p className="text-label-sm text-foreground/70">{t('web.settings.usage.meters.empty')}</p>
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
+    <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
       <table className="w-full border-collapse text-left text-label-sm" data-usage-meters="">
-        <caption className="sr-only">{t('web.settings.usage.meters.caption')}</caption>
+        <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption')}</caption>
         <thead className="bg-foreground/[0.03] text-foreground/70">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">{t('web.settings.usage.meters.meter')}</th>
@@ -271,7 +273,7 @@ function DailySection() {
           {rows.length === 0 ? (
             <p className="text-label-sm text-foreground/70" data-usage-daily-empty="">{t('web.settings.usage.daily.empty')}</p>
           ) : (
-            <div className="max-h-[28rem] overflow-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-daily-caption`} tabIndex={0}>
+            <div className="relative max-h-[28rem] overflow-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-daily-caption`} tabIndex={0}>
               <table className="w-full border-collapse text-left text-label-sm" data-usage-daily="">
                 <caption id={`${id}-daily-caption`} className="sr-only">{t('web.settings.usage.daily.caption', { meter: METER_KEYS[meter] ? t(METER_KEYS[meter]!) : meter })}</caption>
                 <thead className="sticky top-0 bg-background text-foreground/70">

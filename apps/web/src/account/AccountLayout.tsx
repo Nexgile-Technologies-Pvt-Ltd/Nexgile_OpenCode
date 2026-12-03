@@ -19,6 +19,7 @@ import { PageColumn } from '../pages/page-parts'
 import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
+import { useShellTitle } from '../shell/titles'
 
 export interface AccountTab {
   /** The path's last part (`/account/<id>`); `profile` is `/account`. */
@@ -77,6 +78,8 @@ export default function AccountLayout({ params }: ShellPageProps) {
   const { t } = useTranslation()
   const tabs = visibleAccountTabs()
   const active = accountTabOf(params.tab)
+  // WEB-12: the tab's name in the tab's title; an unknown tab is the not-found page, which sets its own
+  useShellTitle(active ? 'web.titles.account' : null, active ? { tab: t(active.labelKey) } : undefined)
   const heading = useRef<HTMLHeadingElement>(null)
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())
   const mounted = useRef(false)

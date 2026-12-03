@@ -32,14 +32,21 @@ would otherwise stay hidden on a developer machine. Migrations and `Db.system()`
 | Role | Attributes | Used by | URL |
 |---|---|---|---|
 | `nexgile_app` | no `BYPASSRLS`; `SELECT, INSERT, UPDATE, DELETE` on tenant tables, only `SELECT, INSERT` on `audit_events` | request handlers, `withOrg`, `withUser` | `DATABASE_URL` |
-| `nexgile_system` | `BYPASSRLS` | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
-| `nexgile_migrator` | `BYPASSRLS`, owns the schema | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
+| `nexgile_system` | no `BYPASSRLS`; sees every row through the `platform_roles` policy | `Db.system(task)` only | `DATABASE_SYSTEM_URL` |
+| `nexgile_migrator` | no `BYPASSRLS`; owns the schema, sees every row through the `platform_roles` policy | `migrate.ts` only (OPS-03's migration task) | `DATABASE_MIGRATOR_URL`, given to the task as `DATABASE_URL` |
 
 `0001_base.sql` creates each role only when it is missing, and sets no password. Roles belong to the whole server and
 the test harness migrates many databases on one server. In staging and production the roles and their passwords are
 created before the first migration with `infra/db/bootstrap-roles.sql` (OPS-02), so these blocks do nothing.
-`nexgile_migrator` needs `BYPASSRLS` because `force row level security` applies to the table owner too. Without it, a
-backfill in a migration would see no rows and silently change nothing.
+
+No role has `BYPASSRLS` (D7 in [ADR 0007](../adr/0007-database.md)). Managed PostgreSQL services
+restrict it, each in its own way, and Nexgile runs on AWS, GCP, Azure and Oracle Cloud. Instead, every table with
+row-level security has a permissive `platform_roles` policy for `nexgile_migrator` and `nexgile_system`
+([0049_platform_roles_policy.sql](../../packages/db/migrations/0049_platform_roles_policy.sql)), so both see and write
+every row. The migrator needs it because `force row level security` applies to the table owner too: without it, a
+backfill in a migration would see no rows and silently change nothing. In development and test, `0001_base.sql` still
+creates both roles with `BYPASSRLS` when they are missing (an applied migration never changes); 0049 takes it away
+when the migrating user is a superuser, so a developer's server follows the same rules. A role that is a member of `nexgile_system` (with `INHERIT`) gets the policy too.
 
 `0001_base.sql` runs `alter default privileges in schema public grant select, insert, update, delete on tables to
 nexgile_app, nexgile_system`. Every table that a later migration creates with the same migrating role gets those
@@ -61,7 +68,12 @@ alter table <t> force row level security;
 create policy org_isolation on <t>
   using (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
   with check (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+create policy platform_roles on <t> as permissive for all to nexgile_migrator, nexgile_system using (true) with check (true);
 ```
+
+Every migration that enables row-level security on a table adds the `platform_roles` policy in the same file, exactly
+as above. `migrate.ts verify` reports a table with row-level security that lacks it, a `platform_roles` policy with
+any other shape, and any other policy that names one of the two roles.
 
 `withOrg(orgId, fn)` begins a transaction and sets `app.org_id` (and `app.user_id`, and `statement_timeout`) with
 `set_config(…, true)`, so the settings end with the transaction and never leak to the next user of the connection.
@@ -201,6 +213,22 @@ The base tables:
   so the migration takes no long lock. Commits are checked to be 40 or 64 lower-case hex, the status to be a JSON object
   of at most 4 KB. The row's `org_id` and policy cover them; they go with the workspace
   ([code-index.md](code-index.md)).
+- `0048_specs_approvals.sql` (SPC-07) adds `specs.approval_policy` (a JSON object: who may approve and how many
+  approvals a phase needs) and three tables that follow the tenant convention: `spec_phase_approvals` (one row per
+  approval, bound to the `approval` version of the document it approved; never deleted, only withdrawn, and one open
+  approval per person and phase is a partial unique index), `spec_review_requests` and `spec_phase_reopens` (with the
+  reason a person gave). `specs.workflow` stays a `SpecWorkflowState`. Rows go with their spec and project; a person
+  who deletes their account is set to null ([approvals.md](../specs/approvals.md)).
+- `0050_specs_work_items.sql` (SPC-10) adds work items and seven tables around them, all on the tenant convention
+  with composite foreign keys: `work_items` (the record: key number, title, status, priority, type, assignee, parent,
+  phase, dates, the three description sections, requirement ids, blocked reason, `task_ref` to its task line,
+  `pending_link`, `detached_at` and `version` for optimistic concurrency), `work_item_dependencies` (waits for; no
+  self link, cycles refused by the service), `work_item_labels` and `work_item_label_links`, `spec_project_phases`,
+  `work_item_links` (pull requests and cloud threads; a pull request is linked to an item at most once at a time, a
+  partial unique index), `work_item_events` (the history, one row per field changed) and `work_item_comments`. The
+  key's number comes from `spec_projects.next_item_number` in the item's transaction, so parallel creates never share
+  one and a committed number is never used again. Rows go with their project and spec; a person who deletes their
+  account is set to null ([work-items.md](../specs/work-items.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -19,9 +19,14 @@ import { currentWorkspace, navigateTo, seedArtifact } from './support/artifacts'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
-/** A normal window, and the narrowest the app allows (window-manager.ts minWidth / minHeight) */
+/**
+ * A normal window, the size the app opens at (window-manager.ts width / height), and the narrowest
+ * the app allows (minWidth / minHeight). Not 1440 x 900: on Linux that is the whole xvfb screen, and
+ * Chromium on X11 makes a window asked for at exactly a screen's size 1px smaller each way (so window
+ * managers do not take it for full screen), so the page would be 1439px wide, never 1440.
+ */
 const SIZES = [
-  { name: 'normal', width: 1440, height: 900 },
+  { name: 'normal', width: 1400, height: 900 },
   { name: 'narrow', width: 800, height: 600 },
 ] as const
 
@@ -67,8 +72,7 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): a right edge measures 1439 where 1440 is expected. Owner: #566; remove .fixme with the fix.
-test.fixme('no control of a main screen sits under the title-bar controls in the top-right corner', async ({ launch }) => {
+test('no control of a main screen sits under the title-bar controls in the top-right corner', async ({ launch }) => {
   test.setTimeout(600_000)
   llm = await startFakeLlmServer({ reply: 'Noted.' })
   const { app, window, pageErrors } = await launch()

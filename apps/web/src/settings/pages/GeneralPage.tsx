@@ -11,6 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
+import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -130,11 +131,16 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
   const { faults, body } = checkGeneral({ name, slug }, { name: org.name, slug: org.slug })
   const nameError = faults.name ? t(NAME_FAULT_KEYS[faults.name], { max: ORG_NAME_MAX }) : problem?.field === 'name' ? t(problem.key, problem.values) : null
   const slugError = faults.slug ? t(SLUG_FAULT_KEYS[faults.slug], { max: SLUG_MAX_CHARS }) : problem?.field === 'slug' ? t(problem.key, problem.values) : null
+  const errors = useErrorSummary([
+    { id: 'settings-org-name', label: t('web.orgs.create.name'), message: nameError },
+    { id: 'settings-org-slug', label: t('web.orgs.create.slug'), message: slugError },
+  ])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
     if (faults.name || faults.slug) {
+      errors.show()
       ;(faults.name ? nameRef : slugRef).current?.focus()
       return
     }
@@ -150,6 +156,7 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
     } catch (error) {
       const found = generalProblem(error)
       setProblem(found)
+      if (found.field) errors.show()
       if (found.field === 'slug') slugRef.current?.focus()
       else if (found.field === 'name') nameRef.current?.focus()
     } finally {
@@ -160,6 +167,7 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
   const disabled = busy || !body || !!faults.name || !!faults.slug
   return (
     <form noValidate onSubmit={event => void submit(event)} className="flex max-w-md flex-col gap-4" aria-labelledby="settings-general-details" data-general-form="">
+      {errors.summary}
       <TextField
         ref={nameRef}
         id="settings-org-name"

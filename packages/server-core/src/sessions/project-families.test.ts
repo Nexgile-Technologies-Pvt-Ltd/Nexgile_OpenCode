@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
-import { dirname, join } from 'path'
+import { dirname, join, normalize } from 'path'
 import {
   getSessionFilePath,
   getSessionPath,
@@ -114,7 +114,8 @@ describe('moving chat families between projects', () => {
     await sm.setSessionProjectId('parent', 'app')
     expect(project('child')).toBe('app')
     expect(project('grandchild')).toBe('app')
-    expect(loadSession(root, 'grandchild')?.workingDirectory).toBe('/existing-checkout')
+    // As loading gives it on this platform (`expandPath` normalizes it: `\existing-checkout` on Windows)
+    expect(loadSession(root, 'grandchild')?.workingDirectory).toBe(normalize('/existing-checkout'))
     expect(loadSession(root, 'grandchild')?.messages.map(m => m.id)).toEqual(['grandchild-m0'])
 
     await sm.setSessionProjectId('parent', 'next')

@@ -3,7 +3,8 @@
  * - a document written in Arabic reads right to left: the viewer sets `dir="rtl"` (headings and
  *   paragraphs start at the right, the table's first column is on the right), and its HTML, PDF and
  *   Word exports are right to left too;
- * - a whiteboard fits itself again when its viewer changes size, until the person pans or zooms.
+ * - a whiteboard, once fitted with its Zoom to fit, fits itself again when its viewer changes size,
+ *   until the person pans or zooms.
  *
  * Set E2E_SCREENSHOT_DIR to keep screenshots.
  */
@@ -90,8 +91,7 @@ test('an Arabic document reads right to left in the viewer and in its HTML, PDF 
   expect(pageErrors).toEqual([])
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the whiteboard does not fit again after its viewer narrows. Owner: #563; remove .fixme with the fix.
-test.fixme('a whiteboard fits again when its viewer changes size, until the person pans', async ({ launch }) => {
+test('a whiteboard fits again when its viewer changes size, until the person pans', async ({ launch }) => {
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1600, 900) })
@@ -114,6 +114,11 @@ test.fixme('a whiteboard fits again when its viewer changes size, until the pers
   // The board's own zoom (the viewer has a zoom button of its own)
   const zoom = view.locator('span.tabular-nums').filter({ hasText: /^\d+%$/ }).first()
   await expect(zoom).toHaveText(/^\d+%$/)
+  // Too wide to read whole, the board opens at a readable zoom from its top-left (eded15080); the
+  // board's Zoom to fit shows it whole, and from then on a resize fits it again
+  const opened = parseInt(await zoom.innerText(), 10)
+  await view.getByRole('button', { name: 'Zoom to fit', exact: true }).click()
+  await expect.poll(async () => parseInt(await zoom.innerText(), 10)).toBeLessThan(opened)
   const wide = parseInt(await zoom.innerText(), 10)
   // The viewer narrows (a side panel, a phone): the board fits the smaller area
   const width = (px: string) => area.evaluate((el, px) => { (el as HTMLElement).style.width = px }, px)

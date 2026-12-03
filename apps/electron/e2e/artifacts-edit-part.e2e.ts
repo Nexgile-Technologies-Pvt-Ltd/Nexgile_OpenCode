@@ -137,8 +137,7 @@ async function askToChange(window: Page, instruction: string): Promise<void> {
   await expect(bar).toBeHidden()
 }
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the "Looking at" chip does not show after Ask agent. Owner: #563; remove .fixme with the fix.
-test.fixme('ART-49: ask to change a heading, undo it, and a scripted edit outside the selection is refused', async ({ launch }) => {
+test('ART-49: ask to change a heading, undo it, and a scripted edit outside the selection is refused', async ({ launch }) => {
   test.setTimeout(360_000)
   const running = await launch()
   const { app, window } = running
@@ -220,15 +219,24 @@ test.fixme('ART-49: ask to change a heading, undo it, and a scripted edit outsid
     return (await electronAPI.getArtifact(ws, id))?.currentVersion
   }, docId))).toBe(3)
 
-  // 4. Ask agent: the part quoted in this chat's message box, the artifact still beside it
+  // 4. Ask agent: the part quoted in this chat's message box; the creation beside the chat closes, so
+  //    the person types there at once (379759d5e)
   await paragraph.click({ clickCount: 3, position: { x: 24, y: 8 } })
   await panel(window).getByTestId('artifact-ask-bar').getByTestId('artifact-ask-agent').click()
   await expect(composer(window)).toContainText('> This release brings faster sync and a new editor.')
   await expect(composer(window)).toContainText('(from “Release notes”)')
   await expect(composer(window)).toBeFocused()
+  await expect(panel(window)).toHaveCount(0)
+
+  // Ctrl/Cmd+\ shows the creation again, at v3 with Edit off, and the chat's message box says so
+  await window.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Backslash`)
+  await expect(panel(window)).toBeVisible()
+  await expect(view.getByTestId('artifact-version-label')).toHaveText('v3 of 3')
   await expect(window.getByTestId('artifact-looking-at-chip')).toHaveText('Looking at: Release notes v3')
 
   // Dark: the bar reads in the dark theme too
+  await view.getByTestId('artifact-edit').click()
+  await expect(view.getByTestId('artifact-edit')).toHaveAttribute('aria-pressed', 'true')
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
   await expect(window.locator('html')).toHaveClass(/dark/)
   await view.locator('.artifact-doc-body h2', { hasText: 'Setup' }).dblclick({ position: { x: 24, y: 12 } })

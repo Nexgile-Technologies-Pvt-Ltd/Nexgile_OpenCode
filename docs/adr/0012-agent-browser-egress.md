@@ -1,10 +1,10 @@
 # 0012. Agent browser egress in the cloud
 
-- Status: Proposed
-- Date: 2026-11-29
+- Status: Accepted
+- Date: 2026-12-03
 - Decision: D12
-- Decided by: The security owner named by Aryan (not named yet)
-- Decision record:
+- Decided by: Aryan (owner, acting as security owner), delegated to dev209 on 2026-12-02
+- Decision record: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/378#issuecomment-7362878164
 
 ## Context
 
@@ -35,7 +35,7 @@ The security owner is a person Aryan names in a comment on #378; until then, `De
 
 ## Decision
 
-Not decided yet; build the default under Until accepted.
+Accepted: option (a), RUN-09's allow-list only. Aryan is the security owner until he names someone else on #378. Neither (b) nor (c) is approved; a widening needs OPS-05's threat-model rows with a control and a test each, and a new ADR that supersedes this one.
 
 ## Consequences
 

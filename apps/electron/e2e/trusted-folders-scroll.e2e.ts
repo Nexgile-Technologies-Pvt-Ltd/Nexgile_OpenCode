@@ -38,7 +38,9 @@ test('Trusted Folders shows at most six rows and scrolls to the remaining folder
 
   await list.focus()
   await window.keyboard.press('End')
-  await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  // End scrolls the list smoothly: the rows are counted once it has reached the bottom
+  await expect.poll(() => list.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1)
+  expect(await list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   await expect(rows.last().getByTitle(folders[8]!.path, { exact: true })).toBeVisible()
   expect((await geometry()).visibleRows).toBe(6)
   // Every row, including the last long path, remains reachable and removable.

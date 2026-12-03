@@ -62,8 +62,12 @@ test.afterEach(async () => {
   await llm?.close()
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): in Bypass permissions a read outside the connected folders runs without asking. Owner: #562; remove .fixme with the fix.
-test.fixme('KR-20: a session works in two folders: agent tools, Explorer, Search, Quick Open and Source Control', async ({ launch, profile }) => {
+// A home outside the temp folders, as a real one is: the app counts /tmp (since 069ae7642, DSK-12)
+// and %LOCALAPPDATA%\Temp as connected temp folders, so with the runner's temp home every file in
+// it is "inside" and no folder confinement prompt shows (#562)
+test.use({ profileOutsideTemp: true })
+
+test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quick Open and Source Control', async ({ launch, profile }) => {
   const app = join(profile.home, 'projects', 'app')
   const api = join(profile.home, 'services', 'api')
   createRepository(app, { 'src/main.ts': 'export const needle = 1\n', 'README.md': '# App\n' }, ['README.md', '# App\n\nEdited.\n'])

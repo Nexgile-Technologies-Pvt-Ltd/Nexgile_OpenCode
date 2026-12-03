@@ -14,6 +14,7 @@
 import type { ElectronAPI } from '../../shared/types'
 import type { AppHost, HostCapabilities, HostMethodName, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
+import { setHostFilesPlatform } from '../lib/platform'
 
 export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
@@ -23,6 +24,8 @@ let installed: AppHost | null = null
 export function installAppHost(host: AppHost): void {
   if (installed) throw new Error('App host already installed')
   installed = host
+  // WEB-12: paths and commands follow the host's OS, not the browser's
+  setHostFilesPlatform(host.filesPlatform)
   exposeApi(host)
 }
 
@@ -138,6 +141,7 @@ export function useSharedWorkspace(): boolean {
 /** Only for tests: forget the installed host so the next test can install its own. */
 export function resetAppHostForTests(): void {
   installed = null
+  setHostFilesPlatform(undefined)
 }
 
 function exposeApi(host: AppHost): void {

@@ -1530,6 +1530,17 @@ export class SessionManager implements ISessionManager {
     return miniCompletion.runSessionMiniCompletion.call(this, sessionId, prompt, purpose)
   }
 
+  /**
+   * Whether a hook may refuse a prompt in this session (#561): the project chat's reaction to the
+   * person's message, which the coordinator's prompt carries, is skipped then. Undefined while the
+   * session's agent is not running (its hooks are not read yet); true when the agent cannot tell.
+   */
+  sessionHasPromptHooks(sessionId: string): boolean | undefined {
+    const agent = this.sessions.get(sessionId)?.agent
+    if (!agent) return undefined
+    return agent.hasPromptHooks?.() ?? true
+  }
+
   /** THR-06: one plain request on the session's connection (the prompt-hook model), for a check of its work. */
   askSessionModel(sessionId: string, request: { systemPrompt: string; prompt: string; signal?: AbortSignal; purpose?: string }): Promise<string> {
     return miniCompletion.askSessionModel.call(this, sessionId, request)

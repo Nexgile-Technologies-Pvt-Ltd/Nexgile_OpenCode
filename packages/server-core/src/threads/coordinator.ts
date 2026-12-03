@@ -163,7 +163,7 @@ const REACTION_SESSION_WAIT_MS = 10_000
 /** What the coordinator needs of the session manager. */
 export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
   // The coordinator's emoji reaction to the person's message: one small request to its utility model
-  & Partial<Pick<ISessionManager, 'runSessionMiniCompletion'>>
+  & Partial<Pick<ISessionManager, 'runSessionMiniCompletion' | 'sessionHasPromptHooks'>>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
   // is refused; a folder trusted after its chat started becomes that chat's folder.
   // Its model, chosen in the project chat's model chip as a chat's, applies to a running chat too.
@@ -414,6 +414,16 @@ export class ProjectCoordinator {
         sessionId = readThreadsIndex(root, config.slug).coordinatorSessionId
       }
       if (!sessionId) return
+      // The coordinator's prompt carries the person's words, and a hook there may refuse it: then
+      // the reaction would send them to a model anyway, so there is none (#561). Its hooks are
+      // known once its agent runs (the turn this message wakes starts it).
+      const promptHooks = () => this.host.sessions.sessionHasPromptHooks?.call(this.host.sessions, sessionId!)
+      let gated = promptHooks()
+      for (let waited = 0; gated === undefined && waited < REACTION_SESSION_WAIT_MS; waited += 200) {
+        await new Promise(resolve => setTimeout(resolve, 200))
+        gated = promptHooks()
+      }
+      if (gated !== false) return
       const emoji = parseAgentReaction(await run.call(this.host.sessions, sessionId, prompt, 'reaction'))
       if (!emoji || !getAgentReactionsEnabled()) return
       // Read again: the chat moved on while the model answered. An edit since then gets its own

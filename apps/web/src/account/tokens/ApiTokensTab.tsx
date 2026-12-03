@@ -134,9 +134,10 @@ export default function ApiTokensTab() {
       )}
 
       {org && rows.length > 0 && (
-        <div className="overflow-x-auto">
+        // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
+        <div className="relative overflow-x-auto" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
           <table className="w-full border-collapse text-left text-label-sm" data-api-tokens-table="">
-            <caption className="sr-only">{t('web.apiTokens.list.caption', { org: org.name })}</caption>
+            <caption id={`${id}-caption`} className="sr-only">{t('web.apiTokens.list.caption', { org: org.name })}</caption>
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="py-1.5 pr-3 font-medium">{t('web.apiTokens.list.name')}</th>

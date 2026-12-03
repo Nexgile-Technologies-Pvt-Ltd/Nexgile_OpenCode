@@ -300,6 +300,31 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
+  // SPC-07: approvals of a spec's phases. The payload names the phase's document (`documentKind` is the phase) and the
+  // person who acted, never a note or a reason. `review.requested`: someone asked the recipient to review a phase (one
+  // per phase in 10 minutes); `phase.approved`: a phase the recipient owns the spec of, or asked review of, is approved;
+  // `phase.reopened`: a phase the recipient had approved was reopened. To people who may still read the document.
+  'specs.review.requested': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.approved': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.reopened': {
+    category: 'specs',
+    owner: 'SPC-07',
+    payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

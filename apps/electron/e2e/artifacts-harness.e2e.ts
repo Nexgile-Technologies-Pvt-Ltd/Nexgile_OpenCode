@@ -62,8 +62,7 @@ test.afterEach(async () => {
   llm = undefined
 })
 
-// Quarantined on main (FND-02 #392, agreed with Dubey on 2 Dec 2026): the viewer content is 1121x763, its baseline 1122x764. Owner: #563; remove .fixme with the fix.
-test.fixme('ART-11: create, update, read, list and open an artifact through scripted tool calls with only the helpers', async ({ launch, profile }) => {
+test('ART-11: create, update, read, list and open an artifact through scripted tool calls with only the helpers', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const folder = makeFixtureFolder(join(profile.home, 'fixture-app'))
   const script = new ArtifactScript(REPLY)
@@ -73,7 +72,11 @@ test.fixme('ART-11: create, update, read, list and open an artifact through scri
   llm = await startFakeLlmServer({ reply: 'Noted.', respond: script.responder })
 
   const { app, window, pageErrors } = await launch()
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+  // The screenshot below needs the window at the size asked for. Not 1440x900: that is the xvfb
+  // screen of the Linux runs (CI's test.yml), and on X11 Chromium makes a window asked for at a
+  // screen's exact size 1px smaller each way (1439x899), so a window manager does not take it as
+  // full screen.
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1400, 900) })
   const network = await blockNetwork(app)
   await setUpFakeModel(window, llm)
   useFolderForNewChats(profile.configDir, folder)

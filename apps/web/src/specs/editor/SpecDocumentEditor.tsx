@@ -62,6 +62,8 @@ export interface SpecDocumentEditorProps {
   document: { id: string; kind: SpecDocumentKind; lock: 'none' | 'approved'; title: string; fileName?: string; name?: string }
   /** When the document's phase was approved (the locked banner). */
   approvedAt: string | null
+  /** Who approved it (SPC-07), named in the locked banner; empty when not known. */
+  approvedBy?: readonly string[]
   user: { id: string; name: string }
   /**
    * The server changed what this person may do here (a role change, access lost or given): the page reads the
@@ -74,7 +76,7 @@ export interface SpecDocumentEditorProps {
 const SELECTION_TEXT_MAX = 20_000
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, user, onRightsChanged } = props
+  const { orgId, projectId, allowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, onRightsChanged } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const flagOn = useFlag('specs.coediting', orgId)
@@ -167,6 +169,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     selection,
     allowed,
     mode,
+    locked: facts.locked,
   }
 
   // SPC-08: the checks of the document as it is typed (underlines, the Checks tab), from when the editor first holds
@@ -217,7 +220,11 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         </div>
         {facts.locked && (
           <div data-approved-banner="">
-            <Notice tone="info">{lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}</Notice>
+            <Notice tone="info">
+              {lockedDate && approvedBy.length > 0
+                ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
+                : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
+            </Notice>
           </div>
         )}
         {unsent !== null && <UnsentChangesBanner text={unsent} onDismiss={() => setUnsentDismissed(unsent)} />}
