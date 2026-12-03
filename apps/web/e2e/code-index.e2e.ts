@@ -149,7 +149,8 @@ test.describe('the code index of a workspace', () => {
     await expect(composer).toHaveText(/#codebase\s*$/)
     await page.keyboard.type('what does greet do with an empty name?')
     await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
-    const sent = async () => (await fakeModel.requests()).map(r => lastUserText(r.body)).find(text => text.includes('#codebase what does greet do'))
+    // '' until the request arrives, so the poll waits instead of throwing on undefined
+    const sent = async () => (await fakeModel.requests()).map(r => lastUserText(r.body)).find(text => text.includes('#codebase what does greet do')) ?? ''
     await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toMatch(/<context provider="codebase" path="[^"]*" language="markdown">/)
     expect(await sent()).toContain('src/greet.ts')
   })
