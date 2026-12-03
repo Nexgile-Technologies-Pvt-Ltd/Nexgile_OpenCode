@@ -76,3 +76,50 @@ run "outputs_come_from_the_resources" {
     error_message = "Every contract output is present."
   }
 }
+
+run "google_apis_are_reached_on_an_internal_address" {
+  command = plan
+
+  assert {
+    condition     = google_compute_global_address.google_apis.address == "10.20.240.2" && google_compute_global_address.google_apis.address_type == "INTERNAL" && google_compute_global_address.google_apis.purpose == "PRIVATE_SERVICE_CONNECT"
+    error_message = "The Private Service Connect endpoint takes an internal address in the last /20 of the network, which no subnet uses."
+  }
+  assert {
+    condition     = google_compute_global_forwarding_rule.google_apis.target == "all-apis" && google_compute_global_forwarding_rule.google_apis.name == "nexgilestaging" && length(google_compute_global_forwarding_rule.google_apis.name) <= 20
+    error_message = "The endpoint serves every Google API, under a name Google accepts (20 lower-case letters and digits at most)."
+  }
+  assert {
+    condition     = alltrue([for c in concat(local.private_subnet_cidrs, local.public_subnet_cidrs, local.runner_subnet_cidrs) : !(cidrhost(c, 0) == cidrhost("${google_compute_global_address.google_apis.address}/${split("/", c)[1]}", 0))])
+    error_message = "The endpoint's address is in no subnet."
+  }
+  assert {
+    condition     = toset([for z in google_dns_managed_zone.google_apis : z.dns_name]) == toset(["googleapis.com.", "gcr.io.", "pkg.dev."]) && alltrue([for z in google_dns_managed_zone.google_apis : z.visibility == "private"])
+    error_message = "googleapis.com, gcr.io and pkg.dev resolve privately, inside the network only."
+  }
+  assert {
+    condition     = alltrue([for r in google_dns_record_set.google_apis : r.type == "A" && r.rrdatas == tolist(["10.20.240.2"])]) && alltrue([for k, r in google_dns_record_set.google_apis_wildcard : r.type == "CNAME" && r.name == "*.${google_dns_managed_zone.google_apis[k].dns_name}" && r.rrdatas == tolist([google_dns_managed_zone.google_apis[k].dns_name])])
+    error_message = "Each name and every name under it point at the endpoint."
+  }
+  assert {
+    condition     = google_compute_firewall.google_apis.direction == "EGRESS" && google_compute_firewall.google_apis.priority < google_compute_firewall.deny_egress.priority && google_compute_firewall.google_apis.destination_ranges == toset(["10.20.240.2/32"]) && one(google_compute_firewall.google_apis.allow).protocol == "tcp" && one(google_compute_firewall.google_apis.allow).ports == tolist(["443"])
+    error_message = "Only HTTPS to the endpoint's address is let out, ahead of the deny-all rule; no public range is opened."
+  }
+}
+
+run "a_smaller_network_keeps_the_endpoint_outside_its_subnets" {
+  command = plan
+  variables {
+    env   = "production"
+    cidr  = "10.30.0.0/20"
+    zones = ["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-d", "us-central1-e", "us-central1-f"]
+  }
+
+  assert {
+    condition     = google_compute_global_address.google_apis.address == "10.30.15.2" && google_compute_global_forwarding_rule.google_apis.name == "nexgileproduction"
+    error_message = "In a /20 with six zones the endpoint is in the last /24, and the production name still fits."
+  }
+  assert {
+    condition     = alltrue([for c in concat(local.private_subnet_cidrs, local.public_subnet_cidrs, local.runner_subnet_cidrs) : !(cidrhost(c, 0) == cidrhost("${google_compute_global_address.google_apis.address}/${split("/", c)[1]}", 0))])
+    error_message = "The endpoint's address is in no subnet."
+  }
+}
