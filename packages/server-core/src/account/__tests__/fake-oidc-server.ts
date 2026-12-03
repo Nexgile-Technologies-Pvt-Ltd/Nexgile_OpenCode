@@ -205,6 +205,12 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
   }
 
   const server: Server = createServer(async (req, res) => {
+    // Bun can hand over a request that was waiting on the port before the code after `listen` sets the issuer:
+    // answer "not ready" instead of throwing outside the try, which ended the process (and `cloud:dev` with it).
+    if (!issuer) {
+      res.setHeader('retry-after', '1')
+      return json(res, 503, { error: 'temporarily_unavailable', error_description: 'starting' })
+    }
     const url = new URL(req.url ?? '/', issuer)
     try {
       if (url.pathname === '/.well-known/openid-configuration') {
@@ -332,15 +338,17 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
   })
 
   const host = options.host ?? '127.0.0.1'
+  const issuerFor = (port: number) => (options.issuer ?? `http://${host === '0.0.0.0' || host === '127.0.0.1' ? '127.0.0.1' : host}:${port}`).replace(/\/+$/, '')
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(options.port ?? 0, host, () => {
       server.off('error', reject)
+      // Set the issuer here, not after the await: requests can be served before the awaiting code resumes.
+      issuer = issuerFor((server.address() as AddressInfo).port)
       resolve()
     })
   })
   const port = (server.address() as AddressInfo).port
-  issuer = (options.issuer ?? `http://${host === '0.0.0.0' || host === '127.0.0.1' ? '127.0.0.1' : host}:${port}`).replace(/\/+$/, '')
 
   return {
     issuer,

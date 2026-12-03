@@ -127,6 +127,30 @@ describe('the running development identity', () => {
     }
   })
 
+  test('a request already waiting while the script starts gets an answer, not a crash (5 starts under a tight poll)', async () => {
+    for (let round = 0; round < 5; round++) {
+      const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
+      const port = probe.port
+      await probe.stop(true)
+      const proc = Bun.spawn([process.execPath, SCRIPT, '--port', String(port)], { env: { ...process.env, NEXGILE_ENV: 'development' }, stdout: 'pipe', stderr: 'pipe' })
+      try {
+        let discovery: Record<string, unknown> | undefined
+        const deadline = Date.now() + 10_000
+        while (!discovery && proc.exitCode === null && Date.now() < deadline) {
+          const res = await fetch(`http://127.0.0.1:${port}/.well-known/openid-configuration`).catch(() => null)
+          if (res?.status === 200) discovery = (await res.json()) as Record<string, unknown>
+          else if (res) expect({ status: res.status, retryAfter: res.headers.get('retry-after') }).toEqual({ status: 503, retryAfter: '1' })
+        }
+        await Bun.sleep(50)
+        if (proc.exitCode !== null) throw new Error(`dev-oidc exited ${proc.exitCode}: ${(await new Response(proc.stderr).text()).slice(-500)}`)
+        expect(discovery?.issuer).toBe(`http://127.0.0.1:${port}`)
+      } finally {
+        proc.kill()
+        await proc.exited
+      }
+    }
+  }, 60_000)
+
   test('a busy port is refused with a hint', async () => {
     const first = await startDevOidc({ env: {}, argv: ['--port', '0'], cwd: ROOT })
     try {
