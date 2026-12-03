@@ -3,13 +3,14 @@
  * answered `OK\n` or `ERR\n`), and once against the real bridge script run with Bun.
  *
  * Covers the order (the preferred owner's sockets first, then newest to oldest), an `ERR` moving on to the next
- * socket, a socket whose bridge is gone being dropped until its dev server starts again, the 1 s limit on an answer,
+ * socket, a socket whose bridge is gone being dropped until its dev server starts again, one not there yet asked
+ * again later (RUN-22), a link or a file in a socket's place never connected to (RUN-22), the 1 s limit on an answer,
  * a socket at its stream limit skipped (result `limit`), bytes after `OK` reaching the caller, `answers` and
  * `listening`, a port outside 1 to 65535, and the result reported for each connect.
  */
 import { afterAll, afterEach, describe, expect, it } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -150,7 +151,7 @@ describe('createPortRouter', () => {
     expect(await router.answers(9101)).toBe(false)
   })
 
-  it('drops a socket whose bridge is gone until its dev server starts again', async () => {
+  it('a socket whose bridge is gone is passed over until its dev server starts again', async () => {
     const live = await fakeBridge('live', { kind: 'serve', ports: [4000] })
     const dead = await fakeBridge('dead', { kind: 'serve', ports: [4000] })
     const entries: InboundSocket[] = [
@@ -162,7 +163,7 @@ describe('createPortRouter', () => {
     rmSync(dead.path, { force: true })
     expect(await router.answers(4000)).toBe(true)
     expect(dead.asked).toEqual([])
-    // Asked once, found gone, and not asked again (the live one answers first now)
+    // Its socket removed (the bridge ended cleanly), the live one answers; a killed one's is dropped (below)
     const again = await fakeBridge('dead-again', { kind: 'serve', ports: [4000] })
     entries[1] = { ...entries[1]!, socket: again.path }
     // Same path and start as before would stay dropped; a new start (restart) is tried again
@@ -171,6 +172,74 @@ describe('createPortRouter', () => {
     stream!.write('x')
     expect(await read(stream!, 'x')).toBe('dead-again:x')
     stream!.destroy()
+  })
+
+  it('drops a socket whose bridge was killed (its file left, the connection refused), and asks it no more', async () => {
+    const live = await fakeBridge('live', { kind: 'serve', ports: [4000] })
+    // A bridge killed with SIGKILL leaves its socket file: nothing accepts on it any more
+    const killed = join(work, `killed-${count}`, 'in.sock')
+    mkdirSync(join(killed, '..'), { recursive: true })
+    const holder = spawn(process.execPath, ['-e', `require('net').createServer().listen(${JSON.stringify(killed)}, () => console.log('ready'))`], { stdio: ['ignore', 'pipe', 'inherit'] })
+    await new Promise<void>(resolve => holder.stdout!.once('data', () => resolve()))
+    holder.kill('SIGKILL')
+    await new Promise(resolve => holder.once('exit', resolve))
+    expect(statSync(killed).isSocket()).toBe(true)
+    const attempts: PortRouterAttempt[] = []
+    const router = createPortRouter(source([
+      { owner: 's', terminalId: 's:task:1', socket: live.path, startedAt: 1 },
+      { owner: 's', terminalId: 's:task:2', socket: killed, startedAt: 2 },
+    ]), { onAttempt: attempt => attempts.push(attempt) })
+    expect(await router.answers(4000)).toBe(true)
+    expect(await router.answers(4000)).toBe(true)
+    // The killed one (newest) was asked the first time only
+    expect(attempts.map(a => a.asked)).toEqual([2, 1])
+  })
+
+  it('RUN-22: asks a socket that is not there yet (its bridge still starting) again, and reaches it once it listens', async () => {
+    const attempts: PortRouterAttempt[] = []
+    const dir = join(work, `early-${count}`)
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, 'in.sock')
+    // The same process (same start) throughout: a drop would last its whole life
+    const router = createPortRouter(source([{ owner: 's', terminalId: 's', socket: path, startedAt: 5 }]), { onAttempt: attempt => attempts.push(attempt) })
+    expect(await router.answers(3000)).toBe(false)
+    expect(await router.answers(3000)).toBe(false)
+    // Asked both times: not dropped
+    expect(attempts.map(a => [a.result, a.asked])).toEqual([['no_listener', 1], ['no_listener', 1]])
+    // Its bridge listens now
+    const server = net.createServer(socket => socket.once('data', () => socket.write('OK\nfrom-the-bridge')))
+    await new Promise<void>(resolve => server.listen(path, resolve))
+    servers.push({ close: () => server.close() })
+    const stream = await router.connect(3000)
+    expect(stream).not.toBeNull()
+    expect(await read(stream!, 'from-the-bridge')).toBe('from-the-bridge')
+    stream!.destroy()
+    expect(attempts.at(-1)).toMatchObject({ result: 'ok', asked: 1 })
+  })
+
+  it('RUN-22: never follows a link put in a socket\'s place, nor connects to a file there: both dropped, the target never asked', async () => {
+    // The runner's own socket (a stand-in for the Git credential socket or another sandbox's egress socket)
+    const runnerOwn = await fakeBridge('runner-own', { kind: 'serve', ports: [3000] })
+    const linked = join(work, `linked-${count}`)
+    mkdirSync(linked, { recursive: true })
+    symlinkSync(runnerOwn.path, join(linked, 'in.sock'))
+    const file = join(work, `file-${count}`)
+    mkdirSync(file, { recursive: true })
+    writeFileSync(join(file, 'in.sock'), 'not a socket')
+    const attempts: PortRouterAttempt[] = []
+    const router = createPortRouter(source([
+      { owner: 's', terminalId: 's', socket: join(linked, 'in.sock'), startedAt: 2 },
+      { owner: 's', terminalId: 's:task:1', socket: join(file, 'in.sock'), startedAt: 1 },
+    ]), { onAttempt: attempt => attempts.push(attempt) })
+    expect(await router.connect(3000)).toBeNull()
+    expect(runnerOwn.asked).toEqual([])
+    // Dropped: the next connect asks neither
+    expect(await router.connect(3000)).toBeNull()
+    expect(attempts.map(a => [a.result, a.asked])).toEqual([['no_listener', 2], ['no_listener', 0]])
+    expect(runnerOwn.asked).toEqual([])
+    // The debugger's single-socket path refuses a link the same way
+    await expect(connectThroughInbound(join(linked, 'in.sock'), 3000)).rejects.toThrow('The program\'s sandbox is gone')
+    expect(runnerOwn.asked).toEqual([])
   })
 
   it('gives each socket 1 s to answer, then tries the next (result timeout when none answers)', async () => {
