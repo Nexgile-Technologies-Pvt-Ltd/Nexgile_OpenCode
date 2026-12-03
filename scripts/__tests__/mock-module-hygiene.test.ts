@@ -302,7 +302,8 @@ describe('mock.module() hygiene (DSK-13)', () => {
     expect(imported.get('app')).toBeDefined()
     const missing = [...imported].filter(([name]) => !(name in electronStub)).map(([name, path]) => `${name} (imported by ${path})`)
     expect(missing).toEqual([])
-  })
+    // Reading the main process's imports took more than Bun's 5 s on an Intel Mac (#560)
+  }, 30_000)
 
   it('each allow-listed file exists and still needs its entry', () => {
     for (const path of Object.keys(ALLOWED)) {

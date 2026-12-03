@@ -234,7 +234,8 @@ describe('CodebaseIndex', () => {
       found = credit.hits[0]?.path === 'src/payments/charge.ts' && label.hits[0]?.path === 'src/shipping/label.ts'
     }
     expect(found).toBe(true)
-  })
+    // Its own 5 s after the first index, past Bun's 5 s for the whole test on an Intel Mac (#560)
+  }, 15_000)
 
   it('reports an error for a folder that does not exist', async () => {
     const index = new CodebaseIndex(join(root, 'missing'), { watch: false })

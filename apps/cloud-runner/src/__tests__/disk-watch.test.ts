@@ -106,6 +106,15 @@ function harness(readings: Record<string, StatFsLike | Error>) {
   return { watch, changes, readings }
 }
 
+/**
+ * Bun before 1.4.0 calls the legacy statfs on macOS x64 and reads its fields shifted (block size 0, block counts that
+ * make no sense, so usedRatio is null); Bun commit 753f1c4 calls statfs64 there (docs/ci.md). The runner runs on Linux.
+ */
+const BUN_STATFS_SHIFTED = process.platform === 'darwin' && process.arch === 'x64' && Bun.semver.order(Bun.version, '1.4.0') < 0
+if (BUN_STATFS_SHIFTED) {
+  console.warn(`disk-watch.test.ts: skipping "reads a real folder with the default statfs": on macOS x64 Bun ${Bun.version} reads statfs's fields shifted (fixed in 1.4.0)`)
+}
+
 describe('createDiskWatch', () => {
   it('reads the volume and /tmp at each check', () => {
     const { watch, changes } = harness({ '/data': volume(40), '/tmp': volume(10) })
@@ -224,7 +233,7 @@ describe('createDiskWatch', () => {
     expect(DISK_CHECK_MS).toBe(30_000)
   })
 
-  it('reads a real folder with the default statfs', () => {
+  it.skipIf(BUN_STATFS_SHIFTED)('reads a real folder with the default statfs', () => {
     const watch = createDiskWatch({ dataDir: tmpdir(), tmpDir: tmpdir() })
     const state = watch.check()
     expect(state.data.error).toBeUndefined()

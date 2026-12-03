@@ -183,6 +183,7 @@ folders) can miss changes in the same way.
 | `packages/server-core/src/debug/__tests__/node-adapter.test.ts` | "turns a Windows script URL into a Windows path" off Windows, and on Windows the POSIX URL of "turns script URLs into paths" | 1.4.0 | `fileURLToPath(url, { windows })` ignores the `windows` option, so it reads a URL as the OS it runs on does. |
 | `apps/electron/src/main/__tests__/browser-pane-manager.test.ts` | "a script that does not compile names its syntax error: nothing ran" | 1.4.0 | `new vm.Script(code)` compiles only when the script runs, so it never throws a `SyntaxError` and the agent's `evaluate` cannot tell a script that does not compile from one that threw. |
 | `apps/electron/src/main/browser-cookie-import/__tests__/cookie-import.test.ts` | the 11 that open a cookie database | 1.4.0 | No `node:sqlite` (`process.getBuiltinModule('node:sqlite')` is `undefined`). The tests that check it is loaded only when a database is opened still run. |
+| `apps/cloud-runner/src/__tests__/disk-watch.test.ts` | "reads a real folder with the default statfs", on macOS x64 only | 1.4.0 | On macOS x64 `statfs` reads the legacy structure, so its fields come out shifted (block size 0, block counts that make no sense); Bun commit 753f1c4 calls `statfs64` there. The runner itself runs on Linux. |
 
 Seven differences were fixed in the tests instead, so they run on every Bun:
 
@@ -219,7 +220,8 @@ Seven differences were fixed in the tests instead, so they run on every Bun:
 - `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
   save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
   a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
-  replaced by a new one, at most twice.
+  replaced by a new one, at most twice. The test debounces with the app's own 300 ms: with 50 ms a busy macOS
+  runner once reported the burst as two saves (DSK-12).
 - `apps/cli/src/client.test.ts` "connects over wss": once a TLS connection has read
   `NODE_TLS_REJECT_UNAUTHORIZED=0`, Bun 1.3.10 accepts any certificate for the rest of the process, even after the
   variable is deleted (1.4.4 refuses again), so a later file's "an unknown CA is refused"
@@ -417,6 +419,17 @@ on Linux):
 | `background.e2e.ts` "closing the window quits the app" | By design: macOS apps stay open without windows |
 | `mcp-config.e2e.ts` argv links | By design: macOS delivers links through `open-url`, which the same file tests |
 | The desktop part of `computer-use.e2e.ts` | Needs Accessibility and Screen Recording granted: by hand with `NEXGILE_E2E_COMPUTER_USE=1` |
+
+**The Intel Mac** (`unit-os=macos-15-intel`, DSK-12 step 7, #560) is about a third slower than the runners of
+every push. `hostile`, `raw-html-policy` and `doc-contents` double their time limit on macOS x64; `checks-timing`
+(SPC-08's limit for the Linux runner) doubles it on every macOS runner, since the Apple silicon runner's p50 has
+been anywhere from 62 to 129 ms from one run to the next, and measures a round over the limit again, at most three
+rounds. The tests with heavy work (the Pi bundle build, reading the Claude CLI binary, the main
+process's imports, the codebase index's watcher) name a timeout past Bun's 5 s. The TLS tests with a private
+authority (`client-tls.test.ts`, `call-runner.test.ts`) make their certificates from a configuration file of
+their own: with the system's configuration and `-addext`, the Intel image's `openssl` (OpenSSL 1.1.1 in
+`/usr/local/bin`) wrote `basicConstraints` into the authority twice (its configuration's `v3_ca` one and the one
+asked for; OpenSSL 3 replaces it), and Bun refuses a certificate with an extension twice.
 
 The closing comment of #417 links the three green runs of each macOS job, the `macos-15-intel` unit run and
 the by-hand logs.
