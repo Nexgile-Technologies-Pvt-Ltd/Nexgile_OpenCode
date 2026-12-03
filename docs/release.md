@@ -282,10 +282,18 @@ stapled ticket. A ZIP cannot carry a ticket itself, so the app's is checked.
 Every installer (x64 and arm64), the uninstaller inside it and `Nexgile Code.exe`
 must be signed by Nexgile Technologies with a timestamp (DSK-02, #395). Since
 June 2023 code-signing keys must live in a hardware module, so a plain .pfx is
-no longer issued for new certificates. Pick one method; which one depends on
-where the company is registered.
+no longer issued for new certificates. Which method depends on where the company is
+registered.
 
-**Method chosen:** not yet. It waits on the owner (DSK-02 step 1); record it here.
+**Method chosen** (the owner's decision on
+[#395](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/395#issuecomment-7363075367),
+2 December 2026): **Artifact Signing** if Nexgile's registered country is on
+Microsoft's eligible list; **if it is not, an OV code-signing certificate whose key
+lives in Azure Key Vault Premium** (a cloud HSM, which D2 already uses). Both sign on
+GitHub-hosted Windows runners, so neither needs a hardware token or a self-hosted
+runner. The identity validation, the Azure account and the secrets are Aryan's: he
+states the company's country and starts the validation. Record here which of the two
+it is once he has.
 
 **Artifact Signing (formerly Azure Trusted Signing).** Microsoft renamed the
 service; electron-builder 26.4.0 still installs and calls the `TrustedSigning`
@@ -321,9 +329,42 @@ the secret, but `signing.ts` requires `AZURE_CLIENT_SECRET` today (or
 The first signed run installs the `TrustedSigning` module from the PowerShell
 Gallery (`-MinimumVersion 0.5.0`); record the version its log shows here.
 
-**A certificate on a hardware token or cloud HSM** (from a certificate
-authority, for a company that cannot use Artifact Signing): it signs only on the
-machine that holds it, so the x64 Windows build moves to a self-hosted runner:
+**A certificate in Azure Key Vault Premium** (the method when the company cannot
+use Artifact Signing). The certificate authority issues an OV code-signing
+certificate for a key that Key Vault makes in its HSM and never exports.
+AzureSignTool sends Key Vault each file's SHA-256 digest and writes the signature it
+gets back (`scripts/release/azure-key-vault-sign.cjs`, electron-builder's sign hook,
+which `signing.ts` sets as method `azure-key-vault`). `release.yml` and
+`update-e2e.yml` install AzureSignTool 7.0.1 (`dotnet tool install --global
+AzureSignTool --version 7.0.1`) on the Windows jobs when
+`NEXGILE_AZURE_KEY_VAULT_URL` is set. To set it up:
+
+1. Create a Key Vault with the **Premium** tier (HSM-backed keys) and Azure RBAC
+   permissions, in Nexgile's Azure subscription.
+2. Create the certificate in the vault with a non-exportable `RSA-HSM` key (3072
+   bits), issuer "Certificate issued by a non-integrated CA", and the subject
+   `CN=<the company's legal name>, O=<the same>, L=..., C=...` as the CA's
+   validation will show it. Download the CSR, have the CA issue the certificate
+   for it (choose a CA that accepts Azure Key Vault Premium as the key's HSM), and
+   merge the issued certificate into the vault.
+3. Make an app registration (service principal) with the roles **Key Vault
+   Certificate User** and **Key Vault Crypto User** on that vault only.
+
+| Name | Kind | What it is |
+|---|---|---|
+| `NEXGILE_AZURE_KEY_VAULT_URL` | variable | The vault's URI, e.g. `https://nexgile-signing.vault.azure.net` |
+| `NEXGILE_AZURE_KEY_VAULT_CERTIFICATE` | variable | The certificate's name in the vault |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | secret | The app registration, as for Artifact Signing above (the same names: only one of the two methods is set up) |
+
+When both methods' variables are set, Artifact Signing is used. Each file gets a
+SHA-256 signature with an RFC 3161 timestamp from `http://timestamp.digicert.com`.
+The client secret reaches AzureSignTool on its command line; the hook never prints
+that command line, and a failure names only the file and the exit code. Rotate the
+secret as for Artifact Signing.
+
+**A certificate on a hardware token** (only if neither method above is open): it
+signs only on the machine that holds it, so the x64 Windows build moves to a
+self-hosted runner:
 
 | Name | Kind | What it is |
 |---|---|---|
@@ -354,7 +395,7 @@ For every method also set:
 
 | Name | Kind | What it is |
 |---|---|---|
-| `NEXGILE_WIN_PUBLISHER_NAME` | variable | The certificate's subject CN exactly, e.g. `Nexgile Technologies Private Limited`. Windows shows it as the verified publisher; the build checks the signature against it, and the app refuses updates signed by anyone else |
+| `NEXGILE_WIN_PUBLISHER_NAME` | variable | The company's legal name, exactly as the identity validation shows it (Artifact Signing's identity validation, or the CA's for a Key Vault certificate), which is the certificate's subject CN, e.g. `Nexgile Technologies Private Limited`. Windows shows it as the verified publisher; the build checks the signature against it, and the app refuses updates signed by anyone else |
 
 **Checks.** `bun run release:verify-signature --platform win32 --require-signed`
 runs `Get-AuthenticodeSignature` (one PowerShell call) on:
