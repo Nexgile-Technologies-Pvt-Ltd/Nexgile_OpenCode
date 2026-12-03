@@ -16,7 +16,8 @@
  * - No axe violation at FAILING_IMPACTS in the Settings section, the list and the item's page.
  * - The issue's non-functional checks, counted on the fake cloud: 100 assigned items are on screen within 300 ms of the
  *   cloud's answer, and with the window's clock faked the open view lists by itself once per 2 minutes (5 times in 10
- *   minutes) and not at all while the window is hidden.
+ *   minutes) and not at all while the window is hidden. An item assigned while the view is open appears by itself and
+ *   nothing starts (no item is claimed).
  *
  * Linux only, like oauth.e2e.ts: the issue's manual check covers Windows and macOS until DSK-06 runs this suite there.
  */
@@ -287,12 +288,20 @@ test('100 items are on screen within 300 ms of the answer; the open view lists b
   await expect.poll(() => cloud.callsOf('list_work_items').length).toBeGreaterThan(0)
   const lists = () => cloud.callsOf('list_work_items').length
 
+  // An item assigned to the person while the view is open (one of the 100 goes to nobody, so the page stays 100)
+  cloud.change('NEX-101', { assignee: null })
+  cloud.items.push({ ...template, id: '9c0d1e2f-3a4b-4c5d-8e6f-000000002000', key: 'NEX-200', title: 'Assigned while the view is open', status: 'ready', assignee: ME, updatedAt: '2026-11-03T08:00:00.000Z' })
+
   // Shown: 10 minutes make 5 lists, one per 2 minutes
   let before = lists()
   await window.clock.runFor('10:00')
   await expect.poll(() => lists() - before).toBe(5)
   await window.waitForTimeout(1_000)
   expect(lists() - before).toBe(5)
+  // The new item is listed by the view's own timer, and nothing started: no item was claimed
+  await expect(page.getByTestId('work-item-row-NEX-200')).toBeVisible()
+  await expect(page.getByTestId('work-item-row-NEX-101')).toHaveCount(0)
+  expect(cloud.callsOf('update_work_item_status')).toEqual([])
 
   // Hidden: 10 minutes make none. Under Xvfb a hidden Electron window still reports itself visible (no compositor
   // tells Chromium it is covered), so the page is told it is hidden the way Chromium tells it
