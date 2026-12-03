@@ -194,7 +194,7 @@ module "cluster" {
   subnet_ids          = module.network.private_subnet_ids
   kms_key_id          = module.kms.key_ids["data"]
   admin_identities    = var.cluster.admin_identities
-  deployer_identities = [module.ci_access.deploy_role_id]
+  deployer_identities = [module.ci_access.deploy_principal_id]
   tags                = local.tags
 }
 

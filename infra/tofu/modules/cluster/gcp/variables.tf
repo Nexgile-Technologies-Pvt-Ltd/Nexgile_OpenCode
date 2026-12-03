@@ -58,7 +58,7 @@ variable "admin_identities" {
 }
 
 variable "deployer_identities" {
-  description = "Identities that may change workloads in deployer_namespaces and nowhere else: ci-access's deploy_role_id (OPS-03)."
+  description = "Identities that may change workloads in deployer_namespaces and nowhere else: ci-access's deploy_principal_id (OPS-03)."
   type        = list(string)
   default     = []
   validation {

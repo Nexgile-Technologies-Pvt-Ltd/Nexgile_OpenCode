@@ -136,6 +136,7 @@ resource "aws_iam_role_policy" "launch_status" {
 locals {
   outputs = {
     deploy_role_id        = aws_iam_role.deploy.arn
+    deploy_principal_id   = aws_iam_role.deploy.arn
     launch_status_role_id = aws_iam_role.launch_status.arn
   }
 }

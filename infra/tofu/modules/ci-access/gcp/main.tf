@@ -102,6 +102,7 @@ resource "google_iam_deny_policy" "deploy" {
 locals {
   outputs = {
     deploy_role_id        = google_service_account.deploy.email
+    deploy_principal_id   = google_service_account.deploy.email
     launch_status_role_id = google_service_account.launch_status.email
   }
 }
