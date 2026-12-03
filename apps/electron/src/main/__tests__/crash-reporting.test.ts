@@ -67,6 +67,21 @@ describe('getCrashReportingDsn', () => {
     expect(getCrashReportingDsn({ SENTRY_ELECTRON_INGEST_URL: 'https://craft@o2.ingest.sentry.io/2' }, { baked: '', isPackaged: false }))
       .toBeUndefined()
   })
+
+  it('outside Electron never loads the electron package, which downloads its binary when missing', () => {
+    // A CI unit job has no Electron binary: the package downloaded it and wrote "Downloading Electron
+    // binary..." into the stdout of a test's child process
+    const reporting = pathToFileURL(join(import.meta.dir, '..', 'crash-reporting.ts')).href
+    const run = Bun.spawnSync([
+      process.execPath,
+      '--eval',
+      `import { getCrashReportingDsn } from '${reporting}'
+       console.log(String(getCrashReportingDsn({}, { baked: '' })))
+       console.log(Object.keys(require.cache).filter(key => /[\\\\/]node_modules[\\\\/]electron[\\\\/]/.test(key)).length)`,
+    ], { env: { ...process.env, NEXGILE_SENTRY_DSN: '' }, stdout: 'pipe', stderr: 'pipe' })
+    if (run.exitCode !== 0) throw new Error(run.stderr.toString())
+    expect(run.stdout.toString().trim().split('\n')).toEqual(['undefined', '0'])
+  })
 })
 
 describe('crash reporting consent in config.json', () => {

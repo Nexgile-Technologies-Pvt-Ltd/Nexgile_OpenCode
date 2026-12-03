@@ -57,6 +57,9 @@ export function getCrashReportingDsn(
 const RUNTIME_DSN_KEY = ['NEXGILE', 'SENTRY', 'DSN'].join('_')
 
 function isPackagedApp(): boolean {
+  // Outside Electron (tests, scripts) `electron` is the npm package, which downloads the Electron
+  // binary when it is missing and says so on stdout
+  if (!process.versions.electron) return false
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return (require('electron') as typeof import('electron')).app?.isPackaged === true
