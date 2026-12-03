@@ -29,6 +29,7 @@ import {
   WORK_ITEM_LIMITS,
   VERSION_LIMITS,
   REPO_SYNC_LIMITS,
+  SPEC_DOCUMENT_MAX_BYTES,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -124,6 +125,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
   ['specs.archives.*', 'SPC-13'],
+  ['specs.imports.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
   ['specs.comments.*', 'SPC-05'],
@@ -660,6 +662,17 @@ function specsArea(c: PlatformConfig): LimitArea {
       },
       { what: 'One archive (zip)', key: 'archive', limit: bytes(REPO_SYNC_LIMITS.archiveBytes), window: '—', over: reached('archive_bytes'), owner: 'SPC-13' },
       { what: 'An export left running', key: 'export', limit: `${num(REPO_SYNC_LIMITS.abandonedAfterMinutes)} minutes after its last step`, window: 'the next export, or the hourly sweep', over: '`failed` with `error: abandoned`, which frees the project and repository', owner: 'SPC-13' },
+      { what: 'Import previews from a repository', key: 'spec project', limit: num(REPO_SYNC_LIMITS.importsPerHour), window: '1 hour', over: '429 `rate_limited` (`details.limit`: `imports_per_hour`) with `Retry-After`', owner: 'SPC-13' },
+      { what: 'Applying an import', key: 'spec project and repository', limit: '1', window: 'at once, and none while an export runs', over: '409 `export_running` (`details.reason`: `import_running` for another apply)', owner: 'SPC-13' },
+      {
+        what: 'One import',
+        key: 'import',
+        limit: `${num(REPO_SYNC_LIMITS.specsPerTransfer)} specs, ${num(REPO_SYNC_LIMITS.filesPerTransfer)} files, ${bytes(REPO_SYNC_LIMITS.importTextBytes)} of text`,
+        window: '—',
+        over: `422 ${code('import_too_large')} (${code('details.limit')}: ${code('specs_per_import')}, ${code('files_per_import')} or ${code('import_text_bytes')})`,
+        owner: 'SPC-13',
+      },
+      { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
       {
         what: 'Versions of a document',
         key: 'document',

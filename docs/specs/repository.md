@@ -1,6 +1,6 @@
 # Specs in a repository
 
-How a project's specs go to a connected Git repository as a pull request, and how they come back, for support and for
+How a project's specs go to a connected Git repository as a pull request, and how they come back by import, for support and for
 the web app's help link. The service and its API are the "Repository sync" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#repository-sync) (SPC-13).
 
@@ -59,7 +59,7 @@ read them, and stay in its history after the pull request is closed.
 
 - 10 exports an hour per project (`rate_limited`, with the time to wait).
 - One export at a time per project and repository: a second person pressing **Export** meanwhile is told who is
-  exporting (`export_running`). An export that has not moved for 15 minutes (its server stopped) is marked failed
+  exporting (`export_running`); while an import from that repository is applied, an export waits for it too. An export that has not moved for 15 minutes (its server stopped) is marked failed
   (`abandoned`) by the next export or within the hour, which frees the repository again.
 - 200 specs and 2,000 files per export or archive; archives up to 50 MB.
 - Every limit is in [docs/cloud/limits.md](../cloud/limits.md).
@@ -77,6 +77,53 @@ read them, and stay in its history after the pull request is closed.
 An expired GitHub token is renewed once during the export without anyone noticing. A deploy during an export does not
 lose it: it carries on from the last step it finished, and opens exactly one pull request.
 
+## Import
+
+**Import from repository** on a project (Admins and Owners) picks the connected repository and a branch or
+commit (the default branch unless changed), and optionally some folders or files. Nothing changes until the preview
+is applied.
+
+**The preview** reads the repository's tree once and lists every file of the spec folders and the steering folder
+with what applying would do:
+
+| Result | Meaning |
+|---|---|
+| `new` | A spec or steering document the project does not have yet: applying makes it with the repository's text |
+| `unchanged` | The same text on both sides, or only the browser changed it since the last sync |
+| `fast_forward` | Only the repository changed it since the last sync: its text replaces the document's |
+| `tasks_status_only` | `tasks.md` whose repository side changed only check marks (and `_Branch:_` lines): each changed task's state is written over the browser's text, so a title edited in the browser meanwhile stays, and the task's work item follows (a ticked task becomes Done) |
+| `merged` | Both sides changed different parts: the two are merged line by line |
+| `conflict` | Both sides changed the same part differently, or the document was never synced with this repository and the texts differ: each conflicting region shows both sides |
+| `refused` | Not imported, with the reason below |
+
+"The last sync" is the text both sides last agreed on: what an export's pull request committed once it is merged
+(GitHub tells the service when a pull request of an export branch is merged), or what the last import read.
+
+A file is refused, and the rest imported, when it is larger than 512 KB (`too_large`; its bytes are never read), a
+folder or file name the layout does not allow (`invalid_name`: spec folders are lowercase words with hyphens), a
+symlink or submodule (`not_a_file`), another file inside a spec folder (`unknown_file`), not UTF-8 text
+(`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec folder whose type differs from the
+spec here (`type_changed`), or a document approved here that the import would change (`document_locked`: reopen its
+phase first). `design-<name>.md` in the steering folder is the system design document `<name>` when the project has
+one, else a steering document of that name.
+
+**Applying.** Every conflict needs a resolution: "Keep ours" or "Take theirs" for the whole file, a side for each
+region, or the file's text edited by hand (without conflict markers). Each document changed gets an **Import** version
+before and after the change (see [versions](versions.md)); the change goes through the live document, so people
+editing it see it arrive and keep their own edits. Phases that `workflow.json` approved and that are not approved here
+become approvals of the person who imports, marked "imported from the repository", which lock their documents as any
+approval does. If a file cannot be applied (a document was approved or deleted meanwhile), the files before it stay
+applied, the import is marked failed with the reason, and applying again carries on from that file.
+
+An import reads the repository with read-only access (contents and metadata); it never writes to it.
+
+### Limits
+
+- 10 import previews an hour per project (`rate_limited`).
+- 2,000 files, 200 specs and 50 MB of text per import (`import_too_large`: choose folders).
+- One apply at a time per project and repository, and none while an export of that project to that repository runs
+  (`export_running`).
+
 ## Downloads
 
 Anyone who can read a spec can download it, also while exports are turned off:
@@ -92,5 +139,6 @@ project's activity and the audit log, with the number of files and bytes.
 
 ## Turning it off
 
-The kill switch `specs.repo_sync` ([kill switches](../runbooks/kill-switches.md#specspr_sync-specsrepo_sync)) stops new
-exports (403 `feature_disabled`) and fails queued ones before they reach GitHub. Downloads keep working.
+The kill switch `specs.repo_sync` ([kill switches](../runbooks/kill-switches.md#specsrepo_sync)) stops new
+exports, import previews and applies (403 `feature_disabled`) and fails queued exports before they reach GitHub.
+Downloads, and reading an import's preview, keep working.

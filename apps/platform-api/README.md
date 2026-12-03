@@ -860,10 +860,10 @@ time, a room another instance holds, and the restore time).
 
 ## Repository sync
 
-`src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, and downloads them in the
-repository layout (SPC-13; import from the repository follows). Migration `0055_specs_repo_sync.sql` adds
-`spec_sync_states`, `spec_exports` and `spec_imports`. People read about it in
-[docs/specs/repository.md](../../docs/specs/repository.md).
+`src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, downloads them in the
+repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sync.sql` adds `spec_sync_states`,
+`spec_exports` and `spec_imports`; `0056_specs_repo_import.sql` allows the approval source `import` and adds
+`spec_imports.error_details`. People read about it in [docs/specs/repository.md](../../docs/specs/repository.md).
 
 - **Layout** (`layout.ts`, pure): a spec's documents of its type's kinds at `<specs_root>/<slug>/<kind>.md`, its
   `workflow.json` (the stored state through `parseWorkflowState`, without `sessionId`, `JSON.stringify(…, null, 2)`
@@ -878,7 +878,8 @@ repository layout (SPC-13; import from the repository follows). Migration `0055_
   `__tests__/memory-host.ts`.
 - **Export** (`export.ts`): the route (`startExport`) checks the selection, 10 exports an hour per project, one running
   export per project and repository (the partial unique index `spec_exports_running_key`: 409 `export_running` with
-  the running export and who started it; one left 15 minutes is `abandoned` first), the paths, credentials
+  the running export and who started it; one left 15 minutes is `abandoned` first; while an import is applied, which
+  holds the sync's advisory lock that the start shares, 409 `export_running` with `reason: import_running`), the paths, credentials
   (`findSecretsInContent`: 422 `secret_in_export` with the file and line) and the files someone changed in the
   repository since the last sync (409 `repository_changed` with the paths and `choices`, unless
   `overwriteRepositoryChanges`). A refusal is the route's answer and nothing reaches the repository. Then the job
@@ -893,6 +894,32 @@ repository layout (SPC-13; import from the repository follows). Migration `0055_
 - **Jobs** (`jobs.ts`): the export job (a queued export fails with `feature_disabled` while `specs.repo_sync` is off),
   and the hourly `specs.repo_sync.sweep`, which finds exports left running through `Db.system('retention.sweep')` and
   abandons them in their organisation.
+- **Plan** (`plan.ts`, pure): one file against the document and the sync base (`spec_sync_states.base_markdown`):
+  `unchanged`, `fast_forward` (only the repository changed), `tasks_status_only` (`tasks.md` whose repository side
+  changed only check marks and `_Branch:_` lines: `specTaskStatusEdits` writes those states over our text, parents
+  recomputed; both sides changing one task's mark differently falls through), `merged` or `conflict`
+  (`merge3Chunks` of `@nexgile/shared/artifacts/merge3`, which `merge3` is built on); without a base two different
+  texts are one conflicting region. A conflict resolves with `{ take }`, `{ regions }` (a side per region) or
+  `{ text }` (no conflict markers, at most a document's size).
+- **Import** (`import.ts`): the preview (`previewImport`, 10 an hour per project) resolves the ref (a full sha is a
+  commit first, else a branch: 404 `ref_not_found`), lists the tree once and refuses before any read what the layout
+  does not allow (`invalid_name`, `not_a_file`, `unknown_file`, over 512 KB `too_large`; past 2,000 files, 200 specs
+  or 50 MB, 422 `import_too_large`), reads the rest 8 blobs at a time (not UTF-8: `invalid_text`), and plans each file
+  (`type_changed`, `invalid_workflow`, an approved document that would change `document_locked`). The plan is stored
+  in `spec_imports.plan` with the conflicting regions' text and no other text. Apply (`applyImport`) needs a
+  resolution for each conflict (422 `unresolved_conflicts` with the paths), holds a transaction-level advisory lock
+  per project and repository (a second apply, or an export running: 409 `export_running`), reads the blobs again and
+  applies in order: a new spec through `createSpec` with the repository's text and the approvals of its
+  `workflow.json` (`recordImportedApproval`: source `import`, the importing person, completing the phase); an
+  existing document with an `import` version, the plan made again against the current text, `applyServerChange`
+  (source `import`, SPC-15's `applyMarkdown`) while the revision holds (3 tries, then 409 `stale_revision`), a second
+  `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file goes through
+  `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
+  applying again carries on. GitHub is read with a `repository_read` token. `discardImport` drops a preview.
+- **Webhook follow-up** (`webhook.ts`): the `GitEventBus` subscriber `specs.repo-sync` (worker) reads `pull_request`
+  `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
+  becomes the export version's text at the merge commit and the exports are `merged`; closed, they are `closed`. Any
+  other pull request changes nothing.
 
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-repo.ts`, all under
 `/api/v1/orgs/:orgId`; an export resolves to its project as `spec_export`):
@@ -904,20 +931,34 @@ repository layout (SPC-13; import from the repository follows). Migration `0055_
 | `GET /specs/:specId/archive.zip` | `specs.archives.spec` (`<slug>.zip`) | `specs.document.read` on the spec |
 | `GET /spec-projects/:projectId/archive.zip` | `specs.archives.project` (`<key>.zip`) | `specs.document.read` on the project |
 | `GET /documents/:documentId/markdown?download=1` | `specs.document.markdown` (attachment `<kind>.md` or `<name>.md`) | `specs.document.read` |
+| `POST /spec-projects/:projectId/imports` `{ repositoryId, ref?, paths? }` | `specs.imports.create` (201, the plan; `Idempotency-Key`; behind `specs.repo_sync`) | `specs.repo.import` (Admins and the Owner) |
+| `GET /spec-imports/:importId` | `specs.imports.get` (status, ref, commit, each file's result and conflicts, applied paths, error) | `specs.document.read` on its project |
+| `POST /spec-imports/:importId/apply` `{ resolutions? }` | `specs.imports.apply` (behind `specs.repo_sync`) | `specs.repo.import` |
+| `DELETE /spec-imports/:importId` | `specs.imports.discard` (204) | `specs.repo.import` |
 
-An export is read at `/spec-exports/:exportId` because `/exports/:exportId` is the organisation's privacy export.
+An export is read at `/spec-exports/:exportId` because `/exports/:exportId` is the organisation's privacy export, and an
+import at `/spec-imports/:importId` likewise.
 Archives: 60 an hour per person on top of the read limit. The job kinds use `repo_sync` because PLT-02's job kinds
 allow no hyphen.
 
 Audit and activity: `specs.repo.exported` (repository, status, counts, pull request number), `specs.repo.export_failed`
-(step, error code, GitHub's status, how many paths) and `specs.repo.downloaded` (spec or project, files, bytes); never
-a file's text. Logs: `specs.repo.export_step` and `specs.repo.export_failed`. Metrics: `specs_repo_exports_total{result}`
-(`opened`, `updated`, `failed`, `abandoned`) and `specs_repo_export_duration_seconds`; GitHub calls are
-`github_api_requests_total{endpoint="git.*"|"pulls.*"}`.
+(step, error code, GitHub's status, how many paths), `specs.repo.downloaded` (spec or project, files, bytes),
+`specs.repo.import_previewed` (files, conflicts, refused), `specs.repo.imported` (files, specs created, approvals) and
+`specs.repo.import_failed` (error code, files applied); never a file's text. Logs: `specs.repo.export_step`,
+`specs.repo.export_failed`, `specs.repo.import_applied` (file counts by result), `specs.repo.import_failed`,
+`specs.repo.export_merged` and `specs.repo.export_closed`. Metrics: `specs_repo_exports_total{result}` (`opened`,
+`updated`, `failed`, `abandoned`), `specs_repo_export_duration_seconds`, `specs_repo_imports_total{result}`
+(`previewed`, `applied`, `failed`), `specs_repo_import_files_total{result}` and `specs_repo_conflicts_total`; GitHub
+calls are `github_api_requests_total{endpoint="git.*"|"pulls.*"}`.
 
 Tests: `src/specs/repo-sync/__tests__/layout.test.ts` (paths, `workflow.json`, clashes, refused paths), `export.test.ts`
 (the checks, the branch name, the pull request body, refusals, `GitHubHostClient` against a scripted GitHub),
 `archive.test.ts` (an archive's entries are the export's files, byte for byte) and `export.integration.ts` (PostgreSQL
 with the in-memory host: the pull request and its files, a second export on the open pull request, a push to its
 branch, a resumed export, refusals before anything is written, two exports at once, the hourly limit, abandoned
-exports, the kill switch, archives, and the routes' answers).
+exports, the kill switch, archives, and the routes' answers); for the import, `plan.test.ts` (each result, the
+resolutions and their refusals), `tasks-status-merge.test.ts` (the check mark rule), `import.test.ts` (the listing,
+its refusals and limits, and the plan of each file), `webhook.test.ts` and `apply.integration.ts` (PostgreSQL with the
+in-memory host, SPC-02's co-editing and SPC-10's sync: a merged export, a tick on `main` that marks a work item Done
+while a title edit stays, a conflict and "Take theirs", import before export, refusals, a new spec with its
+approvals, front matter round trip, the webhook, a stopped apply resumed, and the routes).

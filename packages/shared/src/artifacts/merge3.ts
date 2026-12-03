@@ -120,10 +120,20 @@ function sideText(base: string[], side: string[], hunks: Hunk[], lo: number, hi:
   return out
 }
 
-export function merge3(base: string, mine: string, theirs: string, labels: MergeConflictLabels = { mine: 'Your edits', theirs: 'Agent version' }): Merge3Result {
-  if (mine === theirs) return { text: mine, conflicts: 0 }
-  if (mine === base) return { text: theirs, conflicts: 0 }
-  if (theirs === base) return { text: mine, conflicts: 0 }
+/**
+ * A part of a three-way merge: text both sides agree on after the merge (`merged`), or a region both sides changed
+ * differently (`conflict`), with each side's lines and the base's lines it replaced. Joining the `merged` texts and,
+ * for each conflict, one side's text gives the merge with that side taken there (SPC-13's "Keep ours" and "Take
+ * theirs" per region).
+ */
+export type Merge3Chunk = { kind: 'merged'; text: string } | { kind: 'conflict'; mine: string; theirs: string; base: string }
+
+/** The merge as chunks (see `Merge3Chunk`); adjacent merged text is one chunk. */
+export function merge3Chunks(base: string, mine: string, theirs: string): Merge3Chunk[] {
+  const whole = (text: string): Merge3Chunk[] => (text === '' ? [] : [{ kind: 'merged', text }])
+  if (mine === theirs) return whole(mine)
+  if (mine === base) return whole(theirs)
+  if (theirs === base) return whole(mine)
 
   const b = splitLines(base)
   const m = splitLines(mine)
@@ -140,33 +150,52 @@ export function merge3(base: string, mine: string, theirs: string, labels: Merge
     else groups.push([h])
   }
 
-  const out: string[] = []
-  let conflicts = 0
-  let p = 0
-  const ensureNewline = (lines: string[]) => {
-    const last = lines[lines.length - 1]
-    if (last !== undefined && !last.endsWith('\n')) lines[lines.length - 1] = `${last}\n`
-    return lines
+  const chunks: Merge3Chunk[] = []
+  let merged: string[] = []
+  const flush = () => {
+    if (merged.length > 0) chunks.push({ kind: 'merged', text: merged.join('') })
+    merged = []
   }
+  let p = 0
   for (const group of groups) {
     const lo = Math.min(...group.map((h) => h.baseStart))
     const hi = Math.max(...group.map((h) => h.baseEnd))
-    while (p < lo) out.push(b[p++]!)
+    while (p < lo) merged.push(b[p++]!)
     const mineIn = group.filter((h) => h.side === 'mine')
     const theirsIn = group.filter((h) => h.side === 'theirs')
     const mineLines = sideText(b, m, mineIn, lo, hi)
     const theirLines = sideText(b, t, theirsIn, lo, hi)
-    if (theirsIn.length === 0) out.push(...mineLines)
-    else if (mineIn.length === 0) out.push(...theirLines)
-    else if (mineLines.join('') === theirLines.join('')) out.push(...mineLines)
+    if (theirsIn.length === 0) merged.push(...mineLines)
+    else if (mineIn.length === 0) merged.push(...theirLines)
+    else if (mineLines.join('') === theirLines.join('')) merged.push(...mineLines)
     else {
-      conflicts += 1
-      if (out.length > 0) ensureNewline(out)
-      out.push(`<<<<<<< ${labels.mine}\n`, ...ensureNewline([...mineLines]), '=======\n', ...ensureNewline([...theirLines]), `>>>>>>> ${labels.theirs}\n`)
+      flush()
+      chunks.push({ kind: 'conflict', mine: mineLines.join(''), theirs: theirLines.join(''), base: b.slice(lo, hi).join('') })
     }
     p = hi
   }
-  while (p < b.length) out.push(b[p++]!)
+  while (p < b.length) merged.push(b[p++]!)
+  flush()
+  return chunks
+}
+
+export function merge3(base: string, mine: string, theirs: string, labels: MergeConflictLabels = { mine: 'Your edits', theirs: 'Agent version' }): Merge3Result {
+  if (mine === theirs) return { text: mine, conflicts: 0 }
+  if (mine === base) return { text: theirs, conflicts: 0 }
+  if (theirs === base) return { text: mine, conflicts: 0 }
+
+  const out: string[] = []
+  let conflicts = 0
+  const withNewline = (text: string) => (text !== '' && !text.endsWith('\n') ? `${text}\n` : text)
+  for (const chunk of merge3Chunks(base, mine, theirs)) {
+    if (chunk.kind === 'merged') {
+      out.push(chunk.text)
+      continue
+    }
+    conflicts += 1
+    if (out.length > 0) out[out.length - 1] = withNewline(out[out.length - 1]!)
+    out.push(`<<<<<<< ${labels.mine}\n`, withNewline(chunk.mine), '=======\n', withNewline(chunk.theirs), `>>>>>>> ${labels.theirs}\n`)
+  }
   return { text: out.join(''), conflicts }
 }
 

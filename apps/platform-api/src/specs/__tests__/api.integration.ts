@@ -475,6 +475,19 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.exports.get': { action: 'project.view', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-exports/${await anExport(s)}`) },
   'specs.archives.spec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/archive.zip`) },
   'specs.archives.project': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/archive.zip`) },
+  // the import (src/specs/repo-sync/__tests__/apply.integration.ts): preview and apply answer 503 here too
+  'specs.imports.create': { action: 'repo.import', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/imports`, { repositoryId: crypto.randomUUID() }) },
+  'specs.imports.get': { action: 'document.read', ok: 200, fresh: { repository: true }, call: async (s, who) => api(who, 'GET', `${org()}/spec-imports/${await anImport(s)}`) },
+  'specs.imports.apply': { action: 'repo.import', ok: 503, fresh: { repository: true }, call: async (s, who) => api(who, 'POST', `${org()}/spec-imports/${await anImport(s)}/apply`, {}) },
+  'specs.imports.discard': { action: 'repo.import', ok: 204, fresh: { repository: true }, call: async (s, who) => api(who, 'DELETE', `${org()}/spec-imports/${await anImport(s)}`) },
+}
+
+/** A previewed import of the scene's repository with nothing to apply (SPC-13). */
+async function anImport(s: Scene): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_imports (id, org_id, project_id, repository_id, ref, commit_sha, created_by)
+    values (${id}, ${A}, ${s.projectId}, ${s.connectionId}, 'main', ${'a'.repeat(40)}, ${P.owner.userId})`
+  return id
 }
 
 /** A failed export of the scene's project to its repository (SPC-13), as the export writes it. */

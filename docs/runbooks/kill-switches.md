@@ -222,7 +222,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the repository export, import and apply (SPC-13) hammer GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
   `feature_disabled` before it calls GitHub. **Keeps working**: downloads (a document's Markdown and the spec and
-  project zips), and everything else in Specs.
+  project zips), reading an import's preview, and everything else in Specs.
 - **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`.
 
 ### specs.code_index

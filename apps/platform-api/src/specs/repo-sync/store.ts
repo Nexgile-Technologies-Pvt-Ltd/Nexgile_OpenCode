@@ -5,12 +5,26 @@
  * Every function takes the caller's organisation transaction (`OrgTx`), so the rows of another organisation are never
  * read (row-level security and the `org_id` of each query), except `staleExportTargets`, the hourly sweep's
  * `system('retention.sweep')` read of where an export was left running.
+ *
+ * Imports (`spec_imports`) keep their plan (SpecImportFile[]) as JSON; the text of conflicting regions is in it only
+ * while the import is `previewed` or `failed`, and `stripPlanText` takes it out when it is applied or discarded.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { REPO_SYNC_LIMITS, type SpecExport, type SpecExportFile, type SpecExportFinding, type SpecExportStatus, type SpecExportStep } from '@nexgile/platform-client'
+import {
+  REPO_SYNC_LIMITS,
+  type SpecExport,
+  type SpecExportFile,
+  type SpecExportFinding,
+  type SpecExportStatus,
+  type SpecExportStep,
+  type SpecImport,
+  type SpecImportFile,
+  type SpecImportStatus,
+} from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { specsResolver } from '../authz.ts'
+import { gitBlobSha } from './git-host.ts'
 import type { LayoutDocument, LayoutSpec } from './layout.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
@@ -105,8 +119,13 @@ export async function syncStates(tx: OrgTx, repositoryId: string): Promise<Map<s
   return new Map(rows.map((r) => [r.documentId, r]))
 }
 
-/** Sets the sync state of a document and repository (the text both sides hold now). */
+/**
+ * Sets the sync state of a document and repository (the text both sides hold now). Another document's state at the
+ * same path (a document deleted and made again under its name) goes: a path is one document's.
+ */
 export async function putSyncState(tx: OrgTx, repositoryId: string, s: SyncState): Promise<void> {
+  await tx.named('specs.repo_sync.state.free_path')`
+    delete from spec_sync_states where org_id = ${tx.orgId} and repository_id = ${repositoryId} and path = ${s.path} and document_id <> ${s.documentId}`
   await tx.named('specs.repo_sync.state.put')`
     insert into spec_sync_states (org_id, document_id, repository_id, path, base_markdown, base_blob_sha, base_commit_sha, updated_at)
     values (${tx.orgId}, ${s.documentId}, ${repositoryId}, ${s.path}, ${s.baseMarkdown}, ${s.baseBlobSha}, ${s.baseCommitSha}, now())
@@ -307,6 +326,197 @@ export function registerExportResolver(registry: ResourceGrantRegistry = default
 }
 
 export const exportResource = (i: { params: { orgId: string; exportId: string } }): ResourceRef => ({ type: 'spec_export', id: i.params.exportId, orgId: i.params.orgId })
+
+/**
+ * The advisory lock of a project's sync with one repository, held to the end of the transaction: an import's apply
+ * takes it exclusively for its whole run, an export's start shares it while it inserts its row (exports keep each
+ * other out with `spec_exports_running_key`). False when the other side holds it.
+ */
+export async function trySyncLock(tx: OrgTx, projectId: string, repositoryId: string, mode: 'exclusive' | 'shared'): Promise<boolean> {
+  const key = `specs.repo-sync:${projectId}:${repositoryId}`
+  const rows =
+    mode === 'exclusive'
+      ? await tx.named('specs.repo_sync.lock_exclusive')<{ ok: boolean }>`select pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) as ok`
+      : await tx.named('specs.repo_sync.lock_shared')<{ ok: boolean }>`select pg_try_advisory_xact_lock_shared(hashtextextended(${key}, 0)) as ok`
+  return rows[0]?.ok === true
+}
+
+/** 409 `export_running` (`reason: import_running`): an import is being applied to the project from the repository. */
+export const importRunning = () =>
+  new ApiError('export_running', 'Someone is importing into this project from this repository. Wait for it to finish.', { details: { reason: 'import_running', exportId: null, startedBy: null, startedAt: null } })
+
+/** The export running for the project and repository, if any, and who started it (an import is refused meanwhile). */
+export async function runningExport(tx: OrgTx, projectId: string, repositoryId: string): Promise<{ id: string; userId: string | null; name: string | null; startedAt: Date } | null> {
+  const rows = await tx.named('specs.repo_sync.export.running')<{ id: string; userId: string | null; name: string | null; startedAt: Date }>`
+    select e.id, e.created_by as "userId", u.display_name as name, e.created_at as "startedAt"
+    from spec_exports e left join users u on u.id = e.created_by
+    where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.repository_id = ${repositoryId} and e.status = 'running'`
+  return rows[0] ?? null
+}
+
+/**
+ * The exports whose pull request `number` on head branch `branch` of the Git repository `gitRepositoryId` this service
+ * opened, oldest first (a pull request an export added commits to has several), that are not `merged` or `closed` yet.
+ */
+export async function exportsOfPullRequest(tx: OrgTx, gitRepositoryId: string, branch: string, number: number): Promise<ExportRow[]> {
+  return tx.named('specs.repo_sync.export.of_pull')<ExportRow>`
+    select ${EXPORT_COLUMNS(tx)} from spec_exports
+    where org_id = ${tx.orgId} and branch = ${branch} and pr_number = ${number} and status in ('opened', 'updated')
+      and repository_id in (select id from spec_project_repositories where org_id = ${tx.orgId} and git_repository_id = ${gitRepositoryId})
+    order by created_at, id
+    for update`
+}
+
+/** The text of an `export` version of a document at `revision` whose blob is `blobSha` (what an export committed). */
+export async function exportedText(tx: OrgTx, documentId: string, revision: number | null, blobSha: string): Promise<string | null> {
+  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string }>`
+    select markdown from spec_document_versions
+    where org_id = ${tx.orgId} and document_id = ${documentId} and kind = 'export' and (${revision}::bigint is null or revision = ${revision}::bigint)
+    order by created_at desc, id desc limit 5`
+  return rows.find((r) => gitBlobSha(r.markdown) === blobSha)?.markdown ?? null
+}
+
+// ── imports ─────────────────────────────────────────────────────────────────
+
+export interface ImportRow {
+  id: string
+  projectId: string
+  repositoryId: string
+  ref: string
+  commitSha: string | null
+  status: SpecImportStatus
+  plan: SpecImportFile[]
+  applied: string[]
+  error: string | null
+  errorDetails: Record<string, unknown> | null
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+const IMPORT_COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, project_id as "projectId", repository_id as "repositoryId", ref, commit_sha as "commitSha", status, plan, applied, error,
+  error_details as "errorDetails", created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt"`
+
+export async function getImport(tx: OrgTx, importId: string, opts: { lock?: boolean } = {}): Promise<ImportRow | null> {
+  const rows = opts.lock
+    ? await tx.named('specs.repo_sync.import.lock')<ImportRow>`select ${IMPORT_COLUMNS(tx)} from spec_imports where org_id = ${tx.orgId} and id = ${importId} for update`
+    : await tx.named('specs.repo_sync.import.get')<ImportRow>`select ${IMPORT_COLUMNS(tx)} from spec_imports where org_id = ${tx.orgId} and id = ${importId}`
+  return rows[0] ?? null
+}
+
+export interface NewImport {
+  id: string
+  projectId: string
+  repositoryId: string
+  ref: string
+  commitSha: string
+  plan: SpecImportFile[]
+  createdBy: string | null
+  at: Date
+}
+
+export async function insertImport(tx: OrgTx, i: NewImport): Promise<void> {
+  await tx.named('specs.repo_sync.import.insert')`
+    insert into spec_imports (id, org_id, project_id, repository_id, ref, commit_sha, status, plan, created_by, created_at, updated_at)
+    values (${i.id}, ${tx.orgId}, ${i.projectId}, ${i.repositoryId}, ${i.ref}, ${i.commitSha}, 'previewed', (${{ v: i.plan }}::jsonb) -> 'v', ${i.createdBy}::uuid, ${i.at}, ${i.at})`
+}
+
+export type ImportPatch = Partial<Pick<ImportRow, 'status' | 'plan' | 'applied' | 'error' | 'errorDetails'>>
+
+export async function updateImport(tx: OrgTx, importId: string, patch: ImportPatch): Promise<void> {
+  const has = (k: keyof ImportPatch) => Object.prototype.hasOwnProperty.call(patch, k)
+  await tx.named('specs.repo_sync.import.update')`
+    update spec_imports set
+      status = coalesce(${patch.status ?? null}, status),
+      plan = case when ${has('plan')} then (${{ v: patch.plan ?? [] }}::jsonb) -> 'v' else plan end,
+      applied = case when ${has('applied')} then (select coalesce(array_agg(x), '{}') from jsonb_array_elements_text((${{ v: patch.applied ?? [] }}::jsonb) -> 'v') x) else applied end,
+      error = case when ${has('error')} then ${patch.error ?? null} else error end,
+      error_details = case when ${has('errorDetails')} then ${patch.errorDetails ?? null}::jsonb else error_details end,
+      updated_at = now()
+    where org_id = ${tx.orgId} and id = ${importId}`
+}
+
+/** Import previews of the project in the hour before `now` (10 an hour). */
+export async function importsInLastHour(tx: OrgTx, projectId: string, now: Date): Promise<{ count: number; oldest: Date | null }> {
+  const rows = await tx.named('specs.repo_sync.import.hour')<{ count: number; oldest: Date | null }>`
+    select count(*)::int as count, min(created_at) as oldest from spec_imports
+    where org_id = ${tx.orgId} and project_id = ${projectId} and created_at > ${new Date(now.getTime() - 3_600_000)}`
+  return rows[0] ?? { count: 0, oldest: null }
+}
+
+/** The plan without the text of conflicting regions (kept once an import is applied or discarded). */
+export function stripPlanText(plan: readonly SpecImportFile[]): SpecImportFile[] {
+  return plan.map((f) => (f.chunks.length > 0 ? { ...f, chunks: [] } : f))
+}
+
+export function importJson(i: ImportRow, repository: string): SpecImport {
+  return {
+    id: i.id,
+    projectId: i.projectId,
+    repositoryId: i.repositoryId,
+    repository,
+    ref: i.ref,
+    commitSha: i.commitSha,
+    status: i.status,
+    files: i.plan,
+    applied: i.applied,
+    error: i.error,
+    errorDetails: i.errorDetails,
+    createdBy: i.createdBy,
+    createdAt: i.createdAt.toISOString(),
+    updatedAt: i.updatedAt.toISOString(),
+  }
+}
+
+export interface ImportTargetDocument {
+  id: string
+  specId: string | null
+  kind: string
+  name: string | null
+  markdown: string
+  revision: number
+  lock: string
+}
+
+export interface ImportTargetSpec {
+  id: string
+  slug: string
+  type: 'feature' | 'bugfix'
+  workflow: unknown
+  documents: ImportTargetDocument[]
+}
+
+/** The project's live specs with these slugs and their live documents, and its live product, steering and system design documents. */
+export async function importTargets(tx: OrgTx, projectId: string, slugs: readonly string[]): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[] }> {
+  const specs = await tx.named('specs.repo_sync.import.specs')<Omit<ImportTargetSpec, 'documents'>>`
+    select id, slug, type, workflow from specs
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
+      and slug in (select jsonb_array_elements_text((${{ v: [...slugs] }}::jsonb) -> 'v'))`
+  const docs = await tx.named('specs.repo_sync.import.documents')<ImportTargetDocument>`
+    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
+      and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design')))
+    order by created_at, id`
+  return {
+    specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
+    projectDocs: docs.filter((d) => d.specId === null),
+  }
+}
+
+// ── authorization: an export or import resolves to its project ──────────────
+
+export function registerImportResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  if (registry.get('spec_import')) return
+  registry.register(
+    specsResolver('spec_import', async (tx, id) => {
+      const rows = await tx.named('specs.authz.import')<{ projectId: string }>`select project_id as "projectId" from spec_imports where id = ${id} and org_id = ${tx.orgId}`
+      return rows[0] ? { projectId: rows[0].projectId } : null
+    }),
+  )
+}
+
+export const importResource = (i: { params: { orgId: string; importId: string } }): ResourceRef => ({ type: 'spec_import', id: i.params.importId, orgId: i.params.orgId })
 
 // ── what the pull request body names ────────────────────────────────────────
 

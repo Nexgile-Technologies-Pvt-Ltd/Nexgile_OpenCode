@@ -22,7 +22,7 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
-import { insertExport, updateExport } from '../src/specs/repo-sync/store.ts'
+import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -523,6 +523,40 @@ function exportFixture(make: (exportId: string, ctx: TwoOrgContext) => { params:
       const e = await aSpecExport(ctx)
       const input = make(e.id, ctx)
       return { input, ids: e.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SPC-13: an import preview A's owner made from A's connected repository (a conflicting file), with the ids. */
+async function aSpecImport(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx, { repository: true })
+  const owner = ctx.members.A.owner.userId
+  const id = crypto.randomUUID()
+  const path = `.nexgile/specs/${p.slug}/requirements.md`
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) =>
+      insertImport(tx, {
+        id,
+        projectId: p.projectId,
+        repositoryId: p.connectionId as string,
+        ref: 'main',
+        commitSha: 'a'.repeat(40),
+        plan: [{ path, status: 'conflict', reason: null, spec: p.slug, kind: 'requirements', documentId: null, revision: 1, blobSha: 'b'.repeat(40), chunks: [{ kind: 'conflict', mine: 'A secret line here\n', theirs: 'A secret line there\n', base: null }], approvals: [] }],
+        createdBy: owner,
+        at: new Date(ctx.world.clock.now),
+      }),
+    { userId: owner },
+  )
+  return { id, ids: [...p.ids, id, 'A secret line there'] }
+}
+
+function importFixture(make: (importId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const i = await aSpecImport(ctx)
+      const input = make(i.id, ctx)
+      return { input, ids: i.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1300,6 +1334,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SPC-13: export to a repository and downloads in its layout
   'specs.exports.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.exports.get': exportFixture((e, ctx) => ({ params: { orgId: A(ctx), exportId: e } })),
+  'specs.imports.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.imports.get': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i } })),
+  'specs.imports.apply': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i }, body: { resolutions: { x: { take: 'theirs' } } } })),
+  'specs.imports.discard': importFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i } })),
   'specs.archives.spec': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.archives.project': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.collab.socket': {

@@ -168,6 +168,10 @@ export const ERROR_CODES = {
   secret_in_export: { status: 422, i18nKey: 'specs.repo.errors.secretInExport' },
   /** A path an export may not write: outside the spec and steering folders, under `.github/`, or not a safe relative path (`details.path`). */
   path_not_allowed: { status: 422, i18nKey: 'specs.repo.errors.pathNotAllowed' },
+  /** An import's apply left a conflicting file without a usable resolution (`details.paths`, `details.reason`: missing, markers, regions, changed). */
+  unresolved_conflicts: { status: 422, i18nKey: 'specs.repo.errors.unresolvedConflicts' },
+  /** An import would read more than 2,000 files, 200 specs or 50 MB of text (`details.limit`, `details.max`). */
+  import_too_large: { status: 422, i18nKey: 'specs.repo.errors.importTooLarge' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

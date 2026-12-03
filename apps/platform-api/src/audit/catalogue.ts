@@ -1288,7 +1288,8 @@ export const AUDIT_ACTIONS = {
     sample: { deleted: 120, states_dropped: 40, bytes_freed: 1_048_576, versions: 5_000, version_bytes: 52_428_800 },
   },
 
-  // SPC-13: exports to a repository and downloads in its layout (ids, statuses, counts and bytes; never a path's text).
+  // SPC-13: exports to a repository, imports from it and downloads in its layout (ids, statuses, codes, counts and bytes;
+  // never a path's text).
   'specs.repo.exported': {
     targetType: 'spec_export',
     details: z.strictObject({
@@ -1313,6 +1314,24 @@ export const AUDIT_ACTIONS = {
     }),
     description: "An export stopped before its pull request: the step it reached, the error code (`repository_changed`, `secret_in_export`, `feature_disabled`, …), GitHub's status, and how many paths the error names.",
     sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', step: 'checked', error: 'repository_changed', github_status: null, paths: 1 },
+  },
+  'specs.repo.import_previewed': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, files: Count, conflicts: Count, refused: Count }),
+    description: 'A branch or commit of a connected repository was read and an import planned: how many files, how many conflict and how many were refused. Nothing changed yet.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 6, conflicts: 1, refused: 0 },
+  },
+  'specs.repo.imported': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, files: Count, specs_created: Count, approvals: Count }),
+    description: "An import was applied: the files applied, the specs it made and the phases approved from the repository's workflow.json (as the importing person, source import).",
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', files: 6, specs_created: 1, approvals: 2 },
+  },
+  'specs.repo.import_failed': {
+    targetType: 'spec_import',
+    details: z.strictObject({ repository_id: Uuid, error: Code, applied: Count }),
+    description: 'Applying an import stopped at a file: the error code (`stale_revision`, `document_locked`, `unresolved_conflicts`, a GitHub refusal, …) and how many files were applied before it (they stay; applying again continues).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c90', error: 'stale_revision', applied: 3 },
   },
   'specs.repo.downloaded': {
     targetType: null,

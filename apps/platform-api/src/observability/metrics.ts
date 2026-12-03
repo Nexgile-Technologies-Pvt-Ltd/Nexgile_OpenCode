@@ -362,6 +362,9 @@ export interface HttpMetrics {
   /** SPC-13: exports to a repository by result, and their seconds from the request to the pull request. */
   specsRepoExports: Counter
   specsRepoExportSeconds: Histogram
+  specsRepoImports: Counter
+  specsRepoImportFiles: Counter
+  specsRepoConflicts: Counter
   residentMemory: Gauge
 }
 
@@ -496,6 +499,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsVersionsCompareSeconds: registry.histogram('specs_versions_compare_seconds', 'Time to compare two versions of a spec document (SPC-06).', [], [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2.5]),
     specsRepoExports: registry.counter('specs_repo_exports_total', 'Exports of specs to a repository, by result (opened, updated, failed, abandoned; SPC-13).', ['result']),
     specsRepoExportSeconds: registry.histogram('specs_repo_export_duration_seconds', 'Seconds from an export request to its pull request (SPC-13).', [], [0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300]),
+    specsRepoImports: registry.counter('specs_repo_imports_total', 'Imports of specs from a repository, by result (previewed, applied, failed; SPC-13).', ['result']),
+    specsRepoImportFiles: registry.counter('specs_repo_import_files_total', 'Files of applied imports, by plan result (new, unchanged, fast_forward, tasks_status_only, merged, conflict, refused; SPC-13).', ['result']),
+    specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

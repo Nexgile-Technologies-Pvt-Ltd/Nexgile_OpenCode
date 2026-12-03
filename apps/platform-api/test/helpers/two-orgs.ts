@@ -28,7 +28,7 @@ import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
 import { registerVersionResolver } from '../../src/specs/versions/store.ts'
-import { registerExportResolver } from '../../src/specs/repo-sync/store.ts'
+import { registerExportResolver, registerImportResolver } from '../../src/specs/repo-sync/store.ts'
 import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
@@ -120,6 +120,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerVersionResolver(workspaces.grants)
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
+  registerImportResolver(workspaces.grants)
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
   const answers: string[] = []

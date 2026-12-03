@@ -86,6 +86,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   repository_changed: 'Someone changed these files in the repository since the last sync: import first, or overwrite them.',
   secret_in_export: 'A file holds what looks like a credential: remove it, then export again.',
   path_not_allowed: 'An export cannot write this path.',
+  unresolved_conflicts: 'Resolve every conflict before applying the import.',
+  import_too_large: 'The import would read too many files at once.',
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
   mcp_disabled: 'The MCP endpoint is turned off for now. Try again later.',

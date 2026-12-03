@@ -50,11 +50,13 @@ import {
   exportedBlobs,
   exportsInLastHour,
   getExport,
+  importRunning,
   insertExport,
   loadSelection,
   openExportFor,
   specSummaries,
   syncStates,
+  trySyncLock,
   updateExport,
   type ConnectedRepository,
   type ExportRow,
@@ -214,6 +216,8 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId)
       if (repo.removed) throw new ApiError('conflict', 'The repository was removed from the GitHub installation.', { details: { reason: 'repository_removed' } })
       if (repo.provider !== 'github') throw new ApiError('conflict', 'Export goes to GitHub repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      // an import being applied from this repository holds the lock exclusively
+      if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
       const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true })
       if (sel.specs.length === 0 && sel.projectDocs.length === 0) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
       const hour = await exportsInLastHour(tx, input.projectId, now)
@@ -263,7 +267,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
 }
 
 /** An error as the API's refusal: GitHub's and PLT-05's become 409 or 503 answers that name no secret. */
-export function refusalOf(err: unknown): ApiError {
+export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
   if (err instanceof ApiError) return err
   if (err instanceof GitHubInstallationUnavailableError) {
     return new ApiError('conflict', err.reason === 'suspended' ? 'The GitHub installation is suspended.' : 'The GitHub installation was removed.', { details: { reason: err.reason === 'suspended' ? 'installation_suspended' : 'installation_removed' } })
@@ -273,8 +277,8 @@ export function refusalOf(err: unknown): ApiError {
   if (isGitHubUnavailable(err)) {
     return new ApiError('unavailable', 'GitHub did not answer as expected; try again later.', { details: { reason: 'github_unavailable', githubStatus: err.status, endpoint: err.endpoint } })
   }
-  if (err instanceof GitHubError) return new ApiError('conflict', 'GitHub refused the export.', { details: { reason: 'github_refused', githubStatus: err.status, endpoint: err.endpoint } })
-  return new ApiError('internal', 'The export failed.')
+  if (err instanceof GitHubError) return new ApiError('conflict', `GitHub refused the ${what}.`, { details: { reason: 'github_refused', githubStatus: err.status, endpoint: err.endpoint } })
+  return new ApiError('internal', `The ${what} failed.`)
 }
 
 /** Marks the export `failed` with the refusal's code and details, and records `specs.repo.export_failed`. */

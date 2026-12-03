@@ -73,7 +73,7 @@ describe('the specs module sources', () => {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string; resource?: (i: unknown) => { type: string } }
       expect(isAction(authz.action)).toBe(true)
-      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x' } })?.type ?? null
+      const resource = authz.resource?.({ params: { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i' } })?.type ?? null
       decl.push(`${id} ${authz.action} ${resource ?? '-'}`)
       if (authz.action.startsWith('specs.') && authz.action !== 'specs.project.create') expect({ id, resource: resource?.startsWith('spec') }).toEqual({ id, resource: true })
       else expect({ id, resource }).toEqual({ id, resource: null })
@@ -105,6 +105,10 @@ describe('the specs module sources', () => {
         'specs.events.stream specs.project.view spec_project',
         'specs.exports.create specs.repo.export spec_project',
         'specs.exports.get specs.project.view spec_export',
+        'specs.imports.apply specs.repo.import spec_import',
+        'specs.imports.create specs.repo.import spec_project',
+        'specs.imports.discard specs.repo.import spec_import',
+        'specs.imports.get specs.document.read spec_import',
         'specs.members.list specs.project.view spec_project',
         'specs.members.put specs.members.manage spec_project',
         'specs.members.remove specs.members.manage spec_project',
