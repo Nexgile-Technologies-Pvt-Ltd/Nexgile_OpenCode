@@ -160,14 +160,14 @@ neither holds a secret nor matches itself. Code that makes a workspace for Acme 
 
 ## Known behaviour
 
-**The local sandbox lets `host.docker.internal` through on every port.** In development the fake GitHub's host and
-ports (`host.docker.internal:4110`, `:4112`) are on the runner's egress allow-list (PLT-07 follow-up `18484aec`), and
-the session's proxy (RUN-16) checks a request's host, not its port. So an agent's command in a local runner reaches,
-through the proxy, every port the stack's `container-gateway` relays: platform-api's public and internal listeners,
-the fake model's `/_dev/upstreams` and the fake GitHub's `/_dev` routes (the suites saw answers from 4100, 4101, 4110
-and 4120). The object store stays out of reach only because it listens on the host's loopback (the storage case's
-line says "unreachable" for it, where the policy refuses a container address outright). Production allow-lists name
-GitHub's own hosts; the port-blind check is reported on RUN-16 (#474).
+**The local sandbox reaches `host.docker.internal` only on the fake GitHub's ports.** In development the fake GitHub's
+host and ports (`host.docker.internal:4110`, `:4112`) are on the runner's egress allow-list (PLT-07 follow-up
+`18484aec`). Until RUN-16's follow-up for #474 the session's proxy checked only a request's host, so an agent's command
+in a local runner reached every port the stack's `container-gateway` relays (platform-api's listeners, the fake model's
+`/_dev/upstreams`, the fake GitHub's `/_dev` routes). The proxy now keeps a host that the list names only as
+`host:port` to those ports (`egressPortAllowed`), so those requests get the sandbox's 403; a host the list names
+without a port is not limited by the proxy (RUN-09's gateway keeps it to 80 and 443). The object store is refused the
+same way.
 
 The co-editing socket checks the session cookie when the request has one (SPC-02); without a cookie the ticket alone
 opens the channel. A ticket is a single-use credential valid 60 seconds, given only to a person who can read the

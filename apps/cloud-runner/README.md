@@ -1034,7 +1034,8 @@ session's through `packages/pi-agent-server/src/sandboxed-bash.ts`), stdio MCP s
 in Settings, and the Settings and pages pools), command hooks (an event's and the Run button's), thread setup
 commands and the `!` commands of skills. A session's own sandbox uses the forced settings (`enabled`, `requireSandbox`
 and `mcpServers` on; the network `limited` when the person chose `open`; the allow-list within
-`NEXGILE_EGRESS_ALLOWED_DOMAINS`), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
+`NEXGILE_EGRESS_ALLOWED_DOMAINS`, where a host the list names only as `host:port` is reached on those ports alone,
+`egressPortAllowed` in `packages/shared/src/sandbox/settings.ts`, #474), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
 `sandbox:setSettings` refuses a change to `enabled`, `requireSandbox` or `mcpServers`, `src/handlers/sandbox.ts`). The
 runner's own spawns go through its launcher (`src/sandbox-launcher.ts`, RUN-09's `limit-run` in front). When
 bubblewrap cannot start, the command does not run: it fails with the sandbox's refusal, logged as

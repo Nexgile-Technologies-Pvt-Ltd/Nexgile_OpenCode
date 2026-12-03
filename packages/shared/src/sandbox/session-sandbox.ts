@@ -17,7 +17,7 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
@@ -333,12 +333,15 @@ export class SessionSandbox {
     return [...new Set(dirs.filter(dir => dir && existsSync(dir)).map(dir => resolve(dir)))];
   }
 
-  /** The network policy in force right now (read on every connection). */
-  private egressAllowed(host: string): boolean {
+  /**
+   * The network policy in force right now (read on every connection). In forced mode a host the workspace's list
+   * names only with ports is reached on those ports alone (`egressPortAllowed`, #474).
+   */
+  private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
-    return isHostAllowed(host, settings.allowedDomains);
+    return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
   }
 
   private async ensureProxy(backend: SandboxBackendKind | 'tcp'): Promise<EgressProxy> {
@@ -347,7 +350,7 @@ export class SessionSandbox {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
       this.proxyStarting = startEgressProxy(listen, {
-        isAllowed: (host) => this.egressAllowed(host),
+        isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
           this.options.onEgress?.(decision);
           if (!decision.allowed) this.options.log?.(`[sandbox] blocked network access to ${decision.host}:${decision.port}`);
@@ -457,7 +460,7 @@ export class SessionSandbox {
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
     this.tcpProxy ??= startEgressProxy({ port: 0 }, {
-      isAllowed: (host) => this.egressAllowed(host),
+      isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {
         this.options.onEgress?.(decision);
         if (!decision.allowed) this.options.log?.(`[sandbox] blocked network access to ${decision.host}:${decision.port}`);

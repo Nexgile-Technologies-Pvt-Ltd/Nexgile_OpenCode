@@ -5,6 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { createServer, type Server } from 'http'
+import net from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
@@ -12,6 +14,8 @@ import {
   DEFAULT_ALLOWED_DOMAINS,
   DEFAULT_SANDBOX_SETTINGS,
   egressAllowListFromEnv,
+  egressLimitEntriesFromEnv,
+  egressPortAllowed,
   forcedSandboxSettings,
   intersectDomainPatterns,
   isSandboxForced,
@@ -220,5 +224,115 @@ describe('getSandboxSettings and setSandboxSettings (the settings channels)', ()
     // Back on the desktop (the variable gone) the stored choices read as the person's own
     delete process.env.NEXGILE_SANDBOX_REQUIRED
     expect(storage.getSandboxSettings()).toEqual({ ...DEFAULT_SANDBOX_SETTINGS, enabled: true, network: 'blocked', allowedDomains: ['github.com', 'evil.test'] })
+  })
+})
+
+describe('ports in the forced allow-list (#474)', () => {
+  it('egressLimitEntriesFromEnv keeps the port each entry names', () => {
+    expect(egressLimitEntriesFromEnv({})).toBeNull()
+    expect(egressLimitEntriesFromEnv({ NEXGILE_EGRESS_ALLOWED_DOMAINS: '' })).toEqual([])
+    expect(egressLimitEntriesFromEnv({
+      NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com, host.docker.internal:4112,HOST.docker.internal:4110,*.example.com:8443,https://x.test:9000/path,bad host,host.docker.internal:4112,y.test:0,z.test:70000',
+    })).toEqual([
+      { pattern: 'github.com', port: null },
+      { pattern: 'host.docker.internal', port: 4112 },
+      { pattern: 'host.docker.internal', port: 4110 },
+      { pattern: '*.example.com', port: 8443 },
+      { pattern: 'x.test', port: 9000 },
+    ])
+  })
+
+  it('a host named only with ports is reached on those ports alone, and only in forced mode', () => {
+    const env = { ...FORCED, NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com,host.docker.internal:4112,host.docker.internal:4110,*.example.com:8443' }
+    expect(egressPortAllowed('host.docker.internal', 4110, env)).toBe(true)
+    expect(egressPortAllowed('host.docker.internal', 4112, env)).toBe(true)
+    // The ports dev170 reached on #474: platform-api's listeners and the fake model's control routes
+    for (const port of [4100, 4101, 4120, 9500, 80, 443]) expect(egressPortAllowed('HOST.docker.internal.', port, env)).toBe(false)
+    expect(egressPortAllowed('api.example.com', 8443, env)).toBe(true)
+    expect(egressPortAllowed('api.example.com', 443, env)).toBe(false)
+    // A host named without a port is not limited here (the gateway keeps it to 80 and 443)
+    expect(egressPortAllowed('github.com', 22, env)).toBe(true)
+    // A host named both ways keeps every port, as before
+    expect(egressPortAllowed('host.docker.internal', 4101, { ...env, NEXGILE_EGRESS_ALLOWED_DOMAINS: `${env.NEXGILE_EGRESS_ALLOWED_DOMAINS},host.docker.internal` })).toBe(true)
+    // A host not on the list is the host check's to refuse, not this one's
+    expect(egressPortAllowed('evil.test', 4101, env)).toBe(true)
+    // The desktop and a runner without the list are untouched
+    expect(egressPortAllowed('host.docker.internal', 4101, { NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS })).toBe(true)
+    expect(egressPortAllowed('host.docker.internal', 4101, FORCED)).toBe(true)
+  })
+
+  describe('through a session sandbox\'s own proxy', () => {
+    const saved = { required: process.env.NEXGILE_SANDBOX_REQUIRED, list: process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS }
+    const servers: Server[] = []
+    let open: number
+    let closed: number
+    let sandbox: SessionSandbox | null = null
+
+    const listen = (name: string) => new Promise<number>((done) => {
+      const server = createServer((_req, res) => res.end(`hello from ${name}`))
+      servers.push(server)
+      server.listen(0, '127.0.0.1', () => done((server.address() as net.AddressInfo).port))
+    })
+
+    /** GET through the proxy on a raw socket (Bun's http.request would connect to the target itself). */
+    const viaProxy = (proxyPort: number, port: number) => new Promise<{ status: number; blocked: boolean; body: string }>((done) => {
+      const socket = net.connect(proxyPort, '127.0.0.1')
+      const chunks: Buffer[] = []
+      const finish = () => {
+        clearTimeout(timer)
+        socket.destroy()
+        const text = Buffer.concat(chunks).toString('latin1')
+        const [head = '', body = ''] = text.split('\r\n\r\n')
+        done({ status: Number(/^HTTP\/1\.[01] (\d{3})/.exec(head)?.[1] ?? 0), blocked: /^x-nexgile-sandbox: blocked/im.test(head), body })
+      }
+      const timer = setTimeout(finish, 5000)
+      socket.on('connect', () => socket.write(`GET http://127.0.0.1:${port}/ HTTP/1.1\r\nhost: 127.0.0.1:${port}\r\nconnection: close\r\n\r\n`))
+      socket.on('data', (chunk: Buffer) => chunks.push(chunk))
+      socket.on('end', finish)
+      socket.on('close', finish)
+      socket.on('error', finish)
+    })
+
+    const proxyFor = async (list: string) => {
+      process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+      process.env.NEXGILE_EGRESS_ALLOWED_DOMAINS = list
+      await sandbox?.dispose()
+      sandbox = new SessionSandbox({
+        sessionId: 'ports',
+        // The person's list names the host; forced mode keeps it within the workspace's list
+        loadSettings: () => normalizeSandboxSettings({ allowedDomains: ['127.0.0.1'] }),
+        detectBackend: async () => ({ kind: null, supportsLimitedNetwork: false, reason: 'not needed for the proxy' }),
+      })
+      return sandbox.getEgressProxyPort()
+    }
+
+    beforeEach(async () => {
+      open = await listen('open')
+      closed = await listen('closed')
+    })
+    afterEach(async () => {
+      await sandbox?.dispose()
+      sandbox = null
+      for (const server of servers.splice(0)) server.close()
+      for (const [name, value] of [['NEXGILE_SANDBOX_REQUIRED', saved.required], ['NEXGILE_EGRESS_ALLOWED_DOMAINS', saved.list]] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    })
+
+    it('refuses a port the list does not name for that host', async () => {
+      const proxy = await proxyFor(`127.0.0.1:${open}`)
+      expect(await viaProxy(proxy, open)).toEqual({ status: 200, blocked: false, body: 'hello from open' })
+      const refused = await viaProxy(proxy, closed)
+      expect(refused.status).toBe(403)
+      expect(refused.blocked).toBe(true)
+      expect(refused.body).not.toContain('hello from closed')
+    })
+
+    it('lets every port through for a host the list names without a port, as before', async () => {
+      const proxy = await proxyFor('127.0.0.1')
+      expect((await viaProxy(proxy, open)).body).toBe('hello from open')
+      expect((await viaProxy(proxy, closed)).body).toBe('hello from closed')
+    })
   })
 })
