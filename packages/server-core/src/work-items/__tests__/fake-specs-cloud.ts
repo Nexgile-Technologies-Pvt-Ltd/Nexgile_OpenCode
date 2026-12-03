@@ -1,5 +1,5 @@
 /**
- * A fake Nexgile Cloud for HND-03's tests: HND-01's Specs MCP server (the ten tools, built with the SDK's `McpServer`
+ * A fake Nexgile Cloud for HND-03's tests: HND-01's Specs MCP server (every tool, built with the SDK's `McpServer`
  * and `WebStandardStreamableHTTPServerTransport`, one server per request as platform-api runs it: stateless, JSON
  * answers) and HND-06's OAuth 2.1 endpoints (metadata, an authorize that approves at once, token with rotation,
  * revoke). It is a Web-standard `handle(Request): Promise<Response>`, so `Bun.serve` (unit tests,
@@ -447,6 +447,10 @@ export class FakeSpecsCloud {
         return refuse('not_found', 'No such document.')
       case 'suggest_spec_change':
         return refuse('not_found', 'No such document.')
+      // SAG-02's knowledge tools: the desktop's Work items never call them, and this cloud has no knowledge files
+      case 'search_knowledge':
+      case 'read_knowledge_file':
+        return refuse('not_found', 'No knowledge files.')
     }
   }
 }
