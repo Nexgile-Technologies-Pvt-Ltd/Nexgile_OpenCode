@@ -6,7 +6,7 @@
  *   after the principal and token-scope checks and before the input is read, except the routes of
  *   `LEGAL_EXEMPT_ROUTES` (what the acceptance screen calls, and sign-out).
  * - The runner gateway's WebSocket upgrade (modules/gateway) calls it before the connection opens, so no RPC goes
- *   through. HND-01's `/mcp` calls it before any tool call once it exists.
+ *   through. HND-01's `POST /mcp` is a binder route (auth `oauth`), so it is checked before any tool runs.
  *
  * It applies to a person: a session, an OAuth client acting for its person (HND-06) and a personal API token (PLT-14)
  * act as that person. A service token is an organisation's machine (its creator may leave), and runners, operators and
