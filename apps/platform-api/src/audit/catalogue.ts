@@ -157,7 +157,8 @@ const StatusProposalDetails = z.strictObject({
  */
 const CloudRunDetails = z.strictObject({
   runId: Uuid,
-  item: WorkItemDetails.shape.item,
+  /** The work item's key; absent for a cloud task's run (`startCloudTask` without an item), which has no target either. */
+  item: WorkItemDetails.shape.item.optional(),
   status: z.enum(CLOUD_RUN_STATUSES),
   source: z.enum(['person', 'automation']),
   workspaceId: Uuid.optional(),
@@ -1269,11 +1270,11 @@ export const AUDIT_ACTIONS = {
     description: "Someone asked for a connected repository's open and recently merged pull requests to be read again (Re-scan).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
-  // HND-02: Run in cloud (ids, the item's key, status, codes and amounts; never the brief, task or thread text).
+  // HND-02: Run in cloud (ids, the item's key, status, codes and amounts; never the brief, task, prompt or thread text).
   'work_item.cloud_run_requested': {
     targetType: 'work_item',
     details: CloudRunDetails,
-    description: 'Someone asked for a cloud run of a work item (Run in cloud, or an automation): its workspace, repository, budget and mode.',
+    description: 'Someone asked for a cloud run of a work item (Run in cloud, or an automation), or an automation started a cloud task (no item, so no target): its workspace, repository, budget and mode.',
     sample: {
       runId: '01a2273d-97a2-7000-9e62-918f72541cb1',
       item: 'NEX-12',

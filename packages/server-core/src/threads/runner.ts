@@ -1805,6 +1805,8 @@ export class ThreadRunner {
         ...((thread.profile?.effort ?? settings.threads.effort) ? { thinkingLevel: thread.profile?.effort ?? settings.threads.effort } : {}),
         // Auto mode: each action that would ask is screened instead (Guarded); off: the person's own default.
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
+        // HND-02: an automation's cloud task uses only the sources its restrictions allow
+        ...(thread.sources ? { enabledSourceSlugs: [...thread.sources] } : {}),
       })
       sessionId = session.id
     } catch (error) {
@@ -1877,8 +1879,8 @@ export class ThreadRunner {
       doneWhen: thread.doneWhen,
       ...(place.kind === 'worktree'
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
-        // HND-02: a work item thread's PR title starts with the item's key.
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}) } }) }
+        // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}) } }) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,

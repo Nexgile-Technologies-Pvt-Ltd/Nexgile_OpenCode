@@ -11,6 +11,9 @@
  * 2. Name (defaults to the first repository's name) and time zone (preset to the browser's), then Create: one
  *    `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
  *
+ * Opened with `?repository=owner/name&returnTo=<path>` (HND-02's Run in cloud dialog), the repository is chosen when
+ * the organisation has it, and Create and Cancel go back to that page (Create adds `workspace=<id>`).
+ *
  * The rules are in `new-workspace.ts`; names other people chose are React text (`nameProps`).
  */
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
@@ -33,11 +36,14 @@ import {
   accountInitials,
   checkWorkspaceName,
   NAME_FAULT_KEYS,
+  afterCreatePath,
   nameAfterSelection,
   NewWorkspaceForm,
+  newWorkspaceRequest,
   presetTimeZone,
   RepositoryBrowser,
   RepositorySelection,
+  requestedRepository,
   timeZoneChoices,
   type CreateProblem,
   type NameState,
@@ -192,6 +198,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const [attempt, setAttempt] = useState(0)
   const [current, setCurrent] = useState<string | null>(null)
   const [selection, setSelection] = useState(() => new RepositorySelection())
+  const chosenRef = useRef(selection)
+  chosenRef.current = selection
   const [name, setName] = useState<NameState>({ value: '', edited: false })
   const [nameTouched, setNameTouched] = useState(false)
   const preset = useMemo(() => presetTimeZone(), [])
@@ -202,8 +210,34 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const [problem, setProblem] = useState<CreateProblem | null>(null)
   const [syncNote, setSyncNote] = useState<AgentsProblem | null>(null)
   const [browser] = useState(() => new RepositoryBrowser({ client, orgId: org.orgId }))
+  const [request] = useState(() => newWorkspaceRequest(typeof window === 'undefined' ? '' : window.location.search))
+  const backPath = request.returnTo ?? agentsPath(org.slug)
 
   useEffect(() => () => browser.dispose(), [browser])
+
+  // `?repository=owner/name`: chosen once the installations are read, on its installation (nothing happens when the
+  // organisation does not have it, or the person chose something first)
+  const preselected = useRef(false)
+  const loaded = installations !== null
+  useEffect(() => {
+    const wanted = request.repository
+    if (!mayCreate || !wanted || !loaded) return
+    let live = true
+    client.call('repositories.list', { params: { orgId: org.orgId }, query: { query: wanted, limit: 100 } }).then(
+      (page) => {
+        const repo = requestedRepository(page.items, wanted)
+        if (!live || !repo || preselected.current || chosenRef.current.size > 0) return
+        preselected.current = true
+        const next = chosenRef.current.toggle(repo)
+        setSelection(next)
+        setName(name => nameAfterSelection(name, next))
+        setCurrent(repo.installationId)
+        void browser.selectInstallation(repo.installationId)
+      },
+      () => undefined,
+    )
+    return () => { live = false }
+  }, [client, org.orgId, mayCreate, request.repository, loaded, browser])
 
   // A 429 holds Create for its Retry-After: show the page again when the wait is over
   const [, setTick] = useState(0)
@@ -265,7 +299,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
       workspacesStoreFor(org.orgId).upsert(outcome.workspace)
-      navigateShell(workspacePath(org.slug, outcome.workspace.id))
+      navigateShell(afterCreatePath(request.returnTo, outcome.workspace.id, workspacePath(org.slug, outcome.workspace.id)))
       return
     }
     if (outcome.kind === 'failed') setProblem(outcome.problem)
@@ -304,7 +338,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
       <PageColumn wide>
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('cloud.newWorkspace.title')}</h1>
         <Notice>{t('cloud.common.notAllowed')}</Notice>
-        <SecondaryButton className="self-start" onClick={() => navigateShell(agentsPath(org.slug))}>{t('cloud.newWorkspace.back')}</SecondaryButton>
+        <SecondaryButton className="self-start" onClick={() => navigateShell(backPath)}>{t('cloud.newWorkspace.back')}</SecondaryButton>
       </PageColumn>
     )
   }
@@ -413,7 +447,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
             <PrimaryButton type="submit" disabled={!ready} aria-disabled={!ready} aria-describedby={selection.size === 0 ? `${id}-needs` : undefined}>
               {creating ? t('cloud.newWorkspace.creating') : t('cloud.newWorkspace.create')}
             </PrimaryButton>
-            <SecondaryButton onClick={() => navigateShell(agentsPath(org.slug))}>{t('cloud.common.cancel')}</SecondaryButton>
+            <SecondaryButton onClick={() => navigateShell(backPath)}>{t('cloud.common.cancel')}</SecondaryButton>
           </div>
         </form>
       </section>

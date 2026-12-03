@@ -20,7 +20,7 @@ import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadProjectById, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import { newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
-import type { StartWorkItemThreadRequest, WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
+import { NO_PULL_REQUEST_RULE, type StartWorkItemThreadRequest, type WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadsService } from './service'
@@ -254,8 +254,12 @@ describe('startWorkItemThread: the thread', () => {
       if (!made.ok) throw new Error(made.code)
       expect(loadProjectById(root, made.projectId)!.config).toMatchObject({ name: 'acme/docs', threadsOpenPullRequests: false })
       const thread = allThreads()[0]!
-      // The project's landing: a pull request only when the person asks for one
-      expect(sessions.sent.find(s => s.sessionId === thread.sessionId)!.text).toContain('Open a pull request only when the person asks for one')
+      expect(thread.noPullRequest).toBe(true)
+      // Its task says to open none, and no landing rules are given (M3: per thread, whatever the project says)
+      const first = sessions.sent.find(s => s.sessionId === thread.sessionId)!.text
+      expect(first).toContain(NO_PULL_REQUEST_RULE)
+      expect(first).not.toContain('## Pull requests')
+      expect(first).not.toContain('starts with "NEX-3: "')
     } finally {
       removeTrustedFolder(other)
     }
@@ -273,6 +277,68 @@ describe('startWorkItemThread: the thread', () => {
     expect(thread.mode).toBe('chat')
     // A Chat thread works in the folder and opens no pull request
     expect(result.branch).toBeUndefined()
+  })
+})
+
+describe('startWorkItemThread: a cloud task, no pull request, sources (startCloudTask)', () => {
+  const TASK = { runId: 'run_task_1', prompt: 'Update the dependencies\n\nRun the tests after each update.', repository: 'acme/shop', requestedBy: 'Automation Bot' }
+
+  it('a task with no work item is a thread titled by its prompt\'s first line, with the run on its record', async () => {
+    const result = await service.startWorkItemThread('ws', { folder, task: TASK })
+    if (!result.ok) throw new Error(`refused: ${result.code} ${result.message}`)
+    const thread = allThreads().find(th => th.id === result.threadId)!
+    expect(thread.title).toBe('Update the dependencies')
+    expect(thread.cloudTask).toEqual({ runId: 'run_task_1' })
+    expect(thread.workItem).toBeUndefined()
+    expect(thread.doneWhen).toEqual([])
+    expect(thread.task).toContain('Run the tests after each update.')
+    expect(thread.task).toContain('runs as Automation Bot')
+    // no work item line under its card
+    const slug = projects()[0]!.config.slug
+    expect(readProjectChat(root, slug).some(e => e.kind === 'event' && e.event === 'work_item_run')).toBe(false)
+    // its first message has the project's landing rules, without a key prefix
+    const first = sessions.sent.find(s => s.sessionId === thread.sessionId)!.text
+    expect(first).toContain('## Pull requests')
+    // the same run again answers the same thread
+    expect(await service.startWorkItemThread('ws', { folder, task: TASK })).toEqual(result)
+    expect(allThreads()).toHaveLength(1)
+    // and it tells the platform its changes like a work item thread
+    service.workItemEvents?.changed('ws', result.projectId)
+    expect(emitted.map(e => e.runId)).toContain('run_task_1')
+  })
+
+  it('openPullRequest false: the thread opens none in a project that opens them; sources limit its session', async () => {
+    createProject(root, { name: 'Shop', workingDirectory: folder })
+    const result = await service.startWorkItemThread('ws', { folder, task: TASK, openPullRequest: false, enabledSourceSlugs: ['linear', 'linear', 'github'], mode: 'chat' })
+    if (!result.ok) throw new Error(result.code)
+    const thread = allThreads()[0]!
+    expect(thread.noPullRequest).toBe(true)
+    expect(thread.sources).toEqual(['linear', 'github'])
+    expect(thread.mode).toBe('chat')
+    expect(thread.task).toContain(NO_PULL_REQUEST_RULE)
+    const session = sessions.created.find(c => c.id === thread.sessionId)!
+    expect(session.enabledSourceSlugs).toEqual(['linear', 'github'])
+    // without sources the session keeps its default
+    const item = await start({ input: input({ item: { ...ITEM, runId: 'run_src' } }) })
+    if (!item.ok) throw new Error(item.code)
+    const other = allThreads().find(th => th.id === item.threadId)!
+    expect(other.sources).toBeUndefined()
+    expect(sessions.created.find(c => c.id === other.sessionId)!.enabledSourceSlugs).toBeUndefined()
+  })
+
+  it('a request with both an item and a task, a task without its prompt, or bad sources is invalid input', async () => {
+    const cases: Array<Partial<StartWorkItemThreadRequest>> = [
+      { task: TASK },
+      { input: undefined, task: { ...TASK, prompt: '  ' } },
+      { input: undefined, task: { ...TASK, runId: '' } },
+      { enabledSourceSlugs: Array.from({ length: 101 }, (_, i) => `s${i}`) },
+      { enabledSourceSlugs: [''] },
+    ]
+    for (const request of cases) {
+      const answer = await start(request)
+      expect(answer).toMatchObject({ ok: false, code: 'invalid_input' })
+    }
+    expect(allThreads()).toHaveLength(0)
   })
 })
 

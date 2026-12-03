@@ -1,0 +1,193 @@
+/**
+ * Run in cloud on a work item (HND-02 step 8), without React: what the button says, the dialog's choices and checks, the
+ * words of a refused request and of a run's end, and who sees Stop. `RunInCloudButton`, `RunInCloudDialog` and
+ * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
+ */
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, isActiveCloudRunStatus, type CloudRun, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
+import { codeOf, statusOf } from '../../shell/errors'
+import { newWorkspacePath, workspacePath } from '../../cloud/agents/agents-model'
+import { workItemPath } from '../paths'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** How often the panel reads an active run again (the item's own events also read it). */
+export const CLOUD_RUN_POLL_MS = 5_000
+
+/** The words of each status in the panel (announced politely when it changes). */
+export const RUN_STATUS_KEYS: Readonly<Record<CloudRunStatus, string>> = {
+  queued: 'specs.cloudRun.status.queued',
+  starting: 'specs.cloudRun.status.starting',
+  running: 'specs.cloudRun.status.running',
+  needs_you: 'specs.cloudRun.status.needsYou',
+  finished: 'specs.cloudRun.status.finished',
+  failed: 'specs.cloudRun.status.failed',
+  stopped: 'specs.cloudRun.status.stopped',
+  refused: 'specs.cloudRun.status.refused',
+}
+
+export interface RunButtonState {
+  /** `view` while the item has an active run: the button opens the run instead. */
+  kind: 'run' | 'view'
+  disabled: boolean
+  /** Why it is disabled (the button's description). */
+  reasonKey: string | null
+}
+
+/**
+ * The button on the item: **View run** while a run is active (for anyone who sees the item), else **Run in cloud**,
+ * disabled with its reason for a Done or Canceled item and for someone who may not change the item.
+ */
+export function runButtonState(input: { status: WorkItemStatus; canWrite: boolean; activeRunId: string | null }): RunButtonState {
+  if (input.activeRunId) return { kind: 'view', disabled: false, reasonKey: null }
+  if (input.status === 'done' || input.status === 'canceled') return { kind: 'run', disabled: true, reasonKey: 'specs.cloudRun.button.closed' }
+  if (!input.canWrite) return { kind: 'run', disabled: true, reasonKey: 'specs.cloudRun.button.noRights' }
+  return { kind: 'run', disabled: false, reasonKey: null }
+}
+
+/** The person's workspaces that hold `repositoryId`. */
+export function workspacesFor(options: Pick<CloudRunOptions, 'workspaces'>, repositoryId: string): CloudRunOptions['workspaces'] {
+  return options.workspaces.filter(w => w.repositories.includes(repositoryId))
+}
+
+export interface DialogChoice {
+  workspaceId: string
+  repositoryId: string
+}
+
+/**
+ * The dialog's first choice: the default workspace (the person's most recently used one that holds a repository of the
+ * project) and the first of the project's repositories it holds; without a workspace, the project's first repository.
+ */
+export function firstChoice(options: Pick<CloudRunOptions, 'workspaces' | 'defaultWorkspaceId' | 'repositories'>): DialogChoice {
+  const workspace = options.workspaces.find(w => w.id === options.defaultWorkspaceId) ?? options.workspaces[0]
+  const repositoryId = options.repositories.find(r => workspace?.repositories.includes(r.id))?.id ?? options.repositories[0]?.id ?? ''
+  return { workspaceId: workspace?.id ?? '', repositoryId }
+}
+
+/** After the repository changed: the workspace stays when it holds it, else the first that does (or none). */
+export function workspaceAfterRepository(options: Pick<CloudRunOptions, 'workspaces' | 'defaultWorkspaceId'>, repositoryId: string, workspaceId: string): string {
+  const holding = workspacesFor(options, repositoryId)
+  if (holding.some(w => w.id === workspaceId)) return workspaceId
+  return (holding.find(w => w.id === options.defaultWorkspaceId) ?? holding[0])?.id ?? ''
+}
+
+/** The budget as typed: a number above 0 and at most `max` (USD), else the words saying so. */
+export function parseBudget(text: string, max: number): { value: number } | { problem: SpecsProblem } {
+  const value = Number(text.trim().replace(',', '.'))
+  if (text.trim() === '' || !Number.isFinite(value) || value <= 0 || value > max) return { problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max } } }
+  return { value: Math.round(value * 100) / 100 }
+}
+
+/** A refusal of the create route, with what the dialog offers next. */
+export interface CreateProblem extends SpecsProblem {
+  /** `view`: the item has a run (open it); `takeOver`: assigned to someone else; `force`: start although it waits. */
+  next?: 'view' | 'takeOver' | 'force'
+  /** The active run (409 `run_active`). */
+  runId?: string
+}
+
+function details(error: unknown): Record<string, unknown> {
+  const d = (error as { details?: unknown } | null)?.details
+  return d && typeof d === 'object' && !Array.isArray(d) ? (d as Record<string, unknown>) : {}
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
+/** The words of a refused Run in cloud, and what the dialog offers next. */
+export function createProblem(error: unknown): CreateProblem {
+  const code = codeOf(error)
+  const d = details(error)
+  switch (code) {
+    case 'run_active':
+      return { key: 'specs.cloudRun.errors.runActive', next: 'view', ...(str(d.runId) ? { runId: str(d.runId)! } : {}) }
+    case 'assigned_to_other':
+      return str(d.assigneeName) ? { key: 'specs.cloudRun.errors.assignedToOther', values: { name: str(d.assigneeName)! }, next: 'takeOver' } : { key: 'specs.cloudRun.errors.assignedToSomeone', next: 'takeOver' }
+    case 'waits_for_open': {
+      const keys = Array.isArray(d.keys) ? d.keys.filter((k): k is string => typeof k === 'string') : []
+      return { key: 'specs.cloudRun.errors.waitsForOpen', values: { keys: keys.join(', ') }, next: 'force' }
+    }
+    case 'item_closed':
+      return { key: 'specs.cloudRun.errors.itemClosed' }
+    case 'budget_invalid':
+      return { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: typeof d.max === 'number' ? d.max : '' } }
+    case 'feature_disabled':
+      return { key: 'specs.cloudRun.errors.featureDisabled' }
+    case 'quota_exceeded':
+      if (d.limitKey === CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY) return { key: 'specs.cloudRun.errors.dailyBudget', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
+      if (d.limitKey === CLOUD_RUN_ACTIVE_LIMIT_KEY) return { key: 'specs.cloudRun.errors.activeRuns', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
+      return { key: 'specs.cloudRun.errors.quotaExceeded' }
+    case 'rate_limited':
+      return { key: 'specs.cloudRun.errors.rateLimited' }
+    case 'forbidden':
+      return { key: 'specs.cloudRun.errors.workspaceForbidden', notAllowed: true }
+    case 'not_found':
+      return { key: 'specs.cloudRun.errors.workspaceNotFound', gone: true }
+    case 'validation_failed':
+      return { key: 'specs.cloudRun.errors.repositoryNotInWorkspace' }
+  }
+  if (statusOf(error) === 429) return { key: 'specs.cloudRun.errors.rateLimited' }
+  return specsProblem(error)
+}
+
+/** Why a run ended (its `errorCode`), in words; null for a run that did not end on an error. */
+export function runEndKey(run: Pick<CloudRun, 'status' | 'errorCode'>): string | null {
+  if (run.status !== 'failed' && run.status !== 'stopped' && run.status !== 'refused') return null
+  if (run.errorCode && Object.hasOwn(CLOUD_RUN_ERRORS, run.errorCode)) return CLOUD_RUN_ERRORS[run.errorCode as keyof typeof CLOUD_RUN_ERRORS]
+  return 'specs.cloudRun.errors.other'
+}
+
+/**
+ * Who sees **Stop** on an active run: the person who asked, and an Admin or owner of the project (`members.manage`).
+ * The workspace's owner may stop it too; the route decides, and refuses anyone else with 403.
+ */
+export function canStop(run: Pick<CloudRun, 'status' | 'requestedBy'>, me: string, allowed: readonly string[]): boolean {
+  return isActiveCloudRunStatus(run.status) && (run.requestedBy === me || allowed.includes('members.manage'))
+}
+
+/** The run's workspace (WEB-05), which opens on the project of its main repository, where the thread's card is. */
+export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'threadId'>): string | null {
+  return run.threadId && run.workspaceName !== null ? workspacePath(orgSlug, run.workspaceId) : null
+}
+
+/** An amount in USD as the panel shows it: two decimals, more only below a cent. */
+export function usd(amount: number): string {
+  return amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)
+}
+
+/** The newest active run of a list (newest first), or null. */
+export function activeRunOf(runs: readonly CloudRun[]): CloudRun | null {
+  return runs.find(r => isActiveCloudRunStatus(r.status)) ?? null
+}
+
+/** The item page's query that opens the dialog (the way back from a new workspace). */
+export const RUN_IN_CLOUD_PARAM = 'runInCloud'
+/** The workspace WEB-04 just created, added to the way back (the dialog picks it). */
+export const CREATED_WORKSPACE_PARAM = 'workspace'
+
+/** The item page with the dialog open. */
+export function runInCloudHref(orgSlug: string, projectKey: string, itemKey: string): string {
+  return `${workItemPath(orgSlug, projectKey, itemKey)}?${RUN_IN_CLOUD_PARAM}=1`
+}
+
+/** Whether the address asks for the dialog, and the workspace to pick (a workspace created for it). */
+export function runInCloudRequest(search: string): { open: boolean; workspaceId: string | null } {
+  const params = new URLSearchParams(search)
+  if (params.get(RUN_IN_CLOUD_PARAM) !== '1') return { open: false, workspaceId: null }
+  const workspaceId = params.get(CREATED_WORKSPACE_PARAM)
+  return { open: true, workspaceId: workspaceId && /^[0-9a-f-]{36}$/i.test(workspaceId) ? workspaceId : null }
+}
+
+/** **Create a workspace**: WEB-04's page with the repository chosen, coming back to this item with the dialog open. */
+export function createWorkspaceHref(orgSlug: string, projectKey: string, itemKey: string, repository: string | null): string {
+  return newWorkspacePath(orgSlug, { ...(repository ? { repository } : {}), returnTo: runInCloudHref(orgSlug, projectKey, itemKey) })
+}
+
+/** The first choice, preferring a workspace the person just created when it holds a repository of the project. */
+export function choiceFor(options: Pick<CloudRunOptions, 'workspaces' | 'defaultWorkspaceId' | 'repositories'>, preferWorkspaceId: string | null): DialogChoice {
+  const preferred = preferWorkspaceId ? options.workspaces.find(w => w.id === preferWorkspaceId) : undefined
+  return firstChoice(preferred ? { ...options, defaultWorkspaceId: preferred.id } : options)
+}
+
+/** What the run spent against its budget, in USD words' values. */
+export function costValues(run: Pick<CloudRun, 'spentUsd' | 'budgetUsd'>): { spent: string; budget: string } {
+  return { spent: usd(run.spentUsd ?? 0), budget: usd(run.budgetUsd) }
+}

@@ -856,7 +856,8 @@ requests and send their webhooks, and the routes); the web views in `apps/web/sr
 ## Cloud runs of work items
 
 `src/handoff/` is HND-02's Run in cloud: a work item runs as a thread in one of the person's cloud workspaces, on one
-repository of that workspace, and the item follows the thread. One row of `work_item_runs` (migration 0059) per run.
+repository of that workspace, and the item follows the thread. One row of `work_item_runs` (migrations 0059 and 0062)
+per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/run-in-cloud.md).
 
 - `handlers.ts`: `specs.cloudRuns.options` (the person's workspaces as owner or editor that hold a repository connected
   to the item's project, the default one, the budgets, the open items it waits for, the active run), `.create` (202,
@@ -889,6 +890,15 @@ repository of that workspace, and the item follows the thread. One row of `work_
   is the move to In review, and "finished without a pull request" is commented only by `handoff.resync` with `noPr`,
   `NO_PR_GRACE_MS` (a minute) later, when the run still has none. A pull request whose address names the run's
   repository is linked by its github.com address (`prLinkUrl`).
+- `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
+  with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
+  whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or
+  final). `permissionMode: 'safe'` runs mode `chat`, `ask` and `allow-all` mode `code`; `openPullRequest: false` opens
+  none; `enabledSourceSlugs` limits the thread's sources. The workspace is `workspaceId` or `runAs`'s most recently
+  used one holding a project repository (`workspaces.ts`, shared with the options route); without one they may work in
+  (owner or editor) it refuses with 403 `run_as_no_access`. The kill switch, the budget, the active runs and the day's
+  budget apply; an automation has no hourly rate. A task run's changes touch no item, and its audit rows have no
+  target and no `item`.
 - `store.ts` (rows, `runJson`), `limits.ts` (the counts under the lock), `env.ts` (the environment from the app's
   dependencies; `main.ts` configures it, registers the jobs, the sink, the resolver and the claim check).
 

@@ -21,6 +21,8 @@
  *   run's `error_message` and enqueues `handoff.resync` with `noPr`, which comments only when the run still has none.
  * - a pull request whose address names the run's repository (`/<owner>/<name>/pull/<n>`) is linked by its GitHub
  *   address, `https://github.com/<owner>/<name>/pull/<n>`, the address SPC-10 keeps for a pull request link.
+ * - a cloud task's run (`startCloudTask`, no item) takes the run's changes only; a finish without a pull request keeps
+ *   the summary as its `error_message`, with no comment to wait for.
  * Text from the thread (the summary, a blocked reason, a comment, the run's message) is masked and cut to 2,000
  * characters (`workItemSyncText`). A refusal of SPC-10 (a comment that looks like a secret, an item assigned to someone
  * else meanwhile) is logged and leaves the rest of the change applied.
@@ -127,26 +129,27 @@ function refusedChange(env: HandoffEnv, run: RunRow, what: string, err: unknown)
   env.logger.info('Cloud run: a change of the item was refused', { event: 'handoff.item_change_refused', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), change: what, code: err.code })
 }
 
-/** SPC-10's changes of one sync, as the run acting for its requester. */
+/** SPC-10's changes of one sync, as the run acting for its requester (a cloud task's run has no item to change). */
 async function applyToItem(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkItemSync): Promise<void> {
   const actor = runActor(run)
-  if (!actor) return
+  const itemId = run.workItemId
+  if (!actor || !itemId) return
   if (sync.linkPr) {
     try {
-      await addLink(tx, env.work, actor, run.workItemId, { kind: 'pull_request', url: sync.linkPr }, 'thread')
+      await addLink(tx, env.work, actor, itemId, { kind: 'pull_request', url: sync.linkPr }, 'thread')
     } catch (err) {
       refusedChange(env, run, 'link', err)
     }
   }
   if (sync.status && run.statusSync === 'on') {
-    if (await personChangedStatus(tx, run.workItemId, run.startedAt ?? run.createdAt)) {
+    if (await personChangedStatus(tx, itemId, run.startedAt ?? run.createdAt)) {
       await tx.named('handoff.runs.status_sync_off')`update work_item_runs set status_sync = 'off', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
       env.logger.info('Cloud run: a person set the status, the run no longer does', { event: 'handoff.status_sync_off', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run) })
     } else {
-      const item = await readItem(tx, run.workItemId)
+      const item = await readItem(tx, itemId)
       if (item && item.status !== 'done' && item.status !== 'canceled') {
         try {
-          await updateWorkItem(tx, env.work, actor, run.workItemId, { status: sync.status, ...(sync.blockedReason ? { blockedReason: sync.blockedReason } : {}) }, { ignoreVersion: true })
+          await updateWorkItem(tx, env.work, actor, itemId, { status: sync.status, ...(sync.blockedReason ? { blockedReason: sync.blockedReason } : {}) }, { ignoreVersion: true })
         } catch (err) {
           refusedChange(env, run, 'status', err)
         }
@@ -155,7 +158,7 @@ async function applyToItem(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkIt
   }
   if (sync.comment) {
     try {
-      await addComment(tx, env.work, actor, run.workItemId, { body: sync.comment })
+      await addComment(tx, env.work, actor, itemId, { body: sync.comment })
     } catch (err) {
       refusedChange(env, run, 'comment', err)
     }
@@ -210,7 +213,8 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     where id = ${run.id} and org_id = ${tx.orgId}`
   if (noPrCheck) {
     await tx.named('handoff.runs.no_pr_summary')`update work_item_runs set error_message = ${runText(change.summary)} where id = ${run.id} and org_id = ${tx.orgId}`
-    await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { runId: run.id, noPr: true }, dedupeKey: `handoff-no-pr:${run.id}:${at.getTime()}`, maxAttempts: 3, runAt: new Date(nowAt.getTime() + NO_PR_GRACE_MS) }, tx)
+    // a cloud task's run keeps the summary (its automation reads it) but has no item to comment on
+    if (run.workItemId) await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { runId: run.id, noPr: true }, dedupeKey: `handoff-no-pr:${run.id}:${at.getTime()}`, maxAttempts: 3, runAt: new Date(nowAt.getTime() + NO_PR_GRACE_MS) }, tx)
   } else if (prAfterFinish && run.status === 'finished') {
     // the summary kept for the comment that is no longer said
     await tx.named('handoff.runs.pr_after_finish')`update work_item_runs set error_message = null where id = ${run.id} and org_id = ${tx.orgId}`
@@ -234,7 +238,7 @@ export async function commentFinishedWithoutPr(env: HandoffEnv, tx: OrgTx, runId
   const run = await readRun(tx, runId, { lock: true })
   if (!run || run.status !== 'finished' || run.prUrl || (run.threadState !== 'finished' && run.threadState !== 'resolved')) return false
   const actor = runActor(run)
-  if (!actor) return false
+  if (!actor || !run.workItemId) return false
   try {
     await addComment(tx, env.work, actor, run.workItemId, { body: workItemNoPrComment(run.errorMessage) })
   } catch (err) {

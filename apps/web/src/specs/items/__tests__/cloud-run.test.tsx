@@ -1,0 +1,364 @@
+/**
+ * HND-02 step 8: Run in cloud on a work item, rendered with `react-dom/server` and the real English strings. The button
+ * reads View run while a run is active and is disabled with its reason for a closed item or someone who may not change
+ * it; the dialog's fields each have a label, its first choice is the person's default workspace, its budget check and
+ * refusals read as words with the way on (View run, Take over, Start anyway); the run panel announces its status
+ * politely, says "Status is now set by people", shows Stop only to the person who asked and to project Admins, and
+ * lists earlier runs.
+ */
+import { describe, expect, test } from 'bun:test'
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions } from '@nexgile/platform-client'
+import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
+import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
+import { newWorkspacePath } from '../../../cloud/agents/agents-model'
+import {
+  activeRunOf,
+  canStop,
+  choiceFor,
+  costValues,
+  createProblem,
+  createWorkspaceHref,
+  firstChoice,
+  openThreadHref,
+  parseBudget,
+  runButtonState,
+  runEndKey,
+  runInCloudHref,
+  runInCloudRequest,
+  usd,
+  workspaceAfterRepository,
+  workspacesFor,
+} from '../cloud-run-model'
+import { CloudRunPanelView } from '../CloudRunPanel'
+import { RunInCloudButton } from '../RunInCloudButton'
+import { createBody, initialFields, RunInCloudForm, type RunFields } from '../RunInCloudDialog'
+import { ME, OTHER } from './fixtures'
+
+const noop = () => {}
+const now = Date.parse('2026-12-03T12:00:00.000Z')
+const WS_A = '00000000-0000-4000-8000-00000000aa01'
+const WS_B = '00000000-0000-4000-8000-00000000aa02'
+const REPO_1 = '00000000-0000-4000-8000-00000000bb01'
+const REPO_2 = '00000000-0000-4000-8000-00000000bb02'
+const RUN_ID = '00000000-0000-4000-8000-00000000cc01'
+
+function options(overrides: Partial<CloudRunOptions> = {}): CloudRunOptions {
+  return {
+    workspaces: [
+      { id: WS_A, name: 'Alpha box', state: 'running', repositories: [REPO_1] },
+      { id: WS_B, name: 'Beta box', state: 'stopped', repositories: [REPO_1, REPO_2] },
+    ],
+    defaultWorkspaceId: WS_B,
+    repositories: [{ id: REPO_1, fullName: 'acme-dev/specs-demo', defaultBranch: 'main' }, { id: REPO_2, fullName: 'acme-dev/other', defaultBranch: 'trunk' }],
+    defaultBudgetUsd: 5,
+    maxBudgetUsd: 50,
+    openPullRequestDefault: true,
+    waitsForOpen: [],
+    activeRunId: null,
+    ...overrides,
+  }
+}
+
+function run(overrides: Partial<CloudRun> = {}): CloudRun {
+  return {
+    id: RUN_ID,
+    workItemId: '00000000-0000-4000-8000-00000000dd01',
+    itemKey: 'NEX-3',
+    taskTitle: null,
+    projectId: '00000000-0000-4000-8000-000000000501',
+    workspaceId: WS_A,
+    workspaceName: 'Alpha box',
+    repositoryId: REPO_1,
+    repository: 'acme-dev/specs-demo',
+    baseBranch: null,
+    requestedBy: ME,
+    requestedByName: 'Dana Owner',
+    source: 'person',
+    automationRunId: null,
+    budgetUsd: 5,
+    mode: 'code',
+    status: 'running',
+    statusSync: 'on',
+    threadState: 'working',
+    threadId: 'thread-1',
+    runnerProjectId: 'proj-1',
+    branch: 'nex-3-create-the-user-model',
+    prUrl: null,
+    spentUsd: 0.42,
+    errorCode: null,
+    errorMessage: null,
+    createdAt: '2026-12-03T11:50:00.000Z',
+    startedAt: '2026-12-03T11:51:00.000Z',
+    finishedAt: null,
+    updatedAt: '2026-12-03T11:55:00.000Z',
+    ...overrides,
+  }
+}
+
+/** Every `<label for>` names a control, and every select and input with an id has a label. */
+function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
+  const fors = new Set([...html.matchAll(/<label[^>]*for="([^"]+)"/g)].map(m => m[1]!))
+  const ids = new Set([...html.matchAll(/<(?:select|input|textarea|p)[^>]*id="([^"]+)"/g)].map(m => m[1]!))
+  const controls = [...html.matchAll(/<(select|input|textarea)[^>]*id="([^"]+)"/g)].map(m => m[2]!)
+  return { unlabelled: controls.filter(id => !fors.has(id)), dangling: [...fors].filter(id => !ids.has(id)) }
+}
+
+function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null } = {}): string {
+  const opts = overrides.options ?? options()
+  return render(
+    <RunInCloudForm
+      orgSlug="acme-dev"
+      projectKey="NEX"
+      itemKey="NEX-3"
+      options={opts}
+      values={{ ...initialFields(opts), ...overrides.values }}
+      budgetProblem={overrides.budgetProblem ?? null}
+      busy={false}
+      onChange={noop}
+    />,
+  )
+}
+
+function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean } = {}): string {
+  return render(<CloudRunPanelView orgSlug="acme-dev" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onStop={noop} />)
+}
+
+describe('the Run in cloud button', () => {
+  test('reads View run while a run is active, for anyone who sees the item', () => {
+    expect(runButtonState({ status: 'in_progress', canWrite: false, activeRunId: RUN_ID })).toEqual({ kind: 'view', disabled: false, reasonKey: null })
+    const html = render(<RunInCloudButton state={runButtonState({ status: 'in_progress', canWrite: true, activeRunId: RUN_ID })} onRun={noop} onView={noop} />)
+    expect(html).toContain('data-run-in-cloud="view"')
+    expect(textOf(html)).toBe(en('specs.cloudRun.button.view'))
+  })
+
+  test('is disabled with its reason for a Done or Canceled item and for someone who may not change it', () => {
+    for (const status of ['done', 'canceled'] as const) expect(runButtonState({ status, canWrite: true, activeRunId: null })).toEqual({ kind: 'run', disabled: true, reasonKey: 'specs.cloudRun.button.closed' })
+    expect(runButtonState({ status: 'ready', canWrite: false, activeRunId: null }).reasonKey).toBe('specs.cloudRun.button.noRights')
+    const html = render(<RunInCloudButton state={runButtonState({ status: 'done', canWrite: true, activeRunId: null })} onRun={noop} onView={noop} />)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="([^"]+)"/)
+    const described = /aria-describedby="([^"]+)"/.exec(html)![1]
+    expect(html).toContain(`id="${described}"`)
+    expect(textOf(html)).toContain(en('specs.cloudRun.button.closed'))
+  })
+
+  test('is enabled for an editor on an open item', () => {
+    const state = runButtonState({ status: 'ready', canWrite: true, activeRunId: null })
+    expect(state).toEqual({ kind: 'run', disabled: false, reasonKey: null })
+    const html = render(<RunInCloudButton state={state} onRun={noop} onView={noop} />)
+    expect(html).not.toContain('disabled=""')
+    expect(html).not.toContain('aria-describedby')
+  })
+})
+
+describe('the dialog', () => {
+  test('its first choice is the default workspace and the first project repository it holds; a new workspace wins', () => {
+    expect(firstChoice(options())).toEqual({ workspaceId: WS_B, repositoryId: REPO_1 })
+    expect(firstChoice(options({ defaultWorkspaceId: null }))).toEqual({ workspaceId: WS_A, repositoryId: REPO_1 })
+    expect(firstChoice(options({ workspaces: [], defaultWorkspaceId: null }))).toEqual({ workspaceId: '', repositoryId: REPO_1 })
+    expect(firstChoice(options({ workspaces: [], defaultWorkspaceId: null, repositories: [] }))).toEqual({ workspaceId: '', repositoryId: '' })
+    expect(choiceFor(options(), WS_A)).toEqual({ workspaceId: WS_A, repositoryId: REPO_1 })
+    // an id the options do not list (not the person's, or no project repository) is ignored
+    expect(choiceFor(options(), '00000000-0000-4000-8000-00000000ffff')).toEqual({ workspaceId: WS_B, repositoryId: REPO_1 })
+    expect(initialFields(options())).toEqual({ workspaceId: WS_B, repositoryId: REPO_1, baseBranch: '', budget: '5', mode: 'code', openPullRequest: true })
+  })
+
+  test('a repository change keeps the workspace when it holds it, else picks one that does', () => {
+    expect(workspacesFor(options(), REPO_2).map(w => w.id)).toEqual([WS_B])
+    expect(workspaceAfterRepository(options(), REPO_2, WS_A)).toBe(WS_B)
+    expect(workspaceAfterRepository(options(), REPO_1, WS_A)).toBe(WS_A)
+    expect(workspaceAfterRepository(options({ workspaces: [] }), REPO_2, WS_A)).toBe('')
+  })
+
+  test('the budget is a number above 0 and at most the maximum', () => {
+    for (const bad of ['', ' ', '0', '-1', 'abc', '50.01', 'Infinity']) expect(parseBudget(bad, 50)).toEqual({ problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } })
+    expect(parseBudget('5', 50)).toEqual({ value: 5 })
+    expect(parseBudget(' 2,5 ', 50)).toEqual({ value: 2.5 })
+    expect(parseBudget('50', 50)).toEqual({ value: 50 })
+    expect(parseBudget('1.234', 50)).toEqual({ value: 1.23 })
+  })
+
+  test('the body leaves an empty base branch out and carries Take over and Start anyway when agreed', () => {
+    const fields = { ...initialFields(options()), baseBranch: '  ' }
+    expect(createBody(fields, 5)).toEqual({ workspaceId: WS_B, repositoryId: REPO_1, budgetUsd: 5, mode: 'code', openPullRequest: true })
+    expect(createBody({ ...fields, baseBranch: ' release/1 ', mode: 'chat', openPullRequest: false }, 2.5, { takeOver: true, force: true })).toEqual({
+      workspaceId: WS_B,
+      repositoryId: REPO_1,
+      baseBranch: 'release/1',
+      budgetUsd: 2.5,
+      mode: 'chat',
+      openPullRequest: false,
+      takeOver: true,
+      force: true,
+    })
+  })
+
+  test('every field has a label; the workspace list holds the repository, and a stopped one says so', () => {
+    const html = form()
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    const text = textOf(html)
+    for (const key of ['repository', 'workspace', 'baseBranch', 'budget', 'mode', 'modeCode', 'modeChat', 'openPullRequest']) expect(text).toContain(en(`specs.cloudRun.dialog.${key}`))
+    expect(html).toMatch(new RegExp(`<option value="${WS_B}" selected="">`))
+    expect(text).toContain(en('specs.cloudRun.dialog.workspaceOption', { name: 'Beta box', state: en('cloud.workspace.state.stopped') }))
+    expect(html).toMatch(/<input type="checkbox" data-run-field="openPullRequest" checked=""\/>/)
+    expect(html).toMatch(/<input[^>]*data-run-mode="code" checked=""/)
+    expect(html).not.toMatch(/<input[^>]*data-run-mode="chat" checked=""/)
+    expect(text).toContain(en('specs.cloudRun.dialog.budgetHint', { max: 50 }))
+    // the other repository is held by Beta only
+    const other = form({ values: { repositoryId: REPO_2, workspaceId: WS_B } })
+    expect(other).not.toContain(`<option value="${WS_A}"`)
+  })
+
+  test('without a workspace holding the repository it says so; Create a workspace comes back to the dialog', () => {
+    const html = form({ options: options({ workspaces: [], defaultWorkspaceId: null }) })
+    expect(textOf(html)).toContain(en('specs.cloudRun.dialog.noWorkspace', { repository: 'acme-dev/specs-demo' }))
+    expect(html).not.toContain('data-run-field="workspace"')
+    const href = createWorkspaceHref('acme-dev', 'NEX', 'NEX-3', 'acme-dev/specs-demo')
+    expect(href).toBe('/o/acme-dev/agents/new?repository=acme-dev%2Fspecs-demo&returnTo=%2Fo%2Facme-dev%2Fspecs%2FNEX%2Fitems%2FNEX-3%3FrunInCloud%3D1')
+    expect(html).toContain(`href="${href.replace(/&/g, '&amp;')}"`)
+    // WEB-04's page reads it back: the repository, and where Create goes with the new workspace
+    const request = newWorkspaceRequest(href.slice(href.indexOf('?')))
+    expect(request).toEqual({ repository: 'acme-dev/specs-demo', returnTo: '/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1' })
+    const back = afterCreatePath(request.returnTo, WS_A, '/o/acme-dev/agents/w/x')
+    expect(back).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1&workspace=${WS_A}`)
+    expect(runInCloudRequest(back.slice(back.indexOf('?')))).toEqual({ open: true, workspaceId: WS_A })
+  })
+
+  test('a project without a connected repository points to its settings', () => {
+    const html = form({ options: options({ repositories: [], workspaces: [], defaultWorkspaceId: null }) })
+    expect(textOf(html)).toContain(en('specs.cloudRun.dialog.noRepositories'))
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/settings/repositories"')
+    expect(html).not.toContain('data-run-field')
+  })
+
+  test('open items it waits for are listed as text; a budget problem marks the field', () => {
+    const html = form({ options: options({ waitsForOpen: [{ key: 'NEX-1', title: '<img src=x onerror=alert(1)>', status: 'in_progress' }] }), budgetProblem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } })
+    expect(html).toContain('data-run-waits-for=""')
+    expect(html).not.toContain('<img')
+    expect(textOf(html)).toContain('NEX-1')
+    expect(html).toMatch(/<input[^>]*aria-invalid="true"[^>]*data-run-field="budget"/)
+    expect(textOf(html)).toContain(en('specs.cloudRun.errors.budgetInvalid', { max: 50 }))
+  })
+
+  test('refusals read as words with the way on', () => {
+    expect(createProblem({ status: 409, code: 'run_active', details: { runId: RUN_ID } })).toEqual({ key: 'specs.cloudRun.errors.runActive', next: 'view', runId: RUN_ID })
+    expect(createProblem({ status: 409, code: 'run_active' })).toEqual({ key: 'specs.cloudRun.errors.runActive', next: 'view' })
+    expect(createProblem({ status: 409, code: 'assigned_to_other', details: { assigneeName: 'Dana Owner' } })).toEqual({ key: 'specs.cloudRun.errors.assignedToOther', values: { name: 'Dana Owner' }, next: 'takeOver' })
+    expect(createProblem({ status: 409, code: 'assigned_to_other', details: { assigneeName: null } })).toEqual({ key: 'specs.cloudRun.errors.assignedToSomeone', next: 'takeOver' })
+    expect(createProblem({ status: 409, code: 'waits_for_open', details: { keys: ['NEX-1', 'NEX-2', 3] } })).toEqual({ key: 'specs.cloudRun.errors.waitsForOpen', values: { keys: 'NEX-1, NEX-2' }, next: 'force' })
+    expect(createProblem({ status: 409, code: 'item_closed' }).key).toBe('specs.cloudRun.errors.itemClosed')
+    expect(createProblem({ status: 422, code: 'budget_invalid', details: { max: 50 } })).toEqual({ key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } })
+    expect(createProblem({ status: 403, code: 'feature_disabled' }).key).toBe('specs.cloudRun.errors.featureDisabled')
+    expect(createProblem({ status: 402, code: 'quota_exceeded', details: { limitKey: CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, limit: 200, used: 198 } })).toEqual({ key: 'specs.cloudRun.errors.dailyBudget', values: { limit: 200 } })
+    expect(createProblem({ status: 402, code: 'quota_exceeded', details: { limitKey: CLOUD_RUN_ACTIVE_LIMIT_KEY, limit: 20 } })).toEqual({ key: 'specs.cloudRun.errors.activeRuns', values: { limit: 20 } })
+    expect(createProblem({ status: 402, code: 'quota_exceeded' }).key).toBe('specs.cloudRun.errors.quotaExceeded')
+    expect(createProblem({ status: 429, code: 'rate_limited' }).key).toBe('specs.cloudRun.errors.rateLimited')
+    expect(createProblem({ status: 429 }).key).toBe('specs.cloudRun.errors.rateLimited')
+    expect(createProblem({ status: 403, code: 'forbidden' })).toEqual({ key: 'specs.cloudRun.errors.workspaceForbidden', notAllowed: true })
+    expect(createProblem({ status: 404, code: 'not_found' })).toEqual({ key: 'specs.cloudRun.errors.workspaceNotFound', gone: true })
+    expect(createProblem({ status: 400, code: 'validation_failed' }).key).toBe('specs.cloudRun.errors.repositoryNotInWorkspace')
+    // a signed-out answer is the session's: nothing is shown
+    expect(createProblem({ status: 401, code: 'unauthenticated' }).silent).toBe(true)
+    for (const key of ['runActive', 'assignedToOther', 'assignedToSomeone', 'waitsForOpen', 'itemClosed', 'budgetInvalid', 'featureDisabled', 'dailyBudget', 'activeRuns', 'quotaExceeded', 'rateLimited', 'workspaceForbidden', 'workspaceNotFound', 'repositoryNotInWorkspace']) {
+      expect(en(`specs.cloudRun.errors.${key}`)).not.toBe(`specs.cloudRun.errors.${key}`)
+    }
+  })
+})
+
+describe('the run panel', () => {
+  test('shows status (announced politely), workspace, branch, cost and the way to the thread', () => {
+    const html = panel([run()])
+    expect(html).toMatch(/<span aria-live="polite"[^>]*data-run-status-text="">Running<\/span>/)
+    const text = textOf(html)
+    expect(text).toContain('Alpha box')
+    expect(text).toContain('nex-3-create-the-user-model')
+    expect(text).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.42', budget: '5.00' }))
+    expect(text).toContain('Dana Owner')
+    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}"`)
+    expect(html).toContain('data-run-open-thread=""')
+    // the heading takes the focus for View run
+    expect(html).toMatch(/<h2[^>]*tabindex="-1"/)
+    expect(render(<CloudRunPanelView orgSlug="acme-dev" runs={[]} me={ME} allowed={[]} now={now} onStop={noop} />)).toBe('')
+  })
+
+  test('Stop shows to the person who asked and to an Admin or owner of the project, not to another editor', () => {
+    expect(panel([run()])).toContain('data-run-stop=""')
+    expect(panel([run()], { me: OTHER, allowed: ALLOWED.editor })).not.toContain('data-run-stop')
+    expect(panel([run()], { me: OTHER, allowed: ALLOWED.admin })).toContain('data-run-stop=""')
+    expect(panel([run({ status: 'finished', finishedAt: '2026-12-03T11:59:00.000Z' })])).not.toContain('data-run-stop')
+    expect(textOf(panel([run()], { stopping: true }))).toContain(en('specs.cloudRun.panel.stopping'))
+    expect(canStop(run({ status: 'queued' }), ME, [])).toBe(true)
+    expect(canStop(run({ requestedBy: null }), ME, ['members.manage'])).toBe(true)
+    expect(canStop(run({ requestedBy: null }), ME, ['workItem.write'])).toBe(false)
+  })
+
+  test('says "Status is now set by people" once someone changed the status during the run', () => {
+    const html = panel([run({ statusSync: 'off' })])
+    expect(textOf(html)).toContain('Status is now set by people')
+    expect(panel([run()])).not.toContain('data-run-status-by-people')
+  })
+
+  test('a run that ended on an error says why, with its masked message as text; Stopped at its budget', () => {
+    const failed = panel([run({ status: 'failed', errorCode: 'thread_failed', errorMessage: 'Tests failed <img src=x>', finishedAt: '2026-12-03T11:59:00.000Z' })])
+    expect(textOf(failed)).toContain(en('specs.cloudRun.errors.threadFailed'))
+    expect(failed).toContain('Tests failed &lt;img src=x&gt;')
+    expect(failed).not.toContain('<img')
+    expect(textOf(panel([run({ status: 'stopped', errorCode: 'budget_reached', finishedAt: '2026-12-03T11:59:00.000Z' })]))).toContain('Stopped at its budget')
+    expect(runEndKey({ status: 'refused', errorCode: 'something_new' })).toBe('specs.cloudRun.errors.other')
+    expect(runEndKey({ status: 'refused', errorCode: 'constructor' })).toBe('specs.cloudRun.errors.other')
+    expect(runEndKey({ status: 'finished', errorCode: null })).toBeNull()
+    expect(runEndKey({ status: 'stopped', errorCode: 'stopped_by_person' })).toBe('specs.cloudRun.errors.stoppedByPerson')
+  })
+
+  test('a finished run shows its pull request, or its summary when it opened none', () => {
+    const withPr = panel([run({ status: 'finished', prUrl: 'https://github.com/acme-dev/specs-demo/pull/12', finishedAt: '2026-12-03T11:59:00.000Z' })])
+    expect(withPr).toContain('href="https://github.com/acme-dev/specs-demo/pull/12"')
+    expect(withPr).toContain('rel="noopener noreferrer"')
+    expect(textOf(withPr)).toContain('#12')
+    const noPr = panel([run({ status: 'finished', errorMessage: 'Nothing to change.', finishedAt: '2026-12-03T11:59:00.000Z' })])
+    expect(textOf(noPr)).toContain(en('specs.cloudRun.panel.noPullRequest', { summary: 'Nothing to change.' }))
+  })
+
+  test('earlier runs are listed, and a deleted workspace or person is named so', () => {
+    const older = run({ id: '00000000-0000-4000-8000-00000000cc02', status: 'stopped', errorCode: 'stopped_by_person', requestedBy: null, requestedByName: null, finishedAt: '2026-12-02T11:59:00.000Z', createdAt: '2026-12-02T11:00:00.000Z' })
+    const html = panel([run({ workspaceName: null, threadId: 'thread-2' }), older])
+    expect(html).toContain('data-run-history=""')
+    expect(html).toContain(`data-run-history-row="${older.id}"`)
+    const text = textOf(html)
+    expect(text).toContain(en('specs.cloudRun.panel.history', { count: 1 }))
+    expect(text).toContain(en('specs.cloudRun.panel.workspaceGone'))
+    expect(text).toContain(en('specs.cloudRun.panel.deletedUser'))
+    // the workspace is gone: no way to its thread
+    expect(html).not.toContain('data-run-open-thread')
+    expect(textOf(panel([run({ source: 'automation', requestedBy: null, requestedByName: null, automationRunId: '00000000-0000-4000-8000-00000000ee01' })]))).toContain(en('specs.cloudRun.panel.automation'))
+  })
+
+  test('the helpers: active run, Open thread, amounts', () => {
+    expect(activeRunOf([run({ status: 'finished' }), run({ id: 'b', status: 'needs_you' })])?.id).toBe('b')
+    expect(activeRunOf([run({ status: 'refused' })])).toBeNull()
+    expect(openThreadHref('acme-dev', run({ threadId: null }))).toBeNull()
+    expect(usd(0)).toBe('0.00')
+    expect(usd(0.004)).toBe('0.0040')
+    expect(usd(12.5)).toBe('12.50')
+    expect(costValues(run({ spentUsd: null, budgetUsd: 5 }))).toEqual({ spent: '0.00', budget: '5.00' })
+  })
+})
+
+describe('WEB-04 opened from the dialog', () => {
+  test('the address names the repository and where to go back; anything unsafe is dropped', () => {
+    expect(newWorkspacePath('acme-dev')).toBe('/o/acme-dev/agents/new')
+    expect(newWorkspaceRequest('?repository=acme-dev/specs-demo&returnTo=https://evil.example')).toEqual({ repository: 'acme-dev/specs-demo', returnTo: null })
+    expect(newWorkspaceRequest('?returnTo=//evil.example&repository=../../x')).toEqual({ repository: null, returnTo: null })
+    expect(newWorkspaceRequest('')).toEqual({ repository: null, returnTo: null })
+    expect(afterCreatePath(null, WS_A, '/o/acme-dev/agents/w/a')).toBe('/o/acme-dev/agents/w/a')
+    expect(afterCreatePath('/o/acme-dev/specs/NEX/items/NEX-3', WS_A, '/x')).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?workspace=${WS_A}`)
+    expect(runInCloudHref('acme-dev', 'NEX', 'NEX-3')).toBe('/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1')
+    expect(runInCloudRequest('?runInCloud=1&workspace=not-an-id')).toEqual({ open: true, workspaceId: null })
+    expect(runInCloudRequest('?workspace=x')).toEqual({ open: false, workspaceId: null })
+  })
+
+  test('the repository is found by its name without case, never an archived one', () => {
+    const repo = (fullName: string, archived = false) => ({ id: fullName, installationId: 'i', provider: 'github' as const, fullName, defaultBranch: 'main', private: true, archived, htmlUrl: '', cloneUrl: '', pushedAt: null, syncedAt: '2026-12-01T00:00:00.000Z', host: 'github.com', canPush: true, credentialState: 'valid' as const })
+    expect(requestedRepository([repo('acme-dev/specs-demo-2'), repo('Acme-Dev/Specs-Demo')], 'acme-dev/specs-demo')?.id).toBe('Acme-Dev/Specs-Demo')
+    expect(requestedRepository([repo('acme-dev/specs-demo', true)], 'acme-dev/specs-demo')).toBeNull()
+  })
+})

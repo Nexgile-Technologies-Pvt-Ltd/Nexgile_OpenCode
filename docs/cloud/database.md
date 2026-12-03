@@ -280,6 +280,11 @@ The base tables:
   (the item's version when the check started, the verdict, at most 500 characters of masked evidence, the commit, the
   state and who decided). Rows go with their job, item and organisation; the person who decided is set to null when
   the person is deleted.
+- `0062_work_item_runs_tasks.sql` (HND-02) lets a cloud run have no work item: SAG-04's `startCloudTask` runs a task
+  given as a prompt on one of the project's repositories. `task_title` (its first line, the thread's title) stays;
+  `task_prompt` is kept only until the thread has it (set to null once the run is running or final). Checks: a run has
+  an item or a title, never both, and only a task's run has a prompt. `enabled_source_slugs` holds the only sources the
+  thread's session may use (an automation's restrictions; null: the session's default). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

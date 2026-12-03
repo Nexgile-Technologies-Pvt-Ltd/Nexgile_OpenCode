@@ -173,6 +173,8 @@ export const ERROR_CODES = {
   waits_for_open: { status: 409, i18nKey: 'specs.cloudRun.errors.waitsForOpen' },
   /** The budget is not above 0 and at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (`details.max`). */
   budget_invalid: { status: 422, i18nKey: 'specs.cloudRun.errors.budgetInvalid' },
+  /** `startCloudTask`: the person an automation runs as cannot work in the workspace (owner or editor), or has none that holds the project's repository. */
+  run_as_no_access: { status: 403, i18nKey: 'specs.cloudRun.errors.runAsNoAccess' },
   // SPC-06: versions.
   /** The two versions of a compare belong to different documents. */
   different_documents: { status: 422, i18nKey: 'specs.versions.errors.differentDocuments' },

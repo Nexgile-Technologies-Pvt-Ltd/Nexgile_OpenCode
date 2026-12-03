@@ -205,7 +205,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   10 seconds, and agents' suggestions are refused. Suggestions already made stay for people to accept or reject.
   **Keeps working**: editing specs by hand, and suggestions from people.
   For `specs.run_in_cloud`: Run in cloud (`POST /api/v1/orgs/<org>/work-items/<key>/cloud-runs`) answers 403
-  `feature_disabled`, and a queued run ends `refused` / `feature_disabled` without reaching a runner. Running threads
+  `feature_disabled`, `startCloudTask` refuses with `feature_disabled` (SAG-04 skips that run), and a queued run ends
+  `refused` / `feature_disabled` without reaching a runner. Running threads
   keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
   run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
   items by hand.

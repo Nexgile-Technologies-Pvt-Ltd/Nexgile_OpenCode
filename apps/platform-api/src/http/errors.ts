@@ -88,6 +88,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   item_closed: 'This item is done or canceled: it cannot run in the cloud.',
   waits_for_open: 'Items this one waits for are not done yet. Start anyway to run it now.',
   budget_invalid: 'The budget must be above 0 and at most the largest budget a run may have.',
+  run_as_no_access: 'The person this automation runs as cannot work in a workspace that holds one of the connected repositories.',
   different_documents: 'These two versions belong to different documents.',
   restore_mismatch: 'The restore did not give the text of the version, so it was undone.',
   export_running: 'An export of this project to this repository is running. Wait for it to finish.',
