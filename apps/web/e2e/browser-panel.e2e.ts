@@ -1112,14 +1112,20 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     const bar = page.locator('[data-browser-sign-in]')
     await expect(bar).toHaveAttribute('data-browser-sign-in', 'offer', { timeout: 30_000 })
     await expect(bar).toContainText(en('browser.signIn.offerTitle', { environment: 'staging' }))
+    // It says where the sign-in is kept: in the workspace, for every member, not in the person's keychain
+    await expect(bar).toContainText(en('cloud.browser.signInOfferHint'))
+    await expect(bar).not.toContainText('keychain')
     await expectNoSeriousViolations(page, { include: '[data-browser-panel]' })
     await shot(page, 'browser-panel-sign-in-offer')
     await bar.getByRole('button', { name: en('browser.signIn.save'), exact: true }).click()
     await expect(bar).toHaveAttribute('data-browser-sign-in', 'saved', { timeout: 30_000 })
+    await expect(bar.getByRole('button', { name: en('browser.signIn.forget'), exact: true })).toHaveAttribute('title', en('cloud.browser.signInForgetHint'))
 
-    // Settings > Browser lists it under the workspace's saved sign-ins
+    // Settings > Browser lists it under the workspace's saved sign-ins, and says they are kept in the workspace
     await page.goto(workspaceAddress(org, workspace.id, 'settings/browser'))
     await expect(settings.getByText(staging, { exact: true })).toBeVisible({ timeout: 60_000 })
+    await expect(settings.getByText(en('cloud.browser.signInsDescription'), { exact: true })).toBeVisible()
+    await expect(settings.getByText(en('settings.browser.signIns.description'), { exact: true })).toHaveCount(0)
     await shot(page, 'settings-browser-saved-sign-in')
 
     // A new chat's browser opens the shop signed in: the sign-in lives in the workspace, not in the person's browser
