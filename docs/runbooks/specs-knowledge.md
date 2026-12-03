@@ -1,3 +1,8 @@
+---
+owner: SAG-02
+last_reviewed: 2026-12-03
+alerts: [SpecsKnowledgeIngestFailing, SpecsKnowledgeExtractUnavailable, SpecsKnowledgeJobsDead]
+---
 # Knowledge files failing, the extract service down, or knowledge jobs dead
 
 Status: Proposed with SAG-02 (#418). Alerts: `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable` and

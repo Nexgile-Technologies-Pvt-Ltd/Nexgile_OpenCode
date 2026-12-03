@@ -1,3 +1,8 @@
+---
+owner: OPS-16
+last_reviewed: 2026-12-03
+alerts: [KillSwitchChanged, FlagRulesUnreadable]
+---
 # Kill switches
 
 Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in

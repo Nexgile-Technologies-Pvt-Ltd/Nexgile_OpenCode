@@ -1,3 +1,8 @@
+---
+owner: OPS-07
+last_reviewed: 2026-12-02
+alerts: [PrivacyDeletionOverdue, PrivacyDeletionStepFailing, PrivacyExportsFailing]
+---
 # Privacy requests
 
 Status: Draft (OPS-07, #383). This page covers the alerts of the deletion and export jobs (`PrivacyDeletionOverdue`,

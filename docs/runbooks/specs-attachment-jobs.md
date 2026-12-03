@@ -1,3 +1,8 @@
+---
+owner: SPC-17
+last_reviewed: 2026-12-03
+alerts: [SpecsAttachmentJobsDead]
+---
 # Attachment jobs dead
 
 Status: Proposed with SPC-17 (#499). Alert: `SpecsAttachmentJobsDead` (ticket), in

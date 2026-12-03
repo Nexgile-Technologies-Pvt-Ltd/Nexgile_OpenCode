@@ -1,3 +1,8 @@
+---
+owner: SPC-06
+last_reviewed: 2026-12-03
+alerts: [SpecsVersionsPruneDead]
+---
 # Version retention job failing
 
 Status: Proposed with SPC-06 (#476). Alert: `SpecsVersionsPruneDead` (ticket), in

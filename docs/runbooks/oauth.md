@@ -1,3 +1,8 @@
+---
+owner: HND-06
+last_reviewed: 2026-12-02
+alerts: [OAuthRegistrationsHigh, OAuthRefreshReuseHigh, OAuthVerifyErrors]
+---
 # OAuth sign-in for MCP clients and the desktop app
 
 Status: Draft (HND-06, #497). Alerts: `OAuthRegistrationsHigh` and `OAuthRefreshReuseHigh` (tickets) and

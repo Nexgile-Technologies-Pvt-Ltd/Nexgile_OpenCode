@@ -1,3 +1,8 @@
+---
+owner: SAG-06
+last_reviewed: 2026-12-03
+alerts: [SpecsDriftChecksCouldNotRun, SpecsDriftGitHubErrors]
+---
 # Drift checks not running or not reaching GitHub
 
 Status: Proposed with SAG-06 (#381). Alerts: `SpecsDriftChecksCouldNotRun` and `SpecsDriftGitHubErrors` (both ticket),

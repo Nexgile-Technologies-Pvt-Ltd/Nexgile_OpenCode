@@ -1,3 +1,8 @@
+---
+owner: SPC-08
+last_reviewed: 2026-12-02
+alerts: [SpecsChecksStopped]
+---
 # Spec checks stopped
 
 Status: Proposed with SPC-08 (#502). Alert: `SpecsChecksStopped` (ticket), in `infra/observability/alerts/specs.yaml`.

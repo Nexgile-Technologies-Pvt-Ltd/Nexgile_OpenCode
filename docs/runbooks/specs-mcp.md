@@ -1,3 +1,8 @@
+---
+owner: HND-01
+last_reviewed: 2026-12-03
+alerts: [SpecsMcpToolFailures, SpecsMcpRateLimitedHigh]
+---
 # Specs MCP endpoint failing or rate limited
 
 Status: Draft (HND-01, #386). Alerts: `SpecsMcpToolFailures` (page) and `SpecsMcpRateLimitedHigh` (ticket), in

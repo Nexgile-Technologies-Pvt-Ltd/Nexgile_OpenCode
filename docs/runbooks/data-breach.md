@@ -1,3 +1,8 @@
+---
+owner: OPS-07
+last_reviewed: 2026-12-03
+alerts: []
+---
 # Personal data breach
 
 Status: Draft, waiting for counsel's deadlines (OPS-07, #383)
