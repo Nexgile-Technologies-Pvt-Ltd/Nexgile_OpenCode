@@ -119,12 +119,12 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const item = await readItem(tx, run.workItemId)
   if (!item) return null
   const json = itemJson(item)
-  const [deps, spec, requestedBy, org] = await Promise.all([
-    dependenciesOf(tx, item.id),
-    item.specId ? specInfo(tx, item.specId) : Promise.resolve(null),
-    requesterName(),
-    tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`,
-  ])
+  // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
+  // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
+  const deps = await dependenciesOf(tx, item.id)
+  const spec = item.specId ? await specInfo(tx, item.specId) : null
+  const requestedBy = await requesterName()
+  const org = await tx.named('handoff.org_slug')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
   const criteria = criteriaText(spec, item.requirementIds)
   const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor: deps.waitsFor }, run.requestedBy, { logger: env.logger })
   const acceptance = [...criteria.filter((c) => c.text).map((c) => `${c.id} ${c.text}`), ...item.acceptance]
