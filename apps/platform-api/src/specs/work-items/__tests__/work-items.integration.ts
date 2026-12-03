@@ -806,4 +806,27 @@ describe('tasks.md', () => {
     await runJobs(RECONCILE_JOB)
     expect(await boxOf(s.documentId, k2)).toBe('-')
   })
+
+  test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    await settle()
+    const five = await api(P.owner, 'POST', `${org()}/documents/${s.documentId}/versions`, { name: 'Five items' })
+    expect(five.status).toBe(201)
+    const made = await create(P.editor, s.id, { title: 'Write the docs', specId: s.planId, parent: `${s.key}-2` })
+    expect(made.status).toBe(201)
+    await runJobs(RECONCILE_JOB)
+    expect(await markdown(s.documentId)).toContain(`_Item: ${made.body.key}_`)
+    await settle()
+    expect((await getItem(made.body.key)).detachedAt).toBeNull()
+
+    const revision = (await scalar(w.t.admin`select revision::int from spec_documents where id = ${s.documentId}`)) as number
+    const restored = await api(P.owner, 'POST', `${org()}/document-versions/${five.body.id}/restore`, { revision })
+    expect(restored.status).toBe(200)
+    await until(() => getItem(made.body.key), (it) => it.detachedAt !== null, 'the item without a line to be detached')
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    expect(await markdown(s.documentId)).not.toContain(made.body.key)
+    for (const n of [1, 2, 3, 4, 5]) expect((await getItem(`${s.key}-${n}`)).detachedAt).toBeNull()
+  })
 })
