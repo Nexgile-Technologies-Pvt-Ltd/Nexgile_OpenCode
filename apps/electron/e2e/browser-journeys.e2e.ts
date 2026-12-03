@@ -12,6 +12,7 @@
  */
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -40,6 +41,18 @@ async function browserPage(app: ElectronApplication, url: string): Promise<Page>
     return !!found
   }, { timeout: 15_000 }).toBe(true)
   return found!
+}
+
+/**
+ * Where this machine keeps Playwright's browsers. The app runs with the test's home as HOME, where
+ * Playwright would look for them (~/.cache/ms-playwright on Linux), so run_journeys is told the real
+ * place, as a person's own HOME would give it (on the CI runners they are in the runner's home).
+ */
+function playwrightBrowsers(): string {
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH) return process.env.PLAYWRIGHT_BROWSERS_PATH
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ms-playwright')
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Caches', 'ms-playwright')
+  return join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ms-playwright')
 }
 
 /** A project folder that has Playwright Test installed (the app's own copy, linked in). */
@@ -94,7 +107,7 @@ test('Record test saves a journey with secret references, and run_journeys rerun
   workspaceConfig.defaults = { ...(workspaceConfig.defaults ?? {}), workingDirectory: project }
   writeFileSync(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2))
 
-  const { app, window, pageErrors } = await launch()
+  const { app, window, pageErrors } = await launch({ env: { PLAYWRIGHT_BROWSERS_PATH: playwrightBrowsers() } })
   const dialog = window.getByRole('dialog')
   await trustFolder(window, project)
   await openSettingsPage(window, 'Browser')
