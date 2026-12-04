@@ -31,6 +31,9 @@ import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
 import { GitHostTokens, type HostToken } from '../gitlab/host-tokens.ts'
 import { GitLabClient } from '../gitlab/client.ts'
+import { gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
+import { watchedPrOf } from '../gitlab/map.ts'
+import { ThreadGitLab } from '../gitlab/thread-gitlab.ts'
 
 /** How often the connected list is read again while the runner runs. */
 export const REPOSITORY_REFRESH_MS = 10 * 60 * 1000
@@ -119,11 +122,17 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   const gitConfig = () =>
     writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })) })
 
+  /** RUN-19: the chat chip's watcher reads the GitLab connections' remotes. */
+  const remoteHosts = (h: GitHubHostHooks) =>
+    h.setExtraRemoteHosts(hostTokens.current().filter(e => e.provider === 'gitlab').map(e => ({ host: sshHostOf(e), pathPrefix: e.pathPrefix, kind: 'gitlab' as const })))
   const hostTokens: GitHostTokens = new GitHostTokens({
     api: opts.api,
     sessionToken: opts.sessionToken,
     allowHttp,
-    onHostsChanged: () => gitConfig(),
+    onHostsChanged: () => {
+      gitConfig()
+      if (hooks) remoteHosts(hooks)
+    },
   })
   const gitLab = new GitLabClient(async (apiBase, projectPath) => {
     const host = new URL(apiBase).host
@@ -246,15 +255,44 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         host: hostname,
         getToken: async () => (await broker.get().catch(() => null))?.token ?? null,
       })
+      // The picker lists the connected GitHub repositories and (RUN-19) GitLab projects; a GitLab one is cloned with Git
       next.setGitHubRepoLister(async () => {
-        const connected = checkouts.connected().filter(r => r.provider === 'github')
+        const repos = checkouts.connected().filter(r => r.provider === 'github' || r.provider === 'gitlab').map(r => ({
+          repo: r.provider === 'gitlab'
+            ? { kind: 'github' as const, provider: 'gitlab' as const, host: r.host, nameWithOwner: r.nameWithOwner, isPrivate: true }
+            : { kind: 'github' as const, nameWithOwner: r.nameWithOwner, isPrivate: true },
+          path: r.path,
+          cloneUrl: r.cloneUrl,
+        }))
         return {
-          repos: connected.map(r => ({ kind: 'github' as const, nameWithOwner: r.nameWithOwner, isPrivate: true })),
-          checkoutPaths: Object.fromEntries(connected.map(r => [r.nameWithOwner.toLowerCase(), r.path])),
+          repos: repos.map(r => r.repo),
+          checkoutPaths: Object.fromEntries(repos.map(r => [next.listedRepoKey(r.repo), r.path])),
+          cloneUrls: Object.fromEntries(repos.filter(r => r.repo.provider === 'gitlab').map(r => [next.listedRepoKey(r.repo), r.cloneUrl])),
         }
       })
       const access = broker.current()
       if (access) next.setGitHubViewerLogin(access.botLogin)
+      // RUN-19: threads' requests: GitHub's through `gh` as before, GitLab's merge requests through the runner's client
+      const github = new next.ThreadGitHub()
+      const gitlab = new ThreadGitLab({
+        client: gitLab,
+        projectOf: url => gitLabProjectOf(url, hostTokens.current()),
+        run: next.runCommand,
+        branchOnRemote: (cwd, branch) => github.branchOnRemote(cwd, branch),
+      })
+      next.setThreadGitHost(new RunnerThreadGitHost({ github, gitlab, githubHost: () => cfg.github.host, entries: () => hostTokens.current(), run: next.runCommand }))
+      // RUN-19 step 5: the chat chip watches a GitLab branch's merge request (3 calls a read)
+      remoteHosts(next)
+      next.setMergeRequestWatchClient({
+        read: async (coords, branch) => {
+          const project = gitLabProjectOfCoords(coords, hostTokens.current())
+          if (!project) throw new Error(`No GitLab connection of this workspace serves ${coords.owner}/${coords.repo}.`)
+          const mr = await gitLab.mergeRequestForBranch(project, branch)
+          if (!mr) return null
+          const [approvals, notes] = await Promise.all([gitLab.approvals(project, mr.iid), gitLab.discussions(project, mr.iid)])
+          return watchedPrOf(mr, approvals, notes)
+        },
+      })
       engineAttached = true
       logEvent('github.workspace', { result: 'ok', step: 'engine_hooks', host: cfg.github.host })
     },

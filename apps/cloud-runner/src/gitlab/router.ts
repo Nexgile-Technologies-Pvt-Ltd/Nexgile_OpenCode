@@ -1,0 +1,163 @@
+/**
+ * RUN-19 step 4: the runner's Git host for threads (`setThreadGitHost`). A call for a folder reads its `origin`, a call
+ * for a request reads the request's address; then:
+ *
+ * - the runner's GitHub (`GITHUB_WEB_URL`'s host): `ThreadGitHub` (`gh`, as before RUN-19);
+ * - a GitLab connection of the workspace (its host, under its sub-path): `ThreadGitLab`;
+ * - any other host (a generic Git server, a host no connection serves): "Merge requests are not available for this Git
+ *   host" (Git still works there).
+ *
+ * `gitLabProjectOf` reads a GitLab project's path from a clone URL (`https://…/group/sub/project.git`, an SSH remote
+ * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`).
+ */
+import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { BaseFailures } from '@nexgile/shared/threads/pr-watch'
+import type { GitLabProjectRef } from './client.ts'
+import { pathSegments, type HostToken } from './host-tokens.ts'
+import { GitLabRequestError, type ThreadGitLab } from './thread-gitlab.ts'
+
+export const NOT_AVAILABLE_MESSAGE = 'Merge requests are not available for this Git host.'
+
+/** Host (`host[:port]`, lower-case) and path (no leading slash) of a remote or web address; null when unreadable. */
+export function hostAndPath(url: string): { host: string; hostname: string; path: string; ssh: boolean } | null {
+  const trimmed = url.trim()
+  const scp = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(\S+)$/.exec(trimmed)
+  if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return { host: scp[1]!.toLowerCase(), hostname: scp[1]!.toLowerCase(), path: scp[2]!, ssh: true }
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return null
+  }
+  if (!['https:', 'http:', 'ssh:', 'git+ssh:'].includes(parsed.protocol)) return null
+  const ssh = parsed.protocol !== 'https:' && parsed.protocol !== 'http:'
+  let path: string
+  try {
+    path = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
+  } catch {
+    return null
+  }
+  return { host: parsed.host.toLowerCase(), hostname: parsed.hostname.toLowerCase(), path, ssh }
+}
+
+/** The GitLab project a remote or merge request address names, when one of `entries` serves it. */
+export function gitLabProjectOf(url: string, entries: readonly HostToken[]): GitLabProjectRef | null {
+  const at = hostAndPath(url)
+  if (!at) return null
+  let path = at.path.replace(/\/+$/, '')
+  const mr = path.indexOf('/-/')
+  if (mr >= 0) path = path.slice(0, mr)
+  path = path.replace(/\.git$/i, '')
+  for (const e of entries) {
+    if (e.provider !== 'gitlab' || !e.apiBase) continue
+    // An SSH remote names the host without the HTTPS port (Git's insteadOf rewrites it to the entry's URL)
+    const hostMatches = at.ssh ? at.hostname === e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') : at.host === e.host
+    if (!hostMatches) continue
+    let rest = path
+    if (e.pathPrefix && !at.ssh) {
+      if (!rest.toLowerCase().startsWith(`${e.pathPrefix.toLowerCase()}/`)) continue
+      rest = rest.slice(e.pathPrefix.length + 1)
+    }
+    const segments = pathSegments(rest)
+    if (!segments || segments.length < 2) continue
+    return { apiBase: e.apiBase, webBase: e.webBase, projectPath: segments.join('/') }
+  }
+  return null
+}
+
+/** RUN-19 step 5: the GitLab project of the chat chip's coordinates (`host` without the port, `owner` the namespace). */
+export function gitLabProjectOfCoords(coords: { host: string; owner: string; repo: string }, entries: readonly HostToken[]): GitLabProjectRef | null {
+  const projectPath = `${coords.owner}/${coords.repo}`
+  const segments = pathSegments(projectPath)
+  if (!segments) return null
+  for (const e of entries) {
+    if (e.provider !== 'gitlab' || !e.apiBase) continue
+    if (e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') !== coords.host.toLowerCase()) continue
+    if (!e.repositories.some(r => r.toLowerCase() === projectPath.toLowerCase())) continue
+    return { apiBase: e.apiBase, webBase: e.webBase, projectPath }
+  }
+  return null
+}
+
+export interface RunnerThreadGitHostOptions {
+  github: ThreadGitHost
+  gitlab: ThreadGitLab
+  /** The runner's GitHub web host (`github.com`, a GitHub Enterprise host or the fake's), lower-case, with its port. */
+  githubHost: () => string
+  /** The workspace's GitLab and generic connections now. */
+  entries: () => readonly HostToken[]
+  run: CommandRunner
+}
+
+type Kind = 'github' | 'gitlab' | 'other'
+
+export class RunnerThreadGitHost implements ThreadGitHost {
+  constructor(private readonly o: RunnerThreadGitHostOptions) {}
+
+  /** Which host serves an address. */
+  kindOf(url: string): Kind {
+    const at = hostAndPath(url)
+    if (!at) return 'other'
+    if (gitLabProjectOf(url, this.o.entries())) return 'gitlab'
+    const gh = this.o.githubHost().toLowerCase()
+    if (at.host === gh || at.hostname === gh.replace(/:\d+$/, '')) return 'github'
+    return 'other'
+  }
+
+  private async kindAt(cwd: string): Promise<Kind> {
+    const r = await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })
+    return r.code === 0 ? this.kindOf(r.stdout.trim()) : 'other'
+  }
+
+  private async at(cwd: string): Promise<ThreadGitHost> {
+    const kind = await this.kindAt(cwd)
+    if (kind === 'other') throw new GitLabRequestError(NOT_AVAILABLE_MESSAGE)
+    return kind === 'gitlab' ? this.o.gitlab : this.o.github
+  }
+
+  private of(pr: PrAddress): ThreadGitHost {
+    const kind = this.kindOf(pr.url)
+    if (kind === 'other') throw new GitLabRequestError(NOT_AVAILABLE_MESSAGE)
+    return kind === 'gitlab' ? this.o.gitlab : this.o.github
+  }
+
+  async prForBranch(cwd: string, branch: string) {
+    return (await this.at(cwd)).prForBranch(cwd, branch)
+  }
+  async prCreate(cwd: string, options: { head: string; base?: string; title: string; body: string }) {
+    return (await this.at(cwd)).prCreate(cwd, options)
+  }
+  async branchOnRemote(cwd: string, branch: string) {
+    return (await this.at(cwd)).branchOnRemote(cwd, branch)
+  }
+  // Each is async so a refusal is a rejected promise, as every host's call is
+  async prBody(cwd: string, pr: PrAddress) {
+    return this.of(pr).prBody(cwd, pr)
+  }
+  async prEditBody(cwd: string, pr: PrAddress, body: string) {
+    return this.of(pr).prEditBody(cwd, pr, body)
+  }
+  async prView(cwd: string, pr: PrAddress) {
+    return this.of(pr).prView(cwd, pr)
+  }
+  async prInlineComments(cwd: string, pr: PrAddress) {
+    return this.of(pr).prInlineComments(cwd, pr)
+  }
+  async viewerLogin(cwd: string, pr: PrAddress) {
+    return this.of(pr).viewerLogin(cwd, pr)
+  }
+  async mergeMethod(cwd: string, pr: PrAddress) {
+    return this.of(pr).mergeMethod(cwd, pr)
+  }
+  async prMerge(cwd: string, pr: PrAddress, options: Parameters<ThreadGitHost['prMerge']>[2]) {
+    return this.of(pr).prMerge(cwd, pr, options)
+  }
+  async baseFailingChecks(cwd: string, pr: PrAddress, branch: string): Promise<BaseFailures> {
+    const host = this.of(pr)
+    if (!host.baseFailingChecks) return { branch, sha: '', names: [] }
+    return host.baseFailingChecks(cwd, pr, branch)
+  }
+  async requestsBy(cwd: string): Promise<'agent' | 'host'> {
+    return (await this.kindAt(cwd)) === 'gitlab' ? 'host' : 'agent'
+  }
+}

@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
-import { THREAD_PR_BUTTON_KEYS, threadPrButtons, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import { THREAD_PR_BUTTON_KEYS, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { THREAD_PR_BADGE_KEYS, THREAD_PR_NEWS_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -31,13 +31,14 @@ const BADGE_COLORS: Record<ThreadPrBadge, BadgeColor> = {
   open: 'default',
 }
 
-/** THR-16: a thread's PR in one word (Merged, Closed, Draft, Checks failing, …), with its number. */
-export function ThreadPrBadgeView({ pr }: { pr: Pick<ThreadPr, 'number' | 'state' | 'checks' | 'review'> }) {
+/** THR-16: a thread's PR in one word (Merged, Closed, Draft, Checks failing, …), with its number (RUN-19: `!12` for a GitLab merge request). */
+export function ThreadPrBadgeView({ pr }: { pr: Pick<ThreadPr, 'number' | 'state' | 'checks' | 'review'> & { url?: string } }) {
   const { t } = useTranslation()
   const badge = threadPrBadge(pr)
+  const key = threadPrLabelKeys(pr.url).badge
   return (
     <Info_Badge color={BADGE_COLORS[badge]} data-pr-badge={badge} data-pr-number={pr.number}>
-      {t('threads.pr.badge.withNumber', { pr: pr.number, badge: t(THREAD_PR_BADGE_KEYS[badge]) })}
+      {t(key, { pr: pr.number, badge: t(THREAD_PR_BADGE_KEYS[badge]) })}
     </Info_Badge>
   )
 }
@@ -156,7 +157,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-repo={entry.repo} data-pr-state={repoPr?.state}>
         <div className="flex min-w-0 items-center gap-2">
           <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-          <span className="font-medium">{t('threads.pr.title', { pr: entry.number })}</span>
+          <span className="font-medium">{t(threadPrLabelKeys(entry.url).title, { pr: entry.number })}</span>
           {repoPr?.title && <span className="min-w-0 truncate text-secondary">{repoPr.title}</span>}
         </div>
         <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: repoPr?.repo || entry.repo })}</div>
@@ -170,7 +171,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
     <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-state={pr?.state}>
       <div className="flex min-w-0 items-center gap-2">
         <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="font-medium">{t('threads.pr.title', { pr: entry.number })}</span>
+        <span className="font-medium">{t(threadPrLabelKeys(entry.url).title, { pr: entry.number })}</span>
         {pr?.title && <span className="min-w-0 truncate text-secondary">{pr.title}</span>}
       </div>
       {/* THR-13: a thread across several repositories names each PR's repository. */}

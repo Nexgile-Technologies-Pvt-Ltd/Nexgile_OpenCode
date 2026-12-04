@@ -222,8 +222,12 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
 - A connection listed in `unavailable` shows PLT-06's message on its repositories; a token GitLab refuses makes the
   runner ask again, so a token an owner replaced works without a restart.
 - When the runner's network gateway refuses the host, the checkout status names it and RUN-09's reason (`not_allowed`).
-- Merge requests (Coding mode's Create PR and the PR card, threads' merge) and Specs on GitLab are RUN-19's next
-  steps.
+- Merge requests (RUN-19's second step): a thread in a GitLab project pushes its branch and the runner opens its merge
+  request as the bot when the turn ends (or on the card's **Create PR**). The card follows the pipeline, approvals and
+  mergeability, the thread is told of a failed pipeline and new notes, **Merge it** and **Merge when ready** merge from
+  the runner at the head it read, and the chat chip shows the branch's merge request. A watcher read is 3 API calls.
+  Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
+- Specs' export as a merge request is RUN-19's next step.
 
 ## Webhooks
 
