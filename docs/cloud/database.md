@@ -349,6 +349,13 @@ The base tables:
   to `organizations` (Pause all automations). Everything goes with its project and organisation; a person's ids
   become null when the person is deleted, after the deletion step `automations.run_as` has paused the automations
   they ran. Expand only.
+- `0075_specs_search.sql` (SPC-14) adds `spec_search_chunks` on the tenant convention: the search index of Specs, one
+  row per chunk of a document (cut under its headings, with the heading path and where it starts), per comment and per
+  work item, with its text, a sha256 of it, and a stored `tsvector` (heading path weighted A, the text in `english` B
+  and in `simple` C) under a GIN index. Rows go with their project, spec and document through foreign keys; the
+  trigger function `spec_search_forget` removes the rows of a spec, document or comment in the transaction that
+  deletes it (soft deletes too) and of a work item deleted. The table starts empty: `specs:search:reindex`
+  ([../specs/search.md](../specs/search.md)) fills it once on deploy. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

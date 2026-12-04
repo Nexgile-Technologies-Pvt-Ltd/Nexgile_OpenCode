@@ -82,6 +82,8 @@ import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { startSearchIndex } from './specs/search/index.ts'
+import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
 import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
@@ -456,6 +458,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
     const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
+    // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
+    // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
+    const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
+    deps.lifecycle.onShutdown('specs.search', async () => stopSearchIndex())
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
@@ -628,6 +634,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
+    registerSearchJobs(registry)
+    startSearchChunksGauge({ db, gauge: metrics.specsSearchChunks, lifecycle: deps.lifecycle, logger })
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
     deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())

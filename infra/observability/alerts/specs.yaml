@@ -198,3 +198,19 @@ groups:
           summary: More than 20 % of the checks of documents' code links against their repositories failed for 15 minutes.
           description: '{{ $value | humanizePercentage }} of checks failed. The links keep their last status and their documents show when they were last checked; checks are retried with backoff (5 attempts) or at GitHub''s rate-limit reset. The specs.links.check_failed lines give the error and GitHub''s status code.'
           runbook_url: docs/runbooks/specs-link-checks.md
+
+  # SPC-14: the search index (Proposed with #458). The lag is measured from a source change (a document revision, a
+  # comment, a work item) to its chunks being written; the target is 5 s at the 95th percentile.
+  - name: specs-search
+    rules:
+      - alert: SpecsSearchIndexBehind
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(specs_search_index_lag_seconds_bucket{job="nexgile-platform-api"}[15m]))) > 30
+          or sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.activity\\.search\\.index|specs\\.search\\.verify"}[15m])) > 0
+        for: 15m
+        labels: { severity: ticket, owner: SPC-14, service: nexgile-platform-api }
+        annotations:
+          title: Search index behind
+          summary: Search chunks were written more than 30 s after their change (95th percentile) for 15 minutes, or a search indexing job is dead.
+          description: 'Search may miss recent edits, comments or work items until the index catches up (specs.search.verify runs every 10 minutes). Deleted things never show: their chunks go with the deleting transaction. The specs.search.index_failed and specs.activity.handler_failed lines name the document or activity.'
+          runbook_url: docs/runbooks/specs-search-index.md

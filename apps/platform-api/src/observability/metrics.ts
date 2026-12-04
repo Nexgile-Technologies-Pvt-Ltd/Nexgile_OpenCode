@@ -416,6 +416,10 @@ export interface HttpMetrics {
   knowledgeChunks: Gauge
   /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
   knowledgeExtractRequests: Counter
+  /** SPC-14: seconds from a source change (a document revision, a comment, a work item) to its search chunks being written. */
+  specsSearchIndexLag: Histogram
+  /** SPC-14: search chunks in every organisation, sampled every hour by the worker. */
+  specsSearchChunks: Gauge
   residentMemory: Gauge
 }
 
@@ -436,6 +440,8 @@ export const DRIFT_CHECK_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600]
 export const FEEDBACK_FORM_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 /** SAG-09: the first text of an Ask the agent answer (5 s at p95 on a woken runner), and the whole turn (3 minutes at most). */
 export const AGENT_CHAT_FIRST_TOKEN_BUCKETS = [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 20, 30, 60] as const
+/** SPC-14: the index lag target is 5 s at the 95th percentile; the alert fires past 30 s. */
+export const SEARCH_INDEX_LAG_BUCKETS = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60, 300, 900] as const
 export const AGENT_CHAT_TURN_BUCKETS = [1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
@@ -598,6 +604,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
+    specsSearchIndexLag: registry.histogram('specs_search_index_lag_seconds', 'Seconds from a source change (a document revision, a comment, a work item) to its search chunks being written (SPC-14).', [], SEARCH_INDEX_LAG_BUCKETS),
+    specsSearchChunks: registry.gauge('specs_search_chunks', 'Search chunks in every organisation, sampled every hour by the worker (SPC-14).'),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }

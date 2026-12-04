@@ -10,6 +10,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "admin": "bun src/admin/cli.ts",
+    "specs:search:reindex": "bun scripts/specs-search-reindex.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "test": "bun test"

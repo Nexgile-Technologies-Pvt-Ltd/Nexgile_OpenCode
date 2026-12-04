@@ -79,6 +79,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-drift-checks.md](specs-drift-checks.md) | SAG-06 | `SpecsDriftChecksCouldNotRun`, `SpecsDriftGitHubErrors` (SAG-06); also finding a pull request's checks and retrying stale ones | ticket | 2026-12-03 |
 | [specs-feedback.md](specs-feedback.md) | SAG-05 | `SpecsFeedbackFormSpam`, `SpecsFeedbackFormErrors` (SAG-05); also rotating a form's link, the switch `specs.feedback_form` and removing spam | ticket | 2026-12-03 |
 | [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-03 |
+| [specs-search-index.md](specs-search-index.md) | SPC-14 | `SpecsSearchIndexBehind` (SPC-14); also rebuilding a project's search index | ticket | 2026-12-04 |
 | [specs-knowledge.md](specs-knowledge.md) | SAG-02 | `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable`, `SpecsKnowledgeJobsDead` (SAG-02); also a person's report of one knowledge file that fails | ticket | 2026-12-03 |
 | [specs-restore-mismatch.md](specs-restore-mismatch.md) | SPC-06 | `SpecsVersionRestoreMismatch` (SPC-06) | page | 2026-12-03 |
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | SPC-04 | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket | 2026-12-02 |

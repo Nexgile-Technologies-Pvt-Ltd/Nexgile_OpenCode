@@ -1701,6 +1701,14 @@ export const AUDIT_ACTIONS = {
     sample: { deleted: 120, states_dropped: 40, bytes_freed: 1_048_576, versions: 5_000, version_bytes: 52_428_800 },
   },
 
+  // SPC-14: the search index rebuilt by an operator (counts only, never a word).
+  'specs.search.reindexed': {
+    targetType: 'organization',
+    details: z.strictObject({ project_id: Uuid.nullable(), documents: Count, threads: Count, work_items: Count, chunks: Count, chunks_inserted: Count, chunks_updated: Count, chunks_deleted: Count }),
+    description: "The search index of the organisation (or of one project) was rebuilt from its documents, comments and work items (specs:search:reindex); the chunks it holds after it and what was written.",
+    sample: { project_id: null, documents: 120, threads: 40, work_items: 300, chunks: 2_400, chunks_inserted: 2_400, chunks_updated: 0, chunks_deleted: 0 },
+  },
+
   // SPC-13: exports to a repository, imports from it and downloads in its layout (ids, statuses, codes, counts and bytes;
   // never a path's text).
   'specs.repo.exported': {

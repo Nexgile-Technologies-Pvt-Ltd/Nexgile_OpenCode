@@ -311,6 +311,9 @@
   "spec_saved_views": {
     "optional": true
   },
+  "spec_search_chunks": {
+    "optional": true
+  },
   "spec_suggestions": {
     "optional": true
   },
