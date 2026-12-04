@@ -74,7 +74,7 @@ const registry = new JobRegistry()
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'rate' | 'outsider', Person>
 const flag = { on: true }
-const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000 }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 /** SAG-07's `specs.code_index` for the code search of design drafts. */
 const codeIndexFlag = { on: true }

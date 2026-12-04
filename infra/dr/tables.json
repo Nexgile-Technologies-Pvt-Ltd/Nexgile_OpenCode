@@ -227,6 +227,12 @@
   "spec_activity": {
     "optional": true
   },
+  "spec_agent_chat_messages": {
+    "optional": true
+  },
+  "spec_agent_chats": {
+    "optional": true
+  },
   "spec_attachments": {
     "optional": true
   },

@@ -421,6 +421,48 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
 }
 
 /**
+ * SAG-09: an Ask the agent chat of A's owner on A's requirements document, with a question and a finished answer that
+ * cites the document and proposes a change (inserted as `finishTurn` stores them).
+ */
+async function anAgentChat(ctx: TwoOrgContext): Promise<{ chatId: string; messageId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const chatId = crypto.randomUUID()
+  const questionId = crypto.randomUUID()
+  const messageId = crypto.randomUUID()
+  const documentId = p.documentIds[0] as string
+  const question = 'A secret question for the agent'
+  const answer = `A secret answer [doc:${documentId}]`
+  const citations = [{ kind: 'doc', marker: `[doc:${documentId}]`, documentId, blockId: null, specId: p.specId, specName: 'A secret spec', documentKind: 'requirements', title: 'A secret title' }]
+  const proposals = [{ id: 'p1', kind: 'suggestion', documentId, documentTitle: 'A secret title', summary: 'A secret summary', changes: [{ find: 'A secret find', replace: 'A secret replace' }], applied: null }]
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      await tx.named('test.agent_chat')`
+        insert into spec_agent_chats (id, org_id, project_id, user_id, title, context)
+        values (${chatId}, ${tx.orgId}, ${p.projectId}, ${ctx.members.A.owner.userId}, ${question}, ${JSON.stringify({ documentId })}::text::jsonb)`
+      await tx.named('test.agent_chat_question')`
+        insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status) values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${question}, 'done')`
+      await tx.named('test.agent_chat_answer')`
+        insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, citations, proposals, max_cost_usd, cost_usd, finished_at)
+        values (${messageId}, ${tx.orgId}, ${chatId}, 'agent', ${answer}, 'done', ${JSON.stringify(citations)}::text::jsonb, ${JSON.stringify(proposals)}::text::jsonb, 0.5, 0.01, now())`
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { chatId, messageId, ids: [...p.ids, chatId, questionId, messageId, question, 'A secret answer', 'A secret summary', 'A secret find', 'A secret replace'] }
+}
+
+/** A fixture of a route that names A's chat (and its answer) in its path. */
+function agentChatFixture(make: (r: { chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await anAgentChat(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
  * SAG-05: feedback of A's project: an item from an outsider (with a name and an email of A's), a theme linked to a work
  * item, and the project's form, on.
  */
@@ -1614,6 +1656,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   'specs.agentJobs.get': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  'specs.agentChats.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
+  'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.send': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { text: 'Which requirement covers the lockout timer?' } })),
+  'specs.agentChats.cancel': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.delete': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.apply': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { proposalId: 'p1' } })),
   'specs.statusProposals.list': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
   'specs.statusProposals.accept': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
   'specs.statusProposals.reject': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),

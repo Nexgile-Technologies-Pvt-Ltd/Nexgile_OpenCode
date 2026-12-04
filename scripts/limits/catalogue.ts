@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  AGENT_CHAT_LIMITS,
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -129,6 +130,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
+  ['specs.agentChats.*', 'SAG-09'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -198,7 +200,6 @@ export function routeOwner(id: string): string | null {
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
-  { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
 ]
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
@@ -856,6 +857,14 @@ function agentRows(c: PlatformConfig): Limit[] {
     row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
     row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
     { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
+    // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
+    { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
+    { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },
+    { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
+    { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress`', owner: 'SAG-09' },
+    { what: 'Messages of an Ask the agent chat (questions and answers)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.messagesPerChat), window: '—', over: '409 `chat_full`: start a new chat', owner: 'SAG-09' },
+    { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
+    { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },

@@ -327,6 +327,7 @@
     "./specs/checkpoint": "./src/specs/reexports/checkpoint.ts",
     "./specs/grammar": "./src/specs/reexports/grammar.ts",
     "./specs/feedback-grouping": "./src/specs/feedback-grouping.ts",
+    "./specs/agent-chat-prompt": "./src/specs/agent-chat-prompt.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",

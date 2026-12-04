@@ -15,6 +15,7 @@
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
  * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
+ * - Ask the agent: a person's chats with the project's agent, with cited answers and proposals (`SPECS_AGENT_CHAT_ROUTES`, SAG-09);
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
  * - threaded comments on spec documents (`SPECS_COMMENTS_ROUTES`, `COMMENT_LIMITS`, `commentMentions`, SPC-05);
  * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07);
@@ -78,6 +79,7 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-design-docs.ts'
 export * from './schemas/specs-agent-jobs.ts'
+export * from './schemas/specs-agent-chat.ts'
 export * from './schemas/specs-status-proposals.ts'
 export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-feedback.ts'

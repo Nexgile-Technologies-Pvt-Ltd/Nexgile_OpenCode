@@ -148,6 +148,26 @@ const AgentJobDetails = z.strictObject({
   skipped_count: Count.optional(),
   duration_ms: Count.optional(),
 })
+/** SAG-09: what every Ask the agent event says (ids, codes, counts and cost; never a question, an answer or a token). */
+const AgentChatDetails = z.strictObject({
+  project_id: Uuid,
+  chat_id: Uuid,
+  message_id: Uuid.optional(),
+  status: z.enum(['done', 'failed', 'canceled']).optional(),
+  error_code: Code.optional(),
+  cost_usd: z.number().min(0).max(1_000_000).optional(),
+  tool_calls: Count.optional(),
+  tools_unreachable: z.boolean().optional(),
+  citation_count: Count.optional(),
+  proposal_count: Count.optional(),
+  duration_ms: Count.optional(),
+  proposal_id: z.string().max(3).regex(/^p[0-9]{1,2}$/).optional(),
+  kind: z.enum(['suggestion', 'work_items']).optional(),
+  document_id: Uuid.optional(),
+  count: Count.optional(),
+  skipped_count: Count.optional(),
+  message_count: Count.optional(),
+})
 /** SAG-08: a status proposal decided (ids, the state, the commit; never the evidence). */
 const StatusProposalDetails = z.strictObject({
   project_id: Uuid,
@@ -1434,6 +1454,36 @@ export const AUDIT_ACTIONS = {
       skipped_count: 0,
       duration_ms: 42000,
     },
+  },
+  // SAG-09: Ask the agent (ids, codes, counts and cost; never a question, an answer, a citation or a token).
+  'specs.agent_chat.turn_finished': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: "An Ask the agent answer ended: done, failed (error_code) or cancelled, with what it cost and how many sources and proposals it carried.",
+    sample: {
+      project_id: '01a2273d-97a2-7000-9e62-918f72541c90',
+      chat_id: '01a2273d-97a2-7000-9e62-918f72541c97',
+      message_id: '01a2273d-97a2-7000-9e62-918f72541c98',
+      status: 'done',
+      cost_usd: 0.0312,
+      tool_calls: 4,
+      tools_unreachable: false,
+      citation_count: 3,
+      proposal_count: 1,
+      duration_ms: 21000,
+    },
+  },
+  'specs.agent_chat.proposal_applied': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'Someone turned a proposal of an Ask the agent answer into suggestions (Suggest this change) or work items (Create); count is how many were made.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
+  },
+  'specs.agent_chat.deleted': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description: 'Someone deleted one of their Ask the agent chats (its messages are removed within 24 hours).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_count: 6 },
   },
   // SAG-08: status proposals of a check against code (ids, the state and the commit; never the evidence).
   'specs.status_proposal.accepted': {

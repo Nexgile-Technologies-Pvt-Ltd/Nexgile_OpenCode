@@ -40,6 +40,9 @@ describe('the registry', () => {
     // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge
     const own: Record<string, string> = {
       'specs.agentJobs.create': 'specs.agent_drafting',
+      // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
+      'specs.agentChats.create': 'specs.agent_chat',
+      'specs.agentChats.send': 'specs.agent_chat',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',

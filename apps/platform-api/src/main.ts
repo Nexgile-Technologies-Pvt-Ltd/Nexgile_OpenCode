@@ -91,6 +91,8 @@ import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
+import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
+import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
@@ -108,6 +110,7 @@ import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
 import { ensureFirstPartyClient, FIRST_PARTY_SEED } from './modules/oauth/clients.ts'
+import { ensureInternalAgentClient, INTERNAL_AGENT_CLIENT_ID } from './modules/oauth/internal-agent.ts'
 import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
@@ -254,6 +257,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   if (config.roles.has('api')) {
     try {
       if (await ensureFirstPartyClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: FIRST_PARTY_SEED.id })
+      // SAG-09: the Ask the agent chat's client (migration 0073)
+      if (await ensureInternalAgentClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: INTERNAL_AGENT_CLIENT_ID })
     } catch (err) {
       logger.warn('The first-party OAuth client could not be checked', { event: 'oauth_first_party_check_failed', err })
     }
@@ -267,6 +272,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSuggestionResolver()
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver()
+  // SAG-09: an Ask the agent chat resolves to its project (its owner is checked by the routes)
+  registerAgentChatResolver()
   // SAG-06: a drift check resolves to its project (idempotent)
   registerDriftResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
@@ -537,6 +544,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()
     registerFeedbackDeletionStep()
+    // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;
+    // they are part of their owner's personal export only, and go with their owner's account (`agent_chat.person`)
+    registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays })
+    registerAgentChatExportPart()
+    registerAgentChatDeletionStep()
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
     // OPS-16: flag changes are kept a year

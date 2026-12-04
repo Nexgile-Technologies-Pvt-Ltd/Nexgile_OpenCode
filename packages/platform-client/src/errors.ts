@@ -115,6 +115,13 @@ export const ERROR_CODES = {
   phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
   /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
   job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  // SAG-09: Ask the agent.
+  /** An answer of this chat is still streaming: wait for it or cancel it. */
+  turn_in_progress: { status: 409, i18nKey: 'specs.agent.chat.errors.turnInProgress' },
+  /** The chat holds `AGENT_CHAT_LIMITS.messagesPerChat` (200) messages: start a new chat (`details.max`). */
+  chat_full: { status: 409, i18nKey: 'specs.agent.chat.errors.chatFull' },
+  /** The proposal's button was pressed already (`details.applied`: what it made). */
+  proposal_applied: { status: 409, i18nKey: 'specs.agent.chat.errors.proposalApplied' },
   // SAG-08: agent checks and status proposals.
   /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
   too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },

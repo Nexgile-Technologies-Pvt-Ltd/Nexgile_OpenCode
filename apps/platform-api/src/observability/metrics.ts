@@ -309,6 +309,18 @@ export interface HttpMetrics {
   /** SAG-01: failed agent jobs by error code (the alert's share of runner_unavailable, turn_failed and lost). */
   specsAgentJobFailures: Counter
   specsStatusProposals: Counter
+  /**
+   * SAG-09: Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout); the seconds to the
+   * first text and to the end of a turn; what a turn cost; the event streams open on this instance.
+   */
+  specsAgentChatTurns: Counter
+  specsAgentChatFirstToken: Histogram
+  specsAgentChatTurnSeconds: Histogram
+  specsAgentChatCost: Histogram
+  specsAgentChatSseConnections: Gauge
+  /** SAG-09: proposals of Ask the agent answers a person applied, by kind (suggestion, work_items). */
+  specsAgentChatProposalsApplied: Counter
+  specsAgentChatToolsUnreachable: Counter
   /** SAG-06: drift checks that completed (by conclusion), their time from queued to completed, and their GitHub writes. */
   driftChecks: Counter
   driftCheckSeconds: Histogram
@@ -412,6 +424,9 @@ export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 3
 export const DRIFT_CHECK_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600] as const
 /** The public feedback form's answers (SAG-05: p95 under 0.5 s). */
 export const FEEDBACK_FORM_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
+/** SAG-09: the first text of an Ask the agent answer (5 s at p95 on a woken runner), and the whole turn (3 minutes at most). */
+export const AGENT_CHAT_FIRST_TOKEN_BUCKETS = [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 20, 30, 60] as const
+export const AGENT_CHAT_TURN_BUCKETS = [1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
@@ -484,8 +499,15 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentJobs: registry.counter('specs_agent_jobs_total', 'Agent jobs that ended, by kind and final status (succeeded, failed, canceled, refused; SAG-01).', ['kind', 'status']),
     specsAgentJobDuration: registry.histogram('specs_agent_job_duration_seconds', 'Seconds from an agent job being asked for to its final status, by kind (SAG-01).', ['kind'], AGENT_JOB_DURATION_BUCKETS),
     specsAgentJobCost: registry.histogram('specs_agent_job_cost_usd', 'US dollars an agent job cost, by kind, when the runner reported it (SAG-01).', ['kind'], AGENT_JOB_COST_BUCKETS),
-    specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
+    specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests and Ask the agent messages refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01; chat_turns_daily, chat_daily_cost; SAG-09).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
+    specsAgentChatTurns: registry.counter('specs_agent_chat_turns_total', 'Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout; SAG-09).', ['outcome']),
+    specsAgentChatFirstToken: registry.histogram('specs_agent_chat_first_token_seconds', "Seconds from a person's message to the first text of the answer (SAG-09).", [], AGENT_CHAT_FIRST_TOKEN_BUCKETS),
+    specsAgentChatTurnSeconds: registry.histogram('specs_agent_chat_turn_seconds', "Seconds from a person's message to the end of the answer (SAG-09).", [], AGENT_CHAT_TURN_BUCKETS),
+    specsAgentChatCost: registry.histogram('specs_agent_chat_cost_usd', 'US dollars an Ask the agent turn cost, when the runner reported it (SAG-09).', [], AGENT_JOB_COST_BUCKETS),
+    specsAgentChatSseConnections: registry.gauge('specs_agent_chat_sse_connections', 'Ask the agent event streams open on this instance (SAG-09).'),
+    specsAgentChatProposalsApplied: registry.counter('specs_agent_chat_proposals_applied_total', 'Proposals of Ask the agent answers a person applied, by kind (suggestion, work_items; SAG-09).', ['kind']),
+    specsAgentChatToolsUnreachable: registry.counter('specs_agent_chat_tools_unreachable_total', 'Ask the agent turns that ended without the Specs MCP tools (the egress host or /mcp is broken; SAG-09).'),
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),

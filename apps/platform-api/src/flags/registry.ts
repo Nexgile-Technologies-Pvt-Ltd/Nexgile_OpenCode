@@ -185,6 +185,17 @@ export const FLAGS = [
     enforcedIn: "specs/agent-jobs (the dispatcher before each runner call and while it waits) and specs/suggestions.ts (agents' suggestions)",
   },
   {
+    key: 'specs.agent_chat',
+    description:
+      'Ask the agent (SAG-09): while off, starting a chat and sending a message answer 403 feature_disabled and a streaming answer is cancelled within 30 seconds. Reading chats, applying proposals and deleting chats keep working.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-04',
+    gates: { routes: ['specs.agentChats.create', 'specs.agentChats.send'] },
+    enforcedIn: 'specs/agent-chat (the send path, and the turn that streams)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',

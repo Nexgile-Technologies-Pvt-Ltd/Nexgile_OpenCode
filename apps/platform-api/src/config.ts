@@ -598,6 +598,20 @@ export interface SpecsAgentConfig {
   orgConcurrentJobs: number
   /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
   personJobsPerHour: number
+  /**
+   * SPECS_AGENT_MCP_URL: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09 step 4). Default
+   * `${PLATFORM_PUBLIC_URL}/mcp`; in the local stack in provider mode `http://host.docker.internal:4100/mcp`. Its host is
+   * added to the egress allow-list of `specs_agent` workspaces only.
+   */
+  mcpUrl: string
+  /** SPECS_AGENT_CHAT_MAX_COST_USD: the cap of one Ask the agent turn (and what a streaming turn reserves). Default 0.50. */
+  chatMaxCostUsd: number
+  /** SPECS_AGENT_CHAT_TIMEOUT_MS: the wall time of one Ask the agent turn. Default 180000 (3 minutes). */
+  chatTimeoutMs: number
+  /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
+  chatTurnsPerPersonPerDay: number
+  /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
+  chatRetentionDays: number
 }
 
 /** Drift checks on pull requests (SAG-06 step 6). */
@@ -1036,6 +1050,11 @@ const EnvSchema = z.object({
   DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: int(1, 10_000).default(20),
   FEEDBACK_SUBMITTER_RETENTION_DAYS: int(1, 3650).default(365),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
+  SPECS_AGENT_MCP_URL: z.string().max(2048).optional(),
+  SPECS_AGENT_CHAT_MAX_COST_USD: usd(100).default(0.5),
+  SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
+  SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
+  SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -1925,6 +1944,19 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     problems.push('PLATFORM_PUBLIC_URL: not a valid URL')
   }
 
+  // SAG-09: where an Ask the agent turn's runner session reaches the Specs MCP server (the token's audience stays `/mcp`)
+  let specsAgentMcpUrl = `${publicUrl}/mcp`
+  if (e.SPECS_AGENT_MCP_URL !== undefined) {
+    try {
+      const url = new URL(e.SPECS_AGENT_MCP_URL.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('SPECS_AGENT_MCP_URL: must be an http or https URL')
+      else if (url.username || url.password || url.search || url.hash) problems.push('SPECS_AGENT_MCP_URL: must not contain a user name, password, query or fragment')
+      else specsAgentMcpUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('SPECS_AGENT_MCP_URL: not a valid URL')
+    }
+  }
+
   const allowedOrigins: string[] = []
   if (e.PLATFORM_ALLOWED_ORIGINS !== undefined) {
     for (const raw of e.PLATFORM_ALLOWED_ORIGINS.split(',')) {
@@ -2070,6 +2102,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       orgDailyCostUsd: e.SPECS_AGENT_ORG_DAILY_COST_USD,
       orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
+      mcpUrl: specsAgentMcpUrl,
+      chatMaxCostUsd: e.SPECS_AGENT_CHAT_MAX_COST_USD,
+      chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
+      chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
+      chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
     },
     drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
     feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },

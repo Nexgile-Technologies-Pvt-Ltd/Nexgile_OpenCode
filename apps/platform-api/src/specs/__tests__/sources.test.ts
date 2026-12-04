@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -72,13 +72,14 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_STATUS_PROPOSAL_ROUTES),
       ...Object.keys(SPECS_DRIFT_ROUTES),
       ...Object.keys(SPECS_ATTACHMENT_ROUTES),
+      ...Object.keys(SPECS_AGENT_CHAT_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string | ((i: unknown) => string); resource?: (i: unknown) => { type: string } }
-      const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', attachmentId: 'a', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q', driftCheckId: 'c' }
+      const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', attachmentId: 'a', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q', driftCheckId: 'c', chatId: 'h', messageId: 'm' }
       // SAG-08: the agent job create route's action depends on the job's kind
       const action = authz.action
       const actions = typeof action === 'function' ? [...new Set(AGENT_JOB_KINDS.map((kind) => action({ params, body: { kind } })))] : [action]
@@ -91,6 +92,13 @@ describe('the specs module sources', () => {
     expect(decl.sort()).toEqual(
       [
         'specs.activity.list specs.project.view spec_project',
+        'specs.agentChats.apply specs.project.view spec_agent_chat',
+        'specs.agentChats.cancel specs.project.view spec_agent_chat',
+        'specs.agentChats.create specs.project.view spec_project',
+        'specs.agentChats.delete specs.project.view spec_agent_chat',
+        'specs.agentChats.get specs.project.view spec_agent_chat',
+        'specs.agentChats.list specs.project.view spec_project',
+        'specs.agentChats.send specs.project.view spec_agent_chat',
         'specs.agentJobs.cancel specs.project.view spec_agent_job',
         'specs.agentJobs.create specs.document.edit|specs.document.suggest|specs.workItem.write spec_project',
         'specs.agentJobs.get specs.project.view spec_agent_job',

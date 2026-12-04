@@ -114,6 +114,8 @@ describe('bun run db:migrate', () => {
       'signing_keys',
       'source_sign_ins',
       'spec_activity',
+      'spec_agent_chat_messages',
+      'spec_agent_chats',
       'spec_attachments',
       'spec_collab_tickets',
       'spec_comment_reads',

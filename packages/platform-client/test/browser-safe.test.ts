@@ -93,6 +93,10 @@
  * SPC-09: the system design document routes and schemas, which the design document pages call, take the own code past
  * 236 KB minified (238,987 before them, 242,981 with them; gzip 59,253 and 60,230). The budgets are now 244 KB and 61 KB,
  * the same room for SAG-05's Suggest themes routes.
+ *
+ * SAG-09: the Ask the agent routes and schemas (chats, messages, citations, proposals and the stream's events), which
+ * the chat panel calls, take the own code past 244 KB minified (245,038 before them, 251,130 with them; gzip 60,602 and
+ * 62,014, past 61 KB). The budgets are now 252 KB and 63 KB, room for the stream's event schema (SAG-09 M2).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -108,7 +112,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 244 * 1024, gzipBytes: 61 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 252 * 1024, gzipBytes: 63 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

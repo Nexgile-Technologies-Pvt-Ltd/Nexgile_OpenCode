@@ -69,7 +69,7 @@ const flag = { on: true }
 /** OPS-16's `specs.agent_drafting` (SAG-01's kill switch). */
 const drafting = { on: true }
 // SAG-06 M2: SAG-01's agent jobs with a fake runner, SPC-04's suggestions through the collab service
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 50, personJobsPerHour: 1000 }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 50, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 const ENGINE_WS = 'engine-ws-drift'
 let api: WorldApp
 let collab: CollabService

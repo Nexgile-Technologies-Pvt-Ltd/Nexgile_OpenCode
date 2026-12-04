@@ -1,9 +1,10 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SAG-01's `agent-jobs/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
 import type {
+  SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
   SPECS_ATTACHMENT_ROUTES,
@@ -28,6 +29,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
 import { approvalHandlers } from './approvals.ts'
 import { attachmentHandlers } from './attachments.ts'
+import { agentChatHandlers } from './agent-chat/handlers.ts'
 import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
@@ -59,6 +61,7 @@ export function specsHandlers(
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
+    typeof SPECS_AGENT_CHAT_ROUTES &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
@@ -83,6 +86,7 @@ export function specsHandlers(
     ...designDocHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
+    ...agentChatHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
     ...workItemHandlers(deps),

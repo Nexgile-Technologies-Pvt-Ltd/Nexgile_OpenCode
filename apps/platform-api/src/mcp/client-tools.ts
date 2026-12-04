@@ -11,9 +11,10 @@
  * `list_feedback_themes` are on it; SAG-05's `submit_feedback` (a write) is not.
  */
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
-/** SAG-09's first-party client for the Ask the agent chat (seeded by SAG-09). */
-export const SPECS_AGENT_CLIENT_ID = 'nexgile-specs-agent'
+/** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
+export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SPECS_AGENT_CLIENT_ID]: Object.freeze(['whoami', 'list_projects', 'list_work_items', 'get_work_item', 'list_spec_documents', 'read_spec_document', 'search_knowledge', 'read_knowledge_file', 'list_feedback_themes']),

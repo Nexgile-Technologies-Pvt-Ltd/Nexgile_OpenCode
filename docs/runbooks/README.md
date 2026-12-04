@@ -68,6 +68,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [security-incident.md](security-incident.md) | OPS-05 | started from other runbooks (OPS-05) | at least SEV2 | 2026-12-03 |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | WEB-16 | `SourceSignInMisuse` (WEB-16) | ticket | 2026-12-01 |
 | [specs-attachment-jobs.md](specs-attachment-jobs.md) | SPC-17 | `SpecsAttachmentJobsDead` (SPC-17); also an attachment stuck in "Still checking this file" | ticket | 2026-12-03 |
+| [specs-agent-chat.md](specs-agent-chat.md) | SAG-09 | `SpecsAgentChatTurnsFailing`, `SpecsAgentChatToolsUnreachable` (SAG-09); also ending a stuck answer and the switch `specs.agent_chat` | ticket | 2026-12-04 |
 | [specs-agent-jobs.md](specs-agent-jobs.md) | SAG-01 | `SpecsAgentJobsFailing`, `SpecsAgentDailyCostReached` (SAG-01); also finding a job by id and ending stuck jobs | ticket | 2026-12-02 |
 | [specs-checks-stopped.md](specs-checks-stopped.md) | SPC-08 | `SpecsChecksStopped` (SPC-08) | ticket | 2026-12-02 |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | SPC-02 | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports from people (SPC-02's runbook item for OPS-09) | page, ticket | 2026-11-30 |

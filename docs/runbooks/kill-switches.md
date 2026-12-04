@@ -217,6 +217,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   items by hand.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
+### specs.agent_chat
+
+- **When**: Ask the agent (SAG-09) misbehaves, answers with text it should not, or costs too much.
+- **What people see**: starting a chat and sending a message answer 403 `feature_disabled` ("Ask the agent is turned
+  off for now"); an answer still streaming ends `canceled` within 30 seconds. **Keeps working**: reading chats,
+  Suggest this change and Create on answers already given (each checks the person's own permission), and Delete chat.
+  `specs.mcp` off leaves the chat on, but its answers come from the documents in the prompt only ("tools were not
+  reachable"); `specs.agent_drafting` off refuses Suggest this change, since those suggestions have source `agent`.
+- **Command and back on**: `kill specs.agent_chat`, then `set specs.agent_chat --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
+
 ### specs.pr_sync
 
 - **When**: the pull request sync (SPC-12) hammers GitHub, moves work items wrongly, or writes wrong PR comments.

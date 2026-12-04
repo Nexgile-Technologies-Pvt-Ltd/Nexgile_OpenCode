@@ -577,6 +577,68 @@ refusals, idempotency, two requests at once, Ask agent, the runner's failures an
 requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
 usage, and no instruction or answer text in a log, an audit row or a job payload).
 
+## Ask the agent
+
+`src/specs/agent-chat/` is SAG-09's chat with a spec project's agent. A person asks a question in a project (or on one
+of its documents); the agent answers from the specs, the knowledge base and the code, citing what it read, and may
+propose changes that become SPC-04 suggestions (**Suggest this change**) or SPC-10 work items (**Create**) only when the
+person presses the button. Chats are personal: every read filters on the caller, and someone else's chat answers 404,
+the same as a chat that is not there, to project members, admins and other organisations alike.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-agent-chat.ts`, all under
+`/api/v1/orgs/:orgId`; every route needs `specs.project.view`, the chat routes then the chat's owner):
+
+| Route | Id | Notes |
+|---|---|---|
+| `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=` | `specs.agentChats.list` | the caller's chats, newest first |
+| `POST /spec-projects/:projectId/agent-chats` `{ context?: { documentId } }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; the document must be one of the project's the person reads |
+| `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
+| `POST /agent-chats/:chatId/messages` `{ text }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute |
+| `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
+| `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
+| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
+
+- **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
+  (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
+  chat (409 `turn_in_progress`; a partial unique index holds it too), 200 messages per chat (409 `chat_full`),
+  `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (429 `rate_limited`, `Retry-After` to the next UTC midnight; deleted
+  chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
+  `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). It stores the question and a
+  `streaming` answer, titles the chat with its first question, then hands the turn to the runner (`startTurn`, M2).
+  Without a runner the answer ends `failed` / `runner_unavailable` at once.
+- **The end of a turn** (`finishTurn`): the answer's fenced `json` block becomes its proposals (`checkedProposals`:
+  suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
+  ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
+  block; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
+  read). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
+  model.
+- **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
+  `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
+  makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
+  none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
+- **The internal agent token** (`src/modules/oauth/internal-agent.ts`): the turn calls `/mcp` as the person with a token
+  of the first-party client `nexgile-specs-agent` (migration 0073): `specs:read` only, at most 15 minutes, no refresh
+  token, revoked when the turn ends. The client is refused by the authorization endpoint, its grants are not in
+  Connected apps, and HND-01's `CLIENT_TOOL_ALLOW_LIST` gives it the read tools only.
+- **Data** (privacy.ts): the daily `agent_chat.purge` removes deleted chats after 24 hours and chats unused for
+  `SPECS_AGENT_CHAT_RETENTION_DAYS` (180); OPS-07's deletion step `agent_chat.person` removes a person's chats; the
+  personal export holds `agent-chats.json`.
+
+Audit: `specs.agent_chat.turn_finished`, `.proposal_applied` and `.deleted` (ids, status, counts, cost; never a
+question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
+`specs_agent_chat_first_token_seconds`, `specs_agent_chat_turn_seconds`, `specs_agent_chat_cost_usd`,
+`specs_agent_chat_sse_connections`, `specs_agent_chat_proposals_applied_total{kind}`,
+`specs_agent_chat_tools_unreachable_total` and `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`,
+`chat_daily_cost`). The alerts `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` are in
+`infra/observability/alerts/specs-agent-chat.yaml` with the runbook
+[specs-agent-chat](../../docs/runbooks/specs-agent-chat.md).
+
+Tests: `src/specs/agent-chat/__tests__/limits.test.ts`, `citations.test.ts` and `alerts.test.ts`,
+`packages/shared/src/specs/__tests__/agent-chat-prompt.test.ts`, and `chat.integration.ts` (PostgreSQL: personal
+404s, start and list, send and its limits, idempotency, finishing a turn, citations and proposals, cancel, delete,
+apply, the kill switches, retention, deletion, export, the internal token, metrics, and no question, answer or token in
+a log or an audit row).
+
 ## Drift checks
 
 `src/drift/` is SAG-06: a pull request on a connected repository that names a project's work items gets the GitHub

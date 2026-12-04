@@ -1,0 +1,142 @@
+/**
+ * The Ask the agent routes (SAG-09 steps 2 and 11) and the `spec_agent_chat` resolver (a chat's project).
+ *
+ * Every route needs `specs.project.view` on the project (a chat resolves to its project); the handlers then answer 404
+ * for a chat that is not the caller's, so a chat of someone else looks like one that is not there, to project members
+ * and outsiders alike. Apply checks the person's own `specs.document.suggest` or `specs.workItem.write` after that.
+ *
+ * Route rules (step 11): start 30 an hour, send 20 a minute (`Idempotency-Key`, PLT-13, plus the daily turns of
+ * step 7), cancel and delete 60 a minute, apply 60 an hour, per person; reads 600 a minute (specs' READS). Start and
+ * send are behind the kill switch `specs.agent_chat` (OPS-16's `gates.routes`, and the service checks it again).
+ * Audit rows are the module's own (`specs.agent_chat.*`, written with the change).
+ */
+import type { SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
+import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { specsResolver } from '../authz.ts'
+import { actorOf, projectResource, READS, traceProject } from '../http.ts'
+import { workItemsContext } from '../work-items/routes.ts'
+import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
+import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
+import { chatJson, listChats, messageJson, ownChat, readMessages } from './store.ts'
+
+/** Step 11's route rules. */
+export const AGENT_CHAT_STARTS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
+export const AGENT_CHAT_SENDS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
+export const AGENT_CHAT_STREAMS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+export const AGENT_CHAT_CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+export const AGENT_CHAT_APPLIES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+
+/** Why a state-changing chat route writes no audit row of the binder's. */
+export const CHAT_AUDIT = 'chats are personal; their answers, applied proposals and deletion are audited by the module (specs.agent_chat.*)'
+
+/** The `spec_agent_chat` resolver: a chat's project (deleted chats too; the handlers answer 404 for them). */
+export function registerAgentChatResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
+  if (registry.get('spec_agent_chat')) return
+  registry.register(
+    specsResolver('spec_agent_chat', async (tx, id) => {
+      const rows = await tx.named('specs.authz.agent_chat')<{ projectId: string }>`select project_id as "projectId" from spec_agent_chats where id = ${id} and org_id = ${tx.orgId}`
+      return rows[0] ? { projectId: rows[0].projectId } : null
+    }),
+  )
+}
+
+export const agentChatResource = (i: { params: { orgId: string; chatId: string } }): ResourceRef => ({ type: 'spec_agent_chat', id: i.params.chatId, orgId: i.params.orgId })
+
+const chatActor = (actor: ReturnType<typeof actorOf>): ChatActor => ({ userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
+
+export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CHAT_ROUTES> {
+  // main.ts configures the process's environment (with the runner side); an app built without it uses its own deps
+  let own: AgentChatEnv | null = null
+  const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
+  return {
+    'specs.agentChats.list': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const actor = actorOf(ctx)
+        try {
+          const page = await listChats(orgScope(ctx).tx, { projectId: params.projectId, userId: actor.userId, documentId: query.documentId, limit: query.limit, cursor: query.cursor })
+          return { items: page.items.map(chatJson), nextCursor: page.nextCursor }
+        } catch (err) {
+          if (err instanceof RangeError) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+          throw err
+        }
+      },
+    },
+
+    'specs.agentChats.create': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: AGENT_CHAT_STARTS,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const chat = await startChat(envOf(), orgScope(ctx).tx, chatActor(actorOf(ctx)), params.projectId, body)
+        return { chat: chatJson(chat) }
+      },
+    },
+
+    'specs.agentChats.get': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const tx = orgScope(ctx).tx
+        const chat = await ownChat(tx, params.chatId, actorOf(ctx).userId)
+        traceProject(ctx, chat.projectId)
+        return { chat: chatJson(chat), messages: (await readMessages(tx, chat.id)).map(messageJson) }
+      },
+    },
+
+    'specs.agentChats.send': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_SENDS,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text)
+        traceProject(ctx, sent.chat.projectId)
+        return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer) }
+      },
+    },
+
+    'specs.agentChats.cancel': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params }) {
+        const out = await cancelTurn(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId)
+        return { canceled: out.canceled, message: out.message ? messageJson(out.message) : null }
+      },
+    },
+
+    'specs.agentChats.delete': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params }) {
+        await deleteChat(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId)
+        return undefined
+      },
+    },
+
+    'specs.agentChats.apply': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_APPLIES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const applied = await applyProposal(envOf(), {
+          orgId: params.orgId,
+          chatId: params.chatId,
+          messageId: params.messageId,
+          proposalId: body.proposalId,
+          actor: chatActor(actorOf(ctx)),
+          workItems: workItemsContext(deps, ctx),
+        })
+        return { message: messageJson(applied.message), proposal: applied.proposal }
+      },
+    },
+  }
+}

@@ -1,0 +1,153 @@
+/**
+ * Citations of an Ask the agent answer (SAG-09 step 6): the markers the answer holds (`[doc:<id>#<block>]`,
+ * `[kb:<id>#<section>]`, `[code:<owner>/<repo>/<path>:<line>]`, parsed by `parseAgentChatCitations`) become links,
+ * but only to what the person who asked can read now:
+ *
+ * - a document: `documentAccess` is `read` or `write` (their role on its project; a deleted document or spec, an
+ *   archived project, or no role drops it). The block is a heading's slug of the document as stored
+ *   (`agentChatHeadingSlugs`); a slug the document has no heading for keeps the citation, pointing at the document;
+ * - a knowledge file: `knowledge.read` on it (SAG-02's rules), and the file not deleted;
+ * - code: a repository connected to the chat's project (not removed), as `<owner>/<name>` in any case; the link is the
+ *   file on its host at the commit the turn read, else the repository's default branch.
+ *
+ * Everything else is dropped, and its marker is removed from the text (so no id of something the person cannot see
+ * stays behind). Lookups are made once per document, file and project.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { AgentChatCitation } from '@nexgile/platform-client'
+import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
+import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
+import { documentAccess } from '../authz.ts'
+
+export interface CitationReader {
+  userId: string
+  projectId: string
+}
+
+export interface ResolvedCitations {
+  citations: AgentChatCitation[]
+  /** The markers that became no link (invalid, or something the person cannot read): remove them from the text. */
+  dropped: Set<string>
+}
+
+/** `s` cut to at most `max` UTF-16 units (the schemas' `.max`), never in the middle of a pair. */
+export function fitText(s: string, max: number): string {
+  if (s.length <= max) return s
+  let out = s.slice(0, max)
+  const last = out.charCodeAt(out.length - 1)
+  if (last >= 0xd800 && last <= 0xdbff) out = out.slice(0, -1)
+  return out
+}
+
+interface DocInfo {
+  documentId: string
+  kind: string
+  title: string
+  specId: string | null
+  specName: string | null
+  slugs: Set<string>
+}
+
+interface RepoInfo {
+  fullName: string
+  htmlUrl: string
+  defaultBranch: string | null
+}
+
+const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
+
+/** The link to a file of a repository on its host; null when the repository's address is not http(s). */
+export function codeUrl(repo: RepoInfo, path: string, line: number | null, commit: string | null): string | null {
+  let base: URL
+  try {
+    base = new URL(repo.htmlUrl)
+  } catch {
+    return null
+  }
+  if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
+  const ref = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : (repo.defaultBranch ?? 'HEAD')
+  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/blob/${encodePath(ref)}/${encodePath(path)}${line ? `#L${line}` : ''}`
+  return url.length <= 2048 ? url : null
+}
+
+/**
+ * The links of `parsed` the person may follow, and the markers to remove. `commits` maps a repository (`owner/name`,
+ * lower case) to the commit the turn read, when the runner said.
+ */
+export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: readonly ParsedAgentChatCitation[], opts: { commits?: ReadonlyMap<string, string> } = {}): Promise<ResolvedCitations> {
+  const citations: AgentChatCitation[] = []
+  const dropped = new Set<string>()
+  const docs = new Map<string, DocInfo | null>()
+  const files = new Map<string, string | null>()
+  let repos: Map<string, RepoInfo> | null = null
+
+  for (const c of parsed) {
+    if ('invalid' in c) {
+      dropped.add(c.marker)
+      continue
+    }
+    if (c.kind === 'doc') {
+      if (!docs.has(c.documentId)) docs.set(c.documentId, await readableDocument(tx, who.userId, c.documentId))
+      const doc = docs.get(c.documentId)
+      if (!doc) {
+        dropped.add(c.marker)
+        continue
+      }
+      citations.push({
+        kind: 'doc',
+        marker: c.marker,
+        documentId: doc.documentId,
+        blockId: c.blockId && doc.slugs.has(c.blockId) ? c.blockId : null,
+        specId: doc.specId,
+        specName: doc.specName === null ? null : fitText(doc.specName, 200),
+        documentKind: fitText(doc.kind, 40),
+        title: fitText(doc.title, 300),
+      })
+    } else if (c.kind === 'kb') {
+      if (!files.has(c.fileId)) files.set(c.fileId, await readableKnowledgeFile(tx, who.userId, c.fileId))
+      const name = files.get(c.fileId)
+      if (!name) {
+        dropped.add(c.marker)
+        continue
+      }
+      citations.push({ kind: 'kb', marker: c.marker, fileId: c.fileId, section: c.section === null ? null : fitText(c.section, 200), title: fitText(name, 300) })
+    } else {
+      repos ??= await projectRepositories(tx, who.projectId)
+      const repo = repos.get(c.repository.toLowerCase())
+      const url = repo ? codeUrl(repo, c.path, c.line, opts.commits?.get(c.repository.toLowerCase()) ?? null) : null
+      if (!repo || !url) {
+        dropped.add(c.marker)
+        continue
+      }
+      citations.push({ kind: 'code', marker: c.marker, repository: fitText(repo.fullName, 200), path: c.path, line: c.line, url })
+    }
+  }
+  return { citations, dropped }
+}
+
+async function readableDocument(tx: OrgTx, userId: string, documentId: string): Promise<DocInfo | null> {
+  if ((await documentAccess(tx, { userId }, documentId)) === 'none') return null
+  const rows = await tx.named('specs.agent_chat.citation_document')<{ kind: string; title: string; markdown: string | null; specId: string | null; specName: string | null }>`
+    select d.kind, d.title, d.markdown, d.spec_id as "specId", s.title as "specName"
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null`
+  const row = rows[0]
+  if (!row) return null
+  return { documentId, kind: row.kind, title: row.title, specId: row.specId, specName: row.specName, slugs: new Set(agentChatHeadingSlugs(row.markdown ?? '')) }
+}
+
+async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string): Promise<string | null> {
+  if (!(await mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read'))) return null
+  const rows = await tx.named('specs.agent_chat.citation_knowledge')<{ name: string }>`
+    select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  return rows[0]?.name ?? null
+}
+
+/** The repositories connected to the project (not removed), by `owner/name` in lower case. */
+export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
+  const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
+    select r.full_name as "fullName", r.html_url as "htmlUrl", r.default_branch as "defaultBranch"
+    from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null`
+  return new Map(rows.map((r) => [r.fullName.toLowerCase(), r]))
+}

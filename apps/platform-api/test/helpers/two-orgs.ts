@@ -26,6 +26,7 @@ import { authorizeSpecs, registerSpecsResolvers } from '../../src/specs/authz.ts
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
+import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.ts'
 import { registerKnowledgeResolvers } from '../../src/knowledge/authz.ts'
 import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
@@ -118,6 +119,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerSuggestionResolver(workspaces.grants)
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver(workspaces.grants)
+  // SAG-09: the spec_agent_chat resolver
+  registerAgentChatResolver(workspaces.grants)
   // SAG-02: knowledge files, a project's files and the organisation's files
   registerKnowledgeResolvers(workspaces.grants)
   // SAG-06: the spec_drift_check resolver

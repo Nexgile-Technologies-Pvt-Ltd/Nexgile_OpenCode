@@ -332,6 +332,13 @@ The base tables:
   try's error code and GitHub status; never paths or file text). Rows go with their document; a link's target document
   is set to null when that document goes. `0071_specs_design_docs_indexes.sql` builds, concurrently, the unique index
   of a system design document's export path per repository ([../specs/design-documents.md](../specs/design-documents.md)).
+- `0073_agent_chats.sql` (SAG-09) adds two tables on the tenant convention with the key `(org_id, id)`:
+  `spec_agent_chats` (a person's Ask the agent chat in a project: its title, the document it was started on, and when
+  Delete chat was pressed) and `spec_agent_chat_messages` (the person's questions and the agent's answers: text, status
+  and error code, the citations and proposals of an answer, its cost and the cost it reserved while streaming). A
+  partial unique index keeps one streaming answer per chat. Chats go with their project, organisation and person; the
+  daily `agent_chat.purge` removes deleted and unused ones. It also adds the first-party OAuth client
+  `nexgile-specs-agent` that the internal agent tokens are issued to. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
