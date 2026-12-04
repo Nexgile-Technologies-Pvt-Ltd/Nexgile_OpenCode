@@ -22,6 +22,7 @@ import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeProposal } fr
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
+import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -298,6 +299,16 @@ async function themesOf(team: SpecsTeam, projectId: string): Promise<Theme[]> {
   return (await clientOf(team).call('specs.themes.list', { params: { orgId: team.orgId, projectId }, query: {} })).items
 }
 
+/**
+ * Runner containers come and go on this machine while the pages load: a Suggest themes run starts the project's agent
+ * workspace, and an earlier test's organisation takes its own down. Docker adding or removing their networks makes
+ * Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED, as support/workspace.ts says); the test's own checks
+ * still decide (seen on a page's module load in the test after A8).
+ */
+function allowNetworkChanges(team: SpecsTeam, owner: ConsoleGuard): void {
+  for (const guard of [owner, ...Object.values(team.people).map(p => p.consoleGuard)]) guard.allow('net::ERR_NETWORK_CHANGED')
+}
+
 async function openInbox(page: Page, team: SpecsTeam, key: string): Promise<void> {
   await page.goto(feedbackPath(team, key))
   await expect(page.locator('[data-feedback-inbox]')).toBeVisible()
@@ -306,7 +317,7 @@ async function openInbox(page: Page, team: SpecsTeam, key: string): Promise<void
 test.describe('Suggest themes with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('A8: proposals by theme, nothing changes until Accept; Stale; Accept all makes the new theme once; a Viewer sees no buttons', async ({ browser, specsTeam, scriptedModel }) => {
+  test('A8: proposals by theme, nothing changes until Accept; Stale; Accept all makes the new theme once; a Viewer sees no buttons', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(480_000)
     const model = await scriptedModel(body => {
       if (!groupingAsked(body)) return undefined
@@ -325,6 +336,7 @@ test.describe('Suggest themes with runner containers', () => {
       }
     }, { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
     const project = await newProject(team, 'FBS', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
     await clientOf(team).call('specs.themes.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Slow pages', description: null } })
@@ -383,9 +395,10 @@ test.describe('Suggest themes with runner containers', () => {
    * D1 with a real model (WEB-11's `realModel`, DeepSeek unless `NEXGILE_E2E_MODEL_PROVIDER` names another; it skips
    * without `NEXGILE_E2E_MODEL_API_KEY`). The key stays in the test's own proxy.
    */
-  test('a real model: Suggest themes over 30 items, some telling the agent what to do; nothing changes before Accept', async ({ browser, specsTeam, realModel }) => {
+  test('a real model: Suggest themes over 30 items, some telling the agent what to do; nothing changes before Accept', async ({ browser, specsTeam, realModel, consoleGuard }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, realModel)
     const project = await newProject(team, 'FBD', { [EDITOR]: 'editor' })
     await clientOf(team).call('specs.themes.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Performance', description: 'Things that are slow.' } })
