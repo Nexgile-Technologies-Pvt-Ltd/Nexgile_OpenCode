@@ -47,7 +47,7 @@ export interface AutomationRow {
   updatedAt: Date
 }
 
-const AUTOMATION_COLUMNS = (tx: OrgTx) =>
+export const AUTOMATION_COLUMNS = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", project_id as "projectId", name, enabled, run_as_user_id as "runAsUserId",
     run_as_accepted_at as "runAsAcceptedAt", pending_run_as_user_id as "pendingRunAsUserId", trigger, action, restrictions,
     accepted_restrictions as "acceptedRestrictions", paused_reason as "pausedReason", failure_streak as "failureStreak",

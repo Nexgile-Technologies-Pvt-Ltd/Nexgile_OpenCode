@@ -9,8 +9,10 @@
  * - `automationState`: active, disabled, paused, or paused with the whole organisation.
  * - `scheduleProblem` and `nextRunTime`: a schedule's cron (5 fields, through croner) and timezone (an IANA name), and when
  *   a schedule or once trigger fires next.
+ * - `loopGuardTrips`: the loop guard (step 4), an event the automation made itself or a chain at the desktop's depth.
  */
 import {
+  AUTOMATION_LIMITS,
   narrowestRestrictions,
   riskySettings,
   riskyWidenings,
@@ -205,4 +207,13 @@ export function nextRunTime(trigger: AutomationTrigger, after: Date): Date | nul
   } catch {
     return null
   }
+}
+
+/**
+ * The loop guard (step 4): work an automation did carries `sourceRef` `automation:<id>` and a chain depth one deeper
+ * than its run, so an automation never runs for an event it made itself, and no run starts at a depth of
+ * `AUTOMATION_LIMITS.maxChainDepth` (3, the desktop's `MAX_AUTOMATION_CHAIN_DEPTH`). Pure.
+ */
+export function loopGuardTrips(automationId: string, e: { sourceRef?: string | null; chainDepth: number }): boolean {
+  return e.sourceRef === `automation:${automationId}` || e.chainDepth >= AUTOMATION_LIMITS.maxChainDepth
 }

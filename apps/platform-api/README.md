@@ -1528,9 +1528,11 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
   restrictions they agreed to: an agent job needs `specs.document.suggest`, a cloud task and a webhook Editor and above,
   and changing work item status and opening pull requests also need their restriction), `riskyChanges` (the risky
   settings an edit sets or changes), `nextRunAs` (who runs it after an edit, and who must press Take over),
-  `automationState`, `scheduleProblem` and `nextRunTime` (croner, 5-field cron, an IANA timezone).
+  `automationState`, `scheduleProblem` and `nextRunTime` (croner, 5-field cron, an IANA timezone), and
+  `loopGuardTrips`.
 - `store.ts` is the queries, `service.ts` the checks and changes (each with its own audit row in the same
-  transaction), `routes.ts` the handlers, `authz.ts` the resolvers, `privacy.ts` the deletion step and export part.
+  transaction), `routes.ts` the handlers, `authz.ts` the resolvers, `privacy.ts` the deletion step and export part,
+  `triggers/` what starts runs (below).
 
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-automations.ts`, all under
 `/api/v1/orgs/:orgId`, session only):
@@ -1565,6 +1567,27 @@ minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_dis
   action is not permitted, the automation ran `maxRunsPerDay` times this UTC day, or the organisation ran
   `AUTOMATION_ORG_RUNS_PER_HOUR` in the last hour. Five refusals in a row pause the automation `failing`
   (`automations.paused` notice to its creator, its run-as person and the project's admins).
+- **Triggers** (`triggers/`, started by `main.ts`). Every run a trigger starts is one PLT-02 job, enqueued in the
+  transaction that decides it and keyed so that a handler run twice starts one run. The handlers read PLT-02's clock.
+  - Schedule and once: `automations.schedule` `{ automationId, dueAt }` at `next_run_at`, enqueued on create, edit,
+    turn on, Take over and by each run. A job whose time is no longer `next_run_at` (edited, off or paused since) does
+    nothing. A time missed while no worker ran runs once when its job is taken; the next time counts from then.
+  - Project events: SPC-01's activity subscriber `automations` (job `specs.activity.automations`, in every role that
+    records specs activity) enqueues `automations.event` for each automation that is on and whose filters match:
+    document created (a new spec's starter documents, a project or design document; `kinds`), work item created
+    (`specId`, `labels` without case), status changed (`from` and `to`), a knowledge file's first version, a feedback
+    item (`themeId`).
+  - Document edited: each saved revision notes the edit in `automation_debounce` and enqueues `automations.debounce` at
+    the end of the quiet period rounded up to the minute. It runs when the last edit is `quietMinutes` old and the last
+    run for that document an hour ago or more; inside that hour one job waits for the hour's end.
+  - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
+    `automations.push` for each automation of the repository whose project still has it connected and whose branch
+    globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted
+    branch or a redelivery of the same delivery id starts nothing. A run keeps the delivery id and commit, never the
+    branch name or commit messages.
+  - Loop guard: work a run does carries `sourceRef` `automation:<id>` and the run's depth plus one. An automation never
+    runs for its own event, and no run starts at depth 3 (`loop_guard`, shown as a skipped run). An edit keeps its
+    depth through the quiet period.
 - **Pause all** stops every automation of the organisation and cancels its queued and running runs; Resume undoes it.
 - **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on and Run now with 403
   `feature_disabled` and skips every run), `AUTOMATION_ORG_RUNS_PER_HOUR` (default 120), `AUTOMATION_PROJECT_MAX`

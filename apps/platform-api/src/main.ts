@@ -104,6 +104,8 @@ import { registerFeedbackResolvers } from './feedback/authz.ts'
 import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
+import { automationsEnvOf } from './automations/routes.ts'
+import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
@@ -461,6 +463,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const drift = driftEnv(deps)
     const stopDrift = startDrift(() => drift, config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.drift', async () => stopDrift())
+    // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
+    // GitHub pushes are taken where the github.webhook job runs (worker)
+    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
+    deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -509,6 +515,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAgentJobJobs(registry)
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
+    // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
+    registerAutomationJobs(registry, () => automationsEnvOf(deps))
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })

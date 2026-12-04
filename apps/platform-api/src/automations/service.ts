@@ -37,7 +37,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
-import { automationState, effectivePermissions, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
+import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
 import {
   cancelActiveRuns,
   countAutomationRunsSince,
@@ -64,6 +64,7 @@ import {
   type OrgPauseRow,
   type RunRow,
 } from './store.ts'
+import { enqueueSchedule } from './triggers/queue.ts'
 
 /** What the service writes besides the tables, and the limits it applies. */
 export interface AutomationsEnv {
@@ -360,6 +361,7 @@ export async function createAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     enabled: row.enabled,
   })
   if (asks) await requestRunAs(tx, env, row, callerId, { userId: asks, reason: 'new_person' })
+  await enqueueSchedule(tx, row)
   return row
 }
 
@@ -443,6 +445,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     await audit(tx, env, 'automations.run_as_accepted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, previous_user_id: row.runAsUserId })
   }
   if (outcome.request) await requestRunAs(tx, env, saved, callerId, outcome.request)
+  await enqueueSchedule(tx, saved)
   return saved
 }
 
@@ -476,6 +479,7 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
   }
   const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTime(row.trigger, now), updatedBy: callerId, updatedAt: now })
   await audit(tx, env, 'automations.enabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, was_paused: row.pausedReason })
+  await enqueueSchedule(tx, saved)
   return saved
 }
 
@@ -497,6 +501,7 @@ export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: stri
     updatedAt: now,
   })
   await audit(tx, env, 'automations.run_as_accepted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, previous_user_id: row.runAsUserId })
+  await enqueueSchedule(tx, saved)
   return saved
 }
 
@@ -535,7 +540,7 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
   else if (await readOrgPause(tx)) reason = 'org_paused'
   else if (!manual && !row.enabled) reason = 'automation_disabled'
   else if (row.pausedReason) reason = 'automation_paused'
-  else if (trigger.sourceRef === `automation:${row.id}` || trigger.chainDepth >= AUTOMATION_LIMITS.maxChainDepth) reason = 'loop_guard'
+  else if (loopGuardTrips(row.id, trigger)) reason = 'loop_guard'
   else if (!row.runAsUserId) reason = 'run_as_left'
 
   if (!reason && row.runAsUserId) {

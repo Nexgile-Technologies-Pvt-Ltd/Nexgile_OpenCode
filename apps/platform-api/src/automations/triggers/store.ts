@@ -1,0 +1,131 @@
+/**
+ * The queries of SAG-04's triggers (step 4), in a transaction of the organisation: which automations an event may
+ * start, the facts their filters read (a document's kind, a work item's spec and labels, a feedback item's theme, a
+ * repository's default branch), the activity row of an event job, and the quiet period of document edits
+ * (`automation_debounce`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { AutomationTriggerType } from '@nexgile/platform-client'
+import type { SpecsEventSource } from '../../specs/activity.ts'
+import { AUTOMATION_COLUMNS, type AutomationRow } from '../store.ts'
+
+/** The project's automations that are on, not paused, with one of these trigger types; oldest first. */
+export async function automationsForEvent(tx: OrgTx, projectId: string, types: readonly AutomationTriggerType[]): Promise<AutomationRow[]> {
+  return tx.named('automations.for_event')<AutomationRow>`
+    select ${AUTOMATION_COLUMNS(tx)} from automations
+    where org_id = ${tx.orgId} and project_id = ${projectId} and enabled and paused_reason is null
+      and trigger->>'type' = any(${`{${types.join(',')}}`}::text[])
+    order by created_at, id`
+}
+
+/**
+ * The organisation's code-push automations of a repository that are on and not paused, whose project still has the
+ * repository connected; oldest first.
+ */
+export async function automationsForPush(tx: OrgTx, repositoryId: string): Promise<AutomationRow[]> {
+  return tx.named('automations.for_push')<AutomationRow>`
+    select ${AUTOMATION_COLUMNS(tx)} from automations a
+    where a.org_id = ${tx.orgId} and a.enabled and a.paused_reason is null
+      and a.trigger->>'type' = 'code_push' and a.trigger->>'repositoryId' = ${repositoryId}
+      and exists (
+        select 1 from spec_project_repositories r
+        where r.org_id = a.org_id and r.project_id = a.project_id and r.git_repository_id = ${repositoryId}
+      )
+    order by a.created_at, a.id`
+}
+
+/** The default branch of a connected repository (null when unknown). */
+export async function defaultBranchOf(tx: OrgTx, repositoryId: string): Promise<string | null> {
+  const rows = await tx.named('automations.default_branch')<{ branch: string | null }>`
+    select default_branch as branch from repositories where org_id = ${tx.orgId} and id = ${repositoryId}`
+  return rows[0]?.branch ?? null
+}
+
+/** A document's kind and spec (null when it is gone). */
+export async function documentFacts(tx: OrgTx, documentId: string): Promise<{ kind: string; specId: string | null } | null> {
+  const rows = await tx.named('automations.document_kind')<{ kind: string; specId: string | null }>`
+    select kind, spec_id as "specId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  return rows[0] ?? null
+}
+
+/** The kinds of a spec's documents. */
+export async function specDocumentKinds(tx: OrgTx, specId: string): Promise<string[]> {
+  const rows = await tx.named('automations.spec_document_kinds')<{ kind: string }>`
+    select kind from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} order by kind`
+  return rows.map((r) => r.kind)
+}
+
+/** A work item's spec and label names, lower case (null when it is gone). */
+export async function workItemFacts(tx: OrgTx, itemId: string): Promise<{ specId: string | null; labels: string[] } | null> {
+  const items = await tx.named('automations.work_item')<{ specId: string | null }>`
+    select spec_id as "specId" from work_items where org_id = ${tx.orgId} and id = ${itemId}`
+  if (!items[0]) return null
+  const labels = await tx.named('automations.work_item_labels')<{ name: string }>`
+    select lower(l.name) as name from work_item_label_links k join work_item_labels l on l.org_id = k.org_id and l.id = k.label_id
+    where k.org_id = ${tx.orgId} and k.item_id = ${itemId} order by 1`
+  return { specId: items[0].specId, labels: labels.map((l) => l.name) }
+}
+
+/** A feedback item's theme (undefined when the item is gone). */
+export async function feedbackThemeOf(tx: OrgTx, itemId: string): Promise<string | null | undefined> {
+  const rows = await tx.named('automations.feedback_theme')<{ themeId: string | null }>`
+    select theme_id as "themeId" from feedback_items where org_id = ${tx.orgId} and id = ${itemId}`
+  return rows[0] ? rows[0].themeId : undefined
+}
+
+export interface EventActivity {
+  id: string
+  projectId: string
+  verb: string
+  objectType: string
+  objectId: string
+  source: SpecsEventSource
+  sourceRef: string | null
+  chainDepth: number
+  data: Record<string, unknown>
+  at: Date
+}
+
+/** The activity row an event job names (null when it is gone: its spec or project was purged). */
+export async function readEventActivity(tx: OrgTx, activityId: string): Promise<EventActivity | null> {
+  if (!/^[1-9][0-9]{0,18}$/.test(activityId)) return null
+  const rows = await tx.named('automations.activity')<EventActivity>`
+    select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", source,
+      source_ref as "sourceRef", chain_depth as "chainDepth", data, at
+    from spec_activity where org_id = ${tx.orgId} and id = ${activityId}::bigint`
+  return rows[0] ?? null
+}
+
+/**
+ * Notes an edit of a document for an automation's quiet period: a later edit time only moves it forward, and the
+ * deepest automation chain among the edits since the last run is kept, so the run the quiet period starts still meets
+ * the loop guard.
+ */
+export async function noteEdit(tx: OrgTx, automationId: string, documentId: string, at: Date, chainDepth: number): Promise<void> {
+  await tx.named('automations.debounce_note')`
+    insert into automation_debounce (org_id, automation_id, document_id, last_edit_at, chain_depth)
+    values (${tx.orgId}, ${automationId}, ${documentId}, ${at}, ${chainDepth})
+    on conflict (automation_id, document_id) do update set
+      last_edit_at = greatest(automation_debounce.last_edit_at, excluded.last_edit_at),
+      chain_depth = greatest(automation_debounce.chain_depth, excluded.chain_depth)`
+}
+
+export interface DebounceRow {
+  lastEditAt: Date
+  lastRunAt: Date | null
+  chainDepth: number
+}
+
+export async function readDebounce(tx: OrgTx, automationId: string, documentId: string): Promise<DebounceRow | null> {
+  const rows = await tx.named('automations.debounce_get')<DebounceRow>`
+    select last_edit_at as "lastEditAt", last_run_at as "lastRunAt", chain_depth as "chainDepth" from automation_debounce
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${documentId} for update`
+  return rows[0] ?? null
+}
+
+/** The quiet period ended in a run: the chain depth of the next edits starts again from 0. */
+export async function markDebounceRun(tx: OrgTx, automationId: string, documentId: string, at: Date): Promise<void> {
+  await tx.named('automations.debounce_ran')`
+    update automation_debounce set last_run_at = ${at}, chain_depth = 0
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and document_id = ${documentId}`
+}
