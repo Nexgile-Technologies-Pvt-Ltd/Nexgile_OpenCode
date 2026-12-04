@@ -84,6 +84,6 @@ describe('cloud-differences.md', () => {
     expect(target(['--user'])).toEqual({ path: USER_DOC_PATH, text: rendered, command: 'bun run scripts/cloud-availability/render-docs.ts --user' })
     expect(target(['--user', '--check']).path).toBe(USER_DOC_PATH)
     expect(target(['--user', '/tmp/page.md', '--check'])).toMatchObject({ path: '/tmp/page.md', text: rendered })
-    expect(target(['--check']).path.endsWith('docs/cloud-features.md')).toBe(true)
+    expect(target(['--check']).path.replaceAll('\\', '/').endsWith('docs/cloud-features.md')).toBe(true)
   })
 })

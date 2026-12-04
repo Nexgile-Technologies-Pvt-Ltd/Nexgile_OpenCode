@@ -24,6 +24,9 @@ describe('watchModeFiles', () => {
     mkdirSync(join(root, '.nexgile', 'agents'), { recursive: true })
     let count = 0
     watchModeFiles('ws', root, config, () => { count += 1 })
+    // macOS can report the folders made just before the watch started (DSK-12): those changes are not counted
+    await wait(400)
+    count = 0
 
     writeFileSync(join(root, 'README.md'), 'not a mode file')
     await wait(400)

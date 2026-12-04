@@ -197,8 +197,9 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     const outside = await inRunner(FETCH('http://example.com/'))
     expect(outside.out.trim()).toBe('status=403 reason=not_allowed body=Blocked by the Nexgile sandbox network p')
     const https = await inRunner(FETCH('https://example.com/'))
-    // Bun's fetch hands back the gateway's answer to CONNECT as the response
-    expect(https.out.trim()).toMatch(/^status=403 reason=not_allowed /)
+    // Bun's fetch fails a tunnel the gateway refused (1.4: "Proxy refused to open a tunnel: 403 Forbidden", as Node's
+    // fails too; 1.3.10 handed back the gateway's answer as the response); the gateway's log below has the reason
+    expect(https.out.trim()).toBe('failed=ERR_PROXY_TUNNEL')
     const database = await inRunner(FETCH(`http://host.docker.internal:${DATABASE_PORT}/`))
     expect(database.out.trim()).toMatch(/^status=403 reason=private_address body=/)
     const log = gatewayLog()

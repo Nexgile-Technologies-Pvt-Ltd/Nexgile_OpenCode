@@ -208,6 +208,8 @@ afterAll(() => {
 
 // A chat runs on the cloud runner (Linux) and takes a POSIX folder; the tests that pass one run off Windows (DSK-06)
 const posixIt = it.skipIf(process.platform === 'win32')
+/** A POSIX folder that is not there: on Windows one at the drive's root, since a Windows folder is refused as not absolute */
+const missingFolder = () => process.platform === 'win32' ? '/sag09-no-such-folder' : join(checkouts, 'nope')
 
 describe('specs:agentChatSend', () => {
   it('registers exactly its two channels', () => {
@@ -465,7 +467,7 @@ describe('specs:agentChatSend', () => {
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: 'https://user:pw@example.test/mcp', token: TOKEN_1 } })))).rejects.toThrow('mcp.url must be an http(s) address')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { extra: 1 })))).rejects.toThrow('unknown field: extra')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { repositories: ['../etc'] , workingDirectory: '/data/workspace' })))).rejects.toThrow('repositories must be owner/name')
-    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: join(checkouts, 'nope') })))).rejects.toThrow('does not exist on this runner')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: missingFolder() })))).rejects.toThrow('does not exist on this runner')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, 'no-such-workspace', request(id)))).rejects.toThrow('Workspace not found')
     expect(h.created).toEqual([])
   })
