@@ -602,11 +602,71 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 |---|---|
 | `not_connected` | The repository is not in the workspace's connected list, or the App's installation does not include it (PLT-05). |
 | `invalid_repository` | The platform's entry: `fullName`, a `mountPath` outside `NEXGILE_WORKSPACE_ROOT` or under a link, or a `cloneUrl` for another host than `GITHUB_WEB_URL`. |
-| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). |
+| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). GitLab (RUN-19): GitLab refused the token (`HTTP Basic: Access denied`, or `You are not allowed to push code` without `write_repository`), or PLT-06 marked the connection invalid or its token expired: an owner or admin replaces it. |
 | `clone_timeout` | Larger than `NEXGILE_GIT_CLONE_TIMEOUT_MS` allows, or GitHub is slow; the next sync tries again. |
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
-| `git_error` | Anything else; the message is Git's own. |
+| `git_error` | Anything else; the message is Git's own. "The network policy refused <host> (<reason>)" (RUN-19): the network gateway refused the Git host (RUN-09's reason, `not_allowed` for a host not on the allow-list). |
+
+### GitLab and other Git hosts (RUN-19)
+
+A workspace's repositories can also come from a GitLab connection or a generic Git server (PLT-06,
+[git-hosts.md](../../docs/cloud/git-hosts.md)). `register` and `GET workspace` list them with `provider: 'gitlab'` or
+`'generic'`; `git-credentials` answers one entry per connection beside GitHub's, with the connection's `baseUrl` (its
+sub-path when GitLab is installed under one), `username`, `token`, `expiresAt` and `scopes`, and a connection an owner
+must fix in its `unavailable` list with PLT-06's message.
+
+**The tokens** (`src/gitlab/host-tokens.ts`). `GitHostTokens` keeps those entries in the runner's memory only, fed by
+every `git-credentials` answer (the GitHub broker's included). Each entry serves its host and sub-path only; GitLab's
+project paths (`group/sub/project`) are compared case-insensitively, a generic server's repository path exactly; two
+connections on one host are told apart by their repositories. The entries are read again after 15 minutes, when a token
+expires within 5 minutes (at most once a minute), when the connected list names a new repository, and when a host refuses
+a token; one request at a time, with a jittered 1 to 60 s backoff after a failure, during which the tokens that have not
+expired keep working. A token past its `expiresAt` is never handed out. Every token is registered with the log redaction
+as it arrives; `git.host_tokens` lines carry hosts and counts only.
+
+**Git.** The credential socket answers a GitLab or generic host with that connection's `username` and token, only for a
+connected repository on its host and sub-path (`http` only in development and test), PLT-06's message for a connection
+marked invalid, and `not_connected` otherwise. No socket hands out a token for the GitLab API: any other `op` is
+`bad_request`. `~/.gitconfig` gets `[credential "<baseUrl>"]` with the helper for each host, and `url.<baseUrl>/.insteadOf`
+for `git@<host>:` and `ssh://git@<host>/` (one per host name), rewritten when the hosts change. `GITLAB_TOKEN`,
+`GL_TOKEN`, `GITLAB_PRIVATE_TOKEN` and `GITLAB_ACCESS_TOKEN` are removed from every command's environment.
+
+**Checkouts.** A GitLab entry needs a project path of at least two plain segments, a GitLab or generic `cloneUrl` over
+HTTPS (HTTP in development and test) on a host other than `GITHUB_WEB_URL`, with no user, query, `%`, `.` or `..`, ending
+with the project path (a generic server's path is the repository's whole path). It is checked out at its `mountPath`:
+`<NEXGILE_WORKSPACE_ROOT>/<group>/<subgroup>/<project>`, or `<root>/<host>/<path>` when that path is taken by another
+repository (PLT-15 decides). Before each clone or fetch its connection's token is asked for: an invalid connection fails
+with PLT-06's message (`auth_failed`) and a repository the platform handed no token for with `not_connected`, without
+running Git. When GitLab refuses the token, the tokens are read again and Git runs once more if the platform now hands
+out another (an owner replaced it in PLT-06), so a replaced token works without a restart. After a clone or fetch the
+checkout commits as the connection's bot: `user.name` and `user.email` in its own `.git/config` from GitLab's
+`GET /user` (a no-reply address `<username>@noreply.<host>` when GitLab shows no e-mail), `Nexgile Cloud` for a generic
+server. A `.git/config` holding `glpat-` or a URL with a user name is deleted with the clone. When Git fails with a 403
+or 503 from the proxy, the runner asks the network gateway itself (a `CONNECT` of its own, `src/github/egress-probe.ts`)
+and the status says "The network policy refused <host> (<reason>): it is not on this workspace's network allow-list."
+with RUN-09's `X-Nexgile-Egress-Reason`.
+
+**The GitLab API** (`src/gitlab/client.ts`). The runner's own calls (merge requests come with RUN-19's second step) use
+REST v4 over `fetch` with the `PRIVATE-TOKEN` header and the project path encoded once as `:id`; 15 s per call, at most
+4 in flight, and a 429 or 5xx (or no answer) tried at most 3 more times after `Retry-After` (at most 30 s) or a jittered
+1, 2, 4 s. Each try is one `gitlab.request` line (op, host, status, seconds, attempt, result) and counted in
+`runner_gitlab_requests_total{op,result}` and `runner_gitlab_request_seconds`. GitLab.com allows 2,000 authenticated
+API requests a minute per user (checked 2026-12-04, docs.gitlab.com/user/gitlab_com/rate_limits).
+
+**What an agent command can do on GitLab:** clone, fetch and push the connected projects as the connection's bot, within
+the token's scopes (`write_repository` to push). **What it cannot do:** get a token for another project or host, read
+one from a file, remote URL or its environment, or get the API token.
+
+**Accepted risk.** As with GitHub, a command can ask the helper for the token, so a prompt-injected agent can use it with
+the token's scopes (a project or group access token, chosen by the owner in PLT-06) until it is replaced, and send it
+only to hosts RUN-09's egress rules allow. GitLab's protected branches are the real guard.
+
+**Checked against:** GitLab's documentation of `GET /user`, project access tokens (any non-blank Git user name with the
+token; the bot `project_<id>_bot_<random>`), REST conventions (`PRIVATE-TOKEN`, URL-encoded paths, 429 with
+`Retry-After`) and the GitLab.com rate limits, read 2026-12-04; PLT-06's fake GitLab (`apps/platform-api/test/fakes/
+fake-gitlab.ts`) serves Git smart HTTP over real bare repositories for the tests (`src/gitlab/__tests__/`,
+`test/gitlab.integration.test.ts`).
 
 ## Code index (SAG-07)
 
@@ -1407,7 +1467,10 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
-`seconds`), `github.git_home_config` and `github.workspace`; SAG-07 adds `code_index.refresh` (`repository`, `commit`
+`seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
+`refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
+`seconds`, `attempt`, `result`; never a path or the token), and `github.checkout` `action` `identity` and `result`
+`retry` (`reason` `token_replaced`); SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
@@ -1493,6 +1556,8 @@ adds its metrics there and here.
 | `runner_github_token_refresh_total` | counter | `result` | RUN-03 (`github.token_refresh`) |
 | `runner_git_credential_requests_total` | counter | `result` | RUN-03 (`git.credential_request`) |
 | `runner_clone_total`, `runner_clone_seconds` | counter, histogram | `result` | RUN-03 (`github.checkout`, clones) |
+| `runner_gitlab_requests_total` | counter | `op`, `result` (`ok`, `rate_limited`, `server_error`, `refused`, `timeout`, `unreachable`) | RUN-19 (`gitlab.request`, each try) |
+| `runner_gitlab_request_seconds` | histogram | | RUN-19 (`gitlab.request`, each try) |
 | `runner_volume_claim_total` | counter | `result` | RUN-04 (`volume.claim`) |
 | `runner_data_key_fetch_seconds` | histogram | | RUN-04 (`data_key.fetch`) |
 | `runner_credentials_locked` | gauge | | RUN-04 (`credentials.locked`) |

@@ -1,0 +1,308 @@
+/**
+ * The tokens of the workspace's GitLab and generic Git connections in the runner (RUN-19 step 1; PLT-06 hands them
+ * out through PLT-15's `git-credentials`, beside GitHub's entry, which `GitHubTokenBroker` keeps). Only the runner's
+ * memory holds them: the credential socket answers Git with them, the runner's GitLab client calls the API with them.
+ *
+ * - Every entry is kept by host and sub-path: `baseUrl` `https://git.example.com/gitlab` serves only paths under
+ *   `gitlab/` on `git.example.com`, compared case-sensitively (the server's own path), with `.`/`..` segments, `%`,
+ *   backslashes and empty segments refused. GitLab's repositories (`group/sub/project`) are the path after the sub-path,
+ *   compared case-insensitively as GitLab does; a generic server's are the whole path, compared exactly.
+ * - Two connections on one host (two project tokens) are told apart by their repositories.
+ * - Read again when the last answer is older than 15 minutes, when a token expires within 5 minutes, when the
+ *   connected list names a repository no entry covers, or after `invalidate()` (a clone or push the host refused): a
+ *   token replaced in PLT-06 reaches the runner without a restart. One request at a time; on failure the entries still
+ *   valid are kept and the next try waits a jittered backoff from 1 s to 60 s.
+ * - A connection PLT-06 marked invalid (the answer's `unavailable`) fails its repositories with PLT-06's message.
+ * - A token past its `expiresAt` is never handed out; `expiresAt: null` never expires.
+ * - The tokens are registered with the log redaction as they arrive; `git.host_tokens` lines carry hosts and counts.
+ */
+import { GitCredentialsResponse, type GitCredential, type GitTokenCredential } from '@nexgile/platform-client/internal'
+import { logEvent, registerSecretValue } from '../log.ts'
+import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
+
+export const HOST_TOKENS_UNAVAILABLE_MESSAGE = 'Git access to this host is not available right now (the platform could not be reached). Try again in a minute.'
+/** Read the entries again when the last answer is older than this. */
+export const HOST_TOKENS_MAX_AGE_MS = 15 * 60 * 1000
+/** Read them again when a token expires within this. */
+export const HOST_TOKENS_REFRESH_BEFORE_MS = 5 * 60 * 1000
+/** How often a token about to expire is asked for again. */
+export const EXPIRING_RETRY_MS = 60_000
+export const MIN_BACKOFF_MS = 1_000
+export const MAX_BACKOFF_MS = 60_000
+
+export interface HostToken {
+  provider: 'gitlab' | 'generic'
+  /** `hostname[:port]`, lower-case, as Git's credential protocol sends it. */
+  host: string
+  protocol: 'https' | 'http'
+  /** The server's sub-path, without leading or trailing slash (`''` at the root). */
+  pathPrefix: string
+  /** The connection's URL without a trailing slash (`https://gitlab.com`, `https://git.example.com/gitlab`). */
+  webBase: string
+  /** GitLab's REST API (`<webBase>/api/v4`); null for a generic server. */
+  apiBase: string | null
+  username: string
+  token: string
+  /** Milliseconds since the epoch; null: never expires. */
+  expiresAt: number | null
+  repositories: string[]
+  /** The scopes PLT-06's validation recorded; null when the platform did not say (before RUN-19). */
+  scopes: string[] | null
+}
+
+/** A connection whose token the platform did not hand out (PLT-06 marked it invalid). */
+export interface HostTokenProblem {
+  provider: 'gitlab' | 'generic'
+  host: string
+  repositories: string[]
+  message: string
+}
+
+export type GitLookup =
+  | { kind: 'ok'; entry: HostToken; repository: string }
+  | { kind: 'not_connected'; reason: 'protocol' | 'host' | 'path' | 'repository'; repository: string | null }
+  | { kind: 'unavailable'; message: string; repository: string | null }
+
+export interface GitHostTokensOptions {
+  api: PlatformApi
+  sessionToken: () => string
+  /** Plain HTTP only in development and test (the fake GitLab). */
+  allowHttp: boolean
+  now?: () => number
+  random?: () => number
+  /** After each answer whose hosts changed (`~/.gitconfig` names each host). */
+  onHostsChanged?: (entries: readonly HostToken[]) => void
+}
+
+/** A Git path's segments (`gitlab/acme/x.git` → `['gitlab', 'acme', 'x']`), or null when it is not a plain path. */
+export function pathSegments(path: string): string[] | null {
+  if (path.length === 0 || path.length > 1024 || /[%\\\s?#]/.test(path)) return null
+  const trimmed = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '')
+  const parts = trimmed.split('/')
+  if (parts.some(p => p === '' || p === '.' || p === '..')) return null
+  return parts
+}
+
+/** One `git-credentials` entry as the runner keeps it, or null when its URL cannot be used. */
+export function hostTokenOf(c: GitTokenCredential, allowHttp: boolean): HostToken | null {
+  let base: URL
+  try {
+    base = new URL(c.baseUrl ?? `https://${c.host}`)
+  } catch {
+    return null
+  }
+  const protocol = base.protocol === 'https:' ? 'https' : base.protocol === 'http:' && allowHttp ? 'http' : null
+  if (!protocol || base.username || base.password || base.search || base.hash) return null
+  if (base.host.toLowerCase() !== c.host.toLowerCase()) return null
+  const prefix = base.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
+  if (prefix && !pathSegments(prefix)) return null
+  const webBase = `${protocol}://${base.host.toLowerCase()}${prefix ? `/${prefix}` : ''}`
+  const expiresAt = c.expiresAt === null ? null : Date.parse(c.expiresAt)
+  return {
+    provider: c.provider,
+    host: base.host.toLowerCase(),
+    protocol,
+    pathPrefix: prefix,
+    webBase,
+    apiBase: c.provider === 'gitlab' ? `${webBase}/api/v4` : null,
+    username: c.username,
+    token: c.token,
+    expiresAt: expiresAt === null || Number.isNaN(expiresAt) ? null : expiresAt,
+    repositories: [...c.repositories],
+    scopes: c.scopes ? [...c.scopes] : null,
+  }
+}
+
+const sameName = (provider: 'gitlab' | 'generic', a: string, b: string) => (provider === 'gitlab' ? a.toLowerCase() === b.toLowerCase() : a === b)
+
+export class GitHostTokens {
+  private entries: HostToken[] = []
+  private problems: HostTokenProblem[] = []
+  private fetchedAt: number | null = null
+  private inflight: Promise<void> | null = null
+  private failures = 0
+  private nextTryAt = 0
+  private lastFailed = false
+  /** `<host>/<path>` of the connected GitLab and generic repositories, lower-case. */
+  private connected = new Set<string>()
+  private stale = false
+  private readonly now: () => number
+  private readonly random: () => number
+
+  constructor(private readonly opts: GitHostTokensOptions) {
+    this.now = opts.now ?? Date.now
+    this.random = opts.random ?? Math.random
+  }
+
+  /** The entries now, without a request. */
+  current(): readonly HostToken[] {
+    return this.entries
+  }
+
+  /** Refreshes when due (see the file's comment); entries still valid are kept when the platform does not answer. */
+  async refreshIfDue(): Promise<void> {
+    if (!this.due()) return
+    if (this.inflight) return this.inflight
+    if (this.now() < this.nextTryAt) return
+    const run = this.refresh().finally(() => { this.inflight = null })
+    this.inflight = run
+    return run
+  }
+
+  /** The next lookup reads the entries again (a host refused a token). */
+  invalidate(): void {
+    this.fetchedAt = null
+  }
+
+  /** The connected GitLab and generic repositories (by the host of their clone URL): a new one makes the next lookup read the entries again. */
+  setConnected(repos: Iterable<{ host: string; fullName: string }>): void {
+    const next = new Set([...repos].map(r => `${r.host}/${r.fullName}`.toLowerCase()))
+    const added = [...next].some(k => !this.connected.has(k))
+    this.connected = next
+    if (added) this.stale = true
+  }
+
+  /** An answer read by someone else (the GitHub broker's refresh): taken as if this class had asked. */
+  accept(answer: GitCredentialsResponse): void {
+    for (const c of answer.credentials) registerSecretValue(c.token)
+    const entries = answer.credentials.filter((c): c is GitTokenCredential => c.provider !== 'github').map(c => hostTokenOf(c, this.opts.allowHttp))
+    const usable = entries.filter((e): e is HostToken => e !== null)
+    const hostsBefore = this.hostKey(this.entries)
+    this.entries = usable
+    this.problems = (answer.unavailable ?? []).map(u => ({ provider: u.provider, host: u.host.toLowerCase(), repositories: [...u.repositories], message: u.message }))
+    this.fetchedAt = this.now()
+    this.stale = false
+    this.failures = 0
+    this.nextTryAt = 0
+    this.lastFailed = false
+    logEvent('git.host_tokens', {
+      result: 'ok',
+      hosts: [...new Set(usable.map(e => e.host))],
+      entries: usable.length,
+      refused: entries.length - usable.length,
+      unavailable: this.problems.map(p => p.host),
+    }, entries.length > usable.length ? 'warn' : 'info')
+    if (this.hostKey(usable) !== hostsBefore) {
+      try {
+        this.opts.onHostsChanged?.(usable)
+      } catch (error) {
+        logEvent('git.host_tokens', { result: 'ok', onHostsChangedFailed: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
+      }
+    }
+  }
+
+  /**
+   * The token for one request of Git's credential protocol (`protocol`, `host` with its port, `path` with
+   * `useHttpPath`), after a refresh when due.
+   */
+  async forGit(protocol: string, host: string, path: string | undefined): Promise<GitLookup> {
+    const proto = protocol.toLowerCase()
+    const h = host.toLowerCase()
+    const segments = path === undefined ? null : pathSegments(path)
+    await this.refreshIfDue()
+    const onHost = this.entries.filter(e => e.host === h)
+    const problemsOnHost = this.problems.filter(p => p.host === h)
+    if (onHost.length === 0 && problemsOnHost.length === 0) return this.lastFailed ? { kind: 'unavailable', message: HOST_TOKENS_UNAVAILABLE_MESSAGE, repository: null } : { kind: 'not_connected', reason: 'host', repository: null }
+    if (proto !== 'https' && !(proto === 'http' && this.opts.allowHttp)) return { kind: 'not_connected', reason: 'protocol', repository: null }
+    if (!segments) return { kind: 'not_connected', reason: 'path', repository: null }
+    let named: string | null = null
+    for (const e of onHost) {
+      if (e.protocol !== proto) continue
+      const name = this.nameUnder(e.provider, e.pathPrefix, segments)
+      if (name === null) continue
+      named ??= name
+      if (e.repositories.some(r => sameName(e.provider, r, name))) {
+        if (e.expiresAt !== null && e.expiresAt <= this.now()) return { kind: 'unavailable', message: `The access token of the Git connection to ${e.host} has expired: an owner or admin must replace it.`, repository: name }
+        return { kind: 'ok', entry: e, repository: name }
+      }
+    }
+    const whole = segments.join('/').toLowerCase()
+    for (const p of problemsOnHost) {
+      const hit = p.repositories.find(r => whole === r.toLowerCase() || whole.endsWith(`/${r.toLowerCase()}`))
+      if (hit) return { kind: 'unavailable', message: p.message, repository: hit }
+    }
+    return { kind: 'not_connected', reason: named === null ? 'path' : 'repository', repository: named }
+  }
+
+  /**
+   * Whether a connected repository can be cloned or fetched now: its connection's entry (after a refresh when due),
+   * or why not, with the text the checkout status shows.
+   */
+  async forRepository(host: string, fullName: string): Promise<{ ok: true; entry: HostToken } | { ok: false; code: 'auth_failed' | 'platform_unavailable' | 'not_connected'; message: string }> {
+    const h = host.toLowerCase()
+    await this.refreshIfDue()
+    const entry = this.entries.find(e => e.host === h && e.repositories.some(r => sameName(e.provider, r, fullName)))
+    if (entry) {
+      if (entry.expiresAt !== null && entry.expiresAt <= this.now()) return { ok: false, code: 'auth_failed', message: `The access token of the Git connection to ${entry.host} has expired: an owner or admin must replace it.` }
+      return { ok: true, entry }
+    }
+    const problem = this.problems.find(p => p.host === h && p.repositories.some(r => r.toLowerCase() === fullName.toLowerCase()))
+    if (problem) return { ok: false, code: 'auth_failed', message: problem.message }
+    if (this.lastFailed || this.fetchedAt === null) return { ok: false, code: 'platform_unavailable', message: HOST_TOKENS_UNAVAILABLE_MESSAGE }
+    return { ok: false, code: 'not_connected', message: 'The platform handed out no token for this repository: connect it to the workspace again.' }
+  }
+
+  /** The GitLab entry of a host for the runner's own API calls (never answered to agent commands), after a refresh when due. */
+  async forApi(host: string, projectPath?: string): Promise<HostToken | null> {
+    const h = host.toLowerCase()
+    await this.refreshIfDue()
+    const live = this.entries.filter(e => e.provider === 'gitlab' && e.host === h && (e.expiresAt === null || e.expiresAt > this.now()))
+    if (projectPath === undefined) return live[0] ?? null
+    return live.find(e => e.repositories.some(r => r.toLowerCase() === projectPath.toLowerCase())) ?? null
+  }
+
+  /** The message of a connection PLT-06 marked invalid, for this repository, or null. */
+  problemFor(host: string, fullName: string): string | null {
+    const h = host.toLowerCase()
+    return this.problems.find(p => p.host === h && p.repositories.some(r => r.toLowerCase() === fullName.toLowerCase()))?.message ?? null
+  }
+
+  private nameUnder(provider: 'gitlab' | 'generic', prefix: string, segments: string[]): string | null {
+    const pre = prefix ? prefix.split('/') : []
+    if (segments.length <= pre.length) return null
+    for (let i = 0; i < pre.length; i++) if (segments[i] !== pre[i]) return null
+    // GitLab's project path is what follows the sub-path; a generic server's repository is named by its whole path
+    return provider === 'gitlab' ? segments.slice(pre.length).join('/') : segments.join('/')
+  }
+
+  private due(): boolean {
+    const now = this.now()
+    if (this.fetchedAt === null || this.stale) return true
+    if (now - this.fetchedAt >= HOST_TOKENS_MAX_AGE_MS) return true
+    // A token about to expire is asked for again, at most once a minute (GitLab's are replaced by a person, not renewed)
+    return now - this.fetchedAt >= EXPIRING_RETRY_MS && this.entries.some(e => e.expiresAt !== null && e.expiresAt - now < HOST_TOKENS_REFRESH_BEFORE_MS)
+  }
+
+  private hostKey(entries: readonly HostToken[]): string {
+    return [...new Set(entries.map(e => `${e.provider} ${e.webBase}`))].sort().join('\n')
+  }
+
+  private async refresh(): Promise<void> {
+    let answer: GitCredentialsResponse
+    try {
+      answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: {}, schema: GitCredentialsResponse })
+    } catch (error) {
+      this.failures++
+      const base = Math.min(MAX_BACKOFF_MS, MIN_BACKOFF_MS * 2 ** (this.failures - 1))
+      const wait = Math.max(MIN_BACKOFF_MS, Math.round(base * (0.5 + this.random() / 2)))
+      this.nextTryAt = this.now() + wait
+      const now = this.now()
+      this.entries = this.entries.filter(e => e.expiresAt === null || e.expiresAt > now)
+      this.lastFailed = true
+      logEvent('git.host_tokens', {
+        result: 'error',
+        reason: error instanceof PlatformApiError ? String(error.status ?? error.code ?? 'error') : 'error',
+        failures: this.failures,
+        retryInMs: wait,
+        keptEntries: this.entries.length,
+      }, 'warn')
+      return
+    }
+    this.accept(answer)
+  }
+}
+
+/** Whether a `git-credentials` entry is a GitLab or generic connection's. */
+export function isHostTokenCredential(c: GitCredential): c is GitTokenCredential {
+  return c.provider === 'gitlab' || c.provider === 'generic'
+}

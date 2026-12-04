@@ -82,6 +82,51 @@ export const HEARTBEAT_SECONDS = 30
 /** Where a runner finds its repositories (RUN-03 checks out `<mountPath>`). */
 export const REPOSITORY_MOUNT_ROOT = '/data/workspace'
 const SAFE_FULL_NAME = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
+/** GitLab's `group/sub/project` (up to 20 levels of subgroups) and a generic server's path, at most 200 characters. */
+const SAFE_PATH_NAME = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/
+
+/**
+ * Whether a repository's name may reach a runner (RUN-03 checks it again): GitHub's `owner/name`; GitLab's and generic
+ * servers' paths of one or more segments (RUN-19). No segment is `.` or `..`.
+ */
+export function runnerRepositoryName(provider: string, fullName: string): boolean {
+  if (fullName.length > 200 || fullName.split('/').some((part) => part === '.' || part === '..')) return false
+  if (provider === 'github') return SAFE_FULL_NAME.test(fullName)
+  return SAFE_PATH_NAME.test(fullName) && (provider === 'generic' || fullName.includes('/'))
+}
+
+/** A clone URL's host as one folder name (`git.example.com_8443`); `_` when the URL cannot be read. */
+const hostFolder = (cloneUrl: string): string => {
+  try {
+    return new URL(cloneUrl).host.toLowerCase().replace(/[[\]:]/g, '_') || '_'
+  } catch {
+    return '_'
+  }
+}
+
+/**
+ * Where a runner checks each repository out: `/data/workspace/<full name>` (RUN-03; GitLab's and generic servers' paths
+ * too, so the features that name `<REPOSITORY_MOUNT_ROOT>/<full name>` reach them). A GitLab or generic repository whose
+ * folder would be, contain or sit inside another repository's (GitHub's `acme/api` and GitLab's `acme/api`, or GitLab's
+ * `acme/platform/api` beside GitHub's `acme/platform`) goes to `/data/workspace/<host>/<path>` instead (RUN-19; GitHub's
+ * owners have no dot, and a host's `:port` becomes `_port`). GitHub's repositories keep theirs.
+ */
+export function repositoryMountPaths(repos: ReadonlyArray<{ provider: string; fullName: string; cloneUrl: string }>): string[] {
+  const claimed: string[] = []
+  const clashes = (path: string) => claimed.some((c) => c === path || c.startsWith(`${path}/`) || path.startsWith(`${c}/`))
+  const out: Array<string | null> = repos.map((r) => (r.provider === 'github' ? `${REPOSITORY_MOUNT_ROOT}/${r.fullName}` : null))
+  for (const path of out) if (path) claimed.push(path.toLowerCase())
+  repos.forEach((r, i) => {
+    if (out[i]) return
+    let path = `${REPOSITORY_MOUNT_ROOT}/${r.fullName}`
+    // a host folder can clash too (a GitHub owner named like a host without a dot): then `<host>_2`, `<host>_3`...
+    for (let n = 1; clashes(path.toLowerCase()); n++) path = `${REPOSITORY_MOUNT_ROOT}/${hostFolder(r.cloneUrl)}${n > 1 ? `_${n}` : ''}/${r.fullName}`
+    claimed.push(path.toLowerCase())
+    out[i] = path
+  })
+  return out as string[]
+}
+
 const SAFE_VERSION = /^[A-Za-z0-9._+-]{1,64}$/
 const SAFE_DIGEST = /^[A-Za-z0-9:._@/+-]{1,100}$/
 
@@ -148,22 +193,24 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
-  const repos = await tx.named('runners.control_repositories')<{ id: string; full_name: string; default_branch: string | null; clone_url: string }>`
-    select r.id, r.full_name, r.default_branch, r.clone_url
+  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string }>`
+    select r.id, r.provider, r.full_name, r.default_branch, r.clone_url
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
-  const repositories = repos
-    .filter((r) => SAFE_FULL_NAME.test(r.full_name) && !r.full_name.split('/').some((part) => part === '.' || part === '..'))
-    .slice(0, 100)
-    .map((r) => ({
+  const kept = repos.filter((r) => runnerRepositoryName(r.provider, r.full_name)).slice(0, 100)
+  const mountPaths = repositoryMountPaths(kept.map((r) => ({ provider: r.provider, fullName: r.full_name, cloneUrl: r.clone_url })))
+  const repositories = kept
+    .map((r, i) => ({
       id: r.id,
+      // RUN-19: absent means github for runners before it, so GitHub entries stay as they were
+      ...(r.provider === 'github' ? {} : { provider: r.provider as 'gitlab' | 'generic' }),
       fullName: r.full_name,
       cloneUrl: reachable(r.clone_url),
       // An empty repository has no default branch yet; RUN-03 creates `main` there.
       defaultBranch: r.default_branch ?? 'main',
-      mountPath: `${REPOSITORY_MOUNT_ROOT}/${r.full_name}`,
+      mountPath: mountPaths[i]!,
     }))
   return {
     info: { id: w.id, orgId: w.org_id, name: w.name, kind: w.kind, repositories, repositoriesVersion: repositoriesVersion(repositories) },

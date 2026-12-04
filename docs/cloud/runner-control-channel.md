@@ -260,12 +260,20 @@ and when a token is near its end):
   installation is suspended or gone, 404 when a repository is no longer in its installation).
 - PLT-06: one more entry per GitLab or generic connection of the workspace's repositories (the 20 counts them too),
   `{ "provider": "gitlab" | "generic", "host", "username", "token", "expiresAt" (null when it never expires),
-  "repositories" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's repositories of the
-  connection only, and only while its state is `valid` and `expiresAt` has not passed (otherwise 409 `conflict`,
-  `details.reason: credential_invalid`, which the runner shows to the person). `host` is `hostname`, or
-  `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact host. Audited
-  `git.token.issued` with the provider and host. Until RUN-19 the runner uses only GitHub entries
+  "repositories", "baseUrl", "scopes" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's
+  repositories of the connection only, and only while its state is `valid` and `expiresAt` has not passed. `host` is
+  `hostname`, or `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact
+  host. `baseUrl` is the connection's URL with its sub-path, `scopes` the token's recorded scopes (RUN-19). Audited
+  `git.token.issued` with the provider and host. The runner uses them since RUN-19
   ([git-hosts.md](git-hosts.md#runners)).
+- RUN-19: a connection whose token is not valid or has expired is listed in `unavailable`, `[{ "provider", "host",
+  "repositories", "reason": "credential_invalid", "message" }]` (present only when not empty, at most 20), and logs
+  `runner_git_credentials_unavailable`; the rest of the answer is unaffected. Before RUN-19 it made the whole answer
+  409 `conflict`.
+- RUN-19: `register` and `GET workspace` list GitLab and generic repositories with `provider` (absent for GitHub's,
+  as before). Their `fullName` is the project path (`group/subgroup/project`) and their `mountPath`
+  `/data/workspace/<fullName>`, or `/data/workspace/<host>/<fullName>` when that path equals or contains a GitHub
+  repository's (compared case-insensitively).
 
 ### protector-key
 
