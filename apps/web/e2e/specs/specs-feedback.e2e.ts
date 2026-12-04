@@ -59,7 +59,8 @@ async function itemOf(team: SpecsTeam, projectId: string, key: string): Promise<
 }
 
 async function memberItems(team: SpecsTeam, projectId: string, titles: readonly string[]): Promise<void> {
-  for (const title of titles) await clientOf(team).call('specs.feedback.submit', { params: { orgId: team.orgId, projectId }, body: { title, body: `About ${title.toLowerCase()}.` } }, { idempotencyKey: `e2e-${projectId}-${title}` })
+  // an idempotency key is visible ASCII only (no spaces), so the title's place in the list names it
+  for (const [i, title] of titles.entries()) await clientOf(team).call('specs.feedback.submit', { params: { orgId: team.orgId, projectId }, body: { title, body: `About ${title.toLowerCase()}.` } }, { idempotencyKey: `e2e-${projectId}-${i + 1}` })
 }
 
 /** Watches for markup that ran: a dialog, or the flag MARKUP sets. */
@@ -217,7 +218,9 @@ test('A10: a theme groups items set in bulk; Create work item lists their keys a
   const theme = (await clientOf(team).call('specs.themes.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items[0]!
   await editor.locator('[data-bulk-theme]').selectOption(theme.id)
   await editor.locator('[data-feedback-bulk-apply]').click()
-  await expect(editor.locator('[data-feedback-bulk]')).toContainText(en('specs.feedback.bulk.done_other', { count: 3 }))
+  // the bar closes once the change is made (nothing is ticked any more); the result stays under it
+  await expect(editor.locator('[data-feedback-bulk-result]')).toContainText(en('specs.feedback.bulk.done_other', { count: 3 }))
+  await expect(editor.locator('[data-feedback-bulk]')).toHaveCount(0)
   await expect(row(editor, 'FB-3')).toContainText('Export formats')
   await expect(row(editor, 'FB-4')).not.toContainText('Export formats')
   // the filters live in the address
@@ -225,7 +228,8 @@ test('A10: a theme groups items set in bulk; Create work item lists their keys a
   await expect(editor.locator('[data-feedback-row]')).toHaveCount(3)
 
   await editor.goto(`${themesPath(team, project.key)}/THM-1`)
-  await expect(editor.locator('[data-theme-counts]').first()).toContainText(en('specs.feedback.themes.counts_other', { count: 3, parts: en('specs.feedback.themes.countOf', { count: 3, status: en('specs.feedback.status.new') }) }))
+  // a New item given a theme is Triaged (platform-api's feedback service)
+  await expect(editor.locator('[data-theme-counts]').first()).toContainText(en('specs.feedback.themes.counts_other', { count: 3, parts: en('specs.feedback.themes.countOf', { count: 3, status: en('specs.feedback.status.triaged') }) }))
   await editor.locator('[data-theme-create-work-item]').click()
   const made = editor.locator('[data-feedback-link="work_item"]')
   await expect(made).toHaveCount(1)
@@ -263,9 +267,15 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 const fencedJson = (value: unknown) => `Here is my grouping.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`
 const groupingAsked = (body: unknown) => lastUserText(body).includes('# Specs agent job: suggest feedback themes')
 
+/** The project's newest Suggest themes run, once the click's request has made it. */
 async function newestRun(team: SpecsTeam, projectId: string): Promise<AgentJob> {
-  const [job] = (await clientOf(team).call('specs.agentJobs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'group_feedback', limit: 1 } })).jobs
-  expect(job, 'a Suggest themes run').toBeTruthy()
+  let job: AgentJob | undefined
+  await expect
+    .poll(async () => {
+      ;[job] = (await clientOf(team).call('specs.agentJobs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'group_feedback', limit: 1 } })).jobs
+      return job !== undefined
+    }, { message: 'a Suggest themes run', timeout: 15_000, intervals: [250, 500, 1_000] })
+    .toBe(true)
   return job!
 }
 

@@ -36,6 +36,7 @@ The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`) lists 
 - **New feedback** sends an item as you (source Member).
 
 The statuses are **New** (not looked at yet), **Triaged**, **Planned**, **Done**, **Declined** and **Duplicate**.
+Giving a New item a theme, by hand or in bulk, moves it to Triaged.
 Duplicate comes with **Mark as duplicate**, which names the other item; an item cannot be a duplicate of itself or of
 another project's item.
 

@@ -166,7 +166,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       {props.proposals}
       <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
       {canTriage && selected.size > 0 && <BulkBar count={selected.size} themes={themes} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} />}
-      <div aria-live="polite">
+      <div aria-live="polite" data-feedback-bulk-result="">
         {props.bulkResult && (
           <Notice tone={props.bulkResult.conflicts + props.bulkResult.failed > 0 ? 'error' : 'info'}>
             {t('specs.feedback.bulk.done', { count: props.bulkResult.changed })}
