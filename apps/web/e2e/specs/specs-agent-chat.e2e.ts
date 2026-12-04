@@ -24,6 +24,7 @@ import type { AgentChatMessage, Suggestion } from '@nexgile/platform-client'
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
+import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
@@ -107,6 +108,17 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
   })
 }
 
+/**
+ * Runner containers come and go on this machine while the pages load (the project's agent workspace starts, an earlier
+ * test's organisation takes its own down): Docker adding or removing their networks makes Chromium fail the requests in
+ * flight (net::ERR_NETWORK_CHANGED, as support/workspace.ts says), the owner's page (`consoleGuard`) as much as the
+ * people's; the test's own checks still decide.
+ */
+function allowNetworkChanges(team: SpecsTeam, ownerGuard: ConsoleGuard): void {
+  ownerGuard.allow('net::ERR_NETWORK_CHANGED')
+  for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+}
+
 const chatTab = (page: Page) => page.locator('[data-side-panel-tab="agent-chat"]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
@@ -137,7 +149,7 @@ async function statusAs(team: SpecsTeam, email: string, run: (c: ReturnType<type
 test.describe('Ask the agent with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('ask in the editor: the answer streams with Cancel, ends with a citation to the heading, an image that loads nothing and a change that waits for a person', async ({ browser, specsTeam, scriptedModel }) => {
+  test('ask in the editor: the answer streams with Cancel, ends with a citation to the heading, an image that loads nothing and a change that waits for a person', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     // a cold agent workspace starts its runner container first
     test.setTimeout(480_000)
     const streaming = gate()
@@ -150,6 +162,7 @@ test.describe('Ask the agent with runner containers', () => {
     }, { reply: 'ok' })
 
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: BEN, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, model)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor', [BEN]: 'editor', [VIEWER]: 'viewer' }, 'AC')
     documentId = target.documents.requirements!
@@ -225,7 +238,7 @@ test.describe('Ask the agent with runner containers', () => {
 
     // Suggest this change: one pending suggestion from the agent for Ana, the document unchanged until it is accepted
     await chat(ana).locator('[data-proposal-apply="p1"]').click()
-    await expect(chat(ana).locator('[data-proposal-applied]')).toHaveText(en('specs.agent.chat.proposal.suggested', { count: 1 }))
+    await expect(chat(ana).locator('[data-proposal-applied]')).toHaveText(en('specs.agent.chat.proposal.suggested_one', { count: 1 }))
     const [suggestion] = await pending(team, documentId)
     expect(suggestion).toMatchObject({ source: 'agent', authorUserId: team.people[ANA]!.userId })
     expect(suggestion!.sourceRef).toMatchObject({ agentChatId: mine!.id })
@@ -255,9 +268,10 @@ test.describe('Ask the agent with runner containers', () => {
     console.log(`[sag-09] scripted: first text ${firstTextMs} ms after Ask (cold workspace), done ${doneMs} ms after Ask, ${asked} model requests for the question`)
   })
 
-  test('a real model answers from the project with its citations resolved, and changes nothing', async ({ browser, specsTeam, realModel }) => {
+  test('a real model answers from the project with its citations resolved, and changes nothing', async ({ browser, specsTeam, realModel, consoleGuard }) => {
     test.setTimeout(600_000)
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+    allowNetworkChanges(team, consoleGuard)
     await shareConnection(team, realModel)
     const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'AR')
     const documentId = target.documents.requirements!
