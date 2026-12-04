@@ -1364,13 +1364,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab's API (RUN-19). |
 | `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a GitLab merge request: its details are on the thread's card (RUN-19). |
+| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19). |
 | `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. |
+| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread's card merges it (RUN-19). |
 | `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 

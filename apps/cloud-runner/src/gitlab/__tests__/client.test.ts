@@ -85,12 +85,23 @@ describe('GitLabClient.request', () => {
 
   test('5xx is tried 3 more times with a jittered 1, 2, 4 s backoff, then throws with GitLab\'s status and text', async () => {
     const { c, seen, sleeps } = client(() => json(502, { message: '502 Bad Gateway' }))
-    const error = await c.request('merge', API, 'PUT', '/projects/a%2Fb/merge_requests/1/merge').catch(e => e)
+    const error = await c.request('mr_get', API, 'GET', '/projects/a%2Fb/merge_requests/1').catch(e => e)
     expect(error).toBeInstanceOf(GitLabApiError)
-    expect(error).toMatchObject({ op: 'merge', status: 502, message: '502 Bad Gateway' })
+    expect(error).toMatchObject({ op: 'mr_get', status: 502, message: '502 Bad Gateway' })
     expect(seen).toHaveLength(4)
     expect(sleeps).toEqual([750, 1_500, 3_000])
     expect(requestLines().map(l => l.result)).toEqual(['server_error', 'server_error', 'server_error', 'server_error'])
+  })
+
+  test('a write is not sent again after a 5xx or a timeout (GitLab may have done it), only after a 429', async () => {
+    const { c, seen } = client(() => json(502, { message: '502 Bad Gateway' }))
+    const error = await c.request('mr_merge', API, 'PUT', '/projects/a%2Fb/merge_requests/1/merge', { sha: 'a'.repeat(40) }).catch(e => e)
+    expect(error).toMatchObject({ op: 'mr_merge', status: 502 })
+    expect(seen).toHaveLength(1)
+    const answers = [json(429, { message: 'Retry later' }), json(201, { iid: 1 })]
+    const { c: c2, seen: seen2 } = client(() => answers.shift()!)
+    expect((await c2.request('mr_create', API, 'POST', '/projects/a%2Fb/merge_requests', { title: 't' })).status).toBe(201)
+    expect(seen2).toHaveLength(2)
   })
 
   test('4xx other than 429 is not tried again; GitLab\'s message (a string, a list or a field map) and error code are kept', async () => {

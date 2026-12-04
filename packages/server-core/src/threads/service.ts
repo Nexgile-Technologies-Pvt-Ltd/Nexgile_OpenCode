@@ -115,7 +115,7 @@ import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/
 import type { ThreadRecording } from '@nexgile/shared/threads/types'
 import { spawn } from 'node:child_process'
 import type { ThreadWorktrees } from './worktrees'
-import { ThreadGitHub } from './github'
+import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
 import { StatusBoardKeeper } from './status-board'
@@ -151,8 +151,8 @@ export interface ThreadsServiceHost {
   devServers?: () => DevServerHost | null
   /** THR-14: how a thread's app is checked and its port picked (tests). */
   apps?: Omit<ThreadAppsDeps, 'host'>
-  /** THR-15/16: the GitHub CLI (tests); default `gh` on the PATH. */
-  github?: ThreadGitHub
+  /** THR-15/16: the Git host of threads' pull requests (tests); default `gh` on the PATH, or the host's own (RUN-19, `setThreadGitHost`). */
+  github?: ThreadGitHost
   /** THR-16: the PR watcher's ticks (tests). */
   prWatchTimers?: PrWatcherTimers
   /**
@@ -274,7 +274,7 @@ export class ThreadsService {
   private coordinatorInstance: ProjectCoordinator | null = null
   private runnerInstance: ThreadRunner | null = null
   private prWatcherInstance: ThreadPrWatcher | null = null
-  private readonly githubCli: ThreadGitHub
+  private readonly githubCli: ThreadGitHost
   /** THR-16: the projects the app has open (their page opened them since it started), watched for PRs. */
   private readonly openProjects = new Map<string, { workspaceId: string; projectId: string }>()
   /** THR-23: the window (RPC client) that runs each project (`workspace/project`): the first that opened it. */
@@ -289,7 +289,8 @@ export class ThreadsService {
   private idleSweep: ReturnType<typeof setInterval> | null = null
 
   constructor(readonly host: ThreadsServiceHost) {
-    this.githubCli = host.github ?? new ThreadGitHub()
+    // RUN-19: the host's own Git host when it installed one (the cloud runner), else `gh`
+    this.githubCli = host.github ?? defaultThreadGitHost()
   }
 
   /** The projects' coordinators (THR-03). Throws when this host runs no sessions. */
@@ -1765,7 +1766,7 @@ export class ThreadsService {
       folder,
       files: files.map(f => f.path),
       trailer: threadTrailer(config.id, threadId),
-      landing: threadLandingReminder(landing),
+      landing: threadLandingReminder({ ...landing, requests: await requestsByOf(this.githubCli, made.workDir) }),
     }))
     this.host.log?.info(`[threads] ${config.slug}: chat ${sessionId} moved to thread ${threadId} in ${made.worktree} on ${made.branch} (${files.length} file(s))`)
     return { outcome: 'moved', projectId: config.id, projectSlug: config.slug, threadId, files: files.map(f => f.path) }

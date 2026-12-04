@@ -1,17 +1,18 @@
 /**
  * Creates the worktree a new Coding session works in: a new branch from the remote's default branch
  * (fetched first when possible), in a folder next to the repository's other work trees. A GitHub-only
- * repository is cloned with `gh` first. Never touches existing branches or folders.
+ * repository is cloned with `gh` first; a GitLab project a host lists (RUN-19, the cloud runner) from the host's own
+ * checkout, else with `git clone`. Never touches existing branches or folders.
  */
 
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@nexgile/shared/protocol'
 import { runGit, runGitResult } from '../git'
 import { commonGitDir, repoCommandDir, worktreeParentFor } from './discover'
-import { gitHubRepoLister, isValidNameWithOwner } from './github'
+import { gitHubRepoLister, isValidGitHost, isValidNameWithOwner, isValidProjectPath, listedRepoKey } from './github'
 
 const FETCH_TIMEOUT_MS = 60_000
 /** What a host that lists its connected repositories answers for any other (RUN-03). */
@@ -72,6 +73,31 @@ function ghClone(nameWithOwner: string, target: string): Promise<{ ok: boolean; 
   })
 }
 
+/**
+ * RUN-19: a GitLab project cloned with Git itself (the host's credential helper answers for its address); the clone
+ * address comes from the host's lister, never from the client.
+ */
+async function gitClone(cloneUrl: string, target: string): Promise<{ ok: boolean; message: string }> {
+  if (!/^https?:\/\//i.test(cloneUrl)) return { ok: false, message: 'The clone address is not an HTTPS address.' }
+  mkdirSync(dirname(target), { recursive: true })
+  const result = await runGitResult(dirname(target), ['clone', '--quiet', '--', cloneUrl, target], CLONE_TIMEOUT_MS)
+  return { ok: result.ok, message: result.ok ? '' : gitReason(result.stderr) }
+}
+
+/** Whether an existing clone's `origin` is the repository asked for (on GitLab: its host and the whole path). */
+export function sameRepository(originUrl: string, nameWithOwner: string, host?: string): boolean {
+  const url = originUrl.trim().toLowerCase().replace(/\.git$/, '').replace(/\/+$/, '')
+  const name = nameWithOwner.toLowerCase()
+  if (host === undefined) return url.includes(name)
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  return parsed.host === host.toLowerCase() && (parsed.pathname === `/${name}` || parsed.pathname.endsWith(`/${name}`))
+}
+
 /** git's reason from its stderr: the `fatal:`/`error:` lines without the prefix, not its progress chatter. */
 export function gitReason(stderr: string): string {
   const reasons = stderr.split('\n').map(line => line.trim()).filter(line => /^(fatal|error):/i.test(line))
@@ -99,17 +125,25 @@ export async function createWorktree(
   let gitDir: string | null = null
   let cloned = false
   if (request.cloneNameWithOwner) {
-    if (!isValidNameWithOwner(request.cloneNameWithOwner)) throw new WorktreeError('Invalid repository name', 'invalid-repo')
+    const host = request.cloneHost?.trim().toLowerCase()
+    const name = request.cloneNameWithOwner
+    // RUN-19: a GitLab project (a host's lister only) has a path of two or more segments and its host
+    if (host !== undefined ? !isValidGitHost(host) || !isValidProjectPath(name) : !isValidNameWithOwner(name)) {
+      throw new WorktreeError('Invalid repository name', 'invalid-repo')
+    }
     // A host that lists its connected repositories (the cloud runner) clones only those
     const lister = gitHubRepoLister()
+    if (host !== undefined && !lister) throw new WorktreeError(NOT_CONNECTED_MESSAGE, 'not-connected')
+    const wanted = listedRepoKey({ nameWithOwner: name, ...(host !== undefined ? { provider: 'gitlab' as const, host } : {}) })
     let checkout: string | undefined
+    let cloneUrl: string | undefined
     if (lister) {
-      const wanted = request.cloneNameWithOwner.toLowerCase()
-      const listed = await lister().catch(() => ({ repos: [] as GitHubRepo[], checkoutPaths: undefined }))
-      if (!listed.repos.some(repo => repo.nameWithOwner.toLowerCase() === wanted)) {
+      const listed = await lister().catch(() => ({ repos: [] as GitHubRepo[], checkoutPaths: undefined, cloneUrls: undefined }))
+      if (!listed.repos.some(repo => listedRepoKey(repo) === wanted && (repo.provider === 'gitlab') === (host !== undefined))) {
         throw new WorktreeError(NOT_CONNECTED_MESSAGE, 'not-connected')
       }
       checkout = listed.checkoutPaths?.[wanted]
+      cloneUrl = listed.cloneUrls?.[wanted]
     }
     if (checkout && existsSync(join(checkout, '.git'))) {
       // The host's own checkout of the connected repository: no second clone
@@ -118,17 +152,18 @@ export async function createWorktree(
     } else if (!cloneRoot) {
       throw new WorktreeError('No folder to clone into: open a local repository once, or set the workspace folder', 'no-clone-root')
     } else {
-      const target = join(cloneRoot, request.cloneNameWithOwner.split('/')[1]!)
+      const target = join(cloneRoot, name.split('/').pop()!)
       if (existsSync(target)) {
         // Reuse an earlier clone of the same repository; never clone into an unrelated folder
         gitDir = await commonGitDir(target)
         const url = gitDir ? await runGit(repoCommandDir(gitDir), ['config', '--get', 'remote.origin.url']) : null
-        if (!gitDir || !url?.toLowerCase().includes(request.cloneNameWithOwner.toLowerCase())) {
-          throw new WorktreeError(`${target} already exists and is not a clone of ${request.cloneNameWithOwner}`, 'clone-failed')
+        if (!gitDir || !url || !sameRepository(url, name, host)) {
+          throw new WorktreeError(`${target} already exists and is not a clone of ${name}`, 'clone-failed')
         }
       } else {
-        const result = await ghClone(request.cloneNameWithOwner, target)
-        if (!result.ok) throw new WorktreeError(result.message || 'gh repo clone failed', 'clone-failed')
+        if (host !== undefined && !cloneUrl) throw new WorktreeError(`${name} has no clone address yet; try again once the workspace has synced`, 'clone-failed')
+        const result = host !== undefined ? await gitClone(cloneUrl!, target) : await ghClone(name, target)
+        if (!result.ok) throw new WorktreeError(result.message || (host !== undefined ? 'git clone failed' : 'gh repo clone failed'), 'clone-failed')
         gitDir = await commonGitDir(target)
         cloned = true
       }
