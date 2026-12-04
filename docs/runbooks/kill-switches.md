@@ -215,7 +215,23 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
   run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
   items by hand.
+  For `specs.automations`: create, turn on and Run now answer 403 `feature_disabled`; every new run is skipped
+  `feature_disabled`, and queued and running runs are canceled with their agent jobs canceled and cloud runs stopped
+  within a minute; nothing missed is replayed when it is back on. `AUTOMATIONS_DISABLED=true` in platform-api's
+  environment does the same without the database. **Keeps working**: reading automations and their runs, editing,
+  turning off and deleting them ([specs-automations.md](specs-automations.md#the-switch)).
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### specs.agent_chat
+
+- **When**: Ask the agent (SAG-09) misbehaves, answers with text it should not, or costs too much.
+- **What people see**: starting a chat and sending a message answer 403 `feature_disabled` ("Ask the agent is turned
+  off for now"); an answer still streaming ends `canceled` within 30 seconds. **Keeps working**: reading chats,
+  Suggest this change and Create on answers already given (each checks the person's own permission), and Delete chat.
+  `specs.mcp` off leaves the chat on, but its answers come from the documents in the prompt only ("tools were not
+  reachable"); `specs.agent_drafting` off refuses Suggest this change, since those suggestions have source `agent`.
+- **Command and back on**: `kill specs.agent_chat`, then `set specs.agent_chat --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md).
 
 ### specs.pr_sync
 
@@ -231,11 +247,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.repo_sync
 
-- **When**: the repository export, import and apply (SPC-13) hammer GitHub or write wrong data.
+- **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
+  GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
-  `feature_disabled` before it calls GitHub. **Keeps working**: downloads (a document's Markdown and the spec and
-  project zips), reading an import's preview, and everything else in Specs.
-- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`.
+  `feature_disabled` before it calls GitHub. "Check again" and the path search answer 403 `feature_disabled`, a queued
+  link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
+  backlinks, and everything else in Specs.
+- **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
+  document, or "Check again", checks its links again. Runbook for link checks:
+  [specs-link-checks.md](specs-link-checks.md).
 
 ### specs.code_index
 

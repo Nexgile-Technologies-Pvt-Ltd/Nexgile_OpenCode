@@ -16,7 +16,7 @@ real customer data is ever loaded into the local stack.
 
 | Tool | Minimum | Install |
 |---|---|---|
-| Bun | 1.3.10 (the version CI pins) | `curl -fsSL https://bun.sh/install \| bash -s "bun-v1.3.10"` |
+| Bun | 1.4.4 (the version CI pins) | `curl -fsSL https://bun.sh/install \| bash -s "bun-v1.4.4"` |
 | Git | 2.39 | Ubuntu: `sudo apt-get install -y git`; macOS: `xcode-select --install` or `brew install git` |
 | Docker Engine | 24.0 (proposed minimum) | Ubuntu: Docker Engine from Docker's apt repository (https://docs.docker.com/engine/install/ubuntu/), then `sudo usermod -aG docker $USER` and log in again; macOS: Docker Desktop; Windows: Docker Desktop with WSL 2 integration on for the Ubuntu distribution (https://docs.docker.com/desktop/features/wsl/), or Docker Engine installed inside WSL |
 | Docker Compose | v2.22 (proposed minimum) | the `docker-compose-plugin` package (Ubuntu) or Docker Desktop |
@@ -201,11 +201,13 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` | `localhost:4112` and `infra/.data/fake-github/tls/cert.pem` (absolute path); `host.docker.internal:4112` and the mounted copy in provider mode | RUN-03 |
 | `RUNNER_PROVIDER`, `RUNNER_IMAGE`, `RUNNER_DOCKER_PLATFORM_URL`, `RUNNER_DOCKER_NETWORK` | unset in the default host mode; with `NEXGILE_DEV_RUNNERS=provider`: `docker`, `nexgile/cloud-runner:dev`, `http://host.docker.internal:4101` and `nexgile-runners` | PLT-07 |
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
+| `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1500`: room for a project of 500 specs with their three documents each (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
 | `KNOWLEDGE_EXTRACT_MODE`, `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` | `process` (a child process with only PATH and TMPDIR); the URL and token are for `service` mode and empty here | SAG-02 |
 | `FEEDBACK_SUBMITTER_RETENTION_DAYS` | `365`: days an outsider's name and email stay on a feedback item before `feedback.retention` removes them | SAG-05 |
+| `AUTOMATIONS_DISABLED`, `AUTOMATION_ORG_RUNS_PER_HOUR`, `AUTOMATION_PROJECT_MAX` | `false` (automations run), `120` runs an hour per organisation, `100` automations a project | SAG-04 |
 | `OBJECT_STORAGE_DRIVER`, `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `s3`, `http://127.0.0.1:9500`, `http://127.0.0.1:9500` | PLT-17 |
 | `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET`, `OBJECT_STORAGE_FORCE_PATH_STYLE` | `us-east-1`, `nexgile-dev-objects`, `nexgile-dev-exports`, `true` | PLT-17 |
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `nexgile`, `nexgile-dev-s3` (the local server's fixed development key) | PLT-17 |

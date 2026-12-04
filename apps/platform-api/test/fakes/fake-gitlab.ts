@@ -12,8 +12,18 @@
  *   401. Clone needs `read_repository`, push `write_repository`.
  * - `latencyMs` delays every answer (an 11 s one outlasts the platform's 10 s timeout); `redirectTo` answers 302.
  * - `gitlabWebhook` builds a delivery as GitLab sends it, signed with a signing token or carrying a secret token.
+ * - RUN-19: `seedRepository` gives a project a real bare repository (one commit of the files given) under the fake's
+ *   own folder: its clone URL then serves Git smart HTTP for real (`git http-backend`, as OPS-01's fake GitHub does),
+ *   so a runner clones, fetches and pushes; the branches the API lists are the repository's. `startFakeGitLab({ port })`
+ *   serves on 127.0.0.1 with the base URL `http://127.0.0.1:<port>` (and a sub-path when given), for the runner's tests
+ *   (one fake GitLab for the platform's and the runner's tests).
  */
 import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { gitHttpBackend } from '../../../../infra/dev/fake-github/git-http.ts'
+import { git, gitEnv, listBranches } from '../../../../infra/dev/fake-github/repos.ts'
 import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.ts'
 import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
 
@@ -96,6 +106,15 @@ export interface FakeGitLab {
   set(opts: { latencyMs?: number; redirectTo?: string | null; selfEndpoint?: 'ok' | 'not_found'; failWith?: number | null }): void
   /** Requests answered: `METHOD path` (no query, no token). */
   readonly requests: string[]
+  /**
+   * RUN-19: a real bare repository for the project, with one commit of `files` on its default branch (`main` when it
+   * has none); Git smart HTTP on its clone URL then clones, fetches and pushes for real.
+   */
+  seedRepository(projectId: number, files?: Record<string, string>): void
+  /** RUN-19: the bare repository's folder of a seeded project (tests read what was pushed). */
+  repositoryPath(projectId: number): string
+  /** RUN-19: the project's path with its namespace (`acme/platform/api`). */
+  fullPath(projectId: number): string
   stop(): void
 }
 
@@ -108,9 +127,17 @@ const insufficientScope = () =>
   )
 const notFound = (what = 'Project') => json({ message: `404 ${what} Not Found` }, { status: 404 })
 
-export function createFakeGitLab(opts: { baseUrl: string }): FakeGitLab {
-  const baseUrl = opts.baseUrl.replace(/\/+$/, '')
-  const basePath = new URL(baseUrl).pathname.replace(/\/+$/, '')
+export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => string); port?: number }): FakeGitLab {
+  let baseUrl = ''
+  let basePath = ''
+  const setBase = (url: string) => {
+    baseUrl = url.replace(/\/+$/, '')
+    basePath = new URL(baseUrl).pathname.replace(/\/+$/, '')
+  }
+  if (typeof opts.baseUrl === 'string') setBase(opts.baseUrl)
+  /** Seeded projects' bare repositories, under a folder of this fake's own. */
+  let gitRoot: string | null = null
+  const seeded = new Set<number>()
   const tokens = new Map<string, FakeGitLabToken>()
   const groups = new Map<number, { id: number; fullPath: string; parentId: number | null }>()
   const projects = new Map<number, FakeGitLabProject>()
@@ -163,11 +190,13 @@ export function createFakeGitLab(opts: { baseUrl: string }): FakeGitLab {
     requests.push(`${req.method} ${path}`)
     const today = new Date().toISOString().slice(0, 10)
 
-    // Git smart HTTP for the projects
-    const git = /^\/(.+)\.git\/info\/refs$/.exec(path)
-    if (git) {
-      const service = url.searchParams.get('service') ?? ''
-      const project = [...projects.values()].find((p) => fullPathOf(p) === git[1])
+    // Git smart HTTP for the projects (seeded ones over their real repository: upload-pack and receive-pack too)
+    const gitPath = /^\/(.+?)\.git\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(path)
+    if (gitPath) {
+      const [, projectPath, rest] = gitPath as unknown as [string, string, string]
+      const service = rest === 'info/refs' ? (url.searchParams.get('service') ?? '') : rest
+      // GitLab's paths are case-insensitive
+      const project = [...projects.values()].find((p) => fullPathOf(p).toLowerCase() === projectPath.toLowerCase())
       const cred = basicOf(req.headers.get('authorization'))
       if (!cred) return new Response('HTTP Basic: Access denied', { status: 401, headers: { 'www-authenticate': 'Basic realm="GitLab"' } })
       const t = tokens.get(cred.token)
@@ -176,6 +205,12 @@ export function createFakeGitLab(opts: { baseUrl: string }): FakeGitLab {
         if (push && usable(t, today) && project && reached(t!).includes(project) && t!.scopes.includes('read_repository')) return new Response('You are not allowed to push code to this project.', { status: 403 })
         return new Response('HTTP Basic: Access denied', { status: 401, headers: { 'www-authenticate': 'Basic realm="GitLab"' } })
       }
+      if (seeded.has(project.id) && gitRoot) {
+        const response = await gitHttpBackend(req, { gitRoot, pathInfo: `/${fullPathOf(project)}.git/${rest}`, remoteUser: cred.user })
+        if (push && rest === 'git-receive-pack') syncBranches(project)
+        return response
+      }
+      if (rest !== 'info/refs') return notFound('Page')
       const repo: FakeRepository = { branches: project.branches, head: project.defaultBranch, readers: new Set(), pushers: new Set() }
       return new Response(advertisement(service, repo), { headers: { 'content-type': `application/x-${service}-advertisement` } })
     }
@@ -223,13 +258,68 @@ export function createFakeGitLab(opts: { baseUrl: string }): FakeGitLab {
     return notFound('Not')
   }
 
+  const repoDir = (p: FakeGitLabProject) => join(gitRoot!, `${fullPathOf(p)}.git`)
+  /** A seeded project's branches are its repository's (after each push). */
+  const syncBranches = (p: FakeGitLabProject) => {
+    if (!seeded.has(p.id)) return
+    p.branches = Object.fromEntries(listBranches(repoDir(p)).map((b) => [b.name, b.sha]))
+  }
+
   // GitLab's answers can take longer than Bun's default 10 s idle timeout in the timeout test
-  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 60, fetch: answer })
+  const server = Bun.serve({ port: opts.port ?? 0, hostname: '127.0.0.1', idleTimeout: 60, fetch: answer })
+  if (typeof opts.baseUrl === 'function') setBase(opts.baseUrl(server.port!))
 
   return {
     port: server.port!,
-    baseUrl,
+    get baseUrl() {
+      return baseUrl
+    },
     requests,
+    seedRepository(projectId, files = { 'README.md': '# A fake GitLab project\n' }) {
+      const p = projects.get(projectId)
+      if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
+      gitRoot ??= mkdtempSync(join(tmpdir(), 'fake-gitlab-git-'))
+      const branch = p.defaultBranch ?? 'main'
+      const work = mkdtempSync(join(tmpdir(), 'fake-gitlab-seed-'))
+      const env = gitEnv({ GIT_AUTHOR_NAME: 'Fake GitLab', GIT_AUTHOR_EMAIL: 'seed@gitlab.test', GIT_COMMITTER_NAME: 'Fake GitLab', GIT_COMMITTER_EMAIL: 'seed@gitlab.test', GIT_AUTHOR_DATE: '2026-11-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-11-01T00:00:00Z' })
+      const ok = (args: string[], cwd?: string) => {
+        const r = git(args, { cwd, env })
+        if (r.code !== 0) throw new Error(`fake GitLab: git ${args[0]} failed: ${r.stderr.trim()}`)
+      }
+      try {
+        for (const [name, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(work, name)), { recursive: true })
+          writeFileSync(join(work, name), text)
+        }
+        ok(['init', '-q', '-b', branch], work)
+        ok(['add', '-A'], work)
+        ok(['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', `Initial commit of ${p.path}`], work)
+        const dest = repoDir(p)
+        rmSync(dest, { recursive: true, force: true })
+        mkdirSync(dirname(dest), { recursive: true })
+        ok(['clone', '-q', '--bare', work, dest])
+        ok(['config', 'http.receivepack', 'true'], dest)
+        // a partial clone (`--filter=blob:none`) asks for its blobs later, as GitLab allows
+        ok(['config', 'uploadpack.allowFilter', 'true'], dest)
+        ok(['config', 'uploadpack.allowAnySHA1InWant', 'true'], dest)
+        ok(['remote', 'remove', 'origin'], dest)
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+      seeded.add(p.id)
+      if (!p.defaultBranch) p.defaultBranch = branch
+      syncBranches(p)
+    },
+    repositoryPath(projectId) {
+      const p = projects.get(projectId)
+      if (!p || !seeded.has(projectId)) throw new Error(`fake GitLab: project ${projectId} has no repository`)
+      return repoDir(p)
+    },
+    fullPath(projectId) {
+      const p = projects.get(projectId)
+      if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
+      return fullPathOf(p)
+    },
     addToken(token, t) {
       tokens.set(token, t)
     },
@@ -267,6 +357,16 @@ export function createFakeGitLab(opts: { baseUrl: string }): FakeGitLab {
     },
     stop() {
       server.stop(true)
+      if (gitRoot) rmSync(gitRoot, { recursive: true, force: true })
     },
   }
+}
+
+/**
+ * RUN-19: the fake GitLab on 127.0.0.1 (`port` 0 picks one), its base URL `http://127.0.0.1:<port>` with `pathPrefix`
+ * (`/gitlab` for a server installed under a sub-path). Plain HTTP: the runner allows it in development and test only.
+ */
+export function startFakeGitLab(opts: { port?: number; pathPrefix?: string } = {}): FakeGitLab {
+  const prefix = opts.pathPrefix ? `/${opts.pathPrefix.replace(/^\/+|\/+$/g, '')}` : ''
+  return createFakeGitLab({ port: opts.port ?? 0, baseUrl: (port) => `http://127.0.0.1:${port}${prefix}` })
 }

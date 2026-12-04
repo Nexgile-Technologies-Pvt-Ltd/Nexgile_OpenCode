@@ -157,6 +157,23 @@ describe('the socket', () => {
     expect(closes).toBe(1)
     expect(listeners.get('offline')?.size).toBe(0)
   })
+
+  test('going offline tells the provider at once, before the closing handshake (which needs the network) ends', () => {
+    const listeners = new Map<string, Set<() => void>>()
+    const target = {
+      addEventListener: (type: string, fn: () => void) => void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(fn),
+      removeEventListener: (type: string, fn: () => void) => void listeners.get(type)?.delete(fn),
+    }
+    // close() only starts the handshake: no close event comes while offline
+    const fake = { close: () => undefined, addEventListener: () => undefined, onclose: null as ((ev: { code: number; reason: string }) => void) | null }
+    const socket = closingWhenOffline('ws://x/collab', target as never, () => fake as never)
+    const told: Array<{ code: number; reason: string }> = []
+    socket.onclose = ev => told.push(ev)
+    for (const fn of [...listeners.get('offline')!]) fn()
+    expect(told).toEqual([{ code: 1006, reason: 'offline' }])
+    // offline again before that socket's close event: nothing more
+    expect(listeners.get('offline')?.size).toBe(0)
+  })
 })
 
 describe('the first ticket', () => {

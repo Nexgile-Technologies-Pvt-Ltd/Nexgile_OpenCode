@@ -529,7 +529,9 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
  * its pending limit and a program source's hourly pause (whose deciders hear of it once).
  */
 async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string): Promise<DocumentInfo> {
-  if (actor.source === 'agent' && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
+  // an automation's agent job (SAG-04) is the agent's work too: the same kill switch stops it
+  const agentWork = actor.source === 'agent' || (actor.source === 'automation' && Boolean(actor.sourceDetails?.agentRunId))
+  if (agentWork && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
     throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_drafting' } })
   }
   await checkProgramRate(env, actor)

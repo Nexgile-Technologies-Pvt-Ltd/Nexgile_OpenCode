@@ -122,6 +122,21 @@ the page, and the answer has `markdown`, `offset`, `total` and `truncated`; whil
 `offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
 are not included. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
+### `search_specs`
+
+Read (SPC-14). The search of the web app's box ([search.md](search.md)): spec documents, product, steering and system
+design documents, comments and work items, with the person's own permissions (the projects they can view, decided
+before the search runs), so a client finds exactly what its person finds for the same words. With `project` (key or
+id), that project; without it, every project the person can view, in `organisation` or in each of their organisations.
+`query` is 1 to 200 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`), with the
+filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me`, `is:open|resolved`); `type` keeps
+documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
+`objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
+and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
+app's address). 120 searches a minute per sign-in, shared with the REST route. Nothing is found in an organisation
+whose kill switch `specs.enabled` is off. Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`,
+`rate_limited`, `timeout` (a search slower than 3 s).
+
 ### `search_knowledge`
 
 Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
@@ -226,6 +241,7 @@ with `suggest_spec_change`, never by editing spec files in the repository; repor
 | Request body | 1 MiB (413) |
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters; lists are capped as above |
+| Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
 | Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes |
@@ -255,6 +271,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SPC-14):** `search_specs`, a read tool (`specs:read`, also on the Ask the agent chat's list); the
+  instructions name it.
 - **2026-12 (SAG-05):** `list_feedback_themes`, a read tool (`specs:read`, also on the Ask the agent chat's list), and
   `submit_feedback`, a write tool (`specs:write`); the instructions name both.
 - **2026-12 (SAG-02):** `search_knowledge` and `read_knowledge_file`, read tools (`specs:read`), also on the Ask the

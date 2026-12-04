@@ -30,6 +30,7 @@ export const FLAG_KEYS = [
   'specs.mcp',
   'specs.oauth_registration',
   'specs.agent_drafting',
+  'specs.agent_chat',
   'specs.run_in_cloud',
   'specs.automations',
   'specs.pr_sync',

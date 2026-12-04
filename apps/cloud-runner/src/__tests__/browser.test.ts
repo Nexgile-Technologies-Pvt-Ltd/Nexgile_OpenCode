@@ -251,7 +251,7 @@ describe('the browser proxy and the gateway', () => {
     const page = await get(network, 'http://shop.test/products?id=7', credentialOf(network))
     expect(page.status).toBe(200)
     expect(page.body).toContain('Fixture shop')
-    expect(gateway.seen).toEqual([{ method: 'GET', target: 'http://shop.test:80/products?id=7', auth: null }])
+    expect(gateway.seen).toEqual([{ method: 'GET', target: 'http://shop.test/products?id=7', auth: null }])
   })
 
   it('refuses at the proxy what the runner refuses, before the gateway', async () => {
@@ -331,7 +331,7 @@ describe('the browser proxy and the gateway', () => {
     const network = await started({ runnerMode: 'dev', browser: { mode: 'public', gateway: { url: 'http://127.0.0.1:1/', host: '127.0.0.1', port: 1 }, browsePort: gateway.port }, browseSecret: secret, metrics: new BrowserMetrics() })
     expect(network.describe).toBe('public hosts through the gateway\'s browse listener')
     expect((await get(network, 'http://shop.test/', credentialOf(network))).status).toBe(200)
-    expect(gateway.seen).toEqual([{ method: 'GET', target: 'http://shop.test:80/', auth: basic('browse', secret) }])
+    expect(gateway.seen).toEqual([{ method: 'GET', target: 'http://shop.test/', auth: basic('browse', secret) }])
     await connect(network, 'blocked.test:443', credentialOf(network))
     expect(gateway.seen.at(-1)).toEqual({ method: 'CONNECT', target: 'blocked.test:443', auth: basic('browse', secret) })
     await until(() => lines.some(l => l.includes(' runner.browser_refused ')))

@@ -585,6 +585,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'specs:runAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
   'specs:cancelAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: stops a running agent job\'s turn, from platform-api\'s specs-agent service (runner only).' },
   'specs:agentJobFinished': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-01: the agent job\'s answer, pushed only to the specs-agent connection that started it (runner only).' },
+  'specs:agentChatSend': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-09: one Ask the agent turn in a hidden Explore session kept for the chat, read tools only, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
+  'specs:agentChatCancel': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-09: stops a chat\'s running turn, from platform-api\'s specs-agent service (runner only).' },
+  'specs:agentChatEvent': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-09: an Ask the agent turn\'s text, then its end, pushed only to the specs-agent connection that started it (runner only).' },
 
   // steering (6): Steering documents.
   'steering:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

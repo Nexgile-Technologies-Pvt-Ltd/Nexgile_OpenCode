@@ -201,12 +201,18 @@ const encodeCursor = (number: number): string => Buffer.from(`f.${number}`, 'utf
 /** `%`, `_` and `\` typed by a person match themselves. */
 const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
-/** The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source and a search of title and body. */
+/**
+ * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source and a search of title and
+ * body; a search that is an item's key (`FB-12`) also finds that item.
+ */
 export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQuery): Promise<{ items: FeedbackSummary[]; nextCursor: string | null }> {
   const before = decodeCursor(q.cursor)
   const theme = q.theme && q.theme !== 'none' ? q.theme : null
   const noTheme = q.theme === 'none'
   const like = q.query ? likePattern(q.query) : null
+  // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
+  const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
+  const keyNumber = keyed ? Number(keyed[1]) : null
   const rows = await tx.named('feedback.items_list')<SummaryRow>`
     select i.id, i.project_id as "projectId", i.number, i.title, i.source, i.status, i.theme_id as "themeId",
       t.number as "themeNumber", t.title as "themeTitle", i.created_at as "createdAt", i.updated_at as "updatedAt"
@@ -218,7 +224,7 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
       and (${q.source ?? null}::text is null or i.source = ${q.source ?? null}::text)
       and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
       and (not ${noTheme}::boolean or i.theme_id is null)
-      and (${like}::text is null or i.title ilike ${like}::text or i.body ilike ${like}::text)
+      and (${like}::text is null or i.title ilike ${like}::text or i.body ilike ${like}::text or i.number = ${keyNumber}::int)
     order by i.number desc
     limit ${q.limit + 1}`
   const more = rows.length > q.limit

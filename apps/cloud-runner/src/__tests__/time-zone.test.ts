@@ -3,7 +3,7 @@
  * system prompt's date line ends with the zone's short name, the coordinator's `schedule_task` stores
  * `timezone: 'Asia/Kolkata'` in the automations file, the coordinator's plain time is Kolkata's, and a task
  * scheduled for 09:00 runs at 03:30 UTC; with a `TZ` the runtime does not know, the runner exits 78 naming TZ.
- * Runs on the Bun the tests run on (1.3.10, which resolves Asia/Kolkata to its old alias Asia/Calcutta).
+ * Runs on the Bun the tests run on (1.4.4 resolves Asia/Kolkata as itself; 1.3.10 resolved it to its old alias Asia/Calcutta).
  */
 import { afterAll, describe, expect, it } from 'bun:test'
 import { rmSync } from 'node:fs'

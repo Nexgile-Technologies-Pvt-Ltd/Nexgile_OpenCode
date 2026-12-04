@@ -9,8 +9,19 @@
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
-import { matchSpecsRoute } from './paths'
+import { matchSpecsRoute, type SpecsRoute } from './paths'
+import { SpecsSearchBar } from './search/SearchBox'
+import SearchPage from './search/SearchPage'
+import AskAgentPage from './agent/chat/AskAgentPage'
+import AutomationPage from './automations/AutomationPage'
+import AutomationRunPage from './automations/AutomationRunPage'
+import AutomationsPage from './automations/AutomationsPage'
 import ConnectAgentPage from './connect-agent/ConnectAgentPage'
+import FeedbackInboxPage from './feedback/FeedbackInboxPage'
+import FeedbackItemPage from './feedback/FeedbackItemPage'
+import ThemePage from './feedback/ThemePage'
+import ThemesPage from './feedback/ThemesPage'
+import KnowledgePage from './knowledge/KnowledgePage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -18,6 +29,7 @@ import SpecPage from './editor/SpecPage'
 import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
+import DesignPage from './design-docs/DesignPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
 import WorkItemPage from './items/WorkItemPage'
 import MyWorkPage from './views/MyWorkPage'
@@ -25,11 +37,26 @@ import WorkItemsPage from './views/WorkItemsPage'
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
+/**
+ * The area: SPC-14's search box above every page (the search page has its own field; the not-found page has none),
+ * then the page.
+ */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
+  return (
+    <>
+      {route.page !== 'search' && route.page !== 'notFound' && <SpecsSearchBar />}
+      <SpecsPage route={route} />
+    </>
+  )
+}
+
+function SpecsPage({ route }: { route: SpecsRoute }) {
   switch (route.page) {
     case 'home':
       return <SpecsHomePage />
+    case 'search':
+      return <SearchPage />
     case 'newProject':
       return <NewProjectPage />
     case 'myWork':
@@ -46,12 +73,34 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <ProductPage key={`${route.key}/product`} projectKey={route.key} />
     case 'projectDoc':
       return <ProjectDocPage key={`${route.key}/product/${route.name}`} projectKey={route.key} name={route.name} />
+    case 'design':
+      return <DesignPage key={`${route.key}/design`} projectKey={route.key} />
+    case 'designDoc':
+      return <ProjectDocPage key={`${route.key}/design/${route.name}`} projectKey={route.key} name={route.name} tab="design" />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
+    case 'knowledge':
+      return <KnowledgePage key={route.key} projectKey={route.key} />
+    case 'ask':
+      return <AskAgentPage key={`${route.key}/ask`} projectKey={route.key} />
+    case 'automations':
+      return <AutomationsPage key={`${route.key}/automations`} projectKey={route.key} />
+    case 'automation':
+      return <AutomationPage key={`${route.key}/automations/${route.automationId ?? 'new'}`} projectKey={route.key} automationId={route.automationId} />
+    case 'automationRun':
+      return <AutomationRunPage key={`${route.key}/automations/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
     case 'items':
       return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'feedback':
+      return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
+    case 'feedbackItem':
+      return <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'themes':
+      return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
+    case 'theme':
+      return <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
     case 'notFound':
       return <NotFoundPage />
   }

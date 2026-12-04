@@ -1,6 +1,6 @@
 /** SPC-02 step 11, the browser side: subscribeProjectEvents on a fake EventSource. */
 import { describe, expect, test } from 'bun:test'
-import { parseProjectEvent, projectEventsUrl, subscribeProjectEvents, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
+import { parseProjectEvent, projectEventsUrl, sharedProjectStreams, subscribeProjectEvents, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -110,6 +110,109 @@ describe('subscribeProjectEvents', () => {
     FakeEventSource.made = []
     subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, lastEventId: '100' }).close()
     expect(FakeEventSource.made[0]?.url).toEndWith('/events?lastEventId=100')
+  })
+})
+
+describe('one stream per project on a page (SAG-09 follow-up: six open requests to one host queued the chat’s Cancel)', () => {
+  test('subscribers of one project share one EventSource; a later one hears its status at once; the last close closes it', () => {
+    FakeEventSource.made = []
+    const a: string[] = []
+    const b: string[] = []
+    const statusA: ProjectEventsStatus[] = []
+    const statusB: ProjectEventsStatus[] = []
+    const subA = subscribeProjectEvents(ORG, PROJECT, (e) => a.push(e.id), { EventSource: FakeEventSource, onStatus: (s) => statusA.push(s) })
+    const es = FakeEventSource.made[0] as FakeEventSource
+    es.open()
+    es.send(JSON.stringify(event('1')))
+    const subB = subscribeProjectEvents(ORG, PROJECT, (e) => b.push(e.id), { EventSource: FakeEventSource, onStatus: (s) => statusB.push(s) })
+    const subC = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource })
+    expect(FakeEventSource.made).toHaveLength(1)
+    expect(sharedProjectStreams(FakeEventSource)).toBe(1)
+    es.send(JSON.stringify(event('2')))
+    expect(a).toEqual(['1', '2'])
+    expect(b).toEqual(['2'])
+    es.drop()
+    expect(statusA).toEqual(['connecting', 'open', 'reconnecting'])
+    expect(statusB).toEqual(['open', 'reconnecting'])
+    subA.close()
+    subC.close()
+    expect(es.closed).toBe(false)
+    expect(statusA.at(-1)).toBe('closed')
+    es.open()
+    es.send(JSON.stringify(event('3')))
+    expect(a).toEqual(['1', '2'])
+    expect(b).toEqual(['2', '3'])
+    subB.close()
+    subB.close()
+    expect(es.closed).toBe(true)
+    expect(statusB).toEqual(['open', 'reconnecting', 'open', 'closed'])
+    expect(sharedProjectStreams(FakeEventSource)).toBe(0)
+    // after the last one closed, the next subscriber opens a new stream
+    subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource }).close()
+    expect(FakeEventSource.made).toHaveLength(2)
+  })
+
+  test('another project, another API origin and a subscriber with its own lastEventId each get their own stream', () => {
+    FakeEventSource.made = []
+    const subs = [
+      subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource }),
+      subscribeProjectEvents(ORG, DOC, () => undefined, { EventSource: FakeEventSource }),
+      subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, baseUrl: 'http://api.test' }),
+      subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, lastEventId: '5' }),
+      subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, baseUrl: '/' }),
+    ]
+    expect(FakeEventSource.made.map((e) => e.url)).toEqual([
+      `/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`,
+      `/api/v1/orgs/${ORG}/spec-projects/${DOC}/events`,
+      `http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`,
+      `/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?lastEventId=5`,
+    ])
+    expect(sharedProjectStreams(FakeEventSource)).toBe(3)
+    for (const s of subs) s.close()
+    expect(FakeEventSource.made.every((e) => e.closed)).toBe(true)
+    expect(sharedProjectStreams(FakeEventSource)).toBe(0)
+  })
+
+  test('a shared stream resumes from the last event after an error answer, for every subscriber', async () => {
+    FakeEventSource.made = []
+    const a: string[] = []
+    const b: string[] = []
+    const opts = { EventSource: FakeEventSource, backoff: { minMs: 5, maxMs: 20 }, random: () => 0 }
+    const subA = subscribeProjectEvents(ORG, PROJECT, (e) => a.push(e.id), opts)
+    const subB = subscribeProjectEvents(ORG, PROJECT, (e) => b.push(e.id), opts)
+    const first = FakeEventSource.made[0] as FakeEventSource
+    first.open()
+    first.send(JSON.stringify(event('41')))
+    first.fail()
+    await tick(30)
+    const second = FakeEventSource.made[1] as FakeEventSource
+    expect(second.url).toEndWith('/events?lastEventId=41')
+    second.send(JSON.stringify(event('42')))
+    expect(a).toEqual(['41', '42'])
+    expect(b).toEqual(['41', '42'])
+    subA.close()
+    subB.close()
+    expect(second.closed).toBe(true)
+  })
+
+  test('a subscriber that throws does not keep the event from the others; its error is thrown on its own', () => {
+    FakeEventSource.made = []
+    const thrown: (() => void)[] = []
+    const queue = globalThis.queueMicrotask
+    globalThis.queueMicrotask = (cb: () => void) => void thrown.push(cb)
+    try {
+      const b: string[] = []
+      const subA = subscribeProjectEvents(ORG, PROJECT, () => { throw new Error('page broke') }, { EventSource: FakeEventSource })
+      const subB = subscribeProjectEvents(ORG, PROJECT, (e) => b.push(e.id), { EventSource: FakeEventSource })
+      ;(FakeEventSource.made[0] as FakeEventSource).send(JSON.stringify(event('7')))
+      expect(b).toEqual(['7'])
+      expect(thrown).toHaveLength(1)
+      expect(() => thrown[0]?.()).toThrow('page broke')
+      subA.close()
+      subB.close()
+    } finally {
+      globalThis.queueMicrotask = queue
+    }
   })
 })
 

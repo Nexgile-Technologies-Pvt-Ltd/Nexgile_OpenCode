@@ -15,11 +15,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  AGENT_CHAT_LIMITS,
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
   APPROVAL_LIMITS,
   ATTACHMENT_LIMITS,
+  AUTOMATION_LIMITS,
   COMMENT_LIMITS,
   EGRESS_MAX_HOSTS,
   FEEDBACK_ATTACHMENT_LIMITS,
@@ -35,10 +37,11 @@ import {
   WORK_ITEM_QUERY_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
+  SPECS_SEARCH_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
-import { MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
+import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -60,6 +63,7 @@ import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stre
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
+import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 export const LIMITS_DOC = join(ROOT, 'docs', 'cloud', 'limits.md')
@@ -129,6 +133,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
+  ['specs.agentChats.*', 'SAG-09'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -157,9 +162,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
+  ['specs.search.*', 'SPC-14'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
+  ['specs.themeProposals.*', 'SAG-05'],
+  ['specs.automations.*', 'SAG-04'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -197,7 +205,6 @@ export function routeOwner(id: string): string | null {
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
-  { what: 'Chat with the project agent', variables: ['SPECS_AGENT_CHAT_*'], owner: 'SAG-09' },
 ]
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
@@ -620,8 +627,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       },
       { what: 'Suggestions decided at once', key: 'request', limit: num(SUGGESTION_LIMITS.bulkMax), window: '—', over: '400 `validation_failed`', owner: 'SPC-04' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
+      { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
       {
-        what: 'The Markdown of one product or steering document',
+        what: 'The Markdown of one product, steering or system design document',
         key: 'document',
         limit: bytes(MAX_PROJECT_DOC_BYTES),
         window: '—',
@@ -643,6 +651,23 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...cloudRunRows(c),
       ...knowledgeRows(c),
       ...feedbackRows(c),
+      ...automationRows(c),
+      {
+        what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
+        key: 'request',
+        limit: `${num(SPECS_SEARCH_LIMITS.queryChars)} characters, ${num(SPECS_SEARCH_LIMITS.pageMax)} results a page, ${num(SPECS_SEARCH_LIMITS.pages)} pages`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-14',
+      },
+      {
+        what: 'One search statement',
+        key: 'request',
+        limit: `${num(SPECS_SEARCH_LIMITS.timeoutMs / 1000)} s`,
+        window: '—',
+        over: '503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`)',
+        owner: 'SPC-14',
+      },
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
@@ -842,6 +867,43 @@ function feedbackRows(c: PlatformConfig): Limit[] {
   ]
 }
 
+/** SAG-04's automations: how many a project has, what one may ask for, and the runs of an automation and of an organisation. */
+function automationRows(c: PlatformConfig): Limit[] {
+  const a = c.automations
+  const L = AUTOMATION_LIMITS
+  const invalid = '400 `validation_failed` naming the field'
+  const skipped = (reason: string) => `the run is \`skipped\` / ${code(reason)}`
+  return [
+    {
+      what: 'Automations',
+      key: 'spec project',
+      limit: withVariable(num(a.projectMax), 'AUTOMATION_PROJECT_MAX'),
+      window: '—',
+      over: '422 `limit_reached` (`details.limit`: `automations_per_project`)',
+      owner: 'SAG-04',
+      variables: ['AUTOMATION_PROJECT_MAX'],
+    },
+    { what: "An automation's name", key: 'automation', limit: `${num(L.nameChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A cloud task's prompt, an agent job's instruction", key: 'automation', limit: `${num(L.promptChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A webhook's body template", key: 'automation', limit: bytes(L.bodyTemplateBytes), window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A webhook's headers, and its allowed hosts", key: 'automation', limit: `${num(L.webhookHeaders)} and ${num(L.webhookHosts)}`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A code push trigger's branch globs", key: 'automation', limit: `${num(L.branches)} of ${num(L.branchChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: 'Cost of one run (`maxCostUsdPerRun`)', key: 'automation', limit: "above 0, at most SAG-01's cost of one agent job", window: '—', over: invalid, owner: 'SAG-04' },
+    { what: 'Runs that start (`maxRunsPerDay`; 24 unless set)', key: 'automation', limit: `1 to ${num(L.maxRunsPerDay)}`, window: '1 day (UTC)', over: skipped('daily_limit'), owner: 'SAG-04' },
+    {
+      what: "Runs that start, all the organisation's automations together",
+      key: 'organisation',
+      limit: withVariable(num(a.orgRunsPerHour), 'AUTOMATION_ORG_RUNS_PER_HOUR'),
+      window: '1 h',
+      over: skipped('org_hourly_limit'),
+      owner: 'SAG-04',
+      variables: ['AUTOMATION_ORG_RUNS_PER_HOUR'],
+    },
+    { what: 'Depth of a chain of automations (work of one automation firing another)', key: 'run', limit: `${num(L.maxChainDepth)}`, window: '—', over: skipped('loop_guard'), owner: 'SAG-04' },
+    { what: 'Refusals in a row (a cost limit, an action its run-as person may not take)', key: 'automation', limit: num(L.failuresToPause), window: '—', over: 'the automation is paused `failing`; its creator, run-as person and the project\'s admins are told', owner: 'SAG-04' },
+  ]
+}
+
 /** SAG-01's agent jobs: each refusal is counted in `specs_agent_limit_refusals_total{limit}`. */
 function agentRows(c: PlatformConfig): Limit[] {
   const a = c.specsAgent
@@ -854,6 +916,15 @@ function agentRows(c: PlatformConfig): Limit[] {
     row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
     row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
     { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
+    // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
+    { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
+    { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },
+    { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
+    { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress`', owner: 'SAG-09' },
+    { what: 'Ask the agent answer streams open', key: 'person, per instance', limit: num(CHAT_STREAMS_PER_PERSON), window: 'at once', over: '429 `rate_limited` (`details.limit`: `agent_chat_streams`)', owner: 'SAG-09' },
+    { what: 'Messages of an Ask the agent chat (questions and answers)', key: 'chat', limit: num(AGENT_CHAT_LIMITS.messagesPerChat), window: '—', over: '409 `chat_full`: start a new chat', owner: 'SAG-09' },
+    { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
+    { what: 'An Ask the agent chat kept without use', key: 'chat', limit: withVariable(`${num(a.chatRetentionDays)} days`, 'SPECS_AGENT_CHAT_RETENTION_DAYS'), window: '—', over: 'the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_RETENTION_DAYS'] },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },

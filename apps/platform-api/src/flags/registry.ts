@@ -185,6 +185,17 @@ export const FLAGS = [
     enforcedIn: "specs/agent-jobs (the dispatcher before each runner call and while it waits) and specs/suggestions.ts (agents' suggestions)",
   },
   {
+    key: 'specs.agent_chat',
+    description:
+      'Ask the agent (SAG-09): while off, starting a chat and sending a message answer 403 feature_disabled and a streaming answer is cancelled within 30 seconds. Reading chats, applying proposals and deleting chats keep working.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-04',
+    gates: { routes: ['specs.agentChats.create', 'specs.agentChats.send'] },
+    enforcedIn: 'specs/agent-chat (the send path, and the turn that streams)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
@@ -202,7 +213,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SAG-04 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.automations.create', 'specs.automations.enable', 'specs.automations.runNow'] },
+    enforcedIn: 'automations/ (every run checks isEnabled before it starts and is skipped `feature_disabled`; the runs still going are cancelled)',
   },
   {
     key: 'specs.pr_sync',
@@ -215,13 +227,13 @@ export const FLAGS = [
   },
   {
     key: 'specs.repo_sync',
-    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks.",
+    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks and path picker (links keep their last status).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply'] },
-    enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); SPC-09 (gates its link checks when it lands)',
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths'] },
+    enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {
     key: 'specs.code_index',

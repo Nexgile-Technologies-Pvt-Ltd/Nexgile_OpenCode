@@ -82,7 +82,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Cache Bun packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -114,7 +114,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Cache Bun packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -138,14 +138,29 @@ jobs:
         run: bun scripts/ci/stack-env.ts --github-env "$GITHUB_ENV"
 
       # PLT-19: fake-gcs-server for the gcs driver's store contract and bucket check
-      # (apps/platform-api/test/gcs-store.integration.ts, which fails rather than skips once this variable is set).
+      # (apps/platform-api/test/gcs-store.integration.ts), and Azurite for the azure-blob driver's
+      # (apps/platform-api/test/azure-blob-store.integration.ts) over HTTPS with a certificate made here, since its bearer
+      # tokens (and so user delegation keys) need HTTPS. Each file fails rather than skips once its variables are set.
       - name: Start the storage emulators
         run: |
           docker run -d --name nexgile-fake-gcs -p 127.0.0.1:4443:4443 \
             fsouza/fake-gcs-server:1.52.2@sha256:d47b4cf8b87006cab8fbbecfa5f06a2a3c5722e464abddc0d107729663d40ec4 \
             -scheme http -port 4443 -public-host 127.0.0.1:4443 -external-url http://127.0.0.1:4443 -backend memory
+          tls="$RUNNER_TEMP/azurite-tls"
+          mkdir -p "$tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" \
+            -addext "subjectAltName=IP:127.0.0.1" -keyout "$tls/key.pem" -out "$tls/cert.pem"
+          chmod 644 "$tls/key.pem" "$tls/cert.pem"
+          docker run -d --name nexgile-azurite -p 127.0.0.1:10000:10000 -v "$tls:/tls:ro" \
+            mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37 \
+            azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --oauth basic --cert /tls/cert.pem --key /tls/key.pem \
+            --disableTelemetry --inMemoryPersistence
           for i in $(seq 1 30); do curl -fsS -o /dev/null "http://127.0.0.1:4443/storage/v1/b?project=ci" && break; sleep 1; done
+          # Any HTTP answer will do (an anonymous request is refused); curl fails only while nothing listens.
+          for i in $(seq 1 30); do curl -sS -o /dev/null --cacert "$tls/cert.pem" "https://127.0.0.1:10000/devstoreaccount1?comp=list" && break; sleep 1; done
           echo "TEST_GCS_EMULATOR_URL=http://127.0.0.1:4443" >> "$GITHUB_ENV"
+          echo "TEST_AZURITE_URL=https://127.0.0.1:10000/devstoreaccount1" >> "$GITHUB_ENV"
+          echo "TEST_AZURITE_CA_FILE=$tls/cert.pem" >> "$GITHUB_ENV"
 
       - name: Platform integration tests
         run: bun run test:platform
@@ -219,7 +234,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -335,7 +350,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Cache Bun packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -412,7 +427,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Cache Bun packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -456,7 +471,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.4"
 
       - name: Cache Bun packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

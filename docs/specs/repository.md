@@ -19,7 +19,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | A bugfix spec's bugfix, design and tasks | `<specs folder>/<slug>/bugfix.md`, `design.md`, `tasks.md` |
 | The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
 | Product and steering documents | `<steering folder>/<name>.md`, front matter included |
-| System design documents | `<steering folder>/design-<name>.md` |
+| System design documents | the document's export path: `<steering folder>/design-<name>.md` unless set otherwise when it was made ([design documents](design-documents.md)) |
 | The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
@@ -32,8 +32,10 @@ and stays with the text. `<name>` is the file's name with every character outsid
 or one whose file is gone, keeps its address. Product, steering and system design documents keep their addresses too.
 
 An export writes nothing else. A file under `.github/`, a path with `..` or a `.git` folder, a symlink, an `assets/`
-file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders is refused
-(`path_not_allowed`) before anything reaches the repository, whatever the folders were set to.
+file whose name is not `<attachment id>-<safe name>`, or anything outside the two folders (other than a system design
+document's own export path, a `.md` file outside the specs folder) is refused (`path_not_allowed`) before anything
+reaches the repository, whatever the folders were set to. An export to a repository writes the system design documents
+of that repository and those that belong to none.
 
 ## Export
 
@@ -112,8 +114,13 @@ folder or file name the layout does not allow (`invalid_name`: spec folders are 
 symlink or submodule (`not_a_file`), another file inside a spec folder (`unknown_file`), not UTF-8 text
 (`invalid_text`), a `workflow.json` that does not parse (`invalid_workflow`), a spec folder whose type differs from the
 spec here (`type_changed`), or a document approved here that the import would change (`document_locked`: reopen its
-phase first). `design-<name>.md` in the steering folder is the system design document `<name>` when the project has
-one, else a steering document of that name.
+phase first). A file of the steering folder is matched with the document last synced from that path first, then with
+the system design document exported to it (or the older `design-<name>.md` of the system design document `<name>`),
+then with the product or steering document of its name. A new file whose front matter says `kind: system-design`
+becomes a system design document (its scope from `scope:`, overview when there is none) exported to that path; any
+other new file becomes a steering document. The desktop's steering editor writes front matter with only its four
+keys, so a design file edited there loses `kind`: the sync match keeps it a system design document, and the preview
+says "kind taken from the earlier export".
 
 **Images.** A spec folder's `assets/` files are never refused for being there; they are read only when a document the
 import changes links to one. A link `assets/<id>-<name>` to an image of a document of the project reads back as that

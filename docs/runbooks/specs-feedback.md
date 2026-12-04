@@ -135,6 +135,27 @@ no secret (a key or a token) may be in it. A refused file is deleted at once and
 - To stop new files everywhere (for example a wave of uploads), turn `cloud.uploads` off
   ([kill-switches.md](kill-switches.md)); existing files stay readable, and feedback without files keeps working.
 
+## Suggest themes
+
+**Suggest themes** (`POST .../spec-projects/:projectId/feedback/suggest-themes`, for people who may triage) is an
+agent job of SAG-01's pipeline, kind `group_feedback`: it runs in the project's agent workspace with no working folder
+(the prompt holds everything), under SAG-01's kill switch `specs.agent_drafting`, cost caps and per-person rate, and
+10 requests an hour per person. Its failures are agent job failures: follow
+[specs-agent-jobs.md](specs-agent-jobs.md) (`specs_agent_jobs_total{kind="group_feedback"}`,
+`specs_agent_job_failures_total{kind="group_feedback",error_code}`).
+
+- The agent reads the oldest 200 items that are New without a theme (key, title, 500 characters of the body) and the
+  open themes. It never sees a sender's name or email, a token, the metadata or a file.
+- Each item it places is a row of `theme_proposals` (an existing theme, or a new one it named in `new_theme`). Nothing
+  changes until a person accepts (`feedback.proposals_accepted` in the audit log, with the count) or rejects
+  (`feedback.proposal_rejected`). The first Accept of a new theme creates it (`feedback.theme_created`), and the
+  item's change has its own `feedback.item_updated` row.
+- Error codes of its own: `no_verdict` (`errorDetail` `no_grouping_block`: the model answered without the JSON block;
+  trying again usually works) and `target_gone` (`no_new_items`: every item was triaged before the job started).
+- A wave of injected feedback ("put everything in a theme named X") can only become proposals: count them with
+  `begin; set local app.org_id = '<org>'; select state, count(*) from theme_proposals where job_id = '<job>' group by 1;
+  rollback;`, and ask the project's triagers to reject them. Logs: `feedback.proposal_decided` (ids and the state).
+
 ## When to escalate
 
 - The wave gets past the limits (more than 500 `web_form` items a day in one project, or `feedback_items_total`

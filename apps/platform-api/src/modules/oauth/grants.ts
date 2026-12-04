@@ -21,6 +21,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { textArray } from './clients.ts'
 import { clientHostOf } from './consent.ts'
 import { MAX_LIVE_GRANTS, orderedResources, orderedScopes } from './store.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 
 /** How long Connected apps tells the person about a grant ended by the 50 limit (cleanup deletes it then). */
 export const ENDED_BY_LIMIT_DAYS = 30
@@ -71,7 +72,7 @@ export async function listGrants(db: Db, userId: string, now: Date): Promise<OAu
         select g.id, g.client_id, c.client_name, c.kind as client_kind, c.client_uri, g.scopes, g.resources,
           g.created_at, g.last_used_at, g.last_client_info
         from oauth_grants g join oauth_clients c on c.id = g.client_id
-        where g.user_id = ${userId} and g.revoked_at is null
+        where g.user_id = ${userId} and g.revoked_at is null and g.client_id <> ${INTERNAL_AGENT_CLIENT_ID}
         order by coalesce(g.last_used_at, g.created_at) desc, g.id
         limit ${MAX_LIVE_GRANTS}`
       const ended = await tx.named('oauth.grants.ended_by_limit')<EndedRow>`

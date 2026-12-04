@@ -331,7 +331,7 @@ a steering file ([docs/specs/product-documents.md](../../docs/specs/product-docu
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/documents?kind=product\|steering` | `specs.projectDocs.list` | `specs.document.read` |
+| `GET /spec-projects/:projectId/documents?kind=product\|steering\|system_design` | `specs.projectDocs.list` | `specs.document.read` |
 | `POST /spec-projects/:projectId/documents` `{ kind, name, title, template? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `POST /spec-projects/:projectId/documents/starter-set` | `specs.projectDocs.starterSet` (`{ created }`) | `specs.spec.create` |
 | `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
@@ -339,7 +339,9 @@ a steering file ([docs/specs/product-documents.md](../../docs/specs/product-docu
 
 - **Summaries** carry the front matter as the desktop reads it (`inclusion`, `fileMatchPattern`, `description`,
   `name`, and `complex` for front matter over 16 KB or with an alias chain, which is not parsed past its `inclusion:`
-  line), `promptChars` (the body's characters that reach a chat), never the text.
+  line), `promptChars` (the body's characters that reach a chat), never the text. Without `kind` the list is the
+  product and steering documents; `kind=system_design` lists the system design documents (SPC-09), which the web
+  app's Design tab opens by name.
 - **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique in the project across product and steering documents
   (migration `0045_specs_project_doc_names.sql`, a partial unique index that keeps a deleted document's name for its 30
   days) and the export files of system design documents (`design-<name>.md`, SPC-09): 409 `name_taken`. Creating
@@ -411,6 +413,77 @@ outdated, withdraw, approved documents, register, bulk decisions, notifications,
 `src/specs/__tests__/api.integration.ts`, `packages/spec-editor/src/__tests__/suggestion-marks.test.ts` and the web
 app's `apps/web/src/specs/suggestions/__tests__/` and `e2e/specs/specs-suggestions.e2e.ts`.
 
+## System design documents
+
+`src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one
+service or one module, kept next to its specs and exported by SPC-13 to a file of their own. They are `spec_documents`
+rows of kind `system_design` with `spec_id` null, created through the same `POST …/documents` route as product and
+steering documents, with three columns of their own (migration `0070_specs_design_docs.sql`): `design_scope`,
+`export_path` and `repository_id` ([docs/specs/design-documents.md](../../docs/specs/design-documents.md)).
+
+**Endpoints** (schemas in `packages/platform-client/src/schemas/specs-project-docs.ts` and `specs-design-docs.ts`,
+all under `/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
+| `PATCH /documents/:documentId` `{ title?, name?, scope?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
+| `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
+| `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
+| `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
+| `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
+
+- **Templates.** `scope` picks the starting text (`newDesignDocMarkdown` of `@nexgile/spec-model/project-docs`):
+  overview, service or module, each with front matter `inclusion: manual`, `kind: system-design` and `scope:`, so the
+  exported file is a steering file the desktop reads only when a chat names it.
+- **Export path** (`design-docs/export-path.ts`), checked when the document is made and when it changes, not only at
+  export: SPC-13's path rules (at most 400 characters, relative, no `..`, `.` or empty segment, no backslash or control
+  character, no `.git` segment, not under `.github/`), a `.md` file, and not under the repository's specs folder; else
+  422 `path_not_allowed` with `details.path` and `details.reason`. Default `<steering_root>/design-<name>.md` of its
+  repository (`.nexgile/steering` without one). Unique per repository among system design documents (deleted ones
+  for their 30 days included, and one without a repository clashes with every repository) and against the files of
+  product and steering documents: 409 `export_path_taken` (also the unique index of `0071`, for a race). Once SPC-13 has
+  exported the document, its export path and repository are 409 `export_path_locked` and its name 409 `name_locked`.
+- **Repository.** `repositoryId` is a repository connected to the project (404 for any other id, another
+  organisation's included); default the project's first one, null when none is connected. An export to a repository
+  writes the system design documents of that repository and those of none.
+- **Links** (`design-docs/links.ts`, `store.ts`): after each new revision of any document (SPC-02's
+  `onDocumentMaterialized`), the links of its Markdown are stored in `spec_document_links`: its Markdown links (in
+  tables too) and its `#[[file:…]]` and `#[[folder:…]]` references, outside code, front matter and images. A link with a scheme or starting `//` is `external` (never fetched); a relative path is resolved against the
+  document's own file, so `../../src/a.ts#L10-L20` from a spec's design is `src/a.ts` lines 10 to 20; a path that leaves
+  the repository root is `outside_repo`; the file of another document of the project (spec documents, product,
+  steering and system design documents) is a `document` link (`ok`); any other path is a `code` link, `unchecked`
+  until a check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
+  revision whose links are the same writes nothing, and a code link to the same path keeps its last status. When a
+  document is made, moved or deleted, the links that point at its file become document or code links.
+- **Link checks** (`design-docs/link-check.ts`, `jobs.ts`, `tree-cache.ts`): the PLT-02 job `specs.links.check` (5
+  attempts) checks a document's first 500 code links against the default branch head of its repository (a system
+  design document's own, else the project's first), through SPC-13's `GitHostClient` with PLT-05's `spec_link_check`
+  tokens (contents and metadata read, narrowed to the repository; 10 s per GitHub call). It is queued for the end of
+  the minute after a revision whose links changed and hold a code link (dedupe `specs-links:<id>:m:<minute>`) and by
+  the check route (`…:r:<minute>`). The recursive tree is read once per head commit and kept 10 minutes per instance
+  (20 trees); a path in it is `ok`, else `missing`, or `unchecked` when GitHub truncated the tree; a line anchor reads
+  its file once per blob when at most 1 MB and keeps only the line count. Statuses are written by `href`, with the
+  commit; `spec_document_link_checks` keeps the last success and the last try. A failure keeps the statuses and
+  records `github_unavailable` (retried with backoff), `rate_limited` (retried at the reset), `installation_suspended`,
+  `installation_removed` or `repository_removed` (not retried) or `no_repository`. While `specs.repo_sync` is off for
+  the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
+  route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
+  `specs_link_tree_cache_total{result}`, `specs_links_status_total{status}`; logs `specs.links.checked` and
+  `specs.links.check_failed` (document id, counts, commit, GitHub status: never paths); alert `SpecsLinkChecksFailing`,
+  runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
+- **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
+  starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
+  most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the
+  project is 404; 503 when the GitHub App is not configured or GitHub does not answer.
+- **Limits.** 200 system design documents a project (422 `limit_reached`, `design_documents_per_project`); 256 KB of
+  Markdown each; 500 code links checked a document; link checks on request 6 a minute and path searches 60 a minute
+  per person (one rate-limit rule each: two rules with the same key and window share one bucket).
+- **Audit.** `specs.design_document.created|updated|export_path_changed|deleted` (scope, repository, field names,
+  never paths or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
+  error name) and is made again at the next revision.
+
 ## Agent jobs
 
 `src/specs/agent-jobs/` is SAG-01's agent drafting: "Draft with agent" and "Ask agent" on a spec document (requirements,
@@ -425,7 +498,7 @@ by the person who asked. Nothing is applied until a person accepts it.
 | Route | Id | Action |
 |---|---|---|
 | `POST /spec-projects/:projectId/agent-jobs` `{ kind, target, specId?, documentId?, instruction?, selection? }` | `specs.agentJobs.create` (202 `{ job }`, `Idempotency-Key`) | by kind: `specs.document.edit` (draft, refine), `specs.document.suggest` (`analyze_requirements`), `specs.workItem.write` (`check_against_code`) |
-| `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
+| `GET /spec-projects/:projectId/agent-jobs?specId=&documentId=&status=&kind=&limit=&cursor=` | `specs.agentJobs.list` | `specs.project.view` |
 | `GET /agent-jobs/:jobId` | `specs.agentJobs.get` | `specs.project.view` |
 | `POST /agent-jobs/:jobId/cancel` | `specs.agentJobs.cancel` | the person who asked or a project Admin |
 | `GET /agent-jobs/:jobId/status-proposals` | `specs.statusProposals.list` | `specs.project.view` |
@@ -494,6 +567,30 @@ with the runbook [specs-agent-jobs](../../docs/runbooks/specs-agent-jobs.md); th
   `specs.status_proposals.accepted_all` (once per call), with ids, the state and the commit, never the evidence; metric
   `specs_status_proposals_total{state}`. Route rules: decisions 120 and accept-all 30 a minute per person.
 
+**Suggest themes (SAG-05, `src/feedback/group-feedback-kind.ts`, `proposals.ts`, `theme-proposal-routes.ts`)**: the
+kind `group_feedback`, created only by `POST /spec-projects/:projectId/feedback/suggest-themes`
+(`specs.feedback.suggestThemes`, `feedback.triage`, 202 `{ job }`, 10 an hour per person; 422 `invalid_target` with
+`details.reason: 'no_new_items'`). Its prompt (`buildGroupFeedbackPrompt`, `@nexgile/shared/specs/feedback-grouping`)
+holds the oldest 200 New items without a theme (key, title, 500 characters of the body) and the open themes, as
+untrusted data, never a sender, metadata or file; the turn gets no working folder (`AgentJobRequestPlan.noFiles`).
+`result.counts` has `items` and `more` at once, then `proposals`, `newThemes` and `skipped`. Each kept assignment is a
+`theme_proposals` row (an existing theme, or `new_theme` `{ ref, title, description }`), written once per job under the
+job's row lock; no JSON answer ends the job `no_verdict`.
+
+| Route | Id | Action |
+|---|---|---|
+| `GET /agent-jobs/:jobId/theme-proposals` | `specs.themeProposals.list` | `feedback.read` |
+| `POST /theme-proposals/:proposalId/accept` | `specs.themeProposals.accept` | `feedback.triage` |
+| `POST /theme-proposals/:proposalId/reject` | `specs.themeProposals.reject` | `feedback.triage` |
+| `POST /agent-jobs/:jobId/theme-proposals/accept-all` | `specs.themeProposals.acceptAll` (`{ accepted, proposals }`) | `feedback.triage` |
+
+The job routes resolve `feedback_job` (another kind of job is 404 there) and decisions `feedback_theme_proposal`.
+Decisions run in their own transactions and take the job's row lock, so a new theme is made once (every proposal of
+the job naming its ref then points at it); the item gets the theme and Triaged through `triageItem` with its version.
+An item triaged meanwhile, or a theme gone, makes the proposal `stale` (409 `stale`, stored before the answer).
+Audit: `feedback.proposals_accepted` (`{ project_id, jobId, count }`, once per call) and `feedback.proposal_rejected`,
+besides the theme's and the item's own rows. Route rules: decisions 120 and accept-all 30 a minute per person.
+
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
 document's newest job (`?documentId=…&limit=1`), read every 2 s until final, with Cancel and "Accept all from this run"
@@ -504,6 +601,95 @@ Tests: `src/specs/agent-jobs/__tests__/block-diff.test.ts`, `limits.test.ts` and
 refusals, idempotency, two requests at once, Ask agent, the runner's failures and retries, the day's cost with 10
 requests at once, the person's hour, the kill switch, cancel, concurrency, the watchdog, retention, audit, metrics,
 usage, and no instruction or answer text in a log, an audit row or a job payload).
+
+## Ask the agent
+
+`src/specs/agent-chat/` is SAG-09's chat with a spec project's agent. A person asks a question in a project (or on one
+of its documents); the agent answers from the specs, the knowledge base and the code, citing what it read, and may
+propose changes that become SPC-04 suggestions (**Suggest this change**) or SPC-10 work items (**Create**) only when the
+person presses the button. Chats are personal: every read filters on the caller, and someone else's chat answers 404,
+the same as a chat that is not there, to project members, admins and other organisations alike.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-agent-chat.ts`, all under
+`/api/v1/orgs/:orgId`; every route needs `specs.project.view`, the chat routes then the chat's owner):
+
+| Route | Id | Notes |
+|---|---|---|
+| `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=` | `specs.agentChats.list` | the caller's chats, newest first |
+| `POST /spec-projects/:projectId/agent-chats` `{ context?: { documentId } }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; the document must be one of the project's the person reads |
+| `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
+| `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
+| `POST /agent-chats/:chatId/messages` `{ text }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute |
+| `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
+| `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
+| `POST /agent-chats/:chatId/messages/:messageId/apply` `{ proposalId }` | `specs.agentChats.apply` (`{ message, proposal }`) | 60 an hour; the person's own `specs.document.suggest` or `specs.workItem.write` (403) |
+
+- **Send** (`sendMessage`, service.ts): in one transaction under the chat's row lock and the organisation's agent lock
+  (SAG-01's `lockOrgAgentJobs`), the kill switch `specs.agent_chat` (403 `feature_disabled`), one streaming answer per
+  chat (409 `turn_in_progress`; a partial unique index holds it too), 200 messages per chat (409 `chat_full`),
+  `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (429 `rate_limited`, `Retry-After` to the next UTC midnight; deleted
+  chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
+  `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). It stores the question and a
+  `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
+  runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
+- **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
+  project, the chat's document with its text, the other documents the person reads with text within 120,000
+  characters, the repositories, the conversation); with OPS-16's `specs.mcp` on, the person's internal agent token
+  (the turn's timeout plus a minute, at most 15 minutes). PLT-15's `subscribeRunner('specs:agentChatEvent')` is opened
+  before `callRunner('specs:agentChatSend', [runnerWorkspaceId, request])` (`service: 'specs-agent'`, acting for the
+  person) on the project's agent workspace (made on its first job or chat). Text is appended at most every 250 ms;
+  each write bumps `seq` and sends `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction. The
+  holder reads the answer's status every 2 s (cancel and delete end it in the database, then the runner is told with
+  `specs:agentChatCancel`) and the kill switch every 10 s (`canceled` / `feature_disabled`); its own deadline is the
+  timeout plus 30 s (`timeout`); a lost runner connection is `runner_unavailable`; an instance that shuts down ends
+  its turns `lost`. The PLT-02 job `agent_chat.watchdog` ends an answer still streaming two minutes after its timeout
+  `failed` / `lost` (the instance went away). The token is revoked when the turn ends, however it ends.
+- **The runner** (`packages/server-core/src/handlers/rpc/spec-agent-chat.ts`): one hidden, unattended Explore session
+  per chat, kept 30 minutes for the next question (`followUp` then carries the new question only), with the chat's own
+  source `specs-chat-<id>` holding `/mcp` and the token (refreshed each turn), the tools limited to the read tools;
+  when `/mcp` does not answer in 5 s the turn runs without the source (`promptWithoutTools`) and says so. Its text is
+  pushed as `specs:agentChatEvent` deltas to the connection that asked, then `done` (text, usage, the commit of each
+  repository) or `error` (`cost_limit`, `timeout`, `canceled`, `turn_failed`).
+- **The answer stream** (events.ts): `event: delta` `{ messageId, seq, offset, text }` and `event: done` `{ message }`,
+  SSE id `<messageId>:<seq>`; each instance listens to `agent_chat` once and wakes the chat's streams, which also read
+  every 5 s. `Last-Event-ID` (or `?lastEventId=`) resumes: a later `seq` sends the answer's text whole again.
+- **The end of a turn** (`finishTurn`): the answer's fenced `json` block becomes its proposals (`checkedProposals`:
+  suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
+  ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
+  block and where its chip leads, the spec's slug or the project document's name; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
+  read). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
+  model.
+- **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
+  `agent-chat:<chatId>`); Suggest this change marks the proposal first (a second press is 409 `proposal_applied`), then
+  makes one agent suggestion (`sourceRef.agentChatId`) per change found once in the document, skipping the others; when
+  none is found the mark is taken back and 409 `anchor_not_found` answers. `specs.agent_drafting` off refuses it.
+- **The internal agent token** (`src/modules/oauth/internal-agent.ts`): the turn calls `/mcp` as the person with a token
+  of the first-party client `nexgile-specs-agent` (migration 0073): `specs:read` only, at most 15 minutes, no refresh
+  token, revoked when the turn ends. The client is refused by the authorization endpoint, its grants are not in
+  Connected apps, and HND-01's `CLIENT_TOOL_ALLOW_LIST` gives it the read tools only.
+- **Data** (privacy.ts): the daily `agent_chat.purge` removes deleted chats after 24 hours and chats unused for
+  `SPECS_AGENT_CHAT_RETENTION_DAYS` (180); OPS-07's deletion step `agent_chat.person` removes a person's chats; the
+  personal export holds `agent-chats.json`.
+
+Audit: `specs.agent_chat.turn_finished`, `.proposal_applied` and `.deleted` (ids, status, counts, cost; never a
+question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outcome}`,
+`specs_agent_chat_first_token_seconds`, `specs_agent_chat_turn_seconds`, `specs_agent_chat_cost_usd`,
+`specs_agent_chat_sse_connections`, `specs_agent_chat_proposals_applied_total{kind}`,
+`specs_agent_chat_tools_unreachable_total` and `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`,
+`chat_daily_cost`). The alerts `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` are in
+`infra/observability/alerts/specs-agent-chat.yaml` with the runbook
+[specs-agent-chat](../../docs/runbooks/specs-agent-chat.md).
+
+Tests: `src/specs/agent-chat/__tests__/limits.test.ts`, `citations.test.ts` and `alerts.test.ts`,
+`packages/shared/src/specs/__tests__/agent-chat-prompt.test.ts`, `chat.integration.ts` (PostgreSQL: personal
+404s, start and list, send and its limits, idempotency, finishing a turn, citations and proposals, cancel, delete,
+apply, the kill switches, retention, deletion, export, the internal token, metrics, and no question, answer or token in
+a log or an audit row), `turns.integration.ts` (PostgreSQL and a fake runner: the prompts and the token, the stream on
+two instances and resume, owner-only streams and their limit, `specs.mcp` off, a poisoned document through the real
+`/mcp`, cost, Cancel within 5 s, the kill switch, the deadline, runner failures, the watchdog, the first workspace,
+two people at once, first text p95 under 5 s, 200 open streams under 100 MB) and
+`packages/server-core/src/handlers/rpc/spec-agent-chat.test.ts` (the runner's session, source, follow-ups, stops and
+cleanup).
 
 ## Drift checks
 
@@ -1285,3 +1471,239 @@ deleted image, 400s and `Idempotency-Key`, thirty parallel uploads to one item, 
 sweep on a clock days ahead, activity, metrics and logs, the personal export, and the timings: a 10 MB upload to
 `ready` and the redirect; an export with its images, the import of the same files back, a new spec from them byte for
 byte, new images with each refusal, and a full quota). The route matrix of `api.integration.ts` covers the five routes for every role.
+
+## Knowledge files
+
+`src/knowledge/` is the files and Markdown notes a team keeps for its agents (SAG-02), in a spec project or once for
+the organisation. The bytes are PLT-17 objects of the class `knowledge` (`object-class.ts`: the types below, counted
+toward the storage quota, kept until deleted); `knowledge_files`, `knowledge_versions`, `knowledge_chunks` and
+`knowledge_links` (migration `0063_knowledge.sql`) hold each file's status, its versions, its converted text in chunks
+with their heading path, and its links to work items and documents. People read about it in
+[docs/specs/knowledge.md](../../docs/specs/knowledge.md).
+
+**Endpoints** (route ids, schemas and the permission of each in
+`packages/platform-client/src/schemas/specs-knowledge.ts`): the organisation's files under `/knowledge`, a project's
+under `/spec-projects/:projectId/knowledge` (list, upload, notes and search), one file under `/knowledge/:fileId` (read
+with its versions, rename or move, delete, retry, and the download of a version: a 302 to PLT-17's 5-minute link), and
+links under `/work-items/:key/knowledge-links`, `/documents/:documentId/knowledge-links` and `/knowledge-links/:linkId`.
+Reading needs `knowledge.read` (anyone with a role on the project, every member for the organisation's files),
+changing needs `knowledge.manage` (a project's Editors and above, the organisation's Owners and Admins; `authz.ts`);
+anyone else gets 404, signed out 401.
+
+- **Upload** (`files.ts`). One request names up to 20 files with their type, size and SHA-256 and answers a signed PUT
+  for each; a name the scope already has adds a version (the oldest past `KNOWLEDGE_VERSIONS_KEPT` go, never version 1
+  or the current one). The browser PUTs the bytes and calls `objects.complete`; when storage.verify makes the object
+  `ready`, the class's `onReady` moves the file to `processing` and queues `knowledge.ingest` in the same transaction.
+  Notes are stored by the server (PLT-17's server upload). Limits: 422 `limit_reached` (`details.limit`
+  `knowledge_project_files` or `knowledge_org_bytes`), PLT-17's 413, 415 and 402.
+- **Ingest** (`ingest.ts`, `knowledge.ingest`, 3 attempts, `KNOWLEDGE_INGEST_CONCURRENCY` per instance). The converter
+  (`ingest-worker.ts`) runs as a child process with only `PATH` and `TMPDIR` (`KNOWLEDGE_EXTRACT_MODE=process`) or in
+  the extract service (`extract-service.ts`, `service` mode, at `KNOWLEDGE_EXTRACT_URL` with
+  `KNOWLEDGE_EXTRACT_TOKEN`), killed after `KNOWLEDGE_EXTRACT_TIMEOUT_MS` or above `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, and
+  read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. The Markdown is checked with `findSecretsInContent` (`refused` with the
+  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
+  one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
+  `processing` and looks again in 10 minutes.
+- **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
+  may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
+  the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the
+  `knowledge_search` function (migration `0072_knowledge_search.sql`), `security definer`, because under row-level
+  security PostgreSQL cannot use the GIN index for `@@` (it is not leakproof) and reads every chunk of the
+  organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
+  `scripts/knowledge-bench.ts` over 50,000 chunks: p50 9 ms, p95 87 ms on 4 cores (about 130 ms p50 without it).
+- **Agents.** SAG-01's draft and refine jobs quote up to 5 passages (`agent-context.ts`, files linked to the document
+  first) and keep the versions in `agent_jobs.knowledge_used`; the MCP tools `search_knowledge` and
+  `read_knowledge_file` (`text.ts`) read as the token's person; a work item's brief lists its linked files under
+  "Reference files" (`links.ts`).
+- **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
+- **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
+  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
+  `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
+  characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
+- **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
+  `knowledge_search_seconds{route}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated` and
+  `knowledge.purge_finished`, with ids only (never a file name or text); alerts in
+  `infra/observability/alerts/specs-knowledge.yaml` ([runbook](../../docs/runbooks/specs-knowledge.md)).
+- **Scripts.** `scripts/knowledge-bench.ts` measures the search over a seeded throwaway organisation (p50, p95,
+  with `--explain` the plan of one query). `scripts/knowledge-rollback.ts` counts the knowledge objects of every
+  organisation, and with `--apply` deletes each with PLT-17's `delete` and purges it (`src/knowledge/rollback.ts`,
+  `db.system('knowledge.rollback')`). Migrations are forward only (docs/cloud/database.md), so `0063_knowledge.sql`
+  has no down file: withdrawing the feature is `specs.knowledge` off, this script, then a contract migration that drops
+  the four tables and `agent_jobs.knowledge_used`.
+
+**Tests.** `src/knowledge/__tests__/`: `chunker.test.ts`, `limits.test.ts`, `ingest-worker.test.ts` (each fixture
+type, the timeout, the memory cap, the child's environment), `extract-service.test.ts`, `knowledge-class.test.ts`,
+`alerts.test.ts`, and against PostgreSQL `knowledge.integration.ts` (ingest, versions, refusals, purge),
+`knowledge-routes.integration.ts` (routes, permissions, search, limits, the kill switch),
+`knowledge-links.integration.ts` and `knowledge-rollback.integration.ts`; the MCP tools in `test/mcp.integration.ts`, the agent snippets in
+`src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.
+
+## Search
+
+`src/specs/search/` is the search in Specs (SPC-14): one search over a project's or an organisation's spec documents,
+product, steering and system design documents, comments and work items, answering only what the person may read.
+People read about it, with the query syntax and filters, in [docs/specs/search.md](../../docs/specs/search.md).
+
+**Endpoint** (`packages/platform-client/src/schemas/specs-search.ts`):
+`GET /api/v1/orgs/:orgId/specs-search?q=&projectId=&type=&cursor=&limit=` (`specs.search.query`, `routes.ts`), for
+every member (`specs.search`) and tokens holding `specs:read`; `q` 1 to 200 characters, `limit` 1 to 50, 10 pages at
+most (400 `validation_failed` otherwise); 30 searches a minute per person and 120 per token (429); a `projectId` the
+person cannot view, or another organisation, is 404. The MCP tool `search_specs` (`src/mcp/tools/search-specs.ts`)
+runs the same search as the token's person.
+
+- **Index** (`chunking.ts`, `indexer.ts`, `index.ts`, `jobs.ts`; migration `0075_specs_search.sql`). Documents are cut
+  under their headings into chunks of at most 2,000 characters after each materialization (SPC-02's
+  `onDocumentMaterialized('search.index')`); comments and work items are written by the PLT-02 job
+  `specs.activity.search.index` (SPC-01's activity subscriber); only chunks whose sha256 changed are written. Deletions
+  remove chunks in the deleting transaction (trigger `spec_search_forget`). `specs.search.verify` (every 10 minutes)
+  repairs the last hour; `bun run specs:search:reindex [--project <id>]` (`scripts/specs-search-reindex.ts`,
+  `reindex.ts`) rebuilds everything, resumable, and records `specs.search.reindexed`.
+- **Query** (`query.ts`, `marks.ts`; migration `0076_specs_search_query.sql`). The projects the person can view are read
+  first (`viewableProjectCondition`), then the `spec_search` function, `security definer` so the GIN index serves `@@`
+  under row-level security, reads only those projects' chunks of the transaction's organisation, applies the filters
+  of the box (`parseSpecsSearchQuery` in platform-client), ranks (item key or spec slug typed alone first, then heading
+  or title matches, then `ts_rank_cd`) and makes snippets with `ts_headline` between U+E000 and U+E001, which
+  `snippetMarks` turns into plain text and `[start, end)` ranges. `statement_timeout` is 3 s: a slower search answers
+  503 `unavailable`, `Retry-After: 5`, `details.reason` `search_timeout`.
+- **Observability.** `specs_search_index_lag_seconds`, `specs_search_chunks`, `specs_search_results_empty_total{route}`,
+  `specs_search_timeouts_total{route}`; log events `specs.search.indexed`, `specs.search.index_failed`,
+  `specs.search.verified` and `specs.search.timeout`, never with document text or search words; alerts
+  `SpecsSearchIndexBehind` and `SpecsSearchSlow` in `infra/observability/alerts/specs.yaml`
+  ([index runbook](../../docs/runbooks/specs-search-index.md), [slow runbook](../../docs/runbooks/specs-search-slow.md)).
+
+**Tests.** `src/specs/search/__tests__/`: `chunking.test.ts`, `filters.test.ts` (the box's filters, the request rules,
+the cursor), `snippet-marks.test.ts`, `search-verbs.test.ts`, `alerts.test.ts`, and against PostgreSQL
+`search-index.integration.ts` (the indexer, deletes and restores, the verify job, the reindex script, index lag) and
+`search.integration.ts` (ranking, stemming and phrases, filters, permissions, pending suggestions, the route's rules and
+limits, hostile queries, the timeout, the MCP tool, and the time of 100 searches over 200,000 chunks with the plan);
+`scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`.
+
+## Automations
+
+`src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project
+event), one action (an agent job, a cloud task or a signed webhook), the member it runs as and the restrictions they
+agreed to. The tables are `automations`, `automation_runs` and `automation_debounce`, and two columns of
+`organizations` (migration `0074_automations.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
+
+- `rules.ts` is what needs no database: `effectivePermissions` (the run-as person's project role now, narrowed by the
+  restrictions they agreed to: an agent job needs `specs.document.suggest`, a cloud task and a webhook Editor and above,
+  and changing work item status and opening pull requests also need their restriction), `riskyChanges` (the risky
+  settings an edit sets or changes), `nextRunAs` (who runs it after an edit, and who must press Take over),
+  `automationState`, `scheduleProblem` and `nextRunTime` (croner, 5-field cron, an IANA timezone), and
+  `loopGuardTrips`.
+- `store.ts` is the queries, `service.ts` the checks and changes (each with its own audit row in the same
+  transaction), `routes.ts` the handlers, `authz.ts` the resolvers, `privacy.ts` the deletion step and export part,
+  `triggers/` what starts runs (below).
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-automations.ts`, all under
+`/api/v1/orgs/:orgId`, session only):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/automations` | `specs.automations.list` | `automations.read` (every project role) |
+| `POST /spec-projects/:projectId/automations` | `specs.automations.create` (201, `Idempotency-Key`) | `automations.manage` (Editor and above); risky settings: project Admin or Owner |
+| `GET /automations/:automationId` | `specs.automations.get` | `automations.read` |
+| `PATCH /automations/:automationId` `{ expectedUpdatedAt, … }` | `specs.automations.update` | `automations.manage`; changed risky settings: project Admin or Owner |
+| `DELETE /automations/:automationId` | `specs.automations.delete` | `automations.manage` |
+| `POST /automations/:automationId/enable`, `/disable` | `specs.automations.enable`, `.disable` | `automations.manage` |
+| `POST /automations/:automationId/run-now` | `specs.automations.runNow` (202, `Idempotency-Key`) | `automations.manage` |
+| `POST /automations/:automationId/run-as/accept` | `specs.automations.acceptRunAs` | the member asked to press Take over |
+| `GET /automations/:automationId/runs?cursor&status` | `specs.automations.runs` | `automations.read` |
+| `GET /automation-runs/:runId` | `specs.automations.run` | `automations.read` |
+| `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
+| `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
+
+Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
+person: create, edit, delete, on and off and Take over 60 an hour; Run now 30 an hour; Pause all and Resume 10 a
+minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_disabled` on create, turn on and Run now.
+
+- **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
+  notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction
+  keeps what the run-as person agreed to (`accepted_restrictions`, narrowed where the edit narrows) and asks them to
+  press Take over again, unless they made the edit themselves.
+- **Runs.** Every run, also a skipped one, is a row of `automation_runs` with what fired it (ids and short codes), the
+  effective permissions and its status. A run is skipped, in this order, when the kill switch is off, the organisation
+  is paused, the automation is off (triggers only), paused, in a loop (an automation's own event, or depth 3), has no
+  run-as person, the run-as person has no role on the project (the automation is paused `run_as_no_access`), the
+  action is not permitted, the automation ran `maxRunsPerDay` times this UTC day, or the organisation ran
+  `AUTOMATION_ORG_RUNS_PER_HOUR` in the last hour. Five refusals or failed runs in a row pause the automation
+  `failing` (`automations.paused` notice to its creator, its run-as person and the project's admins); a run that
+  succeeds starts the count again.
+- **Triggers** (`triggers/`, started by `main.ts`). Every run a trigger starts is one PLT-02 job, enqueued in the
+  transaction that decides it and keyed so that a handler run twice starts one run. The handlers read PLT-02's clock.
+  - Schedule and once: `automations.schedule` `{ automationId, dueAt }` at `next_run_at`, enqueued on create, edit,
+    turn on, Take over and by each run. A job whose time is no longer `next_run_at` (edited, off or paused since) does
+    nothing. A time missed while no worker ran runs once when its job is taken; the next time counts from then.
+  - Project events: SPC-01's activity subscriber `automations` (job `specs.activity.automations`, in every role that
+    records specs activity) enqueues `automations.event` for each automation that is on and whose filters match:
+    document created (a new spec's starter documents, a project or design document; `kinds`), work item created
+    (`specId`, `labels` without case), status changed (`from` and `to`), a knowledge file's first version, a feedback
+    item (`themeId`).
+  - Document edited: each saved revision notes the edit in `automation_debounce` and enqueues `automations.debounce` at
+    the end of the quiet period rounded up to the minute. It runs when the last edit is `quietMinutes` old and the last
+    run for that document an hour ago or more; inside that hour one job waits for the hour's end.
+  - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
+    `automations.push` for each automation of the repository whose project still has it connected and whose branch
+    globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted
+    branch or a redelivery of the same delivery id starts nothing. A run keeps the delivery id and commit, never the
+    branch name or commit messages.
+  - Loop guard: work a run does carries `sourceRef` `automation:<id>` and the run's depth plus one. An automation never
+    runs for its own event, and no run starts at depth 3 (`loop_guard`, shown as a skipped run). An edit keeps its
+    depth through the quiet period. SAG-01 records an agent job's work as `automation:<id>` without a depth, so it
+    counts as one deeper than that automation's deepest run of the last 24 hours; HND-02 records a cloud run's work
+    as `cloud-run:<id>`, which is the automation of the run that started it, one deeper.
+- **Actions** (`actions/`, the worker). A queued run's `automations.run` job (5 attempts) claims it in one transaction:
+  it checks the kill switch, Pause all, the automation and the run-as person's role again, and does the action as the
+  run's effective permissions allow. A refusal by SAG-01 or HND-02 ends the run with their code (a cost or quota
+  refusal is skipped `quota_exceeded` with the limit key as `error_code`); a run job that fails on its last attempt
+  fails the run `run_error`.
+  - `agent_job`: SAG-01's `createAgentJob` with the run-as person as requester, `source: 'automation'`, the automation
+    and `maxCostUsdPerRun`. Without a spec or document in the action, the trigger's document (its spec and kind), a new
+    spec's document of the trigger's one kind, or a work item's spec. The job's `specs.agent_job.finished` activity
+    (subscriber `automations.runs`) ends the run with its status, code and cost.
+  - `cloud_task`: HND-02's `startCloudTask` with the trigger's work item when `useTriggerWorkItem` (else the prompt),
+    the permission mode (`safe` is HND-02's chat mode), `openPullRequest` only with `mayOpenPullRequests` (never for a
+    Viewer), the budget `maxCostUsdPerRun`, the run-as person and exactly the allowed sources. The cloud run keeps the
+    run's id (`automation_run_id`), so a retried job never starts a second one.
+  - `webhook`: through `safeFetch` (`https:`, the run's allowed hosts, no private, loopback or link-local address for
+    the host or any of at most 3 redirects, 10 seconds; secret headers dropped on a redirect to another origin). The
+    body template's `{{event.<name>}}` are the run's ids and trigger summary; `{ secretRef }` headers read PLT-09
+    organisation secrets when the run sends (`webhook_secret_missing` when one is gone); `X-Nexgile-Automation` and
+    `X-Nexgile-Run` let a receiver tell a retry from a new run. Only the status code is kept. After a 5xx, a timeout or
+    no connection: 2 retries after 1 and 2 seconds, then `automations.webhook_retry` 5, 30 and 60 minutes after each
+    failed send; then `webhook_unreachable`. A 4xx is `webhook_rejected`, a refusal by the guard `webhook_refused`.
+  - The watchdog (`automations.run_watchdog`, every 30 seconds while a run is going) ends a run with its agent job or
+    cloud run, cancels it within a minute when the kill switch is off or the organisation is paused, and ends it
+    `lost` when its work cannot be found after 5 minutes (a webhook run after its last retry and 5 minutes).
+  - `automations.stop` cancels a canceled run's agent job (SAG-01's cancel) and stops its cloud run (HND-02's Stop,
+    `thread_stopped`).
+- **Pause all** stops every automation of the organisation and cancels its queued and running runs (`org_paused`),
+  and stops their agent jobs and cloud runs within a minute; Resume undoes it. Deleting an automation does the same
+  for its runs.
+- **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on and Run now with 403
+  `feature_disabled` and skips every run), `AUTOMATION_ORG_RUNS_PER_HOUR` (default 120), `AUTOMATION_PROJECT_MAX`
+  (default 100 automations per project; the next is 422 `limit_reached`).
+- **Retention.** Runs are kept 90 days: the daily `automations.retention` job deletes older ones, never one still
+  queued or running.
+- **Observability.** Logs (ids and codes only): `automations.run_queued`, `automations.run_started`,
+  `automations.run_finished` (`status`, `skipped_reason`, `error_code`, `duration_ms`), `automations.run_stopped`,
+  `automations.webhook_refused` (`reason`, the host only), `automations.scheduler_lag` (seconds, at most once a minute
+  when above 60). Metrics: `automation_runs_total{trigger,action,status}`, `automation_skips_total{reason}`,
+  `automation_scheduler_lag_seconds`, `automation_webhook_requests_total{result}` (`2xx`, `4xx`, `5xx`, `timeout`,
+  `refused`, `error`). Alerts `SpecsAutomationsSchedulerLag` and `SpecsAutomationRunsFailing`
+  (`infra/observability/alerts/specs-automations.yaml`); runbook
+  [docs/runbooks/specs-automations.md](../../docs/runbooks/specs-automations.md).
+- **Load.** `scripts/automations-load.ts --automations 10000` seeds that many webhook schedule automations due in the
+  same minute (24 crons in eight timezones) and runs the worker until every run has finished, printing the p50 and
+  p99 of `started_at` minus the due time. Each scheduled run is two jobs (`automations.schedule`, then
+  `automations.run`), so the lag depends on how many jobs the workers run at once. On 4 cores with PostgreSQL 16:
+  p99 178 s with PLT-02's default `PLATFORM_JOBS_CONCURRENCY=8`, 69 s with 32, 46 s with 64 in one worker or two
+  workers of 32 (the target is 60 s). `nextRunTime` remembers each cron's next time per timezone and minute, because
+  croner's timezone conversion was over a third of the worker's time.
+- **Privacy.** The organisation export holds `specs/<project key>/automations.json` (secret headers stay references).
+  When a person's account is deleted, the deletion step `automations.run_as` pauses the automations they run
+  (`run_as_left`) and withdraws the requests asking them to press Take over.

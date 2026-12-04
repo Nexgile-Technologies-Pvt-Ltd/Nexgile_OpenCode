@@ -74,7 +74,7 @@ const registry = new JobRegistry()
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'rate' | 'outsider', Person>
 const flag = { on: true }
-const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000 }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 /** SAG-07's `specs.code_index` for the code search of design drafts. */
 const codeIndexFlag = { on: true }
@@ -425,6 +425,11 @@ describe('draft a requirements document (happy path)', () => {
     expect(ofDoc.body.jobs.map((j: { id: string }) => j.id)).toEqual([jobId])
     const ofOther = await api.call(P.viewer, 'GET', `${jobsPath()}?documentId=${spec.docs.design!}`)
     expect(ofOther.body.jobs).toEqual([])
+    // one kind's jobs (SAG-05's inbox reads its newest Suggest themes run with kind=group_feedback)
+    const ofKind = await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}&kind=draft`)
+    expect(ofKind.body.jobs.map((j: { id: string }) => j.id)).toEqual([jobId])
+    expect((await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}&kind=refine`)).body.jobs).toEqual([])
+    expect((await api.call(P.viewer, 'GET', `${jobsPath()}?kind=Draft%27--`)).status).toBe(400)
     const bad = await api.call(P.viewer, 'GET', `${jobsPath()}?cursor=bm90LWEtY3Vyc29y`)
     expect(bad.status).toBe(400)
     expect(bad.body.error.details).toEqual([{ path: 'query.cursor', message: 'is not a cursor of this list' }])

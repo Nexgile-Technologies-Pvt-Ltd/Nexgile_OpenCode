@@ -286,7 +286,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       if (repo.provider !== 'github') throw new ApiError('conflict', 'Export goes to GitHub repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
-      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true })
+      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id })
       if (sel.specs.length === 0 && sel.projectDocs.length === 0) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
       const hour = await exportsInLastHour(tx, input.projectId, now)
       if (hour.count >= REPO_SYNC_LIMITS.exportsPerHour) {
@@ -394,7 +394,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       orgId,
       async (tx) => {
         const repo = await connectedRepository(tx, started.projectId, started.repositoryId)
-        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments })
+        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, repositoryId: started.repositoryId })
         const images = env.objects ? await exportImages(tx, started.projectId, sel) : undefined
         const files = exportFiles(repo, sel, images)
         const assets = images ? assetFiles(repo, sel.specs, files, images) : []
@@ -513,7 +513,7 @@ async function writeExportVersions(env: ExportEnv, orgId: string, row: ExportRow
   const ids = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const sel = await loadSelection(tx, row.projectId, { specIds: row.specIds, projectDocuments: row.includeProjectDocuments })
+      const sel = await loadSelection(tx, row.projectId, { specIds: row.specIds, projectDocuments: row.includeProjectDocuments, repositoryId: row.repositoryId })
       return [...sel.specs.flatMap((s) => s.documents.filter((d) => SPEC_FILE_KINDS[s.type].includes(d.kind)).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
     },
     { name: 'specs.repo_sync.export.documents' },

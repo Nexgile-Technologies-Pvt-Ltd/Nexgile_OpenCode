@@ -60,6 +60,8 @@ export interface TokenBrokerOptions {
   random?: () => number
   /** Called after each new token (the gitconfig identity and the PR watcher's bot login follow it). */
   onAccess?: (access: GitHubAccess) => void
+  /** RUN-19: every answer, GitLab's and generic hosts' entries included (`GitHostTokens.accept`). */
+  onAnswer?: (answer: GitCredentialsResponse) => void
 }
 
 export class GitHubTokenBroker {
@@ -128,7 +130,10 @@ export class GitHubTokenBroker {
     try {
       const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: {}, schema: GitCredentialsResponse })
       for (const c of answer.credentials) registerSecretValue(c.token)
-      // PLT-06: GitLab and generic entries are for RUN-19; this broker serves GitHub's host only
+      // RUN-19: GitLab's and generic hosts' entries go to GitHostTokens; this broker serves GitHub's host only
+      try {
+        this.opts.onAnswer?.(answer)
+      } catch { /* the GitHub entry is still used */ }
       entry = answer.credentials.find((c): c is GitHubCredential => isGitHubCredential(c) && c.host.toLowerCase() === this.opts.host.host)
     } catch (error) {
       return this.failed(error instanceof PlatformApiError ? (error.status ?? error.code ?? 'error') : 'error')

@@ -284,7 +284,7 @@ Configuration is stored at `~/.nexgile-opencode/` (override with `NEXGILE_CONFIG
 
 ### Automations
 
-Automations let you automate workflows by triggering actions when events happen — labels change, sessions start, tools run, or on a cron schedule.
+Automations let you automate workflows by triggering actions when events happen in the desktop app: a label is added or removed, the label configuration changes, a session's status or flag changes, the permission mode changes, or a cron schedule comes due.
 
 **Just ask the agent:**
 - "Set up a daily standup briefing every weekday at 9am"
@@ -322,9 +322,9 @@ Or configure manually in `~/.nexgile-opencode/workspaces/{id}/automations.json`:
 
 **Prompt actions** create a new agent session with a prompt. They support `@mentions` for sources and skills, and environment variables like `$NEXGILE_LABEL` and `$NEXGILE_SESSION_ID` are expanded automatically.
 
-**Supported events:** `LabelAdd`, `LabelRemove`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange`, `SchedulerTick`, `PreToolUse`, `PostToolUse`, `SessionStart`, `SessionEnd`, and more.
+**Supported events:** `LabelAdd`, `LabelRemove`, `LabelConfigChange`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange` and `SchedulerTick`. Agent hook events are accepted in the file but run no action.
 
-See the [Automations documentation](packages/agent-resources/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
+See the [Automations documentation](packages/agent-resources/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations). Automations of a Specs project in the web app are a separate feature that runs on the server; [docs/specs/automations.md](docs/specs/automations.md) explains how they differ.
 
 ## Advanced Features
 

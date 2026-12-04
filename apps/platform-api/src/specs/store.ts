@@ -44,7 +44,7 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
 })
 
 /** Names of the limits as `details.limit` of `limit_reached` and the label of `specs_limit_reached_total`. */
-export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs_per_project' | 'documents_per_project' | 'document_bytes' | 'title_chars' | 'project_documents_per_project'
+export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs_per_project' | 'documents_per_project' | 'document_bytes' | 'title_chars' | 'project_documents_per_project' | 'design_documents_per_project'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void

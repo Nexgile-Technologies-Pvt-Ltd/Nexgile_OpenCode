@@ -100,6 +100,9 @@ describe('dev mode', () => {
 
   beforeAll(async () => {
     runner = await spawnRunner({ mode: 'dev', env: { NEXGILE_RUNNER_ALLOWED_ORIGINS: 'https://app.example' } })
+    // The health server listens before this line. Windows takes about 2 s to refuse a connection to a port nobody
+    // listens on yet, and by then the engine was ready: asked from here, /ready is seen saying 503 first
+    await runner.waitForEvent('runner.process_limits')
     const end = performance.now() + 20_000
     while (performance.now() < end) {
       const [ready, health] = await Promise.all([runner.ready(), fetch(`${runner.healthUrl}/health`).then(r => r.status).catch(() => null)])

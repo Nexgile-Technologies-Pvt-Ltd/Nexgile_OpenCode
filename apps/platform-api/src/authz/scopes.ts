@@ -10,7 +10,9 @@
  *
  * HND-06 adds the OAuth scopes `specs:read` and `specs:write`: what an MCP client signed in through OAuth may do as its
  * person. HND-04 opens the Specs MCP endpoint (`/mcp`) to personal API tokens, so both are in `SCOPES` too: one map of
- * actions, and `OAUTH_SCOPE_ACTIONS` names the part of it OAuth clients can ask for (`OAUTH_SCOPES`).
+ * actions, and `OAUTH_SCOPE_ACTIONS` names the part of it OAuth clients can ask for (`OAUTH_SCOPES`). SPC-14 adds
+ * `specs.search` to `specs:read`: the search route (`GET /api/v1/orgs/:orgId/specs-search`) is the one REST route the
+ * scope reaches.
  *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
@@ -29,7 +31,7 @@ export const SCOPES = {
   'workspaces:write': ['workspace.list', 'workspace.create', 'workspace.manage'],
   'audit:read': ['audit.read'],
   'usage:read': ['usage.read', 'org.read'],
-  'specs:read': ['specs.project.view', 'specs.document.read'],
+  'specs:read': ['specs.project.view', 'specs.document.read', 'specs.search'],
   'specs:write': ['specs.workItem.write', 'specs.document.comment', 'specs.document.suggest'],
   // SAG-05: send feedback to a project's inbox (`POST …/spec-projects/:projectId/feedback`), as the product's own backend does
   'feedback:write': ['feedback.submit'],

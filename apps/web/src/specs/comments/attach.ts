@@ -11,6 +11,7 @@ import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { showSpecSidePanel } from '../editor/registries'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
+import { onSearchJump } from '../search/jump'
 import { threadOfSearch, type Translate } from './model'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 
@@ -98,7 +99,15 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   }
   const unsubscribe = store.subscribe(openLinked)
   void store.refresh().then(openLinked)
+  // a search result's thread in this document, chosen while it is open (SPC-14): the address changed, the page did not
+  const stopJumps = onSearchJump((jump) => {
+    if (jump.documentId !== options.documentId || !jump.threadId) return
+    pending = jump.threadId
+    opened = false
+    openLinked()
+  })
   return () => {
+    stopJumps()
     unsubscribe()
     stopWatching()
     off()

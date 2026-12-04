@@ -309,6 +309,18 @@ export interface HttpMetrics {
   /** SAG-01: failed agent jobs by error code (the alert's share of runner_unavailable, turn_failed and lost). */
   specsAgentJobFailures: Counter
   specsStatusProposals: Counter
+  /**
+   * SAG-09: Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout); the seconds to the
+   * first text and to the end of a turn; what a turn cost; the event streams open on this instance.
+   */
+  specsAgentChatTurns: Counter
+  specsAgentChatFirstToken: Histogram
+  specsAgentChatTurnSeconds: Histogram
+  specsAgentChatCost: Histogram
+  specsAgentChatSseConnections: Gauge
+  /** SAG-09: proposals of Ask the agent answers a person applied, by kind (suggestion, work_items). */
+  specsAgentChatProposalsApplied: Counter
+  specsAgentChatToolsUnreachable: Counter
   /** SAG-06: drift checks that completed (by conclusion), their time from queued to completed, and their GitHub writes. */
   driftChecks: Counter
   driftCheckSeconds: Histogram
@@ -319,6 +331,11 @@ export interface HttpMetrics {
   feedbackFormSeconds: Histogram
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
+  /** SAG-04: automation runs that ended (by trigger, action and status), skips by reason, schedule lag, webhook sends. */
+  automationRuns: Counter
+  automationSkips: Counter
+  automationSchedulerLag: Histogram
+  automationWebhookRequests: Counter
   /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
   handoffCloudRuns: Counter
   handoffCloudRunStartSeconds: Histogram
@@ -384,6 +401,11 @@ export interface HttpMetrics {
   specsRepoImports: Counter
   specsRepoImportFiles: Counter
   specsRepoConflicts: Counter
+  /** SPC-09: link checks (seconds, by result), their GitHub calls, the tree cache, and the statuses they gave. */
+  specsLinkCheckSeconds: Histogram
+  specsLinkCheckGithubCalls: Counter
+  specsLinkTreeCache: Counter
+  specsLinkStatuses: Counter
   /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
   knowledgeIngest: Counter
   /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
@@ -394,6 +416,14 @@ export interface HttpMetrics {
   knowledgeChunks: Gauge
   /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
   knowledgeExtractRequests: Counter
+  /** SPC-14: seconds from a source change (a document revision, a comment, a work item) to its search chunks being written. */
+  specsSearchIndexLag: Histogram
+  /** SPC-14: search chunks in every organisation, sampled every hour by the worker. */
+  specsSearchChunks: Gauge
+  /** SPC-14: searches that found nothing (the zero-result rate; never the words), by where they were asked: rest or mcp. */
+  specsSearchResultsEmpty: Counter
+  /** SPC-14: searches stopped at the 3 s statement timeout, by where they were asked. */
+  specsSearchTimeouts: Counter
   residentMemory: Gauge
 }
 
@@ -412,8 +442,15 @@ export const AGENT_JOB_DURATION_BUCKETS = [1, 5, 10, 20, 30, 60, 90, 120, 180, 3
 export const DRIFT_CHECK_BUCKETS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600] as const
 /** The public feedback form's answers (SAG-05: p95 under 0.5 s). */
 export const FEEDBACK_FORM_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
+/** SAG-09: the first text of an Ask the agent answer (5 s at p95 on a woken runner), and the whole turn (3 minutes at most). */
+export const AGENT_CHAT_FIRST_TOKEN_BUCKETS = [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 20, 30, 60] as const
+/** SPC-14: the index lag target is 5 s at the 95th percentile; the alert fires past 30 s. */
+export const SEARCH_INDEX_LAG_BUCKETS = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60, 300, 900] as const
+export const AGENT_CHAT_TURN_BUCKETS = [1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
+/** SAG-04: from a schedule's due time to its run, 1 second to an hour (the target is a minute at p99). */
+export const AUTOMATION_SCHEDULER_LAG_BUCKETS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
 export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -484,8 +521,15 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentJobs: registry.counter('specs_agent_jobs_total', 'Agent jobs that ended, by kind and final status (succeeded, failed, canceled, refused; SAG-01).', ['kind', 'status']),
     specsAgentJobDuration: registry.histogram('specs_agent_job_duration_seconds', 'Seconds from an agent job being asked for to its final status, by kind (SAG-01).', ['kind'], AGENT_JOB_DURATION_BUCKETS),
     specsAgentJobCost: registry.histogram('specs_agent_job_cost_usd', 'US dollars an agent job cost, by kind, when the runner reported it (SAG-01).', ['kind'], AGENT_JOB_COST_BUCKETS),
-    specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01).', ['limit']),
+    specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests and Ask the agent messages refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01; chat_turns_daily, chat_daily_cost; SAG-09).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
+    specsAgentChatTurns: registry.counter('specs_agent_chat_turns_total', 'Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout; SAG-09).', ['outcome']),
+    specsAgentChatFirstToken: registry.histogram('specs_agent_chat_first_token_seconds', "Seconds from a person's message to the first text of the answer (SAG-09).", [], AGENT_CHAT_FIRST_TOKEN_BUCKETS),
+    specsAgentChatTurnSeconds: registry.histogram('specs_agent_chat_turn_seconds', "Seconds from a person's message to the end of the answer (SAG-09).", [], AGENT_CHAT_TURN_BUCKETS),
+    specsAgentChatCost: registry.histogram('specs_agent_chat_cost_usd', 'US dollars an Ask the agent turn cost, when the runner reported it (SAG-09).', [], AGENT_JOB_COST_BUCKETS),
+    specsAgentChatSseConnections: registry.gauge('specs_agent_chat_sse_connections', 'Ask the agent event streams open on this instance (SAG-09).'),
+    specsAgentChatProposalsApplied: registry.counter('specs_agent_chat_proposals_applied_total', 'Proposals of Ask the agent answers a person applied, by kind (suggestion, work_items; SAG-09).', ['kind']),
+    specsAgentChatToolsUnreachable: registry.counter('specs_agent_chat_tools_unreachable_total', 'Ask the agent turns that ended without the Specs MCP tools (the egress host or /mcp is broken; SAG-09).'),
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),
     driftChecks: registry.counter('drift_checks_total', 'Drift checks of pull requests completed on GitHub, by conclusion (success, neutral, failure, cancelled, skipped) and outcome (verdict, could_not_run, limited, off, cancelled; SAG-06).', ['conclusion', 'outcome']),
     driftCheckSeconds: registry.histogram('drift_check_seconds', 'Seconds from a drift check being queued to its check run completed (SAG-06).', [], DRIFT_CHECK_BUCKETS),
@@ -497,6 +541,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
     codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),
     specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
+    automationRuns: registry.counter('automation_runs_total', 'Cloud automation runs that ended, by trigger type, action type and status (succeeded, failed, skipped, canceled; SAG-04).', ['trigger', 'action', 'status']),
+    automationSkips: registry.counter('automation_skips_total', 'Cloud automation runs skipped, by reason (run_as_no_access, daily_limit, loop_guard, org_paused, feature_disabled, quota_exceeded, …; SAG-04).', ['reason']),
+    automationSchedulerLag: registry.histogram('automation_scheduler_lag_seconds', "Seconds from a schedule or once automation's due time to its run starting (SAG-04).", [], AUTOMATION_SCHEDULER_LAG_BUCKETS),
+    automationWebhookRequests: registry.counter('automation_webhook_requests_total', 'Webhook sends of cloud automations, by result (2xx, 4xx, 5xx, timeout, refused, error; SAG-04).', ['result']),
     handoffCloudRuns: registry.counter('handoff_cloud_runs_total', 'Cloud runs of work items that ended, by outcome (finished, failed, stopped, refused), source (person, automation) and error code (a code of the run, none or other; HND-02).', ['outcome', 'source', 'error_code']),
     handoffCloudRunStartSeconds: registry.histogram('handoff_cloud_run_start_seconds', 'Seconds from Run in cloud to the thread running on the runner (HND-02).', [], HANDOFF_START_BUCKETS),
     handoffSyncEvents: registry.counter('handoff_sync_events_total', 'Thread changes of cloud runs (work_item_thread.changed events, and re-reads of quiet runs), by result (applied, duplicate, unknown_run, wrong_workspace, resynced; HND-02).', ['result']),
@@ -552,10 +600,18 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoImports: registry.counter('specs_repo_imports_total', 'Imports of specs from a repository, by result (previewed, applied, failed; SPC-13).', ['result']),
     specsRepoImportFiles: registry.counter('specs_repo_import_files_total', 'Files of applied imports, by plan result (new, unchanged, fast_forward, tasks_status_only, merged, conflict, refused; SPC-13).', ['result']),
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
+    specsLinkCheckSeconds: registry.histogram('specs_link_check_duration_seconds', "Seconds to check one document's links against its repository, by result (ok, failed; SPC-09).", ['result'], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30]),
+    specsLinkCheckGithubCalls: registry.counter('specs_link_check_github_calls_total', 'GitHub calls of link checks and the path picker, by result (ok, error, rate_limited; SPC-09).', ['result']),
+    specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
+    specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
+    specsSearchIndexLag: registry.histogram('specs_search_index_lag_seconds', 'Seconds from a source change (a document revision, a comment, a work item) to its search chunks being written (SPC-14).', [], SEARCH_INDEX_LAG_BUCKETS),
+    specsSearchChunks: registry.gauge('specs_search_chunks', 'Search chunks in every organisation, sampled every hour by the worker (SPC-14).'),
+    specsSearchResultsEmpty: registry.counter('specs_search_results_empty_total', 'Specs searches that found nothing, by where they were asked: rest or mcp (SPC-14; never the words).', ['route']),
+    specsSearchTimeouts: registry.counter('specs_search_timeouts_total', 'Specs searches stopped at the 3 s statement timeout, by where they were asked: rest or mcp (SPC-14).', ['route']),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }

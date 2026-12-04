@@ -71,11 +71,11 @@ describe('pageExists and payloadString', () => {
     expect(pageExists('/o/acme-dev/settings/members')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/usage')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/sso')).toBe(true)
-    // SPC-16's Specs area and OPS-14's legal pages are built (their own pages decide what is not found); SAG-05's
-    // feedback form is not yet
+    // SPC-16's Specs area, OPS-14's legal pages and SAG-05's feedback form are built (their own pages decide what is
+    // not found)
     expect(pageExists('/o/acme-dev/specs/NEX')).toBe(true)
     expect(pageExists('/legal/terms')).toBe(true)
-    expect(pageExists('/f/00000000-0000-4000-8000-000000000001/token')).toBe(false)
+    expect(pageExists('/f/00000000-0000-4000-8000-000000000001/token')).toBe(true)
     expect(pageExists('/nowhere')).toBe(false)
     expect(pageExists('//evil.example/x')).toBe(false)
     expect(pageExists('https://evil.example/')).toBe(false)

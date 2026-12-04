@@ -5,8 +5,13 @@
  */
 import { describe, expect, it } from 'bun:test';
 import {
+  defaultDesignExportPath,
+  DESIGN_SCOPES,
+  designFrontMatterOf,
+  designTemplateSections,
   isProjectDocName,
   MAX_PROJECT_DOC_BYTES,
+  newDesignDocMarkdown,
   newProjectDocMarkdown,
   PROJECT_DOC_KINDS,
   STARTER_PROJECT_DOCS,
@@ -117,5 +122,45 @@ describe('limits', () => {
   it('holds a product or steering document to the steering file limit, so an export is never cut', () => {
     expect(MAX_PROJECT_DOC_BYTES).toBe(MAX_STEERING_FILE_BYTES);
     expect(MAX_PROJECT_DOC_BYTES).toBe(256 * 1024);
+  });
+});
+
+// SPC-09 step 2: the system design templates.
+describe('system design documents', () => {
+  const SECTIONS: Record<string, string[]> = {
+    overview: ['Context', 'Services', 'Data stores', 'Outside systems', 'Diagram', 'Decisions'],
+    service: ['Responsibility', 'Interfaces', 'Data it owns', 'Depends on', 'Running it', 'Diagram'],
+    module: ['Responsibility', 'Public interface', 'Where it lives', 'Used by', 'Tests'],
+  };
+
+  it.each(DESIGN_SCOPES.map((s) => [s]))('%s: front matter inclusion manual, kind system-design, its scope; the sections of the issue, in order', (scope) => {
+    const md = newDesignDocMarkdown(scope, 'Billing service');
+    expect(md.startsWith(`---\ninclusion: manual\nkind: system-design\nscope: ${scope}\n---\n\n# Billing service\n`)).toBe(true);
+    expect([...md.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(SECTIONS[scope]!);
+    expect(designTemplateSections(scope)).toEqual(SECTIONS[scope]!);
+    // the desktop reads it as a steering file that reaches a chat only when named
+    const parsed = parseSteeringContent(md);
+    expect(parsed.inclusion).toBe('manual');
+    expect(parsed.body.trimStart().startsWith('# Billing service')).toBe(true);
+    expect(designFrontMatterOf(md)).toEqual({ systemDesign: true, scope });
+  });
+
+  it('the overview has a services table and a flowchart; the service a flowchart', () => {
+    const overview = newDesignDocMarkdown('overview', 'System overview');
+    expect(overview).toContain('| Service | Responsibility | Technology | Owner |');
+    expect(overview).toContain('```mermaid\nflowchart LR\n');
+    expect(newDesignDocMarkdown('service', 'Auth')).toContain('```mermaid\nflowchart LR\n');
+  });
+
+  it('reads kind and scope from front matter only, quoted or not, and nothing else', () => {
+    expect(designFrontMatterOf('---\ninclusion: manual\nkind: "system-design"\nscope: \'module\' # note\n---\n# X\n')).toEqual({ systemDesign: true, scope: 'module' });
+    expect(designFrontMatterOf('---\ninclusion: manual\n---\n# X\n')).toEqual({ systemDesign: false, scope: null });
+    expect(designFrontMatterOf('---\nkind: system-design\nscope: galaxy\n---\n')).toEqual({ systemDesign: true, scope: null });
+    expect(designFrontMatterOf('# X\n\nkind: system-design\n')).toEqual({ systemDesign: false, scope: null });
+    expect(designFrontMatterOf('---\ndescription: |\n  kind: system-design\n---\n')).toEqual({ systemDesign: false, scope: null });
+  });
+
+  it('exports to <steering_root>/design-<name>.md by default', () => {
+    expect(defaultDesignExportPath('.nexgile/steering', 'billing')).toBe('.nexgile/steering/design-billing.md');
   });
 });

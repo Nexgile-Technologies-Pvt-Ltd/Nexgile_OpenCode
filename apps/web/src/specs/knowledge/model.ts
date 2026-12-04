@@ -1,0 +1,128 @@
+/**
+ * The words and rules of the Knowledge pages (SAG-02 step 10), with no React so the tests read them directly: which
+ * files may be picked (the types of SAG-02 step 4, by the browser's type or else the name's extension), the words of
+ * a file's status and of why it was refused or failed (`specs.knowledge.errors.*`, never the server's English), and the
+ * sentence of a failed call.
+ *
+ * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
+ * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
+ */
+import { KNOWLEDGE_CONTENT_TYPES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { codeOf, detailString } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** How often the page reads the list again while a file is uploading or being converted. */
+export const KNOWLEDGE_POLL_MS = 3_000
+/** Files on one page of the list. */
+export const KNOWLEDGE_PAGE = 50
+
+/** The project's files (`projectId`) or the organisation's own (`null`). */
+export interface KnowledgeScope {
+  orgId: string
+  projectId: string | null
+}
+
+const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  txt: 'text/plain',
+  html: 'text/html',
+  htm: 'text/html',
+}
+
+/** The `accept` of the file picker. */
+export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(BY_EXTENSION).map((e) => `.${e}`)].join(',')
+
+/**
+ * The type a picked file is sent as, or null for one SAG-02 does not take. Browsers often give Markdown and CSV no
+ * type, or a vendor one, so the extension decides when the type is not on the list.
+ */
+export function knowledgeContentTypeOf(file: { name: string; type: string }): KnowledgeContentType | null {
+  const bare = file.type.split(';')[0]!.trim().toLowerCase()
+  if ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare)) return bare as KnowledgeContentType
+  const name = file.name.trim()
+  const dot = name.lastIndexOf('.')
+  const extension = dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
+  return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension]! : null
+}
+
+const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+const ORG_MANAGERS: readonly OrgRole[] = ['owner', 'admin']
+
+/** Whether the page offers Upload, New note, Retry and Delete. */
+export function canManageKnowledge(scope: { projectRole: SpecsRole | null } | { orgRole: OrgRole }): boolean {
+  return 'projectRole' in scope ? scope.projectRole !== null && PROJECT_MANAGERS.includes(scope.projectRole) : ORG_MANAGERS.includes(scope.orgRole)
+}
+
+export type StatusTone = 'neutral' | 'busy' | 'good' | 'bad'
+
+/** The words of a file's status and how it looks. */
+export function statusWords(status: KnowledgeFile['status']): { key: string; tone: StatusTone } {
+  switch (status) {
+    case 'uploading':
+      return { key: 'specs.knowledge.status.uploading', tone: 'busy' }
+    case 'processing':
+      return { key: 'specs.knowledge.status.processing', tone: 'busy' }
+    case 'ready':
+      return { key: 'specs.knowledge.status.ready', tone: 'good' }
+    case 'refused':
+      return { key: 'specs.knowledge.status.refused', tone: 'bad' }
+    case 'failed':
+      return { key: 'specs.knowledge.status.failed', tone: 'bad' }
+  }
+}
+
+/** Why a file was refused or failed (null for any other status). The rule and line, never the matched value. */
+export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason'>): { key: string; values?: Record<string, string | number> } | null {
+  if (file.status === 'refused') {
+    return file.refused ? { key: 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } } : { key: 'specs.knowledge.errors.refusedUnknown' }
+  }
+  if (file.status !== 'failed') return null
+  switch (file.failedReason) {
+    case 'timeout':
+      return { key: 'specs.knowledge.errors.failedTimeout' }
+    case 'too_large':
+      return { key: 'specs.knowledge.errors.failedTooLarge' }
+    case 'upload_rejected':
+      return { key: 'specs.knowledge.errors.failedUpload' }
+    default:
+      return { key: 'specs.knowledge.errors.failedConvert' }
+  }
+}
+
+/** A file still on its way: the list is read again until none is. */
+export function stillWorking(files: ReadonlyArray<Pick<KnowledgeFile, 'status'>>): boolean {
+  return files.some((f) => f.status === 'uploading' || f.status === 'processing')
+}
+
+/** A size as people read it: bytes, KB, MB or GB (1,024 each), one decimal under 10. */
+export function sizeWords(bytes: number, locale: string): string {
+  const units = ['B', 'KB', 'MB', 'GB'] as const
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const digits = unit > 0 && value < 10 ? 1 : 0
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${units[unit]}`
+}
+
+/** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
+export function knowledgeProblem(error: unknown): SpecsProblem {
+  const code = codeOf(error)
+  if (code === 'limit_reached') {
+    const limit = detailString(error, 'limit')
+    return { key: limit === 'knowledge_org_bytes' ? 'specs.knowledge.errors.orgBytesReached' : 'specs.knowledge.errors.limitReached' }
+  }
+  if (code === 'payload_too_large') return { key: 'specs.knowledge.errors.tooLarge' }
+  if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
+  if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
+  if (code === 'feature_disabled') return { key: 'specs.knowledge.errors.disabled' }
+  return specsProblem(error)
+}

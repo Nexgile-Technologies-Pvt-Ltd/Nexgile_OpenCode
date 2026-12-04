@@ -347,6 +347,28 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of'],
     feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'created_at', 'updated_at', 'created_by'],
     feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'created_at', 'created_by'],
+    // specs/<project key>/automations.json (SAG-04's part, automations/privacy.ts)
+    automations: [
+      'id',
+      'org_id',
+      'project_id',
+      'name',
+      'enabled',
+      'trigger',
+      'restrictions',
+      'accepted_restrictions',
+      'paused_reason',
+      'failure_streak',
+      'next_run_at',
+      'created_at',
+      'updated_at',
+      'action',
+      'run_as_user_id',
+      'run_as_accepted_at',
+      'pending_run_as_user_id',
+      'created_by',
+      'updated_by',
+    ],
     ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
   },
   personal: {
@@ -390,6 +412,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_attachments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'document_id', 'name', 'content_type', 'size_bytes', 'sha256', 'width', 'height', 'created_by', 'created_at', 'deleted_at'],
     // feedback.json (SAG-05's part, feedback/privacy.ts): the feedback items the person sent
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter'],
+    // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
+    spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'created_at', 'updated_at'],
+    spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'created_at', 'finished_at'],
   },
 }
 

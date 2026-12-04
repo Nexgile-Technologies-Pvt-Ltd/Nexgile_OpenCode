@@ -51,6 +51,8 @@ import '../approvals'
 import '../versions'
 // SPC-13: Download in the document toolbar
 import '../repo'
+// SPC-09: the Links, Linked from and Design level tabs, and Link to code
+import '../design-docs'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {

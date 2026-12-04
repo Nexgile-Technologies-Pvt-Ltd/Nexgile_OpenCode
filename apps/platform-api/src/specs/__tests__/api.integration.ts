@@ -433,6 +433,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
   'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
   'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  // SPC-09 system design documents and links (the rest of their cases: src/specs/design-docs/__tests__/design-docs.integration.ts)
+  'specs.designDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-documents`) },
+  'specs.designDocs.links': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/links`) },
+  'specs.designDocs.backlinks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/backlinks`) },
+  // they read GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
+  'specs.designDocs.check': { action: 'document.read', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/links/check`) },
+  'specs.designDocs.paths': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {
     action: 'document.edit',
@@ -636,6 +643,8 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 201,
     call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Project note\n' }),
   },
+  // SPC-14: every member may search; the search keeps to the projects they can view (search.integration.ts)
+  'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
   'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },
@@ -756,10 +765,15 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_FEEDBACK_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
-    // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts)
-    expect(Object.keys(MATRIX).sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.') && id !== 'specs.collab.socket' && !(id in SPECS_FEEDBACK_ROUTES)).sort())
+    // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
+    // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts)
+    expect(Object.keys(MATRIX).sort()).toEqual(
+      Object.keys(ROUTES)
+        .filter((id) => id.startsWith('specs.') && id !== 'specs.collab.socket' && !(id in SPECS_FEEDBACK_ROUTES) && !(id in SPECS_AUTOMATIONS_ROUTES))
+        .sort(),
+    )
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {

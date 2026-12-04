@@ -174,6 +174,11 @@ export interface AgentJobRequestPlan {
    * (its dispatch is tried again) until the last attempt, which ends it `turn_failed`.
    */
   prepare?: () => Promise<string>
+  /**
+   * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
+   * has repositories: the runner runs it in its temporary folder.
+   */
+  noFiles?: boolean
 }
 
 export interface AgentJobBuildContext {
@@ -189,6 +194,11 @@ export type AgentJobOutcome =
 /** One kind of agent job: `draft` and `refine` here; SAG-05, SAG-06 and SAG-08 register theirs. */
 export interface AgentJobKind {
   kind: string
+  /**
+   * SAG-04: whether an automation's `agent_job` action may name this kind (422 `invalid_action` otherwise). `refine`
+   * and SAG-08's `analyze_requirements` and `check_against_code` are; a kind that needs a person's selection is not.
+   */
+  automatable?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
   authorize(tx: OrgTx, actor: SpecsActor, input: CreateAgentJobInput, env: AgentJobsEnv): Promise<AgentJobTargetInfo>
   /** The prompt, from the stored Markdown of the documents (pending suggestions excluded), in the dispatcher's transaction. */

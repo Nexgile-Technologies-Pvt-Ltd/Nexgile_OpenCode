@@ -25,6 +25,11 @@
  * POST   /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId/complete
  *                                                                             specs.feedback.completeAttachment  the attachment's uploader (after the PUT)
  * GET    /api/v1/orgs/:orgId/feedback/:itemId/attachments/:attachmentId       specs.feedback.readAttachment      feedback.read (302 to the file)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/feedback/suggest-themes specs.feedback.suggestThemes  feedback.triage (202, a `group_feedback` agent job)
+ * GET    /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals                specs.themeProposals.list     feedback.read
+ * POST   /api/v1/orgs/:orgId/theme-proposals/:proposalId/accept               specs.themeProposals.accept   feedback.triage
+ * POST   /api/v1/orgs/:orgId/theme-proposals/:proposalId/reject               specs.themeProposals.reject   feedback.triage
+ * POST   /api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all     specs.themeProposals.acceptAll feedback.triage
  *
  * Items are numbered `FB-<n>` and themes `THM-<n>` per project, in the order they arrive. The public form is the one
  * write without a sign-in: it is found by an unguessable token that must belong to `:orgId` (404 otherwise), checks
@@ -32,6 +37,10 @@
  * its own rate limits, and stops at once when the link is rotated or `specs.feedback_form` is off
  * (docs/specs/feedback.md). Field limits answer 422 `invalid_feedback` naming the field. Who sent an item (an
  * outsider's name and email) is shown only to people who may triage, and never to a model.
+ *
+ * Suggest themes (M3) asks the project's agent to group the New items without a theme (SAG-01's pipeline, kind
+ * `group_feedback`): each item it places becomes a theme proposal (an existing theme, or a new one it names), and
+ * nothing changes until someone who may triage accepts. A proposal whose item was triaged meanwhile is `stale` (409).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -39,6 +48,7 @@ import { Id, Page, Timestamp } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { SpecTypeSchema } from './specs.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
+import { AgentJobAnswer } from './specs-agent-jobs.ts'
 
 export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
@@ -440,6 +450,49 @@ export const PublicFeedbackForm = z.strictObject({
 })
 export type PublicFeedbackForm = z.infer<typeof PublicFeedbackForm>
 
+// ---- Suggest themes (M3) ----
+
+export const THEME_PROPOSAL_STATES = ['open', 'accepted', 'rejected', 'stale'] as const
+export type ThemeProposalState = (typeof THEME_PROPOSAL_STATES)[number]
+/** The most proposals one Suggest themes job makes (it reads at most 200 items, one proposal each). */
+export const THEME_PROPOSALS_MAX = 200
+
+/** What the agent proposed for one New item: an existing theme (`theme`), or a new one it named (`newTheme`). */
+export const ThemeProposal = z.strictObject({
+  id: Id,
+  jobId: Id,
+  projectId: Id,
+  /** The item as it is now. */
+  item: FeedbackRef.extend({ status: z.enum(FEEDBACK_STATUSES) }),
+  /** The existing theme proposed, or the theme an accept made from `newTheme`; null for a new theme not yet made. */
+  theme: ThemeRef.nullable(),
+  /** A new theme the agent named (`new:1`), plain text; the first accept that needs it creates it. */
+  newTheme: z
+    .strictObject({
+      ref: z.string().regex(/^new:[1-9][0-9]{0,2}$/),
+      title: z.string().max(FEEDBACK_LIMITS.themeTitleChars * 4),
+      description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4),
+    })
+    .nullable(),
+  /** `stale` also when the proposal is open and its item was triaged since the job started. */
+  state: z.enum(THEME_PROPOSAL_STATES),
+  decidedBy: Id.nullable(),
+  decidedAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+})
+export type ThemeProposal = z.infer<typeof ThemeProposal>
+
+export const ThemeProposalList = z.strictObject({ proposals: z.array(ThemeProposal).max(THEME_PROPOSALS_MAX) })
+export type ThemeProposalList = z.infer<typeof ThemeProposalList>
+export const ThemeProposalAnswer = z.strictObject({ proposal: ThemeProposal })
+export type ThemeProposalAnswer = z.infer<typeof ThemeProposalAnswer>
+export const AcceptAllThemeProposalsAnswer = z.strictObject({
+  /** How many this call accepted (stale and decided ones are left as they are). */
+  accepted: z.number().int().min(0),
+  proposals: z.array(ThemeProposal).max(THEME_PROPOSALS_MAX),
+})
+export type AcceptAllThemeProposalsAnswer = z.infer<typeof AcceptAllThemeProposalsAnswer>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ItemParams = z.strictObject({ orgId: Id, itemId: Id })
 /** One file to attach: what the upload will carry (PLT-17 checks the bytes against it). */
@@ -475,6 +528,8 @@ const ThemeParams = z.strictObject({ orgId: Id, themeId: Id })
 const AttachmentParams = z.strictObject({ orgId: Id, itemId: Id, attachmentId: Id })
 /** The token is checked against its pattern in the handler (404 for anything else), so a wrong one says nothing. */
 const FormParams = z.strictObject({ orgId: Id, token: z.string().min(1).max(128) })
+const JobParams = z.strictObject({ orgId: Id, jobId: Id })
+const ProposalParams = z.strictObject({ orgId: Id, proposalId: Id })
 
 export const SPECS_FEEDBACK_ROUTES = {
   'specs.feedback.submit': defineRoute({
@@ -686,6 +741,53 @@ export const SPECS_FEEDBACK_ROUTES = {
     params: AttachmentParams,
     response: { kind: 'redirect' },
     status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.suggestThemes': defineRoute({
+    id: 'specs.feedback.suggestThemes',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback/suggest-themes',
+    params: ProjectParams,
+    response: AgentJobAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.themeProposals.list': defineRoute({
+    id: 'specs.themeProposals.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals',
+    params: JobParams,
+    response: ThemeProposalList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themeProposals.accept': defineRoute({
+    id: 'specs.themeProposals.accept',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/theme-proposals/:proposalId/accept',
+    params: ProposalParams,
+    response: ThemeProposalAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themeProposals.reject': defineRoute({
+    id: 'specs.themeProposals.reject',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/theme-proposals/:proposalId/reject',
+    params: ProposalParams,
+    response: ThemeProposalAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themeProposals.acceptAll': defineRoute({
+    id: 'specs.themeProposals.acceptAll',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-jobs/:jobId/theme-proposals/accept-all',
+    params: JobParams,
+    response: AcceptAllThemeProposalsAnswer,
     auth: 'session',
     scope: 'org',
   }),

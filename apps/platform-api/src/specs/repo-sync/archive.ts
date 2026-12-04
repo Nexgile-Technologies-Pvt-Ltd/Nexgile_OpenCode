@@ -32,12 +32,12 @@ export function zipFiles(files: readonly { path: LayoutFile['path']; content: st
   return zipSync(tree, { mtime: ZIP_TIME })
 }
 
-/** The roots of the project's first connected repository, or the defaults. */
-async function rootsOf(tx: OrgTx, projectId: string): Promise<{ specsRoot: string; steeringRoot: string }> {
-  const rows = await tx.named('specs.repo_sync.roots')<{ specsRoot: string; steeringRoot: string }>`
-    select specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
+/** The project's first connected repository and its roots, or the defaults (an archive holds what an export to it would). */
+async function rootsOf(tx: OrgTx, projectId: string): Promise<{ id: string | null; specsRoot: string; steeringRoot: string }> {
+  const rows = await tx.named('specs.repo_sync.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
+    select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
     where org_id = ${tx.orgId} and project_id = ${projectId} order by created_at, id limit 1`
-  return rows[0] ?? { specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }
+  return rows[0] ?? { id: null, specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }
 }
 
 export interface ArchiveEnv {
@@ -67,8 +67,8 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         projectId = rows[0].projectId
         specIds = [of.specId]
       } else projectId = of.projectId
-      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null })
       const roots = await rootsOf(tx, projectId)
+      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, repositoryId: roots.id })
       const images = env.objects ? await exportImages(tx, projectId, sel) : undefined
       const files = exportFiles(roots, sel, images)
       const assets = images ? assetFiles(roots, sel.specs, files, images) : []

@@ -1,0 +1,39 @@
+# Alerts as code for project automations (SAG-04, apps/platform-api/src/automations). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts (unit tests in tests/specs-automations.test.yaml) and
+# apps/platform-api/src/automations/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, project, automation, run or person: automation_runs_total is by trigger, action
+# and status, automation_scheduler_lag_seconds has no label. A run is counted once, when it ends. "Finished" runs are
+# those that ended succeeded, failed or canceled: a skipped run never started its action (a limit, the switch, Pause
+# all, the loop guard), so skips neither raise nor dilute the failure rate (automation_skips_total{reason} has them).
+# Dead PLT-02 jobs of the kinds automations.schedule, automations.event, automations.debounce, automations.run,
+# automations.stop and automations.webhook_retry are ticketed by OPS-04's "Dead jobs" rule already.
+
+groups:
+  - name: specs-automations
+    rules:
+      - alert: SpecsAutomationsSchedulerLag
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api"}[5m]))) > 300
+        for: 15m
+        labels: { severity: ticket, owner: SAG-04, service: nexgile-platform-api }
+        annotations:
+          title: Automation schedules run late
+          summary: 'The p99 of how late scheduled automations start has been over 5 minutes for 15 minutes.'
+          description: 'p99 lag {{ $value | humanizeDuration }}: schedule and once automations start that long after their time (a missed time runs once, never once per missed time). The automations.scheduler_lag lines carry the seconds.'
+          runbook_url: docs/runbooks/specs-automations.md#schedules-run-late
+      - alert: SpecsAutomationRunsFailing
+        expr: |
+          (
+            sum(increase(automation_runs_total{job="nexgile-platform-api",status="failed"}[1h]))
+            /
+            sum(increase(automation_runs_total{job="nexgile-platform-api",status=~"succeeded|failed|canceled"}[1h]))
+          ) > 0.5
+          and
+          sum(increase(automation_runs_total{job="nexgile-platform-api",status=~"succeeded|failed|canceled"}[1h])) >= 20
+        labels: { severity: ticket, owner: SAG-04, service: nexgile-platform-api }
+        annotations:
+          title: Automation runs failing
+          summary: 'More than half of the automation runs that finished in the last hour failed (at least 20 runs).'
+          description: '{{ $value | humanizePercentage }} of the finished runs failed. The automations.run_finished lines carry the automation and run ids, the action and the error code; an automation that fails 5 times in a row is paused (failing) and its owner notified.'
+          runbook_url: docs/runbooks/specs-automations.md#runs-failing

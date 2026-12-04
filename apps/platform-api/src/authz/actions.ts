@@ -34,6 +34,10 @@ export const ROLE_ACTION_NAMES = [
   'workspace.manage',
   // Creating a spec project is an organisation action (SPC-01); everything inside a project is a resource grant.
   'specs.project.create',
+  // SPC-14: searching Specs; the search itself keeps to the projects the person can view (their project roles).
+  'specs.search',
+  // SAG-04: Pause all automations of the organisation, and resume them (owners and admins).
+  'automations.pause',
 ] as const
 
 /**
@@ -80,13 +84,22 @@ export const KNOWLEDGE_RESOURCE_ACTION_NAMES = ['knowledge.read', 'knowledge.man
  */
 export const FEEDBACK_RESOURCE_ACTION_NAMES = ['feedback.read', 'feedback.triage', 'feedback.submit'] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones). */
+/**
+ * Automations (SAG-04): reading a project's automations and their runs (every project role), and creating, editing,
+ * enabling, disabling, deleting and running them (Editor and above). Only the `automation_project`, `automation` and
+ * `automation_run` resolvers (src/automations/authz.ts) give them, from the person's project role. The risky settings
+ * also need the project's Admin or Owner role, which the handler checks.
+ */
+export const AUTOMATION_RESOURCE_ACTION_NAMES = ['automations.read', 'automations.manage'] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones, SAG-04 the automation ones). */
 export const RESOURCE_ONLY_ACTION_NAMES = [
   'workspace.connect',
   'workspace.secret.manage',
   ...SPECS_RESOURCE_ACTION_NAMES,
   ...KNOWLEDGE_RESOURCE_ACTION_NAMES,
   ...FEEDBACK_RESOURCE_ACTION_NAMES,
+  ...AUTOMATION_RESOURCE_ACTION_NAMES,
 ] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const

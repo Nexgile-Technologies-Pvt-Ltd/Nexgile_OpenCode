@@ -80,8 +80,8 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
   test ./<file>` process). The Linux and macOS jobs fail the run (macOS since
   3 Dec 2026, after three runs in a row passed, DSK-12); the Windows job has
-  `continue-on-error: true` until DSK-06 is done and CI runs a Bun newer than
-  1.3.10, which crashes there partway through the suite. When the job fails it
+  `continue-on-error: true` until DSK-06 is done and it passes on Bun 1.4.4
+  (Bun 1.3.10 crashed there partway through the suite). When the job fails it
   lists the failing test files in
   the job summary and uploads them (`unit-failures-<os>`, 14 days), using
   `scripts/ci/failing-test-files.ts` on the saved output. A run started by hand
@@ -170,18 +170,24 @@ tests, so the next step is fixing them (most fail on Linux and Windows alike), n
 name and the `/8` in both run steps, which `tests-workflow.test.ts` keeps equal) and update
 these tables.
 
-## Tests skipped on older Bun
+## Bun version
 
-CI pins Bun 1.3.10 (`bun-version` in `.github/workflows/*.yml`; the app bundles the same release, `BUN_VERSION` in
-`scripts/build/common.ts`). A few unit tests hit bugs that Bun fixed later. Each of them is skipped only while `Bun.version` is older than the first release that
-passes it (the cookie-database tests: while `node:sqlite` is missing), and its file prints one line saying what it
-skips and why (`bun test` shows it as a warning). On Bun 1.4.4 or later every one of them runs.
+CI pins Bun 1.4.4 (`bun-version` in `.github/workflows/*.yml`, `BUN_VERSION` in `security.yml`). The app bundles
+the same release (`BUN_VERSION` in `scripts/build/common.ts`, with its licence text in
+`scripts/licenses/texts/bun-LICENSE.md`), and the cloud images start from `oven/bun:1.4.4-slim` by digest
+(`infra/Dockerfile.api`, `infra/Dockerfile.runner`, `infra/load/fake-llm/Dockerfile`). Change them together:
+`scripts/__tests__/bun-version-pins.test.ts` fails when one of them names another release.
+
+Until 3 December 2026 the pin was 1.3.10. On Windows it crashed partway through the unit run (a segmentation fault
+in its garbage collector, DSK-06), its `bun install` hung at "Resolving dependencies" until the job's limit, and the
+unit tests below were skipped there, each while `Bun.version` was older than the first release that passes it. On
+1.4.4 they all run, and the skips are gone.
 
 The app runs this code in Electron's Node, which has none of these bugs. The headless server (`packages/server`,
 `bun run src/index.ts`) runs on Bun, so on a Bun older than 1.4.0 its file watchers (file hooks, mode and skill
 folders) can miss changes in the same way.
 
-| File | Skipped tests | Runs from | Bun bug |
+| File | Tests skipped on 1.3.10 | Run from | Bun bug |
 | --- | --- | --- | --- |
 | `apps/electron/src/main/chrome-extension/__tests__/chrome-extension.test.ts` | the 13 that connect a fake extension (all but "says how to connect…" and "normalizes addresses…") | 1.4.4 | What a `node:http` server writes to an upgraded socket never reaches the client, so `ws` cannot answer the WebSocket handshake. The origin-check test is skipped with them: without a connection it would pass without checking anything. |
 | `packages/server-core/src/office/__tests__/office.test.ts` | the 11 office bridge tests that call it over HTTPS ("reports a port that is taken" still runs) | 1.3.11 | The HTTPS client refuses the bridge's certificate for 127.0.0.1 and localhost although it names both (`ERR_TLS_CERT_ALTNAME_INVALID`; curl, Node and Bun 1.3.11 accept it). |
@@ -260,7 +266,8 @@ Two differences are worked around for the whole run, by `scripts/test-preload.ts
   (`packages/server-core/src/artifacts/app-build-keep.ts`): the compiler keeps each worker it starts for the life
   of the process, and `builtKitReader()` is one reader for the run, so the run starts one worker and ends none.
 
-When CI moves to a newer Bun, remove the skips that release makes pointless and the rows here with them.
+The fixes in the tests and the two workarounds stay on 1.4.4: they cost nothing, and they keep the tests right on
+the older Bun of a machine that has not moved yet.
 
 ## Windows (DSK-06)
 

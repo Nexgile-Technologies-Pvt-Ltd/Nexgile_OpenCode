@@ -146,7 +146,8 @@ export function canCancel(job: Pick<AgentJob, 'status' | 'requestedBy'>, userId:
 
 /** The pending suggestions an agent job made (its `agentRunId`). */
 export function suggestionsOfRun(pending: readonly Suggestion[], jobId: string): Suggestion[] {
-  return pending.filter(s => s.status === 'pending' && s.source === 'agent' && s.sourceRef.agentRunId === jobId)
+  // a job an automation started suggests as the automation (SAG-04), with its run kept
+  return pending.filter(s => s.status === 'pending' && (s.source === 'agent' || s.source === 'automation') && s.sourceRef.agentRunId === jobId)
 }
 
 // ── a refused request ───────────────────────────────────────────────────────

@@ -133,6 +133,8 @@ interface DocumentJobContext {
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
   return {
     kind,
+    // SAG-04: an automation may refine a document; drafting one stays a person's choice
+    automatable: kind === 'refine',
 
     async authorize(tx, actor, input: CreateAgentJobInput, env) {
       if (!input.target) throw invalid('body.target', 'is required')
@@ -228,9 +230,21 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
   }
 }
 
+/** SAG-04: the name of the automation that started a job, for its suggestions' badge (none once it was deleted). */
+async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string): Promise<{ automationName?: string }> {
+  const rows = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string }>`select name from automations where org_id = ${tx.orgId} and id = ${automationId}`,
+    { name: 'specs.agent_jobs.automation_name' },
+  )
+  const name = rows[0]?.name
+  return name ? { automationName: name.slice(0, 200) } : {}
+}
+
 /**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
- * who asked, source `agent`, `agent-job:<jobId>`), within the document's pending cap. `ids[i]` is the record of the
+ * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
+ * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
  * plan's i-th suggestion, or null when it was skipped (the text changed while the agent worked, or SPC-15 could not
  * place it). SAG-08's analysis writes its EARS rewrites through it too.
  */
@@ -257,12 +271,18 @@ export async function writeBlockSuggestions(
     { name: 'specs.agent_jobs.pending_count' },
   )
   if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids }
-  const actor: SuggestionActor = as ?? {
-    userId: job.requestedBy,
-    source: 'agent',
-    sourceRef: `agent-job:${job.id}`,
-    sourceDetails: { agentRunId: job.id, ...(result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}) },
-  }
+  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
+  const actor: SuggestionActor = as ??
+    (job.automationId
+      ? {
+          // SAG-04: a job an automation started suggests as that automation, for the person it runs as ("Automation
+          // <name>" by <person>), and `automation:<id>` keeps its own work from starting it again (the loop guard)
+          userId: job.requestedBy,
+          source: 'automation',
+          sourceRef: `automation:${job.automationId}`,
+          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId)), agentRunId: job.id, ...model },
+        }
+      : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped

@@ -112,7 +112,7 @@ describe('the environment', () => {
   const base = { NEXGILE_ENV: 'test', DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/db', PLATFORM_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }
 
   test('defaults: 1.00 per job, 10 minutes, 25.00 a day, 3 at once, 30 jobs an hour', () => {
-    expect(loadConfig(base).specsAgent).toEqual({ jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 30 })
+    expect(loadConfig(base).specsAgent).toEqual({ jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 30, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 })
   })
 
   test('set values; amounts take up to 4 decimals', () => {
@@ -124,7 +124,7 @@ describe('the environment', () => {
       SPECS_AGENT_ORG_CONCURRENT_JOBS: '1',
       SPECS_AGENT_PERSON_JOBS_PER_HOUR: '5',
     })
-    expect(c.specsAgent).toEqual({ jobMaxCostUsd: 0.25, jobTimeoutMs: 120_000, orgDailyCostUsd: 3, orgConcurrentJobs: 1, personJobsPerHour: 5 })
+    expect(c.specsAgent).toEqual({ jobMaxCostUsd: 0.25, jobTimeoutMs: 120_000, orgDailyCostUsd: 3, orgConcurrentJobs: 1, personJobsPerHour: 5, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 })
   })
 
   test('refuses amounts and counts out of range, naming the variable', () => {

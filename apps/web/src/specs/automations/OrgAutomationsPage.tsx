@@ -1,0 +1,150 @@
+/**
+ * The organisation's **Pause all automations**, `/o/:orgSlug/settings/automations` (SAG-04 steps 6 and 8, a WEB-07
+ * settings page): every member sees whether the organisation's automations run; Owners and Admins pause them (asked
+ * once more inline, no browser dialog: new runs are skipped and queued or running ones canceled within a minute) and
+ * resume them. While paused, every project's Automations pages show the banner, which links here.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { AutomationsPause } from '@nexgile/platform-client'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { pauseWords } from './model'
+
+export interface OrgAutomationsViewProps {
+  pause: AutomationsPause
+  canPause: boolean
+  confirming: boolean
+  busy: boolean
+  /** Runs Pause all canceled, once pressed. */
+  canceled: number | null
+  problem: SpecsProblem | null
+  onAskPause(): void
+  onPause(): void
+  onCancel(): void
+  onResume(): void
+}
+
+export function OrgAutomationsView(p: OrgAutomationsViewProps) {
+  const { t, i18n } = useTranslation()
+  const words = pauseWords(p.pause, i18n.language || 'en', t('specs.automations.person.deleted'))
+  return (
+    <section className="flex flex-col gap-3" data-org-automations={p.pause ? 'paused' : 'running'}>
+      <p role="status" className="text-label-sm" data-org-automations-state="">
+        {words ? t(words.key, words.values) : t('specs.automations.org.running')}
+      </p>
+      {p.canceled !== null && p.pause && (
+        <p className="text-label-sm text-foreground/70" data-org-automations-canceled={p.canceled}>
+          {t('specs.automations.org.canceled', { count: p.canceled })}
+        </p>
+      )}
+      <SpecsProblemNotice problem={p.problem} />
+      {!p.canPause ? (
+        <p className="text-label-sm text-foreground/70" data-org-automations-readonly="">{t('specs.automations.org.adminsOnly')}</p>
+      ) : p.pause ? (
+        <PrimaryButton className="self-start" disabled={p.busy} onClick={p.onResume} data-org-automations-resume="">
+          {t('specs.automations.org.resume')}
+        </PrimaryButton>
+      ) : p.confirming ? (
+        <Notice tone="info">
+          <span className="flex flex-col gap-2" role="group" aria-label={t('specs.automations.org.confirm')}>
+            <span>{t('specs.automations.org.confirm')}</span>
+            <span className="flex flex-wrap gap-2">
+              <DangerButton disabled={p.busy} onClick={p.onPause} data-org-automations-pause-confirm="">
+                {t('specs.automations.org.pauseYes')}
+              </DangerButton>
+              <SecondaryButton disabled={p.busy} onClick={p.onCancel}>
+                {t('common.cancel')}
+              </SecondaryButton>
+            </span>
+          </span>
+        </Notice>
+      ) : (
+        <DangerButton className="self-start" disabled={p.busy} onClick={p.onAskPause} data-org-automations-pause="">
+          {t('specs.automations.org.pause')}
+        </DangerButton>
+      )}
+    </section>
+  )
+}
+
+type Loaded = { status: 'loading' } | { status: 'ready'; pause: AutomationsPause; canPause: boolean } | { status: 'error'; error: unknown }
+
+export function OrgAutomationsPanel({ orgId, client }: { orgId: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [canceled, setCanceled] = useState<number | null>(null)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const answer = await client.call('specs.automations.pauseState', { params: { orgId } })
+      setLoaded({ status: 'ready', pause: answer.orgPause, canPause: answer.canPause })
+    } catch (error) {
+      setLoaded({ status: 'error', error })
+    }
+  }, [client, orgId])
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const act = async (op: () => Promise<void>) => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await op()
+    } catch (error) {
+      setProblem(specsProblem(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loaded.status === 'loading') return <SkeletonRows rows={2} label={t('specs.automations.loading')} />
+  if (loaded.status === 'error') return <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />
+  return (
+    <OrgAutomationsView
+      pause={loaded.pause}
+      canPause={loaded.canPause}
+      confirming={confirming}
+      busy={busy}
+      canceled={canceled}
+      problem={problem}
+      onAskPause={() => setConfirming(true)}
+      onCancel={() => setConfirming(false)}
+      onPause={() =>
+        void act(async () => {
+          const answer = await client.call('specs.automations.pauseAll', { params: { orgId } })
+          setConfirming(false)
+          setCanceled(answer.canceledRuns)
+          setLoaded({ status: 'ready', pause: answer.orgPause, canPause: loaded.canPause })
+        })
+      }
+      onResume={() =>
+        void act(async () => {
+          const answer = await client.call('specs.automations.resumeAll', { params: { orgId } })
+          setCanceled(null)
+          setLoaded({ status: 'ready', pause: answer.orgPause, canPause: loaded.canPause })
+        })
+      }
+    />
+  )
+}
+
+export default function OrgAutomationsPage() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  return (
+    <SettingsColumn>
+      <SettingsPageHeading title={t('specs.automations.org.title')}>{t('specs.automations.org.intro')}</SettingsPageHeading>
+      <OrgAutomationsPanel key={org.orgId} orgId={org.orgId} client={platform} />
+    </SettingsColumn>
+  )
+}

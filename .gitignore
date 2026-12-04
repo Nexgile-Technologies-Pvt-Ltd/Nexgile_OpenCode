@@ -93,6 +93,8 @@ apps/web/e2e/test-results/
 apps/web/e2e/playwright-report/
 apps/web/e2e/blob-report/
 apps/web/e2e/.auth/
+# SPC-18's Phase 4 journey step log (CI uploads it)
+apps/web/e2e/reports/
 
 # ART-64 benchmark runs (screenshots; attach to the PR or the project folder instead)
 benchmark-out/

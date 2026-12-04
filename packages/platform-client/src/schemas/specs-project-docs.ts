@@ -11,15 +11,45 @@
  * A document's `name` is its file name in the repository without `.md`: unique in the project across product and
  * steering documents and the export files of system design documents (409 `name_taken`), and fixed once the
  * document has been exported (409 `name_locked`). Its text is written only by live editing (SPC-02).
+ *
+ * SPC-09: create and patch also take system design documents (`kind: 'system_design'`) with a `scope`, an
+ * `exportPath` (default `<steering_root>/design-<name>.md`; a relative path ending in `.md`, outside `.github/`, `.git`
+ * and the specs folder, else 422 `path_not_allowed`; unique per repository, else 409 `export_path_taken`; fixed once
+ * exported, 409 `export_path_locked`) and a `repositoryId` (a repository connected to the project, else 404; default
+ * the project's first one). Their other routes are in `specs-design-docs.ts`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
-/** The kinds this API creates (system design documents are SPC-09's). */
+/** The kinds of the Product area (SPC-08): what the list returns. */
 export const PROJECT_DOC_KINDS = ['product', 'steering'] as const
 export type ProjectDocKindName = (typeof PROJECT_DOC_KINDS)[number]
 export const ProjectDocKindSchema = z.enum(PROJECT_DOC_KINDS)
+
+/** Every kind a project document (one without a spec) has: the Product area's and system design (SPC-09). */
+export const PROJECT_LEVEL_DOC_KINDS = ['product', 'steering', 'system_design'] as const
+export type ProjectLevelDocKind = (typeof PROJECT_LEVEL_DOC_KINDS)[number]
+
+/** What a system design document describes (`@nexgile/spec-model/project-docs` `DESIGN_SCOPES`; a test keeps them equal). */
+export const DESIGN_SCOPES = ['overview', 'service', 'module'] as const
+export type DesignScopeName = (typeof DESIGN_SCOPES)[number]
+export const DesignScopeSchema = z.enum(DESIGN_SCOPES)
+
+/** Characters of an export path (SPC-13's `REPO_SYNC_LIMITS.pathChars`); a longer one is 422 `path_not_allowed`. */
+export const DESIGN_EXPORT_PATH_CHARS = 400
+
+/** A requested export path: the server checks its shape (422 `path_not_allowed`), so only its size is a 400 here. */
+const ExportPathInput = z.string().min(1).max(4 * DESIGN_EXPORT_PATH_CHARS)
+
+/** A system design document's own fields (null on product and steering documents). */
+export const DesignDocFields = z.strictObject({
+  scope: DesignScopeSchema,
+  /** The file SPC-13 writes, relative to the repository root. */
+  exportPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS),
+  /** The connected repository (`spec_project_repositories` id) it belongs to; null when none is connected. */
+  repositoryId: Id.nullable(),
+})
 
 /** The spec name rule (`@nexgile/spec-model/project-docs` `PROJECT_DOC_NAME_PATTERN`; a test keeps them equal). */
 export const PROJECT_DOC_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -51,7 +81,7 @@ export const ProjectDocFrontMatter = z.strictObject({
 export const ProjectDocumentSummary = z.strictObject({
   id: Id,
   projectId: Id,
-  kind: ProjectDocKindSchema,
+  kind: z.enum(PROJECT_LEVEL_DOC_KINDS),
   name: z.string().max(64),
   title: z.string().max(200),
   revision: z.number().int().min(1),
@@ -60,6 +90,8 @@ export const ProjectDocumentSummary = z.strictObject({
   promptChars: z.number().int().min(0),
   frontMatter: ProjectDocFrontMatter,
   lock: z.enum(['none', 'approved']),
+  /** A system design document's scope, export path and repository (SPC-09); null for the other kinds. */
+  design: DesignDocFields.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -69,16 +101,30 @@ export const ProjectDocumentList = z.strictObject({
 })
 
 export const ListProjectDocsQuery = z.strictObject({
-  kind: ProjectDocKindSchema.optional(),
+  /** One kind; without it, the product and steering documents (system design documents are asked for by name: SPC-09). */
+  kind: z.enum(PROJECT_LEVEL_DOC_KINDS).optional(),
 })
 
-export const CreateProjectDocBody = z.strictObject({
-  kind: ProjectDocKindSchema,
-  name: ProjectDocName,
-  title: TitleText,
-  /** A starter document whose text the new document starts with; else front matter and the title. */
-  template: StarterProjectDocNameSchema.optional(),
-})
+export const CreateProjectDocBody = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: ProjectDocKindSchema,
+    name: ProjectDocName,
+    title: TitleText,
+    /** A starter document whose text the new document starts with; else front matter and the title. */
+    template: StarterProjectDocNameSchema.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('system_design'),
+    name: ProjectDocName,
+    title: TitleText,
+    /** The template the document starts with (SPC-09 step 2). */
+    scope: DesignScopeSchema,
+    /** Default `<steering_root>/design-<name>.md` of its repository (`.nexgile/steering` without one). */
+    exportPath: ExportPathInput.optional(),
+    /** A repository connected to the project; default the project's first one. */
+    repositoryId: Id.optional(),
+  }),
+])
 
 export const StarterSetResult = z.strictObject({
   /** Names of the documents this call created, in the starter set's order (empty when all existed). */
@@ -89,8 +135,12 @@ export const UpdateProjectDocBody = z
   .strictObject({
     title: TitleText.optional(),
     name: ProjectDocName.optional(),
+    /** System design documents only (SPC-09); on another kind 409 `conflict` (`details.reason: 'not_system_design'`). */
+    scope: DesignScopeSchema.optional(),
+    exportPath: ExportPathInput.optional(),
+    repositoryId: Id.optional(),
   })
-  .refine((body) => body.title !== undefined || body.name !== undefined, { message: 'title or name is required' })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, exportPath or repositoryId is required' })
 
 export type ProjectDocumentSummary = z.infer<typeof ProjectDocumentSummary>
 export type ProjectDocumentList = z.infer<typeof ProjectDocumentList>

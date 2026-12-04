@@ -26,7 +26,9 @@ import { ssoProviderHandlers } from './modules/sso/provider-handlers.ts'
 import { ssoSamlHandlers } from './modules/sso/saml-handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
+import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
+import { automationHandlers } from './automations/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
@@ -56,7 +58,9 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
     ...knowledgeHandlers(deps),
+    ...searchHandlers(deps),
     ...feedbackHandlers(deps),
+    ...automationHandlers(deps),
     ...handoffHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),

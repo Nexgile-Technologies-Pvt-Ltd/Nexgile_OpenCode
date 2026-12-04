@@ -1,0 +1,122 @@
+/**
+ * SPC-14's catch-up and gauge.
+ *
+ * - `specs.search.verify`, every 10 minutes: the documents, threads and work items changed in the last hour (and
+ *   everything of a spec restored in that hour) are indexed again, organisation by organisation inside
+ *   `Db.withOrg`. The indexer compares `text_hash` with the source and writes only what differs, so a chunk a failed
+ *   handler or job left stale is fixed here and a current one costs a read. The organisations come from
+ *   `db.system('specs.search.verify')` (ids only; apps/platform-api/src/SYSTEM_DB_USES.md).
+ * - `specs_search_chunks`: the chunks of every organisation, counted at start and then hourly through
+ *   `db.system('specs.search.count')` (one count, no label). A failed count keeps the last value.
+ */
+import type { Db } from '@nexgile/db'
+import type { JobRegistry } from '../../jobs/registry.ts'
+import type { Lifecycle } from '../../lifecycle.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { Gauge } from '../../observability/metrics.ts'
+import { addWrites, indexDocument, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
+
+export const SEARCH_VERIFY_JOB = 'specs.search.verify'
+export const SEARCH_VERIFY_EVERY_SECONDS = 600
+/** How far back the verify job looks. */
+export const SEARCH_VERIFY_WINDOW_MS = 3_600_000
+export const SEARCH_CHUNKS_SAMPLE_MS = 3_600_000
+
+export interface SearchVerified {
+  organisations: number
+  /** Objects read and compared. */
+  objects: number
+  /** Objects whose chunks differed from their source (now fixed). */
+  fixed: number
+  write: IndexWrite
+}
+
+/** Indexes again what changed in the window ending at `nowMs`; see the file comment. */
+export async function verifySearchIndex(db: Db, nowMs: number): Promise<SearchVerified> {
+  const since = new Date(nowMs - SEARCH_VERIFY_WINDOW_MS)
+  const orgs = await db.system(
+    'specs.search.verify',
+    (tx) => tx.named('specs.search.verify.orgs')<{ orgId: string }>`
+      select org_id as "orgId" from spec_documents where updated_at >= ${since}
+      union select org_id from spec_comment_threads where updated_at >= ${since}
+      union select org_id from spec_comments where created_at >= ${since} or edited_at >= ${since} or deleted_at >= ${since}
+      union select org_id from work_items where updated_at >= ${since}
+      union select org_id from specs where updated_at >= ${since}
+      order by 1`,
+    { name: 'specs.search.verify.orgs' },
+  )
+  const out: SearchVerified = { organisations: orgs.length, objects: 0, fixed: 0, write: NO_WRITE }
+  for (const { orgId } of orgs) {
+    const changed = await db.withOrg(
+      orgId,
+      (tx) => tx.named('specs.search.verify.changed')<{ type: 'document' | 'thread' | 'work_item'; id: string }>`
+        select 'document' as type, d.id from spec_documents d
+        left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+        where d.org_id = ${orgId} and (d.updated_at >= ${since} or s.updated_at >= ${since})
+        union
+        select 'thread', t.id from spec_comment_threads t
+        join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
+        left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+        where t.org_id = ${orgId} and (t.updated_at >= ${since} or d.updated_at >= ${since} or s.updated_at >= ${since}
+          or exists (select 1 from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id
+                     and (c.created_at >= ${since} or c.edited_at >= ${since} or c.deleted_at >= ${since})))
+        union
+        select 'work_item', w.id from work_items w
+        left join specs s on s.org_id = w.org_id and s.id = w.spec_id
+        where w.org_id = ${orgId} and (w.updated_at >= ${since} or s.updated_at >= ${since})
+        order by 1, 2`,
+      { name: 'specs.search.verify.changed' },
+    )
+    // one transaction per object keeps locks short; the indexer locks the object itself
+    for (const object of changed) {
+      const write = await db.withOrg(
+        orgId,
+        (tx) => (object.type === 'document' ? indexDocument(tx, object.id) : object.type === 'thread' ? indexThread(tx, object.id) : indexWorkItem(tx, object.id)),
+        { name: 'specs.search.verify.index' },
+      )
+      out.objects += 1
+      if (wrote(write) > 0) out.fixed += 1
+      out.write = addWrites(out.write, write)
+    }
+  }
+  return out
+}
+
+export function registerSearchJobs(registry: JobRegistry): void {
+  if (registry.has(SEARCH_VERIFY_JOB)) return
+  registry.register(SEARCH_VERIFY_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: SEARCH_VERIFY_EVERY_SECONDS },
+    maxAttempts: 3,
+    async handler(_payload, ctx) {
+      const v = await verifySearchIndex(ctx.db, ctx.now().getTime())
+      const log = v.fixed > 0 ? ctx.log.warn.bind(ctx.log) : ctx.log.info.bind(ctx.log)
+      log('Search index verified', { event: 'specs.search.verified', organisations: v.organisations, objects: v.objects, objects_fixed: v.fixed, chunks_inserted: v.write.inserted, chunks_updated: v.write.updated, chunks_deleted: v.write.deleted })
+    },
+  })
+}
+
+export async function countSearchChunks(db: Pick<Db, 'system'>): Promise<number> {
+  const rows = await db.system('specs.search.count', (tx) => tx.named('specs.search.count')<{ n: number }>`select count(*)::float8 as n from spec_search_chunks`)
+  return Number(rows[0]?.n ?? 0)
+}
+
+export function startSearchChunksGauge(input: { db: Pick<Db, 'system'>; gauge: Pick<Gauge, 'set'>; lifecycle: Pick<Lifecycle, 'onShutdown'>; logger: Pick<Logger, 'warn'>; intervalMs?: number }): { sample(): Promise<void>; stop(): void } {
+  let running: Promise<void> | null = null
+  const sample = (): Promise<void> =>
+    (running ??= (async () => {
+      try {
+        input.gauge.set(await countSearchChunks(input.db))
+      } catch (err) {
+        input.logger.warn('Search chunks could not be counted', { event: 'specs.search.chunks_count_failed', err })
+      } finally {
+        running = null
+      }
+    })())
+  const timer = setInterval(() => void sample(), input.intervalMs ?? SEARCH_CHUNKS_SAMPLE_MS)
+  ;(timer as { unref?: () => void }).unref?.()
+  void sample()
+  const stop = () => clearInterval(timer)
+  input.lifecycle.onShutdown('specs_search_chunks sampler', async () => stop())
+  return { sample, stop }
+}

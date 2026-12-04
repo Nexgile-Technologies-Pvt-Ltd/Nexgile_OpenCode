@@ -1,0 +1,789 @@
+/**
+ * SAG-09 M1 on PostgreSQL: Ask the agent's chats from the routes to the records, the citations, the proposals and the
+ * person's data. The routes run in a real app of the test world; the runner side (M2) is a recording `startTurn` and
+ * `stopTurn`, and the tests end turns with `finishTurn` as the runner's events will. SPC-02's co-editing service applies
+ * the suggestions of Suggest this change.
+ *
+ * Covers the test plan of #433 for M1: personal visibility (another member and another organisation get 404, the same
+ * as a chat that does not exist), starting a chat on a document, the list and its cursor, send (the question and a
+ * streaming answer, the title, `turn_in_progress`, idempotency, the text limits), a turn without a runner
+ * (`runner_unavailable`), finishing a turn (citations only to what the person reads, markers removed, proposals checked
+ * and numbered, the audit row, the usage meter), cancel and delete, apply (work items, Suggest this change with a change
+ * that is not in the document, a second press, a viewer's 403, the kill switch of agent drafting), the limits (a full
+ * chat, the person's daily turns, the organisation's daily cost shared with agent jobs), the kill switch
+ * `specs.agent_chat`, retention, the OPS-07 deletion step and the personal export, the internal agent token (issue,
+ * verify, revoke, expiry, scope and life limits, hidden from Connected apps), and that no question, answer or token
+ * reaches a log line or an audit row.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, SentAgentChatMessage } from '@nexgile/platform-client'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
+import { INTERNAL_AGENT_CLIENT_ID, issueInternalAgentToken, revokeInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
+import { listGrants } from '../../../modules/oauth/grants.ts'
+import type { ExportPartContext } from '../../../privacy/export-job.ts'
+import { WebSocketRouteRegistry } from '../../../server.ts'
+import { startCollab, type CollabService } from '../../collab/index.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { agentChatEnvOf, configureAgentChat } from '../env.ts'
+import { agentChatsPersonalPart, deleteAgentChatsOf, purgeAgentChats } from '../privacy.ts'
+import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
+
+setDefaultTimeout(30_000)
+
+const REQUIREMENTS = [
+  '# Requirements Document: Sign-in',
+  '',
+  '## Introduction',
+  '',
+  'Sign-in takes one step today.',
+  '',
+  '## Requirements',
+  '',
+  '### Requirement 1: Two steps',
+  '',
+  'The system SHALL ask for a one-time code after the password.',
+  '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the code is wrong THEN the system SHALL say **so** and ask again',
+  '',
+].join('\n')
+const COMMIT = 'a'.repeat(40)
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let api: WorldApp
+/** The app whose dependencies the chat environment uses (its metrics). */
+let envApp: WorldApp
+let collab: CollabService
+let env: AgentChatEnv
+let sctx: SpecsContext
+let A = ''
+let B = ''
+let projectId = ''
+let otherProjectId = ''
+let specId = ''
+let docId = ''
+let otherDocId = ''
+let knowledgeId = ''
+let repoFullName = ''
+const apps: WorldApp[] = []
+const P = {} as Record<'owner' | 'editor' | 'editor2' | 'viewer' | 'outsider' | 'limits' | 'cost', Person>
+const flag = { on: true }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
+const cfg: SpecsAgentConfig = { ...DEFAULTS }
+const started: AgentChatTurnStart[] = []
+const stopped: Array<{ chatId: string; messageId: string }> = []
+let runnerOn = true
+
+/** Texts that must never be in a log line or an audit row. */
+const secretTexts: string[] = []
+const kept = (text: string) => (secretTexts.push(text), text)
+
+const collabConfig = (base: SpecsCollabConfig): SpecsCollabConfig => ({ ...base, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300, versionsAutoIdleSeconds: 3600, versionsAutoMaxSeconds: 3600 })
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'agc')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  P.editor2 = await w.signIn(`agc-editor2-${Date.now().toString(36)}@a.test`)
+  P.limits = await w.signIn(`agc-limits-${Date.now().toString(36)}@a.test`)
+  P.cost = await w.signIn(`agc-cost-${Date.now().toString(36)}@a.test`)
+  for (const p of [P.editor2, P.limits, P.cost]) await addMember(w, A, p, 'editor')
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS }, now: () => w.clock.now }
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+
+  const installationId = Bun.randomUUIDv7()
+  const gitRepositoryId = Bun.randomUUIDv7()
+  const now = new Date(w.clock.now)
+  repoFullName = `Acme-${Date.now().toString(36)}/App`
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${installationId}, ${A}, 'github', ${String(Date.now())}, 'acme', 'organization', 'selected', ${{ contents: 'read' }}::jsonb, ${P.owner.userId}, ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${gitRepositoryId}, ${A}, ${installationId}, 'github', ${String(Date.now() + 1)}, ${repoFullName}, 'main', true, ${`https://github.test/${repoFullName}`}, ${`https://github.test/${repoFullName}.git`}, ${now}, ${now})`
+
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name: 'Ask the agent', key: 'AGC', description: 'SAG-09', visibility: 'private' })
+      projectId = project.id
+      for (const p of [P.editor, P.editor2, P.limits, P.cost]) await putMember(tx, sctx, actor, project.id, p.userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
+      const made = await createSpec(tx, sctx, actor, project.id, { name: 'Sign-in', type: 'feature', markdown: { requirements: REQUIREMENTS } })
+      specId = made.spec.id
+      docId = made.documents.find((d) => d.kind === 'requirements')!.id
+      await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId })
+      const other = await createProject(tx, sctx, actor, { name: 'Private other', key: 'AGO', description: 'SAG-09', visibility: 'private' })
+      otherProjectId = other.id
+      const otherSpec = await createSpec(tx, sctx, actor, other.id, { name: 'Billing', type: 'feature', markdown: { requirements: '# Requirements Document: Billing\n' } })
+      otherDocId = otherSpec.documents.find((d) => d.kind === 'requirements')!.id
+    },
+    { userId: P.owner.userId },
+  )
+  knowledgeId = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, created_by) values (${knowledgeId}, ${A}, ${projectId}, 'Glossary.md', 'note', 'ready', ${P.owner.userId})`
+
+  api = w.app()
+  apps.push(api)
+  collab = await startCollab({
+    db: w.t.db,
+    config: collabConfig(api.config.specsCollab),
+    logger: w.deps.logger,
+    authenticator: api.deps.authenticator,
+    audit: w.deps.auditSink,
+    now: () => w.clock.now,
+    webSockets: new WebSocketRouteRegistry(),
+    flags: w.deps.flags,
+  })
+  envApp = api
+  const base = agentChatEnvOf(api.deps)
+  env = {
+    ...base,
+    config: cfg,
+    now: () => w.clock.now,
+    flagEnabled: () => flag.on,
+    get startTurn() {
+      return runnerOn ? (t: AgentChatTurnStart) => void started.push(t) : undefined
+    },
+    stopTurn: async (t) => void stopped.push({ chatId: t.chatId, messageId: t.messageId }),
+  }
+  configureAgentChat(env)
+}, 120_000)
+
+afterAll(async () => {
+  configureAgentChat(null)
+  await collab?.close()
+  // No question, answer or token text in a log line or an audit row
+  const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
+  const audit = ((await w.t.admin`select details::text as t from audit_events where action like 'specs.agent_chat.%'`) as Array<{ t: string }>).map((r) => r.t).join('\n')
+  const leaks = secretTexts.filter((s) => logs.includes(s) || audit.includes(s))
+  await w?.close()
+  expect(leaks).toEqual([])
+}, 60_000)
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+// Each test gets a fresh app, so the route rules (20 messages a minute per person) count only its own requests
+beforeEach(() => {
+  api = w.app()
+  apps.push(api)
+})
+
+const chatsPath = (orgId = A, project = projectId) => `/api/v1/orgs/${orgId}/spec-projects/${project}/agent-chats`
+const chatPath = (id: string, orgId = A) => `/api/v1/orgs/${orgId}/agent-chats/${id}`
+
+async function newChat(who: Person, context?: { documentId: string }, app = api): Promise<string> {
+  const res = await app.call(who, 'POST', chatsPath(), context ? { context } : {})
+  if (res.status !== 201) throw new Error(`create answered ${res.status} ${res.text}`)
+  return res.body.chat.id as string
+}
+
+async function send(who: Person, chatId: string, text: string, headers?: Record<string, string>, app = api): Promise<Answer> {
+  return app.call(who, 'POST', `${chatPath(chatId)}/messages`, { text }, headers)
+}
+
+async function sent(who: Person, chatId: string, text: string): Promise<SentAgentChatMessage> {
+  const res = await send(who, chatId, text)
+  if (res.status !== 202) throw new Error(`send answered ${res.status} ${res.text}`)
+  return SentAgentChatMessage.parse(res.body)
+}
+
+async function detail(who: Person, chatId: string): Promise<AgentChatDetail> {
+  const res = await api.call(who, 'GET', chatPath(chatId))
+  if (res.status !== 200) throw new Error(`get answered ${res.status} ${res.text}`)
+  return AgentChatDetail.parse(res.body)
+}
+
+/** A chat of `who` whose last answer ended `done` with `text` (the runner's whole answer). */
+async function answered(who: Person, text: string, opts: { question?: string; costUsd?: number; commits?: Map<string, string>; context?: { documentId: string } } = {}) {
+  const chatId = await newChat(who, opts.context)
+  const s = await sent(who, chatId, opts.question ?? 'What does sign-in need?')
+  const done = await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text, usage: { model: 'deepseek-chat', costUsd: opts.costUsd ?? 0.01, toolCalls: 3 }, ...(opts.commits ? { commits: opts.commits } : {}) })
+  if (!done) throw new Error('the turn did not finish')
+  return { chatId, messageId: s.messageId, message: done.message }
+}
+
+const proposalsBlock = (proposals: unknown[]) => `\n\n\`\`\`json\n${JSON.stringify({ proposals })}\n\`\`\`\n`
+
+const auditRows = async (action: string, chatId: string) =>
+  (await w.t.admin`select details from audit_events where action = ${action} and target_id = ${chatId} order by occurred_at`) as Array<{ details: Record<string, unknown> }>
+
+// ── start, read, list ───────────────────────────────────────────────────────
+
+describe('starting and reading chats', () => {
+  test('a member starts a chat on a document of the project; it is empty, titled "" and not streaming', async () => {
+    const res = await api.call(P.editor, 'POST', chatsPath(), { context: { documentId: docId } })
+    expect(res.status).toBe(201)
+    expect(res.body.chat).toMatchObject({ projectId, title: '', context: { documentId: docId }, messageCount: 0, streaming: false })
+    const got = await detail(P.editor, res.body.chat.id)
+    expect(got.messages).toEqual([])
+  })
+
+  test('a viewer may ask too (specs.project.view)', async () => {
+    expect((await api.call(P.viewer, 'POST', chatsPath(), {})).status).toBe(201)
+  })
+
+  test("a document of another project, one the person cannot read, or a project that is not there is refused", async () => {
+    const other = await api.call(P.owner, 'POST', chatsPath(), { context: { documentId: otherDocId } })
+    expect([other.status, other.body.error.code, other.body.error.details?.[0]?.path]).toEqual([400, 'validation_failed', 'body.context.documentId'])
+    const unknown = await api.call(P.editor, 'POST', chatsPath(), { context: { documentId: Bun.randomUUIDv7() } })
+    expect(unknown.status).toBe(400)
+    expect((await api.call(P.editor, 'POST', chatsPath(A, Bun.randomUUIDv7()), {})).status).toBe(404)
+    // the editor is no member of the other private project
+    expect((await api.call(P.editor, 'POST', chatsPath(A, otherProjectId), {})).status).toBe(404)
+  })
+
+  test("chats are personal: another member, an admin of the organisation and another organisation get 404, as for a chat that is not there", async () => {
+    const chatId = await newChat(P.editor)
+    const unknown = Bun.randomUUIDv7()
+    for (const who of [P.editor2, P.viewer, P.outsider]) {
+      for (const [method, suffix, body] of [
+        ['GET', '', undefined],
+        ['POST', '/messages', { text: 'Let me in' }],
+        ['POST', '/cancel', undefined],
+        ['DELETE', '', undefined],
+        ['POST', `/messages/${Bun.randomUUIDv7()}/apply`, { proposalId: 'p1' }],
+      ] as const) {
+        const theirs = await api.call(who, method, `${chatPath(chatId)}${suffix}`, body)
+        const none = await api.call(who, method, `${chatPath(unknown)}${suffix}`, body)
+        expect({ who: who.email, method, suffix, status: theirs.status }).toEqual({ who: who.email, method, suffix, status: 404 })
+        expect(theirs.body.error.code).toBe(none.body.error.code)
+        expect(theirs.body.error.message).toBe(none.body.error.message)
+      }
+      expect((await api.call(who, 'GET', chatPath(chatId, B))).status).toBe(404)
+    }
+    // the organisation's owner does not see it either
+    expect((await api.call(P.owner, 'GET', chatPath(chatId))).status).toBe(404)
+    const listed = await api.call(P.editor2, 'GET', chatsPath())
+    expect(listed.body.items.some((x: { id: string }) => x.id === chatId)).toBe(false)
+    // the owner's own read works
+    expect((await detail(P.editor, chatId)).chat.id).toBe(chatId)
+  })
+
+  test('signed out, every chat route answers 401', async () => {
+    const chatId = await newChat(P.editor)
+    for (const [method, path, body] of [
+      ['GET', chatsPath(), undefined],
+      ['POST', chatsPath(), {}],
+      ['GET', chatPath(chatId), undefined],
+      ['POST', `${chatPath(chatId)}/messages`, { text: 'hi' }],
+      ['POST', `${chatPath(chatId)}/cancel`, undefined],
+      ['DELETE', chatPath(chatId), undefined],
+      ['POST', `${chatPath(chatId)}/messages/${Bun.randomUUIDv7()}/apply`, { proposalId: 'p1' }],
+    ] as const) {
+      expect({ method, path, status: (await api.call(null, method, path, body)).status }).toEqual({ method, path, status: 401 })
+    }
+  })
+
+  test('the list: newest first, one document only, page by page with a cursor; a cursor of something else is refused', async () => {
+    const mine = []
+    for (let i = 0; i < 3; i++) {
+      w.clock.now += 1000
+      mine.push(await newChat(P.editor2, i === 1 ? { documentId: docId } : undefined))
+    }
+    const all = await api.call(P.editor2, 'GET', `${chatsPath()}?limit=100`)
+    expect(all.status).toBe(200)
+    const ids = all.body.items.map((x: { id: string }) => x.id)
+    expect(ids.slice(0, 3)).toEqual([...mine].reverse())
+    const onDoc = await api.call(P.editor2, 'GET', `${chatsPath()}?documentId=${docId}`)
+    expect(onDoc.body.items.map((x: { id: string }) => x.id)).toEqual([mine[1]])
+    const first = await api.call(P.editor2, 'GET', `${chatsPath()}?limit=1`)
+    expect(first.body.items.map((x: { id: string }) => x.id)).toEqual([mine[2]])
+    expect(typeof first.body.nextCursor).toBe('string')
+    const second = await api.call(P.editor2, 'GET', `${chatsPath()}?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`)
+    expect(second.body.items.map((x: { id: string }) => x.id)).toEqual([mine[1]])
+    const bad = await api.call(P.editor2, 'GET', `${chatsPath()}?cursor=not-a-cursor`)
+    expect([bad.status, bad.body.error.details?.[0]?.path]).toEqual([400, 'query.cursor'])
+  })
+})
+
+// ── send ────────────────────────────────────────────────────────────────────
+
+describe('sending a message', () => {
+  test('202: the question is stored done and the answer streams; the runner is handed the turn; the title is the first question', async () => {
+    const chatId = await newChat(P.editor, { documentId: docId })
+    const question = kept(`Why does sign-in   need\ntwo steps? ${Bun.randomUUIDv7()}`)
+    const before = started.length
+    const s = await sent(P.editor, chatId, question)
+    expect(s.question).toMatchObject({ role: 'person', status: 'done', text: question })
+    expect(s.answer).toMatchObject({ id: s.messageId, role: 'agent', status: 'streaming', text: '', errorCode: null })
+    expect(started.length).toBe(before + 1)
+    expect(started.at(-1)).toMatchObject({ orgId: A, projectId, chatId, userId: P.editor.userId, questionId: s.question.id, messageId: s.messageId, maxCostUsd: 0.5 })
+    const got = await detail(P.editor, chatId)
+    expect(got.chat).toMatchObject({ title: question.replace(/\s+/g, ' '), messageCount: 2, streaming: true })
+    expect(got.messages.map((m) => [m.role, m.status])).toEqual([
+      ['person', 'done'],
+      ['agent', 'streaming'],
+    ])
+  })
+
+  test('a second message while the answer streams: 409 turn_in_progress; after it ends, the next goes through and the title stays', async () => {
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'First question')
+    const again = await send(P.editor, chatId, 'Second question')
+    expect([again.status, again.body.error.code]).toEqual([409, 'turn_in_progress'])
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'An answer.' })
+    const next = await sent(P.editor, chatId, 'Second question')
+    expect(next.answer.status).toBe('streaming')
+    expect((await detail(P.editor, chatId)).chat.title).toBe('First question')
+    await finishTurn(env, { orgId: A, messageId: next.messageId, status: 'canceled' })
+  })
+
+  test('two sends at once: one streams, the other is 409', async () => {
+    const chatId = await newChat(P.editor)
+    const [a, b] = await Promise.all([send(P.editor, chatId, 'One'), send(P.editor, chatId, 'Two')])
+    expect([a.status, b.status].sort()).toEqual([202, 409])
+    const streaming = (await detail(P.editor, chatId)).messages.filter((m) => m.status === 'streaming')
+    expect(streaming).toHaveLength(1)
+    await finishTurn(env, { orgId: A, messageId: streaming[0]!.id, status: 'canceled' })
+  })
+
+  test('the same Idempotency-Key twice: one question, one turn, the same answer id', async () => {
+    const chatId = await newChat(P.editor)
+    const key = Bun.randomUUIDv7()
+    const before = started.length
+    const a = await send(P.editor, chatId, 'Only once', { 'idempotency-key': key })
+    const b = await send(P.editor, chatId, 'Only once', { 'idempotency-key': key })
+    expect([a.status, b.status]).toEqual([202, 202])
+    expect(b.body.messageId).toBe(a.body.messageId)
+    expect(started.length).toBe(before + 1)
+    expect((await detail(P.editor, chatId)).messages).toHaveLength(2)
+    await finishTurn(env, { orgId: A, messageId: a.body.messageId, status: 'canceled' })
+  })
+
+  test('empty, blank and over-long questions are 400 validation_failed; 4,000 emoji are one character each', async () => {
+    const chatId = await newChat(P.editor)
+    for (const text of ['', '  \n ', 'a'.repeat(AGENT_CHAT_LIMITS.messageChars + 1), '😀'.repeat(AGENT_CHAT_LIMITS.messageChars + 1)]) {
+      const res = await send(P.editor, chatId, text)
+      expect({ len: text.length, status: res.status, code: res.body.error?.code }).toEqual({ len: text.length, status: 400, code: 'validation_failed' })
+    }
+    const emoji = await sent(P.editor, chatId, '😀'.repeat(AGENT_CHAT_LIMITS.messageChars))
+    expect([...emoji.question.text].length).toBe(AGENT_CHAT_LIMITS.messageChars)
+    await finishTurn(env, { orgId: A, messageId: emoji.messageId, status: 'canceled' })
+  })
+
+  test('without a runner the answer ends failed / runner_unavailable at once, and costs nothing', async () => {
+    runnerOn = false
+    try {
+      const chatId = await newChat(P.editor)
+      const s = await sent(P.editor, chatId, 'Is anyone there?')
+      expect(s.answer).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable' })
+      const usage = (await w.t.admin`select count(*)::int as n from usage_events where idempotency_key = ${`agent-chat-turn:${s.messageId}`}`) as Array<{ n: number }>
+      expect(usage[0]!.n).toBe(0)
+      // the chat takes the next question
+      expect((await send(P.editor, chatId, 'Again?')).status).toBe(202)
+    } finally {
+      runnerOn = true
+    }
+  })
+})
+
+// ── finishing a turn ────────────────────────────────────────────────────────
+
+describe('an answer that ends', () => {
+  test('citations lead only to what the person may read; other markers leave the text; proposals are checked and numbered', async () => {
+    const secretAnswer = kept(`Sign-in asks for a code ${Bun.randomUUIDv7()}`)
+    const text = [
+      `${secretAnswer} [doc:${docId}#requirement-1-two-steps] and [doc:${docId}#no-such-heading].`,
+      `Not for you: [doc:${otherDocId}]. Not there: [doc:${Bun.randomUUIDv7()}].`,
+      `Glossary [kb:${knowledgeId}#terms], unknown file [kb:${Bun.randomUUIDv7()}].`,
+      `Code [code:${repoFullName.toLowerCase()}/src/login.ts:42], another repository [code:someone/else/src/a.ts:1].`,
+    ].join('\n')
+    const proposals = [
+      { kind: 'suggestion', documentId: docId, summary: 'Say two steps', changes: [{ find: 'Sign-in takes one step today.', replace: 'Sign-in takes two steps.' }] },
+      { kind: 'suggestion', documentId: otherDocId, summary: 'Not readable', changes: [{ find: 'Billing', replace: 'Payments' }] },
+      { kind: 'work_items', summary: 'Track it', specId, items: [{ title: 'Ask for the code', purpose: 'Second step', type: 'task' }, { title: 'Rate-limit codes' }] },
+      { kind: 'work_items', summary: 'Wrong spec', specId: Bun.randomUUIDv7(), items: [{ title: 'Backlog item' }] },
+    ]
+    const { chatId, messageId, message } = await answered(P.editor, text + proposalsBlock(proposals), { commits: new Map([[repoFullName.toLowerCase(), COMMIT]]) })
+    expect(message.status).toBe('done')
+    expect(message.text).not.toContain('```json')
+    expect(message.text).not.toContain(otherDocId)
+    expect(message.text).not.toContain('someone/else')
+    expect(message.text).toContain(`[doc:${docId}#requirement-1-two-steps]`)
+    const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : ['code', c.repository, c.url]))
+    // M3: where the chip leads (a spec document by its spec's slug; a project document would carry its name)
+    expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null })
+    expect(cites).toEqual([
+      ['doc', docId, 'requirement-1-two-steps'],
+      ['doc', docId, null],
+      ['kb', knowledgeId, 'Glossary.md'],
+      ['code', repoFullName, `https://github.test/${repoFullName}/blob/${COMMIT}/src/login.ts#L42`],
+    ])
+    expect(message.proposals.map((p) => [p.id, p.kind, p.kind === 'work_items' ? p.specId : p.documentId])).toEqual([
+      ['p1', 'suggestion', docId],
+      ['p2', 'work_items', specId],
+      ['p3', 'work_items', null],
+    ])
+    expect(message.costUsd).toBe(0.01)
+    // the audit row: counts, never text
+    const rows = await auditRows('specs.agent_chat.turn_finished', chatId)
+    expect(rows.at(-1)!.details).toMatchObject({ chat_id: chatId, message_id: messageId, status: 'done', citation_count: 4, proposal_count: 3, tool_calls: 3, cost_usd: 0.01, tools_unreachable: false })
+    // one usage event for the turn
+    const usage = (await w.t.admin`select meter, quantity::int as quantity from usage_events where idempotency_key = ${`agent-chat-turn:${messageId}`}`) as Array<{ meter: string; quantity: number }>
+    expect(usage).toEqual([{ meter: 'specs.agent_chat_turns', quantity: 1 }])
+    // a second finish changes nothing
+    expect(await finishTurn(env, { orgId: A, messageId, status: 'failed' })).toBeNull()
+  })
+
+  test('a code citation without the commit links the default branch; the person who cannot read a document gets no link to it', async () => {
+    const { message } = await answered(P.editor2, `See [code:${repoFullName}/README.md] and [doc:${otherDocId}#x].`)
+    expect(message.citations.map((c) => (c.kind === 'code' ? c.url : c.kind))).toEqual([`https://github.test/${repoFullName}/blob/main/README.md`])
+    expect(message.text).toBe(`See [code:${repoFullName}/README.md] and.`)
+  })
+
+  test('a failed answer keeps its text and proposals are not read from it', async () => {
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Go')
+    const done = await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'failed', errorCode: 'cost_limit', text: `Half an answer${proposalsBlock([{ kind: 'work_items', summary: 's', items: [{ title: 't' }] }])}`, usage: { costUsd: 0.5 } })
+    expect(done!.message).toMatchObject({ status: 'failed', errorCode: 'cost_limit', proposals: [] })
+    expect(done!.message.text).toContain('Half an answer')
+  })
+})
+
+// ── cancel and delete ───────────────────────────────────────────────────────
+
+describe('stop and delete', () => {
+  test('Stop ends the streaming answer canceled and tells the runner; with nothing streaming it says so', async () => {
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Long question')
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'partial' }).then(() => undefined)
+    const s2 = await sent(P.editor, chatId, 'Another')
+    const res = await api.call(P.editor, 'POST', `${chatPath(chatId)}/cancel`)
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ canceled: true, message: { id: s2.messageId, status: 'canceled', errorCode: null } })
+    expect(stopped.at(-1)).toEqual({ chatId, messageId: s2.messageId })
+    const again = await api.call(P.editor, 'POST', `${chatPath(chatId)}/cancel`)
+    expect(again.body).toEqual({ canceled: false, message: null })
+  })
+
+  test('Delete: a streaming answer is canceled, the chat is gone for its owner (404) and audited with its message count', async () => {
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Delete me')
+    const res = await api.call(P.editor, 'DELETE', chatPath(chatId))
+    expect(res.status).toBe(204)
+    expect(stopped.at(-1)).toEqual({ chatId, messageId: s.messageId })
+    expect((await api.call(P.editor, 'GET', chatPath(chatId))).status).toBe(404)
+    expect((await api.call(P.editor, 'DELETE', chatPath(chatId))).status).toBe(404)
+    const listed = await api.call(P.editor, 'GET', `${chatsPath()}?limit=100`)
+    expect(listed.body.items.some((x: { id: string }) => x.id === chatId)).toBe(false)
+    expect((await auditRows('specs.agent_chat.deleted', chatId)).map((r) => r.details.message_count)).toEqual([2])
+  })
+})
+
+// ── apply ───────────────────────────────────────────────────────────────────
+
+describe('applying a proposal', () => {
+  const apply = (who: Person, chatId: string, messageId: string, proposalId: string) => api.call(who, 'POST', `${chatPath(chatId)}/messages/${messageId}/apply`, { proposalId })
+
+  test('Create makes the work items in the spec, records them on the proposal, and a second press is 409 proposal_applied', async () => {
+    const { chatId, messageId } = await answered(P.editor, `Two items${proposalsBlock([{ kind: 'work_items', summary: 'Track it', specId, items: [{ title: 'Ask for the code', purpose: 'Second step', type: 'task' }, { title: 'Rate-limit codes' }] }])}`)
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    const made = res.body.proposal.applied.workItems as Array<{ id: string; key: string }>
+    expect(made.map((m) => m.key)).toHaveLength(2)
+    const items = (await w.t.admin`select title, spec_id from work_items where id = any(${`{${made.map((m) => m.id).join(',')}}`}::uuid[]) order by title`) as Array<{ title: string; spec_id: string }>
+    expect(items).toEqual([
+      { title: 'Ask for the code', spec_id: specId },
+      { title: 'Rate-limit codes', spec_id: specId },
+    ])
+    const refs = (await w.t.admin`select distinct source_ref from work_item_events where item_id = ${made[0]!.id} and field = 'created'`) as Array<{ source_ref: string }>
+    expect(refs.map((r) => r.source_ref)).toEqual([`agent-chat:${chatId}`])
+    const again = await apply(P.editor, chatId, messageId, 'p1')
+    expect([again.status, again.body.error.code]).toEqual([409, 'proposal_applied'])
+    expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => [r.details.kind, r.details.count])).toEqual([['work_items', 2]])
+    // a proposal that is not there, or an answer of another chat
+    expect((await apply(P.editor, chatId, messageId, 'p9')).status).toBe(404)
+    const other = await newChat(P.editor)
+    expect((await apply(P.editor, other, messageId, 'p1')).status).toBe(404)
+  })
+
+  test('a viewer may ask but neither Suggest this change nor Create: 403, and the proposals stay open', async () => {
+    const { chatId, messageId } = await answered(
+      P.viewer,
+      `Two proposals${proposalsBlock([
+        { kind: 'suggestion', documentId: docId, summary: 's', changes: [{ find: 'Sign-in takes', replace: 'Signing in takes' }] },
+        { kind: 'work_items', summary: 's', items: [{ title: 'Not for viewers' }] },
+      ])}`,
+    )
+    for (const id of ['p1', 'p2']) expect({ id, status: (await apply(P.viewer, chatId, messageId, id)).status }).toEqual({ id, status: 403 })
+    expect((await detail(P.viewer, chatId)).messages[1]!.proposals.map((p) => p.applied)).toEqual([null, null])
+  })
+
+  test('Suggest this change makes agent suggestions for the changes found once; one not found is skipped', async () => {
+    const { chatId, messageId } = await answered(
+      P.editor,
+      `Change it${proposalsBlock([{ kind: 'suggestion', documentId: docId, summary: 'Two steps', changes: [{ find: 'Sign-in takes one step today.', replace: 'Sign-in takes two steps.' }, { find: 'Text that is not in the document', replace: 'x' }] }])}`,
+    )
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    const applied = res.body.proposal.applied as { suggestionIds: string[]; skipped: number }
+    expect([applied.suggestionIds.length, applied.skipped]).toEqual([1, 1])
+    const rows = (await w.t.admin`select source, source_ref, author_user_id from spec_suggestions where id = ${applied.suggestionIds[0]!}`) as Array<{ source: string; source_ref: unknown; author_user_id: string }>
+    // SPC-04 keeps an agent suggestion's details as its source_ref; the suggestion list shows `agentChatId`
+    expect(rows).toEqual([{ source: 'agent', source_ref: { agentChatId: chatId }, author_user_id: P.editor.userId }])
+    const listed = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${docId}/suggestions`)
+    expect(listed.body.items.find((x: { id: string }) => x.id === applied.suggestionIds[0])).toMatchObject({ source: 'agent', sourceRef: { agentChatId: chatId } })
+    expect((await apply(P.editor, chatId, messageId, 'p1')).status).toBe(409)
+  })
+
+  test('a change copied from the Markdown (a list item\'s number, a heading\'s #s, bold markers) is found in the text', async () => {
+    const { chatId, messageId } = await answered(
+      P.editor,
+      `Mark it${proposalsBlock([
+        {
+          kind: 'suggestion',
+          documentId: docId,
+          summary: 'Say it plainly',
+          changes: [
+            { find: '1. WHEN the code is wrong THEN the system SHALL say **so** and ask again', replace: '1. WHEN the code is wrong THEN the system SHALL say **so** and ask for a new code' },
+            { find: '#### Acceptance Criteria', replace: '#### Acceptance criteria' },
+          ],
+        },
+      ])}`,
+    )
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    const applied = res.body.proposal.applied as { suggestionIds: string[]; skipped: number }
+    expect([applied.suggestionIds.length, applied.skipped]).toEqual([2, 0])
+    const rows = (await w.t.admin`select id, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds.join(',')}}`}::uuid[])`) as Array<{ id: string; text: string | null }>
+    // the markers are not in the suggested text either
+    expect(rows.map((r) => r.text).sort()).toEqual(['Acceptance criteria', 'WHEN the code is wrong THEN the system SHALL say so and ask for a new code'])
+  })
+
+  test('when no change is found the refusal answers and the proposal can be pressed again', async () => {
+    const { chatId, messageId } = await answered(P.editor, `Nothing fits${proposalsBlock([{ kind: 'suggestion', documentId: docId, summary: 's', changes: [{ find: 'Nowhere in the text', replace: 'x' }] }])}`)
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect([res.status, res.body.error.code]).toEqual([409, 'anchor_not_found'])
+    expect((await detail(P.editor, chatId)).messages[1]!.proposals[0]!.applied).toBeNull()
+  })
+
+  test('with specs.agent_drafting off, Suggest this change is refused and nothing is marked', async () => {
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.agent_drafting', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const offEnv: AgentChatEnv = { ...env, suggestions: { ...env.suggestions, flagEnabled: (key, ctx) => flags.isEnabled(key, ctx) } }
+    configureAgentChat(offEnv)
+    try {
+      const { chatId, messageId } = await answered(P.editor, `Change${proposalsBlock([{ kind: 'suggestion', documentId: docId, summary: 's', changes: [{ find: 'Sign-in takes', replace: 'Signing in takes' }] }])}`)
+      const res = await apply(P.editor, chatId, messageId, 'p1')
+      expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
+      expect((await detail(P.editor, chatId)).messages[1]!.proposals[0]!.applied).toBeNull()
+    } finally {
+      configureAgentChat(env)
+      flags.stop?.()
+    }
+  })
+})
+
+// ── limits ──────────────────────────────────────────────────────────────────
+
+describe('limits', () => {
+  test('a chat of 199 messages has no room for a question and its answer: 409 chat_full', async () => {
+    const chatId = await newChat(P.limits)
+    await w.t.admin`
+      insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at, finished_at)
+      select gen_random_uuid(), ${A}, ${chatId}, 'person', 'filler', 'done', now(), now() from generate_series(1, 199)`
+    const res = await send(P.limits, chatId, 'One more?')
+    expect([res.status, res.body.error.code, res.body.error.details?.max]).toEqual([409, 'chat_full', 200])
+  })
+
+  test("the person's daily answers: 429 with Retry-After to the next UTC midnight; deleted chats count", async () => {
+    cfg.chatTurnsPerPersonPerDay = 2
+    try {
+      const a = await newChat(P.limits)
+      const s1 = await sent(P.limits, a, 'One')
+      await finishTurn(env, { orgId: A, messageId: s1.messageId, status: 'done', text: 'ok' })
+      const s2 = await sent(P.limits, a, 'Two')
+      await finishTurn(env, { orgId: A, messageId: s2.messageId, status: 'done', text: 'ok' })
+      expect((await api.call(P.limits, 'DELETE', chatPath(a))).status).toBe(204)
+      const b = await newChat(P.limits)
+      const res = await send(P.limits, b, 'Three')
+      expect([res.status, res.body.error.code]).toEqual([429, 'rate_limited'])
+      const retry = Number(res.headers.get('retry-after'))
+      const midnight = Math.ceil((w.clock.now + 1) / 86_400_000) * 86_400_000
+      expect(Math.abs(retry - Math.ceil((midnight - w.clock.now) / 1000))).toBeLessThanOrEqual(1)
+      // another person is not limited by it
+      expect((await send(P.editor2, await newChat(P.editor2), 'Mine')).status).toBe(202)
+    } finally {
+      cfg.chatTurnsPerPersonPerDay = DEFAULTS.chatTurnsPerPersonPerDay
+    }
+  })
+
+  test("the organisation's daily agent cost: a streaming answer reserves its cap; past the limit 402 quota_exceeded", async () => {
+    const spentRows = (await w.t.admin`select coalesce(sum(cost_usd), 0)::float8 as s from spec_agent_chat_messages where org_id = ${A} and role = 'agent' and finished_at >= date_trunc('day', now() at time zone 'utc')`) as Array<{ s: number }>
+    const streamingRows = (await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where org_id = ${A} and status = 'streaming'`) as Array<{ n: number }>
+    // room for exactly one more reservation
+    cfg.orgDailyCostUsd = Math.round((spentRows[0]!.s + (streamingRows[0]!.n + 1) * cfg.chatMaxCostUsd + 0.2) * 100) / 100
+    try {
+      const first = await sent(P.cost, await newChat(P.cost), 'Reserve')
+      const res = await send(P.cost, await newChat(P.cost), 'Over')
+      expect([res.status, res.body.error.code, res.body.error.details?.limitKey]).toEqual([402, 'quota_exceeded', 'specs.agent.daily_cost'])
+      // the answer ends, its real cost counts instead of the cap: room again
+      await finishTurn(env, { orgId: A, messageId: first.messageId, status: 'done', text: 'cheap', usage: { costUsd: 0.01 } })
+      const after = await send(P.cost, await newChat(P.cost), 'Now')
+      expect(after.status).toBe(202)
+      await finishTurn(env, { orgId: A, messageId: after.body.messageId, status: 'canceled' })
+    } finally {
+      cfg.orgDailyCostUsd = DEFAULTS.orgDailyCostUsd
+    }
+  })
+})
+
+// ── the kill switch ─────────────────────────────────────────────────────────
+
+describe('the kill switch specs.agent_chat', () => {
+  test('off at the route: starting a chat is 403 feature_disabled', async () => {
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.agent_chat', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const off = w.app({ deps: { flags } })
+    apps.push(off)
+    const res = await off.call(P.editor, 'POST', chatsPath(), {})
+    expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
+    flags.stop?.()
+  })
+
+  test('off in the service: start and send are refused; reading, applying and deleting keep working', async () => {
+    const { chatId, messageId } = await answered(P.editor, `Item${proposalsBlock([{ kind: 'work_items', summary: 's', items: [{ title: 'Still works' }] }])}`)
+    flag.on = false
+    try {
+      expect((await api.call(P.editor, 'POST', chatsPath(), {})).body.error.code).toBe('feature_disabled')
+      const res = await send(P.editor, chatId, 'Blocked')
+      expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
+      expect((await detail(P.editor, chatId)).messages).toHaveLength(2)
+      expect((await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages/${messageId}/apply`, { proposalId: 'p1' })).status).toBe(200)
+      expect((await api.call(P.editor, 'DELETE', chatPath(chatId))).status).toBe(204)
+    } finally {
+      flag.on = true
+    }
+  })
+})
+
+// ── retention, deletion, export ─────────────────────────────────────────────
+
+describe("the person's data", () => {
+  test('the purge removes chats deleted more than 24 hours ago and chats unused for the retention days, with their messages', async () => {
+    const deleted = await newChat(P.editor2)
+    const old = await newChat(P.editor2)
+    const fresh = await newChat(P.editor2)
+    const s = await sent(P.editor2, fresh, 'Keep me')
+    await finishTurn(env, { orgId: A, messageId: s.messageId, status: 'done', text: 'kept' })
+    await api.call(P.editor2, 'DELETE', chatPath(deleted))
+    await w.t.admin`update spec_agent_chats set updated_at = ${new Date(w.clock.now - 181 * 86_400_000)} where id = ${old}`
+    const at = w.clock.now + 25 * 3_600_000
+    const removed = await purgeAgentChats(w.t.db, at, 180)
+    expect(removed).toBeGreaterThanOrEqual(2)
+    const left = (await w.t.admin`select id from spec_agent_chats where id in (${deleted}, ${old}, ${fresh})`) as Array<{ id: string }>
+    expect(left.map((r) => r.id)).toEqual([fresh])
+    const messages = (await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where chat_id = ${fresh}`) as Array<{ n: number }>
+    expect(messages[0]!.n).toBe(2)
+  })
+
+  test("the personal export holds the person's chats that are not deleted, each with its messages, and nobody else's", async () => {
+    const person = await w.signIn(`agc-export-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, person, 'editor')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, person.userId, 'editor'), { userId: P.owner.userId })
+    const { chatId } = await answered(person, `Answer [doc:${docId}]`, { question: 'Export me' })
+    const gone = await newChat(person)
+    await api.call(person, 'DELETE', chatPath(gone))
+    const files: Record<string, unknown> = {}
+    const counts: Record<string, number> = {}
+    const ctx = {
+      exportId: Bun.randomUUIDv7(),
+      kind: 'personal',
+      orgId: null,
+      userId: person.userId,
+      db: w.t.db,
+      archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value), addJson: () => undefined, addText: () => undefined, addStream: () => undefined },
+      count: (name: string, n: number) => void (counts[name] = (counts[name] ?? 0) + n),
+      note: () => undefined,
+      log: w.deps.logger,
+      signal: new AbortController().signal,
+      now: new Date(w.clock.now),
+      deps: {},
+    } as unknown as ExportPartContext
+    await agentChatsPersonalPart(ctx)
+    const chats = files['agent-chats.json'] as Array<{ id: string; userId: string; messages: Array<{ role: string; text: string }> }>
+    expect(chats.map((x) => x.id)).toEqual([chatId])
+    expect(chats[0]!.userId).toBe(person.userId)
+    expect(chats[0]!.messages.map((m) => [m.role, m.text])).toEqual([
+      ['person', 'Export me'],
+      ['agent', `Answer [doc:${docId}]`],
+    ])
+    expect(counts).toEqual({ agentChats: 1, agentChatMessages: 2 })
+  })
+
+  test("the deletion step removes every chat of the person and their messages", async () => {
+    const person = await w.signIn(`agc-delete-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, person, 'viewer')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, person.userId, 'viewer'), { userId: P.owner.userId })
+    const { chatId } = await answered(person, 'bye')
+    const keep = await newChat(P.editor2)
+    expect(await deleteAgentChatsOf(w.t.db, person.userId)).toBe(1)
+    expect(((await w.t.admin`select count(*)::int as n from spec_agent_chat_messages where chat_id = ${chatId}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    expect(((await w.t.admin`select count(*)::int as n from spec_agent_chats where id = ${keep}`) as Array<{ n: number }>)[0]!.n).toBe(1)
+  })
+})
+
+// ── the internal agent token ────────────────────────────────────────────────
+
+describe('the internal agent token (nexgile-specs-agent)', () => {
+  const verifier = () => createOAuthVerifier({ db: w.t.db, now: () => w.clock.now, publicUrl: 'http://localhost:8080', metrics: api.deps.oauth.metrics, log: w.deps.logger })
+
+  test('specs:read on /mcp for at most 15 minutes, verified as the person, revoked when the turn ends', async () => {
+    const t = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId, scopes: ['specs:read'], ttlSeconds: 900, now: new Date(w.clock.now) })
+    kept(t.accessToken)
+    const ok = await verifier().check(t.accessToken, '/mcp')
+    expect(ok.outcome).toBe('ok')
+    expect(ok.principal).toMatchObject({ userId: P.editor.userId, clientId: INTERNAL_AGENT_CLIENT_ID, scopes: ['specs:read'] })
+    expect((await verifier().check(t.accessToken, '/api')).outcome).toBe('wrong_resource')
+    expect(await revokeInternalAgentToken(w.t.db, t.accessToken, new Date(w.clock.now))).toBe(true)
+    expect((await verifier().check(t.accessToken, '/mcp')).outcome).toBe('revoked')
+    expect(await revokeInternalAgentToken(w.t.db, t.accessToken, new Date(w.clock.now))).toBe(false)
+  })
+
+  test('it expires; a second turn reuses the grant; the grant is not in Connected apps', async () => {
+    const a = await issueInternalAgentToken(w.t.db, { userId: P.editor2.userId, orgId: A, projectId, scopes: ['specs:read'], ttlSeconds: 60, now: new Date(w.clock.now) })
+    const b = await issueInternalAgentToken(w.t.db, { userId: P.editor2.userId, orgId: A, projectId, scopes: ['specs:read'], ttlSeconds: 60, now: new Date(w.clock.now) })
+    kept(a.accessToken)
+    kept(b.accessToken)
+    expect(b.grantId).toBe(a.grantId)
+    const v = createOAuthVerifier({ db: w.t.db, now: () => w.clock.now + 61_000, publicUrl: 'http://localhost:8080', metrics: api.deps.oauth.metrics, log: w.deps.logger })
+    expect((await v.check(a.accessToken, '/mcp')).outcome).toBe('expired')
+    const listed = await listGrants(w.t.db, P.editor2.userId, new Date(w.clock.now))
+    expect(JSON.stringify(listed)).not.toContain(INTERNAL_AGENT_CLIENT_ID)
+  })
+
+  test('any other scope, or a life over 15 minutes, is refused', async () => {
+    const base = { userId: P.editor.userId, orgId: A, projectId, now: new Date(w.clock.now) }
+    await expect(issueInternalAgentToken(w.t.db, { ...base, scopes: ['specs:write'], ttlSeconds: 60 })).rejects.toThrow(RangeError)
+    await expect(issueInternalAgentToken(w.t.db, { ...base, scopes: ['specs:read', 'specs:write'], ttlSeconds: 60 })).rejects.toThrow(RangeError)
+    await expect(issueInternalAgentToken(w.t.db, { ...base, scopes: ['specs:read'], ttlSeconds: 901 })).rejects.toThrow(RangeError)
+    await expect(issueInternalAgentToken(w.t.db, { ...base, scopes: ['specs:read'], ttlSeconds: 0 })).rejects.toThrow(RangeError)
+  })
+})
+
+// ── metrics ─────────────────────────────────────────────────────────────────
+
+describe('/metrics', () => {
+  test('the turns counted by outcome, the proposals by kind; no label value is an id', () => {
+    const text = envApp.deps.metrics.registry.render()
+    const lines = text.split('\n').filter((l) => /^specs_agent_chat_|^specs_agent_limit_refusals_total/.test(l))
+    expect(lines.some((l) => l.startsWith('specs_agent_chat_turns_total{outcome="done"}'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('specs_agent_chat_turns_total{outcome="canceled"}'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('specs_agent_chat_turns_total{outcome="failed"}'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('specs_agent_chat_proposals_applied_total{kind="work_items"}'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('specs_agent_limit_refusals_total{limit="chat_turns_daily"}'))).toBe(true)
+    expect(lines.filter((l) => /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(l))).toEqual([])
+  })
+})

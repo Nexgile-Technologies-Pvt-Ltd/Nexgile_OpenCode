@@ -45,6 +45,8 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
   'specs.project.create': WRITERS,
+  'specs.search': ALL,
+  'automations.pause': ADMINS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',
@@ -53,6 +55,9 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'feedback.read': 'resource',
   'feedback.triage': 'resource',
   'feedback.submit': 'resource',
+  // SAG-04: a project's automations follow the project role (src/automations/authz.ts).
+  'automations.read': 'resource',
+  'automations.manage': 'resource',
 }
 
 /** True when `role` may do `action` on its organisation without a resource grant. */

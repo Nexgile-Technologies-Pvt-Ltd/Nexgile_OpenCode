@@ -42,9 +42,12 @@ import { useSuggestModeController, type SpecDocumentContext, type SpecEditorMode
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
+import { followCitedHeading } from '../agent/chat/cited-heading'
+import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
@@ -277,6 +280,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <CheckAtCaret editor={editor} />
         <InsertEarsHost documentId={documentInfo.id} editor={editor} />
+        <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />
         </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">
@@ -479,6 +483,19 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (!editor || editor.isDestroyed) return
     return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
   }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, editor, kind, t])
+
+  // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || typeof window === 'undefined') return
+    return followCitedHeading(editor, window.location.hash)
+  }, [ctx.documentId, editor])
+
+  // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
+  // for 3 s; so does a result of this document chosen while it is open (SPC-14)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || typeof window === 'undefined') return
+    return followSearchBlock(editor, { documentId: ctx.documentId, search: window.location.search, url: `${window.location.pathname}${window.location.search}` })
+  }, [ctx.documentId, editor])
 
   // The selection, for the selection menu and the actions' `ctx.selection` (state changes only when text is selected)
   useEffect(() => {

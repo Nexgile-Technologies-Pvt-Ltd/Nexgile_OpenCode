@@ -4,7 +4,8 @@
  * on SPC-15's own nodes, so the schema stays the server's.
  *
  * - Node views: task lines (`nodes/SpecTaskItemView.ts`), meta lines as chips and detail lines (`nodes/SpecMetaChip.ts`), raw blocks and
- *   front matter as monospace text (`nodes/RawBlockView.ts`).
+ *   front matter as monospace text (`nodes/RawBlockView.ts`), ```mermaid fences with their preview (SPC-09,
+ *   `design-docs/MermaidNodeView.ts`).
  * - Keys on task lines (step 5): Enter opens the next task, Tab and Shift+Tab change its level, Mod+Enter changes its
  *   state; Enter on a selected meta chip edits it.
  * - Duplicate task ids after two people pressed Enter at once: a chip "Duplicate id 2.3" with **Use next free id**.
@@ -41,12 +42,16 @@ import { createTextBlockView } from './nodes/RawBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteRefusal } from './status'
-import { cycleTaskState, duplicateTasks, enterInTask, indentTask, taskLineAtSelection, useNextFreeId } from './task-ids'
+import { cycleTaskState, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
 import { createImageView } from './attachments/image-view'
 import type { AttachmentUploadDeps } from './attachments/upload'
+import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
+import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
+import { searchHighlightPlugin } from '../search/jump'
+import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -98,6 +103,11 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('raw-block', node, view, t),
         })
+      case N.specCodeBlock:
+        // SPC-09: a ```mermaid fence previews beside its source; other fences keep the schema's own `pre` (null)
+        return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
+          addNodeView: () => ({ node }: { node: ProseMirrorNode }) => createCodeBlockView(node, t),
+        })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('front-matter', node, view, t),
@@ -113,10 +123,24 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
   })
 }
 
-/** Enter, Tab, Shift+Tab and Mod+Enter on task lines; Enter on a selected meta chip. */
+/**
+ * Enter, Tab, Shift+Tab and Mod+Enter on task lines; Enter on a selected meta chip; `- [ ]` and a space starting a task.
+ * In Suggesting, SPC-04's plugins come first and take every typed character, so a task is started in Editing only.
+ */
 const SpecTaskKeys = Extension.create({
   name: 'specTaskKeys',
   priority: 1000,
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    return [
+      new Plugin({
+        key: new PluginKey('specTaskStart'),
+        props: {
+          handleTextInput: (view, from, to, text) => editor.isEditable && !view.composing && startTaskAt(view.state, view.dispatch, from, to, text),
+        },
+      }),
+    ]
+  },
   addKeyboardShortcuts() {
     const editable = () => this.editor.isEditable
     return {
@@ -337,6 +361,11 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // redraws the whole document.
         checkDecorationsPlugin(),
         ...(setup.kind === 'requirements' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId)] : []),
+        // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
+        linkStatusPlugin(setup.kind, setup.t),
+        ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
+        // SPC-14: the highlight of an opened search result (empty until one is opened)
+        searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind), setup.attachments !== undefined),
         // after the guard: a paste too large is refused before any image of it is uploaded

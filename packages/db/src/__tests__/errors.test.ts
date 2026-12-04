@@ -13,7 +13,7 @@ describe('database errors', () => {
     expect(sqlState('57014')).toBeUndefined()
   })
 
-  test.each([['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {
+  test.each([['ERR_POSTGRES_CONNECTION_REFUSED'], ['ERR_POSTGRES_CONNECTION_FAILED'], ['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {
     expect(isConnectionError(Object.assign(new Error('x'), { code }))).toBe(true)
   })
 

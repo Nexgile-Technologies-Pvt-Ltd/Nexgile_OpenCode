@@ -85,6 +85,8 @@ export type SuggestionAnchorInput = z.infer<typeof SuggestionAnchorInput>
  */
 export const SuggestionSourceRef = z.strictObject({
   agentRunId: z.string().max(100).optional(),
+  /** SAG-09: the Ask the agent chat a person applied the suggestion from (`source: 'agent'`). */
+  agentChatId: z.string().max(100).optional(),
   model: z.string().max(100).optional(),
   automationId: z.string().max(100).optional(),
   automationName: z.string().max(200).optional(),

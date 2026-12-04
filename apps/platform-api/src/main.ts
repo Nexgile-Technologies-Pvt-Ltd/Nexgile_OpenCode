@@ -69,6 +69,9 @@ import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentResolver, specAttachmentHooks } from './specs/attachments.ts'
 import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
+import { startDesignDocs } from './specs/design-docs/index.ts'
+import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
+import { linkCheckEnv } from './specs/design-docs/routes.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
@@ -79,6 +82,8 @@ import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { startSearchIndex } from './specs/search/index.ts'
+import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
 import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
 import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
@@ -90,14 +95,25 @@ import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
+import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
+import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
+import { agentChatEgressHosts, registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
+import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
+import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
+import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
+import { automationsEnvOf } from './automations/routes.ts'
+import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
+import { automationActionsOf } from './automations/actions/env.ts'
+import { registerAutomationActionJobs, startAutomationRunWatch } from './automations/actions/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
+import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { registerKnowledgeJobs } from './knowledge/ingest.ts'
@@ -106,6 +122,7 @@ import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
 import { registerSsoJobs } from './modules/sso/jobs.ts'
 import { ensureFirstPartyClient, FIRST_PARTY_SEED } from './modules/oauth/clients.ts'
+import { ensureInternalAgentClient, INTERNAL_AGENT_CLIENT_ID } from './modules/oauth/internal-agent.ts'
 import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
@@ -124,7 +141,7 @@ import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
-import { registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
+import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
@@ -135,7 +152,7 @@ import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
-import { registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 
 export interface StartedPlatform {
@@ -252,6 +269,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   if (config.roles.has('api')) {
     try {
       if (await ensureFirstPartyClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: FIRST_PARTY_SEED.id })
+      // SAG-09: the Ask the agent chat's client (migration 0073)
+      if (await ensureInternalAgentClient(db)) logger.warn('The first-party OAuth client was missing and has been added again', { event: 'oauth_first_party_restored', client_id: INTERNAL_AGENT_CLIENT_ID })
     } catch (err) {
       logger.warn('The first-party OAuth client could not be checked', { event: 'oauth_first_party_check_failed', err })
     }
@@ -265,6 +284,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSuggestionResolver()
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver()
+  // SAG-09: an Ask the agent chat resolves to its project (its owner is checked by the routes)
+  registerAgentChatResolver()
   // SAG-06: a drift check resolves to its project (idempotent)
   registerDriftResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
@@ -279,12 +300,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerKnowledgeResolvers()
   // SAG-05: a project's feedback, an item, a theme and a link resolve to feedback.read, feedback.triage and feedback.submit
   registerFeedbackResolvers()
+  // SAG-04: a project's automations, an automation and a run resolve to automations.read and automations.manage
+  registerAutomationResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
   registerAttachmentResolver()
   registerSpecAttachmentHooks(specAttachmentHooks(specsCheckOf(deps)))
+  // SPC-13: an exported document keeps its file name (SPC-08's name_locked)
+  const removeExportedCheck = registerDocumentExportedCheck()
+  deps.lifecycle.onShutdown('specs.exported_check', async () => removeExportedCheck())
   // HND-02: a cloud run resolves to its item's project; SPC-10's claim check `handoff.run_active`; the runner's
   // `work_item_thread.changed` events move runs and their items (the sink needs `configureHandoff`, below)
   registerCloudRunResolver()
@@ -407,6 +433,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
+    // SAG-09: Ask the agent turns on the project's agent runner, held by the instance that stored them (turns.ts); the
+    // runner reaches the Specs MCP address (SPECS_AGENT_MCP_URL) from specs_agent workspaces only
+    configureAgentChat(
+      withAgentChatTurns(agentChatEnvOf(deps), {
+        runnerCalls: deps.runnerCalls,
+        runners: deps.runners,
+        toolFlag: (key, ctx) => deps.flags.isEnabled(key, ctx),
+        mcpUrl: config.specsAgent.mcpUrl,
+      }),
+    )
+    deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
+    const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => agentChatEgressHosts(config.specsAgent.mcpUrl))
+    deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => removeChatEgress())
     // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)
     configureHandoff(handoffEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
@@ -416,6 +455,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // organisation loses their open approvals
     const stopApprovals = startApprovals(approvalsEnv(deps))
     deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
+    // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
+    const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
+    deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
+    // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
+    // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
+    const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
+    deps.lifecycle.onShutdown('specs.search', async () => stopSearchIndex())
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
@@ -427,6 +473,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const drift = driftEnv(deps)
     const stopDrift = startDrift(() => drift, config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.drift', async () => stopDrift())
+    // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
+    // GitHub pushes are taken where the github.webhook job runs (worker)
+    const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
+    deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
+    // SAG-04 M3: an automation's agent job that ends ends its run at once (the watchdog would within 30 seconds)
+    const stopRunWatch = startAutomationRunWatch({ db, logger, env: () => automationsEnvOf(deps) })
+    deps.lifecycle.onShutdown('specs.automations.runs', async () => stopRunWatch())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -475,6 +528,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAgentJobJobs(registry)
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
+    // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
+    registerAutomationJobs(registry, () => automationsEnvOf(deps))
+    // SAG-04: automations.run, .run_watchdog, .stop, .webhook_retry and the daily .retention (the actions)
+    registerAutomationActionJobs(registry, () => ({ ...automationsEnvOf(deps), actions: automationActionsOf(deps) }))
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })
@@ -529,6 +586,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()
     registerFeedbackDeletionStep()
+    // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;
+    // they are part of their owner's personal export only, and go with their owner's account (`agent_chat.person`)
+    registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays })
+    // SAG-09: an answer still streaming two minutes after its turn's timeout ends `failed` / `lost`
+    registerAgentChatTurnJobs(registry)
+    registerAgentChatExportPart()
+    registerAgentChatDeletionStep()
+    // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
+    registerGroupFeedbackKind()
+    registerAutomationExportParts()
+    registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
@@ -564,6 +632,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
     // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // SPC-09: checks of documents' links against their repository, off with the same kill switch
+    registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
+    registerSearchJobs(registry)
+    startSearchChunksGauge({ db, gauge: metrics.specsSearchChunks, lifecycle: deps.lifecycle, logger })
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
     deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())

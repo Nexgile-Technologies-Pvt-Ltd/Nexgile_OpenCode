@@ -1,0 +1,672 @@
+/**
+ * Ask the agent (SAG-09): the one place a chat changes.
+ *
+ * - `startChat`: a person starts a chat in a project (on a document they can read, optionally).
+ * - `sendMessage`: stores the question and the agent's answer `streaming`, after the limits of step 7 (limits.ts),
+ *   under the chat's row lock and SAG-01's organisation lock; once that committed the turn is handed to the runner
+ *   (`AgentChatEnv.startTurn`, turns.ts), with the PLT-02 job `agent_chat.watchdog` for the answer's last moment.
+ *   Without a runner the answer ends `failed` / `runner_unavailable` at once.
+ * - `finishTurn`: gives an answer its final status in one place: the proposals block taken out of the text and checked
+ *   (`p1`, `p2`, … for the buttons), the markers turned into citations the person may follow and the others removed
+ *   (citations.ts), the cost, the `specs.agent_chat.turn_finished` audit row, PLT-11's `specs.agent_chat_turns` meter;
+ *   then the metrics and the log line once committed. Never the question, the answer or a citation in a log or audit row.
+ * - `cancelTurn`, `deleteChat`: the owner ends a streaming answer (`canceled`), or deletes the chat (`deleted_at`;
+ *   `agent_chat.purge` removes the rows 24 hours later).
+ * - `applyProposal`: the owner turns one proposal into SPC-04 suggestions with source `agent` and the chat as source
+ *   reference (`specs.document.suggest` checked as the person), or SPC-10 work items made by the person
+ *   (`specs.workItem.write`), each proposal at most once (409 `proposal_applied`).
+ *
+ * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { createJobQueue, sqlState } from '@nexgile/db'
+import {
+  AGENT_CHAT_LIMITS,
+  WORK_ITEM_LIMITS,
+  type AgentChatApplied,
+  type AgentChatErrorCode,
+  type AgentChatProposal,
+  type CreateAgentChatBody,
+} from '@nexgile/platform-client'
+import { agentChatChangeForms, extractAgentChatProposals, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatRawProposal } from '@nexgile/shared/specs/agent-chat-prompt'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { SpecsAgentConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { UsageRecorder } from '../../modules/usage/record.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { Counter, Histogram } from '../../observability/metrics.ts'
+import type { SpecsRequestMeta } from '../activity.ts'
+import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { keyOf } from '../work-items/records.ts'
+import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
+import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
+import { fitText, resolveCitations } from './citations.ts'
+import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
+import { notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+
+// ── the environment ─────────────────────────────────────────────────────────
+
+export interface AgentChatMetrics {
+  /** `specs_agent_chat_turns_total{outcome}`. */
+  turns: Pick<Counter, 'inc'>
+  turnSeconds: Pick<Histogram, 'observe'>
+  firstToken: Pick<Histogram, 'observe'>
+  cost: Pick<Histogram, 'observe'>
+  proposalsApplied: Pick<Counter, 'inc'>
+  /** `specs_agent_chat_tools_unreachable_total`: turns that ended without the Specs MCP tools. */
+  toolsUnreachable: Pick<Counter, 'inc'>
+  /** SAG-01's `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`, `chat_daily_cost`). */
+  limitRefusals: Pick<Counter, 'inc'>
+}
+
+/** The PLT-02 job that ends an answer still streaming after its turn's timeout plus `WATCHDOG_GRACE_MS` (`lost`). */
+export const AGENT_CHAT_WATCHDOG_JOB = 'agent_chat.watchdog'
+/** The watchdog runs this long after the turn's timeout (the holding instance ends it 30 s after the timeout itself). */
+export const WATCHDOG_GRACE_MS = 120_000
+
+/** The watchdog is enqueued only in the transaction that stores the answer, so this queue never connects itself. */
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('Ask the agent enqueues its watchdog in the transaction of the answer only')
+    },
+  }),
+)
+
+/** A turn stored by `sendMessage`, for the runner (turns.ts). */
+export interface AgentChatTurnStart {
+  orgId: string
+  projectId: string
+  chatId: string
+  userId: string
+  /** The person's question and the agent's streaming answer. */
+  questionId: string
+  messageId: string
+  maxCostUsd: number
+  startedAt: number
+}
+
+export interface AgentChatEnv {
+  db: Db
+  config: SpecsAgentConfig
+  audit: AuditSink
+  now: () => number
+  logger: Logger
+  metrics: AgentChatMetrics
+  /** OPS-16's kill switch `specs.agent_chat` for the organisation and person. */
+  flagEnabled: (key: 'specs.agent_chat', ctx: { orgId: string; userId?: string }) => boolean
+  /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
+  usage?: UsageRecorder
+  /** SPC-04's suggestions (Suggest this change). */
+  suggestions: SuggestionsEnv
+  /** The person's permission on a document or project (`specsCheckOf(deps)`). */
+  checkSpecs: SpecsCheck
+  /**
+   * Hands a stored turn to the runner, after the commit (turns.ts). Without it the answer ends `failed` /
+   * `runner_unavailable`; with it the answer's watchdog job is enqueued with the answer.
+   */
+  startTurn?: (turn: AgentChatTurnStart) => void
+  /** Tells the runner to stop a chat's turn (cancel, delete). Best effort. */
+  stopTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string }) => Promise<void>
+}
+
+export interface ChatActor {
+  userId: string
+  meta?: SpecsRequestMeta
+}
+
+const roundUsd = (n: number) => Math.round(n * 10_000) / 10_000
+const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+function invalid(path: string, message: string): ApiError {
+  return new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+}
+
+function featureOff(env: AgentChatEnv, orgId: string, userId: string): boolean {
+  return !env.flagEnabled('specs.agent_chat', { orgId, userId })
+}
+
+function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): void {
+  env.metrics.limitRefusals.inc({ limit })
+  if (limit === 'chat_daily_cost') noteDailyCostRefusal(orgId, env.now())
+  env.logger.info('Ask the agent message refused at a limit', { event: 'specs.agent_chat.refused', org_id: orgId, limit })
+}
+
+// ── start ───────────────────────────────────────────────────────────────────
+
+/** A new chat of `actor` in the project (`tx` is the route's; the route checked `specs.project.view`). */
+export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, projectId: string, body: CreateAgentChatBody): Promise<AgentChatRow> {
+  if (featureOff(env, tx.orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
+  if (!(await findLiveProject(tx, projectId))) throw new ApiError('not_found')
+  const documentId = body.context?.documentId
+  if (documentId) {
+    const rows = await tx.named('specs.agent_chat.context_document')<{ projectId: string }>`
+      select project_id as "projectId" from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null`
+    if (rows[0]?.projectId !== projectId || (await documentAccess(tx, actor, documentId)) === 'none') throw invalid('body.context.documentId', 'is not a document of this project you can read')
+  }
+  const id = Bun.randomUUIDv7()
+  const at = new Date(env.now())
+  await tx.named('specs.agent_chat.insert')`
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(documentId ? { documentId } : {})}::text::jsonb, ${at}, ${at})`
+  const chat = await readChat(tx, id)
+  if (!chat) throw new Error('spec_agent_chats: the insert returned no row')
+  return chat
+}
+
+// ── send ────────────────────────────────────────────────────────────────────
+
+export interface SentMessage {
+  chat: AgentChatRow
+  question: AgentChatMessageRow
+  answer: AgentChatMessageRow
+}
+
+/**
+ * Stores the question and a streaming answer in the chat (every check of step 7), then starts the turn. Answers the
+ * question and the answer as they are once the turn started (or ended, without a runner).
+ */
+export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string): Promise<SentMessage> {
+  const question = text.replace(/\r\n?/g, '\n')
+  if (!question.trim()) throw invalid('body.text', 'must not be empty')
+  if ([...question].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
+  const cap = env.config.chatMaxCostUsd
+  const stored = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
+      if (featureOff(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
+      if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
+      if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+      if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
+      const nowMs = env.now()
+      await lockOrgAgentJobs(tx)
+      const turns = dailyTurnsDecision(await personTurnsToday(tx, actor.userId, nowMs), env.config.chatTurnsPerPersonPerDay, nowMs)
+      if (!turns.allowed) {
+        refused(env, orgId, 'chat_turns_daily')
+        throw new ApiError('rate_limited', undefined, {
+          headers: { 'Retry-After': String(turns.retryAfterSeconds) },
+          details: { retryAfterSeconds: turns.retryAfterSeconds, limit: env.config.chatTurnsPerPersonPerDay, resetsAt: turns.resetsAt.toISOString() },
+        })
+      }
+      const spend = dailyCostDecision(await agentSpendToday(tx, orgId, nowMs), cap, env.config.orgDailyCostUsd, nowMs)
+      if (!spend.allowed) {
+        refused(env, orgId, 'chat_daily_cost')
+        throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
+          details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
+        })
+      }
+      const questionId = Bun.randomUUIDv7()
+      const answerId = Bun.randomUUIDv7()
+      const at = new Date(nowMs)
+      try {
+        await tx.named('specs.agent_chat.insert_question')`
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at, finished_at)
+          values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${at}, ${at})`
+        await tx.named('specs.agent_chat.insert_answer')`
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, created_at)
+          values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${cap}, ${at})`
+      } catch (err) {
+        // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)
+        if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
+        throw err
+      }
+      if (env.startTurn) {
+        // ends the answer `lost` if the instance that holds the turn goes away before it ends it
+        await IN_TX.enqueue(
+          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+          tx,
+        )
+      }
+      const title = chat.title || fitText(oneLine(question), AGENT_CHAT_LIMITS.titleChars)
+      await tx.named('specs.agent_chat.touch')`update spec_agent_chats set updated_at = ${at}, title = ${title} where id = ${chatId} and org_id = ${orgId}`
+      const q = await readMessage(tx, questionId)
+      const a = await readMessage(tx, answerId)
+      const updated = await readChat(tx, chatId)
+      if (!q || !a || !updated) throw new Error('spec_agent_chat_messages: the insert returned no row')
+      return { chat: updated, question: q, answer: a, startedAt: nowMs }
+    },
+    { userId: actor.userId, name: 'specs.agent_chat.send' },
+  )
+  env.logger.info('Ask the agent turn started', { event: 'specs.agent_chat.turn_started', org_id: orgId, chat_id: chatId, message_id: stored.answer.id, max_cost_usd: cap })
+  if (env.startTurn) {
+    env.startTurn({ orgId, projectId: stored.chat.projectId, chatId, userId: actor.userId, questionId: stored.question.id, messageId: stored.answer.id, maxCostUsd: cap, startedAt: stored.startedAt })
+    return stored
+  }
+  const ended = await finishTurn(env, { orgId, messageId: stored.answer.id, status: 'failed', errorCode: 'runner_unavailable' })
+  return { chat: ended?.chat ?? stored.chat, question: stored.question, answer: ended?.message ?? stored.answer }
+}
+
+// ── finish ──────────────────────────────────────────────────────────────────
+
+export interface FinishTurnInput {
+  orgId: string
+  messageId: string
+  status: 'done' | 'failed' | 'canceled'
+  /** The whole answer as the runner ended it; the stored text when absent. */
+  text?: string
+  errorCode?: AgentChatErrorCode | null
+  usage?: { model?: string | null; costUsd: number; toolCalls?: number | null } | null
+  toolsUnreachable?: boolean
+  /** The commit the turn read, per repository (`owner/name` in lower case), for code links. */
+  commits?: ReadonlyMap<string, string>
+}
+
+export interface FinishedTurn {
+  chat: AgentChatRow
+  message: AgentChatMessageRow
+  /** The metrics and the log line; call once the transaction committed. */
+  observe: () => void
+}
+
+/** The outcome label of `specs_agent_chat_turns_total`. */
+export function turnOutcome(status: FinishTurnInput['status'], errorCode: AgentChatErrorCode | null | undefined): 'done' | 'failed' | 'canceled' | 'cost_limit' | 'timeout' {
+  if (status === 'done' || status === 'canceled') return status
+  if (errorCode === 'cost_limit' || errorCode === 'timeout') return errorCode
+  return 'failed'
+}
+
+/** Whether a turn reached a model (and so counts in PLT-11's `specs.agent_chat_turns`). */
+const ranOnRunner = (status: FinishTurnInput['status'], errorCode: AgentChatErrorCode | null | undefined, costUsd: number | null) =>
+  status === 'done' || costUsd !== null || errorCode === 'cost_limit' || errorCode === 'timeout' || errorCode === 'turn_failed'
+
+/**
+ * The proposals of an answer as stored: suggestions only on documents the person can read (with its title), changes
+ * whose text fits the schema, work items with their spec when it is one of the chat's project; `p1`, `p2`, … in order.
+ */
+export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'userId' | 'projectId'>, raw: readonly AgentChatRawProposal[]): Promise<AgentChatProposal[]> {
+  const out: AgentChatProposal[] = []
+  for (const p of raw) {
+    if (out.length >= AGENT_CHAT_LIMITS.proposalsPerMessage) break
+    const id = `p${out.length + 1}`
+    const summary = fitText(p.summary, 300)
+    if (p.kind === 'suggestion') {
+      if ((await documentAccess(tx, { userId: chat.userId }, p.documentId)) === 'none') continue
+      const rows = await tx.named('specs.agent_chat.proposal_document')<{ title: string }>`
+        select title from spec_documents where id = ${p.documentId} and org_id = ${tx.orgId} and deleted_at is null`
+      const changes = p.changes.filter((c) => c.find.length <= 4000 && c.replace.length <= 65_536).slice(0, AGENT_CHAT_LIMITS.changesPerProposal)
+      if (!rows[0] || changes.length === 0) continue
+      out.push({ id, kind: 'suggestion', documentId: p.documentId, documentTitle: fitText(rows[0].title, 300), summary, changes, applied: null })
+    } else {
+      let specId: string | null = null
+      if (p.specId) {
+        const specs = await tx.named('specs.agent_chat.proposal_spec')<{ id: string }>`
+          select id from specs where id = ${p.specId} and org_id = ${tx.orgId} and project_id = ${chat.projectId} and deleted_at is null`
+        specId = specs[0]?.id ?? null
+      }
+      const items = p.items.slice(0, AGENT_CHAT_LIMITS.workItemsPerProposal).map((i) => ({
+        title: fitText(i.title, WORK_ITEM_LIMITS.titleChars),
+        ...(i.purpose ? { purpose: fitText(i.purpose, AGENT_CHAT_LIMITS.workItemPurposeChars) } : {}),
+        ...(i.type ? { type: i.type } : {}),
+      }))
+      if (items.length === 0) continue
+      out.push({ id, kind: 'work_items', summary, specId, items, applied: null })
+    }
+  }
+  return out
+}
+
+/** `finishTurn` in the caller's transaction, for an answer the caller locked. Null when it is final already. */
+export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentChatMessageRow, input: Omit<FinishTurnInput, 'orgId' | 'messageId'>): Promise<FinishedTurn | null> {
+  if (message.role !== 'agent' || message.status !== 'streaming') return null
+  const chat = await readChat(tx, message.chatId)
+  if (!chat) return null
+  let text = (input.text ?? message.text).replace(/\r\n?/g, '\n')
+  let raw: AgentChatRawProposal[] = []
+  if (input.status === 'done') {
+    const found = extractAgentChatProposals(text)
+    text = found.text
+    raw = found.proposals
+  }
+  const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
+  text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
+  const citations = resolved.citations.filter((c) => text.includes(c.marker))
+  const proposals = input.status === 'done' ? await checkedProposals(tx, chat, raw) : []
+  // a canceled answer has no code, except the kill switch's `feature_disabled`
+  const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
+  const at = new Date(env.now())
+  const u = input.usage
+  const costUsd = u ? roundUsd(Math.max(0, u.costUsd)) : null
+  const model = u?.model ? fitText(oneLine(u.model), 100) : null
+  const toolCalls = u?.toolCalls != null ? Math.max(0, Math.round(u.toolCalls)) : null
+  const toolsUnreachable = input.toolsUnreachable ?? message.toolsUnreachable
+  const [finished] = await tx.named('specs.agent_chat.finish')<{ seq: number }>`
+    update spec_agent_chat_messages set
+      status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
+      citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
+      cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
+    where id = ${message.id} and org_id = ${tx.orgId} returning seq`
+  if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
+  await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
+  const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
+  await env.audit.record(
+    {
+      action: 'specs.agent_chat.turn_finished',
+      orgId: tx.orgId,
+      actor: { type: 'user', id: chat.userId },
+      target: { type: 'spec_agent_chat', id: chat.id },
+      outcome: 'success',
+      details: {
+        project_id: chat.projectId,
+        chat_id: chat.id,
+        message_id: message.id,
+        status: input.status,
+        ...(errorCode ? { error_code: errorCode } : {}),
+        ...(costUsd !== null ? { cost_usd: costUsd } : {}),
+        ...(toolCalls !== null ? { tool_calls: toolCalls } : {}),
+        tools_unreachable: toolsUnreachable,
+        citation_count: citations.length,
+        proposal_count: proposals.length,
+        duration_ms: durationMs,
+      },
+    },
+    tx,
+  )
+  if (env.usage && ranOnRunner(input.status, errorCode, costUsd)) {
+    await env.usage.record(tx, {
+      meter: 'specs.agent_chat_turns',
+      quantity: 1,
+      occurredAt: at,
+      userId: chat.userId,
+      dimensions: { projectId: chat.projectId },
+      source: 'specs-agent',
+      idempotencyKey: `agent-chat-turn:${message.id}`,
+    })
+  }
+  const row = await readMessage(tx, message.id)
+  const after = await readChat(tx, chat.id)
+  if (!row || !after) throw new Error('spec_agent_chat_messages: the finished answer is gone')
+  const outcome = turnOutcome(input.status, errorCode)
+  return {
+    chat: after,
+    message: row,
+    observe: () => {
+      env.metrics.turns.inc({ outcome })
+      env.metrics.turnSeconds.observe({}, durationMs / 1000)
+      if (costUsd !== null) env.metrics.cost.observe({}, costUsd)
+      env.logger.info('Ask the agent turn finished', {
+        event: 'specs.agent_chat.turn_finished',
+        org_id: tx.orgId,
+        chat_id: chat.id,
+        message_id: message.id,
+        status: input.status,
+        error_code: errorCode,
+        duration_ms: durationMs,
+        cost_usd: costUsd,
+        tool_calls: toolCalls,
+        tools_unreachable: toolsUnreachable,
+      })
+      if (toolsUnreachable) env.metrics.toolsUnreachable.inc()
+      if (toolsUnreachable) env.logger.warn('Ask the agent answered without the Specs tools', { event: 'specs.agent_chat.tools_unreachable', org_id: tx.orgId, chat_id: chat.id, message_id: message.id })
+    },
+  }
+}
+
+/** Gives a streaming answer its final status (its own transaction). Null when it is final already or gone. */
+export async function finishTurn(env: AgentChatEnv, input: FinishTurnInput): Promise<{ chat: AgentChatRow; message: AgentChatMessageRow } | null> {
+  const done = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const message = await readMessage(tx, input.messageId, { lock: true })
+      return message ? finishTurnIn(env, tx, message, input) : null
+    },
+    { name: 'specs.agent_chat.finish' },
+  )
+  if (!done) return null
+  done.observe()
+  return { chat: done.chat, message: done.message }
+}
+
+// ── cancel and delete ───────────────────────────────────────────────────────
+
+/** The owner stops the chat's streaming answer (`canceled`, the text so far kept). `canceled` is false when none streamed. */
+export async function cancelTurn(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string): Promise<{ canceled: boolean; message: AgentChatMessageRow | null }> {
+  const ended = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
+      const streaming = await streamingMessage(tx, chat.id, { lock: true })
+      return streaming ? finishTurnIn(env, tx, streaming, { status: 'canceled' }) : null
+    },
+    { userId: actor.userId, name: 'specs.agent_chat.cancel' },
+  )
+  if (!ended) return { canceled: false, message: null }
+  ended.observe()
+  await stopRunner(env, { orgId, chatId, messageId: ended.message.id, userId: actor.userId })
+  return { canceled: true, message: ended.message }
+}
+
+/** The owner deletes a chat: a streaming answer ends `canceled`, the chat gets `deleted_at` (purged after 24 hours). */
+export async function deleteChat(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string): Promise<void> {
+  const out = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
+      const streaming = await streamingMessage(tx, chat.id, { lock: true })
+      const ended = streaming ? await finishTurnIn(env, tx, streaming, { status: 'canceled' }) : null
+      await tx.named('specs.agent_chat.delete')`update spec_agent_chats set deleted_at = ${new Date(env.now())} where id = ${chat.id} and org_id = ${orgId}`
+      await env.audit.record(
+        {
+          action: 'specs.agent_chat.deleted',
+          orgId,
+          actor: { type: 'user', id: actor.userId },
+          target: { type: 'spec_agent_chat', id: chat.id },
+          outcome: 'success',
+          details: { project_id: chat.projectId, chat_id: chat.id, message_count: chat.messageCount },
+          ...metaOf(actor.meta),
+        },
+        tx,
+      )
+      return ended
+    },
+    { userId: actor.userId, name: 'specs.agent_chat.delete' },
+  )
+  if (out) {
+    out.observe()
+    await stopRunner(env, { orgId, chatId, messageId: out.message.id, userId: actor.userId })
+  }
+}
+
+async function stopRunner(env: AgentChatEnv, turn: { orgId: string; chatId: string; messageId: string; userId: string }): Promise<void> {
+  if (!env.stopTurn) return
+  try {
+    await env.stopTurn(turn)
+  } catch (err) {
+    env.logger.info('Ask the agent: the runner was not told to stop', { event: 'specs.agent_chat.cancel_unsent', org_id: turn.orgId, chat_id: turn.chatId, reason: (err as { reason?: string }).reason ?? 'error' })
+  }
+}
+
+const metaOf = (meta: SpecsRequestMeta | undefined) => (meta ? { requestId: meta.requestId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null } : {})
+
+// ── apply ───────────────────────────────────────────────────────────────────
+
+export interface ApplyInput {
+  orgId: string
+  chatId: string
+  messageId: string
+  proposalId: string
+  actor: ChatActor
+  /** SPC-10's context of the request (work items). */
+  workItems: WorkItemsContext
+}
+
+export interface Applied {
+  message: AgentChatMessageRow
+  proposal: AgentChatProposal
+}
+
+/** The proposal of an answer of the caller's chat, with the answer locked; 404 for anything else. */
+async function lockedProposal(tx: OrgTx, input: ApplyInput): Promise<{ chat: AgentChatRow; message: AgentChatMessageRow; proposal: AgentChatProposal }> {
+  const chat = await ownChat(tx, input.chatId, input.actor.userId)
+  const message = await readMessage(tx, input.messageId, { lock: true })
+  if (!message || message.chatId !== chat.id || message.role !== 'agent') throw new ApiError('not_found')
+  const proposal = message.proposals.find((p) => p.id === input.proposalId)
+  if (!proposal) throw new ApiError('not_found', 'This answer has no such proposal.')
+  return { chat, message, proposal }
+}
+
+async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: string, applied: AgentChatApplied | null): Promise<AgentChatMessageRow> {
+  const proposals = message.proposals.map((p) => (p.id === proposalId ? { ...p, applied } : p))
+  await tx.named('specs.agent_chat.proposal_applied')`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify(proposals)}::text::jsonb where id = ${message.id} and org_id = ${tx.orgId}`
+  const row = await readMessage(tx, message.id)
+  if (!row) throw new Error('spec_agent_chat_messages: the answer is gone')
+  return row
+}
+
+async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number): Promise<void> {
+  await env.audit.record(
+    {
+      action: 'specs.agent_chat.proposal_applied',
+      orgId: tx.orgId,
+      actor: { type: 'user', id: input.actor.userId },
+      target: { type: 'spec_agent_chat', id: chat.id },
+      outcome: 'success',
+      details: {
+        project_id: chat.projectId,
+        chat_id: chat.id,
+        message_id: input.messageId,
+        proposal_id: proposal.id,
+        kind: proposal.kind,
+        ...(proposal.kind === 'suggestion' ? { document_id: proposal.documentId } : {}),
+        count,
+        skipped_count: skipped,
+      },
+      ...metaOf(input.actor.meta),
+    },
+    tx,
+  )
+}
+
+/**
+ * Applies one proposal of an answer, as its owner: work items in one transaction with the mark (all or none); a
+ * suggestion is marked first (so a second press waits on the lock and gets 409 `proposal_applied`), then each change
+ * becomes an SPC-04 suggestion in its own server change, and the mark records what was made. A change whose text is
+ * not in the document once (anchor not found or ambiguous) is skipped; when no change could be placed, the mark is
+ * taken back and the refusal of the first change answers.
+ */
+export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promise<Applied> {
+  const person: SpecsActor = { userId: input.actor.userId, source: 'person' }
+  const first = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const { chat, message, proposal } = await lockedProposal(tx, input)
+      if (proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: proposal.applied } })
+      const at = new Date(env.now()).toISOString()
+      if (proposal.kind === 'work_items') {
+        await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
+        const made: Array<{ id: string; key: string }> = []
+        for (const item of proposal.items) {
+          const row = await createWorkItem(
+            tx,
+            input.workItems,
+            { ...person, ...(input.actor.meta ? { meta: input.actor.meta } : {}) },
+            chat.projectId,
+            {
+              title: item.title,
+              ...(proposal.specId ? { specId: proposal.specId } : {}),
+              ...(item.type ? { type: item.type } : {}),
+              ...(item.purpose ? { description: { purpose: item.purpose } } : {}),
+            },
+            { sourceRef: `agent-chat:${chat.id}` },
+          )
+          made.push({ id: row.id, key: keyOf(row) })
+        }
+        const row = await setApplied(tx, message, proposal.id, { at, workItems: made })
+        await auditApplied(env, tx, input, chat, proposal, made.length, 0)
+        return { done: true as const, message: row, chat, proposal }
+      }
+      await env.checkSpecs(tx, person, 'document.suggest', { projectId: chat.projectId, documentId: proposal.documentId })
+      const row = await setApplied(tx, message, proposal.id, { at, suggestionIds: [], skipped: 0 })
+      return { done: false as const, message: row, chat, proposal }
+    },
+    { userId: input.actor.userId, name: 'specs.agent_chat.apply' },
+  )
+  if (first.done) {
+    env.metrics.proposalsApplied.inc({ kind: 'work_items' })
+    return { message: first.message, proposal: first.message.proposals.find((p) => p.id === input.proposalId)! }
+  }
+  const proposal = first.proposal as Extract<AgentChatProposal, { kind: 'suggestion' }>
+  const actor: SuggestionActor = {
+    userId: input.actor.userId,
+    source: 'agent',
+    sourceRef: `agent-chat:${first.chat.id}`,
+    sourceDetails: { agentChatId: first.chat.id },
+    ...(input.actor.meta ? { meta: input.actor.meta } : {}),
+  }
+  const made: string[] = []
+  let skipped = 0
+  let firstAnchorError: ApiError | null = null
+  try {
+    for (const [i, change] of proposal.changes.entries()) {
+      try {
+        made.push(await suggestChange(env, actor, input.orgId, proposal.documentId, change))
+      } catch (err) {
+        if (err instanceof ApiError && (err.code === 'anchor_not_found' || err.code === 'anchor_ambiguous')) {
+          firstAnchorError ??= err
+          skipped++
+          continue
+        }
+        if (made.length === 0) throw err
+        // a later refusal (the pending limit, a pause): what was made stays, the rest is skipped
+        skipped += proposal.changes.length - i
+        break
+      }
+    }
+  } catch (err) {
+    await takeBack(env, input)
+    throw err
+  }
+  if (made.length === 0) {
+    await takeBack(env, input)
+    throw firstAnchorError ?? new ApiError('anchor_not_found', undefined, { details: { reason: 'not_found' } })
+  }
+  const message = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const { chat, message: locked } = await lockedProposal(tx, input)
+      const row = await setApplied(tx, locked, proposal.id, { at: new Date(env.now()).toISOString(), suggestionIds: made, skipped })
+      await auditApplied(env, tx, input, chat, proposal, made.length, skipped)
+      return row
+    },
+    { userId: input.actor.userId, name: 'specs.agent_chat.applied' },
+  )
+  env.metrics.proposalsApplied.inc({ kind: 'suggestion' })
+  return { message, proposal: message.proposals.find((p) => p.id === input.proposalId)! }
+}
+
+/**
+ * One change as an SPC-04 suggestion, by the first of its forms (`agentChatChangeForms`) whose text is in the document:
+ * as the agent wrote it, else without the Markdown markers the document's text does not hold. A form that is not found
+ * tries the next; the last refusal answers.
+ */
+async function suggestChange(env: AgentChatEnv, actor: SuggestionActor, orgId: string, documentId: string, change: { find: string; replace: string }): Promise<string> {
+  let refusal: unknown = null
+  for (const form of agentChatChangeForms(change)) {
+    try {
+      const s = await createSuggestion(env.suggestions, actor, orgId, documentId, {
+        kind: form.replace === '' ? 'delete' : 'replace',
+        anchor: { quote: { exact: form.find } },
+        ...(form.replace !== '' ? { text: form.replace } : {}),
+      })
+      return s.id
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === 'anchor_not_found')) throw err
+      refusal = err
+    }
+  }
+  throw refusal ?? new ApiError('anchor_not_found', undefined, { details: { reason: 'not_found' } })
+}
+
+/** Takes back a suggestion's mark when nothing was made, so the person may press again. */
+async function takeBack(env: AgentChatEnv, input: ApplyInput): Promise<void> {
+  await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const { message } = await lockedProposal(tx, input)
+      await setApplied(tx, message, input.proposalId, null)
+    },
+    { userId: input.actor.userId, name: 'specs.agent_chat.apply_undo' },
+  )
+}

@@ -4,7 +4,7 @@
  * capability, a seccomp filter and no_new_privs, gets EPERM or ENOSYS for the refused syscalls, and leaves the
  * container's mount table as it was after a sandbox.
  *
- * Needs Docker and an image with Bun 1.3.10 and bubblewrap whose user is 10001 (the runner image, or the
+ * Needs Docker and an image with Bun 1.4.4 and bubblewrap whose user is 10001 (the runner image, or the
  * small one the cloud-runner workflow's security job builds): RUNNER_SECURITY_IMAGE=<image>. On a host with
  * AppArmor, load the profile first (sudo infra/runner/security/load-apparmor.sh). Skips with the reason
  * otherwise.

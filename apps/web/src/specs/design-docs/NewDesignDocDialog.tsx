@@ -1,0 +1,182 @@
+/**
+ * New system design document (SPC-09 step 9): its scope (overview, service or module: the template it starts with),
+ * its name (the file name part, `design-<name>.md`), its title, its repository (one connected to the project; the
+ * first by default) and its export path (default `<steering root>/design-<name>.md`). Sent once per submission with an
+ * `Idempotency-Key` (SPC-08's create route); the service checks the export path's rules (422 `path_not_allowed`, 409
+ * `export_path_taken`).
+ */
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { DESIGN_SCOPES, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignScopeName, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { Submitter } from '../submission'
+import { SCOPE_HINT_KEYS, SCOPE_KEYS } from './links-model'
+
+export interface NewDesignDocValues {
+  scope: DesignScopeName
+  name: string
+  title: string
+  repositoryId: string
+  exportPath: string
+}
+
+export const TITLE_MAX = 200
+
+export function checkNewDesignDoc(values: NewDesignDocValues): Array<{ field: 'name' | 'title' | 'exportPath'; key: string }> {
+  const faults: Array<{ field: 'name' | 'title' | 'exportPath'; key: string }> = []
+  if (!values.name) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRequired' })
+  else if (!PROJECT_DOC_NAME_PATTERN.test(values.name)) faults.push({ field: 'name', key: 'specs.productDocs.new.nameRule' })
+  const title = values.title.trim()
+  if (!title) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRequired' })
+  else if (title.length > TITLE_MAX || /[\u0000-\u001f\u007f]/.test(title)) faults.push({ field: 'title', key: 'specs.productDocs.new.titleRule' })
+  const path = values.exportPath.trim()
+  if (path && !path.endsWith('.md')) faults.push({ field: 'exportPath', key: 'specs.designDocs.new.pathRule' })
+  return faults
+}
+
+export function newDesignDocBody(values: NewDesignDocValues): CreateProjectDocBody {
+  const path = values.exportPath.trim()
+  return {
+    kind: 'system_design',
+    name: values.name,
+    title: values.title.trim(),
+    scope: values.scope,
+    ...(values.repositoryId ? { repositoryId: values.repositoryId } : {}),
+    ...(path ? { exportPath: path } : {}),
+  }
+}
+
+/** The export path the service picks when none is given. */
+export function defaultExportPath(steeringRoot: string | null, name: string): string {
+  return `${steeringRoot ?? '.nexgile/steering'}/design-${name || '<name>'}.md`
+}
+
+export interface NewDesignDocDialogProps {
+  orgId: string
+  projectId: string
+  client: SpecsClient
+  onClose(): void
+  onCreated(doc: ProjectDocumentSummary): void
+}
+
+export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreated }: NewDesignDocDialogProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [values, setValues] = useState<NewDesignDocValues>({ scope: 'service', name: '', title: '', repositoryId: '', exportPath: '' })
+  const [repositories, setRepositories] = useState<SpecProjectRepository[]>([])
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    client.call('specs.repositories.list', { params: { orgId, projectId }, query: {} }).then(
+      page => {
+        if (!open.current) return
+        const live = page.items.filter(r => !r.removed)
+        setRepositories(live)
+        setValues(v => (v.repositoryId || !live[0] ? v : { ...v, repositoryId: live[0].id }))
+      },
+      () => undefined,
+    )
+    return () => {
+      open.current = false
+    }
+  }, [client, orgId, projectId])
+  const submitter = useMemo(
+    () => new Submitter<CreateProjectDocBody, ProjectDocumentSummary>((body, idempotencyKey) => client.call('specs.projectDocs.create', { params: { orgId, projectId }, body }, { idempotencyKey })),
+    [client, orgId, projectId],
+  )
+  const faults = touched ? checkNewDesignDoc(values) : []
+  const errorOf = (field: 'name' | 'title' | 'exportPath') => {
+    const f = faults.find(x => x.field === field)
+    return f ? t(f.key) : null
+  }
+  const steeringRoot = repositories.find(r => r.id === values.repositoryId)?.steeringRoot ?? null
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (submitter.busy) return
+    setTouched(true)
+    if (checkNewDesignDoc(values).length > 0) return
+    setBusy(true)
+    setProblem(null)
+    const outcome = await submitter.submit(newDesignDocBody(values))
+    if (!open.current) return
+    setBusy(false)
+    if (outcome.kind === 'done') onCreated(outcome.value)
+    else if (outcome.kind === 'failed') setProblem(specsProblem(outcome.error))
+  }
+
+  const input = 'h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  const field = (name: 'name' | 'title' | 'exportPath', label: string, hint: string | null, extra: Record<string, unknown> = {}) => {
+    const error = errorOf(name)
+    return (
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-${name}`} className="text-label-sm font-medium">{label}</label>
+        <input
+          id={`${id}-${name}`}
+          value={values[name]}
+          disabled={busy}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-${name}-error` : hint ? `${id}-${name}-hint` : undefined}
+          onChange={event => setValues({ ...values, [name]: event.target.value })}
+          className={input}
+          data-new-design-doc-field={name}
+          {...extra}
+        />
+        {hint && !error && <p id={`${id}-${name}-hint`} className="text-label-sm text-foreground/70">{hint}</p>}
+        {error && <p id={`${id}-${name}-error`} className="text-label-sm text-destructive" role="alert">{error}</p>}
+      </div>
+    )
+  }
+
+  return (
+    <SettingsDialog
+      name="new-design-doc"
+      title={t('specs.designDocs.new.dialogTitle')}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={event => void submit(event)}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-create-design-doc="">
+            {busy ? t('specs.productDocs.new.creating') : t('specs.productDocs.new.create')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-label-sm font-medium">{t('specs.designDocs.new.scope')}</legend>
+        {DESIGN_SCOPES.map(scope => (
+          <label key={scope} className="flex items-start gap-2 text-label-sm">
+            <input type="radio" name={`${id}-scope`} value={scope} checked={values.scope === scope} disabled={busy} onChange={() => setValues({ ...values, scope })} className="mt-0.5" data-new-design-doc-scope={scope} />
+            <span>
+              <span className="font-medium">{t(SCOPE_KEYS[scope])}</span>
+              <span className="block text-foreground/70">{t(SCOPE_HINT_KEYS[scope])}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
+      {field('title', t('specs.designDocs.new.title'), null, { maxLength: TITLE_MAX })}
+      {repositories.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.designDocs.new.repository')}</label>
+          <select id={`${id}-repository`} value={values.repositoryId} disabled={busy} onChange={event => setValues({ ...values, repositoryId: event.target.value })} className={input} data-new-design-doc-field="repository">
+            {repositories.map(r => (
+              <option key={r.id} value={r.id}>{r.fullName}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {field('exportPath', t('specs.designDocs.new.exportPath'), t('specs.designDocs.new.exportPathHint', { path: defaultExportPath(steeringRoot, values.name) }), { maxLength: 400, autoComplete: 'off', spellCheck: false, placeholder: defaultExportPath(steeringRoot, values.name) })}
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
+    </SettingsDialog>
+  )
+}

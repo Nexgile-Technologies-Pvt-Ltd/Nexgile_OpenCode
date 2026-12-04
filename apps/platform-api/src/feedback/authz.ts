@@ -8,7 +8,8 @@
  * - `feedback.triage`: the project's Editors and above (status, theme, duplicates, links, themes, the form).
  *
  * The resolvers: `feedback_project` (a project's id), `feedback_item`, `feedback_theme` and `feedback_link` (the
- * project of the row). A caller without a role there, an archived project or an id the organisation does not have gets
+ * project of the row), and for Suggest themes (M3) `feedback_job` (a `group_feedback` agent job's project; a job of
+ * another kind is not found) and `feedback_theme_proposal` (a proposal's project, its item's). A caller without a role there, an archived project or an id the organisation does not have gets
  * null (404), so nothing's existence leaks. API token and OAuth scopes only narrow the actions (a `feedback:write`
  * token keeps `feedback.submit`).
  */
@@ -26,6 +27,10 @@ export const FEEDBACK_PROJECT_RESOURCE = 'feedback_project'
 export const FEEDBACK_ITEM_RESOURCE = 'feedback_item'
 export const FEEDBACK_THEME_RESOURCE = 'feedback_theme'
 export const FEEDBACK_LINK_RESOURCE = 'feedback_link'
+export const FEEDBACK_JOB_RESOURCE = 'feedback_job'
+export const THEME_PROPOSAL_RESOURCE = 'feedback_theme_proposal'
+
+type FeedbackRowTable = 'feedback_items' | 'feedback_themes' | 'feedback_links' | 'group_feedback_jobs' | 'theme_proposals'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TRIAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
@@ -48,14 +53,29 @@ function narrowed(principal: Principal, actions: Set<FeedbackAction> | null): Re
 }
 
 /** The project of a feedback row of the organisation (null when it has none: 404). */
-async function projectOfRow(tx: OrgTx, table: 'feedback_items' | 'feedback_themes' | 'feedback_links', id: string): Promise<string | null> {
+async function projectOfRow(tx: OrgTx, table: FeedbackRowTable, id: string): Promise<string | null> {
   if (!UUID.test(id)) return null
-  const rows =
-    table === 'feedback_items'
-      ? await tx.named('feedback.authz.item')<{ projectId: string }>`select project_id as "projectId" from feedback_items where org_id = ${tx.orgId} and id = ${id}`
-      : table === 'feedback_themes'
-        ? await tx.named('feedback.authz.theme')<{ projectId: string }>`select project_id as "projectId" from feedback_themes where org_id = ${tx.orgId} and id = ${id}`
-        : await tx.named('feedback.authz.link')<{ projectId: string }>`select project_id as "projectId" from feedback_links where org_id = ${tx.orgId} and id = ${id}`
+  type Row = { projectId: string }
+  let rows: Row[]
+  switch (table) {
+    case 'feedback_items':
+      rows = await tx.named('feedback.authz.item')<Row>`select project_id as "projectId" from feedback_items where org_id = ${tx.orgId} and id = ${id}`
+      break
+    case 'feedback_themes':
+      rows = await tx.named('feedback.authz.theme')<Row>`select project_id as "projectId" from feedback_themes where org_id = ${tx.orgId} and id = ${id}`
+      break
+    case 'feedback_links':
+      rows = await tx.named('feedback.authz.link')<Row>`select project_id as "projectId" from feedback_links where org_id = ${tx.orgId} and id = ${id}`
+      break
+    case 'group_feedback_jobs':
+      rows = await tx.named('feedback.authz.job')<Row>`select project_id as "projectId" from agent_jobs where org_id = ${tx.orgId} and id = ${id} and kind = 'group_feedback'`
+      break
+    case 'theme_proposals':
+      rows = await tx.named('feedback.authz.proposal')<Row>`
+        select i.project_id as "projectId" from theme_proposals tp join feedback_items i on i.id = tp.item_id and i.org_id = tp.org_id
+        where tp.org_id = ${tx.orgId} and tp.id = ${id}`
+      break
+  }
   return rows[0]?.projectId ?? null
 }
 
@@ -71,7 +91,7 @@ export async function mayOnFeedback(tx: OrgTx, userId: string, projectId: string
   return Boolean((await feedbackActionsOn(tx, userId, projectId))?.has(action))
 }
 
-function rowResolver(type: string, table: 'feedback_items' | 'feedback_themes' | 'feedback_links'): ResourceGrantResolver {
+function rowResolver(type: string, table: FeedbackRowTable): ResourceGrantResolver {
   return {
     type,
     async resolve(tx, principal, ref) {
@@ -96,6 +116,8 @@ export function feedbackResolvers(): ResourceGrantResolver[] {
     rowResolver(FEEDBACK_ITEM_RESOURCE, 'feedback_items'),
     rowResolver(FEEDBACK_THEME_RESOURCE, 'feedback_themes'),
     rowResolver(FEEDBACK_LINK_RESOURCE, 'feedback_links'),
+    rowResolver(FEEDBACK_JOB_RESOURCE, 'group_feedback_jobs'),
+    rowResolver(THEME_PROPOSAL_RESOURCE, 'theme_proposals'),
   ]
 }
 
@@ -110,3 +132,5 @@ export const feedbackProjectResource = (i: Params<'projectId'>): ResourceRef => 
 export const feedbackItemResource = (i: Params<'itemId'>): ResourceRef => ({ type: FEEDBACK_ITEM_RESOURCE, id: i.params.itemId, orgId: i.params.orgId })
 export const feedbackThemeResource = (i: Params<'themeId'>): ResourceRef => ({ type: FEEDBACK_THEME_RESOURCE, id: i.params.themeId, orgId: i.params.orgId })
 export const feedbackLinkResource = (i: Params<'linkId'>): ResourceRef => ({ type: FEEDBACK_LINK_RESOURCE, id: i.params.linkId, orgId: i.params.orgId })
+export const feedbackJobResource = (i: Params<'jobId'>): ResourceRef => ({ type: FEEDBACK_JOB_RESOURCE, id: i.params.jobId, orgId: i.params.orgId })
+export const themeProposalResource = (i: Params<'proposalId'>): ResourceRef => ({ type: THEME_PROPOSAL_RESOURCE, id: i.params.proposalId, orgId: i.params.orgId })

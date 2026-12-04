@@ -9,7 +9,9 @@
  *   the reason (an agent's setter is not left out: the person it acts for learns that it is blocked).
  *
  * Changes made by the document (`tasks_md`) or the platform (`system`: a person removed from the project) notify
- * nobody. `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`, so a burst of edits gives one notification.
+ * nobody. `dedupeKey` is `work-item:<project id>:<key>:<type>:<5-minute window>`, so a burst of edits gives one
+ * notification; the project id keeps apart items of the same key in two organisations (a dedupe key is unique per person,
+ * not per organisation).
  * Payloads carry the project id and key, the item key, who acted and (Blocked) the reason: nothing else.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -39,7 +41,7 @@ export async function notifyItemChange(tx: OrgTx, notifier: SpecsNotifier | unde
   const base = { projectId: after.projectId, projectKey: after.projectKey, itemKey }
   let name: string | null | undefined
   const actorName = async () => (name === undefined ? (name = await displayName(tx, actor.userId)) : name)
-  const dedupe = (type: string) => `work-item:${itemKey}:${type}:${window}`
+  const dedupe = (type: string) => `work-item:${after.projectId}:${itemKey}:${type}:${window}`
 
   const from = before?.assigneeId ?? null
   const to = after.assigneeId

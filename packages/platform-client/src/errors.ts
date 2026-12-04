@@ -84,6 +84,10 @@ export const ERROR_CODES = {
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   /** SAG-05: a feedback field breaks its limit (`details.field`, `details.rule`, `details.max`): too long, not one line, not an email address. */
   invalid_feedback: { status: 422, i18nKey: 'specs.feedback.errors.invalid' },
+  /** SAG-04: an automation's action names an agent job kind that cannot be automated, or a target its project does not have (`details.field`). */
+  invalid_action: { status: 422, i18nKey: 'specs.automations.errors.invalidAction' },
+  /** SAG-04: a webhook run was refused before any connection (scheme, host not allowed, a private address); a run's `errorCode`. */
+  webhook_refused: { status: 422, i18nKey: 'specs.automations.errors.webhookRefused' },
   // SPC-04: tracked suggestions.
   /** The suggestion's anchor is not in the document's current text. */
   anchor_not_found: { status: 409, i18nKey: 'specs.suggestions.errors.anchorNotFound' },
@@ -115,6 +119,13 @@ export const ERROR_CODES = {
   phase_approved: { status: 409, i18nKey: 'specs.agent.errors.phaseApproved' },
   /** An agent job of this document is not final yet (`details`: `jobId`, `requestedBy`, `requestedByName`). */
   job_running: { status: 409, i18nKey: 'specs.agent.errors.jobRunning' },
+  // SAG-09: Ask the agent.
+  /** An answer of this chat is still streaming: wait for it or cancel it. */
+  turn_in_progress: { status: 409, i18nKey: 'specs.agent.chat.errors.turnInProgress' },
+  /** The chat holds `AGENT_CHAT_LIMITS.messagesPerChat` (200) messages: start a new chat (`details.max`). */
+  chat_full: { status: 409, i18nKey: 'specs.agent.chat.errors.chatFull' },
+  /** The proposal's button was pressed already (`details.applied`: what it made). */
+  proposal_applied: { status: 409, i18nKey: 'specs.agent.chat.errors.proposalApplied' },
   // SAG-08: agent checks and status proposals.
   /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
   too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },
@@ -202,6 +213,11 @@ export const ERROR_CODES = {
   secret_in_attachment: { status: 422, i18nKey: 'specs.editor.attachments.secretFound' },
   /** An image wider or taller than 20,000 pixels, or with more than 100 million (`details.width`, `details.height`). */
   image_too_large: { status: 422, i18nKey: 'specs.editor.attachments.imageTooLarge' },
+  // SPC-09: system design documents.
+  /** Another document of the project already writes this file in the repository (`details.path`). */
+  export_path_taken: { status: 409, i18nKey: 'specs.designDocs.errors.exportPathTaken' },
+  /** The document has been exported: its file in the repository (path and repository) can no longer change. */
+  export_path_locked: { status: 409, i18nKey: 'specs.designDocs.errors.exportPathLocked' },
   /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
   checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   /** The consent page allowed a scope the OAuth client did not ask for (HND-06: `scopes` must be a subset of the request's). */

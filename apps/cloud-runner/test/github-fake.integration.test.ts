@@ -454,8 +454,11 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
       await Bun.sleep(200)
     }
     expect(owner.events.slice(pushes).some(e => e.channel === 'cloud-workspace:status-changed')).toBe(true)
-    const projects = await owner.invoke<Array<{ config: { name: string; workingDirectory?: string } }>>('projects:get', wsId)
-    expect(projects.map(p => p.config.workingDirectory).sort()).toEqual([checkout(REPO), checkout(LATER)].sort())
+    // The checkout is ready when its clone lands; its project is made after the sync that cloned it ends
+    const projectDirs = async () => (await owner.invoke<Array<{ config: { name: string; workingDirectory?: string } }>>('projects:get', wsId)).map(p => p.config.workingDirectory).sort()
+    const wanted = [checkout(REPO), checkout(LATER)].sort()
+    for (const until = performance.now() + 10_000; performance.now() < until && JSON.stringify(await projectDirs()) !== JSON.stringify(wanted);) await Bun.sleep(100)
+    expect(await projectDirs()).toEqual(wanted)
     const repo = checkout(LATER)
     expect((await asAgent('git', ['checkout', '-q', '-b', 'test/later'], { cwd: repo })).code).toBe(0)
     expect((await asAgent('git', ['commit', '-q', '--allow-empty', '-m', 'later'], { cwd: repo })).code).toBe(0)

@@ -605,6 +605,14 @@ export const RPC_CHANNELS = {
     CANCEL_AGENT_JOB: 'specs:cancelAgentJob',
     // Push: (workspaceId, SpecAgentJobResult) to the connection that asked, when the job's turn ended
     AGENT_JOB_FINISHED: 'specs:agentJobFinished',
+    // Ask the agent (SAG-09), called only by platform-api's specs-agent service on a project's agent runner:
+    // (workspaceId, SpecAgentChatRequest) → SpecAgentChatStart: one turn of a chat in a hidden Explore session kept for
+    // the chat, its text pushed as it comes
+    AGENT_CHAT_SEND: 'specs:agentChatSend',
+    // (workspaceId, chatId) → { stopped }: stop the chat's running turn
+    AGENT_CHAT_CANCEL: 'specs:agentChatCancel',
+    // Push: (workspaceId, SpecAgentChatEvent) to the connection that asked: the turn's text, then done or error
+    AGENT_CHAT_EVENT: 'specs:agentChatEvent',
   },
   // Steering files (E6-1): .nexgile/steering (workspace) and ~/.nexgile-opencode/steering (global)
   steering: {

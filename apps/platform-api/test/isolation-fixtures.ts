@@ -33,6 +33,8 @@ import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
+import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
+import { indexSpec } from '../src/specs/search/indexer.ts'
 
 export interface FixtureRequest {
   params?: Record<string, string>
@@ -421,6 +423,48 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
 }
 
 /**
+ * SAG-09: an Ask the agent chat of A's owner on A's requirements document, with a question and a finished answer that
+ * cites the document and proposes a change (inserted as `finishTurn` stores them).
+ */
+async function anAgentChat(ctx: TwoOrgContext): Promise<{ chatId: string; messageId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const chatId = crypto.randomUUID()
+  const questionId = crypto.randomUUID()
+  const messageId = crypto.randomUUID()
+  const documentId = p.documentIds[0] as string
+  const question = 'A secret question for the agent'
+  const answer = `A secret answer [doc:${documentId}]`
+  const citations = [{ kind: 'doc', marker: `[doc:${documentId}]`, documentId, blockId: null, specId: p.specId, specName: 'A secret spec', documentKind: 'requirements', title: 'A secret title' }]
+  const proposals = [{ id: 'p1', kind: 'suggestion', documentId, documentTitle: 'A secret title', summary: 'A secret summary', changes: [{ find: 'A secret find', replace: 'A secret replace' }], applied: null }]
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      await tx.named('test.agent_chat')`
+        insert into spec_agent_chats (id, org_id, project_id, user_id, title, context)
+        values (${chatId}, ${tx.orgId}, ${p.projectId}, ${ctx.members.A.owner.userId}, ${question}, ${JSON.stringify({ documentId })}::text::jsonb)`
+      await tx.named('test.agent_chat_question')`
+        insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status) values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${question}, 'done')`
+      await tx.named('test.agent_chat_answer')`
+        insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, citations, proposals, max_cost_usd, cost_usd, finished_at)
+        values (${messageId}, ${tx.orgId}, ${chatId}, 'agent', ${answer}, 'done', ${JSON.stringify(citations)}::text::jsonb, ${JSON.stringify(proposals)}::text::jsonb, 0.5, 0.01, now())`
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { chatId, messageId, ids: [...p.ids, chatId, questionId, messageId, question, 'A secret answer', 'A secret summary', 'A secret find', 'A secret replace'] }
+}
+
+/** A fixture of a route that names A's chat (and its answer) in its path. */
+function agentChatFixture(make: (r: { chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await anAgentChat(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
  * SAG-05: feedback of A's project: an item from an outsider (with a name and an email of A's), a theme linked to a work
  * item, and the project's form, on.
  */
@@ -458,6 +502,52 @@ function feedbackFixture(
   }
 }
 
+/**
+ * SAG-04: an automation of A's project (a webhook to a host of A's with a secret header reference and a body template
+ * of A's) and one run of it, made by A's owner.
+ */
+async function anAutomation(ctx: TwoOrgContext): Promise<{ projectId: string; automationId: string; runId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const env: AutomationsEnv = {
+    audit: ctx.world.deps.auditSink,
+    notifier: ctx.world.deps.notifier,
+    now: () => ctx.world.clock.now,
+    log: ctx.world.deps.logger,
+    limits: { projectMax: 100, orgRunsPerHour: 120, disabled: false, jobMaxCostUsd: 1 },
+    featureEnabled: () => true,
+  }
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const automation = await createAutomation(tx, env, owner, p.projectId, {
+        name: 'A secret automation',
+        enabled: true,
+        trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' },
+        action: { type: 'webhook', url: 'https://a-secret-hooks.a.test/hook', method: 'POST', headers: { 'X-A-Secret': { secretRef: 'A_SECRET_REF' } }, bodyTemplate: '{"a":"A secret body {{event.projectId}}"}' },
+        restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 24, cloudTaskPermissionMode: 'safe', mayChangeWorkItemStatus: false, mayOpenPullRequests: false, webhookAllowedHosts: ['a-secret-hooks.a.test'], allowedSourceSlugs: [] },
+      })
+      const run = await runNow(tx, env, owner, automation.id)
+      const ids = [...p.ids, automation.id, run.id, 'A secret automation', 'a-secret-hooks.a.test', 'A_SECRET_REF', 'A secret body']
+      return { projectId: p.projectId, automationId: automation.id, runId: run.id, ids }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route that names A's automation (its project, the automation or a run). */
+function automationFixture(
+  make: (a: Awaited<ReturnType<typeof anAutomation>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAutomation(ctx)
+      const input = make(a, ctx)
+      return { input, ids: a.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SAG-05 M2: a ready file of A's feedback item (its object and row, with a name of A's), with the feedback's ids. */
 async function aFeedbackAttachment(ctx: TwoOrgContext): Promise<{ itemId: string; attachmentId: string; ids: string[] }> {
   const f = await aFeedback(ctx)
@@ -483,6 +573,39 @@ function feedbackAttachmentFixture(): IsolationFixture {
       const a = await aFeedbackAttachment(ctx)
       const input = { params: { orgId: A(ctx), itemId: a.itemId, attachmentId: a.attachmentId } }
       return { input, ids: a.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SAG-05 M3: a Suggest themes job of A's project with one open proposal (a new theme named with a secret of A's). */
+async function aThemeProposal(ctx: TwoOrgContext): Promise<{ projectId: string; jobId: string; proposalId: string; ids: string[] }> {
+  const f = await aFeedback(ctx)
+  const owner = ctx.members.A.owner.userId
+  const jobId = Bun.randomUUIDv7()
+  const proposalId = Bun.randomUUIDv7()
+  const title = 'A secret proposed theme'
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      await tx.named('test.group_feedback_job')`
+        insert into agent_jobs (id, org_id, project_id, kind, source, requested_by, status, base_versions, max_cost_usd, finished_at)
+        values (${jobId}, ${tx.orgId}, ${f.projectId}, 'group_feedback', 'person', ${owner}, 'succeeded', '[]'::jsonb, 1, now())`
+      await tx.named('test.theme_proposal')`
+        insert into theme_proposals (id, org_id, job_id, item_id, new_theme, state)
+        values (${proposalId}, ${tx.orgId}, ${jobId}, ${f.itemId}, ${{ ref: 'new:1', title, description: 'A secret proposed description' }}::jsonb, 'open')`
+    },
+    { userId: owner },
+  )
+  return { projectId: f.projectId, jobId, proposalId, ids: [...f.ids, jobId, proposalId, title] }
+}
+
+/** A fixture of a route that names A's Suggest themes job or its proposal in its path. */
+function themeProposalFixture(make: (r: { jobId: string; proposalId: string }, ctx: TwoOrgContext) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aThemeProposal(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1572,11 +1695,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.projectDocs.starterSet': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projectDocs.update': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { title: 'Renamed by B' } })),
   'specs.projectDocs.delete': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // SPC-09: A's system design documents, and the links and backlinks of A's document
+  'specs.designDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   'specs.agentJobs.get': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
   'specs.agentJobs.cancel': agentJobFixture((j, ctx) => ({ params: { orgId: A(ctx), jobId: j } })),
+  'specs.agentChats.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
+  'specs.agentChats.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { context: { documentId: p.documentIds[0] } } })),
+  'specs.agentChats.get': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.events': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.send': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { text: 'Which requirement covers the lockout timer?' } })),
+  'specs.agentChats.cancel': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.delete': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  'specs.agentChats.apply': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { proposalId: 'p1' } })),
   'specs.statusProposals.list': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
   'specs.statusProposals.accept': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
   'specs.statusProposals.reject': statusProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
@@ -1642,6 +1779,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
   'specs.knowledge.project.upload': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: KNOWLEDGE_UPLOAD_BODY })),
   'specs.knowledge.project.createNote': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'note-by-b.md', markdown: '# Added by B' } })),
+  'specs.search.query': {
+    // SPC-14: A's spec, indexed, found by A for "secret"; B gets 404 for A's organisation, and for A's project under B
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      await ctx.world.t.db.withOrg(A(ctx), (tx) => indexSpec(tx, p.specId), { userId: ctx.members.A.owner.userId })
+      const input = { params: { orgId: A(ctx) }, query: { q: 'secret', projectId: p.projectId } }
+      return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  },
   'specs.knowledge.search': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, query: { q: 'secret' } })),
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),
@@ -1700,6 +1846,31 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   })),
   'specs.feedback.completeAttachment': feedbackAttachmentFixture(),
   'specs.feedback.readAttachment': feedbackAttachmentFixture(),
+  // SAG-05 M3: Suggest themes on A's project, and A's job's proposals, by B's members: 404, no job made, no proposal of A decided
+  'specs.feedback.suggestThemes': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.themeProposals.list': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
+  'specs.themeProposals.accept': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
+  'specs.themeProposals.reject': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
+  'specs.themeProposals.acceptAll': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
+  // SAG-04: A's automations and their runs; B's owner gets 404, nothing of A (no name, host, secret name or body), and
+  // nothing is made, changed, run or paused
+  'specs.automations.list': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  'specs.automations.create': specFixture((p, ctx) => ({
+    params: { orgId: A(ctx), projectId: p.projectId },
+    body: { name: 'Made by B', trigger: { type: 'knowledge_file_added' }, action: { type: 'cloud_task', prompt: 'B was here' } },
+  })),
+  'specs.automations.get': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.update': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { name: 'Renamed by B' } })),
+  'specs.automations.delete': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.enable': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.disable': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.runNow': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.acceptRunAs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.runs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
+  'specs.automations.run': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId } })),
+  'specs.automations.pauseState': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.automations.pauseAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.automations.resumeAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
   'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
   'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),

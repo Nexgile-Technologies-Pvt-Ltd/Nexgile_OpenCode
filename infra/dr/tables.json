@@ -23,6 +23,15 @@
   "audit_export_locks": {
     "optional": true
   },
+  "automation_debounce": {
+    "optional": true
+  },
+  "automation_runs": {
+    "optional": true
+  },
+  "automations": {
+    "optional": true
+  },
   "beta_allowlist": {
     "optional": true
   },
@@ -227,6 +236,12 @@
   "spec_activity": {
     "optional": true
   },
+  "spec_agent_chat_messages": {
+    "optional": true
+  },
+  "spec_agent_chats": {
+    "optional": true
+  },
   "spec_attachments": {
     "optional": true
   },
@@ -243,6 +258,12 @@
     "optional": true
   },
   "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_link_checks": {
+    "optional": true
+  },
+  "spec_document_links": {
     "optional": true
   },
   "spec_document_snapshots": {
@@ -288,6 +309,9 @@
     "optional": true
   },
   "spec_saved_views": {
+    "optional": true
+  },
+  "spec_search_chunks": {
     "optional": true
   },
   "spec_suggestions": {

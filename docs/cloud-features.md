@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-908 channels.
+911 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 712 | 0 |
+| Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 142 | |
@@ -833,7 +833,7 @@ Works in the cloud:
 
 ### specs
 
-18 channels: 16 work, 2 not offered.
+21 channels: 19 work, 2 not offered.
 
 Works in the cloud:
 
@@ -855,6 +855,9 @@ Works in the cloud:
 | `specs:runAgentJob` | Served by runner | platform services only | SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
 | `specs:cancelAgentJob` | Served by runner | platform services only | SAG-01: stops a running agent job's turn, from platform-api's specs-agent service (runner only). |
 | `specs:agentJobFinished` | Served by runner | sent to clients | SAG-01: the agent job's answer, pushed only to the specs-agent connection that started it (runner only). |
+| `specs:agentChatSend` | Served by runner | platform services only | SAG-09: one Ask the agent turn in a hidden Explore session kept for the chat, read tools only, from platform-api's specs-agent service on the project's agent workspace. Its working folder only inside the checkouts folder (runner override). |
+| `specs:agentChatCancel` | Served by runner | platform services only | SAG-09: stops a chat's running turn, from platform-api's specs-agent service (runner only). |
+| `specs:agentChatEvent` | Served by runner | sent to clients | SAG-09: an Ask the agent turn's text, then its end, pushed only to the specs-agent connection that started it (runner only). |
 
 Not offered:
 

@@ -32,7 +32,7 @@ type R = typeof SPECS_REPO_ROUTES
 const ARCHIVES: readonly RateLimitRule[] = [READS, { key: 'user', limit: 60, windowSeconds: 3600 }]
 
 /** GitHub through PLT-05's installation tokens of `permissionSet`, narrowed to the repository, asked per call site and never stored. */
-function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
+export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   return (orgId, repo) => {
     const { tokens } = deps.git.requireApp()
     const token: TokenSource = async ({ fresh }) => {

@@ -11,7 +11,8 @@
  *   cookie is ever sent with a token, and no token is ever sent in cookie mode.
  * - Every attempt has a timeout (`timeoutMs`, 15 s by default) and throws `timeout`; a caller's `signal` aborts the
  *   call with the signal's reason.
- * - `GET` is retried at most twice on network errors and 502, 503 and 504 (about 200 ms, then 1 s, with jitter).
+ * - `GET` is retried at most twice on network errors and 502, 503 and 504 (about 200 ms, then 1 s, with jitter;
+ *   `retry: false` makes one attempt).
  *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
  *   attempt (a 409 `idempotency_in_progress` is then waited out too). Timeouts are not retried.
  * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
@@ -118,6 +119,11 @@ export interface CallOptions {
    * unsubscribe token as `application/json`, so it never travels in a URL).
    */
   rawBody?: { contentType: string; text: string }
+  /**
+   * `false`: one attempt, never retried. SPC-14's search box: a search stopped at 3 s answers 503, and retrying it
+   * would make the person wait three times as long for "Search took too long"; the next key press searches again.
+   */
+  retry?: boolean
 }
 
 export interface DownloadOptions {
@@ -409,7 +415,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
     const hasBody = route.body !== undefined && given.body !== undefined
     const bodyText = opts.rawBody ? opts.rawBody.text : hasBody ? JSON.stringify(given.body) : undefined
     const unsafe = UNSAFE_METHODS.includes(route.method)
-    const retryable = !unsafe || key !== undefined
+    const retryable = opts.retry !== false && (!unsafe || key !== undefined)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
     let csrfRefreshed = false
 

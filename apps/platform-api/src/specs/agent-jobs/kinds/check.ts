@@ -95,6 +95,8 @@ export function proposalEvidence(text: string | undefined): string | null {
 
 export const checkKind: AgentJobKind = {
   kind: 'check_against_code',
+  // SAG-04: an automation may run it (its status proposals still wait for a person)
+  automatable: true,
 
   async authorize(tx, actor, input, env) {
     refuseOtherFields(input, ['target', 'documentId', 'instruction', 'selection'])

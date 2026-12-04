@@ -67,7 +67,9 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [runner-wake.md](runner-wake.md) | RUN-08 | started by people: a runner that does not wake, scheduled times missed, threads resumed too often (RUN-08) | by the case | 2026-12-03 |
 | [security-incident.md](security-incident.md) | OPS-05 | started from other runbooks (OPS-05) | at least SEV2 | 2026-12-03 |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | WEB-16 | `SourceSignInMisuse` (WEB-16) | ticket | 2026-12-01 |
+| [specs-automations.md](specs-automations.md) | SAG-04 | `SpecsAutomationsSchedulerLag`, `SpecsAutomationRunsFailing` (SAG-04); also finding a run, pausing one organisation, the switch `specs.automations` and webhook refusals | ticket | 2026-12-04 |
 | [specs-attachment-jobs.md](specs-attachment-jobs.md) | SPC-17 | `SpecsAttachmentJobsDead` (SPC-17); also an attachment stuck in "Still checking this file" | ticket | 2026-12-03 |
+| [specs-agent-chat.md](specs-agent-chat.md) | SAG-09 | `SpecsAgentChatTurnsFailing`, `SpecsAgentChatToolsUnreachable` (SAG-09); also ending a stuck answer and the switch `specs.agent_chat` | ticket | 2026-12-04 |
 | [specs-agent-jobs.md](specs-agent-jobs.md) | SAG-01 | `SpecsAgentJobsFailing`, `SpecsAgentDailyCostReached` (SAG-01); also finding a job by id and ending stuck jobs | ticket | 2026-12-02 |
 | [specs-checks-stopped.md](specs-checks-stopped.md) | SPC-08 | `SpecsChecksStopped` (SPC-08) | ticket | 2026-12-02 |
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | SPC-02 | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports from people (SPC-02's runbook item for OPS-09) | page, ticket | 2026-11-30 |
@@ -76,6 +78,9 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-pr-sync.md](specs-pr-sync.md) | SPC-12 | `SpecsPrSyncDeliveriesLost`, `SpecsPrSyncGraphqlErrors`, `SpecsPrSyncJobsDead` (SPC-12) | ticket | 2026-12-03 |
 | [specs-drift-checks.md](specs-drift-checks.md) | SAG-06 | `SpecsDriftChecksCouldNotRun`, `SpecsDriftGitHubErrors` (SAG-06); also finding a pull request's checks and retrying stale ones | ticket | 2026-12-03 |
 | [specs-feedback.md](specs-feedback.md) | SAG-05 | `SpecsFeedbackFormSpam`, `SpecsFeedbackFormErrors` (SAG-05); also rotating a form's link, the switch `specs.feedback_form` and removing spam | ticket | 2026-12-03 |
+| [specs-link-checks.md](specs-link-checks.md) | SPC-09 | `SpecsLinkChecksFailing` (SPC-09); also what people see while checks fail | ticket | 2026-12-03 |
+| [specs-search-index.md](specs-search-index.md) | SPC-14 | `SpecsSearchIndexBehind` (SPC-14); also rebuilding a project's search index | ticket | 2026-12-04 |
+| [specs-search-slow.md](specs-search-slow.md) | SPC-14 | `SpecsSearchSlow` (SPC-14) | ticket | 2026-12-04 |
 | [specs-knowledge.md](specs-knowledge.md) | SAG-02 | `SpecsKnowledgeIngestFailing`, `SpecsKnowledgeExtractUnavailable`, `SpecsKnowledgeJobsDead` (SAG-02); also a person's report of one knowledge file that fails | ticket | 2026-12-03 |
 | [specs-restore-mismatch.md](specs-restore-mismatch.md) | SPC-06 | `SpecsVersionRestoreMismatch` (SPC-06) | page | 2026-12-03 |
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | SPC-04 | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket | 2026-12-02 |

@@ -1,0 +1,86 @@
+/** SPC-14: the filters of the search box, the object types they leave, the request rules and the cursor (no database). */
+import { describe, expect, test } from 'bun:test'
+import { decodeSpecsSearchCursor, encodeSpecsSearchCursor, parseSpecsSearchQuery, SpecsSearchQuery, specsSearchFilterKeys } from '@nexgile/platform-client'
+import { searchTypes } from '../query.ts'
+
+describe('the filters of the box', () => {
+  test('in:comments is:open lockout: open comment threads with the word', () => {
+    const { text, filters } = parseSpecsSearchQuery('in:comments is:open lockout')
+    expect(text).toBe('lockout')
+    expect(filters).toEqual({ types: ['comment'], threadStates: ['open'] })
+    expect(searchTypes(undefined, filters)).toEqual(['comment'])
+  })
+
+  test('every key: values normalised, repeated values are alternatives, the words keep their order', () => {
+    const { text, filters } = parseSpecsSearchQuery('reset project:nex project:ops spec:Sign-In kind:system-design status:in-progress status:done assignee:me IN:Items password')
+    expect(text).toBe('reset password')
+    expect(filters).toEqual({
+      projectKeys: ['NEX', 'OPS'],
+      specSlugs: ['sign-in'],
+      kinds: ['system_design'],
+      statuses: ['in_progress', 'done'],
+      assigneeMe: true,
+      types: ['work_item'],
+    })
+    expect(specsSearchFilterKeys(filters)).toEqual(['in', 'project', 'spec', 'kind', 'status', 'assignee'])
+  })
+
+  test('an unknown key or value, a filter inside quotes and a negated filter stay text', () => {
+    expect(parseSpecsSearchQuery('in:everything status:lost assignee:ann is:closed project:toolongkey foo:bar')).toEqual({
+      text: 'in:everything status:lost assignee:ann is:closed project:toolongkey foo:bar',
+      filters: {},
+    })
+    expect(parseSpecsSearchQuery('"in:comments lock" -in:items x')).toEqual({ text: '"in:comments lock" -in:items x', filters: {} })
+    // an open quote runs to the end, as websearch_to_tsquery reads it
+    expect(parseSpecsSearchQuery('a "b in:comments').text).toBe('a "b in:comments')
+  })
+
+  test('filters only: no words', () => {
+    expect(parseSpecsSearchQuery('  in:documents   kind:requirements ').text).toBe('')
+  })
+
+  test('filters that cannot all hold leave no object type', () => {
+    expect(searchTypes(undefined, parseSpecsSearchQuery('in:documents status:done x').filters)).toEqual([])
+    expect(searchTypes('work_item', parseSpecsSearchQuery('is:resolved x').filters)).toEqual([])
+    expect(searchTypes(undefined, parseSpecsSearchQuery('kind:design x').filters)).toEqual(['document', 'comment'])
+    expect(searchTypes('comment', {})).toEqual(['comment'])
+    expect(searchTypes(undefined, {})).toEqual(['document', 'comment', 'work_item'])
+  })
+})
+
+describe('the request rules', () => {
+  const parse = (query: Record<string, string>) => SpecsSearchQuery.safeParse(query)
+  const field = (query: Record<string, string>) => {
+    const r = parse(query)
+    return r.success ? null : r.error.issues.map((i) => i.path.join('.'))
+  }
+
+  test('q: 1 to 200 characters after trimming, counted in code points', () => {
+    expect(field({ q: '' })).toEqual(['q'])
+    expect(field({ q: '    ' })).toEqual(['q'])
+    expect(field({ q: 'x'.repeat(201) })).toEqual(['q'])
+    expect(parse({ q: `  ${'x'.repeat(200)}  ` }).success).toBe(true)
+    expect(parse({ q: '😀'.repeat(200) }).success).toBe(true)
+    expect(field({ q: '😀'.repeat(201) })).toEqual(['q'])
+  })
+
+  test('limit 1 to 50, 20 by default; type one of three; projectId an id', () => {
+    expect(field({ q: 'a', limit: '51' })).toEqual(['limit'])
+    expect(field({ q: 'a', limit: '0' })).toEqual(['limit'])
+    expect(parse({ q: 'a' }).data?.limit).toBe(20)
+    expect(field({ q: 'a', type: 'spec' })).toEqual(['type'])
+    expect(field({ q: 'a', projectId: 'NEX' })).toEqual(['projectId'])
+    expect(field({ q: 'a', other: 'x' })).not.toBeNull()
+  })
+
+  test('a cursor decodes to pages 2 to 10 only', () => {
+    const second = encodeSpecsSearchCursor({ page: 2, offset: 20 })
+    expect(decodeSpecsSearchCursor(second)).toEqual({ page: 2, offset: 20 })
+    expect(parse({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 10, offset: 450 }) }).success).toBe(true)
+    // the eleventh page, a first page, an offset no pages could reach, junk
+    expect(field({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 11, offset: 500 }) })).toEqual(['cursor'])
+    expect(field({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 1, offset: 0 }) })).toEqual(['cursor'])
+    expect(field({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 3, offset: 101 }) })).toEqual(['cursor'])
+    for (const junk of ['x', 'eyJ2IjoxfQ', '!!!', Buffer.from('{"v":1,"p":"2","o":20}').toString('base64url')]) expect(field({ q: 'a', cursor: junk })).toEqual(['cursor'])
+  })
+})

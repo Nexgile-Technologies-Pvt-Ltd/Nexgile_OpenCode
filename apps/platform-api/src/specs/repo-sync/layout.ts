@@ -7,15 +7,17 @@
  * | requirements, bugfix, design, tasks of spec `<slug>` | `<specsRoot>/<slug>/<kind>.md`, only the kinds of its type |
  * | the spec's workflow | `<specsRoot>/<slug>/workflow.json`: the stored state without `sessionId`, as the desktop writes it |
  * | product and steering documents (SPC-08) | `<steeringRoot>/<name>.md`, the text as stored (front matter included) |
- * | system design documents (SPC-09) | `<steeringRoot>/design-<name>.md` until SPC-09 stores an export path |
+ * | system design documents (SPC-09) | the document's `export_path` (stored when it is made: by default `<steeringRoot>/design-<name>.md`) |
  *
  * A file's text is the document's materialized Markdown (SPC-02), which leaves out pending suggestions (SPC-04). The
  * export, the archives and the import (to match files back to documents) share this module, so a download holds the
- * same paths and bytes an export would commit.
+ * same paths and bytes an export would commit. A system design document belongs to one connected repository (or to
+ * none): an export to a repository takes the project's system design documents of that repository and those of none.
  */
 import type { SpecDocumentKindSchema } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { parseWorkflowState } from '@nexgile/spec-model'
+import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 
 export type SpecType = 'feature' | 'bugfix'
@@ -36,6 +38,8 @@ export interface LayoutDocument {
   name: string | null
   markdown: string
   revision: number
+  /** A system design document's export path (SPC-09); null for other kinds and for rows made before it. */
+  exportPath?: string | null
 }
 
 export interface LayoutSpec {
@@ -74,11 +78,15 @@ export function workflowJson(stored: unknown): string {
 /** `<specsRoot>/<slug>/<file>`. */
 export const specFilePath = (roots: Pick<ExportRoots, 'specsRoot'>, slug: string, file: string) => `${roots.specsRoot}/${slug}/${file}`
 
-/** Where a project document goes: `<steeringRoot>/<name>.md`, and `design-<name>.md` for a system design document. */
-export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, doc: Pick<LayoutDocument, 'kind' | 'name'>): string | null {
+/**
+ * Where a project document goes: `<steeringRoot>/<name>.md`; a system design document to its export path (SPC-09), or
+ * `<steeringRoot>/design-<name>.md` for a row without one.
+ */
+export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, doc: Pick<LayoutDocument, 'kind' | 'name' | 'exportPath'>): string | null {
+  if (doc.kind === 'system_design' && doc.exportPath) return doc.exportPath
   if (!doc.name) return null
   if (doc.kind === 'product' || doc.kind === 'steering') return `${roots.steeringRoot}/${doc.name}.md`
-  if (doc.kind === 'system_design') return `${roots.steeringRoot}/design-${doc.name}.md`
+  if (doc.kind === 'system_design') return defaultDesignExportPath(roots.steeringRoot, doc.name)
   return null
 }
 

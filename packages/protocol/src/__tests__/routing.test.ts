@@ -92,6 +92,22 @@ describe('specs agent job channels (SAG-01)', () => {
   })
 })
 
+describe('Ask the agent channels (SAG-09)', () => {
+  // platform-api reaches these on the project's agent runner through PLT-15's callRunner and subscribeRunner
+  const channels = [RPC_CHANNELS.specs.AGENT_CHAT_SEND, RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, RPC_CHANNELS.specs.AGENT_CHAT_EVENT]
+
+  test('the three channels have the names platform-api calls', () => {
+    expect(channels).toEqual(['specs:agentChatSend', 'specs:agentChatCancel', 'specs:agentChatEvent'])
+  })
+
+  test('each is remote-eligible and not local-only', () => {
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+    }
+  })
+})
+
 describe('hosted code index channels (SAG-07)', () => {
   // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
   const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH]

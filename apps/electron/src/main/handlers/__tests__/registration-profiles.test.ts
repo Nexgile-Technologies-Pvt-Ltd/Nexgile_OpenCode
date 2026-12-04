@@ -140,6 +140,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     artifacts,
     designSystem,
     specAgentJobs,
+    specAgentChat,
     threadsWorkItems,
     workItems,
     cloudSpecs,
@@ -190,6 +191,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/artifacts'),
     import('@nexgile/server-core/handlers/rpc/design-system'),
     import('@nexgile/server-core/handlers/rpc/spec-agent-jobs'),
+    import('@nexgile/server-core/handlers/rpc/spec-agent-chat'),
     import('@nexgile/server-core/handlers/rpc/threads-work-items'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
@@ -216,6 +218,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...mcpServers.HANDLED_CHANNELS,
     ...specs.HANDLED_CHANNELS,
     ...specAgentJobs.HANDLED_CHANNELS,
+    ...specAgentChat.HANDLED_CHANNELS,
     ...threadsWorkItems.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,

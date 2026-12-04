@@ -6,12 +6,19 @@
  *   `..`); `mountPath`, resolved, is inside the workspace root and no existing component below the root is a
  *   symbolic link; `cloneUrl` has the scheme, host and port of `GITHUB_WEB_URL`, no user or password, and the
  *   repository's own path. An entry that fails is `failed` with `invalid_repository` and is never cloned or fetched.
+ * - RUN-19: a GitLab or generic repository (`provider`) has a path of plain segments (`group/sub/project`, at least
+ *   two for GitLab), and a `cloneUrl` over HTTPS (plain HTTP in development and test) whose path ends with it (after
+ *   a GitLab installed under a sub-path), on any host: its connection's entry in `GitHostTokens` is asked before
+ *   each clone or fetch, and the credential socket answers only for that host, sub-path and repository. After its
+ *   clone, a GitLab repository gets the connection's bot as its own commit identity (`identityFor`). When the host
+ *   refuses the token, the tokens are read again and Git runs once more if the platform now hands out another (an
+ *   owner replaced it in PLT-06). A 403 or 503 from the proxy is reported with the network gateway's reason.
  * - A repository without `<path>/.git` is cloned with `git clone --filter=blob:none` into
  *   `<path>.partial-<runnerId>`, renamed to `<path>` on success (10 minute timeout, two clones at a time); one
  *   with a checkout is fetched (`git fetch --prune origin`). At start every leftover `*.partial-*` folder is deleted
  *   first, so a runner killed during a clone never leaves a half checkout behind.
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
- *   `x-access-token` and `ghs_`.
+ *   `x-access-token`, `ghs_`, `glpat-` and any URL with a user name.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
  * - One sync at a time: a call while one runs waits for it and gets its result.
@@ -28,13 +35,43 @@ import { logEvent, redact } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { GitHubAccessError, type GitHubAccess } from './token-broker.ts'
+import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 
 export const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export const CLONE_CONCURRENCY = 2
 const FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+/** A GitLab project path (`group/sub/project`) or a generic server's repository path (RUN-19). */
+const PATH_NAME = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+){0,21}$/
 const PARTIAL = /\.partial-[A-Za-z0-9_-]+$/
-/** How deep the start-up sweep for `*.partial-*` folders looks under the workspace root. */
-const PARTIAL_SWEEP_DEPTH = 4
+/**
+ * How deep the start-up sweep for `*.partial-*` folders looks under the workspace root (a GitLab project under its
+ * host and 20 levels of subgroups). Folders with a `.git` are never entered, so the sweep stays short.
+ */
+const PARTIAL_SWEEP_DEPTH = 24
+/** A token or a user name in a URL, in a clone's `.git/config` (only the credential helper may hold one). */
+const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|https?:\/\/[^\s/@]+@/
+
+export type RepositoryProvider = 'github' | 'gitlab' | 'generic'
+
+/** A connected repository's provider (`github` from platforms before RUN-19). */
+export function providerOf(repo: RunnerRepository): RepositoryProvider {
+  return repo.provider ?? 'github'
+}
+
+/** The host (with its port) of a repository's clone URL, lower-case, or '' when it is not a URL. */
+export function cloneHostOf(repo: RunnerRepository): string {
+  try {
+    return new URL(repo.cloneUrl).host.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+/** How the runner keys a repository: GitHub's by `owner/name` (as RUN-03 did), the others by provider, host and path. */
+export function repositoryKey(repo: RunnerRepository): string {
+  const provider = providerOf(repo)
+  return (provider === 'github' ? repo.fullName : `${provider}:${cloneHostOf(repo)}/${repo.fullName}`).toLowerCase()
+}
 
 export interface CheckoutsOptions {
   workspaceRoot: string
@@ -48,6 +85,15 @@ export interface CheckoutsOptions {
   helpersDir: string
   /** `protocol.http.allow` for the plain-HTTP fake GitHub (development and test). */
   allowHttp: boolean
+  /** RUN-19: the GitLab and generic connections' tokens, asked before each of their repositories' clones and fetches. */
+  hostTokens?: Pick<GitHostTokens, 'forRepository' | 'invalidate'>
+  /**
+   * RUN-19: after Git failed with a 403 or 503 from the proxy, the network gateway's reason for refusing the clone
+   * URL's host (`egressRefusal`), or null: the status then says the network policy refused it, with the reason.
+   */
+  egressRefusal?: (cloneUrl: string) => Promise<string | null>
+  /** RUN-19: the commit identity of a GitLab or generic repository's checkout (its connection's bot), or null. */
+  identityFor?: (repo: RunnerRepository) => Promise<{ name: string; email: string } | null>
   cloneTimeoutMs?: number
   concurrency?: number
   /** The environment of the runner's Git commands (default `process.env`). */
@@ -55,8 +101,10 @@ export interface CheckoutsOptions {
   now?: () => number
   /** After each change of a repository's state, and after each sync. */
   onChange?: (status: CloudWorkspaceStatus) => void
-  /** Told the connected list (valid entries only) whenever it changes: the broker's `allows`. */
+  /** Told the connected GitHub repositories (valid entries only) whenever the list changes: the broker's `allows`. */
   onConnected?: (names: string[]) => void
+  /** Told the connected GitLab and generic repositories (valid entries only), by the host of their clone URL. */
+  onConnectedHosts?: (repos: Array<{ host: string; fullName: string }>) => void
   /** Runs inside each sync, after the checkouts (projects for new repositories). */
   afterSync?: (status: CloudWorkspaceStatus) => Promise<void> | void
 }
@@ -72,13 +120,21 @@ interface Remembered {
   nameWithOwner: string
   path: string
   lastFetchedAt: string | null
+  /** `repositoryKey` of a GitLab or generic repository (absent: GitHub's, keyed by its name). */
+  key?: string
 }
 
 /** Why a repository of the connected list may not be used, or null. */
-export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot: string; host: GitHubHost }): string | null {
-  if (!FULL_NAME.test(repo.fullName)) return 'fullName is not owner/name'
-  const [owner, name] = repo.fullName.split('/') as [string, string]
-  if (owner === '.' || owner === '..' || name === '.' || name === '..') return 'fullName names . or ..'
+export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot: string; host: GitHubHost; allowHttp?: boolean }): string | null {
+  const provider = providerOf(repo)
+  if (provider === 'github') {
+    if (!FULL_NAME.test(repo.fullName)) return 'fullName is not owner/name'
+    const [owner, name] = repo.fullName.split('/') as [string, string]
+    if (owner === '.' || owner === '..' || name === '.' || name === '..') return 'fullName names . or ..'
+  } else {
+    if (!PATH_NAME.test(repo.fullName) || (provider === 'gitlab' && !repo.fullName.includes('/'))) return provider === 'gitlab' ? 'fullName is not a GitLab project path' : 'fullName is not a repository path'
+    if (repo.fullName.split('/').some(part => part === '.' || part === '..')) return 'fullName names . or ..'
+  }
   if (!isAbsolute(repo.mountPath)) return 'mountPath is not absolute'
   const root = resolve(opts.workspaceRoot)
   const path = resolve(repo.mountPath)
@@ -90,10 +146,21 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
   } catch {
     return 'cloneUrl is not a URL'
   }
-  if (url.protocol !== opts.host.protocol || url.host.toLowerCase() !== opts.host.host) return 'cloneUrl is not on GITHUB_WEB_URL'
   if (url.username || url.password) return 'cloneUrl holds a user name or password'
   if (url.search || url.hash) return 'cloneUrl has a query or fragment'
-  if (repositoryOfPath(url.pathname) !== repo.fullName.toLowerCase()) return 'cloneUrl is not the repository\'s own URL'
+  if (provider === 'github') {
+    if (url.protocol !== opts.host.protocol || url.host.toLowerCase() !== opts.host.host) return 'cloneUrl is not on GITHUB_WEB_URL'
+    if (repositoryOfPath(url.pathname) !== repo.fullName.toLowerCase()) return 'cloneUrl is not the repository\'s own URL'
+    return null
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && opts.allowHttp)) return 'cloneUrl is not HTTPS'
+  if (url.host.toLowerCase() === opts.host.host) return 'cloneUrl is on GITHUB_WEB_URL'
+  const urlPath = url.pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
+  // The URL parser drops `.` and `..` segments, Git's credential request keeps them: the text itself must have none
+  if (/%|\/\/|\/\.\.?(?:\/|$)/.test(urlPath) || /^[a-z]+:\/\/[^/]*\/(?:.*\/)?\.\.?(?:[/?#]|$)/i.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
+  // GitLab's project path follows the server's sub-path; a generic server's repository is the whole path
+  const own = provider === 'gitlab' ? urlPath.toLowerCase().endsWith(`/${repo.fullName.toLowerCase()}`) : urlPath === `/${repo.fullName}`
+  if (!own) return 'cloneUrl is not the repository\'s own URL'
   return null
 }
 
@@ -118,9 +185,11 @@ function linkBelow(root: string, path: string): boolean {
 export function classifyGitError(stderr: string, timedOut: boolean): CloudRepositoryErrorCode {
   if (timedOut) return 'clone_timeout'
   if (stderr.includes(NOT_CONNECTED_MESSAGE)) return 'not_connected'
-  if (/GitHub access is not available|has no GitHub access/.test(stderr)) return 'platform_unavailable'
+  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available/.test(stderr)) return 'platform_unavailable'
+  // PLT-06's text for a connection whose token an owner must replace (RUN-19)
+  if (/Git connection to \S+ (?:is not valid|has expired)|The Git connection of a repository is gone/.test(stderr)) return 'auth_failed'
   if (/No space left on device|ENOSPC|Disk quota exceeded/i.test(stderr)) return 'disk_full'
-  if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Invalid username or token|Repository not found|Permission to \S+ denied|returned error: 40[134]|HTTP 40[134]/i.test(stderr)) return 'auth_failed'
+  if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Invalid username or token|Repository not found|Permission to \S+ denied|HTTP Basic: Access denied|You are not allowed to push code|returned error: 40[134]|HTTP 40[134]/i.test(stderr)) return 'auth_failed'
   return 'git_error'
 }
 
@@ -203,27 +272,29 @@ export class Checkouts {
 
   /** The connected list (PLT-15's `register` or `workspace` answer). */
   setRepositories(repos: RunnerRepository[], version: string): void {
-    const previous = new Map(this.entries.map(e => [e.repo.fullName.toLowerCase(), e]))
+    const previous = new Map(this.entries.map(e => [repositoryKey(e.repo), e]))
     this.version = version
     this.entries = repos.map(repo => {
       const invalid = validateRepository(repo, this.opts)
-      const old = previous.get(repo.fullName.toLowerCase())
+      const old = previous.get(repositoryKey(repo))
       const path = invalid ? repo.mountPath : resolve(repo.mountPath)
       if (old && !old.invalid && !invalid && old.status.path === path) return { repo, status: old.status, invalid }
       if (invalid) {
         logEvent('github.checkout', { repository: repo.fullName.slice(0, 200), action: 'validate', result: 'error', code: 'invalid_repository', reason: invalid }, 'warn')
         return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: 'failed', lastFetchedAt: null, error: { code: 'invalid_repository', message: `This repository cannot be checked out: ${invalid}.` } } }
       }
-      const remembered = this.remembered.get(repo.fullName.toLowerCase())
+      const remembered = this.remembered.get(repositoryKey(repo))
       const hasCheckout = existsSync(join(path, '.git'))
       return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: hasCheckout ? 'ready' : 'cloning', lastFetchedAt: remembered?.path === path ? remembered.lastFetchedAt : null } }
     })
     for (const e of this.entries) {
       if (e.invalid) continue
-      this.remembered.set(e.repo.fullName.toLowerCase(), { nameWithOwner: e.repo.fullName, path: e.status.path, lastFetchedAt: e.status.lastFetchedAt })
+      this.remember(e, e.status.lastFetchedAt)
     }
     this.saveRemembered()
-    this.opts.onConnected?.(this.entries.filter(e => !e.invalid).map(e => e.repo.fullName))
+    const valid = this.entries.filter(e => !e.invalid)
+    this.opts.onConnected?.(valid.filter(e => providerOf(e.repo) === 'github').map(e => e.repo.fullName))
+    this.opts.onConnectedHosts?.(valid.filter(e => providerOf(e.repo) !== 'github').map(e => ({ host: cloneHostOf(e.repo), fullName: e.repo.fullName })))
     this.changed()
   }
 
@@ -231,13 +302,13 @@ export class Checkouts {
     return this.version
   }
 
-  /** The valid connected repositories, their checkout paths and default branches. */
-  connected(): Array<{ nameWithOwner: string; path: string; defaultBranch: string }> {
-    return this.entries.filter(e => !e.invalid).map(e => ({ nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch }))
+  /** The valid connected repositories, their checkout paths and default branches (and, RUN-19, provider, host and clone URL). */
+  connected(): Array<{ nameWithOwner: string; path: string; defaultBranch: string; provider: RepositoryProvider; host: string; cloneUrl: string }> {
+    return this.entries.filter(e => !e.invalid).map(e => ({ nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch, provider: providerOf(e.repo), host: cloneHostOf(e.repo), cloneUrl: e.repo.cloneUrl }))
   }
 
   status(): CloudWorkspaceStatus {
-    const current = new Set(this.entries.map(e => e.repo.fullName.toLowerCase()))
+    const current = new Set(this.entries.map(e => repositoryKey(e.repo)))
     const disconnected: CloudRepositoryStatus[] = [...this.remembered.entries()]
       .filter(([key]) => !current.has(key))
       .map(([, r]) => ({ nameWithOwner: r.nameWithOwner, path: r.path, state: 'disconnected', lastFetchedAt: r.lastFetchedAt }))
@@ -307,17 +378,60 @@ export class Checkouts {
     const hasCheckout = existsSync(join(path, '.git'))
     const action = hasCheckout ? 'fetch' : 'clone'
     if (!hasCheckout) this.setStatus(entry, { state: 'cloning', error: undefined })
-    try {
-      await this.opts.broker.get()
-    } catch (error) {
-      const message = error instanceof GitHubAccessError ? error.message : String(error)
-      this.finish(entry, action, started, { code: 'platform_unavailable', message }, hasCheckout)
-      return
+    const github = providerOf(entry.repo) === 'github'
+    /** The token the connection's entry held when Git ran (RUN-19), to tell a token replaced since. */
+    let usedToken: string | null = null
+    if (github) {
+      try {
+        await this.opts.broker.get()
+      } catch (error) {
+        const message = error instanceof GitHubAccessError ? error.message : String(error)
+        this.finish(entry, action, started, { code: 'platform_unavailable', message }, hasCheckout)
+        return
+      }
+    } else {
+      // RUN-19: the connection's token, asked before Git runs (an invalid one shows PLT-06's message)
+      const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(entry.repo), entry.repo.fullName) : { ok: false as const, code: 'platform_unavailable' as const, message: 'This runner has no access to GitLab or other Git hosts.' }
+      if (!access.ok) {
+        this.finish(entry, action, started, { code: access.code, message: access.message }, hasCheckout)
+        return
+      }
+      usedToken = access.entry.token
+    }
+    /**
+     * RUN-19: the host refused the token: read the tokens again, and try once more when the platform now hands out
+     * another (an owner replaced it in PLT-06), so a replaced token works without waiting for the next sync.
+     */
+    const retryWithNewToken = async (run: GitRun): Promise<boolean> => {
+      if (github || usedToken === null || run.timedOut || !this.opts.hostTokens || classifyGitError(run.stderr, false) !== 'auth_failed') return false
+      this.opts.hostTokens.invalidate()
+      const again = await this.opts.hostTokens.forRepository(cloneHostOf(entry.repo), entry.repo.fullName)
+      if (!again.ok || again.entry.token === usedToken) return false
+      usedToken = again.entry.token
+      logEvent('github.checkout', { repository: entry.repo.fullName, action, result: 'retry', reason: 'token_replaced' })
+      return true
+    }
+    /** Git's failure as the status shows it: the gateway's refusal when it was one, else Git's own reason. */
+    const failure = async (run: GitRun, fallback: string): Promise<NonNullable<CloudRepositoryStatus['error']>> => {
+      if (!run.timedOut && this.opts.egressRefusal && /CONNECT tunnel failed, response (?:403|503)|returned error: (?:403|503)/.test(run.stderr)) {
+        const reason = await this.opts.egressRefusal(entry.repo.cloneUrl).catch(() => null)
+        if (reason) return { code: 'git_error', message: `The network policy refused ${cloneHostOf(entry.repo) || 'the host'} (${reason}): it is not on this workspace's network allow-list.` }
+      }
+      const code = classifyGitError(run.stderr, run.timedOut)
+      // the host refused the token: the next sync reads the tokens again (one replaced in PLT-06)
+      if (!github && code === 'auth_failed') this.opts.hostTokens?.invalidate()
+      return { code, message: run.timedOut ? `The clone took longer than ${Math.round(this.cloneTimeoutMs / 1000)} s and was stopped.` : (lastLine(run.stderr) || fallback) }
     }
     if (hasCheckout) {
-      const run = await this.git(['-C', path, 'fetch', '--prune', '--quiet', 'origin'])
-      if (run.code === 0) this.finish(entry, action, started, null, true)
-      else this.finish(entry, action, started, { code: classifyGitError(run.stderr, run.timedOut), message: lastLine(run.stderr) || 'git fetch failed' }, true)
+      const fetchOrigin = () => this.git(['-C', path, 'fetch', '--prune', '--quiet', 'origin'])
+      let run = await fetchOrigin()
+      if (run.code !== 0 && await retryWithNewToken(run)) run = await fetchOrigin()
+      if (run.code === 0) {
+        await this.applyIdentity(entry, path)
+        this.finish(entry, action, started, null, true)
+      } else {
+        this.finish(entry, action, started, await failure(run, 'git fetch failed'), true)
+      }
       return
     }
     const partial = `${path}.partial-${this.opts.runnerId}`
@@ -329,17 +443,22 @@ export class Checkouts {
       this.finish(entry, action, started, { code: /ENOSPC/.test(message) ? 'disk_full' : 'git_error', message: lastLine(message) }, false)
       return
     }
-    const run = await this.git(['clone', '--filter=blob:none', '--quiet', '--', entry.repo.cloneUrl, partial])
+    const clone = () => this.git(['clone', '--filter=blob:none', '--quiet', '--', entry.repo.cloneUrl, partial])
+    let run = await clone()
     if (run.code !== 0) {
       rmSync(partial, { recursive: true, force: true })
-      this.finish(entry, action, started, { code: classifyGitError(run.stderr, run.timedOut), message: run.timedOut ? `The clone took longer than ${Math.round(this.cloneTimeoutMs / 1000)} s and was stopped.` : (lastLine(run.stderr) || 'git clone failed') }, false)
+      if (await retryWithNewToken(run)) run = await clone()
+    }
+    if (run.code !== 0) {
+      rmSync(partial, { recursive: true, force: true })
+      this.finish(entry, action, started, await failure(run, 'git clone failed'), false)
       return
     }
     let config = ''
     try {
       config = readFileSync(join(partial, '.git', 'config'), 'utf8')
     } catch { /* checked below */ }
-    if (!config || /x-access-token|ghs_/.test(config)) {
+    if (!config || TOKEN_IN_CONFIG.test(config)) {
       rmSync(partial, { recursive: true, force: true })
       this.finish(entry, action, started, { code: 'git_error', message: config ? 'The clone\'s .git/config held a token; the clone was deleted.' : 'The clone has no .git/config.' }, false)
       return
@@ -356,7 +475,29 @@ export class Checkouts {
       this.finish(entry, action, started, { code: 'git_error', message: lastLine(error instanceof Error ? error.message : String(error)) }, false)
       return
     }
+    await this.applyIdentity(entry, path)
     this.finish(entry, action, started, null, true)
+  }
+
+  /**
+   * RUN-19: a GitLab or generic checkout commits as its connection's bot (`user.name` and `user.email` in its own
+   * `.git/config`, which its worktrees share), not as GitHub's App. Best effort: without it, `~/.gitconfig`'s identity applies.
+   */
+  private async applyIdentity(entry: Entry, path: string): Promise<void> {
+    if (providerOf(entry.repo) === 'github' || !this.opts.identityFor) return
+    let identity: { name: string; email: string } | null = null
+    try {
+      identity = await this.opts.identityFor(entry.repo)
+    } catch {
+      identity = null
+    }
+    if (!identity) return
+    const set = async (key: string, value: string) => {
+      const run = await this.git(['-C', path, 'config', '--local', key, value])
+      if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'identity', result: 'error', reason: lastLine(run.stderr) }, 'warn')
+    }
+    await set('user.name', identity.name)
+    await set('user.email', identity.email)
   }
 
   private finish(entry: Entry, action: 'clone' | 'fetch', started: number, error: CloudRepositoryStatus['error'] | null, hasCheckout: boolean): void {
@@ -372,10 +513,14 @@ export class Checkouts {
     else {
       const at = new Date(this.now()).toISOString()
       this.setStatus(entry, { state: 'ready', lastFetchedAt: at, error: undefined })
-      const key = entry.repo.fullName.toLowerCase()
-      this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt: at })
+      this.remember(entry, at)
       this.saveRemembered()
     }
+  }
+
+  private remember(entry: Entry, lastFetchedAt: string | null): void {
+    const key = repositoryKey(entry.repo)
+    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }) })
   }
 
   private setStatus(entry: Entry, patch: Partial<CloudRepositoryStatus>): void {
@@ -421,8 +566,12 @@ export class Checkouts {
     try {
       const data = JSON.parse(readFileSync(this.opts.stateFile, 'utf8')) as { repositories?: Remembered[] }
       for (const r of data.repositories ?? []) {
-        if (typeof r?.nameWithOwner === 'string' && typeof r.path === 'string' && FULL_NAME.test(r.nameWithOwner)) {
-          this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt: typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null })
+        if (typeof r?.nameWithOwner !== 'string' || typeof r.path !== 'string') continue
+        const lastFetchedAt = typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null
+        if (typeof r.key === 'string' && /^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) {
+          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase() })
+        } else if (r.key === undefined && FULL_NAME.test(r.nameWithOwner)) {
+          this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt })
         }
       }
     } catch { /* first start */ }

@@ -7,16 +7,17 @@
  *
  * At launch the list has one entry: SAG-09's Ask the agent chat (`nexgile-specs-agent`), which HND-06 issues short-lived
  * `specs:read` tokens to. It reads only: text in documents is written by other people, so the chat agent proposes and
- * the person applies the change in the web app (SAG-09 step 5). SAG-02's two knowledge read tools and SAG-05's
- * `list_feedback_themes` are on it; SAG-05's `submit_feedback` (a write) is not.
+ * the person applies the change in the web app (SAG-09 step 5). SAG-02's two knowledge read tools, SAG-05's
+ * `list_feedback_themes` and SPC-14's `search_specs` are on it; SAG-05's `submit_feedback` (a write) is not.
  */
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
-/** SAG-09's first-party client for the Ask the agent chat (seeded by SAG-09). */
-export const SPECS_AGENT_CLIENT_ID = 'nexgile-specs-agent'
+/** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
+export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [SPECS_AGENT_CLIENT_ID]: Object.freeze(['whoami', 'list_projects', 'list_work_items', 'get_work_item', 'list_spec_documents', 'read_spec_document', 'search_knowledge', 'read_knowledge_file', 'list_feedback_themes']),
+  [SPECS_AGENT_CLIENT_ID]: Object.freeze(['whoami', 'list_projects', 'list_work_items', 'get_work_item', 'list_spec_documents', 'read_spec_document', 'search_specs', 'search_knowledge', 'read_knowledge_file', 'list_feedback_themes']),
 })
 
 /** The tools `clientId` may call at most (its scopes may narrow them further), or null for every tool. */
