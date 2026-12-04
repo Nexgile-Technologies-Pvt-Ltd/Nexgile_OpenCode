@@ -1590,8 +1590,9 @@ minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_dis
   is paused, the automation is off (triggers only), paused, in a loop (an automation's own event, or depth 3), has no
   run-as person, the run-as person has no role on the project (the automation is paused `run_as_no_access`), the
   action is not permitted, the automation ran `maxRunsPerDay` times this UTC day, or the organisation ran
-  `AUTOMATION_ORG_RUNS_PER_HOUR` in the last hour. Five refusals in a row pause the automation `failing`
-  (`automations.paused` notice to its creator, its run-as person and the project's admins).
+  `AUTOMATION_ORG_RUNS_PER_HOUR` in the last hour. Five refusals or failed runs in a row pause the automation
+  `failing` (`automations.paused` notice to its creator, its run-as person and the project's admins); a run that
+  succeeds starts the count again.
 - **Triggers** (`triggers/`, started by `main.ts`). Every run a trigger starts is one PLT-02 job, enqueued in the
   transaction that decides it and keyed so that a handler run twice starts one run. The handlers read PLT-02's clock.
   - Schedule and once: `automations.schedule` `{ automationId, dueAt }` at `next_run_at`, enqueued on create, edit,
@@ -1612,11 +1613,50 @@ minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_dis
     branch name or commit messages.
   - Loop guard: work a run does carries `sourceRef` `automation:<id>` and the run's depth plus one. An automation never
     runs for its own event, and no run starts at depth 3 (`loop_guard`, shown as a skipped run). An edit keeps its
-    depth through the quiet period.
-- **Pause all** stops every automation of the organisation and cancels its queued and running runs; Resume undoes it.
+    depth through the quiet period. SAG-01 records an agent job's work as `automation:<id>` without a depth, so it
+    counts as one deeper than that automation's deepest run of the last 24 hours; HND-02 records a cloud run's work
+    as `cloud-run:<id>`, which is the automation of the run that started it, one deeper.
+- **Actions** (`actions/`, the worker). A queued run's `automations.run` job (5 attempts) claims it in one transaction:
+  it checks the kill switch, Pause all, the automation and the run-as person's role again, and does the action as the
+  run's effective permissions allow. A refusal by SAG-01 or HND-02 ends the run with their code (a cost or quota
+  refusal is skipped `quota_exceeded` with the limit key as `error_code`); a run job that fails on its last attempt
+  fails the run `run_error`.
+  - `agent_job`: SAG-01's `createAgentJob` with the run-as person as requester, `source: 'automation'`, the automation
+    and `maxCostUsdPerRun`. Without a spec or document in the action, the trigger's document (its spec and kind), a new
+    spec's document of the trigger's one kind, or a work item's spec. The job's `specs.agent_job.finished` activity
+    (subscriber `automations.runs`) ends the run with its status, code and cost.
+  - `cloud_task`: HND-02's `startCloudTask` with the trigger's work item when `useTriggerWorkItem` (else the prompt),
+    the permission mode (`safe` is HND-02's chat mode), `openPullRequest` only with `mayOpenPullRequests` (never for a
+    Viewer), the budget `maxCostUsdPerRun`, the run-as person and exactly the allowed sources. The cloud run keeps the
+    run's id (`automation_run_id`), so a retried job never starts a second one.
+  - `webhook`: through `safeFetch` (`https:`, the run's allowed hosts, no private, loopback or link-local address for
+    the host or any of at most 3 redirects, 10 seconds; secret headers dropped on a redirect to another origin). The
+    body template's `{{event.<name>}}` are the run's ids and trigger summary; `{ secretRef }` headers read PLT-09
+    organisation secrets when the run sends (`webhook_secret_missing` when one is gone); `X-Nexgile-Automation` and
+    `X-Nexgile-Run` let a receiver tell a retry from a new run. Only the status code is kept. After a 5xx, a timeout or
+    no connection: 2 retries after 1 and 2 seconds, then `automations.webhook_retry` 5, 30 and 60 minutes after each
+    failed send; then `webhook_unreachable`. A 4xx is `webhook_rejected`, a refusal by the guard `webhook_refused`.
+  - The watchdog (`automations.run_watchdog`, every 30 seconds while a run is going) ends a run with its agent job or
+    cloud run, cancels it within a minute when the kill switch is off or the organisation is paused, and ends it
+    `lost` when its work cannot be found after 5 minutes (a webhook run after its last retry and 5 minutes).
+  - `automations.stop` cancels a canceled run's agent job (SAG-01's cancel) and stops its cloud run (HND-02's Stop,
+    `thread_stopped`).
+- **Pause all** stops every automation of the organisation and cancels its queued and running runs (`org_paused`),
+  and stops their agent jobs and cloud runs within a minute; Resume undoes it. Deleting an automation does the same
+  for its runs.
 - **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on and Run now with 403
   `feature_disabled` and skips every run), `AUTOMATION_ORG_RUNS_PER_HOUR` (default 120), `AUTOMATION_PROJECT_MAX`
   (default 100 automations per project; the next is 422 `limit_reached`).
+- **Retention.** Runs are kept 90 days: the daily `automations.retention` job deletes older ones, never one still
+  queued or running.
+- **Observability.** Logs (ids and codes only): `automations.run_queued`, `automations.run_started`,
+  `automations.run_finished` (`status`, `skipped_reason`, `error_code`, `duration_ms`), `automations.run_stopped`,
+  `automations.webhook_refused` (`reason`, the host only), `automations.scheduler_lag` (seconds, at most once a minute
+  when above 60). Metrics: `automation_runs_total{trigger,action,status}`, `automation_skips_total{reason}`,
+  `automation_scheduler_lag_seconds`, `automation_webhook_requests_total{result}` (`2xx`, `4xx`, `5xx`, `timeout`,
+  `refused`, `error`). Alerts `SpecsAutomationsSchedulerLag` and `SpecsAutomationRunsFailing`
+  (`infra/observability/alerts/specs-automations.yaml`); runbook
+  [docs/runbooks/specs-automations.md](../../docs/runbooks/specs-automations.md).
 - **Privacy.** The organisation export holds `specs/<project key>/automations.json` (secret headers stay references).
   When a person's account is deleted, the deletion step `automations.run_as` pauses the automations they run
   (`run_as_left`) and withdraws the requests asking them to press Take over.

@@ -21,13 +21,16 @@
  * `loopGuardTrips`): an event whose `sourceRef` names the automation, or a chain 3 deep, gives a `skipped` run
  * `loop_guard`. Such an edit skips the quiet period, so the skip shows at once; any other edit keeps its chain depth in
  * `automation_debounce` (the deepest since the last run), so a chain cannot restart at 0 through a quiet period.
+ * Work an automation's run did carries no depth of its own, so `eventOrigin` works it out (M3): SAG-01's agent jobs
+ * record `automation:<id>` (one more than that automation's deepest run of the last day that did work), HND-02's
+ * threads `cloud-run:<id>` (the automation run that started the cloud run, its automation and depth plus one).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { AutomationTrigger, AutomationTriggerType } from '@nexgile/platform-client'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { loopGuardTrips } from '../rules.ts'
 import { startRun, type AutomationsEnv } from '../service.ts'
-import { readAutomation, type AutomationRow } from '../store.ts'
+import { readAutomation, recentChainDepth, runOfCloudRun, type AutomationRow } from '../store.ts'
 import { DEBOUNCE_MIN_GAP_MS, enqueueDebounce, enqueueDebounceAfterRun, enqueueEvent } from './queue.ts'
 import {
   automationsForEvent,
@@ -111,6 +114,28 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, e: F
   }
 }
 
+/** How far back an automation's runs count for the depth of its agent jobs' work. */
+const ORIGIN_WINDOW_MS = 86_400_000
+
+/**
+ * Where the work behind an event came from, for the loop guard: the automation it names (`automation:<id>`) and its
+ * chain depth. An agent job of automation X records `automation:X` without a depth: its work is one deeper than X's
+ * deepest run of the last day that did work. A cloud run's thread records `cloud-run:<id>`: when an automation run
+ * started that cloud run, the event is that automation's, one deeper than the run. Never shallower than the event says.
+ */
+export async function eventOrigin(tx: OrgTx, e: { sourceRef?: string | null; chainDepth: number; at: Date | string }): Promise<{ sourceRef: string | null; chainDepth: number }> {
+  const ref = e.sourceRef ?? null
+  if (ref?.startsWith('automation:')) {
+    const deepest = await recentChainDepth(tx, ref.slice('automation:'.length), new Date(new Date(e.at).getTime() - ORIGIN_WINDOW_MS))
+    return { sourceRef: ref, chainDepth: Math.max(e.chainDepth, (deepest ?? 0) + 1) }
+  }
+  if (ref?.startsWith('cloud-run:')) {
+    const run = await runOfCloudRun(tx, ref.slice('cloud-run:'.length))
+    if (run) return { sourceRef: `automation:${run.automationId}`, chainDepth: Math.max(e.chainDepth, run.chainDepth + 1) }
+  }
+  return { sourceRef: ref, chainDepth: e.chainDepth }
+}
+
 /** The document an edit event is about. */
 const editedDocument = (e: Facts): string | null => (e.objectType === 'spec_document' ? e.objectId : null)
 
@@ -125,16 +150,18 @@ export async function onAutomationActivity(db: Db, entry: SpecsActivityEntry): P
     entry.orgId,
     async (tx) => {
       let matched = 0
+      let origin: { sourceRef: string | null; chainDepth: number } | null = null
       for (const automation of await automationsForEvent(tx, entry.projectId, [type])) {
         if (!(await triggerMatches(tx, automation.trigger, entry))) continue
         matched++
+        origin ??= await eventOrigin(tx, entry)
         const documentId = automation.trigger.type === 'document_edited' ? editedDocument(entry) : null
         // An edit the loop guard refuses (the automation's own, or a chain at its depth) goes straight to the event
         // job, whose run the guard skips and shows; any other edit waits for the quiet period, keeping its depth.
-        const guarded = loopGuardTrips(automation.id, entry)
+        const guarded = loopGuardTrips(automation.id, origin)
         if (automation.trigger.type === 'document_edited' && documentId && !guarded) {
           const at = new Date(entry.at)
-          await noteEdit(tx, automation.id, documentId, at, entry.chainDepth)
+          await noteEdit(tx, automation.id, documentId, at, origin.chainDepth)
           await enqueueDebounce(tx, automation.id, documentId, new Date(at.getTime() + automation.trigger.quietMinutes * 60_000))
         } else {
           await enqueueEvent(tx, automation.id, entry.id)
@@ -167,11 +194,8 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
       const automation = await readAutomation(tx, payload.automationId, { forUpdate: true })
       const activity = await readEventActivity(tx, payload.activityId)
       if (!automation || !activity) return 'gone'
-      await startRun(tx, env, automation, {
-        summary: eventSummary(automation, activity),
-        chainDepth: activity.chainDepth,
-        sourceRef: activity.sourceRef,
-      })
+      const origin = await eventOrigin(tx, activity)
+      await startRun(tx, env, automation, { summary: eventSummary(automation, activity), chainDepth: origin.chainDepth, sourceRef: origin.sourceRef })
       return 'started'
     },
     { name: 'automations.event' },

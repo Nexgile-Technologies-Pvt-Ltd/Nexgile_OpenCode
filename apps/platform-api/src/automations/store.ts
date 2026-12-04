@@ -267,13 +267,109 @@ export async function countOrgRunsSince(tx: OrgTx, since: Date): Promise<number>
   return rows[0]?.n ?? 0
 }
 
-/** The runs still going (queued or running), canceled at `now`: what was canceled, for stopping their work. */
-export async function cancelActiveRuns(tx: OrgTx, now: Date, opts: { automationId?: string } = {}): Promise<RunRow[]> {
+/**
+ * The runs still going (queued or running), canceled at `now` with the reason as their error code: what was canceled,
+ * for stopping their work (a run with `startedAt` had work going).
+ */
+export async function cancelActiveRuns(tx: OrgTx, now: Date, opts: { automationId?: string; runId?: string; errorCode?: string } = {}): Promise<RunRow[]> {
   return tx.named('automations.runs_cancel')<RunRow>`
-    update automation_runs set status = 'canceled', finished_at = ${now}
+    update automation_runs set status = 'canceled', finished_at = ${now}, error_code = ${opts.errorCode ?? null}
     where org_id = ${tx.orgId} and status in ('queued', 'running')
       and (${opts.automationId ?? null}::uuid is null or automation_id = ${opts.automationId ?? null}::uuid)
+      and (${opts.runId ?? null}::uuid is null or id = ${opts.runId ?? null}::uuid)
     returning ${RUN_COLUMNS(tx)}`
+}
+
+/** The trigger and action types of automations (the labels of a run's metrics). */
+export async function automationTypes(tx: OrgTx, ids: readonly string[]): Promise<Map<string, Pick<AutomationRow, 'trigger' | 'action'>>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('automations.types')<{ id: string; trigger: string; action: string }>`
+    select id, trigger->>'type' as trigger, action->>'type' as action from automations
+    where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, { trigger: { type: r.trigger }, action: { type: r.action } } as Pick<AutomationRow, 'trigger' | 'action'>]))
+}
+
+/** A run, locked for the change the caller makes (null when it is gone). */
+export async function lockRun(tx: OrgTx, id: string): Promise<RunRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('automations.run_lock')<RunRow>`
+    select ${RUN_COLUMNS(tx)} from automation_runs where org_id = ${tx.orgId} and id = ${id} for update`
+  return rows[0] ?? null
+}
+
+/** What a run that began its work keeps: the start time, and the agent job or the cloud run it started. */
+export async function markRunStarted(tx: OrgTx, id: string, at: Date, work: { agentJobId?: string; threadRef?: RunRow['threadRef'] } = {}): Promise<RunRow> {
+  const rows = await tx.named('automations.run_start')<RunRow>`
+    update automation_runs set status = 'running', started_at = coalesce(started_at, ${at}),
+      agent_job_id = coalesce(${work.agentJobId ?? null}::uuid, agent_job_id),
+      thread_ref = coalesce(${(work.threadRef ?? null) as never}::jsonb, thread_ref)
+    where org_id = ${tx.orgId} and id = ${id}
+    returning ${RUN_COLUMNS(tx)}`
+  const out = rows[0]
+  if (!out) throw new Error('automations: the started run is gone')
+  return out
+}
+
+/** The webhook's last status code of a run still waiting for a retry. */
+export async function noteWebhookStatus(tx: OrgTx, id: string, status: number | null): Promise<void> {
+  await tx.named('automations.run_webhook_status')`
+    update automation_runs set webhook_status = coalesce(${status}::int, webhook_status) where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** How a run ended (its status is final afterwards). */
+export interface RunEnd {
+  status: 'succeeded' | 'failed' | 'skipped' | 'canceled'
+  skippedReason?: AutomationSkipReason | null
+  errorCode?: string | null
+  costUsd?: number | null
+  webhookStatus?: number | null
+}
+
+/** Ends a queued or running run at `at`; null when it had ended already. */
+export async function endRunRow(tx: OrgTx, id: string, end: RunEnd, at: Date): Promise<RunRow | null> {
+  const rows = await tx.named('automations.run_end')<RunRow>`
+    update automation_runs set status = ${end.status}, skipped_reason = ${end.skippedReason ?? null}, error_code = ${end.errorCode ?? null},
+      cost_usd = coalesce(${end.costUsd ?? null}::numeric, cost_usd), webhook_status = coalesce(${end.webhookStatus ?? null}::int, webhook_status),
+      finished_at = ${at}
+    where org_id = ${tx.orgId} and id = ${id} and status in ('queued', 'running')
+    returning ${RUN_COLUMNS(tx)}`
+  return rows[0] ?? null
+}
+
+/** The running run whose agent job this is (locked), or null. */
+export async function runOfAgentJob(tx: OrgTx, agentJobId: string): Promise<RunRow | null> {
+  const rows = await tx.named('automations.run_of_agent_job')<RunRow>`
+    select ${RUN_COLUMNS(tx)} from automation_runs where org_id = ${tx.orgId} and status = 'running' and agent_job_id = ${agentJobId}
+    for update`
+  return rows[0] ?? null
+}
+
+/** The cloud run (HND-02's `work_item_runs`) an automation run started, or null. */
+export async function cloudRunOfRun(tx: OrgTx, runId: string): Promise<string | null> {
+  const rows = await tx.named('automations.cloud_run_of_run')<{ id: string }>`
+    select id from work_item_runs where org_id = ${tx.orgId} and automation_run_id = ${runId} order by created_at desc, id desc limit 1`
+  return rows[0]?.id ?? null
+}
+
+/** The automation run a cloud run belongs to: its automation and chain depth (null for a person's run). */
+export async function runOfCloudRun(tx: OrgTx, cloudRunId: string): Promise<{ automationId: string; chainDepth: number } | null> {
+  if (!UUID.test(cloudRunId)) return null
+  const rows = await tx.named('automations.run_of_cloud_run')<{ automationId: string; chainDepth: number }>`
+    select r.automation_id as "automationId", r.chain_depth as "chainDepth"
+    from work_item_runs c join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
+    where c.org_id = ${tx.orgId} and c.id = ${cloudRunId}`
+  return rows[0] ?? null
+}
+
+/**
+ * The deepest chain among an automation's runs since `since` that started work: the depth of the work it does now
+ * (an agent job's activity names the automation, not the run).
+ */
+export async function recentChainDepth(tx: OrgTx, automationId: string, since: Date): Promise<number | null> {
+  const rows = await tx.named('automations.recent_chain_depth')<{ depth: number | null }>`
+    select max(chain_depth)::int as depth from automation_runs
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and created_at >= ${since} and started_at is not null`
+  return rows[0]?.depth ?? null
 }
 
 // ── the organisation's pause ─────────────────────────────────────────────────

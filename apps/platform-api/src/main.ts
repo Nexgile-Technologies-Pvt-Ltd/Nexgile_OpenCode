@@ -108,6 +108,8 @@ import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeed
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
+import { automationActionsOf } from './automations/actions/env.ts'
+import { registerAutomationActionJobs, startAutomationRunWatch } from './automations/actions/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
@@ -469,6 +471,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
     deps.lifecycle.onShutdown('specs.automations', async () => stopAutomations())
+    // SAG-04 M3: an automation's agent job that ends ends its run at once (the watchdog would within 30 seconds)
+    const stopRunWatch = startAutomationRunWatch({ db, logger, env: () => automationsEnvOf(deps) })
+    deps.lifecycle.onShutdown('specs.automations.runs', async () => stopRunWatch())
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
@@ -519,6 +524,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
     registerAutomationJobs(registry, () => automationsEnvOf(deps))
+    // SAG-04: automations.run, .run_watchdog, .stop, .webhook_retry and the daily .retention (the actions)
+    registerAutomationActionJobs(registry, () => ({ ...automationsEnvOf(deps), actions: automationActionsOf(deps) }))
     // SAG-07: a push to a default branch refreshes the code index of each workspace that checks it out
     registerCodeIndexJobs(registry, () => codeIndexEnvOf(deps))
     const removeCodeIndexPushes = registerCodeIndexPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.code_index', { orgId }) })

@@ -763,10 +763,15 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_FEEDBACK_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
-    // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts)
-    expect(Object.keys(MATRIX).sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.') && id !== 'specs.collab.socket' && !(id in SPECS_FEEDBACK_ROUTES)).sort())
+    // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
+    // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts)
+    expect(Object.keys(MATRIX).sort()).toEqual(
+      Object.keys(ROUTES)
+        .filter((id) => id.startsWith('specs.') && id !== 'specs.collab.socket' && !(id in SPECS_FEEDBACK_ROUTES) && !(id in SPECS_AUTOMATIONS_ROUTES))
+        .sort(),
+    )
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {

@@ -12,7 +12,9 @@
  *
  * `startRun` is the one way a run begins (Run now here; the triggers of M2): it works out whether the run may start
  * (the switches, the pauses, the loop guard, the run-as person's access, the limits) and stores it `queued` with its
- * effective permissions, or `skipped` with the reason.
+ * effective permissions and its `automations.run` job (actions/), or `skipped` with the reason. `endRun` is the one way
+ * a run ends: the status and code, the `automations.run_finished` audit row, the failure count (five failures or
+ * refusals in a row pause the automation `failing`; a success resets it), the log line and the metrics.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -35,16 +37,20 @@ import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
+import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
+import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
 import {
+  automationTypes,
   cancelActiveRuns,
   countAutomationRunsSince,
   countForCreate,
   countOrgRunsSince,
   deleteAutomation as deleteRow,
   documentOfProject,
+  endRunRow,
   insertAutomation,
   insertRun,
   lastRuns,
@@ -62,6 +68,7 @@ import {
   type AutomationChange,
   type AutomationRow,
   type OrgPauseRow,
+  type RunEnd,
   type RunRow,
 } from './store.ts'
 import { enqueueSchedule } from './triggers/queue.ts'
@@ -76,8 +83,22 @@ export interface AutomationsEnv {
   limits: { projectMax: number; orgRunsPerHour: number; disabled: boolean; jobMaxCostUsd: number }
   /** OPS-16's `specs.automations` for the organisation (false: runs are skipped `feature_disabled`). */
   featureEnabled(orgId: string): boolean
+  /** Step 13's metrics (none in unit tests). */
+  metrics?: AutomationMetrics
   /** The request of a person's change (null for a trigger). */
   meta?: { requestId?: string | null; ip?: string | null; userAgent?: string | null }
+}
+
+/** SAG-04's metrics (step 13). No label carries an organisation, user or automation id. */
+export interface AutomationMetrics {
+  /** `automation_runs_total{trigger,action,status}`: runs that ended, by final status. */
+  runs: Pick<Counter, 'inc'>
+  /** `automation_skips_total{reason}`. */
+  skips: Pick<Counter, 'inc'>
+  /** `automation_scheduler_lag_seconds`: from a schedule's due time to its run. */
+  schedulerLag: Pick<Histogram, 'observe'>
+  /** `automation_webhook_requests_total{result}`: each send (2xx, 4xx, 5xx, timeout, refused, error). */
+  webhookRequests: Pick<Counter, 'inc'>
 }
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -451,6 +472,11 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
 
 export async function removeAutomation(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string): Promise<void> {
   const row = await lockedAutomation(tx, id)
+  // its runs go with it; the agent jobs and cloud runs they started are stopped
+  for (const run of await cancelActiveRuns(tx, new Date(env.now()), { automationId: row.id })) {
+    observeRunEnd(env, row, run)
+    if (run.startedAt) await enqueueStop(tx, run)
+  }
   if (!(await deleteRow(tx, row.id))) throw new ApiError('not_found')
   await audit(tx, env, 'automations.deleted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
 }
@@ -521,13 +547,13 @@ export interface RunTrigger {
 /** The start of today in UTC (an automation's `maxRunsPerDay` counts from it). */
 const startOfUtcDay = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
-/** Refusals that count towards `failing` (five in a row pause the automation). */
+/** Refusals that count towards `failing` with failed runs (five in a row pause the automation). */
 const REFUSALS: ReadonlyArray<AutomationSkipReason> = ['quota_exceeded', 'not_permitted']
 
 /**
  * Begin a run of `row` (locked by the caller): `skipped` with the first reason that applies, else `queued` with the
- * effective permissions. A run-as person without access pauses the automation (`run_as_no_access`); a refusal counts
- * towards `failing`; a run that starts resets the count.
+ * effective permissions and its `automations.run` job. A run-as person without access pauses the automation
+ * (`run_as_no_access`); a refusal counts towards `failing`.
  */
 export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, trigger: RunTrigger): Promise<{ run: RunRow; automation: AutomationRow }> {
   const now = new Date(env.now())
@@ -568,22 +594,58 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
     automation = await pauseAutomation(tx, env, automation, reason)
   } else if (reason && REFUSALS.includes(reason)) {
     automation = await noteRefusal(tx, env, automation)
-  } else if (!reason && automation.failureStreak > 0) {
-    automation = await saveAutomation(tx, automation, { failureStreak: 0 })
   }
 
-  if (reason) await finishedAudit(tx, env, run)
-  env.log.info(reason ? 'Automation run skipped' : 'Automation run queued', {
-    event: reason ? 'automations.run_finished' : 'automations.run_queued',
-    automation_id: row.id,
-    run_id: run.id,
-    status: run.status,
-    ...(reason ? { skipped_reason: reason } : {}),
-  })
+  if (reason) {
+    await finishedAudit(tx, env, run)
+    observeRunEnd(env, automation, run)
+  } else {
+    await enqueueRun(tx, run.id)
+    env.log.info('Automation run queued', { event: 'automations.run_queued', automation_id: row.id, run_id: run.id, status: run.status })
+  }
   return { run, automation }
 }
 
-/** One more refusal in a row; the fifth pauses the automation `failing`. */
+/**
+ * End a queued or running run (locked by the caller) as `end` says; null when it had ended already. A run-as person
+ * without access pauses the automation; a failure or a refusal counts towards `failing`, a success resets the count.
+ */
+export async function endRun(tx: OrgTx, env: AutomationsEnv, run: Pick<RunRow, 'id' | 'automationId'>, end: RunEnd): Promise<{ run: RunRow; automation: AutomationRow | null } | null> {
+  const ended = await endRunRow(tx, run.id, end, new Date(env.now()))
+  if (!ended) return null
+  let automation = await readAutomation(tx, ended.automationId, { forUpdate: true })
+  if (automation) {
+    const reason = ended.skippedReason
+    if (reason === 'run_as_no_access' || reason === 'run_as_left') {
+      if (!automation.pausedReason) automation = await pauseAutomation(tx, env, automation, reason)
+    } else if (ended.status === 'failed' || (reason && REFUSALS.includes(reason))) {
+      automation = await noteRefusal(tx, env, automation)
+    } else if (ended.status === 'succeeded' && automation.failureStreak > 0) {
+      automation = await saveAutomation(tx, automation, { failureStreak: 0 })
+    }
+  }
+  await finishedAudit(tx, env, ended)
+  if (automation) observeRunEnd(env, automation, ended)
+  return { run: ended, automation }
+}
+
+/** The `automations.run_finished` log line and the metrics of a run that ended (ids and codes only). */
+export function observeRunEnd(env: AutomationsEnv, automation: Pick<AutomationRow, 'trigger' | 'action'>, run: RunRow): void {
+  env.metrics?.runs.inc({ trigger: automation.trigger.type, action: automation.action.type, status: run.status })
+  if (run.status === 'skipped' && run.skippedReason) env.metrics?.skips.inc({ reason: run.skippedReason })
+  const from = (run.startedAt ?? run.createdAt).getTime()
+  env.log.info(run.status === 'skipped' ? 'Automation run skipped' : 'Automation run finished', {
+    event: 'automations.run_finished',
+    automation_id: run.automationId,
+    run_id: run.id,
+    status: run.status,
+    ...(run.skippedReason ? { skipped_reason: run.skippedReason } : {}),
+    ...(run.errorCode ? { error_code: run.errorCode } : {}),
+    duration_ms: Math.max(0, (run.finishedAt?.getTime() ?? from) - from),
+  })
+}
+
+/** One more failure or refusal in a row; the fifth pauses the automation `failing`. */
 export async function noteRefusal(tx: OrgTx, env: AutomationsEnv, row: AutomationRow): Promise<AutomationRow> {
   const streak = row.failureStreak + 1
   const saved = await saveAutomation(tx, row, { failureStreak: streak })
@@ -621,8 +683,8 @@ export async function runNow(tx: OrgTx, env: AutomationsEnv, callerId: string, i
 
 /**
  * Pause all automations of the organisation: new runs are skipped `org_paused` and the runs still going are canceled
- * (their agent jobs and cloud tasks are stopped by M3's cancel step). Pausing again changes nothing (the first time and
- * person stay).
+ * (`org_paused`); their agent jobs are canceled through SAG-01 and their cloud runs stopped through HND-02 by the
+ * `automations.stop` jobs, within seconds. Pausing again changes nothing (the first time and person stay).
  */
 export async function pauseAll(tx: OrgTx, env: AutomationsEnv, callerId: string): Promise<{ pause: OrgPauseRow; canceled: RunRow[] }> {
   const current = await readOrgPause(tx, { forUpdate: true })
@@ -630,8 +692,15 @@ export async function pauseAll(tx: OrgTx, env: AutomationsEnv, callerId: string)
   const now = new Date(env.now())
   const pause = { pausedAt: now, pausedBy: callerId }
   await writeOrgPause(tx, pause)
-  const canceled = await cancelActiveRuns(tx, now)
-  for (const run of canceled) await finishedAudit(tx, env, run)
+  const canceled = await cancelActiveRuns(tx, now, { errorCode: 'org_paused' })
+  const types = await automationTypes(tx, [...new Set(canceled.map((r) => r.automationId))])
+  for (const run of canceled) {
+    await finishedAudit(tx, env, run)
+    const of = types.get(run.automationId)
+    if (of) observeRunEnd(env, of, run)
+    // the agent jobs and cloud runs of the runs that had begun are stopped by the `automations.stop` jobs
+    if (run.startedAt) await enqueueStop(tx, run)
+  }
   await audit(tx, env, 'automations.paused', personActor(callerId), { type: 'organization', id: tx.orgId }, { canceled_runs: canceled.length })
   return { pause, canceled }
 }

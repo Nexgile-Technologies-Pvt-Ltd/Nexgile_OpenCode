@@ -331,6 +331,11 @@ export interface HttpMetrics {
   feedbackFormSeconds: Histogram
   /** SAG-01: organisations refused at the day's agent cost limit in the last hour, on this instance. */
   specsAgentDailyCostOrgs: Gauge
+  /** SAG-04: automation runs that ended (by trigger, action and status), skips by reason, schedule lag, webhook sends. */
+  automationRuns: Counter
+  automationSkips: Counter
+  automationSchedulerLag: Histogram
+  automationWebhookRequests: Counter
   /** HND-02: cloud runs that ended (by outcome and source), the time to start, the runner events and the limit refusals. */
   handoffCloudRuns: Counter
   handoffCloudRunStartSeconds: Histogram
@@ -434,6 +439,8 @@ export const AGENT_CHAT_FIRST_TOKEN_BUCKETS = [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 2
 export const AGENT_CHAT_TURN_BUCKETS = [1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 /** SAG-01: a job's cost against the default cap of 1 US dollar. */
 export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5] as const
+/** SAG-04: from a schedule's due time to its run, 1 second to an hour (the target is a minute at p99). */
+export const AUTOMATION_SCHEDULER_LAG_BUCKETS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
 export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -524,6 +531,10 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     codeIndexSearches: registry.counter('code_index_search_total', 'Code index searches of platform features, by result (hits, empty, asleep, indexing, disabled, error; SAG-07).', ['result']),
     codeIndexSearchSeconds: registry.histogram('code_index_search_seconds', 'Seconds a code index search took, the runner calls included (SAG-07).', [], CODE_INDEX_SEARCH_BUCKETS),
     specsAgentDailyCostOrgs: registry.gauge('specs_agent_daily_cost_orgs', "Organisations this instance refused at the day's agent cost limit (SPECS_AGENT_ORG_DAILY_COST_USD) in the last hour (SAG-01)."),
+    automationRuns: registry.counter('automation_runs_total', 'Cloud automation runs that ended, by trigger type, action type and status (succeeded, failed, skipped, canceled; SAG-04).', ['trigger', 'action', 'status']),
+    automationSkips: registry.counter('automation_skips_total', 'Cloud automation runs skipped, by reason (run_as_no_access, daily_limit, loop_guard, org_paused, feature_disabled, quota_exceeded, …; SAG-04).', ['reason']),
+    automationSchedulerLag: registry.histogram('automation_scheduler_lag_seconds', "Seconds from a schedule or once automation's due time to its run starting (SAG-04).", [], AUTOMATION_SCHEDULER_LAG_BUCKETS),
+    automationWebhookRequests: registry.counter('automation_webhook_requests_total', 'Webhook sends of cloud automations, by result (2xx, 4xx, 5xx, timeout, refused, error; SAG-04).', ['result']),
     handoffCloudRuns: registry.counter('handoff_cloud_runs_total', 'Cloud runs of work items that ended, by outcome (finished, failed, stopped, refused), source (person, automation) and error code (a code of the run, none or other; HND-02).', ['outcome', 'source', 'error_code']),
     handoffCloudRunStartSeconds: registry.histogram('handoff_cloud_run_start_seconds', 'Seconds from Run in cloud to the thread running on the runner (HND-02).', [], HANDOFF_START_BUCKETS),
     handoffSyncEvents: registry.counter('handoff_sync_events_total', 'Thread changes of cloud runs (work_item_thread.changed events, and re-reads of quiet runs), by result (applied, duplicate, unknown_run, wrong_workspace, resynced; HND-02).', ['result']),

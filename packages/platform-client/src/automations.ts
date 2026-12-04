@@ -59,6 +59,26 @@ export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 export const AUTOMATION_PAUSED_REASONS = ['run_as_no_access', 'run_as_left', 'failing'] as const
 export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number]
 
+/**
+ * The codes of a run that ended `failed` or `canceled`, besides the agent job's or the cloud run's own code (SAG-01's
+ * and HND-02's, kept as they are): the webhook guard refused the address (nothing was sent), the receiver answered
+ * 4xx, it answered 5xx, timed out or could not be reached after every retry, a header names a secret the organisation
+ * does not have, the action could not be started as it is, the run's work could not be found, the run could not be
+ * started after its attempts; and why a run was canceled (Pause all, the kill switch).
+ */
+export const AUTOMATION_RUN_ERROR_CODES = [
+  'webhook_refused',
+  'webhook_rejected',
+  'webhook_unreachable',
+  'webhook_secret_missing',
+  'invalid_action',
+  'lost',
+  'run_error',
+  'org_paused',
+  'feature_disabled',
+] as const
+export type AutomationRunErrorCode = (typeof AUTOMATION_RUN_ERROR_CODES)[number]
+
 /** The fields an edit can change (the `automations.updated` audit row names them, never their values). */
 export const AUTOMATION_EDIT_FIELDS = ['name', 'trigger', 'action', 'restrictions', 'runAs'] as const
 export type AutomationEditField = (typeof AUTOMATION_EDIT_FIELDS)[number]

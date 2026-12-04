@@ -67,6 +67,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [runner-wake.md](runner-wake.md) | RUN-08 | started by people: a runner that does not wake, scheduled times missed, threads resumed too often (RUN-08) | by the case | 2026-12-03 |
 | [security-incident.md](security-incident.md) | OPS-05 | started from other runbooks (OPS-05) | at least SEV2 | 2026-12-03 |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | WEB-16 | `SourceSignInMisuse` (WEB-16) | ticket | 2026-12-01 |
+| [specs-automations.md](specs-automations.md) | SAG-04 | `SpecsAutomationsSchedulerLag`, `SpecsAutomationRunsFailing` (SAG-04); also finding a run, pausing one organisation, the switch `specs.automations` and webhook refusals | ticket | 2026-12-04 |
 | [specs-attachment-jobs.md](specs-attachment-jobs.md) | SPC-17 | `SpecsAttachmentJobsDead` (SPC-17); also an attachment stuck in "Still checking this file" | ticket | 2026-12-03 |
 | [specs-agent-chat.md](specs-agent-chat.md) | SAG-09 | `SpecsAgentChatTurnsFailing`, `SpecsAgentChatToolsUnreachable` (SAG-09); also ending a stuck answer and the switch `specs.agent_chat` | ticket | 2026-12-04 |
 | [specs-agent-jobs.md](specs-agent-jobs.md) | SAG-01 | `SpecsAgentJobsFailing`, `SpecsAgentDailyCostReached` (SAG-01); also finding a job by id and ending stuck jobs | ticket | 2026-12-02 |

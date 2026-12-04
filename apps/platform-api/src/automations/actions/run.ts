@@ -1,0 +1,469 @@
+/**
+ * SAG-04's actions and the end of runs (steps 5 and 6). A queued run's `automations.run` job does its action:
+ *
+ * - `agent_job`: SAG-01's `createAgentJob` with `requestedBy` the run-as person, `source: 'automation'`, the automation's
+ *   id and `maxCostUsd` the run's cost limit, in the transaction that marks the run `running`, so the job and the run
+ *   commit together. Without a spec or document in the action, a document trigger's document (and its spec and kind)
+ *   or a work item trigger's spec is used. SAG-01's limits apply (its day's cost, PLT-11's quota). `check_against_code`
+ *   status proposals still wait for a person.
+ * - `cloud_task`: HND-02's `startCloudTask` (its own transaction) with the work item of a work item trigger when the
+ *   action says `useTriggerWorkItem` (else the prompt), `permissionMode` (`safe`: the thread's `chat` mode),
+ *   `openPullRequest: mayOpenPullRequests`, `budgetUsd` the cost limit, `runAs`, `automationRunId` (so the cloud run is
+ *   found again after a crash) and exactly `allowedSourceSlugs` as the session's sources.
+ * - `webhook`: actions/webhook.ts, with the immediate retries, then `automations.webhook_retry` jobs.
+ *
+ * A refusal of SAG-01 or HND-02 ends the run (`refusalEnd`): `quota_exceeded` (and `rate_limited`) skips it with the
+ * limit key as its code and counts towards `failing`, `feature_disabled` and `run_as_no_access` skip it (the latter
+ * pauses the automation), `forbidden` skips it `not_permitted`, an input the action cannot have fails it
+ * `invalid_action`, anything else fails it with that code. Before acting, a queued run is skipped when the switches are
+ * off, the organisation paused, the automation paused, or its run-as person no longer has access to the project.
+ *
+ * A run that waits (an agent job, a cloud run, a webhook retry) is looked at every 30 seconds by
+ * `automations.run_watchdog`: it ends with its work (status and cost), is canceled when the organisation paused or a
+ * switch is off (its work stopped by `automations.stop`), and ends `failed` / `lost` when its work cannot be found 5
+ * minutes after it began (a webhook's: past its last retry). SAG-01's `specs.agent_job.finished` activity ends an
+ * agent job's run at once (`onAgentJobFinished`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AUTOMATION_PERMISSION_MODES, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
+import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
+import { isFinal, readRun as readCloudRun, type RunRow as CloudRunRow } from '../../handoff/store.ts'
+import { isApiError, type ApiError } from '../../http/errors.ts'
+import type { SpecsActivityEntry } from '../../specs/activity.ts'
+import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
+import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
+import { projectRoleOf } from '../authz.ts'
+import { endRun, type AutomationsEnv } from '../service.ts'
+import { cloudRunOfRun, lockRun, markRunStarted, noteWebhookStatus, readAutomation, readOrgPause, runOfAgentJob, type AutomationRow, type RunEnd, type RunRow } from '../store.ts'
+import { documentFacts, workItemFacts } from '../triggers/store.ts'
+import type { AutomationRunEnv } from './env.ts'
+import { enqueueStop, enqueueWatchdog, enqueueWebhookRetry } from './queue.ts'
+import {
+  secretNames,
+  sendWebhook,
+  sendWebhookOnce,
+  WEBHOOK_DEFERRED_DELAYS_MS,
+  WEBHOOK_RUN_MAX_MS,
+  webhookRequest,
+  type WebhookAction,
+  type WebhookRequest,
+  type WebhookSend,
+} from './webhook.ts'
+
+/** A run whose agent job or cloud run cannot be found this long after it began ends `lost`. */
+export const LOST_AFTER_MS = 5 * 60_000
+
+/** The document kinds SAG-01's spec targets name. */
+const SPEC_TARGETS = ['requirements', 'bugfix', 'design', 'tasks'] as const
+
+/** Why no run may go on now: the operator switch or OPS-16's `specs.automations`, or the organisation's pause. */
+export async function stopReason(tx: OrgTx, env: AutomationsEnv): Promise<'feature_disabled' | 'org_paused' | null> {
+  if (env.limits.disabled || !env.featureEnabled(tx.orgId)) return 'feature_disabled'
+  if (await readOrgPause(tx)) return 'org_paused'
+  return null
+}
+
+/** The effective permissions a run was queued with (null for a run skipped before they were worked out). */
+const permissionsOf = (run: RunRow): AutomationEffectivePermissions | null =>
+  'runAsUserId' in run.effectivePermissions && run.effectivePermissions.runAsUserId ? (run.effectivePermissions as AutomationEffectivePermissions) : null
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null)
+
+/** How a refusal of SAG-01's `createAgentJob` or HND-02's `startCloudTask` ends a run. Pure. */
+export function refusalEnd(err: Pick<ApiError, 'code' | 'details'>): RunEnd {
+  const limitKey = str((err.details as { limitKey?: unknown } | undefined)?.limitKey)
+  const skipped = (skippedReason: AutomationSkipReason, errorCode: string | null = null): RunEnd => ({ status: 'skipped', skippedReason, errorCode })
+  switch (err.code) {
+    case 'quota_exceeded':
+    case 'rate_limited':
+      return skipped('quota_exceeded', limitKey ? limitKey.slice(0, 64) : null)
+    case 'feature_disabled':
+      return skipped('feature_disabled')
+    case 'run_as_no_access':
+      return skipped('run_as_no_access')
+    case 'forbidden':
+      return skipped('not_permitted')
+    case 'validation_failed':
+    case 'invalid_action':
+    case 'not_found':
+      return { status: 'failed', errorCode: 'invalid_action' }
+    default:
+      return { status: 'failed', errorCode: err.code }
+  }
+}
+
+/** How a run ends with its agent job (status and cost). Pure. */
+export function agentJobEnd(job: Pick<AgentJobRow, 'status' | 'errorCode' | 'costUsd'>): RunEnd {
+  if (job.status === 'succeeded') return { status: 'succeeded', costUsd: job.costUsd }
+  if (job.status === 'canceled') return { status: 'canceled', errorCode: job.errorCode, costUsd: job.costUsd }
+  return { status: 'failed', errorCode: job.errorCode ?? job.status, costUsd: job.costUsd }
+}
+
+/** How a run ends with its cloud run: finished succeeds, a stop cancels it (at the budget it failed). Pure. */
+export function cloudRunEnd(cr: Pick<CloudRunRow, 'status' | 'errorCode' | 'spentUsd'>): RunEnd {
+  if (cr.status === 'finished') return { status: 'succeeded', costUsd: cr.spentUsd }
+  if (cr.status === 'stopped' && cr.errorCode !== 'budget_reached') return { status: 'canceled', errorCode: cr.errorCode, costUsd: cr.spentUsd }
+  return { status: 'failed', errorCode: cr.errorCode ?? cr.status, costUsd: cr.spentUsd }
+}
+
+function logStarted(env: AutomationsEnv, run: RunRow, automation: AutomationRow): void {
+  env.log.info('Automation run started', { event: 'automations.run_started', automation_id: automation.id, run_id: run.id, action: automation.action.type })
+}
+
+/** Cancel a run that was going (the organisation paused, a switch is off); its work is stopped by `automations.stop`. */
+async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: 'feature_disabled' | 'org_paused'): Promise<void> {
+  const ended = await endRun(tx, env, run, { status: 'canceled', errorCode: reason })
+  if (ended && run.startedAt) await enqueueStop(tx, ended.run)
+}
+
+// ── the agent job and the cloud task ──────────────────────────────────────────
+
+/**
+ * SAG-01's input of a run: the action's target, else the trigger's document (its spec and kind) or work item's spec. A
+ * new spec's documents are named by the trigger's one kind (`document_created` with `kinds: ['design']`).
+ */
+export async function agentJobInput(tx: OrgTx, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions): Promise<CreateAgentJobInput> {
+  const a = automation.action
+  if (a.type !== 'agent_job' || !p.runAsUserId) throw new Error('automations: not an agent job run')
+  let { specId, documentId, target } = a
+  if (!specId && !documentId) {
+    const s = run.triggerSummary
+    const kinds = automation.trigger.type === 'document_created' ? (automation.trigger.kinds ?? []) : []
+    if (!target && kinds.length === 1 && (SPEC_TARGETS as readonly string[]).includes(kinds[0] as string)) target = kinds[0] as (typeof SPEC_TARGETS)[number]
+    const doc = str(s.documentId) ?? (s.objectType === 'spec_document' ? str(s.objectId) : null)
+    if (doc) {
+      const facts = await documentFacts(tx, doc)
+      if (facts?.specId && (SPEC_TARGETS as readonly string[]).includes(facts.kind)) {
+        specId = facts.specId
+        documentId = doc
+        target ??= facts.kind as (typeof SPEC_TARGETS)[number]
+      }
+    } else if (target && s.objectType === 'spec') {
+      specId = str(s.objectId) ?? undefined
+    } else if (target && s.objectType === 'work_item' && str(s.objectId)) {
+      specId = (await workItemFacts(tx, s.objectId as string))?.specId ?? undefined
+    }
+  }
+  return {
+    projectId: automation.projectId,
+    kind: a.kind,
+    ...(target ? { target } : {}),
+    ...(specId ? { specId } : {}),
+    ...(documentId ? { documentId } : {}),
+    ...(a.instruction ? { instruction: a.instruction } : {}),
+    requestedBy: p.runAsUserId,
+    source: 'automation',
+    automationId: automation.id,
+    maxCostUsd: p.maxCostUsd,
+  }
+}
+
+/** HND-02's input of a run. Pure. */
+export function cloudTaskInput(orgId: string, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions): StartCloudTaskInput {
+  const a = automation.action
+  if (a.type !== 'cloud_task' || !p.runAsUserId) throw new Error('automations: not a cloud task run')
+  const item = a.useTriggerWorkItem && run.triggerSummary.objectType === 'work_item' ? str(run.triggerSummary.objectId) : null
+  return {
+    orgId,
+    projectId: automation.projectId,
+    ...(item ? { workItemId: item } : { prompt: a.prompt }),
+    permissionMode: (AUTOMATION_PERMISSION_MODES as readonly string[]).includes(p.cloudTaskPermissionMode) ? (p.cloudTaskPermissionMode as AutomationPermissionMode) : 'safe',
+    openPullRequest: p.mayOpenPullRequests,
+    budgetUsd: p.maxCostUsd,
+    runAs: p.runAsUserId,
+    automationRunId: run.id,
+    enabledSourceSlugs: [...p.allowedSourceSlugs],
+  }
+}
+
+// ── the run job ───────────────────────────────────────────────────────────────
+
+type Claim = { kind: 'done' } | { kind: 'cloud'; run: RunRow; automation: AutomationRow } | { kind: 'webhook'; run: RunRow; automation: AutomationRow; req: WebhookRequest }
+
+const DONE: Claim = { kind: 'done' }
+
+/** A webhook run's request, with its secrets read now; a missing secret fails the run. */
+async function webhookClaim(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automation: AutomationRow): Promise<Claim> {
+  const action = automation.action as WebhookAction
+  const secrets = await env.actions.resolveSecrets(tx, secretNames(action))
+  const req = webhookRequest(action, { automationId: automation.id, runId: run.id, projectId: automation.projectId }, run.triggerSummary, secrets)
+  if ('missingSecret' in req) {
+    await endRun(tx, env, run, { status: 'failed', errorCode: 'webhook_secret_missing' })
+    return DONE
+  }
+  return { kind: 'webhook', run, automation, req }
+}
+
+async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt: number): Promise<Claim> {
+  const run = await lockRun(tx, runId)
+  const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
+  if (!run || !automation) return DONE
+  if (run.status === 'running' && attempt > 1) {
+    // an earlier attempt failed after the run began: carry on where it stopped
+    if (automation.action.type === 'cloud_task' && !run.threadRef) return { kind: 'cloud', run, automation }
+    if (automation.action.type === 'webhook' && run.webhookStatus === null) return webhookClaim(tx, env, run, automation)
+    return DONE
+  }
+  if (run.status !== 'queued') return DONE
+  const p = permissionsOf(run)
+  let reason: AutomationSkipReason | null = await stopReason(tx, env)
+  if (!reason && automation.pausedReason) reason = 'automation_paused'
+  if (!reason && (!p || !(await projectRoleOf(tx, p.runAsUserId as string, automation.projectId)))) reason = 'run_as_no_access'
+  if (reason || !p) {
+    await endRun(tx, env, run, { status: 'skipped', skippedReason: reason ?? 'run_as_no_access' })
+    return DONE
+  }
+  const now = env.now()
+  if (automation.action.type === 'agent_job') {
+    // a refusal throws: the transaction rolls back and the run job records it (`refused`)
+    const job = await env.actions.createAgentJob(tx, await agentJobInput(tx, automation, run, p))
+    const started = await markRunStarted(tx, run.id, new Date(now), { agentJobId: job.id })
+    await enqueueWatchdog(tx, run.id, now)
+    logStarted(env, started, automation)
+    return DONE
+  }
+  const started = await markRunStarted(tx, run.id, new Date(now))
+  logStarted(env, started, automation)
+  if (automation.action.type === 'cloud_task') {
+    await enqueueWatchdog(tx, run.id, now)
+    return { kind: 'cloud', run: started, automation }
+  }
+  return webhookClaim(tx, env, started, automation)
+}
+
+/** Ends a run as a refusal says (the run is still queued, or running for a cloud task that was refused). */
+async function recordRefusal(env: AutomationRunEnv, orgId: string, runId: string, err: ApiError): Promise<void> {
+  const end = refusalEnd(err)
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await lockRun(tx, runId)
+      if (run && (run.status === 'queued' || run.status === 'running')) await endRun(tx, env, run, end)
+    },
+    { name: 'automations.run_refused' },
+  )
+  env.log.info('Automation action refused', { event: 'automations.action_refused', run_id: runId, code: err.code, status: end.status })
+}
+
+async function startCloud(env: AutomationRunEnv, orgId: string, c: Extract<Claim, { kind: 'cloud' }>): Promise<string> {
+  let cloudRunId = await env.db.withOrg(orgId, (tx) => cloudRunOfRun(tx, c.run.id), { name: 'automations.cloud_run_of_run' })
+  if (!cloudRunId) {
+    const p = permissionsOf(c.run)
+    if (!p) return 'done'
+    try {
+      cloudRunId = (await env.actions.startCloudTask(cloudTaskInput(orgId, c.automation, c.run, p))).runId
+    } catch (err) {
+      if (!isApiError(err)) throw err
+      await recordRefusal(env, orgId, c.run.id, err)
+      return 'refused'
+    }
+  }
+  const id = cloudRunId
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await lockRun(tx, c.run.id)
+      if (run?.status === 'running') {
+        await markRunStarted(tx, run.id, new Date(env.now()), { threadRef: { cloudRunId: id } })
+        return 'started'
+      }
+      // canceled while the cloud run started: its stop may have found nothing yet, so stop it now
+      if (run) await enqueueStop(tx, run, 'started')
+      return 'canceled'
+    },
+    { name: 'automations.cloud_task_started' },
+  )
+}
+
+/** Records a send: the run succeeds (2xx), fails (4xx, refused, no retry left) or waits for its next retry. */
+async function recordSend(env: AutomationRunEnv, orgId: string, runId: string, automation: AutomationRow, sent: WebhookSend, deferredDone: number): Promise<string> {
+  if (sent.result === 'refused') {
+    env.log.warn('Automation webhook refused', {
+      event: 'automations.webhook_refused',
+      automation_id: automation.id,
+      run_id: runId,
+      reason: sent.reason,
+      host: automation.action.type === 'webhook' ? new URL(automation.action.url).hostname : null,
+    })
+  }
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await lockRun(tx, runId)
+      // canceled (Pause all, the kill switch) while it was sending
+      if (!run || run.status !== 'running') return 'ended'
+      const webhookStatus = sent.status
+      const delay = WEBHOOK_DEFERRED_DELAYS_MS[deferredDone]
+      const end: RunEnd | null =
+        sent.result === '2xx'
+          ? { status: 'succeeded', webhookStatus }
+          : sent.result === '4xx'
+            ? { status: 'failed', errorCode: 'webhook_rejected', webhookStatus }
+            : sent.result === 'refused'
+              ? { status: 'failed', errorCode: 'webhook_refused' }
+              : delay === undefined
+                ? { status: 'failed', errorCode: 'webhook_unreachable', webhookStatus }
+                : null
+      if (end || delay === undefined) {
+        await endRun(tx, env, run, end ?? { status: 'failed', errorCode: 'webhook_unreachable', webhookStatus })
+        return end?.status ?? 'failed'
+      }
+      // 5xx, a timeout or no connection, with a deferred retry left
+      const now = env.now()
+      await noteWebhookStatus(tx, run.id, webhookStatus)
+      await enqueueWebhookRetry(tx, run.id, deferredDone + 1, new Date(now + delay))
+      // the watchdog looks at the waiting run (the switches) until it ends; one chain per run
+      if (deferredDone === 0) await enqueueWatchdog(tx, run.id, now)
+      return 'retry'
+    },
+    { name: 'automations.webhook_sent' },
+  )
+}
+
+const countSend = (env: AutomationsEnv) => (s: WebhookSend) => env.metrics?.webhookRequests.inc({ result: s.result })
+
+/**
+ * `automations.run`: a queued run does its action. Returns what happened (`done`, `refused`, `started`, `succeeded`,
+ * `failed`, `retry`, `canceled`, `ended`). Safe to run twice: only a queued run acts, and a later attempt of a run that
+ * began carries on (a cloud run is found by its `automationRunId`; a webhook is sent again, at least once).
+ */
+export async function runRunJob(env: AutomationRunEnv, orgId: string, runId: string, attempt: number): Promise<string> {
+  let claim: Claim
+  try {
+    claim = await env.db.withOrg(orgId, (tx) => claimRun(tx, env, runId, attempt), { name: 'automations.run' })
+  } catch (err) {
+    if (!isApiError(err)) throw err
+    // SAG-01 refused the agent job: nothing of the transaction stayed, the run is still queued
+    await recordRefusal(env, orgId, runId, err)
+    return 'refused'
+  }
+  if (claim.kind === 'cloud') return startCloud(env, orgId, claim)
+  if (claim.kind === 'webhook') {
+    const p = permissionsOf(claim.run)
+    const url = (claim.automation.action as WebhookAction).url
+    const sent = await sendWebhook(url, claim.req, p?.webhookAllowedHosts ?? [], env.actions.webhook, countSend(env))
+    return recordSend(env, orgId, runId, claim.automation, sent, 0)
+  }
+  return 'done'
+}
+
+/** The run job's last attempt failed: the run ends `failed` with `run_error`, and work it began is stopped. */
+export async function failRun(env: AutomationRunEnv, orgId: string, runId: string): Promise<void> {
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await lockRun(tx, runId)
+      if (!run || (run.status !== 'queued' && run.status !== 'running')) return
+      const ended = await endRun(tx, env, run, { status: 'failed', errorCode: 'run_error' })
+      if (ended && run.startedAt) await enqueueStop(tx, ended.run, 'error')
+    },
+    { name: 'automations.run_error' },
+  )
+}
+
+/** `automations.webhook_retry`: one deferred send of a run that still waits (the switches are looked at first). */
+export async function runWebhookRetryJob(env: AutomationRunEnv, orgId: string, runId: string, attempt: number): Promise<string> {
+  const claim = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<Claim> => {
+      const run = await lockRun(tx, runId)
+      const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
+      if (!run || run.status !== 'running' || automation?.action.type !== 'webhook') return DONE
+      const reason = await stopReason(tx, env)
+      if (reason) {
+        await cancelRun(tx, env, run, reason)
+        return DONE
+      }
+      return webhookClaim(tx, env, run, automation)
+    },
+    { name: 'automations.webhook_retry' },
+  )
+  if (claim.kind !== 'webhook') return 'done'
+  const p = permissionsOf(claim.run)
+  const sent = await sendWebhookOnce((claim.automation.action as WebhookAction).url, claim.req, p?.webhookAllowedHosts ?? [], env.actions.webhook)
+  countSend(env)(sent)
+  return recordSend(env, orgId, runId, claim.automation, sent, attempt)
+}
+
+// ── the watchdog, the stop, the agent job's end ─────────────────────────────────
+
+/** How a waiting run ends now (null: it goes on). */
+async function waitingEnd(tx: OrgTx, run: RunRow, automation: AutomationRow, nowMs: number): Promise<RunEnd | null> {
+  const since = nowMs - (run.startedAt ?? run.createdAt).getTime()
+  switch (automation.action.type) {
+    case 'agent_job': {
+      const job = run.agentJobId ? await readJob(tx, run.agentJobId) : null
+      if (!job) return { status: 'failed', errorCode: 'lost' }
+      return job.finishedAt ? agentJobEnd(job) : null
+    }
+    case 'cloud_task': {
+      const id = await cloudRunOfRun(tx, run.id)
+      const cr = id ? await readCloudRun(tx, id) : null
+      if (!cr) return since > LOST_AFTER_MS ? { status: 'failed', errorCode: 'lost' } : null
+      if (!run.threadRef) await markRunStarted(tx, run.id, run.startedAt ?? new Date(nowMs), { threadRef: { cloudRunId: cr.id } })
+      return isFinal(cr.status) ? cloudRunEnd(cr) : null
+    }
+    case 'webhook':
+      return since > WEBHOOK_RUN_MAX_MS + LOST_AFTER_MS ? { status: 'failed', errorCode: 'lost' } : null
+  }
+}
+
+/** `automations.run_watchdog`: see the module comment. Returns `ended`, `canceled`, the run's new status or `waiting`. */
+export async function runWatchdogJob(env: AutomationRunEnv, orgId: string, runId: string): Promise<string> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const run = await lockRun(tx, runId)
+      const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
+      if (!run || !automation || run.status !== 'running') return 'ended'
+      const reason = await stopReason(tx, env)
+      if (reason) {
+        await cancelRun(tx, env, run, reason)
+        return 'canceled'
+      }
+      const now = env.now()
+      const end = await waitingEnd(tx, run, automation, now)
+      if (end) {
+        await endRun(tx, env, run, end)
+        return end.status
+      }
+      await enqueueWatchdog(tx, run.id, now)
+      return 'waiting'
+    },
+    { name: 'automations.run_watchdog' },
+  )
+}
+
+/**
+ * `automations.stop`: the work of a canceled run is stopped: its agent job canceled through SAG-01 (as the automation
+ * that started it) and its cloud run stopped through HND-02 (`stopped`, `thread_stopped`), each with its runner told.
+ */
+export async function runStopJob(env: AutomationRunEnv, orgId: string, p: { runId: string; automationId: string; agentJobId: string | null }): Promise<{ agentJob: boolean; cloudRun: boolean }> {
+  let agentJob = false
+  if (p.agentJobId) {
+    try {
+      agentJob = await env.actions.cancelAgentJob(orgId, p.agentJobId, p.automationId)
+    } catch (err) {
+      // the job is gone, or not this automation's: nothing to stop
+      if (!isApiError(err)) throw err
+    }
+  }
+  const cloudRunId = await env.db.withOrg(orgId, (tx) => cloudRunOfRun(tx, p.runId), { name: 'automations.stop_cloud_run' })
+  const cloudRun = cloudRunId ? await env.actions.stopCloudRun(orgId, cloudRunId) : false
+  return { agentJob, cloudRun }
+}
+
+/** SAG-01's `specs.agent_job.finished` of an automation's job: its run ends with it (status and cost). */
+export async function onAgentJobFinished(env: AutomationsEnv & { db: AutomationRunEnv['db'] }, entry: Pick<SpecsActivityEntry, 'orgId' | 'objectType' | 'objectId' | 'sourceRef'>): Promise<boolean> {
+  if (entry.objectType !== 'spec_agent_job' || !entry.sourceRef?.startsWith('automation:')) return false
+  return env.db.withOrg(
+    entry.orgId,
+    async (tx) => {
+      const run = await runOfAgentJob(tx, entry.objectId)
+      const job = run ? await readJob(tx, entry.objectId) : null
+      if (!run || !job?.finishedAt) return false
+      return (await endRun(tx, env, run, agentJobEnd(job))) !== null
+    },
+    { name: 'automations.agent_job_finished' },
+  )
+}

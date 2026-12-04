@@ -52,6 +52,12 @@ export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): 
     now: deps.now,
     limits: { projectMax: automations.projectMax, orgRunsPerHour: automations.orgRunsPerHour, disabled: automations.disabled, jobMaxCostUsd: specsAgent.jobMaxCostUsd },
     featureEnabled: (orgId) => deps.flags.isEnabled('specs.automations', { orgId }),
+    metrics: {
+      runs: deps.metrics.automationRuns,
+      skips: deps.metrics.automationSkips,
+      schedulerLag: deps.metrics.automationSchedulerLag,
+      webhookRequests: deps.metrics.automationWebhookRequests,
+    },
     ...(meta ? { meta } : {}),
   }
 }

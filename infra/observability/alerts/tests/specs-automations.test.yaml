@@ -1,0 +1,89 @@
+# promtool unit tests of ../specs-automations.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-automations.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic: schedules start within a second, a few runs fail among many, many skips: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="1"}'
+        values: '0+5x90'
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="300"}'
+        values: '0+5x90'
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="600"}'
+        values: '0+5x90'
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="+Inf"}'
+        values: '0+5x90'
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="a",trigger="schedule",action="webhook",status="succeeded"}'
+        values: '0+5x90'
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="a",trigger="work_item_status",action="agent_job",status="failed"}'
+        values: '0+1x90'
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="b",trigger="work_item_created",action="cloud_task",status="skipped"}'
+        values: '0+20x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsAutomationsSchedulerLag, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SpecsAutomationRunsFailing, exp_alerts: [] }
+
+  # Schedules start about 10 minutes late (one in seven within 5 minutes): pending at 10 minutes, a ticket after 15.
+  - interval: 1m
+    input_series:
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="60"}'
+        values: '0+0x40'
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="300"}'
+        values: '0+1x40'
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="600"}'
+        values: '0+7x40'
+      - series: 'automation_scheduler_lag_seconds_bucket{job="nexgile-platform-api",instance="a",le="+Inf"}'
+        values: '0+7x40'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: SpecsAutomationsSchedulerLag, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: SpecsAutomationsSchedulerLag
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-04, service: nexgile-platform-api }
+            exp_annotations:
+              title: Automation schedules run late
+              summary: 'The p99 of how late scheduled automations start has been over 5 minutes for 15 minutes.'
+              description: 'p99 lag 9m 56s: schedule and once automations start that long after their time (a missed time runs once, never once per missed time). The automations.scheduler_lag lines carry the seconds.'
+              runbook_url: docs/runbooks/specs-automations.md#schedules-run-late
+
+  # Two runs in three that finished failed, across two instances: a ticket; skipped runs neither count nor dilute.
+  - interval: 1m
+    input_series:
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="a",trigger="schedule",action="webhook",status="failed"}'
+        values: '0+1x90'
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="b",trigger="manual",action="agent_job",status="succeeded"}'
+        values: '0+0.5x90'
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="b",trigger="manual",action="agent_job",status="skipped"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SpecsAutomationRunsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-04, service: nexgile-platform-api }
+            exp_annotations:
+              title: Automation runs failing
+              summary: 'More than half of the automation runs that finished in the last hour failed (at least 20 runs).'
+              description: '66.67% of the finished runs failed. The automations.run_finished lines carry the automation and run ids, the action and the error code; an automation that fails 5 times in a row is paused (failing) and its owner notified.'
+              runbook_url: docs/runbooks/specs-automations.md#runs-failing
+
+  # Half failed and half canceled (Pause all, Stop): canceled runs finished, so not more than half failed.
+  - interval: 1m
+    input_series:
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="a",trigger="schedule",action="cloud_task",status="failed"}'
+        values: '0+1x90'
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="a",trigger="schedule",action="cloud_task",status="canceled"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsAutomationRunsFailing, exp_alerts: [] }
+
+  # Only 5 runs in the hour, all failed: below the 20 runs the rule needs.
+  - interval: 1m
+    input_series:
+      - series: 'automation_runs_total{job="nexgile-platform-api",instance="a",trigger="manual",action="webhook",status="failed"}'
+        values: '0x10 5x60'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsAutomationRunsFailing, exp_alerts: [] }
