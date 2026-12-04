@@ -269,13 +269,36 @@ export async function exportedBlobs(tx: OrgTx, repositoryId: string, paths: read
 }
 
 /** The projects and repositories with an export left `running` since before `cutoff`, in every organisation (the hourly sweep). */
-export async function staleExportTargets(db: Db, cutoff: Date, limit = 500): Promise<Array<{ orgId: string; projectId: string; repositoryId: string }>> {
+export async function staleExportTargets(db: Db, cutoff: Date, limit = 500): Promise<Array<{ orgId: string; projectId: string; repositoryId: string; provider: string | null }>> {
   return db.system(
     'retention.sweep',
-    (tx) => tx.named('specs.repo_sync.sweep.stale')<{ orgId: string; projectId: string; repositoryId: string }>`
-      select distinct org_id as "orgId", project_id as "projectId", repository_id as "repositoryId" from spec_exports
-      where status = 'running' and updated_at < ${cutoff} limit ${limit}`,
+    (tx) => tx.named('specs.repo_sync.sweep.stale')<{ orgId: string; projectId: string; repositoryId: string; provider: string | null }>`
+      select distinct e.org_id as "orgId", e.project_id as "projectId", e.repository_id as "repositoryId", r.provider
+      from spec_exports e
+      left join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
+      left join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+      where e.status = 'running' and e.updated_at < ${cutoff} limit ${limit}`,
     { name: 'specs.repo_sync.sweep' },
+  )
+}
+
+/**
+ * RUN-19's daily follow-up: the open export merge requests of GitLab repositories in every organisation (one row a
+ * merge request, its newest export), at most `limit`.
+ */
+export async function openGitLabExports(db: Db, limit = 500): Promise<Array<{ orgId: string; projectId: string; repositoryId: string; gitRepositoryId: string; prNumber: number; branch: string }>> {
+  return db.system(
+    'git.sync',
+    (tx) => tx.named('specs.repo_sync.follow.open')<{ orgId: string; projectId: string; repositoryId: string; gitRepositoryId: string; prNumber: number; branch: string }>`
+      select distinct on (e.repository_id, e.pr_number) e.org_id as "orgId", e.project_id as "projectId", e.repository_id as "repositoryId",
+             c.git_repository_id as "gitRepositoryId", e.pr_number as "prNumber", e.branch
+      from spec_exports e
+      join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
+      join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider = 'gitlab' and r.removed_at is null
+      order by e.repository_id, e.pr_number, e.created_at desc
+      limit ${limit}`,
+    { name: 'specs.repo_sync.follow' },
   )
 }
 

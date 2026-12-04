@@ -3,7 +3,8 @@
  * document can never write a CI workflow or a file outside the spec folders:
  *
  * - a relative POSIX path of at most 400 characters: no leading `/`, no `..`, `.` or empty segment, no backslash or
- *   control character, no `.git` segment, nothing under `.github/`;
+ *   control character, no `.git` segment, nothing under `.github/` (or, RUN-19, GitLab's `.gitlab/`: CI includes,
+ *   templates and `CODEOWNERS`);
  * - and either a `.md` file under the specs root or the steering root, or a spec's `workflow.json`
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
  *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
@@ -32,6 +33,7 @@ export function unsafePathReason(path: string): string | null {
   if (segments.some((s) => s === '' || s === '.' || s === '..')) return 'has an empty, . or .. segment'
   if (segments.some((s) => s.toLowerCase() === '.git')) return 'has a .git segment'
   if (segments[0]!.toLowerCase() === '.github') return 'is under .github/'
+  if (segments[0]!.toLowerCase() === '.gitlab') return 'is under .gitlab/'
   return null
 }
 

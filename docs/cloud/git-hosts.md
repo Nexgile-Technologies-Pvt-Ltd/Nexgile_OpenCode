@@ -36,7 +36,9 @@ everything that person can see and leaves with them.
 2. Name it (for example `nexgile`), pick an expiry date, and choose the role **Developer** (Maintainer is not needed;
    Reporter can read but not push).
 3. Tick the scopes **`read_api`**, **`read_repository`** and, so workspaces can push branches, **`write_repository`**.
-   `api` works in place of `read_api` but grants much more; do not use it.
+   To open merge requests (a thread's, or a spec export's, RUN-19), tick **`api`** instead of `read_api`: GitLab has no
+   narrower scope that opens one. Without it workspaces still clone and push, and the PR card and the export dialog say
+   "This GitLab token cannot open merge requests (needs the api scope)."
 4. Create the token and copy it (GitLab shows it once).
 5. In Nexgile, an owner or admin connects it: `POST /api/v1/orgs/:orgId/git/connections` with
    `{ "provider": "gitlab", "baseUrl": "https://gitlab.com", "token": "<token>", "label": "GitLab" }`. For a
@@ -222,8 +224,50 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
 - A connection listed in `unavailable` shows PLT-06's message on its repositories; a token GitLab refuses makes the
   runner ask again, so a token an owner replaced works without a restart.
 - When the runner's network gateway refuses the host, the checkout status names it and RUN-09's reason (`not_allowed`).
-- Merge requests (Coding mode's Create PR and the PR card, threads' merge) and Specs on GitLab are RUN-19's next
-  steps.
+- Merge requests (RUN-19's second step): a thread in a GitLab project pushes its branch and the runner opens its merge
+  request as the bot when the turn ends (or on the card's **Create PR**). The card follows the pipeline, approvals and
+  mergeability, the thread is told of a failed pipeline and new notes, **Merge it** and **Merge when ready** merge from
+  the runner at the head it read, and the chat chip shows the branch's merge request. A watcher read is 3 API calls.
+  Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
+- Specs' export opens a merge request too ([below](#spec-export-as-a-merge-request)).
+
+## Spec export as a merge request
+
+SPC-13's **Export to repository** works with a GitLab connection's projects (RUN-19's third step), through the same
+route and job as GitHub's (`POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports`); it does not need the GitHub
+App. Import stays GitHub-only: a GitLab repository's status line offers no **Import**, and the import routes answer
+409 `provider_not_supported`.
+
+- **Before anything is written** the token's scopes are checked: those the last validation recorded, else GitLab's
+  `GET /personal_access_tokens/self`. Without `api` the export is refused, 409 `conflict` with
+  `reason: api_scope_missing`, and the dialog says "This GitLab token cannot open merge requests (needs the api
+  scope)." Where that endpoint is not available, GitLab's own 403 to the commit says the same, and nothing is written
+  either. A token PLT-06 marked invalid or expired is refused without a call to GitLab.
+- **One commit, one merge request.** The files go onto a new branch `nexgile/specs/<key>-<yyyymmdd-hhmm>` in one commit
+  (`POST /projects/:id/repository/commits` with `start_sha`, the base branch's head) and one merge request opens to
+  the base branch with SPC-13's description. Only the spec and steering folders are read from the repository
+  (`GET …/repository/tree`, paged, at most 10,000 entries) to find files someone changed since the last sync.
+- **Again while it is open:** a second export adds a commit to the merge request's branch and updates its
+  description. GitLab cannot move a branch, so the commit names the branch and its expected parent; when someone
+  pushed to the branch meanwhile, the export opens a new branch and merge request instead (and a push between the
+  read and the commit is `repository_changed`).
+- **Refusals** are SPC-13's (`repository_changed`, `secret_in_export`, `path_not_allowed`, which now includes roots under
+  `.gitlab/`, where GitLab reads CI includes, templates and CODEOWNERS) and GitLab's: `gitlab_refused` (409, with
+  GitLab's status and the call, for example a protected branch or a push rule), `gitlab_unavailable` and
+  `gitlab_rate_limited` (503; the job retries them), and `gitlab_access_unavailable` (409, with `cause`: the token was
+  refused, or PLT-06 marked it invalid or expired).
+- **The follow-up.** With the connection's webhook (**Merge request events**), a merged merge request sets each exported
+  file's sync state to the merge commit (else the squash commit, else, for a fast-forward, the merge request's last
+  commit) and the export becomes `merged`; one closed unmerged becomes `closed`. A merge request of another branch
+  changes nothing, and the same delivery twice changes nothing more. Without a webhook, the daily job
+  `specs.repo_sync.follow` reads the merge request of each open GitLab export (at most 500 a run, organisations with
+  `specs.repo_sync` on) and does the same.
+- **Metrics:** `specs_repo_exports_total{result,provider}` and `specs_repo_export_duration_seconds{provider}`.
+
+A deploy between GitLab's commit and the job recording it can leave a `nexgile/specs/…` branch that no export names
+(or, on a reused branch, a commit its export does not know): the job runs again from its last recorded step, makes
+its commit on the next free branch name and opens a merge request from it. A `nexgile/specs/…` branch without a merge
+request can be deleted.
 
 ## Webhooks
 
@@ -254,7 +298,7 @@ are not stored. Past 20 deliveries a second per connection (counted once the pro
 and dropped, logged `gitlab_webhook_dropped`, because GitLab disables a webhook that keeps failing (OPS-13).
 
 The job publishes `Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event bus with
-`provider: 'gitlab'` (SPC-12, SAG-04 and RUN-19 subscribe); other events, and projects that are not the connection's,
+`provider: 'gitlab'` (SPC-12, SAG-04, SPC-13's export follow-up and RUN-19's workspace wakes subscribe); other events, and projects that are not the connection's,
 end `ignored`. The body is dropped when the job ends.
 
 ## The daily validation

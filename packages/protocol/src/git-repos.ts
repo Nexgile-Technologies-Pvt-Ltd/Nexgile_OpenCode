@@ -25,7 +25,14 @@ export interface LocalRepo {
 /** A repository the GitHub CLI lists for the signed-in user that is not on this machine yet. */
 export interface GitHubRepo {
   kind: 'github'
+  /** `owner/repo`; a GitLab project's path with its namespace (`group/sub/project`) */
   nameWithOwner: string
+  /**
+   * RUN-19: a project the host connected on GitLab (the cloud runner) instead of GitHub; `host` is its Git host
+   * (`gitlab.com`, `git.example.com:8443`), sent back as `cloneHost`.
+   */
+  provider?: 'gitlab'
+  host?: string
   description?: string
   isPrivate: boolean
   /** Epoch ms */
@@ -46,6 +53,8 @@ export interface CreateWorktreeRequest {
   gitDir?: string
   /** … or a GitHub repository to clone first */
   cloneNameWithOwner?: string
+  /** RUN-19: the `host` of a listed GitLab project (`cloneNameWithOwner` is then its path); never cloned with `gh` */
+  cloneHost?: string
   /** New branch for the worktree */
   branch: string
 }
