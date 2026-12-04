@@ -1,0 +1,123 @@
+/**
+ * SPC-14: keeping the search index current. `startSearchIndex` (main.ts, both roles) registers
+ * - SPC-02's `onDocumentMaterialized('search.index')`: after each new revision commits, the document's chunks are
+ *   rewritten (where the co-editing rooms run). A failure is logged (`specs.search.index_failed`) and the verify job
+ *   (`jobs.ts`, every 10 minutes) catches up, since each run reads the whole document;
+ * - SPC-01's `onSpecsActivity('search.index', SEARCH_ACTIVITY_VERBS)`: a PLT-02 job `specs.activity.search.index`
+ *   per comment or work item change (and a restored spec), retried with backoff until `dead`.
+ * Deletions do not wait for either: the deleting transaction removes the chunks (migration 0075's triggers).
+ *
+ * Each write is logged as `specs.search.indexed` (object type and id, chunks written) and timed from the source
+ * change to the write in `specs_search_index_lag_seconds`. Search words are never logged.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { Logger } from '../../observability/logger.ts'
+import type { Histogram } from '../../observability/metrics.ts'
+import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
+import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
+import { indexDocument, indexSpec, indexThread, indexWorkItem, wrote, type IndexWrite } from './indexer.ts'
+
+export const SEARCH_HANDLER = 'search.index'
+
+/** The activity that changes what search finds (full names: SPC-01 allows no wildcard). */
+export const SEARCH_ACTIVITY_VERBS = [
+  // SPC-05: comments and threads
+  'specs.comment.thread_created',
+  'specs.comment.replied',
+  'specs.comment.edited',
+  'specs.comment.deleted',
+  'specs.comment.resolved',
+  'specs.comment.reopened',
+  'specs.comment.orphaned',
+  // SPC-10: work items
+  'specs.work_item.created',
+  'specs.work_item.updated',
+  'specs.work_item.canceled',
+  'specs.work_item.restored',
+  'specs.work_item.deleted',
+  // SPC-01: a restored spec comes back without waiting for its next revision
+  'specs.spec.restored',
+] as const
+
+/**
+ * Comment and work item activity search ignores: it changes nothing a chunk holds (links to pull requests and other
+ * items, comments on an item). A new verb of SPC-05 or SPC-10 must be added to one of the two lists
+ * (`search-verbs.test.ts`).
+ */
+export const SEARCH_IGNORED_VERBS = ['specs.work_item.linked', 'specs.work_item.unlinked', 'specs.work_item.commented'] as const
+
+export interface SearchIndexEnv {
+  db: Db
+  logger: Logger
+  /** `specs_search_index_lag_seconds`. */
+  lag?: Pick<Histogram, 'observe'>
+  now?: () => number
+  /** Tests: called before each activity job's write; a throw fails the job (AC: a failing indexer). */
+  beforeActivityWrite?: (entry: SpecsActivityEntry) => void
+}
+
+function report(env: SearchIndexEnv, objectType: string, objectId: string, write: IndexWrite, changedAt: Date | string | null): void {
+  if (wrote(write) === 0) return
+  const now = (env.now ?? Date.now)()
+  const at = changedAt === null ? null : new Date(changedAt).getTime()
+  if (at !== null && Number.isFinite(at)) env.lag?.observe({}, Math.max(0, (now - at) / 1000))
+  env.logger.info('Search chunks written', { event: 'specs.search.indexed', object_type: objectType, object_id: objectId, chunks_inserted: write.inserted, chunks_updated: write.updated, chunks_deleted: write.deleted })
+}
+
+async function documentChangedAt(tx: OrgTx, documentId: string): Promise<Date | null> {
+  const [row] = await tx.named('specs.search.document_changed_at')<{ updatedAt: Date }>`select updated_at as "updatedAt" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  return row?.updatedAt ?? null
+}
+
+/** The chunks one activity row changes (exported for tests). */
+export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivityEntry): Promise<IndexWrite> {
+  env.beforeActivityWrite?.(entry)
+  const data = (entry.data ?? {}) as Record<string, unknown>
+  return env.db.withOrg(
+    entry.orgId,
+    async (tx) => {
+      let write: IndexWrite
+      let objectType: string
+      let objectId: string
+      if (entry.verb.startsWith('specs.comment.')) {
+        objectType = 'comment'
+        objectId = typeof data.thread_id === 'string' ? data.thread_id : entry.objectId
+        write = await indexThread(tx, objectId)
+      } else if (entry.verb.startsWith('specs.work_item.')) {
+        objectType = 'work_item'
+        objectId = entry.objectId
+        write = await indexWorkItem(tx, objectId)
+      } else {
+        objectType = 'spec'
+        objectId = entry.objectId
+        write = await indexSpec(tx, objectId)
+      }
+      report(env, objectType, objectId, write, entry.at)
+      return write
+    },
+    { name: 'specs.search.index_activity' },
+  )
+}
+
+/** Registers both hooks. Returns a function that removes them. */
+export function startSearchIndex(env: SearchIndexEnv): () => void {
+  onDocumentMaterialized(SEARCH_HANDLER, async (e) => {
+    try {
+      await env.db.withOrg(
+        e.orgId,
+        async (tx) => {
+          const write = await indexDocument(tx, e.documentId)
+          report(env, 'document', e.documentId, write, await documentChangedAt(tx, e.documentId))
+        },
+        { name: 'specs.search.index_document' },
+      )
+    } catch (err) {
+      env.logger.warn('A document could not be indexed for search', { event: 'specs.search.index_failed', document_id: e.documentId, revision: e.revision, error_name: err instanceof Error ? err.name : typeof err })
+    }
+  })
+  const stopActivity = onSpecsActivity(SEARCH_HANDLER, SEARCH_ACTIVITY_VERBS, (entry) => indexForActivity(env, entry).then(() => undefined))
+  return () => {
+    offDocumentMaterialized(SEARCH_HANDLER)
+    stopActivity()
+  }
+}

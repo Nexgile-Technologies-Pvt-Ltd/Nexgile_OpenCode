@@ -140,6 +140,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     artifacts,
     designSystem,
     specAgentJobs,
+    specAgentChat,
     threadsWorkItems,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
@@ -188,6 +189,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/artifacts'),
     import('@nexgile/server-core/handlers/rpc/design-system'),
     import('@nexgile/server-core/handlers/rpc/spec-agent-jobs'),
+    import('@nexgile/server-core/handlers/rpc/spec-agent-chat'),
     import('@nexgile/server-core/handlers/rpc/threads-work-items'),
   ])
 
@@ -211,6 +213,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...mcpServers.HANDLED_CHANNELS,
     ...specs.HANDLED_CHANNELS,
     ...specAgentJobs.HANDLED_CHANNELS,
+    ...specAgentChat.HANDLED_CHANNELS,
     ...threadsWorkItems.HANDLED_CHANNELS,
     ...steering.HANDLED_CHANNELS,
     ...claudeCodeSync.HANDLED_CHANNELS,

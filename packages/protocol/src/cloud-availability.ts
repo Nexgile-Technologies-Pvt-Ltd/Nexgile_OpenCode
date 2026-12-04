@@ -6,7 +6,9 @@
  * - the cloud runner enforces it on every call (`apps/cloud-runner/src/channel-guard.ts`);
  * - the web app reads it to hide or replace what is not offered (WEB-02, FND-03's capability values);
  * - platform-api's gateway refuses early with the same table (PLT-08), never with a list of its own;
- * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`).
+ * - `docs/cloud-features.md` is generated from it (`bun run scripts/cloud-availability/render-docs.ts`);
+ * - so is the help page `cloud-differences.md`, what Cloud does not do yet (`render-docs.ts --user`, OPS-09), with the
+ *   words for people in `scripts/cloud-availability/user-differences.ts`.
  *
  * Every channel of `RPC_CHANNELS` has exactly one entry, written out by name (no prefix rules), so a
  * reviewer sees each decision. `packages/protocol/src/__tests__/cloud-availability.test.ts`
@@ -583,6 +585,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'specs:runAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: one hidden Explore turn that drafts or refines a spec document, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
   'specs:cancelAgentJob': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-01: stops a running agent job\'s turn, from platform-api\'s specs-agent service (runner only).' },
   'specs:agentJobFinished': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-01: the agent job\'s answer, pushed only to the specs-agent connection that started it (runner only).' },
+  'specs:agentChatSend': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-09: one Ask the agent turn in a hidden Explore session kept for the chat, read tools only, from platform-api\'s specs-agent service on the project\'s agent workspace. Its working folder only inside the checkouts folder (runner override).' },
+  'specs:agentChatCancel': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-09: stops a chat\'s running turn, from platform-api\'s specs-agent service (runner only).' },
+  'specs:agentChatEvent': { host: 'runner', status: 'available', callers: 'platform', kind: 'push', note: 'SAG-09: an Ask the agent turn\'s text, then its end, pushed only to the specs-agent connection that started it (runner only).' },
 
   // steering (6): Steering documents.
   'steering:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

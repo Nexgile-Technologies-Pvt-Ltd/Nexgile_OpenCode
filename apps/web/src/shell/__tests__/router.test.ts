@@ -30,6 +30,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/oauth/error', 'oauthError', {}],
   ['/f/org-1/tok-2', 'feedbackForm', { orgId: 'org-1', token: 'tok-2' }],
   ['/legal/terms', 'legal', { document: 'terms' }],
+  ['/legal/subprocessors/confirm', 'subprocessorList', { action: 'confirm' }],
+  ['/legal/subprocessors/unsubscribe', 'subprocessorList', { action: 'unsubscribe' }],
 ]
 
 describe('matchShellRoute', () => {

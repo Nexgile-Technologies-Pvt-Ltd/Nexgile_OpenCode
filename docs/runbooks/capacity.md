@@ -1,3 +1,8 @@
+---
+owner: OPS-13
+last_reviewed: 2026-11-30
+alerts: [RunnersNearCapacity]
+---
 # Runner capacity
 
 Status: Draft (OPS-13, #464). Alert: `RunnersNearCapacity` (ticket), in `infra/observability/alerts/capacity.yaml`. How

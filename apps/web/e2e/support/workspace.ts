@@ -209,18 +209,33 @@ export async function upgradeStatus(url: string, cookies: ReadonlyArray<{ name: 
   })
 }
 
-/** A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. */
+/**
+ * A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. `files`
+ * (path → text) are committed to the organisation's copy of the repository before the workspace clones it.
+ */
 export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint },
-  options: { name?: string } = {},
+  options: { name?: string; files?: Record<string, string> } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
   const installed = await deps.fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  const workspace = await asOwner(org, async client => (await client.call('workspaces.create', {
-    params: { orgId: org.id },
-    body: { name: options.name ?? 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
-  })).workspace)
+  if (options.files) await deps.fakeGithub.pushCommit(installed.repositories[0]!.fullName, options.files, 'Files for this test')
+  const workspace = await asOwner(org, async (client) => {
+    const created = (await client.call('workspaces.create', {
+      params: { orgId: org.id },
+      body: { name: options.name ?? 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
+    })).workspace
+    // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
+    // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),
+    // which would cut the app's first load short, so the page opens once the workspace runs.
+    await expect.poll(async () => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: created.id } })).workspace.state, {
+      timeout: 120_000,
+      intervals: [500, 1_000],
+      message: 'the new workspace runs',
+    }).toBe('running')
+    return created
+  })
   await page.goto(`/o/${org.slug}/agents/w/${workspace.id}`)
   const route = await trustAndOpen(page, deps.model)
   return { workspace, installed, route }
@@ -231,6 +246,22 @@ export async function deleteWorkspaces(org: TestOrg): Promise<void> {
   await asOwner(org, async (client) => {
     const { items } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: 100 } })
     for (const ws of items) await client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
+    // A workspace reads deleted once its runner and RUN-09's gateway network are gone. A network taken off this machine
+    // makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED), so the next test waits for that (at most
+    // 60 s; a slower delete is only logged, as cleanup never fails a test).
+    const until = Date.now() + 60_000
+    for (const ws of items) {
+      for (;;) {
+        const state = await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: ws.id } })
+          .then(r => r.workspace.state as string, (err: { status?: number }) => (err.status === 404 ? 'deleted' : `error ${err.status ?? '?'}`))
+        if (state === 'deleted') break
+        if (Date.now() > until) {
+          console.warn(`[web-e2e] workspace ${ws.id} still reads ${state} 60 s after its delete`)
+          break
+        }
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
+    }
   })
 }
 

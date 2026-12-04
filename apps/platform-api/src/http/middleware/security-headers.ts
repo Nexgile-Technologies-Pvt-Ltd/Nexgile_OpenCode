@@ -38,7 +38,9 @@ export function applySecurityHeaders(headers: Headers, input: SecurityHeaderInpu
   headers.set('Referrer-Policy', 'no-referrer')
   headers.set('Cross-Origin-Resource-Policy', 'same-origin')
   if (!headers.has('Content-Security-Policy')) headers.set('Content-Security-Policy', API_CONTENT_SECURITY_POLICY)
-  if (input.credentialed || !headers.has('Cache-Control')) headers.set('Cache-Control', 'no-store')
+  // a credentialed answer is never stored; a route may say more (SPC-17's attachment redirect: `private, no-store`)
+  const cacheControl = headers.get('Cache-Control')
+  if (cacheControl === null || (input.credentialed && !/(^|,)\s*no-store\s*(,|$)/i.test(cacheControl))) headers.set('Cache-Control', 'no-store')
   if (input.config.env === 'production') headers.set('Strict-Transport-Security', HSTS_VALUE)
   if (input.origin) headers.append('Vary', 'Origin')
   if (input.corsAny) {

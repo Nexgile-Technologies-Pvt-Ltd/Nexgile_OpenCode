@@ -1,0 +1,125 @@
+# Feedback and themes
+
+Each project has a feedback inbox. Feedback arrives from a public web form, from the API, from coding agents and AI
+clients through MCP, and from members in the app. The team triages it, groups it into themes (what many people asked
+for), and turns a theme into a work item or a spec. This page is for project members, for support, and for the web
+app's help link. The service is `apps/platform-api/src/feedback/` (SAG-05); when it stops working, the runbook is
+[docs/runbooks/specs-feedback.md](../runbooks/specs-feedback.md).
+
+Feedback is written by people outside the organisation. Every title, text, name and metadata value is shown as plain
+text, never as a link or markup, and is never run.
+
+## Who can do what
+
+| | Viewer, Commenter | Editor, Admin, Owner |
+|---|---|---|
+| Read the inbox, items, themes and Suggest themes' proposals | yes | yes |
+| Send feedback as a member (**New feedback**) | yes | yes |
+| See an outsider's name and email | no ("Someone outside the organisation") | yes |
+| Change status and theme, mark duplicates, add and remove links | no | yes |
+| Make and edit themes, create a work item or spec from a theme | no | yes |
+| Run **Suggest themes**, accept or reject its proposals | no | yes |
+| The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
+
+Organisation Owners and Admins act as the project's Admin, as everywhere in Specs ([Roles](roles.md)). Someone with no
+role on the project sees nothing of its feedback; its addresses are not found.
+
+## The inbox
+
+The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`) lists every item, newest first, with its key
+(`FB-12`), title, source (**Web form**, **API**, **MCP** or **Member**), status, theme and age, 50 at a time.
+
+- **Filters**: status, theme (or **No theme**), source, and a search of the title and text. Typing a key such as
+  `FB-12` finds that item. The filters are part of the address, so a copied link shows the same list.
+- **Triage several at once**: tick items, then **Set status** or **Set theme**, and **Apply**. Each item is saved
+  with the version you saw: an item someone else changed meanwhile is left as it is, and the page says how many.
+- **New feedback** sends an item as you (source Member).
+
+The statuses are **New** (not looked at yet), **Triaged**, **Planned**, **Done**, **Declined** and **Duplicate**.
+Giving a New item a theme, by hand or in bulk, moves it to Triaged.
+Duplicate comes with **Mark as duplicate**, which names the other item; an item cannot be a duplicate of itself or of
+another project's item.
+
+## An item
+
+An item's page shows who sent it and when, its text, its status and theme (with the controls for Editors and above),
+the item it duplicates, its metadata (names and values an integration sent along, such as an app version), its files,
+and its links to specs and work items.
+
+If someone changed the item while you had it open, your change is not saved: the page shows the item as it is now and
+says so. Make your change again if it still applies.
+
+**Files**: images that passed the checks show on the page; other files (PDF, text, JSON) download. A file is shown
+only after its contents were checked against its type; a file that is not what it claims to be is refused and named
+as such. The sender may add files for an hour after sending; Editors and above at any time. At most 5 files of 10 MB
+each.
+
+**Links**: **Add link** links the item to one of the project's specs, or to a work item by its key (`NEX-12`).
+
+## Themes
+
+The **Themes** page lists the project's themes (`THM-3`) with their status (**Open**, **Planned**, **Shipped**,
+**Archived**) and how many items each groups, by status: how many people asked for the same thing. A theme's page lists
+its items (the newest 100; filter the inbox by the theme for all of them) and its links.
+
+- **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
+  to the theme ([Work items](work-items.md)).
+- **Create spec** makes a feature spec named after the theme, linked to it.
+- **Edit** changes the title and description; the status select changes the status. Archived themes are not offered
+  when triaging items.
+
+## Suggest themes
+
+**Suggest themes** is at the top of the inbox, for Editors, Admins and Owners. The agent reads the items with status
+**New** and no theme (the oldest 200: each one's key, title and the first 500 characters of its text) and the project's
+open themes, and proposes a theme for each item it can place: an existing one, or a new one it names with a short
+description. It never sees who sent an item, the item's metadata or its files.
+
+Nothing changes until a person accepts. **Accept** gives the item the theme and moves it to Triaged; a proposed new
+theme is created by the first Accept that needs it, once. **Accept all** does the same for every open proposal of the
+run; **Reject** closes a proposal without changing the item. A proposal whose item someone triaged after the run
+started is **Stale** and cannot be accepted. The details, limits and messages are in
+[Agent jobs](agent-jobs.md#suggest-themes).
+
+## The public feedback form
+
+Project settings, **Feedback form** (Editors and above), controls a page that anyone with its link can use to send
+feedback: `/f/<organisation id>/<token>`.
+
+- **Form is on**: off, the link reads "This form does not exist, or its link has changed", as a wrong link does.
+  Feedback from the API, MCP and members still arrives.
+- **Accept feedback without a sign-in**: on, anyone with the link can send, and may leave a name and email. Off,
+  only people with a role on the project can send, after signing in (for a form shared inside the organisation).
+- **Intro text**: shown above the form as plain text, at most 2,000 characters.
+- **Rotate link** makes a new link. The old link stops working at once ("This form does not exist"); use it when a
+  link attracts spam.
+
+The form asks for a title (at most 200 characters) and the feedback (at most 10,000). The page names the project but
+nothing else of the organisation. One network address may send 5 items an hour, and a form takes at most 500 items a
+UTC day; past that the sender is told when to try again.
+
+An outsider's name and email are shown only to Editors and above, are never sent to an AI model, and are removed from
+the item after a year (the item itself stays). A request to delete them sooner goes to support
+([docs/runbooks/privacy-requests.md](../runbooks/privacy-requests.md)).
+
+## From the API and MCP
+
+- API: `POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback` with a token that has the `feedback:write`
+  scope: `{ title, body, metadata? }`, where metadata is a flat object of text, number and true/false values, at most
+  4 KB. Send an `Idempotency-Key` and reuse it on retries. 120 items an hour per token.
+- MCP: the `submit_feedback` tool sends an item, and `list_feedback_themes` lists the themes
+  ([MCP](mcp.md#submit_feedback)).
+
+Never put credentials or personal data in feedback sent by an integration: metadata is shown to everyone on the
+project.
+
+## What the messages mean
+
+| The page says | What happened | What to do |
+|---|---|---|
+| "Someone changed this item while you were looking at it…" | Another person saved the item first. | Check their change; make yours again if it still applies. |
+| "This item was triaged after the agent read it, so its proposal is stale." | The item changed after Suggest themes ran. | Nothing; triage the item by hand if needed. |
+| "Too many changes at once. Try again in N min." | More than 120 changes a minute from you. | Wait, then try again. |
+| "Feedback is switched off for your organisation for now." | Support switched Specs off for the organisation. | Ask your administrator. |
+| "This form is closed for now." (public form) | Support switched public forms off (`specs.feedback_form`). | Ask support; the API, MCP and members still send feedback. |
+| "This form does not exist, or its link has changed." (public form) | Wrong link, a rotated link, a form that is off, or (for a form that needs a sign-in) a person without a role on the project. | Share the current link from project settings, and check the form is on. |

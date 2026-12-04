@@ -61,7 +61,7 @@ const registry = new JobRegistry()
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'outsider', Person>
 const flag = { on: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000 }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 
 /** What the fake runner answers each `specs:runAgentJob` with (null: no answer, the turn keeps running). */
 let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null = () => null

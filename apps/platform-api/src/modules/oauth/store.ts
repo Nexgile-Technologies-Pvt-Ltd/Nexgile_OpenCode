@@ -6,7 +6,8 @@
  *   (`Db.withUser`, row-level security), which also makes or extends the grant and inserts the code.
  * - **Codes and tokens** are found by the SHA-256 of the presented string, only through `Db.system('oauth.verify')`
  *   (token endpoint, revocation, `verifyAccessToken`). Token issuing is `issuePair`, the one function that makes
- *   tokens (SAG-09 adds its internal agent token there).
+ *   tokens; `issueAccessOnly` makes SAG-09's internal agent tokens (an access token without a refresh token,
+ *   internal-agent.ts).
  * - **Families**: each code exchange starts one (`family_id`, kept on the code too); a refresh rotates within it. A code
  *   used twice revokes its family; a rotated refresh token presented again more than 10 seconds later revokes the
  *   whole grant (`refresh_reuse`), within 10 seconds it is two requests of the client racing and is only refused.
@@ -21,6 +22,7 @@ import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/pl
 import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 import { textArray } from './clients.ts'
 import { verifyPkce } from './pkce.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
@@ -306,7 +308,7 @@ async function revokeBeyondLimit(tx: Tx, audit: AuditSink, g: UpsertGrant): Prom
   const over = await tx.named('oauth.grant.over_limit')<{ id: string; client_id: string; client_kind: OAuthClientKind }>`
     select g.id, g.client_id, c.kind as client_kind
     from oauth_grants g join oauth_clients c on c.id = g.client_id
-    where g.user_id = ${g.userId} and g.revoked_at is null
+    where g.user_id = ${g.userId} and g.revoked_at is null and g.client_id <> ${INTERNAL_AGENT_CLIENT_ID}
     order by coalesce(g.last_used_at, g.created_at) desc, g.id
     offset ${MAX_LIVE_GRANTS - 1}`
   for (const old of over) {
@@ -362,6 +364,18 @@ export async function issuePair(tx: Tx, i: IssueInput): Promise<IssuedPair> {
       (${hashCredential(refreshToken)}, ${i.grantId}, 'refresh', ${i.resource}, ${scopes}::text[], ${i.familyId}, ${i.now}, ${refreshExpiry(i.now, i.familyEnd, i.lifetimes)}, ${i.familyEnd})`
   await tx.named('oauth.grant.used')`update oauth_grants set last_used_at = ${i.now} where id = ${i.grantId}`
   return { accessToken, refreshToken, expiresIn: i.lifetimes.accessTokenTtlSeconds, scopes: [...i.scopes], resource: i.resource }
+}
+
+/**
+ * An access token alone, for one resource, in a family of its own (SAG-09's internal agent token: no refresh token,
+ * so nothing can extend it). `expiresAt` is the caller's; the internal agent module keeps it within 15 minutes.
+ */
+export async function issueAccessOnly(tx: Tx, i: { grantId: string; resource: OAuthResourcePath; scopes: readonly OAuthScope[]; now: Date; expiresAt: Date }): Promise<string> {
+  const accessToken = newCredential('access')
+  await tx.named('oauth.token.issue_access')`
+    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at)
+    values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt})`
+  return accessToken
 }
 
 /** The token endpoint's refusals (RFC 6749 §5.2, RFC 8707 `invalid_target`). */

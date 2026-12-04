@@ -100,7 +100,8 @@ const EXPORT_TOKEN = 'specs.connectAgent.steps.exportToken'
 const TEST_PROMPT = 'specs.connectAgent.steps.testPrompt'
 
 const SETUPS: Record<CodingClient, ClientSetup> = {
-  // Proposed until its verification row passes.
+  // Verified with 2.1.335, both forms (connect-snippets.verified.json). Claude Code signs in as its client ID metadata
+  // document; `claude mcp login <name>` signs in without starting a session.
   'claude-code': {
     displayName: 'Claude Code',
     docsUrl: 'https://code.claude.com/docs/en/mcp',
@@ -153,7 +154,8 @@ const SETUPS: Record<CodingClient, ClientSetup> = {
       steps: [EXPORT_TOKEN, PROJECT_FILE, 'specs.connectAgent.steps.vscodeCopilot.start', TEST_PROMPT],
     }),
   },
-  // Proposed until its verification row passes. `oauth_resource` makes the login send the resource HND-06 requires.
+  // Verified with 0.173.0, both forms (connect-snippets.verified.json). Codex signs in as its client ID metadata
+  // document. `oauth_resource` makes the login send the resource HND-06 requires; 0.173.0 sends it without the line too.
   'codex-cli': {
     displayName: 'OpenAI Codex CLI',
     docsUrl: 'https://learn.chatgpt.com/docs/extend/mcp?surface=cli',

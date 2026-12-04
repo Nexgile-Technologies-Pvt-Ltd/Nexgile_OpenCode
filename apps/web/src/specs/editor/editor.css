@@ -279,3 +279,131 @@
   outline: none;
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid);
 }
+
+/* SPC-17: images of the document, and the placeholder of an image being uploaded (seen by its uploader only) */
+.spec-editor .spec-editor-content .spec-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.spec-editor .spec-editor-content .spec-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.25rem;
+}
+
+.spec-editor .spec-editor-content .spec-image.ProseMirror-selectednode img,
+.spec-editor .spec-editor-content .spec-image.ProseMirror-selectednode .spec-image__placeholder {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+.spec-editor .spec-editor-content .spec-image__placeholder,
+.spec-editor .spec-editor-content .spec-image-upload {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+  white-space: normal;
+}
+
+.spec-editor .spec-editor-content .spec-image-upload[data-state="failed"] {
+  border-style: solid;
+  border-color: var(--destructive);
+  color: var(--foreground);
+}
+
+.spec-editor .spec-editor-content .spec-image__retry,
+.spec-editor .spec-editor-content .spec-image-upload__button {
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.spec-editor .spec-editor-content .spec-image__retry:focus-visible,
+.spec-editor .spec-editor-content .spec-image-upload__button:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 1px;
+}
+
+/*
+ * System design documents (SPC-09). A ```mermaid fence: its source and its preview side by side, the preview under it
+ * on narrow screens; the preview is drawn by the node view (`design-docs/MermaidNodeView.ts`) and is not editable.
+ */
+.spec-editor .spec-mermaid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+@media (min-width: 48rem) {
+  .spec-editor .spec-mermaid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.spec-editor .spec-mermaid .spec-mermaid-source { margin: 0; }
+.spec-editor .spec-mermaid-preview {
+  margin: 0;
+  min-height: 3rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+  user-select: none;
+}
+.spec-editor .spec-mermaid-drawing svg { max-width: 100%; height: auto; }
+.spec-editor .spec-mermaid-message { font-size: 0.75rem; color: var(--foreground-70, inherit); }
+.spec-editor .spec-mermaid[data-mermaid-state="error"] .spec-mermaid-message { color: var(--destructive-text); }
+.spec-editor .spec-mermaid-message:empty { display: none; }
+
+/*
+ * Code link statuses: found links get a file mark after them, missing ones their words ("Not on main at abc1234", or
+ * "New file" in a feature design's Modules and Files), so a status never rests on colour alone.
+ */
+.spec-editor .spec-link-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  vertical-align: baseline;
+  font-size: 0.75rem;
+  font-weight: 500;
+  user-select: none;
+}
+.spec-editor .spec-link-badge-ok {
+  width: 0.75rem;
+  height: 0.875rem;
+  background-color: currentColor;
+  opacity: 0.7;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.spec-editor .spec-link-badge-notOnMain { color: var(--destructive-text); }
+.spec-editor .spec-link-badge-newFile {
+  border-radius: 0.25rem;
+  padding: 0 0.25rem;
+  background: var(--foreground-5, transparent);
+}
+.spec-editor .spec-link-notOnMain { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }
+
+/*
+ * SPC-14: a search result opened in the document. Its block and the words it matched stay highlighted for 3 s
+ * (`search/jump.ts`), as decorations: nothing is written to the document.
+ */
+.spec-editor .spec-search-block {
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-solid) 6%, transparent);
+}
+.spec-editor mark.spec-search-hit {
+  color: inherit;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-solid) 30%, transparent);
+}

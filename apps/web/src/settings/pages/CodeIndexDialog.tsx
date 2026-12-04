@@ -40,6 +40,11 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
   /** The workspace's state as last read; the dialog starts from the row's. */
   const [state, setState] = useState<WorkspaceState>(ws.state)
   const running = useRef(false)
+  /** The latest `onGone`, so a parent's new function does not start the reads again. */
+  const gone = useRef(onGone)
+  useEffect(() => {
+    gone.current = onGone
+  }, [onGone])
 
   useEffect(() => {
     let live = true
@@ -60,7 +65,7 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
         (error: unknown) => {
           if (!live) return
           const found = codeIndexProblem(error)
-          if (found.gone) return onGone()
+          if (found.gone) return gone.current()
           setProblem(found)
         },
       )

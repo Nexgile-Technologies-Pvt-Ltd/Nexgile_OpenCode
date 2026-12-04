@@ -1,0 +1,126 @@
+---
+owner: SAG-09
+last_reviewed: 2026-12-04
+alerts: [SpecsAgentChatTurnsFailing, SpecsAgentChatToolsUnreachable]
+---
+# Ask the agent: answers failing or made without the Specs tools
+
+Status: Proposed with SAG-09 (#433). Alerts: `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` (both
+ticket), in `infra/observability/alerts/specs-agent-chat.yaml`. Kill switch: `specs.agent_chat`
+([kill-switches.md](kill-switches.md#specsagent_chat)). What people see and are told: [Ask the
+agent](../specs/ask-the-agent.md).
+
+## What it means
+
+Ask the agent is a chat inside a spec project. A person asks a question; the platform stores it with an empty answer
+(`streaming`) and asks the runner of the project's agent workspace for one turn. The turn reads the project through
+HND-01's `/mcp` (the read tools only: specs, knowledge base, code) with a short-lived token of that person
+(`nexgile-specs-agent`, `specs:read`, at most 15 minutes, revoked when the turn ends), so the agent sees only what the
+person may see. The answer cites its sources; the platform turns the citations into links and drops any the person
+cannot read. Changes the answer proposes become suggestions or work items only when the person presses the button.
+Chats are personal: nobody else, project admins included, reads them.
+
+An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or the kill switch was turned off), or
+`failed` with one of these codes:
+
+- `runner_unavailable`: the runner of the project's agent workspace could not be reached.
+- `turn_failed`: the runner answered with an error, or the model failed (often the organisation's shared AI
+  connection: an expired key, a model that does not exist, the provider down).
+- `lost`: the instance that held the answer went away. An instance that shuts down ends the answers it holds
+  itself; one that crashed leaves them to the PLT-02 job `agent_chat.watchdog`, two minutes after their timeout.
+- `cost_limit`: one answer reached `SPECS_AGENT_CHAT_MAX_COST_USD` (0.50 USD); `timeout`: it ran past
+  `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures.
+
+- **`SpecsAgentChatTurnsFailing`**: more than 20% of the answers that ended in the last 30 minutes (at least 10)
+  ended `failed`. People see "The agent could not answer" under their question. Their documents are unchanged.
+- **`SpecsAgentChatToolsUnreachable`**: more than 10 answers in 15 minutes were made without the Specs tools. The
+  runner could not reach `SPECS_AGENT_MCP_URL` (its egress list or the address is wrong), or `/mcp` refused the
+  agent tokens. The agent still answers, from the project's documents included with the question (no knowledge files,
+  no code), and the answer says so ("The Specs tools were not reachable for this answer"). People get answers with
+  fewer citations.
+
+Refusals before a turn starts are not outages: 409 `turn_in_progress` (one answer streams per chat), 409 `chat_full`
+(200 messages), 429 `rate_limited` at the person's daily answers (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, 60),
+402 `quota_exceeded` at the organisation's daily agent cost, which answers share with agent jobs
+([specs-agent-jobs.md](specs-agent-jobs.md#the-days-cost-limit)).
+
+## Dashboard
+
+Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http://127.0.0.1:3300`):
+
+- Answers that ended: `sum by (outcome) (increase(specs_agent_chat_turns_total{job="nexgile-platform-api"}[30m]))`.
+- Answers without the tools: `sum(increase(specs_agent_chat_tools_unreachable_total{job="nexgile-platform-api"}[15m]))`.
+- Time to the first text and to the end: `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_first_token_seconds_bucket[30m])))`
+  and `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_turn_seconds_bucket[30m])))`.
+- Cost: `histogram_quantile(0.95, sum by (le) (rate(specs_agent_chat_cost_usd_bucket[1h])))`.
+- Refusals at a limit: `sum by (limit) (increase(specs_agent_limit_refusals_total{limit=~"chat_.*"}[1h]))`
+  (`chat_turns_daily`, `chat_daily_cost`).
+- Open answer streams: `sum(specs_agent_chat_sse_connections)`.
+- Proposals applied: `sum by (kind) (increase(specs_agent_chat_proposals_applied_total[1d]))`.
+- Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "specs.agent_chat.*"`. Lines carry
+  `org_id`, `chat_id` and `message_id`, never a question, an answer, a citation or a token:
+  `specs.agent_chat.turn_started`, `specs.agent_chat.turn_running` (`session_id`, `continued`, `tools_reachable`),
+  `specs.agent_chat.turn_finished` (`status`, `error_code`, `duration_ms`, `cost_usd`, `tool_calls`,
+  `tools_unreachable`), `specs.agent_chat.tools_unreachable`, `specs.agent_chat.purged`; and when something went
+  wrong: `specs.agent_chat.runner_unavailable` and `specs.agent_chat.runner_lost` (`detail`: the runner call's
+  reason), `specs.agent_chat.turn_refused` (the runner answered an error), `specs.agent_chat.deadline` (the holding
+  instance ended the turn 30 s after its timeout), `specs.agent_chat.kill_switch`, `specs.agent_chat.ended_elsewhere`,
+  `specs.agent_chat.lost` (the watchdog, or an instance that shut down, ended it), `specs.agent_chat.cancel_unsent`
+  and `specs.agent_chat.token_not_revoked` (the token then expires by itself, at most 15 minutes).
+
+## First 5 minutes
+
+1. Find an answer: from a person's report (the chat's address holds the chat id) or from the logs:
+   `| event = "specs.agent_chat.turn_finished" | chat_id = "<id>"`. In the database, as the organisation, without
+   reading the text: `begin; set local app.org_id = '<org>'; select id, role, status, error_code, tools_unreachable,
+   tool_calls, cost_usd, model, created_at, finished_at from spec_agent_chat_messages where chat_id = '<id>' order by
+   created_at; rollback;`.
+2. Which code dominates? Group the `specs.agent_chat.turn_finished` lines by `error_code`.
+   - `runner_unavailable` or `lost`: runners or the platform-api instances. Check PLT-07's runner alerts and capacity,
+     and whether platform-api restarted. Agent jobs ([specs-agent-jobs.md](specs-agent-jobs.md)) use the same agent
+     workspaces and fail the same way.
+   - `turn_failed`: read the runner's logs of the project's agent workspace. A provider error for one organisation
+     is its shared AI connection ([organisation-ai.md](../cloud/organisation-ai.md)).
+3. One organisation or many? Group the same lines by `org_id`. One organisation points at its AI connection or its
+   agent workspace; many point at runners, the gateway or a deploy.
+4. For `SpecsAgentChatToolsUnreachable`: is `/mcp` up (`SpecsMcpToolFailures`, [specs-mcp.md](specs-mcp.md))? Did
+   `SPECS_AGENT_MCP_URL` or the runners' egress change in the last deploy?
+
+## Mitigations
+
+- **Runners cannot be reached** (`runner_unavailable`, `lost`): follow PLT-07's and PLT-15's runbooks. Nothing needs to
+  be done for the answers: they end with a clear message and the person asks again.
+- **A stuck answer** (`streaming` long past `SPECS_AGENT_CHAT_TIMEOUT_MS`): the person can press Stop, or Delete chat.
+  Only when the API cannot be used, end it in the database as the organisation:
+  `begin; set local app.org_id = '<org>'; update spec_agent_chat_messages set status = 'failed', error_code = 'lost',
+  seq = seq + 1, finished_at = now() where id = '<id>' and status = 'streaming'; commit;`. The chat then takes new
+  questions.
+- **One organisation's AI connection fails**: tell the organisation's owner or an admin to fix its shared AI connection.
+- **The agent misbehaves or costs too much everywhere**: turn the kill switch off,
+  `bun run admin flags kill specs.agent_chat --reason "<ticket>" --operator <your email>`. Starting a chat and sending a
+  message answer 403 `feature_disabled`, streaming answers are canceled within 30 seconds, and reading chats, applying
+  proposals and deleting chats keep working. One organisation can be turned off with `--deny-org <slug>`.
+
+### Answers without the Specs tools
+
+1. Check `/mcp` first: if `SpecsMcpToolFailures` fires too, follow [specs-mcp.md](specs-mcp.md).
+2. Check `SPECS_AGENT_MCP_URL` (platform-api's environment, [platform-api.md](../cloud/platform-api.md)): it must be an
+   address the runners can reach. Its `host:port` is on the egress list of `specs_agent` runners; a changed address
+   needs a restart of platform-api so the list follows.
+3. If `/mcp` answers 401 to the agent tokens (HND-06's `OAuthVerifyErrors` may fire), the internal client
+   `nexgile-specs-agent` may be missing: `select id, kind from oauth_clients where id = 'nexgile-specs-agent';` as the
+   platform. platform-api adds it when it starts; restart one instance.
+4. Answers keep working without the tools, from the documents in the prompt only. If people are being misled, turn
+   `specs.agent_chat` off until it is fixed.
+
+It is over when the failures query stays under 20% for 30 minutes, or fewer than 10 answers in 15 minutes are made
+without the tools, and the people who reported it get answers that cite the knowledge base and the code again.
+
+## When to escalate
+
+- More than half of all answers failing for an hour, or together with a runner or gateway page: raise to a page and
+  follow PLT-07's and PLT-15's runbooks.
+- An answer that shows a document, knowledge file or code the person cannot read, a chat read by someone other than
+  its owner, a question or answer text or a token in a log line, or an agent that changed something without the
+  person pressing a button: that is a bug in SAG-09 (threat T3 of the threat model). Turn `specs.agent_chat` off, call
+  the owner of SAG-09 and follow [security-incident.md](security-incident.md).

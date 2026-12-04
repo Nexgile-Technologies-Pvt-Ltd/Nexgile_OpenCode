@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash } from 'crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { basename, join } from 'path'
+import { basename, isAbsolute, join } from 'path'
 import yaml from 'js-yaml'
 import {
   addToVersionsIndex,
@@ -54,7 +54,8 @@ import {
   rolloutSummary,
   setRollout,
 } from '../release/rollout'
-import { describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
+import { AZURE_KEY_VAULT_SIGN_HOOK, describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
+import { azureSignToolArgs, sign as azureKeyVaultSign } from '../release/azure-key-vault-sign.cjs'
 import {
   checkAuthenticode,
   checkMacDetails,
@@ -473,6 +474,85 @@ describe('signing configuration', () => {
     expect(none.method).toBe('unsigned')
     expect(() => releaseSigningArgs(none)).toThrow(/Windows signing method[\s\S]*NEXGILE_WIN_PUBLISHER_NAME/)
     expect(planWindowsSigning({ NEXGILE_AZURE_SIGNING_ENDPOINT: 'e' }).missing).toContain('AZURE_CLIENT_SECRET')
+  })
+
+  describe('a certificate in Azure Key Vault (DSK-02, the method when Artifact Signing is not open to the company)', () => {
+    const keyVault = {
+      NEXGILE_WIN_PUBLISHER_NAME: 'Nexgile Technologies Private Limited',
+      NEXGILE_AZURE_KEY_VAULT_URL: 'https://nexgile-signing.vault.azure.net',
+      NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: 'nexgile-code-signing',
+      AZURE_TENANT_ID: 'tenant', AZURE_CLIENT_ID: 'client', AZURE_CLIENT_SECRET: 'not-a-real-secret',
+    }
+
+    it('signs through the sign hook with SHA-256 only, and names the publisher', () => {
+      const plan = planWindowsSigning(keyVault)
+      expect(plan.method).toBe('azure-key-vault')
+      expect(plan.missing).toEqual([])
+      expect(plan.builderArgs).toEqual([
+        `-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`,
+        '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
+        '-c.win.signtoolOptions.publisherName=Nexgile Technologies Private Limited',
+      ])
+      // electron-builder runs in apps/electron, so the hook's path is absolute and the file is there
+      expect(isAbsolute(AZURE_KEY_VAULT_SIGN_HOOK)).toBe(true)
+      expect(existsSync(AZURE_KEY_VAULT_SIGN_HOOK)).toBe(true)
+      expect(describePlan(plan)).toBe('win32: azure-key-vault, publisher "Nexgile Technologies Private Limited"')
+      expect(releaseSigningArgs(plan)).toEqual(['-c.forceCodeSigning=true'])
+    })
+
+    it('names what is missing, and Artifact Signing wins when both are set', () => {
+      expect(planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_URL: 'https://v.vault.azure.net' }).missing).toEqual([
+        'NEXGILE_AZURE_KEY_VAULT_CERTIFICATE', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET',
+        expect.stringMatching(/^NEXGILE_WIN_PUBLISHER_NAME \(.*legal name/),
+      ])
+      expect(() => releaseSigningArgs(planWindowsSigning({ NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: 'c' }))).toThrow(/NEXGILE_AZURE_KEY_VAULT_URL/)
+      const both = planWindowsSigning({ ...keyVault, NEXGILE_AZURE_SIGNING_ENDPOINT: 'e', NEXGILE_AZURE_SIGNING_ACCOUNT: 'a', NEXGILE_AZURE_SIGNING_PROFILE: 'p' })
+      expect(both.method).toBe('azure-trusted-signing')
+      expect(planWindowsSigning({}).missing[0]).toContain('NEXGILE_AZURE_KEY_VAULT_*')
+    })
+
+    it('runs AzureSignTool with an RFC 3161 timestamp and SHA-256 digests on the file electron-builder names', () => {
+      const file = 'C:\\build\\release\\Nexgile-Code-x64.exe'
+      expect(azureSignToolArgs({ path: file, name: 'Nexgile Code', site: 'https://code.nexgile.com' }, keyVault)).toEqual([
+        'sign',
+        '--azure-key-vault-url', 'https://nexgile-signing.vault.azure.net',
+        '--azure-key-vault-certificate', 'nexgile-code-signing',
+        '--azure-key-vault-tenant-id', 'tenant',
+        '--azure-key-vault-client-id', 'client',
+        '--azure-key-vault-client-secret', 'not-a-real-secret',
+        '--file-digest', 'sha256',
+        '--timestamp-rfc3161', 'http://timestamp.digicert.com',
+        '--timestamp-digest', 'sha256',
+        '--description', 'Nexgile Code',
+        '--description-url', 'https://code.nexgile.com',
+        '--verbose', file,
+      ])
+      // electron-builder's rfc3161TimeStampServer setting replaces the default server
+      const custom = azureSignToolArgs({ path: file, options: { signtoolOptions: { rfc3161TimeStampServer: 'http://ts.example' } } }, keyVault)
+      expect(custom[custom.indexOf('--timestamp-rfc3161') + 1]).toBe('http://ts.example')
+      expect(() => azureSignToolArgs({ path: file }, { ...keyVault, AZURE_CLIENT_SECRET: ' ' })).toThrow(/^AZURE_CLIENT_SECRET is not set/)
+    })
+
+    it('signs each file once, and a failure names the file but never the command line with the secret', async () => {
+      const calls: { tool: string; args: string[] }[] = []
+      const ok = (tool: string, args: string[]) => { calls.push({ tool, args }); return { status: 0, signal: null } }
+      await azureKeyVaultSign({ path: 'a.exe', hash: 'sha1' }, undefined, { env: keyVault, run: ok as never })
+      await azureKeyVaultSign({ path: 'a.exe', hash: 'sha256' }, undefined, { env: keyVault, run: ok as never })
+      await azureKeyVaultSign({ path: 'b.exe' }, undefined, { env: { ...keyVault, NEXGILE_AZURE_SIGN_TOOL: 'C:\\tools\\azuresigntool.exe' }, run: ok as never })
+      expect(calls.map(c => [c.tool, c.args.at(-1)])).toEqual([['azuresigntool', 'a.exe'], ['C:\\tools\\azuresigntool.exe', 'b.exe']])
+
+      const failed = azureKeyVaultSign({ path: 'a.exe' }, undefined, { env: keyVault, run: (() => ({ status: 1, signal: null })) as never })
+      await expect(failed).rejects.toThrow('azuresigntool could not sign a.exe (exit code 1); its output is above')
+      const missing = azureKeyVaultSign({ path: 'a.exe' }, undefined, {
+        env: keyVault,
+        run: (() => ({ status: null, signal: null, error: Object.assign(new Error('spawnSync azuresigntool ENOENT'), { code: 'ENOENT' }) })) as never,
+      })
+      await expect(missing).rejects.toThrow(/^Could not run azuresigntool to sign a\.exe \(ENOENT\)\. Install it with "dotnet tool install --global AzureSignTool --version 7\.0\.1"/)
+      for (const attempt of [failed, missing]) {
+        const message = await attempt.catch((error: Error) => error.message)
+        expect(message).not.toContain('not-a-real-secret')
+      }
+    })
   })
 })
 

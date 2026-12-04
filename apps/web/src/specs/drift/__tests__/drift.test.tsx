@@ -1,0 +1,217 @@
+/**
+ * SAG-06 step 7: the "Drift checks" tab (its words, the read-only view, the list's rows and Retry) and the spec page's
+ * `?drift=<id>` address.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { DriftCheck, DriftSettings } from '@nexgile/platform-client'
+import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
+import { countsWords, driftFilterOf, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
+import { en, render, textOf } from '../../__tests__/fixtures'
+
+const NOW = Date.parse('2026-12-03T12:00:00.000Z')
+const SHA = '0123456789abcdef0123456789abcdef01234567'
+const SCRIPT = '<script>alert(1)</script>'
+let n = 0xd00
+const id = () => `00000000-0000-4000-8000-${(++n).toString(16).padStart(12, '0')}`
+
+function check(overrides: Partial<DriftCheck> = {}): DriftCheck {
+  return {
+    id: id(),
+    repository: { id: '00000000-0000-4000-8000-0000000000f1', fullName: 'acme-dev/specs-demo' },
+    pullRequest: { number: 12, url: 'https://github.com/acme-dev/specs-demo/pull/12' },
+    headSha: SHA,
+    status: 'completed',
+    conclusion: 'neutral',
+    reason: null,
+    counts: { items: 2, matches: 1, partial: 0, differs: 1, notAddressed: 0, specUpdates: 1, unexpected: 0, suggestions: 2 },
+    checkRunUrl: 'https://github.com/acme-dev/specs-demo/runs/7',
+    jobId: '00000000-0000-4000-8000-0000000000e1',
+    retryable: false,
+    createdAt: '2026-12-03T11:58:00.000Z',
+    completedAt: '2026-12-03T11:59:00.000Z',
+    ...overrides,
+  }
+}
+
+const SETTINGS: DriftSettings = {
+  checks: 'linked_prs',
+  conclusionOnDifference: 'neutral',
+  comment: false,
+  forkPullRequests: false,
+  responsible: { userId: '00000000-0000-4000-8000-0000000000b1', displayName: 'Ann Owner', canSuggest: true },
+}
+
+function props(overrides: Partial<DriftSettingsViewProps> = {}): DriftSettingsViewProps {
+  return { settings: SETTINGS, checks: [check()], hasMore: false, canManage: true, now: NOW, onChange: () => undefined, onRetry: () => undefined, onMore: () => undefined, ...overrides }
+}
+
+describe('the words of a check', () => {
+  test('every reason the server writes has its sentence; an unknown code reads "could not run (<code>)"', () => {
+    const words = (reason: string) => {
+      const w = reasonWords(reason)!
+      return en(w.key, w.values)
+    }
+    expect(words('hourly_limit')).toBe('Skipped: this repository reached its hourly limit of drift checks.')
+    expect(words('turned_off')).toBe('Drift checks are turned off for now.')
+    expect(words('responsible_missing')).toContain('Set who drift checks are attributed to')
+    expect(words('github_access_lost')).toContain('GitHub refused the update')
+    expect(words('github_unavailable')).toBe('GitHub did not answer: use Retry.')
+    expect(words('feature_disabled')).toContain('Agent drafting is turned off')
+    expect(words('cost_limit')).toContain('daily cost limit')
+    expect(words('jobs_limit')).toContain('daily limit of agent jobs')
+    expect(words('could_not_run:timeout')).toBe('The drift check could not run (timeout).')
+    expect(words('could_not_run:no_verdict')).toBe('The drift check could not run (no_verdict).')
+    expect(words('something_new')).toBe('The drift check could not run (something_new).')
+    expect(reasonWords(null)).toBeNull()
+    for (const reason of ['hourly_limit', 'turned_off', 'responsible_missing', 'github_access_lost', 'github_unavailable', 'feature_disabled', 'cost_limit', 'jobs_limit', 'could_not_run:x']) {
+      expect(words(reason)).not.toBe(reasonWords(reason)!.key)
+    }
+  })
+
+  test('the state is the conclusion once completed, else the status; each has words', () => {
+    expect(en(stateWords(check()).key)).toBe('Neutral')
+    expect(en(stateWords(check({ conclusion: 'success' })).key)).toBe('Success')
+    expect(en(stateWords(check({ conclusion: 'failure' })).key)).toBe('Failure')
+    for (const status of ['queued', 'running', 'canceled', 'skipped', 'stale'] as const) {
+      const w = stateWords(check({ status, conclusion: null }))
+      expect(en(w.key)).not.toBe(w.key)
+    }
+    expect(en(stateWords(check({ status: 'stale', conclusion: 'neutral' })).key)).toBe('GitHub not updated')
+  })
+
+  test('tones: success good, a difference or a stale row stands out, a reason or a cancel is muted', () => {
+    expect(stateTone(check({ conclusion: 'success' }))).toBe('good')
+    expect(stateTone(check())).toBe('attention')
+    expect(stateTone(check({ conclusion: 'failure' }))).toBe('attention')
+    expect(stateTone(check({ status: 'stale' }))).toBe('attention')
+    expect(stateTone(check({ reason: 'could_not_run:timeout', counts: null }))).toBe('muted')
+    expect(stateTone(check({ conclusion: 'cancelled' }))).toBe('muted')
+    expect(stateTone(check({ status: 'queued', conclusion: null }))).toBe('muted')
+  })
+
+  test('counts: "1 of 2 items match" first, then what is not zero', () => {
+    const words = countsWords(check().counts)!.map(w => en(w.key, w.values))
+    expect(words).toEqual(['1 of 2 items match', '1 differs', '2 suggestions to review'])
+    expect(countsWords({ items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 })!.map(w => en(w.key, w.values))).toEqual(['1 of 1 item matches'])
+    expect(countsWords({ items: 3, matches: 0, partial: 1, differs: 0, notAddressed: 2, specUpdates: 0, unexpected: 1, suggestions: 1 })!.map(w => en(w.key, w.values))).toEqual([
+      '0 of 3 items match',
+      '1 partly matches',
+      '2 not addressed',
+      '1 suggestion to review',
+      '1 change no item covers',
+    ])
+    expect(countsWords(null)).toBeNull()
+  })
+
+  test('the commit is shortened as GitHub does; only web links are drawn', () => {
+    expect(shortSha(SHA)).toBe('0123456')
+    expect(safeGitHubUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/a/b/pull/1')
+    expect(safeGitHubUrl('javascript:alert(1)')).toBeNull()
+    expect(safeGitHubUrl('not a url')).toBeNull()
+    expect(safeGitHubUrl(null)).toBeNull()
+  })
+
+  test('?drift=<id> on the spec page: an id only', () => {
+    expect(driftFilterOf('?drift=0198F3A2-1111-7000-8000-000000000001')).toBe('0198f3a2-1111-7000-8000-000000000001')
+    expect(driftFilterOf('?x=1&drift=0198f3a2-1111-7000-8000-000000000001')).toBe('0198f3a2-1111-7000-8000-000000000001')
+    expect(driftFilterOf('')).toBeNull()
+    expect(driftFilterOf('?drift=')).toBeNull()
+    expect(driftFilterOf('?drift=1')).toBeNull()
+    expect(driftFilterOf(`?drift=${encodeURIComponent(SCRIPT)}`)).toBeNull()
+  })
+})
+
+describe('the Drift checks tab', () => {
+  test('the four settings, who checks are attributed to, the advice, and a row per check', () => {
+    const html = render(<DriftSettingsView {...props()} />)
+    const text = textOf(html)
+    for (const words of [
+      'Check linked pull requests',
+      'When the code and the spec differ',
+      'Neutral: the check shows the differences without failing',
+      'Failure: the check fails',
+      'Comment on pull requests',
+      'It is never posted on a public repository',
+      'Check pull requests from forks',
+      'attributed to Ann Owner',
+      'Changing a setting makes you that person.',
+      "don't make it a required status check",
+      'acme-dev/specs-demo#12',
+      '0123456',
+      'Neutral',
+      '1 of 2 items match · 1 differs · 2 suggestions to review',
+      '2 minutes ago',
+      'Check run',
+    ]) {
+      expect(text).toContain(words)
+    }
+    expect(html.match(/role="switch"/g)).toHaveLength(3)
+    expect(html).toContain('data-drift-setting="checks"')
+    expect(html).toMatch(/aria-checked="true"[^>]*data-drift-setting="checks"/)
+    expect(html).toMatch(/checked=""[^>]*data-drift-conclusion-option="neutral"|data-drift-conclusion-option="neutral"[^>]*checked=""/)
+    expect(html).toContain('href="https://github.com/acme-dev/specs-demo/pull/12"')
+    expect(html).toContain('href="https://github.com/acme-dev/specs-demo/runs/7"')
+    expect(html).not.toContain('data-drift-retry')
+    expect(html).not.toContain('disabled=""')
+    expect(html).not.toContain('data-drift-responsible-missing')
+  })
+
+  test('without project.manage the settings are read-only and there is no Retry', () => {
+    const html = render(<DriftSettingsView {...props({ canManage: false, checks: [check({ status: 'stale', retryable: true, reason: 'github_unavailable' })] })} />)
+    expect(html.match(/role="switch"[^>]*disabled=""|disabled=""[^>]*role="switch"/g)).toHaveLength(3)
+    expect(html).toMatch(/<fieldset[^>]*disabled=""/)
+    expect(html).toContain('data-drift-read-only')
+    expect(html).not.toContain('data-drift-retry')
+    expect(textOf(html)).not.toContain('Changing a setting makes you that person.')
+    expect(textOf(html)).toContain('GitHub did not answer: use Retry.')
+  })
+
+  test('a stale check has Retry (labelled with its pull request); after it, Retry started', () => {
+    const stale = check({ status: 'stale', retryable: true, reason: 'github_access_lost' })
+    const html = render(<DriftSettingsView {...props({ checks: [stale] })} />)
+    expect(html).toContain('data-drift-retry')
+    expect(html).toContain('aria-label="Retry the GitHub update of acme-dev/specs-demo#12"')
+    expect(textOf(html)).toContain('GitHub refused the update')
+    const after = render(<DriftSettingsView {...props({ checks: [stale], retried: stale.id })} />)
+    expect(after).toMatch(/disabled=""[^>]*data-drift-retry|data-drift-retry[^>]*disabled=""/)
+    expect(textOf(after)).toContain('Retry started')
+  })
+
+  test('a check that compared nothing shows its reason and no counts', () => {
+    const html = render(<DriftSettingsView {...props({ checks: [check({ status: 'skipped', conclusion: 'skipped', reason: 'hourly_limit', counts: null, checkRunUrl: null })] })} />)
+    expect(textOf(html)).toContain('Skipped: this repository reached its hourly limit of drift checks.')
+    expect(html).not.toContain('data-drift-counts')
+    expect(html).not.toContain('data-drift-run')
+  })
+
+  test('the person checks are attributed to can no longer suggest, or there is none: the tab says what to do', () => {
+    const lost = render(<DriftSettingsView {...props({ settings: { ...SETTINGS, responsible: { ...SETTINGS.responsible!, canSuggest: false } } })} />)
+    expect(lost).toContain('data-drift-responsible-missing')
+    const none = render(<DriftSettingsView {...props({ settings: { ...SETTINGS, responsible: null } })} />)
+    expect(textOf(none)).toContain('Nobody is set to attribute drift checks to.')
+    expect(none).toContain('data-drift-responsible-missing')
+    const removed = render(<DriftSettingsView {...props({ settings: { ...SETTINGS, responsible: { ...SETTINGS.responsible!, displayName: null } } })} />)
+    expect(textOf(removed)).toContain('attributed to a removed account')
+  })
+
+  test('no check yet; Show more when there are more', () => {
+    expect(textOf(render(<DriftSettingsView {...props({ checks: [] })} />))).toContain('No drift checks yet.')
+    expect(render(<DriftSettingsView {...props({ hasMore: true })} />)).toContain('data-drift-more')
+    expect(render(<DriftSettingsView {...props()} />)).not.toContain('data-drift-more')
+  })
+
+  test('repository names and links from the server stay text: no script, no javascript: link', () => {
+    const html = render(<DriftSettingsView {...props({ checks: [check({ repository: { id: id(), fullName: SCRIPT }, pullRequest: { number: 3, url: 'javascript:alert(1)' }, checkRunUrl: 'javascript:alert(2)' })] })} />)
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('javascript:')
+    expect(textOf(html)).toContain(`${SCRIPT}#3`)
+  })
+
+  test('the settings turned off and the other choices show as such', () => {
+    const html = render(<DriftSettingsView {...props({ settings: { ...SETTINGS, checks: 'off', conclusionOnDifference: 'failure', comment: true, forkPullRequests: true } })} />)
+    expect(html).toMatch(/aria-checked="false"[^>]*data-drift-setting="checks"/)
+    expect(html).toMatch(/aria-checked="true"[^>]*data-drift-setting="comment"/)
+    expect(html).toMatch(/aria-checked="true"[^>]*data-drift-setting="forkPullRequests"/)
+    expect(html).toMatch(/checked=""[^>]*data-drift-conclusion-option="failure"|data-drift-conclusion-option="failure"[^>]*checked=""/)
+  })
+})

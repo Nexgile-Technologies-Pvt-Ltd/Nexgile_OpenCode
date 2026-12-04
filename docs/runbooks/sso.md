@@ -1,3 +1,8 @@
+---
+owner: PLT-18
+last_reviewed: 2026-12-02
+alerts: [SsoSignInFailuresHigh, SsoBreakGlassFrequent, SsoCertificateExpiring]
+---
 # Single sign-on
 
 Status: Draft (PLT-18, #479). Alerts: `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent` and `SsoCertificateExpiring`

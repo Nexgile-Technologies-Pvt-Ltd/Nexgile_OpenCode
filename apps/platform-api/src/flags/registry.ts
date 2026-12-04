@@ -185,6 +185,17 @@ export const FLAGS = [
     enforcedIn: "specs/agent-jobs (the dispatcher before each runner call and while it waits) and specs/suggestions.ts (agents' suggestions)",
   },
   {
+    key: 'specs.agent_chat',
+    description:
+      'Ask the agent (SAG-09): while off, starting a chat and sending a message answer 403 feature_disabled and a streaming answer is cancelled within 30 seconds. Reading chats, applying proposals and deleting chats keep working.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-04',
+    gates: { routes: ['specs.agentChats.create', 'specs.agentChats.send'] },
+    enforcedIn: 'specs/agent-chat (the send path, and the turn that streams)',
+  },
+  {
     key: 'specs.run_in_cloud',
     description:
       '"Run in cloud" from a work item (HND-02): while off, new cloud runs answer 403 feature_disabled and a queued run ends refused (feature_disabled) without reaching a runner; threads already running go on until a person stops them.',
@@ -202,7 +213,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SAG-04 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.automations.create', 'specs.automations.enable', 'specs.automations.runNow'] },
+    enforcedIn: 'automations/ (every run checks isEnabled before it starts and is skipped `feature_disabled`; the runs still going are cancelled)',
   },
   {
     key: 'specs.pr_sync',
@@ -215,13 +227,13 @@ export const FLAGS = [
   },
   {
     key: 'specs.repo_sync',
-    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks.",
+    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks and path picker (links keep their last status).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply'] },
-    enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); SPC-09 (gates its link checks when it lands)',
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths'] },
+    enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {
     key: 'specs.code_index',
@@ -235,15 +247,58 @@ export const FLAGS = [
     enforcedIn: 'code-index/push-events.ts (the push subscriber), code-index/refresh-job.ts (a queued refresh) and code-index/search.ts (searchCode)',
   },
   {
+    key: 'specs.knowledge',
+    description:
+      "Knowledge files (SAG-02): while off, uploads, notes, retries and new links answer 403, files that finished uploading wait in processing (the ingest job looks again every 10 minutes), and the MCP tools and agent jobs find no knowledge; list, search, download and delete keep working. Turning it on again processes the waiting files.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    // Upload, notes, retry and new links answer 403 feature_disabled; list, search, download and delete keep working.
+    gates: {
+      routes: [
+        'specs.knowledge.org.upload',
+        'specs.knowledge.project.upload',
+        'specs.knowledge.org.createNote',
+        'specs.knowledge.project.createNote',
+        'specs.knowledge.retry',
+        'specs.knowledge.links.workItem.create',
+        'specs.knowledge.links.document.create',
+      ],
+    },
+    enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets) and the MCP tools search_knowledge and read_knowledge_file (nothing found)',
+  },
+  {
+    key: 'specs.drift_checks',
+    description:
+      "Drift checks on pull requests (SAG-06): while off, a pull request event creates no check run, and checks already queued complete neutral with \"Drift checks are turned off for now\". specs.agent_drafting also stops the agent part (neutral, feature_disabled).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    enforcedIn: 'drift/pull-request-job.ts (the drift.pull_request job, per organisation) and drift/drift-check-kind.ts (a queued check before its agent job starts)',
+  },
+  {
+    key: 'specs.feedback_form',
+    description:
+      'The public feedback forms (SAG-05): while off, both public form routes answer 403 feature_disabled and the form page says "This form is closed for now". Feedback from members, the API and MCP keeps arriving.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-03',
+    gates: { routes: ['specs.feedback.publicForm', 'specs.feedback.publicSubmit'] },
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    // WEB-14's create route is the first route that starts a browser upload; SAG-02 and SPC-17 add theirs here.
-    gates: { routes: ['fileTransfers.create'] },
-    enforcedIn: "WEB-14's file transfer create route (the web app shows web.flags.disabled; downloads keep working)",
+    // WEB-14's create route is the first route that starts a browser upload; SAG-02, SPC-17 and SAG-05 add theirs here.
+    gates: { routes: ['fileTransfers.create', 'specs.attachments.create', 'specs.feedback.addAttachment'] },
+    enforcedIn:
+      "WEB-14's file transfer create route (the web app shows web.flags.disabled), SPC-17's attachment upload (the editor shows specs.editor.attachments.uploadsPaused) and SAG-05's feedback attachment upload; downloads keep working",
   },
   {
     key: 'cloud.email',

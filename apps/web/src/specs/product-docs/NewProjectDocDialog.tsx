@@ -7,7 +7,7 @@
  */
 import { useId, useMemo, useRef, useState, useEffect, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type ProjectDocumentSummary } from '@nexgile/platform-client'
+import { PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type ProjectDocKindName, type ProjectDocumentSummary } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -18,7 +18,7 @@ import { Submitter } from '../submission'
 export const PROJECT_DOC_TITLE_MAX = 200
 
 export interface NewProjectDocValues {
-  kind: ProjectDocumentSummary['kind']
+  kind: ProjectDocKindName
   name: string
   title: string
 }

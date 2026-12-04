@@ -1,0 +1,128 @@
+/**
+ * The extract service (SAG-02 step 5, `KNOWLEDGE_EXTRACT_MODE=service`): `bun apps/platform-api/src/knowledge/extract-service.ts`
+ * listens on KNOWLEDGE_EXTRACT_PORT and converts one knowledge file per request, so a parser bug in a crafted PDF or
+ * Office file runs where there is no database, no storage key and no route out (a second instance of OPS-02's
+ * `api-service` module, reachable only from platform-api; requested of OPS-02).
+ *
+ * - `POST /v1/extract` with `Authorization: Bearer <KNOWLEDGE_EXTRACT_TOKEN>` (compared with
+ *   `crypto.timingSafeEqual`), `Content-Type: <the file's type>` and the bytes: 200 `{ markdown }`, 422
+ *   `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
+ *   KNOWLEDGE_FILE_MAX_BYTES, 415 for another type.
+ * - `GET /healthz`: 200.
+ * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
+ * characters, memory), so one file cannot take the service down.
+ *
+ * Its environment may hold only its own variables: it refuses to start when it sees a database URL, an
+ * OBJECT_STORAGE_* variable or a platform key, so a deployment that copies platform-api's environment fails loudly.
+ */
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { z } from 'zod'
+import { KNOWLEDGE_ENV } from './config.ts'
+import { ExtractError, processExtractor, type KnowledgeExtractor } from './extractor.ts'
+import { isKnowledgeContentType } from './limits.ts'
+
+export const DEFAULT_EXTRACT_PORT = 4190
+
+/** Variables the service must never see: credentials of platform-api. */
+export const FORBIDDEN_ENV = /^(DATABASE_URL|[A-Z0-9_]*_DATABASE_URL|OBJECT_STORAGE_[A-Z0-9_]*|PLATFORM_MASTER_KEY[A-Z0-9_]*|PLATFORM_KEY_[A-Z0-9_]*|GITHUB_APP_[A-Z0-9_]*)$/
+
+/** The names of forbidden variables in `env` (start-up refuses when there is one). */
+export function forbiddenVariables(env: Record<string, string | undefined>): string[] {
+  return Object.keys(env)
+    .filter((k) => FORBIDDEN_ENV.test(k) && env[k] !== undefined && env[k] !== '')
+    .sort()
+}
+
+export interface ExtractServiceOptions {
+  token: string
+  maxBytes: number
+  extractor: KnowledgeExtractor
+}
+
+const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+
+const digest = (s: string) => createHash('sha256').update(s).digest()
+
+/** Whether the request carries the token (both sides hashed first, so the comparison takes the same time for any length). */
+export function hasToken(header: string | null, token: string): boolean {
+  const m = /^Bearer (.+)$/.exec(header ?? '')
+  if (!m) return false
+  return timingSafeEqual(digest(m[1]!), digest(token))
+}
+
+/** The service's request handler (tests call it in process; `main` serves it). */
+export function createExtractService(options: ExtractServiceOptions): (req: Request) => Promise<Response> {
+  if (options.token.length < 32) throw new Error('KNOWLEDGE_EXTRACT_TOKEN must be at least 32 characters')
+  return async (req) => {
+    const url = new URL(req.url)
+    if (url.pathname === '/healthz' && req.method === 'GET') return json(200, { ok: true })
+    if (url.pathname !== '/v1/extract') return json(404, { error: 'not_found' })
+    if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' })
+    if (!hasToken(req.headers.get('authorization'), options.token)) {
+      await req.body?.cancel().catch(() => undefined)
+      return json(401, { error: 'unauthenticated' })
+    }
+    const contentType = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
+    if (!isKnowledgeContentType(contentType)) {
+      await req.body?.cancel().catch(() => undefined)
+      return json(415, { error: 'unsupported_media_type' })
+    }
+    const declared = Number(req.headers.get('content-length') ?? '0')
+    if (declared > options.maxBytes) {
+      await req.body?.cancel().catch(() => undefined)
+      return json(413, { error: 'payload_too_large' })
+    }
+    const bytes = new Uint8Array(await req.arrayBuffer())
+    if (bytes.byteLength > options.maxBytes) return json(413, { error: 'payload_too_large' })
+    try {
+      const { markdown } = await options.extractor.extract(bytes, contentType)
+      return json(200, { markdown })
+    } catch (err) {
+      if (err instanceof ExtractError) return json(422, { reason: err.reason })
+      return json(500, { error: 'internal' })
+    }
+  }
+}
+
+const ServiceEnv = z.object({
+  KNOWLEDGE_EXTRACT_TOKEN: z.string().min(32, 'must be at least 32 characters'),
+  KNOWLEDGE_EXTRACT_PORT: z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(65_535))
+    .default(DEFAULT_EXTRACT_PORT),
+  KNOWLEDGE_FILE_MAX_BYTES: KNOWLEDGE_ENV.KNOWLEDGE_FILE_MAX_BYTES,
+  KNOWLEDGE_EXTRACT_TIMEOUT_MS: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_TIMEOUT_MS,
+  KNOWLEDGE_EXTRACT_MAX_CHARS: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_MAX_CHARS,
+  KNOWLEDGE_EXTRACT_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_MAX_RSS_MB,
+})
+
+async function main(): Promise<void> {
+  const forbidden = forbiddenVariables(process.env)
+  if (forbidden.length > 0) {
+    process.stderr.write(`extract service: refusing to start with platform credentials in its environment: ${forbidden.join(', ')}\n`)
+    process.exit(78)
+  }
+  const parsed = ServiceEnv.safeParse(process.env)
+  if (!parsed.success) {
+    process.stderr.write(`extract service: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}\n`)
+    process.exit(78)
+  }
+  const e = parsed.data
+  const handler = createExtractService({
+    token: e.KNOWLEDGE_EXTRACT_TOKEN,
+    maxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
+    extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB }),
+  })
+  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: e.KNOWLEDGE_FILE_MAX_BYTES + 1024, fetch: handler })
+  process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
+  const stop = () => {
+    void server.stop()
+    process.exit(0)
+  }
+  process.on('SIGTERM', stop)
+  process.on('SIGINT', stop)
+}
+
+if (import.meta.main) await main()

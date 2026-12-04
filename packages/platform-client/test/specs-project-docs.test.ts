@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   CreateProjectDocBody,
+  DESIGN_SCOPES,
   ERROR_CODES,
   ListProjectDocsQuery,
   PROJECT_DOC_NAME_PATTERN,
@@ -42,7 +43,7 @@ describe('project document bodies', () => {
 
   test('a create takes kind, name, title and an optional starter template', () => {
     expect(CreateProjectDocBody.parse(ok)).toEqual(ok as never)
-    expect(CreateProjectDocBody.parse({ ...ok, template: 'tech' }).template).toBe('tech')
+    expect(CreateProjectDocBody.parse({ ...ok, template: 'tech' })).toMatchObject({ template: 'tech' })
     expect(CreateProjectDocBody.parse({ ...ok, title: '  Spaced  ' }).title).toBe('Spaced')
   })
 
@@ -54,7 +55,7 @@ describe('project document bodies', () => {
     ['a dot', { ...ok, name: 'tech.md' }],
     ['a leading dash', { ...ok, name: '-tech' }],
     ['an empty name', { ...ok, name: '' }],
-    ['the system design kind', { ...ok, kind: 'system_design' }],
+    ['the system design kind without a scope (SPC-09)', { ...ok, kind: 'system_design' }],
     ['a spec kind', { ...ok, kind: 'requirements' }],
     ['an unknown template', { ...ok, template: 'design' }],
     ['an empty title', { ...ok, title: '   ' }],
@@ -100,11 +101,29 @@ describe('project document bodies', () => {
       promptChars: 250,
       frontMatter: { inclusion: 'always', fileMatchPattern: null, description: null, name: null, complex: false },
       lock: 'none',
+      design: null,
       createdAt: '2026-12-02T10:00:00.000Z',
       updatedAt: '2026-12-02T10:00:00.000Z',
     }
     expect(ProjectDocumentSummary.safeParse(summary).success).toBe(true)
     expect(ProjectDocumentSummary.safeParse({ ...summary, markdown: '# x' }).success).toBe(false)
+    // SPC-09: a system design document carries its scope, export path and repository
+    const design = { ...summary, kind: 'system_design', name: 'billing', design: { scope: 'service', exportPath: '.nexgile/steering/design-billing.md', repositoryId: null } }
+    expect(ProjectDocumentSummary.safeParse(design).success).toBe(true)
+    expect(ProjectDocumentSummary.safeParse({ ...design, design: { ...design.design, scope: 'system' } }).success).toBe(false)
+  })
+
+  test('SPC-09: create takes a system design document with its scope; the export path is checked by the server, not here', () => {
+    const ok = { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' }
+    expect(CreateProjectDocBody.safeParse(ok).success).toBe(true)
+    // the shape of a path is the server's 422 path_not_allowed, so a request with ../ or a backslash still parses
+    for (const exportPath of ['docs/../.github/x.md', 'a\\b.md', '/abs.md', 'notes.txt']) expect(CreateProjectDocBody.safeParse({ ...ok, exportPath }).success).toBe(true)
+    expect(CreateProjectDocBody.safeParse({ ...ok, scope: undefined }).success).toBe(false)
+    expect(CreateProjectDocBody.safeParse({ ...ok, template: 'tech' }).success).toBe(false)
+    expect(CreateProjectDocBody.safeParse({ kind: 'steering', name: 'tech', title: 'Tech', scope: 'service' }).success).toBe(false)
+    expect(UpdateProjectDocBody.safeParse({ scope: 'module' }).success).toBe(true)
+    expect(UpdateProjectDocBody.safeParse({}).success).toBe(false)
+    expect([...DESIGN_SCOPES]).toEqual(['overview', 'service', 'module'])
   })
 
   test('the name rule is the spec name rule', () => {

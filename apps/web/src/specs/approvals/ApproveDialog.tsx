@@ -2,8 +2,10 @@
  * Approve, Finish approval and Withdraw (SPC-07 step 9). The Approve dialog shows the revision being approved (the
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
  * suggestions and open comments, saying when the policy blocks on them; an optional note (at most 2,000 characters).
- * When the document changed since (409 `stale_revision`), the dialog says so and its button approves the newer
- * revision the refusal names, once the person has looked again. Finish completes a phase whose open approvals already
+ * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
+ * save of the text moves the revision without a project event). When the document changed since (409
+ * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
+ * has looked again. Finish completes a phase whose open approvals already
  * reach a lowered `required`. Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -13,7 +15,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { approvalProblem, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approveRevision, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -61,12 +63,12 @@ export function ApproveDialog({ target, step, policy, onClose, onDone }: { targe
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
-  const [revision, setRevision] = useState<number | null>(step.revision)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
   const open = useOpen()
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
+  const revision = approveRevision(step.revision, problem?.revision)
 
   async function approve() {
     if (running.current || revision === null || tooLong) return
@@ -79,10 +81,8 @@ export function ApproveDialog({ target, step, policy, onClose, onDone }: { targe
       if (open.current) onDone(result)
     } catch (error) {
       if (!open.current) return
-      const next = approvalProblem(error)
-      setProblem(next)
-      // the newer text is on the page: approving again approves that revision
-      if (next.revision !== undefined) setRevision(next.revision)
+      // the newer text is on the page: approving again approves the revision a stale refusal names
+      setProblem(approvalProblem(error))
     } finally {
       running.current = false
       if (open.current) setBusy(false)

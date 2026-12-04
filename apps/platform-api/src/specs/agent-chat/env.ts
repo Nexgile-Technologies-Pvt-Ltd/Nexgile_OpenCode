@@ -1,0 +1,44 @@
+/**
+ * The Ask the agent environment from platform-api's dependencies (main.ts, and an app built without main.ts). main.ts
+ * may set the process's own (`configureAgentChat`, with the runner side of M2); the routes use it when it is set.
+ */
+import type { AppDeps } from '../../http/deps.ts'
+import { specsCheckOf } from '../authz.ts'
+import { suggestionsEnv } from '../suggestions.ts'
+import type { AgentChatEnv } from './service.ts'
+
+let active: AgentChatEnv | null = null
+
+/** Sets the process's Ask the agent environment (main.ts; tests). */
+export function configureAgentChat(env: AgentChatEnv | null): void {
+  active = env
+}
+
+/** The configured environment, or null. */
+export function configuredAgentChatEnv(): AgentChatEnv | null {
+  return active
+}
+
+export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
+  const m = deps.metrics
+  return {
+    db: deps.db,
+    config: deps.config.specsAgent,
+    audit: deps.auditSink,
+    now: deps.now,
+    logger: deps.logger,
+    metrics: {
+      turns: m.specsAgentChatTurns,
+      turnSeconds: m.specsAgentChatTurnSeconds,
+      firstToken: m.specsAgentChatFirstToken,
+      cost: m.specsAgentChatCost,
+      proposalsApplied: m.specsAgentChatProposalsApplied,
+      toolsUnreachable: m.specsAgentChatToolsUnreachable,
+      limitRefusals: m.specsAgentLimitRefusals,
+    },
+    flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
+    usage: deps.usage.recorder,
+    suggestions: suggestionsEnv(deps),
+    checkSpecs: specsCheckOf(deps),
+  }
+}

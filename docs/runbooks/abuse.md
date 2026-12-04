@@ -1,3 +1,8 @@
+---
+owner: OPS-13
+last_reviewed: 2026-12-03
+alerts: [AbuseMining, AbuseSignal, AbuseDetectorStale, AbuseSourceFailing]
+---
 # Abuse and suspension
 
 Status: Draft (OPS-13, #464). This page covers the abuse detector's alerts (`AbuseMining`, `AbuseSignal`,

@@ -11,8 +11,9 @@
  *   changes and the editor binds to the new `doc`.
  * - Ticket requests still failing after 5 tries, and offline copies that cannot be opened, are reported through
  *   WEB-01's `CrashReporter` with the document id and the error's name only.
- * - When the browser says the network is gone (`offline`), the socket is closed at once: an open WebSocket may
- *   otherwise wait minutes before it notices, and the status line would still say "Saved" while nothing is sent.
+ * - When the browser says the network is gone (`offline`), the socket is closed and the provider told at once: an
+ *   open WebSocket may otherwise wait minutes before it notices (its closing handshake too), and the status line would
+ *   still say "Saved" while nothing is sent.
  * - The first ticket is asked for as the document opens, while the offline copy loads (`earlyTicket`): SPC-02's
  *   provider asks only once that copy is read, which takes about a second for a 512 KB document (SPC-03 AC16).
  */
@@ -69,14 +70,22 @@ export function earlyTicket<T>(ask: () => Promise<T>, now: () => number = () => 
 
 /**
  * The browser's WebSocket, closed when the window goes `offline`: the provider then says `offline`, keeps the edits
- * and tries again (its ticket requests fail until the network is back).
+ * and tries again (its ticket requests fail until the network is back). The provider is told at once (close code 1006):
+ * the closing handshake needs the network, so the socket's own `close` event can come much later, or only once the
+ * network is back; the provider ignores a close of a socket it has already let go.
  */
 export function closingWhenOffline(url: string, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window, open: (url: string) => WebSocket = u => new WebSocket(u)): CollabSocket {
   const socket = open(url)
-  const onOffline = () => socket.close()
+  const collab = socket as unknown as CollabSocket
+  const stopListening = () => target.removeEventListener('offline', onOffline)
+  function onOffline() {
+    stopListening()
+    socket.close()
+    collab.onclose?.({ code: 1006, reason: 'offline' })
+  }
   target.addEventListener('offline', onOffline)
-  socket.addEventListener('close', () => target.removeEventListener('offline', onOffline))
-  return socket as unknown as CollabSocket
+  socket.addEventListener('close', stopListening)
+  return collab
 }
 
 /** After this many ticket requests failed in a row, the failure is reported (once per document). */

@@ -13,7 +13,8 @@ passes `/api`, `/mcp` and `/.well-known/oauth-*` to platform-api).
 the redirect URI rules, the first-party client and the tables (M1); authorize, the consent page, the token and
 revocation endpoints, `verifyAccessToken` and the `oauth` route auth (M2); Connected apps, the kill switch, the
 operator commands, the deletion step, the alerts and the runbook (M3). The MCP endpoint itself is HND-01's: its tools,
-limits and audit record are in [docs/specs/mcp.md](../specs/mcp.md).
+limits and audit record are in [docs/specs/mcp.md](../specs/mcp.md), and how to set up each coding agent is in
+[docs/specs/connect-coding-agents.md](../specs/connect-coding-agents.md) (HND-04).
 
 ## Endpoints
 

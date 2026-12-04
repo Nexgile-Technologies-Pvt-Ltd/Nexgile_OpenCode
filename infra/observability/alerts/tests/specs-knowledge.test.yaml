@@ -1,0 +1,113 @@
+# promtool unit tests of ../specs-knowledge.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-knowledge.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic on two instances: files ready, a few refused (a secret found) and a few failed; the extract service
+  # answers nearly every file. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="ready"}'
+        values: '0+1x120'
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="b",status="ready"}'
+        values: '0+1x120'
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="refused"}'
+        values: '0+0.5x120'
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="b",status="failed"}'
+        values: '0+0.2x120'
+      - series: 'knowledge_extract_requests_total{job="nexgile-platform-api",instance="a",result="ok"}'
+        values: '0+2x120'
+      - series: 'knowledge_extract_requests_total{job="nexgile-platform-api",instance="a",result="refused"}'
+        values: '0+0.2x120'
+      - series: 'knowledge_extract_requests_total{job="nexgile-platform-api",instance="b",result="error"}'
+        values: '0+0.05x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: SpecsKnowledgeIngestFailing, exp_alerts: [] }
+      - { eval_time: 90m, alertname: SpecsKnowledgeExtractUnavailable, exp_alerts: [] }
+
+  # A third of the ingests that finished in the hour failed, split over two instances: a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="ready"}'
+        values: '0+1x120'
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="failed"}'
+        values: '0+0.25x120'
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="b",status="failed"}'
+        values: '0+0.25x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: SpecsKnowledgeIngestFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: Knowledge files failing to convert
+              summary: 'More than 20% of the knowledge files that finished in the last hour ended failed (timeout, too large or not convertible).'
+              description: 'People see the file as Failed with Retry. Refused files (a secret found) are not counted. The knowledge.ingest_finished lines carry the file ids and the reason.'
+              runbook_url: docs/runbooks/specs-knowledge.md
+
+  # Every file refused (secrets found): refusals are not failures, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="refused"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: SpecsKnowledgeIngestFailing, exp_alerts: [] }
+
+  # Fewer than 10 ingests in the hour, all failed: too few to say anything, nothing fires.
+  - interval: 10m
+    input_series:
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="failed"}'
+        values: '0 1 2 3 4 4x10'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsKnowledgeIngestFailing, exp_alerts: [] }
+
+  # The extract service answers errors for a tenth of the files from minute 30: a ticket, gone once it recovers.
+  - interval: 1m
+    input_series:
+      - series: 'knowledge_extract_requests_total{job="nexgile-platform-api",instance="a",result="ok"}'
+        values: '0+2x120'
+      - series: 'knowledge_extract_requests_total{job="nexgile-platform-api",instance="a",result="error"}'
+        values: '0x30 0.2+0.2x29 6x60'
+    alert_rule_test:
+      - { eval_time: 25m, alertname: SpecsKnowledgeExtractUnavailable, exp_alerts: [] }
+      - eval_time: 50m
+        alertname: SpecsKnowledgeExtractUnavailable
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: Knowledge extract service failing
+              summary: 'The knowledge extract service answered an error (5xx, 401 or no answer) for more than 5% of the files sent in the last 30 minutes.'
+              description: 'New files stay Processing while PLT-02 retries their ingest job; after its third attempt a file ends Failed (convert_error), and Retry sends it again.'
+              runbook_url: docs/runbooks/specs-knowledge.md#the-extract-service
+      - { eval_time: 100m, alertname: SpecsKnowledgeExtractUnavailable, exp_alerts: [] }
+
+  # Process mode: no extract service, no requests counted, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'knowledge_ingest_total{job="nexgile-platform-api",instance="a",status="ready"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - { eval_time: 90m, alertname: SpecsKnowledgeExtractUnavailable, exp_alerts: [] }
+
+  # A purge job dies once among ordinary dead jobs of other kinds: a ticket, gone an hour later.
+  - interval: 1m
+    input_series:
+      - series: 'jobs_dead_total{job="nexgile-platform-api",instance="a",kind="knowledge.purge"}'
+        values: '0x20 1x100'
+      - series: 'jobs_dead_total{job="nexgile-platform-api",instance="a",kind="specs.versions.prune"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: SpecsKnowledgeJobsDead, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: SpecsKnowledgeJobsDead
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
+            exp_annotations:
+              title: Knowledge jobs dead
+              summary: 'A knowledge.ingest or knowledge.purge job failed its last attempt in the last hour.'
+              description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing. The job_dead lines of the worker name the job and the error.'
+              runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs
+      - { eval_time: 100m, alertname: SpecsKnowledgeJobsDead, exp_alerts: [] }

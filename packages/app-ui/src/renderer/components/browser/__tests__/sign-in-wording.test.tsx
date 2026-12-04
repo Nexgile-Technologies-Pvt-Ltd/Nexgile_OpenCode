@@ -1,0 +1,98 @@
+/**
+ * WEB-08 step 4: in the web app a kept sign-in lives in the workspace (RUN-18's credential store on the runner, shared
+ * by every member's browser sessions there), not in the person's keychain. The sign-in bar's hints and Settings >
+ * Browser > Saved sign-ins say so in the web host, and keep the desktop's keychain wording everywhere else. No i18n
+ * instance is loaded here, so `t` answers with the key, which is what these tests read.
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import * as React from 'react'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
+import { installAppHost, resetAppHostForTests } from '../../../host'
+import { createConsoleLogger } from '../../../host/console'
+import { createTestHost } from '../../../host/test'
+import type { HostKind } from '../../../host/types'
+import { BrowserSavedSignInsSection } from '../../../pages/settings/BrowserProjectSettings'
+import { BrowserSignInBar } from '../BrowserSignInBar'
+
+// As host-consumers.test.tsx: the renderer of the React build another file may have loaded first
+const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
+  .__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED
+const requireHere = createRequire(import.meta.url)
+const { renderToStaticMarkup } = requireHere(
+  reactInternals?.ReactDebugCurrentFrame
+    ? 'react-dom/server'
+    : join(dirname(requireHere.resolve('react-dom/server')), 'cjs/react-dom-server-legacy.node.production.min.js'),
+) as typeof import('react-dom/server')
+
+const quiet = createConsoleLogger({ debug() {}, info() {}, warn() {}, error() {} })
+const g = globalThis as unknown as { window?: unknown }
+const originalWindow = g.window
+const originalConsoleError = console.error
+const originalConsoleWarn = console.warn
+
+function install(kind: HostKind) {
+  const host = createTestHost({ logger: quiet })
+  g.window = { electronAPI: host.api }
+  installAppHost({ ...host, capabilities: { ...host.capabilities, kind } })
+}
+
+function render(element: React.ReactElement): string {
+  // A server render warns about the i18n instance no test loads: kept out of the output
+  console.error = () => {}
+  console.warn = () => {}
+  return renderToStaticMarkup(element)
+}
+
+const DAY = 86_400_000
+const OFFER: BrowserSignInInfo = { environment: 'staging', kind: 'staging', session: 'main', offer: true }
+const REPLACE: BrowserSignInInfo = { ...OFFER, saved: { savedAt: 1_000, expiresAt: 1_000 + 30 * DAY } }
+const SAVED: BrowserSignInInfo = { ...REPLACE, offer: false }
+const noAction = async () => {}
+const project = { workspaceId: 'w1', info: null, error: null, reload: async () => {}, run: async () => {} }
+
+beforeEach(() => resetAppHostForTests())
+afterEach(() => {
+  resetAppHostForTests()
+  console.error = originalConsoleError
+  console.warn = originalConsoleWarn
+  if (originalWindow === undefined) delete g.window
+  else g.window = originalWindow
+})
+
+describe('where a kept sign-in lives, as the sign-in bar and Settings say it', () => {
+  test('web app: the offer, the replace offer, Forget and Settings say the workspace, for every member', () => {
+    install('web')
+    const offer = render(<BrowserSignInBar signIn={OFFER} onAction={noAction} />)
+    expect(offer).toContain('data-browser-sign-in="offer"')
+    expect(offer).toContain('cloud.browser.signInOfferHint')
+    expect(offer).not.toContain('browser.signIn.offerHint')
+
+    const replace = render(<BrowserSignInBar signIn={REPLACE} onAction={noAction} />)
+    expect(replace).toContain('cloud.browser.signInOfferReplaceHint')
+    expect(replace).not.toContain('browser.signIn.offerReplaceHint')
+
+    const saved = render(<BrowserSignInBar signIn={SAVED} onAction={noAction} />)
+    expect(saved).toContain('data-browser-sign-in="saved"')
+    expect(saved).toContain('title="cloud.browser.signInForgetHint"')
+
+    const settings = render(<BrowserSavedSignInsSection project={project} />)
+    expect(settings).toContain('cloud.browser.signInsDescription')
+    expect(settings).not.toContain('settings.browser.signIns.description')
+  })
+
+  for (const kind of ['desktop', 'test'] as const) {
+    test(`${kind} host: the keychain wording stays`, () => {
+      install(kind)
+      const offer = render(<BrowserSignInBar signIn={OFFER} onAction={noAction} />)
+      expect(offer).toContain('browser.signIn.offerHint')
+      expect(offer).not.toContain('cloud.browser.')
+      expect(render(<BrowserSignInBar signIn={REPLACE} onAction={noAction} />)).toContain('browser.signIn.offerReplaceHint')
+      expect(render(<BrowserSignInBar signIn={SAVED} onAction={noAction} />)).toContain('title="browser.signIn.forgetHint"')
+      const settings = render(<BrowserSavedSignInsSection project={project} />)
+      expect(settings).toContain('settings.browser.signIns.description')
+      expect(settings).not.toContain('cloud.browser.')
+    })
+  }
+})

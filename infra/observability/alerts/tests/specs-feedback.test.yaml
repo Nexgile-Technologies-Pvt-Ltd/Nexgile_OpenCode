@@ -1,0 +1,76 @@
+# promtool unit tests of ../specs-feedback.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-feedback.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic: a few posts refused at a limit, a few honeypots, a rare 500 among many answers: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'feedback_form_rejected_total{job="nexgile-platform-api",instance="a",reason="rate_limited"}'
+        values: '0+5x90'
+      - series: 'feedback_form_rejected_total{job="nexgile-platform-api",instance="a",reason="honeypot"}'
+        values: '0+50x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicSubmit",method="POST",status="201"}'
+        values: '0+10x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicForm",method="GET",status="200"}'
+        values: '0+10x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicSubmit",method="POST",status="500"}'
+        values: '0+0.1x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsFeedbackFormSpam, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SpecsFeedbackFormErrors, exp_alerts: [] }
+
+  # A spam wave: 30 refusals a minute on two instances (1,800 in the hour): one ticket. Honeypot drops do not count.
+  - interval: 1m
+    input_series:
+      - series: 'feedback_form_rejected_total{job="nexgile-platform-api",instance="a",reason="rate_limited"}'
+        values: '0+20x90'
+      - series: 'feedback_form_rejected_total{job="nexgile-platform-api",instance="b",reason="rate_limited"}'
+        values: '0+10x90'
+      - series: 'feedback_form_rejected_total{job="nexgile-platform-api",instance="a",reason="honeypot"}'
+        values: '0+100x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SpecsFeedbackFormSpam
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-05, service: nexgile-platform-api }
+            exp_annotations:
+              title: Feedback forms refusing a wave of posts
+              summary: 'More than 1,000 public feedback form posts were refused at a rate limit in the last hour, across all forms.'
+              description: '1.8k posts got 429 at the per-address, per-organisation or per-form limit: most likely a spam wave on one form link. The feedback.form_rejected lines carry the organisation id.'
+              runbook_url: docs/runbooks/specs-feedback.md
+
+  # One request in ten answers 500: a ticket; other routes' 5xx do not count.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicSubmit",method="POST",status="201"}'
+        values: '0+4x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicForm",method="GET",status="200"}'
+        values: '0+5x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicSubmit",method="POST",status="500"}'
+        values: '0+1x90'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.list",method="GET",status="500"}'
+        values: '0+50x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SpecsFeedbackFormErrors
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-05, service: nexgile-platform-api }
+            exp_annotations:
+              title: Public feedback form failing
+              summary: 'More than 2% of the public feedback form requests answered 5xx in the last 30 minutes (at least 50 requests).'
+              description: '10% of the requests of the form page and its posts failed: people outside the organisation cannot send feedback. Member, API and MCP intake are separate routes.'
+              runbook_url: docs/runbooks/specs-feedback.md#form-failing
+
+  # Only 20 requests in 30 minutes, half of them 500: below the 50 requests the rule needs.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicSubmit",method="POST",status="500"}'
+        values: '0x30 10x60'
+      - series: 'http_requests_total{job="nexgile-platform-api",instance="a",route="specs.feedback.publicSubmit",method="POST",status="201"}'
+        values: '0x30 10x60'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsFeedbackFormErrors, exp_alerts: [] }

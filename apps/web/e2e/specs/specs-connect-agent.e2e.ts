@@ -5,10 +5,11 @@
  *   address, **Copy** puts it on the clipboard (Chromium reads it back) and says "Copied" in a polite live region;
  * - "Use an API token instead" shows the token form, which reads `NEXGILE_TOKEN` and links to the API tokens page;
  *   Zed, whose documentation shows no token form, keeps its sign-in snippet and says why;
- * - a work item's "Work on this in your editor" opens the page;
+ * - a work item's "Work on this in your editor" opens the page, with Claude Code's line from the verification record;
  * - with the picker, the snippet and the token form open, the page has no serious or critical axe issue (WCAG 2.2 AA).
  */
 import type { Page } from '@playwright/test'
+import { connectSnippets } from '@nexgile/platform-client/connect-snippets'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -73,9 +74,11 @@ test('a work item’s "Work on this in your editor" opens the page with the veri
   await page.locator('[data-item-connect-agent]').click()
   await expect(page).toHaveURL(new RegExp(`${connectPath(team.orgSlug)}$`))
   await expect(setup(page)).toHaveAttribute('data-connect-agent-setup', 'claude-code:oauth')
-  // no row of the verification record passes yet
-  await expect(page.locator('[data-connect-agent-verified]')).toHaveAttribute('data-connect-agent-verified', 'no')
-  await expect(page.locator('[data-connect-agent-verified]')).toContainText(en('specs.connectAgent.notVerified'))
+  // "Verified with Claude Code <version> …" while its OAuth row of the record is under 90 days old, then "Not verified yet"
+  const { verified } = connectSnippets({ mcpUrl: `${stack.web}/mcp`, auth: 'oauth' })[0]!
+  const line = page.locator('[data-connect-agent-verified]')
+  await expect(line).toHaveAttribute('data-connect-agent-verified', verified ? 'yes' : 'no')
+  await expect(line).toContainText(verified ? `Claude Code ${verified.version}` : en('specs.connectAgent.notVerified'))
   await expect(page.locator('[data-connect-agent-last]')).toHaveAttribute('data-connect-agent-last', 'never')
   await expectNoSeriousViolations(page)
 })

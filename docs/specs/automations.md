@@ -1,0 +1,142 @@
+# Automations
+
+Automations do work in a Specs project without anyone pressing a button: on a schedule, or when something happens in
+the project, they run an agent job, start a cloud task or send a webhook, as a member of the project. This page is for
+support and for the web app's help link. The browser side is `apps/web/src/specs/automations/`; the service, its API,
+its settings and its logs are the "Automations" section of
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#automations) (SAG-04); what to do when runs fail is the
+runbook [specs-automations.md](../runbooks/specs-automations.md).
+
+## Where they are
+
+- **A project's automations**: the project's **Automations** tab (`/o/<organisation>/specs/<KEY>/automations`). Every
+  member of the project sees the list, each automation, its run history and each run. Editors, Admins and Owners of
+  the project create, change, turn on and off, run and delete them. Some settings are only for Admins and Owners (see
+  [Restrictions](#restrictions)).
+- **Pause all automations**: **Settings → Automations** (`/o/<organisation>/settings/automations`). Every member sees
+  whether the organisation's automations run; organisation Owners and Admins pause and resume them.
+- **The inbox**: the person asked to run an automation, and the people told that one was paused, get a notice that
+  opens the automation.
+
+The list shows each automation's name, its trigger in words ("Every weekday at 09:00 (Europe/London)"), its action,
+who it runs as, its last run and its state: **On**, **Off**, **Paused** (with why) or **Paused for the organisation**.
+
+## Triggers
+
+An automation has one trigger.
+
+| Trigger | Runs when | Settings |
+|---|---|---|
+| On a schedule | A cron schedule comes due | Five cron fields and an IANA time zone (`0 9 * * 1-5`, `Europe/London`). The list says it in words, the same way the desktop app does. |
+| Once, at a set time | The time comes | A date and time in your browser's time zone. |
+| Code is pushed | A push to a repository connected to the project | The repository; branch names or globs (`*` within a segment, `**` across, `?` one character), none for the default branch. Tags and deleted branches start nothing. |
+| A document is created | A spec document, a product or steering document, or a system design document is created | The kinds of document, none for every kind. |
+| A document is edited | A document was edited and then left alone | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
+| A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
+| A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
+| A knowledge file is added | A knowledge file is added to the project (its first version) | — |
+| Feedback arrives | A feedback item is created | A theme, kept as it was set. |
+
+A time missed while the service was down runs once when it is back; the next time counts from then.
+
+## Actions
+
+An automation has one action.
+
+- **Run an agent job**: Refine, Analyze requirements or Check against code (the job kinds marked as automatable), on
+  a spec and document you choose or on the one the trigger is about, with an optional instruction. The job is the
+  run-as person's, and its suggestions read "Automation <name> (runs as <person>)". People accept or reject them as
+  any other suggestion ([suggestions.md](suggestions.md)).
+- **Start a cloud task**: a task in the project's cloud workspace, the same as [Run in cloud](run-in-cloud.md). With a
+  work item trigger it can work on the work item that fired it. It opens a pull request only when the restrictions
+  allow it, and it never merges one: merging stays with people.
+- **Send a webhook** (Admins and Owners only): a `POST` or `PUT` to an `https` address whose host is in the allowed
+  webhook hosts. The body is a JSON template whose `{{event.runId}}`, `{{event.automationId}}`, `{{event.projectId}}`
+  and `{{event.trigger}}` are filled in when it sends. A header can name one of the organisation's secrets instead of a
+  value: the secret is read when the webhook sends and is never shown, stored on the run or logged. The guard refuses
+  private, loopback and link-local addresses, also after a redirect. Only the status code the endpoint answered is
+  kept. After a server error or a timeout the webhook is sent again a few times over about an hour and a half.
+
+## Run as and restrictions
+
+An automation runs **as a person**: it may do only what that person may do in the project now, and only what its
+restrictions allow. Every run records both, as **What this run was allowed** on its page.
+
+- The person who creates an automation runs it. Choosing another member asks them: they get a notice and a **Take
+  over** button on the automation's page. Until they press it, the automation keeps running as the person before: its
+  creator, for a new one.
+- If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** and its
+  creator, the run-as person and the project's Admins and Owners are told. Another member takes it over, then **Turn
+  on** starts it again ("Ask a member to take it over first" until then).
+- Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
+  succeeds starts the count again, and **Turn on** ends the pause.
+
+### Restrictions
+
+| Restriction | Default | Who may set it |
+|---|---|---|
+| Most a run may cost (USD) | 1 | Editors, Admins and Owners |
+| Most runs a day (counted per UTC day) | 24, at most 288 | Editors, Admins and Owners |
+| Cloud task permissions: Safe, Ask or Allow all | Safe | Allow all: Admins and Owners |
+| May change a work item's status | Off | Turning it on: Admins and Owners |
+| May open pull requests | Off | Turning it on: Admins and Owners |
+| Allowed webhook hosts | None | Admins and Owners (a webhook action is theirs only) |
+| Knowledge sources a cloud task may use | None | Adding one: Admins and Owners |
+
+An Editor sees these settings but cannot widen them ("Only owners and admins can choose this setting"). When an Admin
+widens one on an existing automation, runs keep what the run-as person agreed to until that person presses **Take
+over** again; narrowing one applies at once.
+
+## The loop guard
+
+Work an automation does (a suggestion, a document edit, a status change, a cloud run) is marked as that automation's.
+An automation never runs for its own work, and work made three automations deep starts nothing: the run shows as
+**Skipped** with "it was fired by work of another automation three levels deep, or by its own work".
+
+## Runs
+
+Every run, also one that did not start, is in the automation's **Run history**, newest first, filtered by status:
+**Queued**, **Running**, **Succeeded**, **Failed**, **Skipped** or **Canceled**. The page reads it again every five
+seconds while a run is going. **Run now** starts a run at once.
+
+A run's page shows what started it, when it was queued, started and finished, what it cost, what it was allowed, and
+what it did: the agent job and its document, the cloud task's thread and work item, or the code the webhook's endpoint
+answered. Runs are kept for 90 days.
+
+| What a run says | Why | What to do |
+|---|---|---|
+| This automation reached its runs for today | Most runs a day was reached. | It runs again after midnight UTC, or raise the limit. |
+| Your organisation's automations reached their runs for the last hour | The organisation's runs per hour (120 by default) were used. | Runs start again as the hour moves on. |
+| The person this automation runs as, or its restrictions, do not allow this action | The run-as person's role or the restrictions do not cover the action. | Ask an Admin to change the restrictions, or choose another person. |
+| Your organisation reached its cost limit… | The organisation's agent job or cloud task spending for today was used. | Wait for tomorrow, or ask an organisation Owner about its limits (**Settings → Usage**). |
+| The endpoint refused the webhook (4xx) | The receiver answered with a client error. | Check the receiver and the headers. |
+| The endpoint could not be reached in time | Server errors or timeouts on every retry. | Check that the receiver is up. |
+| The webhook was not sent: its address is not https… | The address or a redirect failed the guard. | Use an https address whose host is in the allowed hosts. |
+| A header names a secret that no longer exists | The secret was deleted or renamed. | Add the secret again or change the header. |
+
+## Limits and switches
+
+- A project holds up to 100 automations (an operator can change this).
+- **Pause all automations** stops every automation of the organisation: new runs are skipped, and runs that are queued
+  or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
+  shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
+- An operator can turn automations off for every organisation (OPS-16's kill switch `specs.automations`, or
+  `AUTOMATIONS_DISABLED=true`): creating, turning on and Run now then say "Automations are turned off for your
+  organisation right now", and runs are skipped. See [kill-switches.md](../runbooks/kill-switches.md).
+
+## How they differ from desktop automations
+
+The desktop app has automations of its own, in `automations.json` of each workspace
+([desktop reference](../../packages/agent-resources/resources/docs/automations.md)). The two are separate:
+
+| | Desktop automations | Specs automations |
+|---|---|---|
+| Where they live | A file on your computer, per workspace | The Specs service, per project |
+| Runs when | Your app is open | Always, on the server |
+| Events | Seven app events: `LabelAdd`, `LabelRemove`, `LabelConfigChange`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange`, `SchedulerTick` | Schedules, pushes, documents, work items, knowledge files and feedback of the project |
+| Actions | A prompt in a new session, a webhook, a script | An agent job, a cloud task, a webhook |
+| Runs as | You | A member who agreed to it (Take over), narrowed by restrictions |
+| Who sees them | You | Every member of the project |
+
+The schedule words are the same in both ("Every weekday at 09:00"), and both stop automation-made work from triggering
+more than three levels deep.

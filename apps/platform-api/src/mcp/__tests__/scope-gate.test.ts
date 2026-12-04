@@ -40,7 +40,7 @@ describe('writeToolsCalled', () => {
 
   test('every write tool of SPECS_MCP_TOOLS is gated', () => {
     for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual([name])
-    expect(SPECS_MCP_WRITE_TOOLS).toEqual(['update_work_item_status', 'link_pull_request', 'add_comment', 'suggest_spec_change'])
+    expect(SPECS_MCP_WRITE_TOOLS).toEqual(['update_work_item_status', 'link_pull_request', 'add_comment', 'suggest_spec_change', 'submit_feedback'])
   })
 })
 

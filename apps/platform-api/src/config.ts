@@ -21,6 +21,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { parseCidr } from './http/safe-fetch.ts'
+import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
@@ -194,10 +195,17 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  drift: DriftConfig
+  /** Feedback and themes (SAG-05 step 10). */
+  feedback: FeedbackConfig
+  /** Cloud automations (SAG-04): limits and the platform operator's switch. */
+  automations: AutomationsConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
   specsVersions: SpecsVersionsConfig
+  /** Knowledge files (SAG-02 steps 4 and 5): limits and where files are converted (src/knowledge/config.ts). */
+  knowledge: KnowledgeConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
@@ -591,6 +599,42 @@ export interface SpecsAgentConfig {
   orgConcurrentJobs: number
   /** SPECS_AGENT_PERSON_JOBS_PER_HOUR: jobs one person starts in an hour. Default 30. */
   personJobsPerHour: number
+  /**
+   * SPECS_AGENT_MCP_URL: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09 step 4). Default
+   * `${PLATFORM_PUBLIC_URL}/mcp`; in the local stack in provider mode `http://host.docker.internal:4100/mcp`. Its host is
+   * added to the egress allow-list of `specs_agent` workspaces only.
+   */
+  mcpUrl: string
+  /** SPECS_AGENT_CHAT_MAX_COST_USD: the cap of one Ask the agent turn (and what a streaming turn reserves). Default 0.50. */
+  chatMaxCostUsd: number
+  /** SPECS_AGENT_CHAT_TIMEOUT_MS: the wall time of one Ask the agent turn. Default 180000 (3 minutes). */
+  chatTimeoutMs: number
+  /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
+  chatTurnsPerPersonPerDay: number
+  /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
+  chatRetentionDays: number
+}
+
+/** Drift checks on pull requests (SAG-06 step 6). */
+export interface DriftConfig {
+  /** DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: drift checks one repository may start in an hour; more complete `skipped`. Default 20. */
+  perRepositoryPerHour: number
+}
+
+/** Cloud automations (SAG-04 steps 4, 6 and 13). */
+export interface AutomationsConfig {
+  /** AUTOMATIONS_DISABLED: the platform operator's switch; true skips every new run (`feature_disabled`) in every organisation and cancels running ones. Default false. */
+  disabled: boolean
+  /** AUTOMATION_ORG_RUNS_PER_HOUR: runs one organisation's automations may start in an hour; more are `skipped` (`org_hourly_limit`). Default 120. */
+  orgRunsPerHour: number
+  /** AUTOMATION_PROJECT_MAX: automations in one spec project; the next one answers 409 `limit_reached`. Default 100. */
+  projectMax: number
+}
+
+/** Feedback and themes (SAG-05 step 10). */
+export interface FeedbackConfig {
+  /** FEEDBACK_SUBMITTER_RETENTION_DAYS: days an outsider's name and email stay on a feedback item (`feedback.retention`). Default 365. */
+  submitterRetentionDays: number
 }
 
 /**
@@ -1044,7 +1088,17 @@ const EnvSchema = z.object({
   SPECS_AGENT_JOB_TIMEOUT_MS: int(10_000, 3_600_000).default(600_000),
   SPECS_AGENT_ORG_DAILY_COST_USD: usd(100_000).default(25),
   SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
+  DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: int(1, 10_000).default(20),
+  FEEDBACK_SUBMITTER_RETENTION_DAYS: int(1, 3650).default(365),
+  AUTOMATIONS_DISABLED: bool.default(false),
+  AUTOMATION_ORG_RUNS_PER_HOUR: int(1, 100_000).default(120),
+  AUTOMATION_PROJECT_MAX: int(1, 1000).default(100),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
+  SPECS_AGENT_MCP_URL: z.string().max(2048).optional(),
+  SPECS_AGENT_CHAT_MAX_COST_USD: usd(100).default(0.5),
+  SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
+  SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
+  SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   HND_CLOUD_RUN_DEFAULT_BUDGET_USD: usd(10_000).default(5),
   HND_CLOUD_RUN_MAX_BUDGET_USD: usd(10_000).default(50),
   HND_CLOUD_RUNS_PER_PERSON_PER_HOUR: int(1, 10_000).default(20),
@@ -1072,6 +1126,7 @@ const EnvSchema = z.object({
   SPECS_VERSIONS_KEEP_ALL_DAYS: int(1, 3650).default(30),
   SPECS_VERSIONS_KEEP_HOURLY_DAYS: int(1, 3650).default(90),
   SPECS_MAX_VERSIONS_PER_DOCUMENT: int(10, 1_000_000).default(5000),
+  ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
@@ -1965,6 +2020,19 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     problems.push('PLATFORM_PUBLIC_URL: not a valid URL')
   }
 
+  // SAG-09: where an Ask the agent turn's runner session reaches the Specs MCP server (the token's audience stays `/mcp`)
+  let specsAgentMcpUrl = `${publicUrl}/mcp`
+  if (e.SPECS_AGENT_MCP_URL !== undefined) {
+    try {
+      const url = new URL(e.SPECS_AGENT_MCP_URL.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('SPECS_AGENT_MCP_URL: must be an http or https URL')
+      else if (url.username || url.password || url.search || url.hash) problems.push('SPECS_AGENT_MCP_URL: must not contain a user name, password, query or fragment')
+      else specsAgentMcpUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('SPECS_AGENT_MCP_URL: not a valid URL')
+    }
+  }
+
   const allowedOrigins: string[] = []
   if (e.PLATFORM_ALLOWED_ORIGINS !== undefined) {
     for (const raw of e.PLATFORM_ALLOWED_ORIGINS.split(',')) {
@@ -1983,6 +2051,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
 
   // SPC-02: the origins that may open a collaboration socket (default: the API's own allowed origins).
   const collabOrigins: string[] = []
+  const knowledge = knowledgeConfigOf(e, e.NEXGILE_ENV, problems)
   if (e.SPECS_VERSIONS_KEEP_HOURLY_DAYS < e.SPECS_VERSIONS_KEEP_ALL_DAYS) {
     problems.push(`SPECS_VERSIONS_KEEP_HOURLY_DAYS (${e.SPECS_VERSIONS_KEEP_HOURLY_DAYS}) is less than SPECS_VERSIONS_KEEP_ALL_DAYS (${e.SPECS_VERSIONS_KEEP_ALL_DAYS}); hourly versions are kept after every version is`)
   }
@@ -2109,7 +2178,15 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       orgDailyCostUsd: e.SPECS_AGENT_ORG_DAILY_COST_USD,
       orgConcurrentJobs: e.SPECS_AGENT_ORG_CONCURRENT_JOBS,
       personJobsPerHour: e.SPECS_AGENT_PERSON_JOBS_PER_HOUR,
+      mcpUrl: specsAgentMcpUrl,
+      chatMaxCostUsd: e.SPECS_AGENT_CHAT_MAX_COST_USD,
+      chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
+      chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
+      chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
     },
+    drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
+    feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },
+    automations: { disabled: e.AUTOMATIONS_DISABLED, orgRunsPerHour: e.AUTOMATION_ORG_RUNS_PER_HOUR, projectMax: e.AUTOMATION_PROJECT_MAX },
     handoff: {
       defaultBudgetUsd: e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD,
       maxBudgetUsd: e.HND_CLOUD_RUN_MAX_BUDGET_USD,
@@ -2117,6 +2194,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       activePerOrg: e.HND_CLOUD_RUNS_ACTIVE_PER_ORG,
       orgDailyBudgetUsd: e.HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD,
     },
+    knowledge,
     specsVersions: {
       keepAllDays: e.SPECS_VERSIONS_KEEP_ALL_DAYS,
       keepHourlyDays: e.SPECS_VERSIONS_KEEP_HOURLY_DAYS,
@@ -2251,6 +2329,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_keep_all_days: config.specsVersions.keepAllDays,
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,
+    knowledge_file_max_bytes: config.knowledge.fileMaxBytes,
+    knowledge_project_max_files: config.knowledge.projectMaxFiles,
+    knowledge_org_max_bytes: config.knowledge.orgMaxBytes,
+    knowledge_versions_kept: config.knowledge.versionsKept,
+    knowledge_extract_mode: config.knowledge.extractMode,
+    knowledge_extract_timeout_ms: config.knowledge.extractTimeoutMs,
+    knowledge_ingest_concurrency: config.knowledge.ingestConcurrency,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

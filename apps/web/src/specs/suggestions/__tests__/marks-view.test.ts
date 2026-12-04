@@ -69,6 +69,8 @@ describe('who a suggestion is from', () => {
     expect(suggestionAuthorLabel(record('a', { authorName: null }), t)).toBe('someone')
     expect(suggestionAuthorLabel(record('a', { source: 'agent' }), t)).toBe('the spec agent')
     expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Nightly' } }), t)).toBe('automation Nightly')
+    // SAG-06: a drift check names its pull request
+    expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Drift check', driftCheckId: 'd1', prNumber: '12' } }), t)).toBe('the drift check on #12')
     expect(suggestionAuthorLabel(record('a', { source: 'automation' }), t)).toBe('an automation')
     expect(suggestionAuthorLabel(record('a', { source: 'mcp' }), t)).toBe('an MCP client')
     expect(suggestionAuthorLabel(record('a', { source: 'api' }), t)).toBe('an API token')

@@ -60,6 +60,15 @@ describe('the layout', () => {
     expect(projectDocumentPath(ROOTS, { kind: 'requirements', name: null })).toBeNull()
   })
 
+  test('SPC-09: a system design document goes to its export path, and an export writes only that path', () => {
+    expect(projectDocumentPath(ROOTS, { kind: 'system_design', name: 'billing', exportPath: 'docs/design/billing.md' })).toBe('docs/design/billing.md')
+    const files = layoutOf(ROOTS, [], [{ ...doc('d', 'system_design', '# Billing\n', 'billing'), exportPath: 'docs/design/billing.md' }])
+    expect(files.map((f) => [f.path, f.documentId])).toEqual([['docs/design/billing.md', 'd']])
+    // an export path under the specs root is never written, whatever a row holds
+    expect(() => layoutOf(ROOTS, [], [{ ...doc('d', 'system_design', '# B\n', 'b'), exportPath: '.nexgile/specs/b.md' }])).toThrow(ApiError)
+    expect(() => layoutOf(ROOTS, [], [{ ...doc('d', 'system_design', '# B\n', 'b'), exportPath: '.github/workflows/b.md' }])).toThrow(ApiError)
+  })
+
   test('layoutOf: every file sorted by path, with custom roots', () => {
     const roots = { specsRoot: 'docs/specs', steeringRoot: 'docs/steering' }
     const files = layoutOf(roots, [feature({ slug: 'zeta', id: 'z' }), feature({ slug: 'alpha', id: 'a' })], [doc('p', 'product', '# Product\n', 'product')])

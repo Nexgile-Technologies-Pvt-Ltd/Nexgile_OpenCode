@@ -89,6 +89,5 @@ A server you started in the terminal stops with the shell: when you type `exit`,
 delete the chat, when an operator turns the terminal off, and when the workspace's runner stops. To keep a server
 running after you close the terminal, ask the agent to start it as a dev server.
 
-On the local stack (`NEXGILE_DEV_RUNNERS=provider`), the runner's browser has no network until RUN-09's egress gateway
-is started for runner containers (#501): every page, a dev server's too, answers "The browser has no network gateway in
-this workspace."
+On the local stack (`NEXGILE_DEV_RUNNERS=provider`), platform-api starts each workspace's runner behind RUN-09's egress
+gateway, so the runner's browser reaches these servers, and the sites the gateway allows, as it does in the cloud.

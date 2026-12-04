@@ -113,7 +113,7 @@ flowchart LR
 | B4 | One tenant to another | anything that holds an organisation or workspace id | RBAC on every route (PLT-04), row-level security (PLT-02), `orgs/<orgId>/` keys (PLT-17), separate kernel per runner (OPS-11) |
 | B5 | Repository content to the agent | `.nexgile/` steering, hooks and agents, READMEs, issues, pull request comments | the trust step (RUN-05) and the folder-trust gate (`packages/shared/src/nexgile-project/paths.ts`, `isFolderTrusted`) |
 | B6 | Control plane to data stores and keys | database, storage and secret-manager credentials | least-privilege roles (`infra/db/bootstrap-roles.sql`, OPS-02), keys only in the secret manager (PLT-09) |
-| B7 | CI/CD to environments | deploys and promotions | `pull_request` events only, environment reviewers, OIDC roles per environment (OPS-02, OPS-03) |
+| B7 | CI/CD to environments | deploys and promotions | `pull_request` events only, production promotion only from a merged promotion pull request with Aryan's code-owner review (`deploy/promotions/**`), OIDC roles per environment (OPS-02, OPS-03) |
 
 ## Threats
 

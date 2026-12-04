@@ -5,17 +5,22 @@
  * horizontal page scroll) and is a grid: a header row with sort buttons (`aria-sort`) and resize handles (also moved
  * with the arrow keys), group rows that fold and open with their counts, a checkbox per row (Shift+click for the rows
  * between) and a "more" row at the end of a section that reads its next 200 rows when it comes into view.
+ *
+ * With the keyboard (step 6): one cell of the rows is the grid's Tab stop; the arrow keys, Home, End (with Ctrl: the
+ * first and last row), Page Up and Page Down move it; Enter (or F2) edits the cell's value, follows its link or opens
+ * its group; Escape, or Enter after a pick, comes back to the cell; Space ticks the row's checkbox.
  */
-import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { WorkItemGroupField, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Cell, CellActionsContext, type CellActions } from './cells'
 import { ariaSort, clampWidth, COLUMNS, type ColumnChoice, type TableColumnId } from './model/columns'
+import { cellId, clampPos, moveCell, parseCellId, withRow, type GridPos, type GridRowKind } from './model/grid-nav'
 import { NONE, type ProjectRow, type Row, type Section } from './model/sections'
 import type { Selection } from './model/selection'
 
@@ -91,7 +96,7 @@ function MoreRow({ section, onLoadMore }: { section: Section; onLoadMore(id: str
     return (
       <span className="flex items-center gap-2">
         <span className="text-destructive">{t('specs.views.moreFailed')}</span>
-        <SecondaryButton className="!py-0.5" onClick={() => onLoadMore(section.id)} data-load-more-retry="">{t('specs.project.retry')}</SecondaryButton>
+        <SecondaryButton className="!py-0.5" tabIndex={-1} onClick={() => onLoadMore(section.id)} data-load-more-retry="">{t('specs.project.retry')}</SecondaryButton>
       </span>
     )
   }
@@ -129,14 +134,71 @@ export function TableView(props: TableViewProps) {
     })
   }
 
+  const headers = table.getHeaderGroups()[0]?.headers ?? []
+  // the keyboard grid: the cell with the Tab stop, kept inside the rows there are now
+  const kinds = useMemo<GridRowKind[]>(() => rows.map((r) => (r.kind === 'item' ? 'item' : 'span')), [rows])
+  const cols = headers.length + (selection ? 1 : 0)
+  const [active, setActive] = useState<GridPos>({ row: 0, col: 0 })
+  const pos = clampPos(active, { rows: kinds, cols })
+  const focusNext = useRef(false)
+  const tabStop = rows.length > 0 ? cellId(pos, kinds) : null
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => regionRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
+    // the row with the Tab stop is drawn even when it is scrolled away, so Tab always finds the grid
+    rangeExtractor: useCallback((range: Range) => withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null), [pos.row, rows.length]),
     ...(props.initialRect ? { initialRect: props.initialRect } : {}),
   })
-  const headers = table.getHeaderGroups()[0]?.headers ?? []
+  useEffect(() => {
+    if (!focusNext.current || !tabStop) return
+    focusNext.current = false
+    // the region's scroll padding keeps the row clear of the sticky header
+    regionRef.current?.querySelector<HTMLElement>(`[data-grid-cell="${tabStop}"]`)?.focus()
+  }, [tabStop])
+
+  const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement
+    const cell = target.closest<HTMLElement>('[data-grid-cell]')
+    if (!cell) return
+    if (target !== cell) {
+      // in the cell's control: Escape, or Enter after a pick or a typed value, comes back to the cell
+      const picked = target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'checkbox')
+      if (event.key === 'Escape' || (event.key === 'Enter' && picked)) {
+        event.preventDefault()
+        cell.focus()
+      }
+      return
+    }
+    if (event.key === 'Enter' || event.key === 'F2' || event.key === ' ') {
+      const control = cell.querySelector<HTMLElement>('select, input, textarea, button, a[href]')
+      event.preventDefault()
+      if (!control) return
+      const box = control instanceof HTMLInputElement && control.type === 'checkbox'
+      if (event.key === ' ') {
+        if (box) control.click()
+      } else if (control instanceof HTMLAnchorElement || control instanceof HTMLButtonElement) control.click()
+      else control.focus()
+      return
+    }
+    const next = moveCell(pos, { key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey }, { rows: kinds, cols, page: Math.max(1, Math.floor(REGION_MAX / ROW_HEIGHT) - 2) })
+    if (!next) return
+    event.preventDefault()
+    focusNext.current = true
+    setActive(next)
+  }
+  // a click (or a focus from elsewhere) in a cell moves the Tab stop there
+  const onGridFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-grid-cell]')
+    const at = parseCellId(cell?.dataset.gridCell, pos.col)
+    if (at && (at.row !== pos.row || at.col !== pos.col)) setActive(at)
+  }
+  const cellProps = (row: number, col: number | '*') => {
+    const id = `${row}:${col}`
+    return { tabIndex: id === tabStop ? 0 : -1, 'data-grid-cell': id }
+  }
   const check = selection ? CHECK_WIDTH : 0
   const width = check + headers.reduce((sum, h) => sum + h.getSize(), 0)
   const height = Math.min(REGION_MAX, (rows.length + 1) * ROW_HEIGHT + 2)
@@ -159,9 +221,10 @@ export function TableView(props: TableViewProps) {
   }
 
   const cellBox = 'flex shrink-0 items-center overflow-hidden px-2'
+  const bodyCell = `${cellBox} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent`
   return (
     <CellActionsContext.Provider value={props.actions}>
-      <div ref={regionRef} className="w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh' }} data-table-region="">
+      <div ref={regionRef} className="w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: ROW_HEIGHT }} data-table-region="">
         <div role="grid" aria-label={props.label} aria-rowcount={rows.length + 1} aria-colcount={headers.length + (selection ? 1 : 0)} aria-multiselectable={selection ? true : undefined} style={{ width, minWidth: '100%' }} className="text-label-sm">
           <div role="rowgroup" className="sticky top-0 z-10 bg-background">
             <div role="row" aria-rowindex={1} className="flex border-b border-border" style={{ height: ROW_HEIGHT }}>
@@ -208,7 +271,7 @@ export function TableView(props: TableViewProps) {
               })}
             </div>
           </div>
-          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
+          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }} onKeyDown={onGridKey} onFocus={onGridFocus}>
             {virtualizer.getVirtualItems().map((v) => {
               const row = rows[v.index]!
               const style = { position: 'absolute' as const, top: 0, left: 0, width: '100%', height: ROW_HEIGHT, transform: `translateY(${v.start}px)` }
@@ -217,8 +280,8 @@ export function TableView(props: TableViewProps) {
                 const name = groupName(props.groupBy, s, t)
                 return (
                   <div key={`g:${s.id}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border bg-foreground/[0.03]" style={style} data-group-row={s.id}>
-                    <div role="gridcell" aria-colspan={headers.length + (selection ? 1 : 0)} className={`${cellBox} sticky left-0`}>
-                      <button type="button" aria-expanded={!s.collapsed} onClick={() => props.onToggleGroup(s.id)} className="flex items-center gap-2 rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-group-toggle={s.id}>
+                    <div role="gridcell" aria-colspan={headers.length + (selection ? 1 : 0)} className={`${bodyCell} sticky left-0`} {...cellProps(v.index, '*')}>
+                      <button type="button" tabIndex={-1} aria-expanded={!s.collapsed} onClick={() => props.onToggleGroup(s.id)} className="flex items-center gap-2 rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-group-toggle={s.id}>
                         <span aria-hidden="true">{s.collapsed ? '▸' : '▾'}</span>
                         <span {...nameProps(name)} />
                         <span className="text-foreground/70" data-group-count={s.count ?? ''}>{t('specs.views.groupCount', { count: s.count ?? s.items.length })}</span>
@@ -230,7 +293,7 @@ export function TableView(props: TableViewProps) {
               if (row.kind === 'project') {
                 return (
                   <div key={`p:${row.projectId}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border bg-foreground/[0.03]" style={style} data-project-row={row.key}>
-                    <div role="gridcell" aria-colspan={headers.length} className={`${cellBox} sticky left-0 font-medium`}>
+                    <div role="gridcell" aria-colspan={headers.length} className={`${bodyCell} sticky left-0 font-medium`} {...cellProps(v.index, '*')}>
                       <span className="font-mono">{row.key}</span>
                       <span className="ml-2 truncate" {...nameProps(row.name)} />
                     </div>
@@ -240,7 +303,7 @@ export function TableView(props: TableViewProps) {
               if (row.kind === 'more') {
                 return (
                   <div key={`m:${row.section.id}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border" style={style} data-more-row={row.section.id}>
-                    <div role="gridcell" aria-colspan={headers.length + (selection ? 1 : 0)} className={`${cellBox} sticky left-0`}>
+                    <div role="gridcell" aria-colspan={headers.length + (selection ? 1 : 0)} className={`${bodyCell} sticky left-0`} {...cellProps(v.index, '*')}>
                       <MoreRow section={row.section} onLoadMore={loadMore} />
                     </div>
                   </div>
@@ -262,9 +325,10 @@ export function TableView(props: TableViewProps) {
                   data-version={item.version}
                 >
                   {selection && (
-                    <div role="gridcell" className={`${cellBox} justify-center`} style={{ width: CHECK_WIDTH }}>
+                    <div role="gridcell" className={`${bodyCell} justify-center`} style={{ width: CHECK_WIDTH }} {...cellProps(v.index, 0)}>
                       <input
                         type="checkbox"
+                        tabIndex={-1}
                         className="size-4"
                         checked={selected}
                         onChange={() => {}}
@@ -274,8 +338,8 @@ export function TableView(props: TableViewProps) {
                       />
                     </div>
                   )}
-                  {tr?.getVisibleCells().map((cell) => (
-                    <div key={cell.id} role={cell.column.id === 'title' ? 'rowheader' : 'gridcell'} className={cellBox} style={{ width: cell.column.getSize() }} data-cell={cell.column.id}>
+                  {tr?.getVisibleCells().map((cell, c) => (
+                    <div key={cell.id} role={cell.column.id === 'title' ? 'rowheader' : 'gridcell'} className={bodyCell} style={{ width: cell.column.getSize() }} data-cell={cell.column.id} {...cellProps(v.index, c + (selection ? 1 : 0))}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </div>
                   ))}

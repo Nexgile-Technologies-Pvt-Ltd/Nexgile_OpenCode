@@ -41,7 +41,10 @@ describe('PLATFORM_SERVICES', () => {
       test: { channels: ['test:echo'], pushes: ['test:tick'] },
       'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
       'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
-      'specs-agent': { channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob'], pushes: ['specs:agentJobFinished'] },
+      'specs-agent': {
+        channels: ['workspaces:get', 'specs:runAgentJob', 'specs:cancelAgentJob', 'specs:agentChatSend', 'specs:agentChatCancel'],
+        pushes: ['specs:agentJobFinished', 'specs:agentChatEvent'],
+      },
       'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
       handoff: { channels: ['workspaces:get', 'threads:startWorkItemThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
     })

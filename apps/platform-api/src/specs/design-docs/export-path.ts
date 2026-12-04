@@ -1,0 +1,88 @@
+/**
+ * Where a system design document is exported (SPC-09 step 3), checked when the document is made or changed, not only
+ * when SPC-13 exports it:
+ *
+ * - SPC-13's safe path rules (`unsafePathReason`: at most 400 characters, relative, no `..`, `.` or empty segment, no
+ *   backslash or control character, no `.git` segment, not under `.github/`), a name ending in `.md`, and not under
+ *   the repository's specs folder (that is where spec documents go). Otherwise 422 `path_not_allowed` naming the path
+ *   and the reason.
+ * - Unique per repository: another system design document (deleted ones too, for the 30 days they can come back)
+ *   with the same path in the same repository, or one without a repository (which every export takes), or a product
+ *   or steering document whose file (`<steering_root>/<name>.md`) is that path, is 409 `export_path_taken`.
+ *
+ * The repository is one connected to the project (404 otherwise, another organisation's included); without one the
+ * default roots (`.nexgile/specs`, `.nexgile/steering`) apply.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
+import { ApiError } from '../../http/errors.ts'
+import { unsafePathReason } from '../repo-sync/paths.ts'
+import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../store.ts'
+
+export interface DesignRoots {
+  /** The connected repository (`spec_project_repositories.id`); null when the project has none. */
+  repositoryId: string | null
+  specsRoot: string
+  steeringRoot: string
+}
+
+/** Why `path` cannot be a system design document's export path in a repository with these roots, or null. */
+export function designExportPathProblem(path: string, roots: Pick<DesignRoots, 'specsRoot'>): string | null {
+  const unsafe = unsafePathReason(path)
+  if (unsafe) return unsafe
+  if (!path.endsWith('.md') || path.split('/').at(-1) === '.md') return 'does not name a .md file'
+  if (path.startsWith(`${roots.specsRoot}/`)) return 'is under the specs folder'
+  return null
+}
+
+/** Throws 422 `path_not_allowed` naming the path and the reason (see the file comment). */
+export function assertDesignExportPath(path: string, roots: Pick<DesignRoots, 'specsRoot'>): void {
+  const reason = designExportPathProblem(path, roots)
+  if (reason) {
+    const shown = path.slice(0, REPO_SYNC_LIMITS.pathChars)
+    throw new ApiError('path_not_allowed', `A system design document cannot be exported to ${JSON.stringify(shown)}: it ${reason}.`, { details: { path: shown, reason } })
+  }
+}
+
+/**
+ * The roots of the project's connected repository `repositoryId`, or of its first connected repository when none is
+ * given (the defaults when it has none). 404 for an id that is not one of the project's.
+ */
+export async function designRoots(tx: OrgTx, projectId: string, repositoryId?: string | null): Promise<DesignRoots> {
+  const rows = await tx.named('specs.design_docs.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
+    select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or id = ${repositoryId ?? null}::uuid)
+    order by created_at, id limit 1`
+  const row = rows[0]
+  if (!row) {
+    if (repositoryId) throw new ApiError('not_found', 'The repository is not connected to this project.')
+    return { repositoryId: null, specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }
+  }
+  return { repositoryId: row.id, specsRoot: row.specsRoot, steeringRoot: row.steeringRoot }
+}
+
+/** The export path a request names, or the default `<steering_root>/design-<name>.md`. */
+export const exportPathOf = (roots: DesignRoots, name: string, requested: string | undefined): string => requested ?? defaultDesignExportPath(roots.steeringRoot, name)
+
+/**
+ * Whether another document of the project already writes `path` into the repository (see the file comment).
+ * `exceptId` is the document being changed.
+ */
+export async function exportPathTaken(tx: OrgTx, projectId: string, roots: DesignRoots, path: string, exceptId: string | null): Promise<boolean> {
+  const rows = await tx.named('specs.design_docs.export_path_taken')`
+    select 1 from spec_documents d
+    left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null
+      and (${exceptId}::uuid is null or d.id <> ${exceptId}::uuid)
+      and (
+        (d.kind = 'system_design'
+          and coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') = ${path}
+          and (d.repository_id is null or ${roots.repositoryId}::uuid is null or d.repository_id = ${roots.repositoryId}::uuid))
+        or (d.kind in ('product', 'steering') and ${roots.steeringRoot} || '/' || d.name || '.md' = ${path})
+      )
+    limit 1`
+  return rows.length > 0
+}
+
+export const exportPathTakenError = (path: string) => new ApiError('export_path_taken', undefined, { details: { path: path.slice(0, REPO_SYNC_LIMITS.pathChars) } })

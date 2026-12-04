@@ -1,0 +1,34 @@
+# Alerts as code for the public feedback form (SAG-05, apps/platform-api/src/feedback). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts (unit tests in tests/specs-feedback.test.yaml) and
+# apps/platform-api/src/feedback/__tests__/alerts.test.ts (every metric a rule reads is registered).
+#
+# No label carries an organisation, project, form or person: feedback_form_rejected_total is by reason only, and the
+# answers of the two public form routes are PLT-01's http_requests_total by route id and status.
+
+groups:
+  - name: specs-feedback
+    rules:
+      - alert: SpecsFeedbackFormSpam
+        expr: |
+          sum(increase(feedback_form_rejected_total{job="nexgile-platform-api",reason="rate_limited"}[1h])) > 1000
+        labels: { severity: ticket, owner: SAG-05, service: nexgile-platform-api }
+        annotations:
+          title: Feedback forms refusing a wave of posts
+          summary: 'More than 1,000 public feedback form posts were refused at a rate limit in the last hour, across all forms.'
+          description: '{{ $value | humanize }} posts got 429 at the per-address, per-organisation or per-form limit: most likely a spam wave on one form link. The feedback.form_rejected lines carry the organisation id.'
+          runbook_url: docs/runbooks/specs-feedback.md
+      - alert: SpecsFeedbackFormErrors
+        expr: |
+          (
+            sum(increase(http_requests_total{job="nexgile-platform-api",route=~"specs.feedback.public(Form|Submit)",status=~"5.."}[30m]))
+            /
+            sum(increase(http_requests_total{job="nexgile-platform-api",route=~"specs.feedback.public(Form|Submit)"}[30m]))
+          ) > 0.02
+          and
+          sum(increase(http_requests_total{job="nexgile-platform-api",route=~"specs.feedback.public(Form|Submit)"}[30m])) >= 50
+        labels: { severity: ticket, owner: SAG-05, service: nexgile-platform-api }
+        annotations:
+          title: Public feedback form failing
+          summary: 'More than 2% of the public feedback form requests answered 5xx in the last 30 minutes (at least 50 requests).'
+          description: '{{ $value | humanizePercentage }} of the requests of the form page and its posts failed: people outside the organisation cannot send feedback. Member, API and MCP intake are separate routes.'
+          runbook_url: docs/runbooks/specs-feedback.md#form-failing

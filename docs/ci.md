@@ -6,12 +6,11 @@ required, and what only the repository owner can change. Issue FND-02 (#392)
 set this up. The accessibility and performance budgets the jobs check are in
 [`docs/quality.md`](quality.md); releases are in [`docs/release.md`](release.md).
 
-> **Status (2026-11-29).** GitHub Actions does not start any job in this
-> repository: every run ends in about 2 seconds with "The job was not started
-> because recent account payments have failed or your spending limit needs to be
-> increased". Until the owner fixes billing (see [Owner actions](#owner-actions)),
-> the numbers marked *pending* below have not been measured on GitHub, and the
-> local runs described here are the only gate.
+> **Status (2026-12-03).** GitHub Actions runs again since 30 November (the owner
+> fixed billing). The numbers still marked *pending* below have not been measured on
+> GitHub yet. The organisation's plan is **GitHub Team** (the owner's decision of
+> 2 December on FND-02, #392); until Aryan buys it, nothing is required (see
+> [Required checks](#required-checks)).
 
 ## Workflows at a glance
 
@@ -21,6 +20,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
+| Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
 | Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`, DSK-15), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
 | Rollout | `rollout.yml` | by hand only (inputs `version`, `percent`, `point_latest_to`, `channel`, `edition`) | `rollout`: raises, halts (0) or takes back (`point_latest_to`) a release on the live feed with `scripts/release/rollout.ts`, in the `release` environment and concurrency group, within 10 minutes (DSK-05); see `docs/release.md` "Staged rollout" and "A bad release" |
 | Update end-to-end | `update-e2e.yml` | after each release candidate (started by Release), by hand (inputs `signed`, `wrong_publisher`, `only`) | `plan` (the runners, `scripts/release/update-e2e.ts`); `update` on `macos-15`, `macos-15-intel`, `windows-latest` and `windows-11-arm`: builds A and B (signed; B's `SHA256SUMS` signed with a throwaway update key A trusts, DSK-15), installs A and runs `installed-package.e2e.ts` to update it to B (DSK-05); see `docs/release.md` "Update tests on macOS and Windows" |
@@ -35,7 +35,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Cloud conformance clean-up | `cloud-conformance-clean-up.yml` | daily 06:17 UTC, by hand (inputs `cloud`, `dry_run`) | `clean-up`, one job per cloud in the `conformance` environment and in the conformance job's concurrency group: keeps the account's budget, then deletes what conformance runs left once their `nexgile:expires` has passed (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#the-clean-up-job) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
-`issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
+`issues: write` and `actions: read` instead; Flag expiry and Runbook review add `issues: write`; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
 and `update-e2e` has only `actions: write`, to start Update end-to-end; the jobs of Cloud conformance and its clean-up add `id-token: write`, the
 only jobs that ask for an OIDC token, to log in to the clouds without a stored key) and every job has a
@@ -70,13 +70,19 @@ to `main` a group of its own commit and runs every one of them.
 
 ## Tests (`test.yml`)
 
+Each job that installs packages (`unit`, `e2e-build`, `e2e`) gives `bun install --frozen-lockfile` 10 minutes and,
+when that try fails or runs out, a second one: Bun 1.3.10's install has hung at "Resolving dependencies" until the
+job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 47039238647).
+
 - **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 60 minutes,
   `fail-fast: false`): uv (for the Office export tools), then `bun run test`, which
   builds the Pi agent bundle, runs `bun test` and then
   `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
-  test ./<file>` process). The macOS and Windows jobs have
-  `continue-on-error: true` until DSK-12 (macOS) and DSK-06 (Windows) fix the
-  OS-specific failures. When the job fails it lists the failing test files in
+  test ./<file>` process). The Linux and macOS jobs fail the run (macOS since
+  3 Dec 2026, after three runs in a row passed, DSK-12); the Windows job has
+  `continue-on-error: true` until DSK-06 is done and CI runs a Bun newer than
+  1.3.10, which crashes there partway through the suite. When the job fails it
+  lists the failing test files in
   the job summary and uploads them (`unit-failures-<os>`, 14 days), using
   `scripts/ci/failing-test-files.ts` on the saved output. A run started by hand
   with the **unit-os** input (`macos-15-intel` for DSK-12's Intel run,
@@ -304,7 +310,7 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
 | The cloud runner's Git credential socket (`credential-socket.test.ts`, the `Checkouts` tests of `checkouts.test.ts`) | A Unix socket that the runner's helper scripts reach by its path; the runner runs only in its Linux image |
-| `port-router.test.ts` "with the real bridge script"; the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp` |
+| `port-router.test.ts` (the router and `connectThroughInbound` against fake bridges, and "with the real bridge script"); the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp`. The router connects only to a path `lstat()` reports as a socket (RUN-22), which a Unix socket on Windows is not |
 | The Chromium tests that use `test-browser.ts` (in `packages/shared`, `packages/server-core`, `packages/ui` and the desktop app), `packages/ui`'s `browser-sandbox.ts` (its Markdown, SVG, icon and preview checks), `mount.browser.test.ts`, the web app's `crash-fallback.browser.test.ts`, browser-host's `browser-features.integration.test.ts` and the journeys' `run-journeys-sandbox.test.ts` | Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout; the launch now fails at once and those tests return early, as where no Chromium is installed. The app draws its pages in Electron's Chromium |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
@@ -364,8 +370,8 @@ frame, the hung one too (#555). The app now starts with `SubframeProcessShutdown
 ## macOS (DSK-12)
 
 The `unit` job (every pull request and push) and the e2e shards (nightly on `main` and by hand, see
-[Tests](#tests-testyml)) run on `macos-latest` (Apple silicon); until DSK-12 is done the macOS unit job
-has `continue-on-error`. **Push or nightly** (DSK-12 step 8): macOS end-to-end runs nightly, because required
+[Tests](#tests-testyml)) run on `macos-latest` (Apple silicon); since 3 Dec 2026 a macOS unit failure fails
+the run as a Linux one does. **Push or nightly** (DSK-12 step 8): macOS end-to-end runs nightly, because required
 checks are not available on the current plan (see [Required checks](#required-checks)) and a run of the macOS
 shards costs about $22 against about $7 for everything else in a Tests run; a macOS regression in end-to-end
 shows up in Main health the morning after the push, and a pull request that touches macOS code can run it by
@@ -425,10 +431,13 @@ on Linux):
 | The desktop part of `computer-use.e2e.ts` | Needs Accessibility and Screen Recording granted: by hand with `NEXGILE_E2E_COMPUTER_USE=1` |
 
 **The Intel Mac** (`unit-os=macos-15-intel`, DSK-12 step 7, #560) is about a third slower than the runners of
-every push. `hostile`, `raw-html-policy` and `doc-contents` double their time limit on macOS x64; `checks-timing`
+every push. `hostile` and `doc-contents` double their time limit on macOS x64; `checks-timing`
 (SPC-08's limit for the Linux runner) doubles it on every macOS runner, since the Apple silicon runner's p50 has
 been anywhere from 62 to 129 ms from one run to the next, and measures a round over the limit again, at most three
-rounds. The tests with heavy work (the Pi bundle build, reading the Claude CLI binary, the main
+rounds. The Apple silicon runner shares its machine too, so on every macOS runner `raw-html-policy` and SPC-06's
+512 KB compare double their limit (2.04 ms and 306 ms measured), the cloud secret protector's 1 MB store gets
+three times its 10 ms (1 to 14.7 ms from one run to the next), and `auto-resolve.test.ts` waits 30 s as on Windows
+(a test that takes 1 to 2 s once passed 5 s). The tests with heavy work (the Pi bundle build, reading the Claude CLI binary, the main
 process's imports, the codebase index's watcher) name a timeout past Bun's 5 s. The TLS tests with a private
 authority (`client-tls.test.ts`, `call-runner.test.ts`) make their certificates from a configuration file of
 their own: with the system's configuration and `-addext`, the Intel image's `openssl` (OpenSSL 1.1.1 in
@@ -659,14 +668,25 @@ for one day; to merge them yourself, download them into one folder and run
 Required status checks on a private repository need GitHub Team or Enterprise
 Cloud for this organisation (the branch-protection and rulesets APIs answer 403
 "Upgrade to GitHub Pro or make this repository public to enable this feature").
-**Today nothing is required**; Main health is the signal instead.
+**The plan is GitHub Team** (the owner's decision on
+[FND-02](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/392#issuecomment-7363074082),
+2 December 2026); buying it is Aryan's. **Until then nothing is required**, and
+Main health is the signal.
 
-If the owner enables them, require these on `main` once DSK-11 has made them
-pass (pick them by the names GitHub lists in the branch rule):
+Once Team is on, Aryan adds a branch ruleset on `main` (Settings → Rules →
+Rulesets → New branch ruleset, target `main`, "Require status checks to pass")
+that requires these checks, picked by the names GitHub lists:
 
 - `Validate / validate` and `Validate / lint`
 - `Tests / Unit tests (ubuntu-latest)`
 - `Tests / End-to-end (ubuntu-latest, shard 1/8)` to `shard 8/8`
+
+Team also gives the two other rulesets this plan relies on: the promotion pull
+request of OPS-03 (`deploy/promotions/**` needs Aryan's review, see
+[`docs/cloud/deploy.md`](cloud/deploy.md)) and the `v*` tag ruleset of the
+`release` environment (DSK-04, see [`docs/release.md`](release.md#owner-checklist)).
+Environment required reviewers on a private repository need Enterprise, which is
+not bought, so no workflow relies on them.
 
 The Windows and macOS jobs become required when DSK-06 and DSK-12 are done; on macOS that is the unit job
 only, since macOS end-to-end runs nightly, not on pull requests (DSK-12 step 8).
@@ -682,13 +702,12 @@ the web app, the API image and the runner image against
 These need the organisation's billing or admin rights (Aryan or a billing
 manager):
 
-1. **Let Actions start.** Organisation settings → Billing and plans: fix the
-   failed payment or raise the Actions spending limit. Then
-   `gh workflow run validate.yml --ref main` and check that the job lists its
-   steps and runs for more than a minute.
-2. **Choose the plan for required checks:** upgrade to GitHub Team or
-   Enterprise Cloud, make the repository public, or accept no enforcement.
-   Record the choice on FND-02 (#392).
+1. **Keep Actions running.** Organisation settings → Billing and plans: keep the
+   payment and the Actions spending limit current (in November a failed payment
+   stopped every job; **Cost** below is what a run uses).
+2. **Buy GitHub Team** for the organisation (chosen on FND-02, #392), then add
+   the ruleset of [Required checks](#required-checks) and record on #392 that it
+   is on.
 3. **Security (OPS-05, #481):** say which licences the organisation has.
    With GitHub Secret Protection, turn on secret scanning and push protection
    (Settings → Advanced Security); gitleaks runs either way. With GitHub Code

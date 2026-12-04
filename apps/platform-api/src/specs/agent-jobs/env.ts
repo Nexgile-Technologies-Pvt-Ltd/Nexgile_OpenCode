@@ -2,6 +2,8 @@
 import { codeIndexEnvOf } from '../../code-index/env.ts'
 import { searchCodeAcross } from '../../code-index/search.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { createAgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
+import { createPgKnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { specsCheckOf } from '../authz.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { dailyCostRefusedOrgs } from './limits.ts'
@@ -23,6 +25,11 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     runnerCalls: deps.runnerCalls,
     // SAG-07: design drafts carry code snippets from the agent workspace's index
     searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input),
+    // SAG-02: draft and refine jobs carry knowledge snippets, as the person who asked
+    searchKnowledge: createAgentKnowledgeSearch({
+      retriever: createPgKnowledgeRetriever({ route: 'agent', seconds: m.knowledgeSearchSeconds }),
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+    }),
     runners: deps.runners,
     suggestions: suggestionsEnv(deps),
     checkSpecs: specsCheckOf(deps),

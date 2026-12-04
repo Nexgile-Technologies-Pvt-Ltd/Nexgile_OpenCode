@@ -17,9 +17,13 @@
  * Windows (Authenticode), one method:
  *   Artifact Signing (formerly Azure Trusted Signing): AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
  *     NEXGILE_AZURE_SIGNING_ENDPOINT, NEXGILE_AZURE_SIGNING_ACCOUNT, NEXGILE_AZURE_SIGNING_PROFILE
+ *   Certificate whose key is in Azure Key Vault Premium (a cloud HSM), signed with AzureSignTool through
+ *     scripts/release/azure-key-vault-sign.cjs: NEXGILE_AZURE_KEY_VAULT_URL, NEXGILE_AZURE_KEY_VAULT_CERTIFICATE,
+ *     AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
  *   Certificate file: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD (.pfx)
- *   Certificate in the Windows certificate store (hardware token, cloud HSM): NEXGILE_WIN_CERT_SHA1
- *   plus, for all three, NEXGILE_WIN_PUBLISHER_NAME: the certificate's subject CN
+ *   Certificate in the Windows certificate store (hardware token on a self-hosted runner): NEXGILE_WIN_CERT_SHA1
+ *   plus, for every method, NEXGILE_WIN_PUBLISHER_NAME: the certificate's subject CN, which is the
+ *   company's legal name exactly as the identity validation shows it
  *   (the "Verified publisher" Windows shows, e.g. "Nexgile Technologies Private Limited").
  *   electron-updater also checks downloaded updates are signed by this publisher.
  *
@@ -29,7 +33,12 @@
  *   NEXGILE_LINUX_GPG_PASSPHRASE   its passphrase, if any
  */
 
+import { fileURLToPath } from 'node:url'
+
 export type Env = Record<string, string | undefined>
+
+/** electron-builder's sign hook for the Azure Key Vault method (an absolute path: electron-builder runs in apps/electron) */
+export const AZURE_KEY_VAULT_SIGN_HOOK = fileURLToPath(new URL('./azure-key-vault-sign.cjs', import.meta.url))
 export type BuildPlatform = 'darwin' | 'win32' | 'linux'
 
 export interface SigningPlan {
@@ -104,6 +113,7 @@ export function planWindowsSigning(env: Env): SigningPlan {
   const plan: SigningPlan = { platform: 'win32', method: 'unsigned', builderArgs: [], env: {}, missing: [] }
   const publisher = env.NEXGILE_WIN_PUBLISHER_NAME?.trim()
   const azureVars = ['NEXGILE_AZURE_SIGNING_ENDPOINT', 'NEXGILE_AZURE_SIGNING_ACCOUNT', 'NEXGILE_AZURE_SIGNING_PROFILE']
+  const keyVaultVars = ['NEXGILE_AZURE_KEY_VAULT_URL', 'NEXGILE_AZURE_KEY_VAULT_CERTIFICATE']
 
   if (azureVars.some(name => has(env, name))) {
     plan.method = 'azure-trusted-signing'
@@ -117,6 +127,17 @@ export function planWindowsSigning(env: Env): SigningPlan {
       `-c.win.azureSignOptions.certificateProfileName=${env.NEXGILE_AZURE_SIGNING_PROFILE?.trim() ?? ''}`,
     )
     if (publisher) plan.builderArgs.push(`-c.win.azureSignOptions.publisherName=${publisher}`)
+  } else if (keyVaultVars.some(name => has(env, name))) {
+    // The key never leaves the HSM: AzureSignTool sends Key Vault the file's digest to sign. electron-builder
+    // calls the hook once per file, with SHA-256 only (a SHA-1 signature would be a second Key Vault call
+    // that Windows no longer needs).
+    plan.method = 'azure-key-vault'
+    plan.missing.push(...unset(env, [...keyVaultVars, 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET']))
+    plan.builderArgs.push(
+      `-c.win.signtoolOptions.sign=${AZURE_KEY_VAULT_SIGN_HOOK}`,
+      '-c.win.signtoolOptions.signingHashAlgorithms=sha256',
+    )
+    if (publisher) plan.builderArgs.push(`-c.win.signtoolOptions.publisherName=${publisher}`)
   } else if (has(env, 'WIN_CSC_LINK')) {
     plan.method = 'certificate-file'
     if (!has(env, 'WIN_CSC_KEY_PASSWORD')) plan.missing.push('WIN_CSC_KEY_PASSWORD')
@@ -126,11 +147,11 @@ export function planWindowsSigning(env: Env): SigningPlan {
     plan.builderArgs.push(`-c.win.signtoolOptions.certificateSha1=${env.NEXGILE_WIN_CERT_SHA1!.trim()}`)
     if (publisher) plan.builderArgs.push(`-c.win.signtoolOptions.publisherName=${publisher}`)
   } else {
-    plan.missing.push('a Windows signing method: Artifact Signing, formerly Azure Trusted Signing (NEXGILE_AZURE_SIGNING_*), WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD, or NEXGILE_WIN_CERT_SHA1')
+    plan.missing.push('a Windows signing method: Artifact Signing, formerly Azure Trusted Signing (NEXGILE_AZURE_SIGNING_*), a certificate in Azure Key Vault (NEXGILE_AZURE_KEY_VAULT_*), WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD, or NEXGILE_WIN_CERT_SHA1')
   }
 
   if (publisher) plan.publisher = publisher
-  else plan.missing.push('NEXGILE_WIN_PUBLISHER_NAME (the signing certificate\'s subject CN)')
+  else plan.missing.push('NEXGILE_WIN_PUBLISHER_NAME (the signing certificate\'s subject CN: the company\'s legal name as the identity validation shows it)')
   return plan
 }
 

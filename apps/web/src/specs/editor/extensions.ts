@@ -4,13 +4,17 @@
  * on SPC-15's own nodes, so the schema stays the server's.
  *
  * - Node views: task lines (`nodes/SpecTaskItemView.ts`), meta lines as chips and detail lines (`nodes/SpecMetaChip.ts`), raw blocks and
- *   front matter as monospace text (`nodes/RawBlockView.ts`).
+ *   front matter as monospace text (`nodes/RawBlockView.ts`), ```mermaid fences with their preview (SPC-09,
+ *   `design-docs/MermaidNodeView.ts`).
  * - Keys on task lines (step 5): Enter opens the next task, Tab and Shift+Tab change its level, Mod+Enter changes its
  *   state; Enter on a selected meta chip edits it.
  * - Duplicate task ids after two people pressed Enter at once: a chip "Duplicate id 2.3" with **Use next free id**.
- * - Paste and drop: images and files are dropped (a spec holds text), a paste over 256 KB or one that would take the
- *   document past its limit (`documentByteLimit`: 512 KB, 256 KB for product and steering documents) is refused
- *   (`onRefused`); unsafe links are already refused by SPC-15's link mark.
+ * - Paste and drop: image nodes of pasted HTML are dropped, a paste over 256 KB or one that would take the document past
+ *   its limit (`documentByteLimit`: 512 KB, 256 KB for product and steering documents) is refused (`onRefused`);
+ *   unsafe links are already refused by SPC-15's link mark. With `attachments` (SPC-17), pasted and dropped image files
+ *   and base64 images of pasted HTML are uploaded as attachments of the document (`attachments/image-uploads.ts`) and
+ *   images are drawn by `attachments/image-view.ts` (an attachment loads only once it is known to be this project's);
+ *   without it, dropped files are ignored.
  * - Front matter of product and steering documents changes only through the Front matter panel (SPC-08 step 3,
  *   `product-docs/front-matter-guard.ts`): a local edit that would change it is refused (`onRefused('frontMatter')`).
  * - Collaboration on SPC-15's `SPEC_COLLAB_FIELD` with the CRDT's undo (each person undoes only their own changes) and
@@ -38,9 +42,16 @@ import { createTextBlockView } from './nodes/RawBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteRefusal } from './status'
-import { cycleTaskState, duplicateTasks, enterInTask, indentTask, taskLineAtSelection, useNextFreeId } from './task-ids'
+import { cycleTaskState, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
+import { imageUploadsPlugin } from './attachments/image-uploads'
+import { createImageView } from './attachments/image-view'
+import type { AttachmentUploadDeps } from './attachments/upload'
+import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
+import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
+import { searchHighlightPlugin } from '../search/jump'
+import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -57,12 +68,23 @@ export interface SpecEditorSetup {
   onInvalidContent?: (error: Error) => void
   /** The document's id, for Insert EARS criterion's `/` entry (SPC-08); without it there is none. */
   documentId?: string
+  /** SPC-17: images are uploaded to the document and attachment images checked before they load. */
+  attachments?: SpecEditorAttachments
+}
+
+export interface SpecEditorAttachments {
+  orgId: string
+  projectId: string
+  documentId: string
+  deps: AttachmentUploadDeps
+  /** A sentence (an i18n key) to show and say aloud: a dropped or pasted file that is not an image. */
+  onMessage?: (key: string) => void
 }
 
 export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
 
 /** SPC-15's extensions with the page's node views on its own nodes. */
-function withNodeViews(kind: SpecDocumentKind, t: Translate): AnyExtension[] {
+function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments): AnyExtension[] {
   return specEditorExtensions(kind).map(extension => {
     switch (extension.name) {
       case N.specTaskItem:
@@ -81,9 +103,19 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate): AnyExtension[] {
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('raw-block', node, view, t),
         })
+      case N.specCodeBlock:
+        // SPC-09: a ```mermaid fence previews beside its source; other fences keep the schema's own `pre` (null)
+        return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
+          addNodeView: () => ({ node }: { node: ProseMirrorNode }) => createCodeBlockView(node, t),
+        })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('front-matter', node, view, t),
+        })
+      case N.image:
+        if (!attachments) return extension
+        return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
+          addNodeView: () => ({ node }: { node: ProseMirrorNode }) => createImageView(node, { orgId: attachments.orgId, projectId: attachments.projectId, t, client: attachments.deps.client }),
         })
       default:
         return extension
@@ -91,10 +123,24 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate): AnyExtension[] {
   })
 }
 
-/** Enter, Tab, Shift+Tab and Mod+Enter on task lines; Enter on a selected meta chip. */
+/**
+ * Enter, Tab, Shift+Tab and Mod+Enter on task lines; Enter on a selected meta chip; `- [ ]` and a space starting a task.
+ * In Suggesting, SPC-04's plugins come first and take every typed character, so a task is started in Editing only.
+ */
 const SpecTaskKeys = Extension.create({
   name: 'specTaskKeys',
   priority: 1000,
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    return [
+      new Plugin({
+        key: new PluginKey('specTaskStart'),
+        props: {
+          handleTextInput: (view, from, to, text) => editor.isEditable && !view.composing && startTaskAt(view.state, view.dispatch, from, to, text),
+        },
+      }),
+    ]
+  },
   addKeyboardShortcuts() {
     const editable = () => this.editor.isEditable
     return {
@@ -196,7 +242,7 @@ function documentBytes(doc: ProseMirrorNode): number {
 
 const pasteGuardKey = new PluginKey('specPasteGuard')
 
-function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: number): Plugin {
+function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: number, uploads: boolean): Plugin {
   return new Plugin({
     key: pasteGuardKey,
     props: {
@@ -210,8 +256,8 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: num
         return true
       },
       handleDrop(_view, event) {
-        // files (images, PDFs) are not part of a spec's text
-        return (event.dataTransfer?.files?.length ?? 0) > 0
+        // files are not part of a spec's text: images go to the upload plugin when there is one, the rest is ignored
+        return !uploads && (event.dataTransfer?.files?.length ?? 0) > 0
       },
     },
   })
@@ -304,7 +350,7 @@ export class LineBreaksAsText extends DOMParser {
   }
 }
 
-const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'documentId'>) =>
+const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'documentId' | 'attachments'>) =>
   Extension.create({
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
@@ -315,8 +361,15 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // redraws the whole document.
         checkDecorationsPlugin(),
         ...(setup.kind === 'requirements' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId)] : []),
+        // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
+        linkStatusPlugin(setup.kind, setup.t),
+        ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
+        // SPC-14: the highlight of an opened search result (empty until one is opened)
+        searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
-        pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind)),
+        pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind), setup.attachments !== undefined),
+        // after the guard: a paste too large is refused before any image of it is uploaded
+        ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
@@ -350,7 +403,7 @@ export function renderSelection(user: Record<string, unknown>): { nodeName: stri
 /** Everything the page's editor runs with. */
 export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   return [
-    ...withNodeViews(setup.kind, setup.t),
+    ...withNodeViews(setup.kind, setup.t, setup.attachments),
     SpecTaskKeys,
     SpecPageBehaviour(setup),
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),

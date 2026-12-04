@@ -1,0 +1,419 @@
+/**
+ * One automation, `/o/:orgSlug/specs/:projectKey/automations/<id>` (or `/new`), SAG-04 step 8:
+ *
+ * - its state, who it runs as and, while someone is asked to press Take over, who; that member gets **Take over**
+ *   here (the project's other managers see who is asked);
+ * - Turn on or off (Turn on also ends a pause), Run now (the run shows in the history at once) and Delete (asked once more inline: no browser
+ *   dialog), for the project's Editors, Admins and Owners;
+ * - the editor (`AutomationForm`), checked before it is sent; a problem the server names goes under its field;
+ * - the run history, newest first, filtered by status, read again every 5 seconds while a run is going; each run
+ *   opens its detail page.
+ *
+ * While the organisation's automations are paused, the banner says so on this page too.
+ */
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
+import { useSession } from '../../shell/session'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { automationPath, automationRunPath, automationsPath } from '../paths'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { AutomationForm, type FormPerson } from './AutomationForm'
+import { automationProblem, AUTOMATIONS_POLL_MS, bodyOf, browserTimezone, draftOf, isTurnedOn, mayTakeOver, rightsOf, RUN_STATUS_KEYS, runIsGoing, RUNS_PAGE_SIZE, triggerWords, type AutomationDraft, type DraftField } from './model'
+import { PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
+
+// ── the header: state, run-as, Take over and the controls ───────────────────
+
+export interface AutomationControlsProps {
+  automation: Automation
+  canManage: boolean
+  /** The signed-in person may press Take over. */
+  canTakeOver: boolean
+  confirmingDelete: boolean
+  busy: boolean
+  now: number
+  onToggle(): void
+  onRunNow(): void
+  onTakeOver(): void
+  onAskDelete(): void
+  onDelete(): void
+  onCancelDelete(): void
+}
+
+export function AutomationControls(p: AutomationControlsProps) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const a = p.automation
+  const deleted = t('specs.automations.person.deleted')
+  // a paused automation is still enabled: Turn on ends the pause
+  const on = isTurnedOn(a)
+  return (
+    <section className="flex flex-col gap-3 rounded-md border border-border p-4" aria-label={t('specs.automations.detail.label')} data-automation-controls="">
+      <div className="flex flex-wrap items-center gap-2">
+        <StateBadge automation={a} />
+        <span className="text-label-sm" data-automation-run-as="">
+          {a.runAs ? t('specs.automations.detail.runAs', { person: a.runAs.name ?? deleted }) : t('specs.automations.runAs.nobody')}
+        </span>
+        {a.nextRunAt && a.state === 'active' && <span className="text-label-sm text-foreground/70" data-automation-next="">{t('specs.automations.list.nextRun', { when: relativeTime(a.nextRunAt, p.now, locale) ?? a.nextRunAt })}</span>}
+      </div>
+      {a.pendingRunAs && (
+        <Notice tone="info">
+          <span className="flex flex-wrap items-center gap-2" data-automation-pending={a.pendingRunAs.userId}>
+            {p.canTakeOver ? t('specs.automations.detail.askedYou') : t('specs.automations.detail.pending', { person: a.pendingRunAs.name ?? deleted })}
+            {p.canTakeOver && (
+              <PrimaryButton disabled={p.busy} onClick={p.onTakeOver} data-automation-take-over="">
+                {t('specs.automations.detail.takeOver')}
+              </PrimaryButton>
+            )}
+          </span>
+        </Notice>
+      )}
+      {p.canManage && (
+        <div className="flex flex-wrap items-center gap-2">
+          <SecondaryButton disabled={p.busy} onClick={p.onToggle} data-automation-toggle={on ? 'off' : 'on'}>
+            {t(on ? 'specs.automations.detail.turnOff' : 'specs.automations.detail.turnOn')}
+          </SecondaryButton>
+          <SecondaryButton disabled={p.busy} onClick={p.onRunNow} data-automation-run-now="">
+            {t('specs.automations.detail.runNow')}
+          </SecondaryButton>
+          {!p.confirmingDelete ? (
+            <DangerButton disabled={p.busy} onClick={p.onAskDelete} data-automation-delete="">
+              {t('specs.automations.detail.delete')}
+            </DangerButton>
+          ) : (
+            <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.automations.detail.deleteConfirm', { name: a.name })}>
+              <span className="text-label-sm">{t('specs.automations.detail.deleteConfirm', { name: a.name })}</span>
+              <DangerButton disabled={p.busy} onClick={p.onDelete} data-automation-delete-confirm="">
+                {t('specs.automations.detail.deleteYes')}
+              </DangerButton>
+              <SecondaryButton disabled={p.busy} onClick={p.onCancelDelete}>
+                {t('common.cancel')}
+              </SecondaryButton>
+            </span>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+// ── the run history ─────────────────────────────────────────────────────────
+
+export interface RunHistoryProps {
+  orgSlug: string
+  projectKey: string
+  runs: readonly AutomationRun[]
+  status: AutomationRunStatus | ''
+  hasMore: boolean
+  busy: boolean
+  now: number
+  onStatus(status: AutomationRunStatus | ''): void
+  onMore(): void
+}
+
+export function RunHistory(p: RunHistoryProps) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-automation-runs="">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.automations.runs.title')}</h2>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{t('specs.automations.runs.filter')}</label>
+          <select id={`${id}-filter`} value={p.status} onChange={(e) => p.onStatus(e.target.value as AutomationRunStatus | '')} className="h-9 rounded-md border border-border bg-background px-3 text-label-sm" data-automation-runs-filter="">
+            <option value="">{t('specs.automations.runs.all')}</option>
+            {AUTOMATION_RUN_STATUSES.map((s) => (
+              <option key={s} value={s}>{t(RUN_STATUS_KEYS[s])}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {p.runs.length === 0 ? (
+        <p className="text-label-sm text-foreground/70" data-automation-runs-empty="">{t('specs.automations.runs.empty')}</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-md border border-border" data-automation-runs-list="">
+          {p.runs.map((run) => (
+            <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-label-sm" data-automation-run={run.id}>
+              <RunStatusBadge status={run.status} />
+              <ShellLink href={automationRunPath(p.orgSlug, p.projectKey, run.id)} className="underline underline-offset-2" data-automation-run-link="">
+                {t('specs.automations.runs.when', { when: relativeTime(run.createdAt, p.now, locale) ?? run.createdAt })}
+              </ShellLink>
+              <span className="text-foreground/70">{run.requestedBy ? t('specs.automations.runs.byPerson', { person: run.requestedBy.name ?? t('specs.automations.person.deleted') }) : t('specs.automations.runs.byTrigger')}</span>
+              <RunReason run={run} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {p.hasMore && (
+        <SecondaryButton className="self-start" disabled={p.busy} onClick={p.onMore} data-automation-runs-more="">
+          {t('specs.automations.runs.more')}
+        </SecondaryButton>
+      )}
+    </section>
+  )
+}
+
+// ── the page ────────────────────────────────────────────────────────────────
+
+type Loaded = { status: 'loading' } | { status: 'ready'; automation: Automation | null; orgPause: AutomationsPause } | { status: 'error'; error: unknown }
+
+function useProjectChoices(client: SpecsClient, orgId: string, projectId: string) {
+  const [members, setMembers] = useState<FormPerson[]>([])
+  const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
+  const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
+  useEffect(() => {
+    let live = true
+    const params = { orgId, projectId }
+    client.call('specs.members.list', { params, query: { limit: 100 } }).then(
+      (page) => live && setMembers(page.items.filter((m) => m.role !== 'viewer').map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+      () => undefined,
+    )
+    client.call('specs.specs.list', { params, query: { limit: 100 } }).then(
+      (page) => live && setSpecs(page.items.map((s) => ({ id: s.id, title: s.title }))),
+      () => undefined,
+    )
+    client.call('specs.repositories.list', { params, query: { limit: 100 } }).then(
+      (page) => live && setRepositories(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName }))),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, orgId, projectId])
+  return { members, specs, repositories }
+}
+
+function AutomationScreen({ org, project, automationId, client }: { org: CurrentOrg; project: SpecProjectDetail; automationId: string | null; client: SpecsClient }) {
+  const { t, i18n } = useTranslation()
+  const { session } = useSession()
+  const me = session?.user.id ?? ''
+  const rights = rightsOf(project.myRole)
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  const [draft, setDraft] = useState<AutomationDraft | null>(null)
+  const [fields, setFields] = useState<DraftField[]>([])
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [runs, setRuns] = useState<{ items: AutomationRun[]; nextCursor: string | null }>({ items: [], nextCursor: null })
+  const [status, setStatus] = useState<AutomationRunStatus | ''>('')
+  const choices = useProjectChoices(client, org.orgId, project.id)
+  const automation = loaded.status === 'ready' ? loaded.automation : null
+
+  const load = useCallback(async () => {
+    if (automationId === null) {
+      try {
+        const state = await client.call('specs.automations.pauseState', { params: { orgId: org.orgId } })
+        setLoaded({ status: 'ready', automation: null, orgPause: state.orgPause })
+      } catch {
+        setLoaded({ status: 'ready', automation: null, orgPause: null })
+      }
+      return
+    }
+    try {
+      const answer = await client.call('specs.automations.get', { params: { orgId: org.orgId, automationId } })
+      if (answer.automation.projectId !== project.id) throw Object.assign(new Error('not found'), { status: 404, code: 'not_found' })
+      setLoaded({ status: 'ready', automation: answer.automation, orgPause: answer.orgPause })
+    } catch (error) {
+      setLoaded({ status: 'error', error })
+    }
+  }, [automationId, client, org.orgId, project.id])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  // the form starts from what was read (and again after a save)
+  const draftSource = loaded.status === 'ready' ? loaded.automation : undefined
+  useEffect(() => {
+    if (draftSource === undefined) return
+    if (draftSource === null && !me) return
+    setDraft(draftOf(draftSource, me, browserTimezone()))
+  }, [draftSource, me])
+
+  const loadRuns = useCallback(
+    async (more: string | null) => {
+      if (!automationId) return
+      const page = await client.call('specs.automations.runs', { params: { orgId: org.orgId, automationId }, query: { limit: RUNS_PAGE_SIZE, ...(status ? { status } : {}), ...(more ? { cursor: more } : {}) } })
+      setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : { items: page.items, nextCursor: page.nextCursor }))
+    },
+    [automationId, client, org.orgId, status],
+  )
+  useEffect(() => {
+    void loadRuns(null).catch(() => undefined)
+  }, [loadRuns])
+  const going = runs.items.some(runIsGoing)
+  useEffect(() => {
+    if (!going) return
+    const timer = setInterval(() => {
+      void loadRuns(null).catch(() => undefined)
+      void load()
+    }, AUTOMATIONS_POLL_MS)
+    return () => clearInterval(timer)
+  }, [going, load, loadRuns])
+
+  const act = async (op: () => Promise<void>) => {
+    setBusy(true)
+    setProblem(null)
+    setSaved(null)
+    try {
+      await op()
+    } catch (error) {
+      const found = automationProblem(error)
+      setProblem(found)
+      if (found.draftField) setFields([found.draftField])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const replace = (a: Automation, orgPause: AutomationsPause) => setLoaded({ status: 'ready', automation: a, orgPause })
+
+  const save = () =>
+    void act(async () => {
+      if (!draft) return
+      const checked = bodyOf(draft)
+      if (!checked.ok) {
+        setFields(checked.fields)
+        setProblem({ key: 'specs.automations.editor.fix' })
+        document.querySelector<HTMLElement>(`[data-automation-field="${checked.fields[0]}"]`)?.focus()
+        return
+      }
+      setFields([])
+      if (automation === null) {
+        const answer = await client.call('specs.automations.create', {
+          params: { orgId: org.orgId, projectId: project.id },
+          body: { ...checked.body, enabled: true, ...(draft.runAsUserId && draft.runAsUserId !== me ? { runAsUserId: draft.runAsUserId } : {}) },
+        }, { idempotencyKey: createIdempotencyKey() })
+        navigateShell(automationPath(org.slug, project.key, answer.automation.id))
+        return
+      }
+      const runAsChanged = draft.runAsUserId !== (automation.pendingRunAs?.userId ?? automation.runAs?.userId ?? '')
+      const answer = await client.call('specs.automations.update', {
+        params: { orgId: org.orgId, automationId: automation.id },
+        body: { ...checked.body, ...(runAsChanged && draft.runAsUserId ? { runAsUserId: draft.runAsUserId } : {}), expectedUpdatedAt: automation.updatedAt },
+      })
+      replace(answer.automation, answer.orgPause)
+      setSaved(answer.automation.pendingRunAs ? 'specs.automations.editor.savedPending' : 'specs.automations.editor.saved')
+    })
+
+  const locale = i18n.language || 'en'
+  const now = Date.now()
+  const title = useMemo(() => (automation ? automation.name : t('specs.automations.editor.newTitle')), [automation, t])
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
+      <div className="flex flex-col gap-4" data-automation-page={automation?.id ?? 'new'}>
+        <ShellLink href={automationsPath(org.slug, project.key)} className="self-start text-label-sm underline underline-offset-2" data-automations-back="">
+          {t('specs.automations.back')}
+        </ShellLink>
+        {loaded.status === 'loading' && <SkeletonRows rows={4} label={t('specs.automations.loading')} />}
+        {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
+        {loaded.status === 'ready' && (
+          <>
+            <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
+            {automation && (
+              <>
+                <p className="text-label-sm" data-automation-summary="">
+                  {(() => {
+                    const w = triggerWords(automation.trigger, locale, (k) => t(k), (id) => choices.repositories.find((r) => r.id === id)?.fullName ?? null)
+                    return t(w.key, w.values)
+                  })()}
+                </p>
+                <AutomationControls
+                  automation={automation}
+                  canManage={rights.canManage}
+                  canTakeOver={mayTakeOver(automation, me)}
+                  confirmingDelete={confirmingDelete}
+                  busy={busy}
+                  now={now}
+                  onToggle={() =>
+                    void act(async () => {
+                      const answer = await client.call(isTurnedOn(automation) ? 'specs.automations.disable' : 'specs.automations.enable', { params: { orgId: org.orgId, automationId: automation.id } })
+                      replace(answer.automation, answer.orgPause)
+                    })
+                  }
+                  onRunNow={() =>
+                    void act(async () => {
+                      await client.call('specs.automations.runNow', { params: { orgId: org.orgId, automationId: automation.id } }, { idempotencyKey: createIdempotencyKey() })
+                      setSaved('specs.automations.detail.runQueued')
+                      await loadRuns(null)
+                    })
+                  }
+                  onTakeOver={() =>
+                    void act(async () => {
+                      const answer = await client.call('specs.automations.acceptRunAs', { params: { orgId: org.orgId, automationId: automation.id } })
+                      replace(answer.automation, answer.orgPause)
+                      setSaved('specs.automations.detail.tookOver')
+                    })
+                  }
+                  onAskDelete={() => setConfirmingDelete(true)}
+                  onCancelDelete={() => setConfirmingDelete(false)}
+                  onDelete={() =>
+                    void act(async () => {
+                      await client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: automation.id } })
+                      navigateShell(automationsPath(org.slug, project.key))
+                    })
+                  }
+                />
+              </>
+            )}
+            {saved && (
+              <p role="status" className="text-label-sm" data-automation-saved="">
+                {t(saved)}
+              </p>
+            )}
+            <SpecsProblemNotice problem={problem} />
+            {draft && (
+              <AutomationForm
+                draft={draft}
+                onChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
+                fields={fields}
+                canManage={rights.canManage}
+                canSetRisky={rights.canSetRisky}
+                members={choices.members}
+                specs={choices.specs}
+                repositories={choices.repositories}
+                busy={busy}
+                isNew={automation === null}
+                onSubmit={save}
+                onCancel={() => {
+                  if (!automation) return navigateShell(automationsPath(org.slug, project.key))
+                  setDraft(draftOf(automation, me, browserTimezone()))
+                  setFields([])
+                  setProblem(null)
+                }}
+              />
+            )}
+            {automation && (
+              <RunHistory
+                orgSlug={org.slug}
+                projectKey={project.key}
+                runs={runs.items}
+                status={status}
+                hasMore={runs.nextCursor !== null}
+                busy={busy}
+                now={now}
+                onStatus={setStatus}
+                onMore={() => void act(() => loadRuns(runs.nextCursor))}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </ProjectFrame>
+  )
+}
+
+export default function AutomationPage({ projectKey, automationId, client = platform }: { projectKey: string; automationId: string | null; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <AutomationScreen key={`${org.orgId}:${project.id}:${automationId ?? 'new'}`} org={org} project={project} automationId={automationId} client={client} />} />
+}

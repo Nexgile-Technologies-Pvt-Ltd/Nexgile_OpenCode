@@ -1,0 +1,45 @@
+/**
+ * SAG-09 step 6's pure parts of the citations: a code link (only to an http(s) host, at the commit the turn read when
+ * it is a full commit id, else the default branch; every path part encoded) and cutting text to the schemas' lengths.
+ */
+import { describe, expect, test } from 'bun:test'
+import { codeUrl, fitText } from '../citations.ts'
+
+const repo = { fullName: 'acme/app', htmlUrl: 'https://github.com/acme/app', defaultBranch: 'main' }
+const COMMIT = '0123456789abcdef0123456789abcdef01234567'
+
+describe('codeUrl', () => {
+  test('the file at the commit the turn read, with its line', () => {
+    expect(codeUrl(repo, 'src/login.ts', 42, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/src/login.ts#L42`)
+  })
+
+  test('without a commit (or with something that is not one): the default branch, else HEAD', () => {
+    expect(codeUrl(repo, 'README.md', null, null)).toBe('https://github.com/acme/app/blob/main/README.md')
+    expect(codeUrl(repo, 'README.md', null, 'main; rm -rf /')).toBe('https://github.com/acme/app/blob/main/README.md')
+    expect(codeUrl({ ...repo, defaultBranch: null }, 'README.md', 3, null)).toBe('https://github.com/acme/app/blob/HEAD/README.md#L3')
+  })
+
+  test('path parts are encoded; a trailing slash of the host address is dropped', () => {
+    expect(codeUrl({ ...repo, htmlUrl: 'https://github.com/acme/app/' }, 'docs/a b/#x?.md', 1, null)).toBe('https://github.com/acme/app/blob/main/docs/a%20b/%23x%3F.md#L1')
+    expect(codeUrl({ ...repo, defaultBranch: 'release/1.0' }, 'a.ts', null, null)).toBe('https://github.com/acme/app/blob/release/1.0/a.ts')
+  })
+
+  test('only http(s) repositories; too long a link is none', () => {
+    expect(codeUrl({ ...repo, htmlUrl: 'javascript:alert(1)' }, 'a.ts', 1, null)).toBeNull()
+    expect(codeUrl({ ...repo, htmlUrl: 'file:///etc' }, 'a.ts', 1, null)).toBeNull()
+    expect(codeUrl({ ...repo, htmlUrl: 'not a url' }, 'a.ts', 1, null)).toBeNull()
+    expect(codeUrl(repo, 'a/'.repeat(1100) + 'b.ts', 1, null)).toBeNull()
+  })
+})
+
+describe('fitText', () => {
+  test('short text is kept; long text is cut to the length', () => {
+    expect(fitText('abc', 3)).toBe('abc')
+    expect(fitText('abcdef', 3)).toBe('abc')
+  })
+
+  test('never in the middle of a surrogate pair', () => {
+    expect(fitText('ab😀', 3)).toBe('ab')
+    expect(fitText('ab😀c', 4)).toBe('ab😀')
+  })
+})

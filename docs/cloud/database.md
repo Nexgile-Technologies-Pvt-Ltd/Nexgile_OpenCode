@@ -285,6 +285,84 @@ The base tables:
   `task_prompt` is kept only until the thread has it (set to null once the run is running or final). Checks: a run has
   an item or a title, never both, and only a task's run has a prompt. `enabled_source_slugs` holds the only sources the
   thread's session may use (an automation's restrictions; null: the session's default). Expand only.
+- `0064_subprocessor_list.sql` (OPS-14) adds two global tables for the email list of subprocessor changes:
+  `subprocessor_subscribers` (an address, when it signed up, when its confirmation was sent and when it was confirmed;
+  an address not confirmed in 7 days is deleted) and `subprocessor_notices` (one row per new subprocessor announced:
+  who, what for, from which date, who sent it and to how many). Neither has a grant for `nexgile_app`: only
+  `Db.system('legal.subprocessor_list')` reaches them ([../legal/publishing.md](../legal/publishing.md)).
+- `0065_drift_checks.sql` (SAG-06) adds to `spec_projects` the project's drift settings (`drift_checks` off or
+  `linked_prs`, `drift_conclusion_on_difference` neutral or failure, `drift_comment`, `drift_fork_prs`, and
+  `drift_settings_updated_by`, the person drift jobs are attributed to, set to null when the person is deleted), and, on
+  the tenant convention with the key `(org_id, id)`, `drift_checks`: one row per pull request head commit checked
+  (unique by repository, number and commit: the GitHub check run's id, the agent job, status, conclusion, a reason
+  code, whether the repository was private, counts, who it is attributed to and the delivery id; never pull request
+  text, file paths or evidence). Rows go with their project, repository and organisation; the job is set to null when
+  the job is deleted. `reported_at` marks when GitHub first showed the completed state (the audit row and metrics are
+  written once). Expand only.
+- `0066_specs_attachments.sql` (SPC-17) adds `spec_attachments` on the tenant convention: one row per image or file
+  attached to a spec document, a comment or a work item (`target_type`, `target_id`, and `document_id` for a document
+  or a comment), with the person's file name (1 to 200 characters, no control character), type, size, SHA-256, the
+  `spec_attachment` object that holds the bytes (`object_id`, set to null when the object goes), its state
+  (`uploading`, `ready`, `refused` with a reason code and, for a secret, the rule's id), an image's width and height,
+  who uploaded it and when it was deleted. Rows go with their project and document; comment and work item rows follow
+  their target through the daily `specs.attachments.sweep` ([apps/platform-api/README.md](../../apps/platform-api/README.md#attachments)); the
+  uploader is set to null when the person is deleted.
+- `0067_feedback.sql` (SAG-05) adds seven tables on the tenant convention with the key `(org_id, id)` where they have an
+  id: `feedback_items` (a project's `FB-<n>` items: title, body, source, who sent it as JSON, flat metadata, status,
+  theme and the item it duplicates; never the sender's IP address), `feedback_themes` (`THM-<n>`: title, description,
+  status), `feedback_counters` (the next FB and THM number of each project, taken with an upsert in the insert's
+  transaction), `feedback_links` (an item or theme to a spec or work item, without a foreign key to the target),
+  `feedback_forms` (a project's public form: its link token, on or off, anonymous or not, the intro text),
+  `feedback_attachments` (PLT-17 objects of class `feedback_attachment` of an item) and `theme_proposals` (what a
+  `group_feedback` agent job proposed for each item, open until a person decides). Everything goes with its project and
+  organisation; a person's ids become null when the person is deleted. Expand only.
+- `0068_feedback_attachments_state.sql` (SAG-05 M2) adds to `feedback_attachments` what the inspection decides:
+  `status` (`uploading` until `feedback.attachments.inspect` has read the bytes, `ready`, or `refused` with
+  `refuse_reason` and, for a credential, the rule's id in `refuse_rule`), an image's `width` and `height`, `ready_at`,
+  and `token_id` (the PLT-14 token of an upload through the API, without a foreign key). Expand only.
+- `0069_feedback_attachments_indexes.sql` (SAG-05 M2, no transaction) builds concurrently the indexes from an object
+  to its attachment, by uploader, and of rows that are not ready (the daily `feedback.attachments.sweep`).
+- `0070_specs_design_docs.sql` (SPC-09) adds to `spec_documents` three columns only a project's system design
+  documents use (a check keeps them null for every other kind): `design_scope` (overview, service or module),
+  `export_path` (the repository file SPC-13 writes, 1 to 400 characters) and `repository_id` (the connected repository
+  it belongs to, set to null when the connection is removed). On the tenant convention with the key `(org_id, id)`,
+  `spec_document_links` holds the links of each document's text (kind, the link as written, the repository path or
+  document it points at, a line anchor, and the status of the last check against the default branch), rebuilt after
+  each new revision, and `spec_document_link_checks` the last check per document (repository, commit, times, a failed
+  try's error code and GitHub status; never paths or file text). Rows go with their document; a link's target document
+  is set to null when that document goes. `0071_specs_design_docs_indexes.sql` builds, concurrently, the unique index
+  of a system design document's export path per repository ([../specs/design-documents.md](../specs/design-documents.md)).
+- `0073_agent_chats.sql` (SAG-09) adds two tables on the tenant convention with the key `(org_id, id)`:
+  `spec_agent_chats` (a person's Ask the agent chat in a project: its title, the document it was started on, and when
+  Delete chat was pressed) and `spec_agent_chat_messages` (the person's questions and the agent's answers: text, status
+  and error code, the citations and proposals of an answer, its cost and the cost it reserved while streaming). A
+  partial unique index keeps one streaming answer per chat. Chats go with their project, organisation and person; the
+  daily `agent_chat.purge` removes deleted and unused ones. It also adds the first-party OAuth client
+  `nexgile-specs-agent` that the internal agent tokens are issued to. Expand only.
+- `0074_automations.sql` (SAG-04) adds three tables on the tenant convention: `automations` (a spec project's cloud
+  automations: name, on or off, the trigger, the action and the restrictions as JSON checked by the handler, the
+  restrictions the run-as person agreed to, the run-as person and when they agreed, the member asked to press Take
+  over, why it is paused, refusals in a row and the next scheduled time; a webhook's secret headers are references to
+  PLT-09 secrets, never values), `automation_runs` (one row per run, also a skipped one: ids and short codes of what
+  fired it, what it was allowed, its status and result, kept 90 days) and `automation_debounce` (a document-edited
+  trigger's quiet period, per automation and document). It adds `automations_paused_at` and `automations_paused_by`
+  to `organizations` (Pause all automations). Everything goes with its project and organisation; a person's ids
+  become null when the person is deleted, after the deletion step `automations.run_as` has paused the automations
+  they ran. Expand only.
+- `0075_specs_search.sql` (SPC-14) adds `spec_search_chunks` on the tenant convention: the search index of Specs, one
+  row per chunk of a document (cut under its headings, with the heading path and where it starts), per comment and per
+  work item, with its text, a sha256 of it, and a stored `tsvector` (heading path weighted A, the text in `english` B
+  and in `simple` C) under a GIN index. Rows go with their project, spec and document through foreign keys; the
+  trigger function `spec_search_forget` removes the rows of a spec, document or comment in the transaction that
+  deletes it (soft deletes too) and of a work item deleted. The table starts empty: `specs:search:reindex`
+  ([../specs/search.md](../specs/search.md)) fills it once on deploy. Expand only.
+- `0076_specs_search_query.sql` (SPC-14) adds the function `spec_search`: the query of the search in Specs, run so the
+  GIN index serves `@@` (under row-level security it cannot, as for SAG-02's `knowledge_search` of 0072). It is
+  `security definer` with a fixed search path, reads only rows whose `org_id` is the calling transaction's
+  `app.org_id`, and only the chunks of the projects its caller names (the ones the person can view, decided before
+  it runs); it ranks them and makes the page's snippets with `ts_headline`. Only `nexgile_app` may call it. It also
+  sets the storage of `spec_search_chunks.tsv` to `main` and of `text` to `external`, so the copy every matched row is
+  ranked on stays in the row (rows written before keep their layout until rewritten). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -10,7 +10,10 @@
  * - An export refused with `repository_changed` goes through after an import ("Keep ours").
  * - A folder `Bad_Name`, a 600 KB file and a symlink are refused (the 600 KB blob is never read) and the rest is
  *   imported: a new spec with the approvals of its `workflow.json` (source `import`); more than 2,000 files is 422.
- * - A steering file with extra front matter keys round-trips through import and export byte for byte.
+ * - A steering file with extra front matter keys round-trips through import and export byte for byte; once imported
+ *   its name is locked (`name_locked`, the exported-document check main.ts registers).
+ * - SPC-09: a system design document is exported to its own path only; another project imports it as a system design
+ *   document (no steering document), and after its front matter loses `kind` the import keeps it one (`kind_from_export`).
  * - A merged pull request of a branch this service did not create changes no sync state.
  * - An apply that stops at a file keeps the files before it, and applying again continues; an applied or discarded
  *   import is 409; an export running is 409 `export_running`; 10 previews an hour.
@@ -21,16 +24,18 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import type { ApiError } from '../../../http/errors.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
 import { startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from '../import.ts'
-import { trySyncLock } from '../store.ts'
+import { registerDocumentExportedCheck, trySyncLock } from '../store.ts'
 import { followPullRequest } from '../webhook.ts'
 import { InMemoryGitHostClient } from './memory-host.ts'
 
@@ -406,12 +411,66 @@ describe('steering documents', () => {
     await apply(imp.id)
     const [doc] = await w.t.admin`select id, kind, name, markdown from spec_documents where project_id = ${m.projectId} and name = 'web' and deleted_at is null`
     expect(doc).toMatchObject({ kind: 'steering', name: 'web', markdown: text })
+    // its name is now its file name in the repository: a rename is 409 name_locked (SPC-08), its title can change
+    const unregister = registerDocumentExportedCheck()
+    try {
+      const actor = { userId: P.owner.userId, source: 'person' as const }
+      const id = (doc as { id: string }).id
+      const renamed = await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, id, { name: 'web-rules' }), { userId: P.owner.userId }).catch((e: unknown) => e)
+      expect((renamed as ApiError).code).toBe('name_locked')
+      expect((await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, id, { title: 'Web rules' }), { userId: P.owner.userId })).title).toBe('Web rules')
+    } finally {
+      unregister()
+    }
 
     const { exportId } = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true } as never })
     await runExport(exportEnv(), A, exportId)
     const [row] = await w.t.admin`select branch, status from spec_exports where id = ${exportId}`
     expect((row as { status: string }).status).toBe('opened')
     expect(host.fileAt((row as { branch: string }).branch, '.nexgile/steering/web.md')).toBe(text)
+  })
+})
+
+describe('system design documents (SPC-09)', () => {
+  test('export then import gives the same system design document and no steering document; once its front matter loses kind, the import keeps it one', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const [auth, gateway] = await w.t.db.withOrg(
+      A,
+      async (tx) => [
+        await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'auth', title: 'Auth service', scope: 'service' }),
+        await createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'system_design', name: 'gateway', title: 'Gateway', scope: 'module', exportPath: 'docs/architecture/gateway.md' }),
+      ],
+      { userId: P.owner.userId },
+    )
+    const text = await markdownOf(auth!.id)
+    expect(text).toContain('kind: system-design\nscope: service\n')
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    // each document is written to its own path and nowhere else
+    expect(host.fileAt('main', '.nexgile/steering/design-auth.md')).toBe(text)
+    expect(host.fileAt('main', 'docs/architecture/gateway.md')).toBe(await markdownOf(gateway!.id))
+    expect(host.pathsAt('main').filter((p) => !p.startsWith('.nexgile/specs/'))).toEqual(['.nexgile/steering/design-auth.md', 'README.md', 'docs/architecture/gateway.md'])
+
+    // another project connected to the same repository imports it as a system design document, not a steering one
+    const other = await newProject()
+    const first = await preview(other)
+    expect(first.files.filter((f) => !f.path.startsWith('.nexgile/specs/')).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'new', 'system_design', null]])
+    await apply(first.id)
+    const made = await w.t.admin`select kind, name, design_scope as scope, export_path as "exportPath", repository_id as "repositoryId", markdown from spec_documents where project_id = ${other.projectId} and spec_id is null and deleted_at is null`
+    expect(made).toEqual([{ kind: 'system_design', name: 'auth', scope: 'service', exportPath: '.nexgile/steering/design-auth.md', repositoryId: other.repositoryId, markdown: text }])
+
+    // the desktop's steering editor rewrites the front matter with its own keys only: the sync state keeps the kind
+    const rewritten = text.replace('kind: system-design\nscope: service\n', '')
+    expect(rewritten).not.toContain('kind:')
+    host.push('main', { '.nexgile/steering/design-auth.md': rewritten })
+    const second = await preview(m)
+    expect(second.files.filter((f) => f.path.startsWith('.nexgile/steering/')).map((f) => [f.path, f.status, f.kind, f.note ?? null])).toEqual([['.nexgile/steering/design-auth.md', 'fast_forward', 'system_design', 'kind_from_export']])
+    await apply(second.id)
+    const kept = await w.t.admin`select id, kind, design_scope as scope, markdown from spec_documents where project_id = ${m.projectId} and spec_id is null and deleted_at is null order by name`
+    expect(kept).toEqual([
+      { id: auth!.id, kind: 'system_design', scope: 'service', markdown: rewritten },
+      { id: gateway!.id, kind: 'system_design', scope: 'module', markdown: await markdownOf(gateway!.id) },
+    ])
   })
 })
 

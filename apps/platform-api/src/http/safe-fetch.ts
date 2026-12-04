@@ -10,10 +10,11 @@
  *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
  * - Redirects are refused (`redirect: 'manual'`) unless the caller allows up to `maxRedirects` of them (HND-06's client
  *   metadata documents allow 3; PLT-06 and PLT-18 allow none). Each hop's URL goes through the same checks, its host
- *   is resolved and checked again, and a hop to another origin drops `Authorization` and `Cookie`. A 303, or a 301
- *   or 302 after a POST, continues as a GET without the body; 307 and 308 keep the method and body.
+ *   is resolved and checked again, and a hop to another origin drops `Authorization`, `Cookie` and the caller's
+ *   `sensitiveHeaders`. A 303, or a 301 or 302 after a POST, continues as a GET without the body; 307 and 308 keep the
+ *   method and body (as the Fetch standard does).
  * - The call is given up after `timeoutMs` (10 s) for all hops together, and the body is read with a cap of `maxBytes`
- *   (5 MiB).
+ *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only).
  *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
@@ -42,11 +43,15 @@ export class SafeFetchError extends Error {
 }
 
 export interface SafeFetchOptions {
-  method?: 'GET' | 'POST' | 'HEAD'
+  method?: 'GET' | 'POST' | 'PUT' | 'HEAD'
   headers?: Record<string, string>
+  /** Header names (any case) also dropped on a hop to another origin, as `Authorization` and `Cookie` are. */
+  sensitiveHeaders?: readonly string[]
   body?: string | Uint8Array
   timeoutMs?: number
   maxBytes?: number
+  /** false: the answer's body is not read (an empty `body`); only its status and headers count. Default true. */
+  readBody?: boolean
   /** Redirects followed, each checked like the first URL: 0 (the default) refuses every redirect; at most 5. */
   maxRedirects?: number
   /** A further check of the host name (lower case, no port). */
@@ -269,9 +274,14 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
       body = undefined
     }
     if (headers && next.origin !== url.origin) {
-      headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !['authorization', 'cookie'].includes(name.toLowerCase())))
+      const dropped = new Set(['authorization', 'cookie', ...(opts.sensitiveHeaders ?? []).map((n) => n.toLowerCase())])
+      headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped.has(name.toLowerCase())))
     }
     url = next
+  }
+  if (opts.readBody === false) {
+    await res.body?.cancel().catch(() => {})
+    return { status: res.status, headers: res.headers, body: new Uint8Array(), text: () => '', json: () => JSON.parse('') as unknown }
   }
   let bytes: Uint8Array
   try {

@@ -1,3 +1,8 @@
+---
+owner: SAG-07
+last_reviewed: 2026-12-02
+alerts: [CodeIndexSearchesFailing]
+---
 # Code searches failing
 
 Status: Proposed with SAG-07 (#397). Alert: `CodeIndexSearchesFailing` (ticket), in
