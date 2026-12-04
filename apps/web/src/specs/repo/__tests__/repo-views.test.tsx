@@ -11,7 +11,7 @@ import type { SpecImport, SpecImportFile, SpecRepoStatus } from '@nexgile/platfo
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
-import { exportOutcome, planChangesSomething, planCounts, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
+import { exportOutcome, exportRequestKeys, importsFrom, planChangesSomething, planCounts, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
 import { StatusRows } from '../RepoSyncStatus'
 import { documentDownloadPath } from '../index'
 
@@ -22,6 +22,7 @@ function status(overrides: Partial<SpecRepoStatus> = {}): SpecRepoStatus {
   return {
     repositoryId: '00000000-0000-4000-8000-000000000301',
     repository: 'acme-dev/specs-demo',
+    provider: 'github',
     defaultBranch: 'main',
     removed: false,
     specsRoot: '.nexgile/specs',
@@ -87,7 +88,7 @@ describe('the status line', () => {
     // a refusal for changed files is said once, by the repository item
     expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'repository_changed' }, changedThere: ['a'] })).map((i) => i.kind)).toEqual(['inSync', 'changedThere'])
     expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'secret_in_export' } }))[1]).toEqual({ kind: 'exportFailed', error: 'secret_in_export' })
-    expect(statusItems(status({ removed: true, changedHere: 2 }))).toEqual([{ kind: 'removed' }])
+    expect(statusItems(status({ removed: true, changedHere: 2 }))).toEqual([{ kind: 'removed', provider: 'github' }])
   })
 
   test('rendered: the pull request links out; Export for editors; Import (and the changed line\'s Import) for admins', () => {
@@ -107,6 +108,28 @@ describe('the status line', () => {
     // a repository gone from GitHub offers nothing
     const gone = render(createElement(StatusRows, { statuses: [status({ removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(gone)).toBe('acme-dev/specs-demo Removed from GitHub')
+  })
+
+  test("RUN-19, a GitLab project: its merge request as !N, no Import (export only), and gone from the GitLab connection", () => {
+    const mr = { id: '00000000-0000-4000-8000-000000000602', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 4, url: 'https://gitlab.example.com/acme/platform/specs/-/merge_requests/4' }, error: null, at: '2026-12-04T09:00:00.000Z' }
+    const row = status({ repository: 'acme/platform/specs', provider: 'gitlab', lastExport: mr, changedThere: ['.nexgile/specs/demo/tasks.md'] })
+    const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(admin)).toBe('acme/platform/specs In sync with main at abc1234 Export MR !4 open Repository changed 1 file since last sync Export')
+    expect(admin).toContain('href="https://gitlab.example.com/acme/platform/specs/-/merge_requests/4"')
+    expect(admin).toContain('data-repo-export="acme/platform/specs"')
+    expect(admin).not.toContain('data-repo-import=')
+    expect(admin).not.toContain('data-repo-status-import')
+    const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'acme/specs', provider: 'gitlab', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(gone)).toBe('acme/specs Removed from the GitLab connection')
+    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, false, false, true])
+  })
+
+  test("RUN-19: an export's request in words by its address: a merge request on GitLab (also under a sub-path), else a pull request", () => {
+    const say = (url: string, n: number) => Object.values(exportRequestKeys(url)).map((k) => en(k, { number: n }))
+    expect(say('https://gitlab.example.com/acme/platform/specs/-/merge_requests/7', 7)).toEqual(['Merge request !7 is open.', 'Merge request !7 is updated with a new commit.', 'Open merge request !7', 'Export MR !7 open'])
+    expect(exportRequestKeys('https://git.example.com/gitlab/acme/specs/-/merge_requests/7').open).toBe('specs.repo.export.openMergeRequest')
+    expect(say('https://github.com/acme-dev/specs-demo/pull/7', 7)).toEqual(['Pull request #7 is open.', 'Pull request #7 is updated with a new commit.', 'Open pull request #7', 'Export PR #7 open'])
+    expect(exportRequestKeys('https://gitlab.example.com/acme/specs/-/merge_requests/x').opened).toBe('specs.repo.export.opened')
   })
 
   test('a document downloads as SPC-01\'s Markdown file', () => {
@@ -135,6 +158,21 @@ describe('refusals', () => {
     expect(repoProblem(err('not_found', { reason: 'base_branch_not_found', branch: 'dev' }, 404))).toEqual({ key: 'specs.repo.errors.baseBranchNotFound', values: { branch: 'dev' } })
     expect(repoProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 600, details: {} })).toEqual({ key: 'specs.repo.errors.rateLimited', values: { minutes: 10 }, retryable: true })
     expect(repoProblem(err('forbidden', {}, 403)).key).toBe('specs.project.errors.forbidden')
+  })
+
+  test("RUN-19, GitLab's reasons: the api scope sentence, the token refused, a refusal, busy (retryable), a project gone from the connection", () => {
+    const scope = repoProblem(err('conflict', { reason: 'api_scope_missing' }))
+    expect(scope).toEqual({ key: 'specs.repo.errors.apiScopeMissing' })
+    expect(en(scope.key)).toBe('This GitLab token cannot open merge requests (needs the api scope).')
+    expect(repoProblem(err('conflict', { reason: 'gitlab_access_unavailable', cause: 'credential_invalid' })).key).toBe('specs.repo.errors.gitlabAccessUnavailable')
+    expect(repoProblem(err('conflict', { reason: 'gitlab_refused', gitlabStatus: 403, endpoint: 'createCommit' })).key).toBe('specs.repo.errors.gitlabRefused')
+    expect(repoProblem(err('unavailable', { reason: 'gitlab_unavailable', gitlabStatus: 502 }, 503))).toEqual({ key: 'specs.repo.errors.gitlabUnavailable', retryable: true })
+    expect(repoProblem(err('unavailable', { reason: 'gitlab_rate_limited', gitlabStatus: 429 }, 503))).toEqual({ key: 'specs.repo.errors.gitlabUnavailable', retryable: true })
+    expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'gitlab' })).key).toBe('specs.repo.errors.repositoryRemovedGitLab')
+    expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'github' })).key).toBe('specs.repo.errors.repositoryRemoved')
+    expect(repoProblem(err('conflict', { reason: 'repository_removed' })).key).toBe('specs.repo.errors.repositoryRemoved')
+    // a failed export read back says the same
+    expect(exportOutcome({ id: 'x', projectId: 'p', repositoryId: 'r', repository: 'acme/specs', specIds: [], includeProjectDocuments: false, baseBranch: 'main', branch: null, commitSha: null, step: 'queued', files: [], findings: [], createdBy: null, createdAt: '', updatedAt: '', finishedAt: null, status: 'failed', pullRequest: null, error: 'conflict', errorDetails: { reason: 'api_scope_missing', step: 'queued' } })).toEqual({ kind: 'failed', problem: { key: 'specs.repo.errors.apiScopeMissing' } })
   })
 
   test('an export read back: running, its pull request, or why it failed', () => {

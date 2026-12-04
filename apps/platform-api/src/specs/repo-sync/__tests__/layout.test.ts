@@ -100,6 +100,9 @@ describe('the layout', () => {
 
   test('a root outside the allowed shapes is refused before anything is written', () => {
     expect(() => layoutOf({ specsRoot: '.github/workflows', steeringRoot: '.nexgile/steering' }, [feature()], [])).toThrow(ApiError)
+    // RUN-19: GitLab reads .gitlab/ (CI includes, templates, CODEOWNERS)
+    expect(() => layoutOf({ specsRoot: '.gitlab/specs', steeringRoot: '.nexgile/steering' }, [feature()], [])).toThrow(ApiError)
+    expect(() => layoutOf({ specsRoot: '.nexgile/specs', steeringRoot: '.GitLab/steering' }, [feature()], [{ ...doc('d', 'steering', '# S\n', 's') }])).toThrow(ApiError)
   })
 })
 

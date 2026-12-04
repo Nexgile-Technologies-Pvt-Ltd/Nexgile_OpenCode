@@ -46,7 +46,7 @@ import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
-export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'platform_call'
+export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'platform_call'
 export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse'
 /** Who asked a workspace to run, for its `workspace.started` row. */
 export type StartActor = { type: AuditActorType; id: string | null }
