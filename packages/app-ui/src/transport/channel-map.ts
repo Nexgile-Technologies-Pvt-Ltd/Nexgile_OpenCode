@@ -237,6 +237,25 @@ export const CHANNEL_MAP = {
   signOutNexgileAccount: invoke(RPC_CHANNELS.account.SIGN_OUT),
   checkNexgileLicense: invoke(RPC_CHANNELS.account.CHECK_LICENSE),
 
+  // Nexgile Cloud sign-in of this computer and its workspaces (HND-03)
+  getCloudSpecsStatus: invoke(RPC_CHANNELS.cloudSpecs.GET_STATUS),
+  signInToCloudSpecs: invoke(RPC_CHANNELS.cloudSpecs.SIGN_IN),
+  cancelCloudSpecsSignIn: invoke(RPC_CHANNELS.cloudSpecs.CANCEL_SIGN_IN),
+  signOutCloudSpecs: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT),
+  signOutCloudAccount: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT),
+  setCloudAddress: invoke(RPC_CHANNELS.cloudSpecs.SET_ADDRESS),
+  onCloudSpecsChanged: listener(RPC_CHANNELS.cloudSpecs.CHANGED),
+
+  // Work items from Nexgile Cloud, run on this computer (HND-03)
+  listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),
+  getWorkItem: invoke(RPC_CHANNELS.workItems.GET),
+  setWorkItemStatus: invoke(RPC_CHANNELS.workItems.SET_STATUS),
+  startWorkItemThread: invoke(RPC_CHANNELS.workItems.START_THREAD),
+  startWorkItemSpecTask: invoke(RPC_CHANNELS.workItems.START_SPEC_TASK),
+  getWorkItemLocalTargets: invoke(RPC_CHANNELS.workItems.LOCAL_TARGETS),
+  retryWorkItem: invoke(RPC_CHANNELS.workItems.RETRY),
+  onWorkItemsChanged: listener(RPC_CHANNELS.workItems.CHANGED),
+
   // OpenTelemetry export (#80)
   getManagedSettings: invoke(RPC_CHANNELS.managedSettings.GET),
   refreshManagedSettings: invoke(RPC_CHANNELS.managedSettings.REFRESH),

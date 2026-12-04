@@ -1,0 +1,220 @@
+/**
+ * OAuth with Nexgile Cloud's authorization server for the desktop app's cloud account (HND-03, issue #435, step 3),
+ * modelled on `account/oidc.ts` but for HND-06's OAuth 2.1 server (`docs/cloud/oauth.md`), not OpenID Connect: no
+ * nonce or ID token, `resource` indicators (RFC 8707), `iss` in the authorization answer (RFC 9207) and revocation
+ * (RFC 7009).
+ *
+ * The first-party client `nexgile-desktop-cloud` may ask for several resources at once: the authorize request names
+ * both `<address>/api` and `<address>/mcp`, so the person sees one consent page; the code exchange takes `/api`, and a
+ * refresh moves the family between the two (`refreshCloudToken({ resource })`).
+ *
+ * Pure: `fetch` is passed in, nothing is stored here. Errors are `CloudOAuthError` (an answer from the server, with
+ * its OAuth `error` code and HTTP status) or what `fetch` threw (the server could not be reached).
+ */
+import { timingSafeEqual } from 'node:crypto'
+import { NEXGILE_CLOUD_SCOPES, NEXGILE_DESKTOP_CLOUD_CLIENT_ID, cloudApiResource, cloudMcpResource } from '@nexgile/shared/cloud/config'
+
+export interface CloudAuthorizationServer {
+  issuer: string
+  authorization_endpoint: string
+  token_endpoint: string
+  revocation_endpoint?: string
+  registration_endpoint?: string
+  authorization_response_iss_parameter_supported?: boolean
+}
+
+export interface CloudTokenResponse {
+  access_token: string
+  token_type?: string
+  expires_in?: number
+  refresh_token?: string
+  scope?: string
+}
+
+export class CloudOAuthError extends Error {
+  constructor(message: string, readonly code?: string, readonly status?: number) {
+    super(message)
+    this.name = 'CloudOAuthError'
+  }
+}
+
+type FetchFn = typeof fetch
+
+const REQUEST_TIMEOUT_MS = 15_000
+
+function request(fetchFn: FetchFn, url: string, init: RequestInit = {}): Promise<Response> {
+  return fetchFn(url, { ...init, signal: init.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+}
+
+async function readJson(res: Response, what: string): Promise<Record<string, unknown>> {
+  const text = await res.text()
+  let body: unknown
+  try {
+    body = text ? JSON.parse(text) : {}
+  } catch {
+    throw new CloudOAuthError(`${what}: Nexgile Cloud sent an invalid answer (HTTP ${res.status})`, undefined, res.status)
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new CloudOAuthError(`${what}: Nexgile Cloud sent an invalid answer (HTTP ${res.status})`, undefined, res.status)
+  }
+  const obj = body as Record<string, unknown>
+  if (!res.ok) {
+    const code = typeof obj.error === 'string' ? obj.error : undefined
+    const description = typeof obj.error_description === 'string' ? obj.error_description : undefined
+    throw new CloudOAuthError(`${what} failed: ${description ?? code ?? `HTTP ${res.status}`}`, code, res.status)
+  }
+  return obj
+}
+
+function trimSlash(value: string): string {
+  return value.replace(/\/+$/, '')
+}
+
+/**
+ * Reads `<address>/.well-known/oauth-authorization-server` (HND-06 step 3). The issuer must be the address (HND-06's
+ * issuer is PLATFORM_PUBLIC_URL, the address people use), so a document that names another issuer is refused.
+ */
+export async function discoverCloud(address: string, fetchFn: FetchFn = fetch): Promise<CloudAuthorizationServer> {
+  const base = trimSlash(address)
+  const res = await request(fetchFn, `${base}/.well-known/oauth-authorization-server`, { headers: { accept: 'application/json' } })
+  const doc = await readJson(res, 'Nexgile Cloud discovery')
+  for (const key of ['issuer', 'authorization_endpoint', 'token_endpoint'] as const) {
+    if (typeof doc[key] !== 'string' || !doc[key]) throw new CloudOAuthError(`Nexgile Cloud discovery is missing ${key}`)
+  }
+  if (trimSlash(doc.issuer as string) !== base) {
+    throw new CloudOAuthError(`Nexgile Cloud discovery names a different issuer (${String(doc.issuer)})`)
+  }
+  return {
+    issuer: doc.issuer as string,
+    authorization_endpoint: doc.authorization_endpoint as string,
+    token_endpoint: doc.token_endpoint as string,
+    ...(typeof doc.revocation_endpoint === 'string' ? { revocation_endpoint: doc.revocation_endpoint } : {}),
+    ...(typeof doc.registration_endpoint === 'string' ? { registration_endpoint: doc.registration_endpoint } : {}),
+    ...(doc.authorization_response_iss_parameter_supported === true ? { authorization_response_iss_parameter_supported: true } : {}),
+  }
+}
+
+/**
+ * The authorize address: code flow with PKCE S256, the first-party client, both scopes, and the two resources
+ * `<address>/api` and `<address>/mcp` (HND-06 step 6 lets a first-party client name several).
+ */
+export function buildCloudAuthorizationUrl(input: {
+  metadata: CloudAuthorizationServer
+  address: string
+  redirectUri: string
+  state: string
+  codeChallenge: string
+  clientId?: string
+}): string {
+  const url = new URL(input.metadata.authorization_endpoint)
+  url.searchParams.set('response_type', 'code')
+  url.searchParams.set('client_id', input.clientId ?? NEXGILE_DESKTOP_CLOUD_CLIENT_ID)
+  url.searchParams.set('redirect_uri', input.redirectUri)
+  url.searchParams.set('scope', NEXGILE_CLOUD_SCOPES.join(' '))
+  url.searchParams.set('state', input.state)
+  url.searchParams.set('code_challenge', input.codeChallenge)
+  url.searchParams.set('code_challenge_method', 'S256')
+  url.searchParams.append('resource', cloudApiResource(input.address))
+  url.searchParams.append('resource', cloudMcpResource(input.address))
+  return url.toString()
+}
+
+/** Equal strings, compared in constant time (a `state` from the browser against the one this sign-in made). */
+export function sameSecret(a: string | undefined, b: string): boolean {
+  if (typeof a !== 'string') return false
+  const left = Buffer.from(a)
+  const right = Buffer.from(b)
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
+/** Why a callback answer was refused (no code is exchanged for any of these). */
+export type CloudCallbackProblem = 'state' | 'issuer' | 'denied' | 'error' | 'no_code'
+
+/**
+ * Checks the loopback callback's query (HND-03 step 14): the `state` this sign-in generated (constant time), and an
+ * `iss` equal to the discovered issuer when present (RFC 9207; HND-06 always sends it, so a missing one is refused
+ * too when the server says it supports the parameter). Gives the code, or the problem.
+ */
+export function checkCloudCallback(
+  query: Record<string, string>,
+  expected: { state: string; issuer: string; issRequired: boolean },
+): { ok: true; code: string } | { ok: false; problem: CloudCallbackProblem; detail?: string } {
+  if (!sameSecret(query.state, expected.state)) return { ok: false, problem: 'state' }
+  const iss = query.iss
+  if (iss !== undefined ? trimSlash(iss) !== trimSlash(expected.issuer) : expected.issRequired) return { ok: false, problem: 'issuer' }
+  if (query.error) {
+    return query.error === 'access_denied'
+      ? { ok: false, problem: 'denied' }
+      : { ok: false, problem: 'error', detail: query.error_description || query.error }
+  }
+  if (!query.code) return { ok: false, problem: 'no_code' }
+  return { ok: true, code: query.code }
+}
+
+function tokenFrom(body: Record<string, unknown>, what: string): CloudTokenResponse {
+  if (typeof body.access_token !== 'string' || !body.access_token) throw new CloudOAuthError(`${what}: no access token in the answer`)
+  return {
+    access_token: body.access_token,
+    ...(typeof body.token_type === 'string' ? { token_type: body.token_type } : {}),
+    ...(typeof body.expires_in === 'number' ? { expires_in: body.expires_in } : {}),
+    ...(typeof body.refresh_token === 'string' ? { refresh_token: body.refresh_token } : {}),
+    ...(typeof body.scope === 'string' ? { scope: body.scope } : {}),
+  }
+}
+
+async function postForm(fetchFn: FetchFn, url: string, form: Record<string, string>): Promise<Response> {
+  return request(fetchFn, url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    body: new URLSearchParams(form).toString(),
+  })
+}
+
+/** Exchanges the code for the family's first tokens, with `resource=<address>/api`. */
+export async function exchangeCloudCode(
+  input: { metadata: CloudAuthorizationServer; address: string; code: string; redirectUri: string; codeVerifier: string; clientId?: string },
+  fetchFn: FetchFn = fetch,
+): Promise<CloudTokenResponse> {
+  const res = await postForm(fetchFn, input.metadata.token_endpoint, {
+    grant_type: 'authorization_code',
+    code: input.code,
+    client_id: input.clientId ?? NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
+    redirect_uri: input.redirectUri,
+    code_verifier: input.codeVerifier,
+    resource: cloudApiResource(input.address),
+  })
+  return tokenFrom(await readJson(res, 'Signing in to Nexgile Cloud'), 'Signing in to Nexgile Cloud')
+}
+
+/** Refreshes the family for `resource` (one of the grant's); the refresh token rotates. */
+export async function refreshCloudToken(
+  input: { metadata: CloudAuthorizationServer; refreshToken: string; resource: string; clientId?: string },
+  fetchFn: FetchFn = fetch,
+): Promise<CloudTokenResponse> {
+  const res = await postForm(fetchFn, input.metadata.token_endpoint, {
+    grant_type: 'refresh_token',
+    refresh_token: input.refreshToken,
+    client_id: input.clientId ?? NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
+    resource: input.resource,
+  })
+  return tokenFrom(await readJson(res, 'Renewing the Nexgile Cloud sign-in'), 'Renewing the Nexgile Cloud sign-in')
+}
+
+/**
+ * Revokes a token (RFC 7009): a refresh token ends its whole family. The server answers 200 whatever the token was;
+ * a server without `revocation_endpoint` is skipped (false).
+ */
+export async function revokeCloudToken(
+  input: { metadata: Pick<CloudAuthorizationServer, 'revocation_endpoint'>; token: string; tokenTypeHint?: 'refresh_token' | 'access_token'; clientId?: string },
+  fetchFn: FetchFn = fetch,
+): Promise<boolean> {
+  if (!input.metadata.revocation_endpoint) return false
+  const res = await postForm(fetchFn, input.metadata.revocation_endpoint, {
+    token: input.token,
+    client_id: input.clientId ?? NEXGILE_DESKTOP_CLOUD_CLIENT_ID,
+    ...(input.tokenTypeHint ? { token_type_hint: input.tokenTypeHint } : {}),
+  })
+  if (!res.ok) await readJson(res, 'Signing out of Nexgile Cloud')
+  else await res.arrayBuffer().catch(() => undefined)
+  return true
+}

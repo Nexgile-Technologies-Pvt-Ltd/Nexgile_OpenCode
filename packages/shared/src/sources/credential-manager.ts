@@ -28,7 +28,7 @@ import type { ApiCredential } from '@nexgile/session-tools-core/api-auth';
 import { isMultiHeaderCredential, parseStoredApiCredential } from '@nexgile/session-tools-core/api-auth';
 import type { CredentialId, StoredCredential } from '../credentials/types.ts';
 import { getCredentialManager } from '../credentials/index.ts';
-import { CraftOAuth, getMcpBaseUrl, prepareMcpOAuth, exchangeMcpOAuth, type OAuthCallbacks, type OAuthTokens } from '../auth/oauth.ts';
+import { CraftOAuth, getMcpBaseUrl, prepareMcpOAuth, exchangeMcpOAuth, revokeMcpOAuthToken, type OAuthCallbacks, type OAuthTokens } from '../auth/oauth.ts';
 import { type OAuthSessionContext } from '../auth/types.ts';
 import { getOAuthRelayCallbackUrl, isLoopbackCallbackUrl, wrapPreparedOAuthFlowForRelay } from '../auth/oauth-relay.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult, OAuthProvider } from '../auth/oauth-flow-types.ts';
@@ -243,6 +243,30 @@ export class SourceCredentialManager {
       debug(`[SourceCredentialManager] Deleted ${credentialId.type} for ${source.config.slug}`);
     }
     return deleted;
+  }
+
+  /**
+   * Revokes an MCP OAuth source's refresh token at its server (RFC 7009) before its credential is deleted, so the
+   * token family stops there too (HND-03). Only for MCP sources whose server publishes `revocation_endpoint`; answers
+   * whether a revocation was sent. Never throws: signing out goes on when the server cannot be reached.
+   */
+  async revokeAtServer(source: LoadedSource): Promise<boolean> {
+    const mcpUrl = source.config.type === 'mcp' && source.config.mcp?.authType === 'oauth' ? source.config.mcp.url : undefined;
+    if (!mcpUrl) return false;
+    try {
+      const cred = await this.load(source);
+      const token = cred?.refreshToken ?? cred?.value;
+      if (!cred || !token || !cred.clientId) return false;
+      return await revokeMcpOAuthToken({
+        mcpUrl,
+        token,
+        clientId: cred.clientId,
+        tokenTypeHint: cred.refreshToken ? 'refresh_token' : 'access_token',
+      });
+    } catch (error) {
+      debug(`[SourceCredentialManager] Revoking ${source.config.slug} at its server failed: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
   }
 
   /**
@@ -541,7 +565,13 @@ export class SourceCredentialManager {
         if (!source.config.mcp?.url) {
           throw new Error('MCP URL not configured');
         }
-        prepared = await prepareMcpOAuth(source.config.mcp.url, { callbackPort, callbackUrl: providerCallbackUrl, scopes: source.config.mcp.scopes });
+        prepared = await prepareMcpOAuth(source.config.mcp.url, {
+          callbackPort,
+          callbackUrl: providerCallbackUrl,
+          scopes: source.config.mcp.scopes,
+          // HND-03: a server's known client (Nexgile Cloud's first-party one) is used as it is, with no registration
+          ...(source.config.mcp.oauthClientId ? { clientId: source.config.mcp.oauthClientId } : {}),
+        });
         break;
       }
     }
@@ -669,7 +699,11 @@ export class SourceCredentialManager {
 
     try {
       const oauth = new CraftOAuth(
-        { mcpUrl: source.config.mcp.url, scopes: source.config.mcp.scopes },
+        {
+          mcpUrl: source.config.mcp.url,
+          scopes: source.config.mcp.scopes,
+          ...(source.config.mcp.oauthClientId ? { clientId: source.config.mcp.oauthClientId } : {}),
+        },
         callbacks,
         sessionContext
       );

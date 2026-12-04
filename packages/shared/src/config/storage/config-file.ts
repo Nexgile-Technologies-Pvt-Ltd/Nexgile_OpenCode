@@ -122,6 +122,8 @@ export interface StoredConfig {
   sandbox?: Partial<import('../../sandbox/settings.ts').SandboxSettings>;
   // Network proxy
   networkProxy?: import('../types.ts').NetworkProxySettings;
+  // Nexgile Cloud (HND-03): the Cloud address typed in Settings → Account (wins over NEXGILE_CLOUD_URL). See ./cloud.ts
+  cloud?: { address?: string };
   // OpenTelemetry export of agent activity (issue #80)
   openTelemetry?: import('../../telemetry/otlp/config.ts').OpenTelemetrySettings;
   // Threads in projects (THR-01, issue #142): the Coding Agent's `threads.*` settings, same names and defaults. See ../../threads/settings.ts

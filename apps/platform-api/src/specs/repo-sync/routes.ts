@@ -94,7 +94,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     host: repoSyncHost(deps, 'spec_export'),
     assertHost: (repo) => {
-      if (repo.provider === 'github' && !deps.git.app) throw githubNotConfigured()
+      if (repo?.provider !== 'gitlab' && !deps.git.app) throw githubNotConfigured()
     },
     publicUrl: deps.config.publicUrl,
     now: deps.now,
@@ -136,7 +136,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        // a GitHub repository needs the GitHub App (checked with the repository, before the export is recorded)
+        // without the GitHub App only a GitLab repository exports (checked with the repository, before the export is recorded)
         return startExport(exportEnv(deps), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body })
       },
     },

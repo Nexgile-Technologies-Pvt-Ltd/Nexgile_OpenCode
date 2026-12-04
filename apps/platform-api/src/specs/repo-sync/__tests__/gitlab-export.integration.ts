@@ -430,4 +430,24 @@ describe('the routes', () => {
     await runExport(env(), A, ok.body.exportId as string)
     expect((await exportRow(ok.body.exportId as string)).status).toBe('opened')
   })
+
+  test('without a GitHub App, a GitHub repository and an id no repository has still answer 503 github_app_not_configured, as before RUN-19; nothing recorded', async () => {
+    const m = await newProject()
+    const inst = Bun.randomUUIDv7()
+    const gitRepositoryId = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+      values (${inst}, ${A}, 'github', ${`gh-${inst}`}, 'acme-gh', 'Organization', 'selected', ${now}, ${now})`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${gitRepositoryId}, ${A}, ${inst}, 'github', ${`gh-${gitRepositoryId}`}, 'acme-gh/specs', 'main', true,
+        'https://github.com/acme-gh/specs', 'https://github.com/acme-gh/specs.git', ${now})`
+    const github = await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, m.projectId, { gitRepositoryId }), { userId: P.owner.userId })
+    for (const repositoryId of [github.id, crypto.randomUUID()]) {
+      const r = await app.call(P.editor, 'POST', exportsPath(m), { repositoryId })
+      expect([r.status, r.body.error.code, r.body.error.details.reason]).toEqual([503, 'unavailable', 'github_app_not_configured'])
+    }
+    expect(await w.t.admin`select 1 from spec_exports where project_id = ${m.projectId}`).toHaveLength(0)
+  })
 })

@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-896 channels.
+911 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 715 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 127 | |
+| Not offered | 142 | |
 
 ### Planned, by issue
 
@@ -1905,6 +1905,39 @@ Planned:
 | `account:cancelSignIn` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:signOut` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:checkLicense` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
+
+### cloudSpecs
+
+7 channels: 0 work, 7 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `cloudSpecs:getStatus` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:cancelSignIn` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOut` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:signOutAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:setAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+| `cloudSpecs:changed` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+
+### workItems
+
+8 channels: 0 work, 8 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `workItems:list` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:get` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:setStatus` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:startThread` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:startSpecTask` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:localTargets` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:retry` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
+| `workItems:changed` | The desktop app's Work items view (HND-03): runs items in this computer's projects; the web app has its own work item pages (SPC-10). |
 
 ### cloudWorkspace
 

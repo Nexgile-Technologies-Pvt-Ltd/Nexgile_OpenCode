@@ -75,6 +75,26 @@ function projectRootFor(workspaceRootPath: string, workingDirectory?: string | n
 /** The spec task run controllers of the registered handlers, per workspace (RUN-08 reads them). */
 let specTaskControllers: ReadonlyMap<string, SpecTaskRunController> | null = null
 
+/** HND-03: who hears that a spec's `tasks.md` was written by a task run (the desktop's work items). */
+const specTasksListeners = new Set<(workspaceId: string, tasksMdPath: string) => void>()
+
+/** HND-03: follow task runs' writes of `tasks.md` (`<projectRoot>/.nexgile/specs/<name>/tasks.md`). Returns the unsubscribe. */
+export function onSpecTasksChanged(listener: (workspaceId: string, tasksMdPath: string) => void): () => void {
+  specTasksListeners.add(listener)
+  return () => {
+    specTasksListeners.delete(listener)
+  }
+}
+
+/** HND-03: `specs:runTasks` in process (set once the handlers are registered). */
+let runSpecTasksInProcess: ((workspaceId: string, name: string, input: SpecRunTasksInput) => Promise<SpecRunTasksResult>) | null = null
+
+/** HND-03: runs a spec's task as `specs:runTasks` does (the Work items view's **Start as a spec task**). */
+export function startSpecTasks(workspaceId: string, name: string, input: SpecRunTasksInput): Promise<SpecRunTasksResult> {
+  if (!runSpecTasksInProcess) return Promise.reject(new Error('Spec tasks do not run on this server'))
+  return runSpecTasksInProcess(workspaceId, name, input)
+}
+
 /** RUN-08: whether a spec's task run is active in any workspace (the cloud runner is busy while one is). */
 export function specTaskRunsActive(): boolean {
   for (const controller of specTaskControllers?.values() ?? []) if (controller.activeRunCount() > 0) return true
@@ -276,7 +296,16 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
         workspaceId,
         workspaceRoot,
         // <projectRoot>/.nexgile/specs/<name>/tasks.md
-        onTasksChanged: (_name, tasksMdPath) => broadcastChanged([workspaceId], dirname(dirname(dirname(dirname(tasksMdPath))))),
+        onTasksChanged: (_name, tasksMdPath) => {
+          broadcastChanged([workspaceId], dirname(dirname(dirname(dirname(tasksMdPath)))))
+          for (const listener of [...specTasksListeners]) {
+            try {
+              listener(workspaceId, tasksMdPath)
+            } catch (error) {
+              log.warn(`SPECS: a tasks.md listener failed: ${error instanceof Error ? error.message : String(error)}`)
+            }
+          }
+        },
         onTaskStopped: (event) => pushTyped(server, RPC_CHANNELS.specs.TASK_STOPPED, { to: 'workspace', workspaceId }, workspaceId, event),
         // Pre/Post Task Execution hooks (E7-4): follow-ups go to the task's session (hidden, like
         // Agent Stop hook follow-ups); a task without a session gets a new chat
@@ -325,7 +354,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
   })
 
   // Run one task, or every unfinished task ("Run all Tasks"), of a spec's tasks.md
-  server.handle(RPC_CHANNELS.specs.RUN_TASKS, async (_ctx, workspaceId: string, name: string, input?: SpecRunTasksInput): Promise<SpecRunTasksResult> => {
+  async function runTasks(workspaceId: string, name: string, input?: SpecRunTasksInput): Promise<SpecRunTasksResult> {
     const workspace = requireWorkspace(workspaceId)
     const projectRoot = projectRootFor(workspace.rootPath, input?.workingDirectory)
     const { loadSpec } = await import('@nexgile/shared/specs')
@@ -343,7 +372,9 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     ensureWatch(projectRoot, workspaceId)
     broadcastChanged([workspaceId], projectRoot)
     return started
-  })
+  }
+  runSpecTasksInProcess = runTasks
+  server.handle(RPC_CHANNELS.specs.RUN_TASKS, async (_ctx, workspaceId: string, name: string, input?: SpecRunTasksInput): Promise<SpecRunTasksResult> => runTasks(workspaceId, name, input))
 
   // Stop the spec's running tasks (running ones are cancelled, queued ones go back to "to do")
   server.handle(RPC_CHANNELS.specs.STOP_TASKS, async (_ctx, workspaceId: string, name: string, _workingDirectory?: string): Promise<boolean> => {

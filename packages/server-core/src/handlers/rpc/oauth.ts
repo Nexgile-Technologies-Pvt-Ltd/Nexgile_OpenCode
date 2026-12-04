@@ -308,6 +308,9 @@ export function registerOAuthHandlers(server: RpcServer, deps: HandlerDeps): voi
       throw new Error(`Source not found: ${sourceSlug}`)
     }
 
+    // RFC 7009: a server that publishes revocation_endpoint revokes the token family too (HND-03); best effort
+    const revoked = await credManager.revokeAtServer(source)
+    if (revoked) log.info(`[OAuth] Revoked the sign-in of ${sourceSlug} at its server`)
     await credManager.delete(source)
     credManager.markSourceNeedsReauth(source, 'Signed out by user')
 

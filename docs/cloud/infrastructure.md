@@ -191,7 +191,8 @@ If a job dies before its destroy, what its run made stays until
 step 4) deletes it. It runs daily at 06:17 UTC and by hand (inputs `cloud` and `dry_run`), one job per cloud in the
 `conformance` environment, with [`scripts/ci/conformance-clean-up.ts`](../../scripts/ci/conformance-clean-up.ts):
 
-1. **Logs in** as the conformance job does.
+1. **Logs in** as the conformance job does, once the cloud's own variables (and on OCI the client secret) are set and
+   well formed: until an account is set up, the job fails here, naming each one that is missing.
 2. **Keeps the account's budget**, `nexgile-conformance-account`: a monthly budget of
    `NEXGILE_CONFORMANCE_BUDGET_USD` on the whole project, subscription or compartment, with alerts at 50, 80 and 100%
    of actual spend and 100% of forecast spend to `NEXGILE_CONFORMANCE_ALERT_EMAILS` (on GCP also to the billing

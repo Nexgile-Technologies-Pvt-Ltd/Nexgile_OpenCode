@@ -99,8 +99,11 @@ export interface ExportEnv {
   maxDocumentBytes: number
   /** The Git host of a connected repository (GitHub with PLT-05's tokens, GitLab with PLT-06's; memory in the unit tests). */
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
-  /** Refuses a repository whose host this deployment cannot reach (a GitHub repository without the GitHub App). */
-  assertHost?: (repo: ConnectedRepository) => void
+  /**
+   * Refuses a repository whose host this deployment cannot reach: without the GitHub App, anything but a connected
+   * GitLab repository (`null`: none is connected under that id), as the route did before RUN-19.
+   */
+  assertHost?: (repo: ConnectedRepository | null) => void
   /** The web app's origin, for the link back to the project in the pull request body. */
   publicUrl: string
   now: () => number
@@ -292,10 +295,13 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   const prepared = await env.db.withOrg(
     input.orgId,
     async (tx) => {
-      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId)
+      const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId).catch((e: unknown) => {
+        if (e instanceof ApiError && e.code === 'not_found') env.assertHost?.(null)
+        throw e
+      })
+      env.assertHost?.(repo)
       if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${repo.provider === 'gitlab' ? 'GitLab connection' : 'GitHub installation'}.`, { details: { reason: 'repository_removed', provider: repo.provider } })
       if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Export goes to GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
-      env.assertHost?.(repo)
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
       const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id })
