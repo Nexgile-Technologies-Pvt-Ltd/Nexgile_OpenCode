@@ -457,6 +457,7 @@
         "@earendil-works/pi-ai": "1.6.1",
         "@nexgile/agent-resources": "workspace:*",
         "@nexgile/core": "workspace:*",
+        "@nexgile/platform-client": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/ui": "workspace:*",

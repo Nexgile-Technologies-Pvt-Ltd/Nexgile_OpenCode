@@ -229,6 +229,12 @@ export const routes = {
       run
         ? `workflows/run/${run.workflowSlug}/${run.runId}` as const
         : 'workflows' as const,
+
+    /** Work items (HND-03, full width). Pass an item's organisation slug and key to open its page. */
+    workItems: (item?: { organisation: string; key: string }) =>
+      item
+        ? `work-items/item/${item.organisation}/${item.key}` as const
+        : 'work-items' as const,
   },
 } as const
 

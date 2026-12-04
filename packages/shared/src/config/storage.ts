@@ -234,6 +234,7 @@ export {
   detachLlmProfileCredentials,
 } from './storage/llm-connections.ts';
 export { getNetworkProxySettings, setNetworkProxySettings } from './storage/network-proxy.ts';
+export { getCloudSettings, setCloudSettings, type CloudSettings } from './storage/cloud.ts';
 export { getOpenTelemetrySettings, setOpenTelemetrySettings } from './storage/open-telemetry.ts';
 export { getBrowserSitePolicy, setBrowserSitePolicy } from './storage/browser-site-policy.ts';
 export { getBrowserSettings, setBrowserSettings, onBrowserSettingsChanged, isBrowserToolAvailable } from './storage/browser-settings.ts';

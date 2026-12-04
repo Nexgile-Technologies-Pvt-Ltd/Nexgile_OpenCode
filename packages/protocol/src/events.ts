@@ -84,6 +84,10 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.steering.CHANGED]: [workspaceId: string]
   // The organization's managed settings changed (issue #79)
   [RPC_CHANNELS.managedSettings.CHANGED]: [state: ManagedSettingsState]
+  /** HND-03: a workspace's Nexgile Cloud status changed (null: the cloud account itself, so every workspace) */
+  [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
+  /** HND-03: a work item changed (its key), or the workspace's list (null) */
+  [RPC_CHANNELS.workItems.CHANGED]: [workspaceId: string, key: string | null]
   [RPC_CHANNELS.browserSettings.CHANGED]: [state: BrowserSettingsState]
   [RPC_CHANNELS.claudeCodeSync.CHANGED]: [workspaceId: string, status: ClaudeCodeSyncStatus]
   [RPC_CHANNELS.projects.CHANGED]: [workspaceId: string, projects: LoadedProject[]]

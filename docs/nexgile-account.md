@@ -5,6 +5,16 @@ optional. It is used only to check the license. Nothing in the app requires it, 
 changes how models are reached: agents keep using your own providers (API keys or provider
 sign-ins under **Settings → AI**).
 
+## Nexgile account and Nexgile Cloud
+
+**Settings → Account** has two sections that sign in to different things:
+
+- **Nexgile account** (this page): the license. It never reaches your team's data.
+- **Nexgile Cloud**: where your team's specs and work items live. Signing in there adds the `nexgile-specs` source
+  to the workspace and the **Work items** view, so you can run the items assigned to you on this computer and their
+  status reaches the team. It has its own sign-in, its own tokens and its own sign-out; signing out of one leaves
+  the other as it is. See [desktop/nexgile-cloud.md](desktop/nexgile-cloud.md).
+
 ## Signing in
 
 1. Open **Settings → Account** and click **Sign in with Nexgile**.

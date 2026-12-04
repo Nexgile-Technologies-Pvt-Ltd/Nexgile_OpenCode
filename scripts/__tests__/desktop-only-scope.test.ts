@@ -64,6 +64,26 @@ describe('desktop-only product scope (issue #7)', () => {
     }
   })
 
+  it("the desktop's cloud and work items code imports nothing from apps/ (HND-03)", () => {
+    const offending: string[] = []
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+        const path = `${dir}/${entry.name}`
+        if (entry.isDirectory()) walk(path)
+        else if (/\.(ts|tsx)$/.test(entry.name)) {
+          const text = read(path)
+          // a relative path into apps/, or a package of the cloud services
+          const imports = [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]/g)].map(m => m[1]!)
+          for (const spec of imports) {
+            if (/(^|\/)apps\//.test(spec) || /^@nexgile\/(web|cloud-runner|platform-api|db)(\/|$)/.test(spec)) offending.push(`${path}: ${spec}`)
+          }
+        }
+      }
+    }
+    for (const dir of ['packages/server-core/src/work-items', 'packages/server-core/src/cloud']) walk(dir)
+    expect(offending).toEqual([])
+  })
+
   it('release packaging ships no messaging worker, CLI or headless server', () => {
     const builder = read('apps/electron/electron-builder.yml')
     expect(builder).not.toContain('messaging-whatsapp-worker')
