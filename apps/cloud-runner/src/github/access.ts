@@ -9,10 +9,14 @@
  * the readiness check `repositories`, and the first sync. `attachEngine` installs the engine hooks once the engine
  * is loaded; `bootstrapWorkspace` makes the workspace and its projects before the engine starts; `setTrust` adds
  * repository trust (RUN-05) to the status and to each sync.
+ *
+ * RUN-19: the workspace's GitLab and generic connections (`GitHostTokens`, fed by every `git-credentials` answer)
+ * share the socket and the checkouts; `~/.gitconfig` names each of their hosts, and a GitLab checkout commits as its
+ * connection's bot (`GET /user`, once per host and token). `gitLab` is the runner's GitLab API client.
  */
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RunnerHeartbeatResponse, RunnerRegisterResponse } from '@nexgile/platform-client/internal'
+import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository } from '@nexgile/platform-client/internal'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import type { RunnerConfig } from '../config.ts'
 import { registerReadinessCheck } from '../health.ts'
@@ -24,12 +28,17 @@ import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-work
 import { startCredentialSocket, type CredentialSocket } from './credential-socket.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
 import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
+import { egressRefusal } from './egress-probe.ts'
+import { GitHostTokens, type HostToken } from '../gitlab/host-tokens.ts'
+import { GitLabClient } from '../gitlab/client.ts'
 
 /** How often the connected list is read again while the runner runs. */
 export const REPOSITORY_REFRESH_MS = 10 * 60 * 1000
 export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
 /** Variables that would hand a GitHub token to every command; the token comes from the socket instead. */
 export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'] as const
+/** RUN-19: the same for GitLab (its CLI and libraries read these). */
+export const GITLAB_TOKEN_VARS = ['GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_PRIVATE_TOKEN', 'GITLAB_ACCESS_TOKEN'] as const
 
 /** The engine's setters (`@nexgile/server-core/github-host-hooks`). */
 export type GitHubHostHooks = typeof import('@nexgile/server-core/github-host-hooks')
@@ -44,6 +53,10 @@ export interface TrustHooks {
 
 export interface GitHubAccessHandle {
   broker: GitHubTokenBroker
+  /** RUN-19: the GitLab and generic connections' tokens. */
+  hostTokens: GitHostTokens
+  /** RUN-19: the runner's GitLab API client (tokens from `hostTokens`). */
+  gitLab: GitLabClient
   checkouts: Checkouts
   socket: CredentialSocket
   /** RUN-05: repository trust, set once the engine is loaded. */
@@ -96,17 +109,54 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   env.GIT_TERMINAL_PROMPT = '0'
   env.GH_PROMPT_DISABLED = '1'
   for (const name of GITHUB_TOKEN_VARS) delete env[name]
+  for (const name of GITLAB_TOKEN_VARS) delete env[name]
 
   let hooks: GitHubHostHooks | null = null
   let trust: TrustHooks | null = null
   const decorated = (status: CloudWorkspaceStatus) => (trust ? trust.decorate(status) : status)
   let identity: GitHubAccess['commitIdentity'] | null = null
-  const gitConfig = () => writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity })
+  const sshHostOf = (e: HostToken) => e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  const gitConfig = () =>
+    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })) })
+
+  const hostTokens: GitHostTokens = new GitHostTokens({
+    api: opts.api,
+    sessionToken: opts.sessionToken,
+    allowHttp,
+    onHostsChanged: () => gitConfig(),
+  })
+  const gitLab = new GitLabClient(async (apiBase, projectPath) => {
+    const host = new URL(apiBase).host
+    return (await hostTokens.forApi(host, projectPath))?.token ?? null
+  })
+  /** The bot of each GitLab connection (`GET /user`), by API base and token, so a replaced token is asked again. */
+  const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
+  const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
+    const host = new URL(repo.cloneUrl).host.toLowerCase()
+    const found = await hostTokens.forRepository(host, repo.fullName)
+    if (!found.ok) return null
+    const entry = found.entry
+    const hostname = sshHostOf(entry)
+    if (entry.provider !== 'gitlab' || !entry.apiBase) return { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
+    const key = `${entry.apiBase}\n${entry.token}`
+    let bot = bots.get(key)
+    if (!bot) {
+      bot = gitLab.currentUser(entry.apiBase).then(
+        // GitLab's bots have no public address; this is the one GitLab gives them (`<username>@noreply.<host>`)
+        u => ({ name: u.name, email: u.email ?? `${u.username}@noreply.${hostname}` }),
+        () => null,
+      )
+      bots.set(key, bot)
+      void bot.then(v => { if (!v) bots.delete(key) })
+    }
+    return bot
+  }
 
   const broker = new GitHubTokenBroker({
     api: opts.api,
     sessionToken: opts.sessionToken,
     host: cfg.github,
+    onAnswer: answer => hostTokens.accept(answer),
     onAccess: access => {
       if (!identity || identity.name !== access.commitIdentity.name || identity.email !== access.commitIdentity.email) {
         identity = access.commitIdentity
@@ -118,7 +168,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   let socket: CredentialSocket
   try {
-    socket = await startCredentialSocket({ path: socketPath, broker, host: cfg.github, allowHttp })
+    socket = await startCredentialSocket({ path: socketPath, broker, host: cfg.github, allowHttp, hostTokens })
   } catch (error) {
     throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: cannot listen on the credential socket (${error instanceof Error ? error.message : String(error)})`)
   }
@@ -143,8 +193,12 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     allowHttp,
     cloneTimeoutMs: cfg.cloneTimeoutMs,
     env: () => env,
+    hostTokens,
+    identityFor,
+    egressRefusal: url => egressRefusal(url, env),
     onChange: status => pushCloudWorkspaceStatus(decorated(status)),
     onConnected: names => broker.setConnected(names),
+    onConnectedHosts: repos => hostTokens.setConnected(repos),
     afterSync: async () => {
       if (engineAttached) await bootstrap()
       await trust?.afterSync()
@@ -174,6 +228,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   return {
     broker,
+    hostTokens,
+    gitLab,
     checkouts,
     socket,
     setTrust(next) {
@@ -191,7 +247,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         getToken: async () => (await broker.get().catch(() => null))?.token ?? null,
       })
       next.setGitHubRepoLister(async () => {
-        const connected = checkouts.connected()
+        const connected = checkouts.connected().filter(r => r.provider === 'github')
         return {
           repos: connected.map(r => ({ kind: 'github' as const, nameWithOwner: r.nameWithOwner, isPrivate: true })),
           checkoutPaths: Object.fromEntries(connected.map(r => [r.nameWithOwner.toLowerCase(), r.path])),

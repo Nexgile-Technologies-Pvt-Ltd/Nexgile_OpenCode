@@ -79,6 +79,9 @@ export const METRICS = {
   runner_git_credential_requests_total: { kind: 'counter', help: 'Git credential helper requests by result.', unit: '{request}', labels: { result: 'code' } },
   runner_clone_total: { kind: 'counter', help: 'Repository clones by result.', unit: '{clone}', labels: { result: RESULT } },
   runner_clone_seconds: { kind: 'histogram', help: 'Repository clone duration.', unit: 's', buckets: CLONE_SECONDS },
+  // RUN-19
+  runner_gitlab_requests_total: { kind: 'counter', help: 'GitLab API calls by operation and result (each try counted).', unit: '{request}', labels: { op: 'code', result: ['ok', 'rate_limited', 'server_error', 'refused', 'timeout', 'unreachable'] } },
+  runner_gitlab_request_seconds: { kind: 'histogram', help: 'GitLab API call duration (each try).', unit: 's', buckets: RPC_SECONDS },
   // RUN-04
   runner_volume_claim_total: { kind: 'counter', help: 'Volume claims by result.', unit: '{claim}', labels: { result: ['first_start', 'ok', 'other_workspace', 'no_identity', 'unreadable_identity', 'in_use', 'lease_taken_over', 'lease_lost', 'lease_refresh_failed'] } },
   runner_data_key_fetch_seconds: { kind: 'histogram', help: 'Time to fetch the data keys at start.', unit: 's', buckets: FETCH_SECONDS },
@@ -338,6 +341,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'rpc.refused': (m, f) => m.inc('runner_rpc_refused_total', { code: f.code }),
   'github.token_refresh': (m, f) => m.inc('runner_github_token_refresh_total', { result: f.result }),
   'git.credential_request': (m, f) => m.inc('runner_git_credential_requests_total', { result: f.result }),
+  'gitlab.request': (m, f) => {
+    m.inc('runner_gitlab_requests_total', { op: f.op, result: f.result })
+    if (typeof f.seconds === 'number') m.observe('runner_gitlab_request_seconds', undefined, f.seconds)
+  },
   'github.checkout': (m, f) => {
     if (f.action !== 'clone') return
     m.inc('runner_clone_total', { result: f.result })

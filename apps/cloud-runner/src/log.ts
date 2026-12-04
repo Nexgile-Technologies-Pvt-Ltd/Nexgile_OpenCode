@@ -63,6 +63,8 @@ export type RunnerLogEvent =
   | 'github.token_refresh'
   | 'git.credential_request'
   | 'git.credential_socket'
+  | 'git.host_tokens'
+  | 'gitlab.request'
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'

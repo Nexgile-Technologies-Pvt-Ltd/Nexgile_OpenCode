@@ -18,6 +18,11 @@
  * `tokenTtlSeconds` away (`onToken` lets a test expire the token at the fake GitHub then too). Without `github`,
  * `register` lists no repository and `git-credentials` answers `{ credentials: [] }`.
  *
+ * RUN-19's default, with `gitHosts` set (beside `github` or alone): `register` lists their repositories too, with
+ * `provider`, and `git-credentials` answers each host's fixed token in PLT-06's shape (`baseUrl`, `scopes`), or the
+ * host in `unavailable` when it is `invalid`, as PLT-15 does since RUN-19; `setGitHosts()` replaces them (a token
+ * replaced in PLT-06) without touching the repository list.
+ *
  * RUN-05's default: `events` judges each event as PLT-15 does (`runnerEventRejection`, since RUN-08), answers
  * `{ accepted, rejected }` and records the accepted ones in `runnerEvents()`, so RUN-08 and RUN-12 reuse it; a test
  * that wants other refusals routes its own answer.
@@ -116,6 +121,8 @@ export interface FakePlatform {
   setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
   setRepositories(repositories: Array<string | RunnerRepository>): void
+  /** RUN-19: the GitLab and generic connections `git-credentials` answers from now on (the repositories stay as they are). */
+  setGitHosts(hosts: FakePlatformGitHost[]): void
   /** RUN-03: the repositories `register` and `workspace` answer now. */
   repositories(): RunnerRepository[]
   repositoriesVersion(): string
@@ -164,6 +171,28 @@ export interface FakePlatformOptions {
   onBootstrapReissued?: (token: string) => void
   /** RUN-03: the fake GitHub that `git-credentials` mints tokens from, and what `register` lists. */
   github?: FakePlatformGitHub
+  /** RUN-19: GitLab and generic connections, beside `github` or alone. */
+  gitHosts?: FakePlatformGitHost[]
+}
+
+/** A GitLab or generic connection as PLT-15's `git-credentials` hands it out (PLT-06's part, faked). */
+export interface FakePlatformGitHost {
+  provider: 'gitlab' | 'generic'
+  /** The connection's URL, with the server's sub-path when it has one (`http://127.0.0.1:<port>/gitlab`). */
+  baseUrl: string
+  /** Its connected repositories (`group/sub/project`). */
+  repositories: string[]
+  token: string
+  /** Default `nexgile` (GitLab takes any non-blank user name with a token). */
+  username?: string
+  /** Milliseconds since the epoch; default null (never expires). */
+  expiresAt?: number | null
+  /** Default GitLab's `api`, `read_repository`, `write_repository`; none for a generic server. */
+  scopes?: string[]
+  /** PLT-06 marked it invalid: answered in `unavailable`, with PLT-06's message. */
+  invalid?: boolean
+  /** Where `mountPath` points (default `/data/workspace`). */
+  mountRoot?: string
 }
 
 /** OPS-01's fake GitHub, as the fake platform's `git-credentials` uses it (PLT-05's part, faked). */
@@ -209,6 +238,22 @@ export function repositoryEntry(fullName: string, github: Pick<FakePlatformGitHu
     mountPath: `${(github.mountRoot ?? '/data/workspace').replace(/\/+$/, '')}/${fullName}`,
   }
 }
+
+/** A GitLab or generic repository entry as PLT-15's `register` lists it (RUN-19). */
+export function gitHostRepositoryEntry(fullName: string, host: Pick<FakePlatformGitHost, 'provider' | 'baseUrl' | 'mountRoot'>, id = `${host.provider}-${fullName}`): RunnerRepository {
+  const web = host.baseUrl.replace(/\/+$/, '')
+  return {
+    id: `repo-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`.slice(0, 100),
+    fullName,
+    cloneUrl: `${web}/${fullName}.git`,
+    defaultBranch: 'main',
+    mountPath: `${(host.mountRoot ?? '/data/workspace').replace(/\/+$/, '')}/${fullName}`,
+    provider: host.provider,
+  }
+}
+
+/** PLT-06's text for a connection it marked invalid (`GitTokenUnavailableError`). */
+export const fakeInvalidConnectionMessage = (host: string) => `The access token of the Git connection to ${host} is not valid: an owner or admin must replace it.`
 
 export async function generateSigningKey(): Promise<SigningKey> {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true })
@@ -307,7 +352,11 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github
-  let repositories: RunnerRepository[] = github ? github.repositories.map(name => repositoryEntry(name, github)) : []
+  let gitHosts: FakePlatformGitHost[] = [...(opts.gitHosts ?? [])]
+  let repositories: RunnerRepository[] = [
+    ...(github ? github.repositories.map(name => repositoryEntry(name, github)) : []),
+    ...gitHosts.flatMap(h => h.repositories.map(name => gitHostRepositoryEntry(name, h))),
+  ]
   let repositoriesVersion = 1
   const gitTokens: Array<{ token: string; mintedAt: number; expiresAt: number }> = []
   const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
@@ -398,14 +447,42 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     sourceSignIns.push(parsed.data)
     return Response.json({ recorded: true }, { status: 201 })
   }))
+  /** RUN-19: the GitLab and generic entries for these repositories, as PLT-15 answers them. */
+  const gitHostAnswer = (wanted: RunnerRepository[]) => {
+    const credentials: Array<Record<string, unknown>> = []
+    const unavailable: Array<Record<string, unknown>> = []
+    for (const h of gitHosts) {
+      const base = h.baseUrl.replace(/\/+$/, '')
+      const names = wanted.filter(r => r.provider === h.provider && r.cloneUrl.startsWith(`${base}/`) && h.repositories.some(n => n.toLowerCase() === r.fullName.toLowerCase())).map(r => r.fullName)
+      if (names.length === 0) continue
+      const host = new URL(base).host
+      if (h.invalid) {
+        unavailable.push({ provider: h.provider, host, repositories: names, reason: 'credential_invalid', message: fakeInvalidConnectionMessage(host) })
+        continue
+      }
+      credentials.push({
+        provider: h.provider,
+        host,
+        username: h.username ?? 'nexgile',
+        token: h.token,
+        expiresAt: h.expiresAt == null ? null : new Date(h.expiresAt).toISOString(),
+        repositories: names,
+        baseUrl: base,
+        scopes: h.scopes ?? (h.provider === 'gitlab' ? ['api', 'read_repository', 'write_repository'] : []),
+      })
+    }
+    return { credentials, unavailable }
+  }
   // RUN-03's default answers, in PLT-15's shapes.
   defaults.set('GET /internal/v1/runner/workspace', withSession(() => Response.json(workspaceInfo(), noStore)))
   defaults.set('POST /internal/v1/runner/git-credentials', withSession(async req => {
     const body = await req.json().catch(() => ({})) as { repositoryIds?: string[] }
-    if (!github) return Response.json({ credentials: [] }, noStore)
-    const wanted = body.repositoryIds ? repositories.filter(r => body.repositoryIds!.includes(r.id)) : repositories
-    if (body.repositoryIds && wanted.length !== body.repositoryIds.length) return Response.json({ error: 'repository_not_in_workspace' }, { status: 403 })
-    if (wanted.length === 0) return Response.json({ credentials: [] }, noStore)
+    if (!github && gitHosts.length === 0) return Response.json({ credentials: [] }, noStore)
+    const all = body.repositoryIds ? repositories.filter(r => body.repositoryIds!.includes(r.id)) : repositories
+    if (body.repositoryIds && all.length !== body.repositoryIds.length) return Response.json({ error: 'repository_not_in_workspace' }, { status: 403 })
+    const others = gitHostAnswer(all)
+    const wanted = all.filter(r => (r.provider ?? 'github') === 'github')
+    if (!github || wanted.length === 0) return Response.json({ credentials: others.credentials, ...(others.unavailable.length ? { unavailable: others.unavailable } : {}) }, noStore)
     const minted = await fetch(`${github.apiUrl.replace(/\/+$/, '')}/app/installations/${github.installationId}/access_tokens`, {
       method: 'POST',
       headers: { authorization: `Bearer ${signAppJwt(github.privateKeyPem, github.appId)}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
@@ -430,7 +507,8 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
         repositories: wanted.map(r => r.fullName),
         botLogin,
         commitIdentity: { name: botLogin, email: `${botId}+${botLogin}@users.noreply.github.com` },
-      }],
+      }, ...others.credentials],
+      ...(others.unavailable.length ? { unavailable: others.unavailable } : {}),
     }, noStore)
   }))
 
@@ -488,6 +566,9 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     setRepositories(next) {
       repositories = next.map(r => (typeof r === 'string' ? repositoryEntry(r, github ?? { webUrl: 'https://github.com' }) : r))
       repositoriesVersion++
+    },
+    setGitHosts(next) {
+      gitHosts = [...next]
     },
     repositories: () => [...repositories],
     repositoriesVersion: () => String(repositoriesVersion),
