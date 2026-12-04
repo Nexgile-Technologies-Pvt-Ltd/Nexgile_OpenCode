@@ -243,7 +243,10 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     })
     const id = await manager.createForSessionAsync('chat-error-page')
     for (let round = 0; round < 3; round++) {
-      await expect(manager.navigate(id, `http://127.0.0.1:${closed}/`)).rejects.toThrow(/ERR_CONNECTION_REFUSED/)
+      // Not `expect(…).rejects`: while Bun 1.4.4 waits on it, Playwright's calls to Chromium (the first navigation
+      // opens the page) answer only about once a second, and the test runs out of time
+      const failed = await manager.navigate(id, `http://127.0.0.1:${closed}/`).then(() => null, (error: Error) => error)
+      expect(failed?.message).toMatch(/ERR_CONNECTION_REFUSED/)
       expect(await manager.navigate(id, `${origin}/second`)).toEqual({ url: `${origin}/second`, title: 'Second' })
     }
     manager.destroyForSession('chat-error-page')
