@@ -16,9 +16,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.947.0",
-    "@aws-sdk/s3-request-presigner": "^3.947.0",
-    "@modelcontextprotocol/sdk": "1.29.0",
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@nexgile/db": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",
@@ -27,14 +27,14 @@
     "@nexgile/spec-model": "workspace:*",
     "@node-saml/node-saml": "5.2.0",
     "croner": "^10.0.1",
-    "fflate": "^0.8.2",
-    "hono": "4.11.4",
-    "jose": "^6.0.0",
+    "fflate": "^0.8.3",
+    "hono": "4.13.23",
+    "jose": "^6.2.19",
     "lib0": "0.2.120",
-    "nodemailer": "10.6.1",
+    "nodemailer": "10.6.2",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33",
-    "zod": "4.3.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.8"
