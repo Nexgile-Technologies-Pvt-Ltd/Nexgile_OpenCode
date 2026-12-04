@@ -224,6 +224,11 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
   `check_run`, `check_suite` and `workflow_run` by their `pull_requests`); a trigger matches `event` or
   `event.action`. Each matching workspace is woken with PLT-07's `wake(orgId, workspaceId, 'github_event')`: audited
   `workspace.started` (`reason: github_event`) with actor `webhook` `github:<delivery id>`, then a reconcile.
+  RUN-19: a GitLab connection's `Merge Request Hook` and `Push Hook` (PLT-06's `gitlab.webhook` job) wake the same way,
+  a merge request watch matching its `object_attributes.iid`; the reason is `gitlab_event` and the actor
+  `gitlab:<delivery id>`. A GitLab project's `repo` is its path (`group/subgroup/project`, up to 20 segments and 200
+  characters). A GitLab installed under a sub-path names its projects with that path in front, so its events match
+  no watch, and its workspaces are not woken by webhooks.
 - **At most once per workspace per 5 minutes** (`runner.github_wake:<workspace id>` in the rate-limit store, counted
   only when it woke): a busy repository never keeps a workspace from its idle stop. A held-back wake logs
   `runner_github_wake_limited`.

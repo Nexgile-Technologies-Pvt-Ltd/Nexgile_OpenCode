@@ -44,10 +44,13 @@ export interface ThreadGitLabOptions {
   now?: () => Date
 }
 
-/** What a failed call says on the card: `what`, then GitLab's words (never a token). */
+/** What the card says for GitLab's `insufficient_scope`, as the spec export dialog does (a token without `api`). */
+export const GITLAB_API_SCOPE_MISSING = 'This GitLab token cannot open merge requests (needs the api scope).'
+
+/** What a failed call says on the card: `what`, then GitLab's words (never a token); a missing scope in plain words. */
 function said(error: unknown, what: string): GitLabRequestError {
   if (error instanceof GitLabRequestError) return error
-  if (error instanceof GitLabApiError) return new GitLabRequestError(`${what}: ${error.message}`, error.status)
+  if (error instanceof GitLabApiError) return new GitLabRequestError(`${what}: ${error.code === 'insufficient_scope' ? GITLAB_API_SCOPE_MISSING : error.message}`, error.status)
   return new GitLabRequestError(`${what}: ${error instanceof Error ? error.message : String(error)}`)
 }
 

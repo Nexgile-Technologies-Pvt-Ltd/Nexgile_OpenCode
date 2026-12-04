@@ -653,8 +653,8 @@ most 4 in flight, and a 429 or 5xx (or no answer) tried at most 3 more times aft
 jittered 1, 2, 4 s. A write (`POST`, `PUT`) is tried again only after a 429, which says GitLab did not do it, so a merge
 is never sent twice. Each try is one `gitlab.request` line (op, host, status, seconds, attempt, result: `ok`,
 `rate_limited`, `server_error`, `timeout`, `unreachable`, or `refused` for another 4xx) and counted in
-`runner_gitlab_requests_total{op,result}` and `runner_gitlab_request_seconds`. GitLab.com allows 2,000 authenticated
-API requests a minute per user (checked 2026-12-04, docs.gitlab.com/user/gitlab_com/rate_limits).
+`runner_gitlab_requests_total{op,result}` and `runner_gitlab_request_seconds`. GitLab.com's limits are per user (for a
+connection, its token's bot) and by plan: see the rate limits under **Merge requests**.
 
 **Merge requests** (`src/gitlab/thread-gitlab.ts`, `map.ts`, `router.ts`). Threads, their PR card and Coding mode reach
 a pull request through server-core's `ThreadGitHost`; the runner installs `RunnerThreadGitHost` with
@@ -703,21 +703,30 @@ works there). On GitLab:
   that checkout, and a pick makes a worktree from it; one not on disk yet is cloned with `git clone` from its
   connection's clone URL (the credential helper gives the token). The picker does not list generic Git servers.
 
-Rate limits: at the default 2 minutes, 50 watched merge requests make 75 calls a minute (3 each), and 50 chips with
-pipelines running make 600 (3 every 15 s), against GitLab.com's 2,000 a minute per user; a merge request unchanged for
-an hour is read every 10 minutes. A self-managed GitLab's limits are its administrator's.
+Rate limits: GitLab.com counts API, web and Git over HTTPS requests per user (for a connection, its token's bot) and by
+plan (docs.gitlab.com/user/gitlab_com/rate_limits, read 2026-12-04): Free 5,000 an hour with bursts of 100 a minute (the
+Free limits are in effect), Premium 15,000 an hour (1,250 a minute), Ultimate 25,000 an hour (2,000 a minute); its older
+limit of 2,000 API requests a minute per user applies on every plan too. At the default 2 minutes, 50 watched merge
+requests make 75 calls a minute (3 each), 4,500 an hour: within Free's 5,000, with little left for Git and the chip.
+Merge requests unchanged for an hour are read every 10 minutes (50 make 900 an hour). The chip reads every 15 s while a
+pipeline runs (3 calls), so 50 chips open on running pipelines make 600 a minute: beyond Free's burst, and kept up,
+every plan's hourly limit; GitLab then answers 429 and the client waits its `Retry-After`. A self-managed GitLab's
+limits are its administrator's.
 
 What is not done yet: the news lines under the card (`threads.pr.news.*`) still say "Pull request #N", and the thread's
-messages start "GitHub:", for a merge request too. Generic Git servers have no merge requests. Specs' export as a merge
-request is RUN-19's third step.
+messages start "GitHub:", for a merge request too. Generic Git servers have no merge requests. A token without `api`
+clones and pushes, and the card says "This GitLab token cannot open merge requests (needs the api scope)." Specs'
+export to a GitLab project is platform-api's ([docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#spec-export-as-a-merge-request)).
 
 **What an agent command can do on GitLab:** clone, fetch and push the connected projects as the connection's bot, within
 the token's scopes (`write_repository` to push). **What it cannot do:** get a token for another project or host, read
-one from a file, remote URL or its environment, or get the API token.
+one from a file, remote URL or its environment, or ask the socket for one outside Git (`op: 'api'` is `bad_request`).
 
 **Accepted risk.** As with GitHub, a command can ask the helper for the token, so a prompt-injected agent can use it with
 the token's scopes (a project or group access token, chosen by the owner in PLT-06) until it is replaced, and send it
-only to hosts RUN-09's egress rules allow. GitLab's protected branches are the real guard.
+only to hosts RUN-09's egress rules allow. GitLab has one token for Git and the API: with `api` (which opening merge
+requests needs) that includes GitLab's API, and the token lives up to a year where GitHub's lasts an hour. Hence
+PLT-06's advice of one project token with the Developer role; GitLab's protected branches are the real guard.
 
 **Checked against:** GitLab's documentation of `GET /user`, project access tokens (any non-blank Git user name with the
 token; the bot `project_<id>_bot_<random>`), REST conventions (`PRIVATE-TOKEN`, URL-encoded paths, 429 with

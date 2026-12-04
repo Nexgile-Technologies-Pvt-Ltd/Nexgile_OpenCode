@@ -6,6 +6,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
+import { connect as connectTls } from 'node:tls'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
 import type { StackPaths } from './paths.ts'
@@ -176,13 +177,17 @@ export function startService(service: DevService, plan: Extract<Plan, { command:
 
 /**
  * The status a GET of a health URL answers, read from the status line over a plain TCP
- * connection. Every health URL is plain HTTP on this machine, and both Bun's fetch and its
+ * connection. Health URLs are plain HTTP on this machine, and both Bun's fetch and its
  * node:http send a request through a proxy set in the shell (HTTP_PROXY, or HTTPS_PROXY for
  * fetch) when the address is not in NO_PROXY, as container-gateway's bridge address usually is not.
+ * RUN-19: the fake GitLab serves HTTPS only (PLT-06 connects https:// hosts only): an `https:` URL on
+ * 127.0.0.1 is read over TLS without checking the development certificate, which only says the
+ * service answers; any other `https:` URL is refused.
  */
 export function probeStatus(url: string, timeoutMs: number): Promise<number> {
   const u = new URL(url)
-  if (u.protocol !== 'http:') return Promise.reject(new Error(`${url} is not a plain HTTP address`))
+  const loopbackTls = u.protocol === 'https:' && u.hostname === '127.0.0.1'
+  if (u.protocol !== 'http:' && !loopbackTls) return Promise.reject(new Error(`${url} is not a plain HTTP address`))
   return new Promise((resolvePromise, reject) => {
     let settled = false
     const finish = (error: Error | null, status?: number) => {
@@ -193,11 +198,13 @@ export function probeStatus(url: string, timeoutMs: number): Promise<number> {
       if (error) reject(error)
       else resolvePromise(status!)
     }
-    const socket = connect(Number(u.port || 80), u.hostname.replace(/^\[|\]$/g, ''))
+    const socket = loopbackTls
+      ? connectTls({ port: Number(u.port || 443), host: '127.0.0.1', servername: 'localhost', rejectUnauthorized: false })
+      : connect(Number(u.port || 80), u.hostname.replace(/^\[|\]$/g, ''))
     const timer = setTimeout(() => finish(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs)
     let head = ''
     socket.setEncoding('latin1')
-    socket.on('connect', () => socket.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nAccept: */*\r\nConnection: close\r\n\r\n`))
+    socket.on(loopbackTls ? 'secureConnect' : 'connect', () => socket.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nAccept: */*\r\nConnection: close\r\n\r\n`))
     socket.on('data', (chunk: string) => {
       head += chunk
       const status = /^HTTP\/1\.[01] (\d{3})/.exec(head)

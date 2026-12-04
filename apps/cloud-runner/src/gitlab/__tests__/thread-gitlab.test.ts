@@ -120,13 +120,13 @@ describe('ThreadGitLab: finding and opening', () => {
     await expect(h.prCreate(cwd, { head: 'no-such-branch', base: 'main', title: 't', body: 'b' })).rejects.toThrow(/^Could not open a merge request from no-such-branch: /)
   })
 
-  test('a token without the api scope: opening fails with GitLab\'s words', async () => {
+  test('a token without the api scope: opening fails and the card says which scope the token needs', async () => {
     branchWith('feature/scope', 'scope.txt', 'scope\n')
     const h = host({ tokenOf: readToken })
     const error = await h.prCreate(cwd, { head: 'feature/scope', title: 't', body: 'b' }).catch(e => e)
     expect(error).toBeInstanceOf(GitLabRequestError)
     expect(error.status).toBe(403)
-    expect(error.message).toBe('Could not open a merge request from feature/scope: The request requires higher privileges than provided by the access token.')
+    expect(error.message).toBe('Could not open a merge request from feature/scope: This GitLab token cannot open merge requests (needs the api scope).')
     expect(String(error.message)).not.toContain(readToken)
   })
 
