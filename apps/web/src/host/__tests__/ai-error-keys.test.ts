@@ -51,6 +51,9 @@ describe('aiErrorKey', () => {
 
   test('a request RUN-09\'s gateway refused on the way out is cloud.ai.url.blockedByPolicy', () => {
     expect(aiErrorKey('Proxy response (403) !== 200 when HTTP Tunneling')).toBe('cloud.ai.url.blockedByPolicy')
+    // Bun 1.4's fetch (the runner runs on Bun)
+    expect(aiErrorKey('Proxy refused to open a tunnel: 403 Forbidden')).toBe('cloud.ai.url.blockedByPolicy')
+    expect(aiErrorKey('Proxy refused to open a tunnel: 407 Proxy Authentication Required')).toBeNull()
     expect(aiErrorKey('HTTP/1.1 403 Forbidden\r\nX-Nexgile-Egress-Reason: private_address')).toBe('cloud.ai.url.blockedByPolicy')
   })
 
