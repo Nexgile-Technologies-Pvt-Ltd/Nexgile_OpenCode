@@ -62,7 +62,8 @@ When the agent thinks something should change, the answer carries a proposal wit
 
 - **Suggest this change** turns the proposed edits into [suggestions](suggestions.md) on the document, with the
   **Spec agent** badge for you and the chat as their reference. Nothing changes until someone accepts them. An edit
-  whose text is no longer in the document is skipped, and the chat says how many. It needs your right to suggest on
+  the agent copied with its Markdown (a list item's number, a heading's `#`s, `**bold**`) is found in the document's
+  text without those marks. An edit whose text is no longer in the document is skipped, and the chat says how many. It needs your right to suggest on
   that document ([roles](roles.md): Viewers are refused).
 - **Create** makes the proposed [work items](work-items.md), with you as their creator and the chat in their history.
   It needs your right to write work items.

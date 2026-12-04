@@ -28,7 +28,7 @@ import {
   type AgentChatProposal,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
-import { extractAgentChatProposals, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatRawProposal } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatChangeForms, extractAgentChatProposals, parseAgentChatCitations, removeAgentChatMarkers, type AgentChatRawProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -601,12 +601,7 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
   try {
     for (const [i, change] of proposal.changes.entries()) {
       try {
-        const s = await createSuggestion(env.suggestions, actor, input.orgId, proposal.documentId, {
-          kind: change.replace === '' ? 'delete' : 'replace',
-          anchor: { quote: { exact: change.find } },
-          ...(change.replace !== '' ? { text: change.replace } : {}),
-        })
-        made.push(s.id)
+        made.push(await suggestChange(env, actor, input.orgId, proposal.documentId, change))
       } catch (err) {
         if (err instanceof ApiError && (err.code === 'anchor_not_found' || err.code === 'anchor_ambiguous')) {
           firstAnchorError ??= err
@@ -639,6 +634,29 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
   )
   env.metrics.proposalsApplied.inc({ kind: 'suggestion' })
   return { message, proposal: message.proposals.find((p) => p.id === input.proposalId)! }
+}
+
+/**
+ * One change as an SPC-04 suggestion, by the first of its forms (`agentChatChangeForms`) whose text is in the document:
+ * as the agent wrote it, else without the Markdown markers the document's text does not hold. A form that is not found
+ * tries the next; the last refusal answers.
+ */
+async function suggestChange(env: AgentChatEnv, actor: SuggestionActor, orgId: string, documentId: string, change: { find: string; replace: string }): Promise<string> {
+  let refusal: unknown = null
+  for (const form of agentChatChangeForms(change)) {
+    try {
+      const s = await createSuggestion(env.suggestions, actor, orgId, documentId, {
+        kind: form.replace === '' ? 'delete' : 'replace',
+        anchor: { quote: { exact: form.find } },
+        ...(form.replace !== '' ? { text: form.replace } : {}),
+      })
+      return s.id
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === 'anchor_not_found')) throw err
+      refusal = err
+    }
+  }
+  throw refusal ?? new ApiError('anchor_not_found', undefined, { details: { reason: 'not_found' } })
 }
 
 /** Takes back a suggestion's mark when nothing was made, so the person may press again. */

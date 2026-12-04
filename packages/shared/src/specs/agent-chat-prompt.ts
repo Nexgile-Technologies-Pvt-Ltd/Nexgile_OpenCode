@@ -215,6 +215,29 @@ function proposalOf(raw: unknown): { proposal: AgentChatRawProposal | null; drop
   return { proposal: null, dropped: 1 };
 }
 
+/** A line's leading Markdown block marker: a heading's `#`s, a quote's `>`, a list item's bullet or number (and task box). */
+const BLOCK_MARKER = /^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)/;
+/** Bold markers and code ticks: Markdown the document's text does not hold. */
+const INLINE_MARKERS = /\*\*|__|`/g;
+
+/**
+ * The forms of a proposed change to look for in a document's text, in order: as the agent wrote it, then with each
+ * line's leading Markdown block marker removed (`1. `, `- `, `### `, `> `) from `find` and `replace` alike, then also
+ * without bold markers and code ticks. The agent copies `find` from the Markdown the prompt shows, but a suggestion's
+ * anchor is the document's text, where those markers are not (SAG-09 follow-up: a list item's line was never found).
+ * A form whose `find` is empty or equals its `replace`, or repeats an earlier form's `find`, is left out.
+ */
+export function agentChatChangeForms(change: { find: string; replace: string }): { find: string; replace: string }[] {
+  const block = (s: string): string => s.split('\n').map((line) => line.replace(BLOCK_MARKER, '')).join('\n');
+  const inline = (s: string): string => block(s).replace(INLINE_MARKERS, '');
+  const forms: { find: string; replace: string }[] = [];
+  for (const form of [change, { find: block(change.find), replace: block(change.replace) }, { find: inline(change.find), replace: inline(change.replace) }]) {
+    if (!form.find.trim() || form.find === form.replace || forms.some((f) => f.find === form.find)) continue;
+    forms.push(form);
+  }
+  return forms;
+}
+
 /**
  * The proposals of an answer: the last fenced block (```json or ```) whose JSON is an object with a `proposals` list,
  * taken out of the text. An answer with no such block keeps its text and has no proposals. At most

@@ -47,6 +47,10 @@ const REQUIREMENTS = [
   '',
   'The system SHALL ask for a one-time code after the password.',
   '',
+  '#### Acceptance Criteria',
+  '',
+  '1. WHEN the code is wrong THEN the system SHALL say **so** and ask again',
+  '',
 ].join('\n')
 const COMMIT = 'a'.repeat(40)
 
@@ -532,6 +536,30 @@ describe('applying a proposal', () => {
     const listed = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${docId}/suggestions`)
     expect(listed.body.items.find((x: { id: string }) => x.id === applied.suggestionIds[0])).toMatchObject({ source: 'agent', sourceRef: { agentChatId: chatId } })
     expect((await apply(P.editor, chatId, messageId, 'p1')).status).toBe(409)
+  })
+
+  test('a change copied from the Markdown (a list item\'s number, a heading\'s #s, bold markers) is found in the text', async () => {
+    const { chatId, messageId } = await answered(
+      P.editor,
+      `Mark it${proposalsBlock([
+        {
+          kind: 'suggestion',
+          documentId: docId,
+          summary: 'Say it plainly',
+          changes: [
+            { find: '1. WHEN the code is wrong THEN the system SHALL say **so** and ask again', replace: '1. WHEN the code is wrong THEN the system SHALL say **so** and ask for a new code' },
+            { find: '#### Acceptance Criteria', replace: '#### Acceptance criteria' },
+          ],
+        },
+      ])}`,
+    )
+    const res = await apply(P.editor, chatId, messageId, 'p1')
+    expect(res.status).toBe(200)
+    const applied = res.body.proposal.applied as { suggestionIds: string[]; skipped: number }
+    expect([applied.suggestionIds.length, applied.skipped]).toEqual([2, 0])
+    const rows = (await w.t.admin`select id, after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds.join(',')}}`}::uuid[])`) as Array<{ id: string; text: string | null }>
+    // the markers are not in the suggested text either
+    expect(rows.map((r) => r.text).sort()).toEqual(['Acceptance criteria', 'WHEN the code is wrong THEN the system SHALL say so and ask for a new code'])
   })
 
   test('when no change is found the refusal answers and the proposal can be pressed again', async () => {
