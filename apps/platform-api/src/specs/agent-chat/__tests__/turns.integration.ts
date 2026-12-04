@@ -375,6 +375,8 @@ describe('a turn on the runner', () => {
     expect(req!.prompt).toContain('one-time code after the password')
     expect(req!.prompt).toContain('SECRET-QUESTION-M2')
     expect(req!.prompt).toContain(poisonDocId)
+    // the tools take the organisation's slug (SAG-09 follow-up: "Pass orgId <id>" made their calls not_found)
+    expect(req!.prompt).toContain(`pass organisation "${c.orgA.slug}"`)
     // with tools, the other documents are named, their text is read with the tools
     expect(req!.prompt).not.toContain(POISON)
     expect(req!.promptWithoutTools).toContain(AGENT_CHAT_TOOLS_UNREACHABLE_NOTE)

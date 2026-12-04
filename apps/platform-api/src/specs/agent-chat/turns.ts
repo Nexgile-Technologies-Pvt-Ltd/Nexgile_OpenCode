@@ -198,7 +198,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       if (!chat || chat.deletedAt || !project) return { kind: 'gone', detail: 'project_or_chat_gone' }
       const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
       if (!allowed.includes('project.view')) return { kind: 'gone', detail: 'no_access' }
-      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string }>`select name, key from spec_projects where id = ${project.id} and org_id = ${tx.orgId}`
+      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
+        select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+        where p.id = ${project.id} and p.org_id = ${tx.orgId}`
       const facts = await projectRunnerFacts(tx, project.id)
       const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, chat.context.documentId ?? null) : { context: null, others: [] }
       const all = await readMessages(tx, chat.id)
@@ -209,7 +211,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         .map((m) => ({ role: m.role, text: m.text }))
       messages.push({ role: 'person', text: question.text })
       const base = {
-        project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, projectId: project.id },
+        project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
         contextDocument: docs.context,
         documents: docs.others,
         repositories: facts.repositoryNames,

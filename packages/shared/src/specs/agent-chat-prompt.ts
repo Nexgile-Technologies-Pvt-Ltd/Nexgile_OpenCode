@@ -285,7 +285,8 @@ export interface AgentChatPromptDocument {
 }
 
 export interface AgentChatPromptInput {
-  project: { name: string; key: string; orgId: string; projectId: string };
+  /** `orgSlug`: the tools name an organisation by its slug, never its id. */
+  project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string };
   /** The document the chat was started on: always in the prompt with its text. */
   contextDocument?: AgentChatPromptDocument | null;
   /** The project's other documents: ids and titles, and their text when the tools are not reachable. */
@@ -329,7 +330,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (input.toolsAvailable) {
     lines.push(
       '- The Specs tools: list_projects, list_spec_documents and read_spec_document for documents, list_work_items and get_work_item for work items, list_feedback_themes for feedback' + (input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files' : '') + '. They read as the person who asks: you see what they may see, nothing more.',
-      `- Pass orgId ${project.orgId} and projectId ${project.projectId} where a tool asks for them.`,
+      // SAG-09 follow-up: this line said "Pass orgId <id>", and the tools' `organisation` takes a slug, so a model that
+      // passed the id was told it is in no such organisation (list_work_items, list_spec_documents: not_found).
+      `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
