@@ -1,0 +1,177 @@
+/**
+ * The links of the open documents (SPC-09), shared by the Links tab, the link statuses in the editor and the link
+ * picker: one read of `specs.designDocs.links` per document, read again
+ *
+ * - when the project's event stream says the document changed, and once more `LINKS_REBUILD_MS` later (the server
+ *   rebuilds a document's links just after its new revision's event). The page's one shared stream (`onProjectEvent`):
+ *   a stream of its own would take one of the browser's six connections to the site, and the editor's ticket waits;
+ * - after the check the links say is queued (`check.nextCheckAt`: the end of the minute of a change, "Check again", a
+ *   retry), `CHECK_PICKUP_MS` after its time and every `CHECK_PICKUP_MS` while it has not run, for at most
+ *   `CHECK_WAIT_MAX_MS` past its time (a finished check sends no event);
+ * - a few times after "Check again", until the check has run (`followCheck`, for the button's own state).
+ *
+ * Timed reads are made only while a page shows the document.
+ */
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { DocumentLinkList } from '@nexgile/platform-client'
+import { platform } from '../../shell/platform'
+import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { onProjectEvent } from '../versions/store'
+
+export type LinksView =
+  | { status: 'loading'; list: null }
+  | { status: 'ready'; list: DocumentLinkList }
+  | { status: 'error'; list: DocumentLinkList | null; error: unknown }
+
+const LOADING: LinksView = Object.freeze({ status: 'loading', list: null })
+
+/** After a project event, the links are read once more this much later. */
+export const LINKS_REBUILD_MS = 2000
+/** A queued check is read for this long after its time, and again as often while it has not run. */
+export const CHECK_PICKUP_MS = 5000
+/** A check that has not run this long after its time is not waited for (a stopped job runner). */
+export const CHECK_WAIT_MAX_MS = 120_000
+
+const views = new Map<string, LinksView>()
+const listeners = new Set<() => void>()
+const inFlight = new Map<string, Promise<void>>()
+/** How many mounted parts of the page show each document, and each document's next timed read. */
+const watchers = new Map<string, number>()
+const timers = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>()
+
+/** When to read the links again for their queued check (ms from `now`), or null when none is to be waited for. */
+export function nextReadDelay(list: Pick<DocumentLinkList, 'check'>, now: number): number | null {
+  const next = list.check.nextCheckAt ? Date.parse(list.check.nextCheckAt) : Number.NaN
+  if (!Number.isFinite(next) || list.check.paused || now - next > CHECK_WAIT_MAX_MS) return null
+  return Math.max(next - now, 0) + CHECK_PICKUP_MS
+}
+
+/** Reads the document's links at `at` (the earliest of the asked times), while a page shows it. */
+function readAt(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string, at: number): void {
+  if (!watchers.get(documentId)) return
+  const current = timers.get(documentId)
+  if (current && current.at <= at) return
+  if (current) clearTimeout(current.timer)
+  const timer = setTimeout(() => {
+    timers.delete(documentId)
+    void loadLinks(client, orgId, documentId)
+  }, Math.max(at - Date.now(), 0))
+  timers.set(documentId, { at, timer })
+}
+
+function set(documentId: string, view: LinksView): void {
+  views.set(documentId, view)
+  for (const l of listeners) l()
+}
+
+/** Reads a document's links again (one read at a time per document); a failed read keeps what was shown. */
+export function loadLinks(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string): Promise<void> {
+  const running = inFlight.get(documentId)
+  if (running) return running
+  const read = (async () => {
+    try {
+      const list = await client.call('specs.designDocs.links', { params: { orgId, documentId } })
+      set(documentId, { status: 'ready', list })
+      const delay = nextReadDelay(list, Date.now())
+      if (delay !== null) readAt(client, orgId, documentId, Date.now() + delay)
+    } catch (error) {
+      set(documentId, { status: 'error', list: views.get(documentId)?.list ?? null, error })
+    } finally {
+      inFlight.delete(documentId)
+    }
+  })()
+  inFlight.set(documentId, read)
+  return read
+}
+
+/** After "Check again": read again at these delays until the check's last try is newer than `since`. */
+export const CHECK_POLL_MS = [1500, 3000, 6000, 12000, 24000] as const
+
+export async function followCheck(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string, since: string | null, wait: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms))): Promise<void> {
+  for (const ms of CHECK_POLL_MS) {
+    await wait(ms)
+    await loadLinks(client, orgId, documentId)
+    const check = views.get(documentId)?.list?.check
+    if (check?.attemptedAt && (!since || check.attemptedAt > since)) return
+  }
+}
+
+export function linksView(documentId: string): LinksView {
+  return views.get(documentId) ?? LOADING
+}
+
+export function subscribeLinks(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** Tests: forget every document. */
+export function resetLinks(): void {
+  views.clear()
+  inFlight.clear()
+  for (const { timer } of timers.values()) clearTimeout(timer)
+  timers.clear()
+  watchers.clear()
+}
+
+/**
+ * Calls `onChange` (at most every 250 ms) after an event of the project that `relevant` keeps, and after the shared
+ * stream came back from a drop (events may have been missed).
+ */
+export function useProjectEventsOf(orgId: string, projectId: string | null, relevant: (event: ProjectEvent) => boolean, onChange: () => void): void {
+  const latest = useRef({ relevant, onChange })
+  latest.current = { relevant, onChange }
+  useEffect(() => {
+    if (!projectId) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let dropped = false
+    const soon = () => {
+      if (timer) return
+      timer = setTimeout(() => {
+        timer = null
+        latest.current.onChange()
+      }, 250)
+    }
+    const stop = onProjectEvent(
+      orgId,
+      projectId,
+      event => {
+        if (latest.current.relevant(event)) soon()
+      },
+      undefined,
+      status => {
+        if (status === 'reconnecting') dropped = true
+        if (status === 'open' && dropped) {
+          dropped = false
+          soon()
+        }
+      },
+    )
+    return () => {
+      if (timer) clearTimeout(timer)
+      stop()
+    }
+  }, [orgId, projectId])
+}
+
+/** The document's links, read when it opens and after the project's events about it. */
+export function useDocumentLinks(orgId: string, projectId: string, documentId: string, client: Pick<SpecsClient, 'call'> = platform): LinksView {
+  useEffect(() => {
+    watchers.set(documentId, (watchers.get(documentId) ?? 0) + 1)
+    void loadLinks(client, orgId, documentId)
+    return () => {
+      const left = (watchers.get(documentId) ?? 1) - 1
+      if (left > 0) return void watchers.set(documentId, left)
+      watchers.delete(documentId)
+      const pending = timers.get(documentId)
+      if (pending) clearTimeout(pending.timer)
+      timers.delete(documentId)
+    }
+  }, [client, documentId, orgId])
+  useProjectEventsOf(orgId, projectId, event => event.documentId === undefined || event.documentId === documentId, () => {
+    void loadLinks(client, orgId, documentId)
+    readAt(client, orgId, documentId, Date.now() + LINKS_REBUILD_MS)
+  })
+  return useSyncExternalStore(subscribeLinks, () => linksView(documentId), () => LOADING)
+}

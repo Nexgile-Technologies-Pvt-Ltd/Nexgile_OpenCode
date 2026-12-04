@@ -28,7 +28,7 @@ import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
-import { backlinksOf, documentLinks, linkCheckOf, listDesignDocs } from './store.ts'
+import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, listDesignDocs } from './store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
 
@@ -72,8 +72,12 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         const tx = orgScope(ctx).tx
-        const [items, check] = [await documentLinks(tx, params.documentId), await linkCheckOf(tx, params.documentId)]
-        return { items, check: { ...check, paused: paused(params.orgId) } }
+        // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
+        const items = await documentLinks(tx, params.documentId)
+        const check = await linkCheckOf(tx, params.documentId)
+        const filePath = await documentFileOf(tx, params.documentId)
+        const repositoryId = (await documentRepositoryOf(tx, params.documentId))?.repositoryId ?? null
+        return { items, check: { ...check, paused: paused(params.orgId) }, filePath, repositoryId }
       },
     },
 

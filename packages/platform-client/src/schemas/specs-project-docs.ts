@@ -101,7 +101,8 @@ export const ProjectDocumentList = z.strictObject({
 })
 
 export const ListProjectDocsQuery = z.strictObject({
-  kind: ProjectDocKindSchema.optional(),
+  /** One kind; without it, the product and steering documents (system design documents are asked for by name: SPC-09). */
+  kind: z.enum(PROJECT_LEVEL_DOC_KINDS).optional(),
 })
 
 export const CreateProjectDocBody = z.discriminatedUnion('kind', [

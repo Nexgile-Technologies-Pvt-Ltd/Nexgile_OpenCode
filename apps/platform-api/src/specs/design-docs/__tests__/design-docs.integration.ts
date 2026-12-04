@@ -148,6 +148,10 @@ describe('creating a system design document', () => {
     const [audit] = await audits(made.body.id, 'specs.design_document.created')
     expect(audit!.details).toEqual({ project_id: m.projectId, scope: 'service', repository_id: null, default_export_path: true, size_bytes: Buffer.byteLength(row!.markdown) })
     expect(JSON.stringify(audit)).not.toContain('design-billing')
+    // the Product page's list leaves it out; the Design tab asks for its kind (a document page finds it by name)
+    expect((await w.call(P.viewer, 'GET', docs(m.projectId))).body.items.map((d: { name: string }) => d.name)).not.toContain('billing')
+    const listed = await w.call(P.viewer, 'GET', `${docs(m.projectId)}?kind=system_design`)
+    expect([listed.status, listed.body.items.map((d: { name: string; kind: string }) => [d.name, d.kind])]).toEqual([200, [['billing', 'system_design']]])
   })
 
   test('the repository defaults to the first connected one; another of the project may be named; any other id is 404', async () => {
@@ -289,7 +293,8 @@ describe('links', () => {
       ['external', 'data:text/html,x', null, null, 'unchecked'],
       ['code', '#[[file:docs/rules.md]]', 'docs/rules.md', null, 'unchecked'],
     ])
-    expect(out.check).toEqual({ repositoryId: null, checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, error: null, paused: false })
+    // no check yet: one is queued for the end of the revision's minute
+    expect(out.check).toEqual({ repositoryId: null, checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: expect.stringMatching(/:00\.000Z$/), error: null, paused: false })
     // the stored Markdown keeps the unsafe links as written
     expect((await designRows(m.projectId))[0]!.markdown).toContain('[a](javascript:alert(1)) and [b](data:text/html,x)')
 

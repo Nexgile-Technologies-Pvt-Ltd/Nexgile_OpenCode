@@ -222,6 +222,9 @@ describe('checking links', () => {
     // the revision queued one check, for the end of its minute
     const [job] = (await w.t.admin`select dedupe_key as "dedupeKey", run_at as "runAt" from jobs where kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${m.designId}`) as Array<{ dedupeKey: string; runAt: Date }>
     expect(job!.dedupeKey).toMatch(new RegExp(`^specs-links:${m.designId}:m:\\d+$`))
+    // and the links say when, so a page reads them again then, and which repository the path picker searches
+    expect(before.check.nextCheckAt).toBe(job!.runAt.toISOString())
+    expect(before.repositoryId).toBe(m.repositoryId)
     const treeReads = requestsTo(/\/git\/trees\//)
     expect(await run(LINK_CHECK_JOB)).toEqual([null])
     expect(requestsTo(/\/git\/trees\//)).toBe(treeReads + 1)
@@ -248,6 +251,8 @@ describe('checking links', () => {
       '#[[folder:src]]': sha,
     })
     expect(after.check).toMatchObject({ repositoryId: m.repositoryId, error: null, nextCheckAt: null, paused: false })
+    // the file its relative links start from (the link picker's)
+    expect(after.filePath).toMatch(/^\.nexgile\/steering\/design-auth-\d+\.md$/)
     expect(log.lines.some((l) => l.includes('"event":"specs.links.checked"') && l.includes(m.designId))).toBe(true)
 
     // the file arrives on main: "Check again" (a Viewer may ask) finds it

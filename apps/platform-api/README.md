@@ -331,7 +331,7 @@ a steering file ([docs/specs/product-documents.md](../../docs/specs/product-docu
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/documents?kind=product\|steering` | `specs.projectDocs.list` | `specs.document.read` |
+| `GET /spec-projects/:projectId/documents?kind=product\|steering\|system_design` | `specs.projectDocs.list` | `specs.document.read` |
 | `POST /spec-projects/:projectId/documents` `{ kind, name, title, template? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `POST /spec-projects/:projectId/documents/starter-set` | `specs.projectDocs.starterSet` (`{ created }`) | `specs.spec.create` |
 | `PATCH /documents/:documentId` `{ title?, name? }` | `specs.projectDocs.update` | `specs.document.edit` |
@@ -339,7 +339,9 @@ a steering file ([docs/specs/product-documents.md](../../docs/specs/product-docu
 
 - **Summaries** carry the front matter as the desktop reads it (`inclusion`, `fileMatchPattern`, `description`,
   `name`, and `complex` for front matter over 16 KB or with an alias chain, which is not parsed past its `inclusion:`
-  line), `promptChars` (the body's characters that reach a chat), never the text.
+  line), `promptChars` (the body's characters that reach a chat), never the text. Without `kind` the list is the
+  product and steering documents; `kind=system_design` lists the system design documents (SPC-09), which the web
+  app's Design tab opens by name.
 - **Names** match `^[a-z0-9][a-z0-9-]{0,63}$` and are unique in the project across product and steering documents
   (migration `0045_specs_project_doc_names.sql`, a partial unique index that keeps a deleted document's name for its 30
   days) and the export files of system design documents (`design-<name>.md`, SPC-09): 409 `name_taken`. Creating
@@ -427,7 +429,7 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `PATCH /documents/:documentId` `{ title?, name?, scope?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
 | `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
-| `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, and its last check) | `specs.document.read` |
+| `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |

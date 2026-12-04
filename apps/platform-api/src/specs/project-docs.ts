@@ -19,7 +19,7 @@
  *   document's file appears at or leaves a path, the project's links to it follow (design-docs/store.ts).
  */
 import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
-import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
+import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
 import { bodyOfMarkdown, frontMatterOfMarkdown, frontMatterProblem } from '@nexgile/spec-editor/front-matter'
 import {
   defaultDesignExportPath,
@@ -126,7 +126,8 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
 
 // ---- reads ----
 
-export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectDocKindName): Promise<ProjectDocRow[]> {
+/** The product and steering documents of a project, or the documents of one kind (`system_design` too). */
+export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind): Promise<ProjectDocRow[]> {
   const kinds = kind ? [kind] : [...PROJECT_DOC_KIND_LIST]
   return tx.named('specs.project_docs.list')<ProjectDocRow>`
     select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents

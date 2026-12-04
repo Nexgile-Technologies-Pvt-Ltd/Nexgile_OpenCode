@@ -13,6 +13,8 @@
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
+ *   '<KEY>/design'                       the project's system design documents (SPC-09)
+ *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -53,6 +55,8 @@ export type SpecsRoute =
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
+  | { page: 'design'; key: string }
+  | { page: 'designDoc'; key: string; name: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -124,6 +128,11 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'projectDoc', key, name: third }
   }
+  if (second === 'design') {
+    if (third === undefined) return { page: 'design', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'designDoc', key, name: third }
+  }
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
@@ -179,6 +188,16 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
 /** The project's product and steering documents (SPC-08). */
 export function productPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/product`
+}
+
+/** The project's system design documents (SPC-09). */
+export function designPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/design`
+}
+
+/** A system design document of the project (SPC-09). */
+export function designDocPath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/design/${enc(name)}`
 }
 
 /** A product or steering document of the project (SPC-08). */

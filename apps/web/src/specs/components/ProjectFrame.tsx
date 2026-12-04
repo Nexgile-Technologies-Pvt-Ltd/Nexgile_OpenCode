@@ -9,11 +9,11 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, workItemsPath } from '../paths'
+import { designPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 
-export type ProjectTab = 'specs' | 'items' | 'feedback' | 'product' | 'knowledge' | 'history' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'feedback' | 'product' | 'design' | 'knowledge' | 'history' | 'settings'
 
 /** `full`: the page takes the window's width (the board and the roadmap, whose columns and time line need it). */
 export function ProjectFrame({ orgSlug, project, current, title, children, wide = true, full = false }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode; wide?: boolean; full?: boolean }) {
@@ -25,6 +25,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, wide 
     { id: 'items', label: t('specs.project.tabs.items'), href: workItemsPath(orgSlug, project.key) },
     { id: 'feedback', label: t('specs.project.tabs.feedback'), href: feedbackPath(orgSlug, project.key) },
     { id: 'product', label: t('specs.project.tabs.product'), href: productPath(orgSlug, project.key) },
+    { id: 'design', label: t('specs.project.tabs.design'), href: designPath(orgSlug, project.key) },
     // SAG-02: the project's knowledge files
     { id: 'knowledge', label: t('specs.project.tabs.knowledge'), href: knowledgePath(orgSlug, project.key) },
     { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },

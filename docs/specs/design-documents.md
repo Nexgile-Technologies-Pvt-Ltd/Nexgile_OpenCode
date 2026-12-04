@@ -5,7 +5,8 @@ part owns and depends on, and diagrams of how they fit. They sit next to the pro
 [product and steering documents](product-documents.md), are edited together like specs, and the repository export
 (SPC-13) writes each one to a file of its own, where the desktop agent reads it as a steering file. The API is the
 "System design documents" section of
-[`apps/platform-api/README.md`](../../apps/platform-api/README.md#system-design-documents) (SPC-09).
+[`apps/platform-api/README.md`](../../apps/platform-api/README.md#system-design-documents) (SPC-09); the web side is
+`apps/web/src/specs/design-docs/`.
 
 ## Scopes and templates
 
@@ -97,7 +98,8 @@ A line anchor reads the file once to count its lines; the file's text is never s
 so a document is checked at most once a minute. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
 can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
 minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
-commit, when it ran, and an error when the last try failed.
+commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
+open page reads the statuses again once it has run.
 
 **When GitHub fails.** The links keep their last status and the check records why: `github_unavailable` (an error or
 timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
@@ -118,6 +120,36 @@ best matches, best first: a file or folder whose name starts with the last word 
 The file list is the one the link checks read, and the branch head is asked at most every 30 seconds while someone
 types. Another project's repository answers 404.
 
+## In the web app
+
+**The Design page** (`/o/<org>/specs/<KEY>/design`, the project's Design tab) lists the system design documents by
+scope (Overview, Service, Module), each with its title, how many of its code links were found, missing or not checked
+yet, when they were last checked, and Show links (its links, each with its status). **New design document** asks for
+the scope (which picks the template), a name, a title, the repository (when one is connected) and the
+export path (the default is shown). A document opens at `…/design/<name>`, in the same editor as specs.
+
+**Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
+and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
+other type (a gantt, a pie) says it has no preview. While the text has an error, the last drawing stays and the error
+is shown under it. A fence over 50 KB is not drawn. The drawing is cleaned before it is shown (no script,
+`foreignObject`, event attribute or `javascript:` address), and the fence is stored exactly as typed.
+
+**Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar or on a selection,
+opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
+relative link from the document's own file, as the repository and GitHub read it (from the repository root while the
+document has no file). Link to a design document picks a system design document the same way. After a check, a code
+link found on the default branch gets a file mark, and a missing one "Not on main at `<commit>`". In a spec's
+`design.md`, a missing link under **Modules and Files** says **New file** instead: that section names the files the
+feature adds. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the editor, the
+Links tab, Linked from and the Design page; it is stored as written.
+
+**The side panel** of every document has a **Links** tab (the check's state, when it last ran, Check again, and each
+link with its status) and a **Linked from** tab (the documents whose links point here). A spec's `design.md` also has
+a **Design level** tab: the level the document is written at, read from its headings; **Add low-level sections** adds
+the `##` headings of the low-level template it lacks, at its end in the template's order, as one change (one
+suggestion in Suggesting); **Add to Affects** picks a system design document and links it at the end of the
+`## Affects` section, which is added when there is none. The spec's own design level is still its setting.
+
 ## Limits
 
 - 200 system design documents a project (not counting deleted ones).
@@ -125,3 +157,4 @@ types. Another project's repository answers 404.
 - 1,000 links a document; a link over 2,048 characters is not kept.
 - 500 code links checked a document; the rest stay `unchecked`.
 - 6 "Check again" requests and 60 path searches a minute per person (429 `rate_limited` with `Retry-After`).
+- A Mermaid fence over 50 KB is not drawn in the editor.

@@ -336,3 +336,59 @@
   outline: 2px solid var(--accent-solid);
   outline-offset: 1px;
 }
+
+/*
+ * System design documents (SPC-09). A ```mermaid fence: its source and its preview side by side, the preview under it
+ * on narrow screens; the preview is drawn by the node view (`design-docs/MermaidNodeView.ts`) and is not editable.
+ */
+.spec-editor .spec-mermaid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+@media (min-width: 48rem) {
+  .spec-editor .spec-mermaid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.spec-editor .spec-mermaid .spec-mermaid-source { margin: 0; }
+.spec-editor .spec-mermaid-preview {
+  margin: 0;
+  min-height: 3rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+  user-select: none;
+}
+.spec-editor .spec-mermaid-drawing svg { max-width: 100%; height: auto; }
+.spec-editor .spec-mermaid-message { font-size: 0.75rem; color: var(--foreground-70, inherit); }
+.spec-editor .spec-mermaid[data-mermaid-state="error"] .spec-mermaid-message { color: var(--destructive-text); }
+.spec-editor .spec-mermaid-message:empty { display: none; }
+
+/*
+ * Code link statuses: found links get a file mark after them, missing ones their words ("Not on main at abc1234", or
+ * "New file" in a feature design's Modules and Files), so a status never rests on colour alone.
+ */
+.spec-editor .spec-link-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  vertical-align: baseline;
+  font-size: 0.75rem;
+  font-weight: 500;
+  user-select: none;
+}
+.spec-editor .spec-link-badge-ok {
+  width: 0.75rem;
+  height: 0.875rem;
+  background-color: currentColor;
+  opacity: 0.7;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 1h6l4 4v8H1z' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.spec-editor .spec-link-badge-notOnMain { color: var(--destructive-text); }
+.spec-editor .spec-link-badge-newFile {
+  border-radius: 0.25rem;
+  padding: 0 0.25rem;
+  background: var(--foreground-5, transparent);
+}
+.spec-editor .spec-link-notOnMain { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }

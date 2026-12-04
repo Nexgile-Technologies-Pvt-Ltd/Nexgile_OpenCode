@@ -36,6 +36,8 @@ import '../agent'
 import '../versions'
 // SPC-13: Download in the document toolbar
 import '../repo'
+// SPC-09: the Links, Linked from and Design level tabs, and Link to code
+import '../design-docs'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',
@@ -45,17 +47,18 @@ export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], strin
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
-export default function ProjectDocPage({ projectKey, name, client = platform }: { projectKey: string; name: string; client?: SpecsClient }) {
+/** `tab`: the project tab the page is under (`design` for a system design document, SPC-09). */
+export default function ProjectDocPage({ projectKey, name, client = platform, tab = 'product' }: { projectKey: string; name: string; client?: SpecsClient; tab?: 'product' | 'design' }) {
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project, controls) => <ProjectDocView key={`${org.orgId}:${project.id}:${name}`} org={org} project={project} name={name} client={client} onRightsChanged={() => void controls.reload()} />}
+      render={(org, project, controls) => <ProjectDocView key={`${org.orgId}:${project.id}:${name}`} org={org} project={project} name={name} client={client} tab={tab} onRightsChanged={() => void controls.reload()} />}
     />
   )
 }
 
-function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; onRightsChanged?: () => void }) {
+function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient; tab: 'product' | 'design'; onRightsChanged?: () => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
@@ -66,7 +69,8 @@ function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: 
       const mine = ++round.current
       if (!quiet) setDoc({ status: 'loading' })
       try {
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} })
+        // a system design document (the Design tab) is listed by its kind; the others are the default list
+        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: tab === 'design' ? { kind: 'system_design' } : {} })
         if (mine !== round.current) return
         const found = list.items.find(item => item.name === name)
         setDoc(found ? { status: 'ready', value: found } : { status: 'notFound' })
@@ -77,7 +81,7 @@ function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: 
         setDoc(specsProblem(error).gone ? { status: 'notFound' } : { status: 'error', error })
       }
     },
-    [client, name, org.orgId, project.id],
+    [client, name, org.orgId, project.id, tab],
   )
 
   useEffect(() => {
@@ -90,7 +94,7 @@ function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: 
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current={tab} title={title}>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
       {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
       {ready && (
@@ -102,7 +106,7 @@ function ProjectDocView({ org, project, name, client, onRightsChanged }: { org: 
             </div>
             <div className="flex gap-1.5">
               <dt className="text-foreground/70">{t('specs.productDocs.document.file')}</dt>
-              <dd className="font-mono">{`${ready.name}.md`}</dd>
+              <dd className="font-mono">{ready.design?.exportPath ?? `${ready.name}.md`}</dd>
             </div>
           </dl>
           {session && (

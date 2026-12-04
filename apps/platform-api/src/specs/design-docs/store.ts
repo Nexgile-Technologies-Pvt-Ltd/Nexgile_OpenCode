@@ -43,6 +43,15 @@ export function documentFilePath(roots: Pick<DesignRoots, 'specsRoot' | 'steerin
   return null
 }
 
+/** The file of a live document in its repository (`documentFilePath`), for the link picker; null when it has none. */
+export async function documentFileOf(tx: OrgTx, documentId: string): Promise<string | null> {
+  const [doc] = await tx.named('specs.design_docs.document_file')<PathDocument & { projectId: string }>`
+    select d.project_id as "projectId", d.kind, d.name, d.export_path as "exportPath", s.slug as "specSlug"
+    from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
+  return doc ? documentFilePath(await designRoots(tx, doc.projectId), doc) : null
+}
+
 /** The live documents of the project whose files are at `paths`: path → document id. */
 async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots, paths: readonly string[]): Promise<Map<string, string>> {
   if (paths.length === 0) return new Map()
@@ -162,6 +171,23 @@ export async function documentLeft(tx: OrgTx, documentId: string): Promise<void>
 
 // ── reads ───────────────────────────────────────────────────────────────────
 
+/** `LINK_CHECK_JOB` of jobs.ts (not imported: jobs.ts imports link-check.ts, which imports this file). */
+const LINK_CHECK_JOB = 'specs.links.check'
+
+/**
+ * The connected repository a document's code links point into (`spec_project_repositories.id`): a system design
+ * document's own, else the project's first connected one; null while none is connected.
+ */
+export async function documentRepositoryOf(tx: OrgTx, documentId: string): Promise<{ projectId: string; repositoryId: string | null } | null> {
+  const [doc] = await tx.named('specs.design_docs.document_repository')<{ projectId: string; repositoryId: string | null }>`
+    select d.project_id as "projectId",
+           coalesce(case when d.kind = 'system_design' then d.repository_id end,
+                    (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) as "repositoryId"
+    from spec_documents d
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
+  return doc ?? null
+}
+
 const NO_CHECK: Omit<LinkCheckState, 'paused'> = { repositoryId: null, checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, error: null }
 
 interface CheckRow {
@@ -173,18 +199,27 @@ interface CheckRow {
   error: string | null
 }
 
-/** The last check of a document's links (no row before the first one). */
+/**
+ * The last check of a document's links (no row before the first one), and when the next one runs: the earliest
+ * queued or running `specs.links.check` job of the document (a revision's, at the end of its minute; "Check again"'s;
+ * or a retry's), so a page can read the links again once it has run.
+ */
 export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<LinkCheckState, 'paused'>> {
   const [row] = await tx.named('specs.design_docs.link_check')<CheckRow>`
     select repository_id as "repositoryId", commit_sha as "commitSha", checked_at as "checkedAt", attempted_at as "attemptedAt", next_check_at as "nextCheckAt", error
     from spec_document_link_checks where org_id = ${tx.orgId} and document_id = ${documentId}`
-  if (!row) return NO_CHECK
+  // few jobs are queued or running at once: the status index finds them
+  const [queued] = await tx.named('specs.design_docs.link_check_queued')<{ runAt: Date | null }>`
+    select min(run_at) as "runAt" from jobs
+    where org_id = ${tx.orgId} and status in ('queued', 'running') and kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${documentId}`
+  const next = [row?.nextCheckAt, queued?.runAt].filter((d): d is Date => d instanceof Date).sort((a, b) => a.getTime() - b.getTime())[0] ?? null
+  if (!row) return { ...NO_CHECK, nextCheckAt: iso(next) }
   return {
     repositoryId: row.repositoryId,
     commitSha: row.commitSha,
     checkedAt: iso(row.checkedAt),
     attemptedAt: iso(row.attemptedAt),
-    nextCheckAt: iso(row.nextCheckAt),
+    nextCheckAt: iso(next),
     error: row.error as LinkCheckState['error'],
   }
 }

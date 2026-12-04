@@ -38,6 +38,7 @@ import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
+import { documentRepositoryOf } from './store.ts'
 import { countLines, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
 
 /** Files larger than this are not read for a line anchor (the anchor stays `unchecked`). */
@@ -162,12 +163,7 @@ interface Target {
 }
 
 async function targetOf(tx: OrgTx, documentId: string): Promise<Target | null> {
-  const [doc] = await tx.named('specs.design_docs.check.document')<{ projectId: string; repositoryId: string | null }>`
-    select d.project_id as "projectId",
-           coalesce(case when d.kind = 'system_design' then d.repository_id end,
-                    (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) as "repositoryId"
-    from spec_documents d
-    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
+  const doc = await documentRepositoryOf(tx, documentId)
   if (!doc) return null
   const links = await tx.named('specs.design_docs.check.links')<CheckedLink>`
     select href, target_path as "targetPath", line_from as "lineFrom", line_to as "lineTo"

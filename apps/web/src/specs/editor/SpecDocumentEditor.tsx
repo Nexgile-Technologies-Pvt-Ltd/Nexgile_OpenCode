@@ -42,6 +42,7 @@ import { useSuggestModeController, type SpecDocumentContext, type SpecEditorMode
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
@@ -277,6 +278,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <CheckAtCaret editor={editor} />
         <InsertEarsHost documentId={documentInfo.id} editor={editor} />
+        <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />
         </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64">

@@ -23,6 +23,7 @@ import SpecPage from './editor/SpecPage'
 import SpecsHomePage from './pages/SpecsHomePage'
 import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
+import DesignPage from './design-docs/DesignPage'
 import ProjectHistoryPage from './versions/ProjectHistoryPage'
 import WorkItemPage from './items/WorkItemPage'
 import MyWorkPage from './views/MyWorkPage'
@@ -51,6 +52,10 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <ProductPage key={`${route.key}/product`} projectKey={route.key} />
     case 'projectDoc':
       return <ProjectDocPage key={`${route.key}/product/${route.name}`} projectKey={route.key} name={route.name} />
+    case 'design':
+      return <DesignPage key={`${route.key}/design`} projectKey={route.key} />
+    case 'designDoc':
+      return <ProjectDocPage key={`${route.key}/design/${route.name}`} projectKey={route.key} name={route.name} tab="design" />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':

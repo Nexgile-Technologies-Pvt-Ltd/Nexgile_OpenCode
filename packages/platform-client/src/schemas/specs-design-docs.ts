@@ -87,8 +87,9 @@ export const LinkCheckState = z.strictObject({
   /** When the last check succeeded, and the commit it read. */
   checkedAt: Timestamp.nullable(),
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
-  /** When a check was last tried, and the next try after a failure. */
+  /** When a check was last tried. */
   attemptedAt: Timestamp.nullable(),
+  /** When the next check runs: one queued after a change (the end of its minute), by "Check again", or a retry. */
   nextCheckAt: Timestamp.nullable(),
   error: LinkCheckErrorSchema.nullable(),
   /** True while checks are switched off (`specs.repo_sync`): "Link checks are paused". */
@@ -99,6 +100,10 @@ export type LinkCheckState = z.infer<typeof LinkCheckState>
 export const DocumentLinkList = z.strictObject({
   items: z.array(DocumentLink).max(DESIGN_DOC_LIMITS.linksStored),
   check: LinkCheckState,
+  /** The document's own file in its repository, which its relative links start from (the link picker); null without one. */
+  filePath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
+  /** The connected repository its code links point into (a system design document's own, else the project's first); the path picker searches it. */
+  repositoryId: Id.nullable(),
 })
 export type DocumentLinkList = z.infer<typeof DocumentLinkList>
 

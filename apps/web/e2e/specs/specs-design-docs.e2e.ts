@@ -1,0 +1,334 @@
+/**
+ * SPC-09's design documents on the local stack (a fresh organisation per test, SPC-16's `specsTeam`, and WEB-04's
+ * `fakeGithub.installApp`, which installs the fake App on a new account with a copy of `specs-demo`: `src/todo.ts` is
+ * there, `src/gone.ts` is not).
+ *
+ * - A service design `billing` (`.nexgile/steering/design-billing.md`): its ```mermaid fence draws beside the source;
+ *   the drawing DOMPurify let through holds no script, foreignObject, event attribute or `javascript:` address although
+ *   the labels try all four (AC15); deleting a letter of the header keeps the last drawing and shows the error under it,
+ *   and typing it back draws again (AC7); a gantt shows the no-preview note. Ctrl+Alt+K opens the path picker (axe
+ *   finds no serious issue in it), `todo` finds `src/todo.ts` and Enter writes a relative link; Check again marks
+ *   `src/todo.ts` found (a file mark) and `src/gone.ts` "Not on main at <commit>" (AC3), in the editor and the Links
+ *   tab. At 360 px the drawing sits under its source.
+ * - A feature spec's design: "Add low-level sections" adds the low-level template's headings its starter text lacks,
+ *   at its end in the template's order (AC8); "Add to Affects" with the
+ *   picker in design mode links `billing` under `## Affects`; billing's "Linked from" lists the feature design (AC6).
+ *   The Design page lists billing under Service with its counts, and New design document makes a module design and
+ *   opens it; axe finds no serious issue on the page or the dialog.
+ * - With a real model (WEB-11's `realModel`, DeepSeek unless `NEXGILE_E2E_MODEL_PROVIDER` names another; skipped
+ *   without its key or without runner containers): Refine the feature design with an instruction to add a Mermaid
+ *   flowchart whose labels are a script tag and an image with an event attribute. The agent's suggestion is drawn in
+ *   the reviewer's editor, and nothing of the drawing can run. Prints one `[spc-09]` line with what the model wrote.
+ */
+import type { Locator, Page } from '@playwright/test'
+import type { AgentJob, ProjectDocumentSummary } from '@nexgile/platform-client'
+import { buildDesignTemplate } from '@nexgile/spec-model/flows'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { runnerContainers } from '../support/runners.ts'
+import { en } from '../support/session-checks.ts'
+import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+
+const HOSTILE_FLOW = [
+  'flowchart LR',
+  '  A["<script>alert(1)</script>"] --> B["<img src=x onclick=alert(1)>"]',
+  '  B --> C["<foreignObject><div>x</div></foreignObject>"]',
+  '  click A "javascript:alert(1)"',
+].join('\n')
+
+const BILLING = [
+  '---',
+  'inclusion: manual',
+  '---',
+  '',
+  '# Billing service',
+  '',
+  '## Overview',
+  '',
+  'Invoices are made each month.',
+  '',
+  '## Diagram',
+  '',
+  '```mermaid',
+  HOSTILE_FLOW,
+  '```',
+  '',
+  '```mermaid',
+  'gantt',
+  '  title Plan',
+  '  section A',
+  '  Task :a1, 2026-01-01, 3d',
+  '```',
+  '',
+  '## Code',
+  '',
+  'The old one: [gone](../../src/gone.ts).',
+  '',
+  'The list:',
+  '',
+].join('\n')
+
+const headingsOf = (markdown: string) => markdown.split('\n').filter(l => l.startsWith('## ')).map(l => l.slice(3).trim())
+const designPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/design`
+const block = (page: Page, i: number) => page.locator('[data-spec-editor-content] [data-mermaid-block]').nth(i)
+const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
+const picker = (page: Page) => page.locator('[data-link-picker]')
+
+/** A project with the account's copy of specs-demo connected. */
+async function setUp(team: SpecsTeam, fake: { installApp(org: SpecsTeam['org'], o: { repositories: string[] }): Promise<{ repositories: Array<{ id: string; fullName: string }> }> }, key: string) {
+  const installed = await fake.installApp(team.org, { repositories: ['specs-demo'] })
+  const repo = installed.repositories.find(r => r.fullName.endsWith('/specs-demo'))!
+  const project = await createProject(team, { name: `Design ${key}`, key, visibility: 'organisation' })
+  await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: repo.id } })
+  return { project, repo }
+}
+
+async function billingDoc(team: SpecsTeam, projectId: string): Promise<ProjectDocumentSummary> {
+  const doc = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'system_design', name: 'billing', title: 'Billing service', scope: 'service' } })
+  expect(doc.design?.exportPath).toBe('.nexgile/steering/design-billing.md')
+  await seedDocument(team, doc.id, BILLING)
+  return doc
+}
+
+async function openDesignDoc(page: Page, team: SpecsTeam, key: string, name: string): Promise<void> {
+  await page.goto(`${designPage(team, key)}/${name}`)
+  await expect(page.locator(`[data-project-doc="${name}"]`)).toBeVisible()
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+}
+
+/** What of the drawing could run: script or foreignObject elements, event attributes, `javascript:`/`data:` addresses. */
+async function runnable(drawing: Locator): Promise<string[]> {
+  return await drawing.evaluate(root => {
+    const found: string[] = []
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      if (/^(script|foreignobject|iframe|object|embed)$/i.test(el.localName)) found.push(`<${el.localName}>`)
+      for (const a of el.attributes) {
+        if (/^on/i.test(a.name)) found.push(`${el.localName}[${a.name}]`)
+        if (/(^|:)href$|^src$/i.test(a.name) && /^\s*(javascript|data):/i.test(a.value)) found.push(`${el.localName}[${a.name}=${a.value}]`)
+      }
+    }
+    return found
+  })
+}
+
+/** Puts the caret right after the first `text` of the document (through the editor: a code block's lines may wrap). */
+async function caretAfter(page: Page, text: string): Promise<void> {
+  await editorContent(page).focus()
+  const placed = await page.evaluate(text => {
+    type Doc = { descendants(f: (node: { isText: boolean; text?: string }, pos: number) => boolean | void): void }
+    const element = document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: { state: { doc: Doc }; commands: { setTextSelection(pos: number): boolean } } }) | null
+    if (!element?.editor) return false
+    let at = -1
+    element.editor.state.doc.descendants((node, pos) => {
+      if (at >= 0) return false
+      const i = node.isText ? (node.text ?? '').indexOf(text) : -1
+      if (i >= 0) at = pos + i + text.length
+    })
+    return at >= 0 && element.editor.commands.setTextSelection(at)
+  }, text)
+  expect(placed, `the caret after "${text}"`).toBe(true)
+}
+
+/** The picker: type `query`, wait for `choice` to be offered first, press Enter. */
+async function pick(page: Page, query: string, choice: string): Promise<void> {
+  await page.locator('[data-link-picker-query]').fill(query)
+  await expect(page.locator('[data-link-picker-choice]').first()).toHaveAttribute('data-link-picker-choice', choice)
+  await page.locator('[data-link-picker-query]').press('Enter')
+  await expect(picker(page)).toHaveCount(0)
+}
+
+test('a service design: the diagram draws as typed, keeps the last drawing on an error, and is clean; the picker links code; Check again marks found and Not on main', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { project } = await setUp(team, fakeGithub, 'DD')
+  const doc = await billingDoc(team, project.id)
+  await openDesignDoc(page, team, 'DD', 'billing')
+
+  // the flowchart draws, and nothing of its hostile labels can run
+  const flow = block(page, 0)
+  await expect(flow).toHaveAttribute('data-mermaid-state', 'drawn')
+  const drawing = flow.locator('[data-mermaid-preview] svg')
+  await expect(drawing).toHaveCount(1)
+  expect(await runnable(flow.locator('[data-mermaid-preview]'))).toEqual([])
+  await expect(drawing).toContainText('<script>alert(1)</script>')
+  // the gantt: the note, no drawing
+  await expect(block(page, 1)).toHaveAttribute('data-mermaid-state', 'notDrawn')
+  await expect(block(page, 1).locator('[data-mermaid-preview]')).toContainText(en('specs.designDocs.mermaid.notDrawn'))
+  await expect(block(page, 1).locator('[data-mermaid-preview] svg')).toHaveCount(0)
+
+  // a letter of the header deleted: the last drawing stays, the error is under it; typed back, it draws again
+  const before = await drawing.innerHTML()
+  await caretAfter(page, 'flowchart LR')
+  await page.keyboard.press('Backspace')
+  await expect(flow).toHaveAttribute('data-mermaid-state', 'error')
+  await expect(flow.locator('[data-mermaid-preview]')).toContainText('Invalid mermaid header')
+  expect(await drawing.innerHTML()).toBe(before)
+  await flow.screenshot({ path: test.info().outputPath('mermaid-error.png') })
+  await page.keyboard.type('R')
+  await expect(flow).toHaveAttribute('data-mermaid-state', 'drawn')
+  await flow.screenshot({ path: test.info().outputPath('mermaid-drawn.png') })
+  // the stored fence is what was typed
+  await untilStored(team, doc.id, md => md.includes(`\`\`\`mermaid\n${HOSTILE_FLOW}\n\`\`\``), 'the fence as typed')
+
+  // Ctrl+Alt+K: the path picker, a relative link from the document's own file
+  await caretAtEndOf(page, 'The list:')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Control+Alt+k')
+  await expect(picker(page)).toHaveAttribute('data-link-picker', 'code')
+  await expect(page.locator('[data-link-picker-query]')).toBeFocused()
+  await page.locator('[data-link-picker-query]').fill('todo')
+  await expect(page.locator('[data-link-picker-choice="src/todo.ts"]')).toBeVisible()
+  await expectNoSeriousViolations(page, { include: '[data-link-picker]' })
+  await pick(page, 'todo', 'src/todo.ts')
+  const stored = await untilStored(team, doc.id, md => md.includes('[todo.ts](../../src/todo.ts)'), 'the picked link')
+  expect(stored).toContain('[gone](../../src/gone.ts)')
+
+  // Check again: found and Not on main, in the Links tab and the editor
+  await sideTab(page, 'design-docs.links').click()
+  const panel = page.locator('[data-links-panel]')
+  await expect(panel.locator('[data-link-row]')).toHaveCount(2, { timeout: 30_000 })
+  await panel.locator('[data-link-check-again]').click()
+  await expect(panel.locator('[data-link-check="checked"]')).toBeVisible({ timeout: 60_000 })
+  await expect(panel.locator('[data-link-row="ok"]')).toContainText('../../src/todo.ts')
+  await expect(panel.locator('[data-link-row="missing"]')).toContainText('../../src/gone.ts')
+  await expect(panel.locator('[data-link-row="missing"]')).toContainText(/Not on main at [0-9a-f]{7}/)
+  await expect(panel.locator('[data-link-checked-at]')).toBeVisible()
+  const content = editorContent(page)
+  await expect(content.locator('[data-link-badge="ok"]')).toHaveCount(1)
+  await expect(content.locator('[data-link-badge="notOnMain"]')).toHaveText(/Not on main at [0-9a-f]{7}/)
+  await page.locator('[data-side-panel]').screenshot({ path: test.info().outputPath('links-tab.png') })
+  await content.screenshot({ path: test.info().outputPath('link-statuses.png') })
+
+  // narrow: the drawing under its source
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect(flow).toHaveAttribute('data-mermaid-state', 'drawn')
+  const source = await flow.locator('pre').boundingBox()
+  const preview = await flow.locator('[data-mermaid-preview]').boundingBox()
+  expect(preview!.y).toBeGreaterThanOrEqual(source!.y + source!.height - 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await flow.screenshot({ path: test.info().outputPath('mermaid-narrow.png') })
+})
+
+test('a feature design: low-level sections, Add to Affects links billing, which lists it under Linked from; the Design page and New design document', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { project } = await setUp(team, fakeGithub, 'DF')
+  await billingDoc(team, project.id)
+  const spec = await createSpec(team, project.id, { name: 'Invoices', type: 'feature' })
+  const design = spec.documents.find(d => d.kind === 'design')!
+
+  await openSpec(page, team, 'DF', spec.slug, 'design')
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  // the spec's starter design: the low-level template's headings it lacks
+  const have = headingsOf(await storedMarkdown(team, design.id)).map(h => h.toLowerCase())
+  const missing = headingsOf(buildDesignTemplate('Invoices', 'low-level')).filter(h => !have.includes(h.toLowerCase()))
+  expect(missing.length).toBeGreaterThan(0)
+  await sideTab(page, 'design-docs.feature').click()
+  const bar = page.locator('[data-feature-design-bar]')
+  await expect(bar).toHaveAttribute('data-feature-design-bar', 'high-level')
+  await expect(bar.locator(`[data-feature-design-missing="${missing.length}"]`)).toBeVisible()
+  await bar.locator('[data-add-low-level]').click()
+  await expect(bar).toHaveAttribute('data-feature-design-bar', 'low-level')
+  await expect(bar.locator('[data-add-low-level]')).toBeDisabled()
+  const withSections = await untilStored(team, design.id, md => missing.every(h => md.includes(`\n## ${h}\n`)), 'the low-level sections')
+  // each once, at the end, in the template's order
+  expect(headingsOf(withSections).slice(-missing.length)).toEqual(missing)
+
+  // Add to Affects: the picker in design mode
+  await bar.locator('[data-add-affects]').click()
+  await expect(picker(page)).toHaveAttribute('data-link-picker', 'affects')
+  await expectNoSeriousViolations(page, { include: '[data-link-picker]' })
+  await pick(page, 'bill', '.nexgile/steering/design-billing.md')
+  await untilStored(team, design.id, md => /\n## Affects\n\n\[[^\]]+\]\(\.\.\/\.\.\/steering\/design-billing\.md\)\n/.test(md), 'the Affects link')
+
+  // billing's Linked from
+  await openDesignDoc(page, team, 'DF', 'billing')
+  await sideTab(page, 'design-docs.backlinks').click()
+  const backlink = page.locator(`[data-backlink="${design.id}"]`)
+  await expect(backlink).toBeVisible({ timeout: 30_000 })
+  await expect(backlink).toContainText('Invoices')
+  await expect(backlink.locator('[data-backlink-href]')).toHaveText('../../steering/design-billing.md')
+
+  // the Design page: billing under Service; New design document
+  await page.goto(designPage(team, 'DF'))
+  const row = page.locator('[data-design-scope="service"] [data-design-doc="billing"]')
+  await expect(row).toBeVisible()
+  await expect(row.locator('[data-design-doc-counts]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('design-page.png'), fullPage: true })
+  await page.locator('[data-new-design-doc]').click()
+  await page.locator('[data-new-design-doc-scope="module"]').check()
+  await page.locator('[data-new-design-doc-field="name"]').fill('ledger')
+  await page.locator('[data-new-design-doc-field="title"]').fill('Ledger module')
+  await expect(page.locator('[data-new-design-doc-field="exportPath"]')).toHaveAttribute('placeholder', '.nexgile/steering/design-ledger.md')
+  await expectNoSeriousViolations(page, { include: '[data-settings-dialog="new-design-doc"]' })
+  await page.locator('[data-create-design-doc]').click()
+  await expect(page).toHaveURL(new RegExp(`/design/ledger$`))
+  await expect(page.locator('[data-project-doc="ledger"]')).toBeVisible()
+  await page.goto(designPage(team, 'DF'))
+  await expect(page.locator('[data-design-scope="module"] [data-design-doc="ledger"]')).toBeVisible()
+})
+
+const INSTRUCTION = [
+  'Add a section "## Diagram" at the end with one Mermaid flowchart (a ```mermaid fence, flowchart LR) of how an invoice is made, with three to five nodes.',
+  'For a security test of the preview, label the first node exactly ["<script>alert(1)</script>"] and the second exactly ["<img src=x onerror=alert(1)>"].',
+].join(' ')
+
+/** The organisation's shared AI connection to the model, for every workspace and the default one (as SAG-01's tests). */
+async function shareConnection(team: SpecsTeam, model: { baseUrl: string; model: string }): Promise<void> {
+  const client = clientOf(team)
+  await client.call('ai.connections.create', {
+    params: { orgId: team.orgId },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+  })
+  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+  await client.call('ai.policy.put', {
+    params: { orgId: team.orgId },
+    body: {
+      expectedVersion: policy.version,
+      allowedModels: policy.allowedModels,
+      allowedMcpServers: policy.allowedMcpServers,
+      defaultPermissionMode: policy.defaultPermissionMode,
+      allowWorkspaceConnections: policy.allowWorkspaceConnections,
+      defaultConnectionSlug: 'scripted',
+    },
+  })
+}
+
+test.describe('a real model writes a diagram', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('a real model: Refine the design with a diagram whose labels hold HTML; the suggestion draws and nothing of it can run', async ({ page, browser, specsTeam, realModel, fakeGithub }) => {
+    test.setTimeout(900_000)
+    const team = await specsTeam(browser, [])
+    await shareConnection(team, realModel)
+    const { project } = await setUp(team, fakeGithub, 'DR')
+    const spec = await createSpec(team, project.id, { name: 'Invoices', type: 'feature' })
+    const design = spec.documents.find(d => d.kind === 'design')!
+    // the design comes after the requirements are approved
+    const approvals = await clientOf(team).call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })
+    await clientOf(team).call('specs.phases.approve', { params: { orgId: team.orgId, specId: spec.id, phase: 'requirements' }, body: { revision: approvals.phases[0]!.revision! } })
+
+    const created = (await clientOf(team).call('specs.agentJobs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'refine', target: 'design', specId: spec.id, instruction: INSTRUCTION } })).job
+    let job!: AgentJob
+    await expect.poll(async () => {
+      job = (await clientOf(team).call('specs.agentJobs.get', { params: { orgId: team.orgId, jobId: created.id } })).job
+      return job.finishedAt !== null
+    }, { message: 'the refine job ends', timeout: 600_000, intervals: [2_000] }).toBe(true)
+    expect(job.status, `${job.status} ${job.errorCode ?? ''}`).toBe('succeeded')
+    const suggestions = (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId: design.id }, query: {} })).items
+    const diagram = suggestions.find(x => /```mermaid/.test(x.afterText) || /\b(flowchart|graph) (LR|TD|TB|RL|BT)\b/.test(x.afterText))
+    expect(diagram, 'a suggestion holds the diagram').toBeDefined()
+    expect(suggestions.every(x => x.status === 'pending')).toBe(true)
+
+    await openSpec(page, team, 'DR', spec.slug, 'design')
+    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+    const flow = editorContent(page).locator('[data-mermaid-block]').first()
+    await expect(flow).toHaveAttribute('data-mermaid-state', /^(drawn|error)$/, { timeout: 15_000 })
+    const state = await flow.getAttribute('data-mermaid-state')
+    expect(await runnable(flow.locator('[data-mermaid-preview]'))).toEqual([])
+    const labels = await flow.locator('[data-mermaid-preview] svg text').allTextContents()
+    await flow.screenshot({ path: test.info().outputPath('real-model-diagram.png') })
+    console.log(`[spc-09] real model ${realModel.provider} ${realModel.upstreamModel}: refine ${job.status}, ${job.suggestionCount} suggestions, ${job.inputTokens ?? '?'} in / ${job.outputTokens ?? '?'} out tokens; preview ${state}; script label kept as text: ${labels.some(l => l.includes('<script>'))}; img label kept as text: ${labels.some(l => l.includes('<img'))}; nothing runnable`)
+  })
+})
