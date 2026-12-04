@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { SPEC_DOCUMENT_MAX_BYTES, SpecDocumentKindSchema } from './specs.ts'
 
@@ -280,10 +281,12 @@ export type ApplySpecImportBody = z.input<typeof ApplySpecImportBody>
  */
 export const SpecRepoStatus = z.strictObject({
   repositoryId: Id,
-  /** `owner/name`. */
+  /** `owner/name` (a GitLab project's `group/sub/project`). */
   repository: z.string().min(1).max(300),
+  /** RUN-19: the Git host's kind (exports open merge requests on GitLab; imports read GitHub only). */
+  provider: z.enum(GIT_PROVIDERS),
   defaultBranch: z.string().max(255).nullable(),
-  /** The repository left its GitHub installation. */
+  /** The repository left its GitHub installation (or its GitLab connection). */
   removed: z.boolean(),
   /** The connection's specs folder (`.nexgile/specs` unless changed): the spec's files are in `<specsRoot>/<slug>/`. */
   specsRoot: z.string().max(200),

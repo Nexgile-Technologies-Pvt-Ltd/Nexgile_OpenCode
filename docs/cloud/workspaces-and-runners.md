@@ -43,7 +43,7 @@ stateDiagram-v2
     running --> starting: crash_restart
     running --> failed: crash_loop
     stopping --> stopped: runner stopped (volume kept)
-    stopped --> starting: wake (api_start, connect, scheduled, github_event, platform_call)
+    stopped --> starting: wake (api_start, connect, scheduled, github_event, gitlab_event, platform_call)
     failed --> starting: Start pressed (restart_count reset)
     deleting --> deleted: runner removed; volume kept for WORKSPACE_VOLUME_RETENTION_DAYS
     deleted --> [*]
@@ -150,13 +150,13 @@ that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
 `nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
 the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
-stopped workspace for a GitHub event its runner watches (`github_event`, at most once per workspace per 5 minutes;
+stopped workspace for a GitHub event its runner watches (`github_event`; a GitLab connection's, RUN-19, `gitlab_event`; at most once per workspace per 5 minutes;
 [runner-control-channel.md](runner-control-channel.md#watches-and-github-wakes)).
 
 ## ensureRunning
 
-`ensureRunning(orgId, workspaceId, reason)` (reason `connect`, `api_start`, `scheduled`, `github_event` or
-`platform_call`) sets `desired_state = running` when the workspace is stopped, queues a reconcile and resolves with
+`ensureRunning(orgId, workspaceId, reason)` (reason `connect`, `api_start`, `scheduled`, `github_event`,
+`gitlab_event` or `platform_call`) sets `desired_state = running` when the workspace is stopped, queues a reconcile and resolves with
 the runner's endpoint once the state is `running`, or rejects with `workspace_unavailable` after
 `RUNNER_START_TIMEOUT_SECONDS`. It wakes as soon as the workspace's `workspace_state` notification arrives (PLT-02's
 `Db.listen`, on its dedicated listener connection) and also reads the row every 500 ms, which is what guarantees an

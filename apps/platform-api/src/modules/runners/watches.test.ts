@@ -9,7 +9,13 @@ describe('watchRepo', () => {
   it('lower-cases owner/name and refuses anything else', () => {
     expect(watchRepo('Acme-Dev/Hello-World')).toBe('acme-dev/hello-world')
     expect(watchRepo(' acme/x.y_z ')).toBe('acme/x.y_z')
-    for (const bad of ['acme', 'acme/', '/x', 'a/b/c', 'a b/c', 'a/..', './b', 'acme/hello world', 'a/b#7', `${'a'.repeat(101)}/b`, '', 7, null]) expect(watchRepo(bad)).toBeNull()
+    for (const bad of ['acme', 'acme/', '/x', 'a b/c', 'a/..', './b', 'acme/hello world', 'a/b#7', `${'a'.repeat(101)}/b`, '', 7, null]) expect(watchRepo(bad)).toBeNull()
+  })
+
+  it("keeps a GitLab project's group/sub-group/project path (RUN-19), up to 20 segments and 200 characters", () => {
+    expect(watchRepo('Acme/Platform/Specs')).toBe('acme/platform/specs')
+    expect(watchRepo(Array.from({ length: 20 }, (_, i) => `g${i}`).join('/'))).not.toBeNull()
+    for (const bad of [Array.from({ length: 21 }, (_, i) => `g${i}`).join('/'), Array.from({ length: 10 }, () => 'a'.repeat(20)).join('/'), 'acme//specs', 'acme/sub/', 'acme/sub/..']) expect(watchRepo(bad)).toBeNull()
   })
 })
 
@@ -88,6 +94,13 @@ describe('pullRequestNumbersOf', () => {
     expect(pullRequestNumbersOf('pull_request', { pull_request: { number: '7' } })).toEqual([])
     expect(pullRequestNumbersOf('pull_request', { pull_request: { number: 1.5 } })).toEqual([])
     expect(pullRequestNumbersOf('check_run', { check_run: { pull_requests: 'x' } })).toEqual([])
+  })
+
+  it("reads the iid of PLT-06's GitLab Merge Request Hook (RUN-19), not its global id", () => {
+    expect(pullRequestNumbersOf('Merge Request Hook', { object_kind: 'merge_request', object_attributes: { id: 90_001, iid: 12, action: 'update' } })).toEqual([12])
+    expect(pullRequestNumbersOf('Merge Request Hook', { object_attributes: { iid: '12' } })).toEqual([])
+    expect(pullRequestNumbersOf('Merge Request Hook', { iid: 12 })).toEqual([])
+    expect(pullRequestNumbersOf('Push Hook', { object_attributes: { iid: 12 } })).toEqual([])
   })
 
   it('reads at most 50 numbers', () => {

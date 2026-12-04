@@ -1296,6 +1296,13 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   the open export pull request's branch while its head is still the commit made for it; otherwise on
   `nexgile/specs/<key>-<yyyymmdd-hhmm>[-n]`. A file in the repository counts as changed when it is neither the
   export's text, nor the sync state's base, nor a blob an earlier export of the repository committed.
+  RUN-19: a GitLab connection's project is exported through `GitLabHostClient` (`gitlab-host-client.ts`, PLT-06's
+  token and `safeFetch`, `routes.ts`' `gitlabHost`): the `api` scope is checked first (409 `api_scope_missing`), the
+  commit goes onto the branch itself (`start_sha` for a new one; GitLab cannot move a branch, so a push to it is a new
+  branch, or `repository_changed` between the read and the commit), a merge request opens, and GitLab's refusals are
+  `gitlab_refused`, `gitlab_unavailable`, `gitlab_rate_limited` and `gitlab_access_unavailable`
+  ([docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#spec-export-as-a-merge-request)). Roots under `.gitlab/`
+  are refused. `specs_repo_exports_total` and `specs_repo_export_duration_seconds` carry `provider`.
   Images (SPC-17, `assets.ts`): a spec document's links to ready images of its project become `assets/<id>-<name>` in
   the exported text and their bytes are committed at `<specs_root>/<slug>/assets/<id>-<name>` (read through `objects`,
   counted toward the 2,000 files, at most 100 MB of images an export, else `limit_reached` with
@@ -1306,7 +1313,9 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   are in it too.
 - **Jobs** (`jobs.ts`): the export job (a queued export fails with `feature_disabled` while `specs.repo_sync` is off),
   and the hourly `specs.repo_sync.sweep`, which finds exports left running through `Db.system('retention.sweep')` and
-  abandons them in their organisation.
+  abandons them in their organisation; RUN-19's daily `specs.repo_sync.follow` reads the merge request of each open
+  GitLab export (`openGitLabExports`, `Db.system('git.sync')`, at most 500) and closes the exports as the webhook
+  would, for connections without a webhook.
 - **Plan** (`plan.ts`, pure): one file against the document and the sync base (`spec_sync_states.base_markdown`):
   `unchanged`, `fast_forward` (only the repository changed), `tasks_status_only` (`tasks.md` whose repository side
   changed only check marks and `_Branch:_` lines: `specTaskStatusEdits` writes those states over our text, parents
@@ -1338,7 +1347,9 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
   becomes the export version's text at the merge commit (a blob equal to the text with its image links in the
   `assets/` form counts as that text) and the exports are `merged`; closed, they are `closed`. Any
-  other pull request changes nothing.
+  other pull request changes nothing. RUN-19: a GitLab `Merge Request Hook` (`merge` or `close`, by `iid` and
+  `source_branch`) is read the same way, the merge commit being `merge_commit_sha`, else `squash_commit_sha`, else
+  `last_commit.id`.
 - **Status** (`status.ts`): the spec page's line, from the database only (no GitHub call): for each repository
   connected to the spec's project, the newest sync state of its documents, how many equal their base, the newest
   export of the spec, and the files changed in the repository since the sync, taken from the newest import preview

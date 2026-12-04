@@ -73,6 +73,7 @@ Flags of `cloud:dev` and `cloud:reset`:
 | `--no-web` | Do not start the web app. |
 | `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. With `dist` the web service runs `web:build` first, which takes about 2 minutes on 4 cores, so its start may take up to 6 minutes instead of the dev server's 90 s (a failed build stops `cloud:dev` at once). |
 | `--github=fake\|app` | The fake GitHub (default) or your own test GitHub App. |
+| `--gitlab=fake\|off` | Start the fake GitLab on `https://localhost:4111` (RUN-19; off by default), see "Fake GitLab". |
 | `--llm=fake\|real` | Configure the host runner with the fake model (default), or add nothing (you enter your own key in the web app). |
 | `--profile=<name>` | Turn on a Compose profile of `infra/compose.yaml`: `otel` (OPS-04) starts the local telemetry, see "Local telemetry". An unknown profile name is an error. |
 | `--yes` | `cloud:reset` without the question. |
@@ -228,6 +229,7 @@ them in dependency order and waits for each health check before the services tha
 | Id | Starts | Port | Health | Until its issue lands |
 |---|---|---|---|---|
 | `fake-github` | `bun --watch infra/dev/fake-github/server.ts` (not with `--github=app`) | 4110, 4112 | `GET /healthz` | always on |
+| `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange) for source sign-ins | 4130 | `GET /healthz` | always on (WEB-16) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
@@ -557,6 +559,36 @@ above), WEB-04 (HTML install page,
 moving the base branch: done, above), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 (`DELETE /app/installations/:id`: done, above) and OPS-12 (the isolation
 fixtures).
+
+## Fake GitLab (`--gitlab=fake`, RUN-19)
+
+`bun run cloud:dev --gitlab=fake` also starts the fake GitLab of PLT-06's and RUN-19's tests
+(`apps/platform-api/test/fakes/fake-gitlab.ts`, one fake for both) on **https://localhost:4111**:
+
+- HTTPS only, because PLT-06 connects `https://` hosts only. Its certificate is made with `openssl` on the
+  first start in `infra/.data/fake-gitlab/tls/` (for `localhost` and `127.0.0.1`); without `openssl` the
+  service stops at once and says so.
+- The group `acme`, its subgroup `acme/platform` and the project **`acme/platform/api`** (id 101), a real
+  repository kept in `infra/.data/fake-gitlab/git/` between starts. Merge requests, pipelines and notes live
+  in memory and are gone after a restart.
+- A group access token with `api`, `read_repository` and `write_repository`, made on the first start and
+  kept in `infra/.data/fake-gitlab/token` (mode 600). It is never printed, and the stack's log filter
+  replaces it with `[redacted]` in the fake's output.
+- platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32` (added to yours) and
+  `NODE_EXTRA_CA_CERTS` set to the fake's certificate (unless you set one), so a connection to
+  `https://localhost:4111` passes PLT-06's checks. The host runner gets the same `NODE_EXTRA_CA_CERTS`
+  for its GitLab calls, and Git trusts the certificate for that address only
+  (`GIT_CONFIG_COUNT`, `http.https://localhost:4111/.sslCAInfo`). A shell that sets `GIT_SSL_CAINFO`
+  overrides that, so unset it for the runner.
+
+Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
+file rather than pasting it anywhere else:
+
+```bash
+curl -s -X POST http://127.0.0.1:4100/api/v1/orgs/<orgId>/git/connections -H 'content-type: application/json' -b <session cookie> --data "{\"provider\":\"gitlab\",\"baseUrl\":\"https://localhost:4111\",\"token\":\"$(cat infra/.data/fake-gitlab/token)\",\"label\":\"Fake GitLab\"}"
+```
+
+The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
 
 ## Test GitHub App (`--github=app`)
 

@@ -12,7 +12,7 @@ import { createIdempotencyKey, type SpecExport } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { exportOutcome, repoProblem, type RepoProblem } from './model'
+import { exportOutcome, exportRequestKeys, importsFrom, repoProblem, type RepoProblem } from './model'
 import { ProblemWithPaths, type RepoChoice } from './parts'
 
 /** How often the dialog reads a running export, and for how long at most. */
@@ -122,13 +122,15 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
   }
 
   const running = phase.kind === 'running'
+  // RUN-19: a GitLab repository's export opens a merge request
+  const gitlab = chosen?.provider === 'gitlab'
   const field = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
   return (
     <SettingsDialog
       name="spec-export"
       wide
       title={t('specs.repo.export.title')}
-      description={<p>{t('specs.repo.export.description')}</p>}
+      description={<p>{t(gitlab ? 'specs.repo.export.descriptionGitLab' : 'specs.repo.export.description')}</p>}
       busy={busy || running}
       onClose={onClose}
       onSubmit={() => void start(false)}
@@ -141,7 +143,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
                 {phase.kind === 'failed' && phase.problem.changedInRepository && chosen
                   ? (
                       <>
-                        {onImportFirst && <SecondaryButton onClick={() => onImportFirst(chosen.id)} disabled={busy} data-export-import-first="">{t('specs.repo.export.importFirst')}</SecondaryButton>}
+                        {onImportFirst && importsFrom(chosen.provider) && <SecondaryButton onClick={() => onImportFirst(chosen.id)} disabled={busy} data-export-import-first="">{t('specs.repo.export.importFirst')}</SecondaryButton>}
                         <PrimaryButton onClick={() => void start(true)} disabled={busy} data-export-overwrite="">{t('specs.repo.export.overwrite')}</PrimaryButton>
                       </>
                     )
@@ -191,7 +193,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
           <input value={baseBranch} onChange={(event) => setBaseBranch(event.target.value)} maxLength={255} className={`${field} font-mono`} data-export-base="" />
         </label>
         <label className="flex flex-col gap-1 text-label-sm">
-          <span className="font-medium">{t('specs.repo.export.prTitle')}</span>
+          <span className="font-medium">{t(gitlab ? 'specs.repo.export.mrTitle' : 'specs.repo.export.prTitle')}</span>
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder={t('specs.repo.export.prTitleHint')} className={field} data-export-title="" />
         </label>
       </fieldset>
@@ -199,11 +201,11 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
       {running && <p role="status" className="text-label-sm" data-export-running="">{t('specs.repo.export.running')}</p>}
       {phase.kind === 'done' && (
         <p role="status" className="text-label-sm" data-export-done={phase.number}>
-          {t(phase.updated ? 'specs.repo.export.updated' : 'specs.repo.export.opened', { number: phase.number })}{' '}
-          <a href={phase.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2" data-export-pr-link="">{t('specs.repo.export.openPullRequest', { number: phase.number })}</a>
+          {t(phase.updated ? exportRequestKeys(phase.url).updated : exportRequestKeys(phase.url).opened, { number: phase.number })}{' '}
+          <a href={phase.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2" data-export-pr-link="">{t(exportRequestKeys(phase.url).open, { number: phase.number })}</a>
         </p>
       )}
-      {phase.kind === 'failed' && <ProblemWithPaths problem={phase.problem} name="export" />}
+      {phase.kind === 'failed' && <ProblemWithPaths problem={gitlab && phase.problem.key === 'specs.repo.export.slow' ? { ...phase.problem, key: 'specs.repo.export.slowGitLab' } : phase.problem} name="export" />}
     </SettingsDialog>
   )
 }

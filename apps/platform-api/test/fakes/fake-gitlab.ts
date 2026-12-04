@@ -26,9 +26,17 @@
  *   Writing needs the `api` scope (`read_api` gets 403 `insufficient_scope`). The tests set the pipeline, approvals,
  *   notes and merge status (`setPipeline`, `approve`, `addNote`, `setMergeStatus`), make the next answers fail
  *   (`failNext`), and read what the API saw at most at once (`maxConcurrentApi`).
+ * - RUN-19 repository API of a seeded project (SPC-13's export): `/repository/tree` (`ref`, `path`, `recursive`; pages
+ *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
+ *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/commits/:sha` (a sha or a branch),
+ *   `/repository/branches/:branch`, `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
+ *   (`branch`, `commit_message`, `actions` of `create` or `update` with `text` or `base64` content, `start_sha` or
+ *   `start_branch` for a new branch: 400 when the branch exists without `force`, a `create` of a file that exists or an
+ *   `update` of one that does not). Writing needs the `api` scope; `writes` lists what was written.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gitHttpBackend } from '../../../../infra/dev/fake-github/git-http.ts'
@@ -155,7 +163,8 @@ export interface FakeGitLab {
   addProject(p: Partial<FakeGitLabProject> & { id: number; path: string }): FakeGitLabProject
   /** `count` projects `<group path>/p-0001`… in a group, newest activity first by id. */
   addProjects(groupId: number, count: number, firstId: number): void
-  set(opts: { latencyMs?: number; redirectTo?: string | null; selfEndpoint?: 'ok' | 'not_found'; failWith?: number | null }): void
+  /** `treeKeyset: false`: `/repository/tree` ignores `pagination=keyset` and answers numbered pages, as a GitLab before 17.1. */
+  set(opts: { latencyMs?: number; redirectTo?: string | null; selfEndpoint?: 'ok' | 'not_found'; failWith?: number | null; treeKeyset?: boolean }): void
   /** Requests answered: `METHOD path` (no query, no token). */
   readonly requests: string[]
   /**
@@ -187,6 +196,8 @@ export interface FakeGitLab {
   failNext(count: number, status: number, o?: { retryAfter?: string; path?: RegExp }): void
   /** RUN-19: the most API calls answered at once since the last reset; `reset` starts again. */
   maxConcurrentApi(reset?: boolean): number
+  /** RUN-19: every write to a seeded repository through the API (`branch <name>`, `commit <branch>`), in order. */
+  readonly writes: string[]
   stop(): void
 }
 
@@ -199,7 +210,16 @@ const insufficientScope = () =>
   )
 const notFound = (what = 'Project') => json({ message: `404 ${what} Not Found` }, { status: 404 })
 
-export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => string); port?: number }): FakeGitLab {
+export interface FakeGitLabOptions {
+  baseUrl: string | ((port: number) => string)
+  port?: number
+  /** RUN-19 (`cloud:dev --gitlab=fake`): serve HTTPS with this certificate and key (PEM files) instead of HTTP. */
+  tls?: { certFile: string; keyFile: string }
+  /** RUN-19: where seeded repositories live, kept by stop() and reused by the next start; a temporary folder by default. */
+  gitRoot?: string
+}
+
+export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   let baseUrl = ''
   let basePath = ''
   const setBase = (url: string) => {
@@ -208,15 +228,18 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
   }
   if (typeof opts.baseUrl === 'string') setBase(opts.baseUrl)
   /** Seeded projects' bare repositories, under a folder of this fake's own. */
-  let gitRoot: string | null = null
+  let gitRoot: string | null = opts.gitRoot ?? null
   const seeded = new Set<number>()
   const tokens = new Map<string, FakeGitLabToken>()
   const groups = new Map<number, { id: number; fullPath: string; parentId: number | null }>()
   const projects = new Map<number, FakeGitLabProject>()
   const requests: string[] = []
+  /** RUN-19: every write to a repository (a branch or a commit), in order. */
+  const writes: string[] = []
   let latencyMs = 0
   let redirectTo: string | null = null
   let selfEndpoint: 'ok' | 'not_found' = 'ok'
+  let treeKeyset = true
   let failWith: number | null = null
   /** RUN-19: merge requests by project; the next answers to fail; API calls answered at once. */
   const mergeRequestsOf = new Map<number, FakeGitLabMergeRequest[]>()
@@ -289,6 +312,8 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
     if (failWith !== null) return json({ message: 'failing' }, { status: failWith })
     if (redirectTo) return new Response(null, { status: 302, headers: { location: redirectTo } })
     const path = url.pathname.startsWith(basePath) ? url.pathname.slice(basePath.length) : url.pathname
+    // the local stack's health check (OPS-01), not a GitLab route
+    if (req.method === 'GET' && url.pathname === '/healthz') return json({ ok: true, projects: projects.size })
     requests.push(`${req.method} ${path}`)
     const today = new Date().toISOString().slice(0, 10)
 
@@ -366,10 +391,202 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
       const search = url.searchParams.get('search') ?? ''
+      if (req.method === 'POST') return createBranchRoute(req, tok, p)
       const names = Object.keys(p.branches).sort().filter((n) => (search.startsWith('^') ? n.startsWith(search.slice(1)) : n.includes(search)))
       return page(names.map((n) => ({ name: n, commit: { id: p.branches[n] }, protected: n === p.defaultBranch, default: n === p.defaultBranch })), url)
     }
+    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tree|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
+    if (m) {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      return repositoryRoute(req, url, tok, p, m[2]!)
+    }
     return notFound('Not')
+  }
+
+  // ─── RUN-19: the repository API of a seeded project (SPC-13's export) ─────
+
+  /** git with bytes in and out (blobs may be binary). */
+  const gitBytes = (dir: string, args: string[], o: { input?: Uint8Array; env?: Record<string, string> } = {}) => {
+    const r = spawnSync('git', args, { cwd: dir, env: o.env ?? gitEnv(), input: o.input, maxBuffer: 256 * 1024 * 1024 })
+    if (r.error) throw r.error
+    return { code: r.status ?? 1, stdout: r.stdout as Buffer, stderr: String(r.stderr ?? '') }
+  }
+  /** `ref` (a branch, a full sha or a short one) as a commit of the seeded project, or null. */
+  const commitOf = (p: FakeGitLabProject, ref: string): string | null => {
+    if (!seeded.has(p.id) || !ref || ref.startsWith('-')) return null
+    return revParse(repoDir(p), /^[0-9a-f]{7,64}$/.test(ref) ? ref : `refs/heads/${ref}`) ?? revParse(repoDir(p), ref)
+  }
+  const commitJson = (p: FakeGitLabProject, sha: string) => {
+    const fields = git(['show', '-s', '--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B', sha], { cwd: repoDir(p) }).stdout.split('\0')
+    const [id, parents, an, ae, ad, cn, ce, cd, ...rest] = fields
+    const message = rest.join('\0').replace(/\n+$/, '\n')
+    return {
+      id,
+      short_id: id!.slice(0, 8),
+      title: message.split('\n')[0] ?? '',
+      message,
+      parent_ids: parents ? parents.split(' ').filter(Boolean) : [],
+      author_name: an,
+      author_email: ae,
+      authored_date: ad,
+      committer_name: cn,
+      committer_email: ce,
+      committed_date: cd,
+      created_at: cd,
+      web_url: `${baseUrl}/${fullPathOf(p)}/-/commit/${id}`,
+    }
+  }
+  const branchJson = (p: FakeGitLabProject, name: string, sha: string) => ({
+    name,
+    merged: false,
+    protected: name === p.defaultBranch,
+    default: name === p.defaultBranch,
+    developers_can_push: false,
+    developers_can_merge: false,
+    can_push: true,
+    web_url: `${baseUrl}/${fullPathOf(p)}/-/tree/${encodeURIComponent(name)}`,
+    commit: seeded.has(p.id) ? commitJson(p, sha) : { id: sha, short_id: sha.slice(0, 8) },
+  })
+  /** Every entry under `path` at `sha` (GitLab's `recursive=true` lists folders too), or null when `path` is not a folder. */
+  const treeEntries = (p: FakeGitLabProject, sha: string, path: string, recursive: boolean) => {
+    const dir = repoDir(p)
+    const clean = path.replace(/^\/+|\/+$/g, '')
+    if (clean) {
+      const kind = git(['cat-file', '-t', `${sha}:${clean}`], { cwd: dir })
+      if (kind.code !== 0 || kind.stdout.trim() !== 'tree') return null
+    }
+    const out = git(['ls-tree', '-z', ...(recursive ? ['-r', '-t'] : []), clean ? `${sha}:${clean}` : sha], { cwd: dir })
+    if (out.code !== 0) return null
+    return out.stdout
+      .split('\0')
+      .filter(Boolean)
+      .map((line) => {
+        const [meta, name] = line.split('\t') as [string, string]
+        const [mode, type, id] = meta.split(' ') as [string, string, string]
+        const full = clean ? `${clean}/${name}` : name
+        return { id, name: full.split('/').pop()!, type, path: full, mode }
+      })
+  }
+
+  async function createBranchRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject): Promise<Response> {
+    if (!tok.scopes.includes('api')) return insufficientScope()
+    const b = await readBody(req)
+    const name = typeof b.branch === 'string' ? b.branch : ''
+    const ref = typeof b.ref === 'string' ? b.ref : ''
+    if (!name || !ref) return json({ error: 'branch is missing, ref is missing' }, { status: 400 })
+    if (!seeded.has(p.id)) return json({ message: 'Invalid reference name' }, { status: 400 })
+    if (git(['check-ref-format', `refs/heads/${name}`], { cwd: repoDir(p) }).code !== 0) return json({ message: 'Branch name is invalid' }, { status: 400 })
+    if (branchHead(p, name)) return json({ message: 'Branch already exists' }, { status: 400 })
+    const sha = commitOf(p, ref)
+    if (!sha) return json({ message: 'Invalid reference name' }, { status: 400 })
+    if (git(['update-ref', `refs/heads/${name}`, sha, ''], { cwd: repoDir(p) }).code !== 0) return json({ message: 'Branch already exists' }, { status: 400 })
+    syncBranches(p)
+    writes.push(`branch ${name}`)
+    return json(branchJson(p, name, sha), { status: 201 })
+  }
+
+  async function repositoryRoute(req: Request, url: URL, tok: FakeGitLabToken, p: FakeGitLabProject, rest: string): Promise<Response> {
+    if (rest.startsWith('branches/')) {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      let name: string
+      try {
+        name = decodeURIComponent(rest.slice('branches/'.length))
+      } catch {
+        return notFound('Branch')
+      }
+      const sha = branchHead(p, name)
+      return sha ? json(branchJson(p, name, sha)) : notFound('Branch')
+    }
+    if (!seeded.has(p.id)) return notFound('Tree')
+    const dir = repoDir(p)
+    if (rest === 'tree') {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const sha = commitOf(p, url.searchParams.get('ref') ?? p.defaultBranch ?? 'main')
+      if (!sha) return notFound('Tree')
+      const entries = treeEntries(p, sha, url.searchParams.get('path') ?? '', url.searchParams.get('recursive') === 'true')
+      if (!entries) return notFound('Tree')
+      if (url.searchParams.get('pagination') !== 'keyset' || !treeKeyset) return page(entries, url)
+      // keyset: the next page starts after the entry the token names (opaque to the caller)
+      const per = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page') ?? 20)))
+      const token = url.searchParams.get('page_token')
+      const from = token ? entries.findIndex((e) => e.id + e.path === Buffer.from(token, 'base64url').toString('utf8')) + 1 : 0
+      if (token && from === 0) return json({ message: '400 Bad request - page_token is invalid' }, { status: 400 })
+      const slice = entries.slice(from, from + per)
+      const headers: Record<string, string> = {}
+      if (from + per < entries.length) {
+        const next = new URL(`${baseUrl}/api/v4/projects/${p.id}/repository/tree`)
+        for (const [k, v] of url.searchParams) if (k !== 'page_token') next.searchParams.set(k, v)
+        const last = slice[slice.length - 1]!
+        next.searchParams.set('page_token', Buffer.from(last.id + last.path, 'utf8').toString('base64url'))
+        headers.link = `<${next.href}>; rel="next"`
+      }
+      return json(slice, { headers })
+    }
+    const blob = /^blobs\/([^/]+)\/raw$/.exec(rest)
+    if (blob) {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const sha = blob[1]!
+      if (!/^[0-9a-f]{40}$/.test(sha) || git(['cat-file', '-t', sha], { cwd: dir }).stdout.trim() !== 'blob') return notFound('Blob')
+      return new Response(new Uint8Array(gitBytes(dir, ['cat-file', 'blob', sha]).stdout), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    }
+    const one = /^commits\/([^/]+)$/.exec(rest)
+    if (one) {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      let ref: string
+      try {
+        ref = decodeURIComponent(one[1]!)
+      } catch {
+        return notFound('Commit')
+      }
+      const sha = commitOf(p, ref)
+      return sha ? json(commitJson(p, sha)) : notFound('Commit')
+    }
+    // POST /repository/commits: one commit of every action onto `branch` (a new branch from `start_sha` or `start_branch`)
+    if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+    if (!tok.scopes.includes('api')) return insufficientScope()
+    const b = await readBody(req)
+    const branch = typeof b.branch === 'string' ? b.branch : ''
+    const message = typeof b.commit_message === 'string' ? b.commit_message : ''
+    const actions = Array.isArray(b.actions) ? (b.actions as Array<Record<string, unknown>>) : null
+    if (!branch || !message || !actions) return json({ error: 'branch is missing, commit_message is missing, actions is missing' }, { status: 400 })
+    if (b.start_sha !== undefined && b.start_branch !== undefined) return json({ error: 'start_branch, start_sha are mutually exclusive' }, { status: 400 })
+    if (b.start_sha !== undefined && (typeof b.start_sha !== 'string' || !/^[0-9a-f]{40}$/.test(b.start_sha))) return json({ error: 'start_sha is invalid' }, { status: 400 })
+    if (git(['check-ref-format', `refs/heads/${branch}`], { cwd: dir }).code !== 0) return json({ message: 'Branch name is invalid' }, { status: 400 })
+    const current = branchHead(p, branch)
+    const start = typeof b.start_sha === 'string' ? b.start_sha : typeof b.start_branch === 'string' ? b.start_branch : null
+    // GitLab's commits service: a new branch only; an existing one is not overwritten without `force`
+    if (start !== null && current && !asBool(b.force)) return json({ message: `A branch called '${branch}' already exists. Switch to that branch in order to make changes` }, { status: 400 })
+    const parent = start !== null ? commitOf(p, start) : current
+    if (!parent) return json({ message: start !== null ? 'Cannot find the start commit' : 'You can only create or edit files when you are on a branch' }, { status: 400 })
+    const work = mkdtempSync(join(tmpdir(), 'fake-gitlab-index-'))
+    const env = gitEnv({ GIT_INDEX_FILE: join(work, 'index'), GIT_AUTHOR_NAME: 'nexgile', GIT_AUTHOR_EMAIL: 'bot@gitlab.test', GIT_COMMITTER_NAME: 'nexgile', GIT_COMMITTER_EMAIL: 'bot@gitlab.test' })
+    try {
+      if (gitBytes(dir, ['read-tree', parent], { env }).code !== 0) return json({ message: 'Could not read the start commit' }, { status: 500 })
+      for (const a of actions) {
+        const filePath = typeof a.file_path === 'string' ? a.file_path : ''
+        if (!filePath || filePath.startsWith('/') || filePath.split('/').some((s) => s === '' || s === '.' || s === '..')) return json({ message: 'Your changes could not be committed, because the file path is invalid' }, { status: 400 })
+        if (a.action !== 'create' && a.action !== 'update') return json({ error: 'actions[action] does not have a valid value' }, { status: 400 })
+        const exists = git(['cat-file', '-t', `${parent}:${filePath}`], { cwd: dir }).stdout.trim() === 'blob'
+        if (a.action === 'create' && exists) return json({ message: 'A file with this name already exists' }, { status: 400 })
+        if (a.action === 'update' && !exists) return json({ message: "A file with this name doesn't exist" }, { status: 400 })
+        const content = typeof a.content === 'string' ? a.content : ''
+        const bytes = a.encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')
+        const blobSha = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: bytes }).stdout.toString('utf8').trim()
+        if (gitBytes(dir, ['update-index', '--add', '--cacheinfo', `100644,${blobSha},${filePath}`], { env }).code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 400 })
+      }
+      const tree = gitBytes(dir, ['write-tree'], { env }).stdout.toString('utf8').trim()
+      const made = git(['commit-tree', tree, '-p', parent, '-F', '-'], { cwd: dir, env, input: message })
+      if (made.code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 500 })
+      const sha = made.stdout.trim()
+      // the branch moves from what it was when the commit started (a new one from nothing), or the commit is refused
+      if (git(['update-ref', `refs/heads/${branch}`, sha, current ?? ''], { cwd: dir }).code !== 0) return json({ message: 'Could not update the branch: it changed meanwhile' }, { status: 400 })
+      syncBranches(p)
+      writes.push(`commit ${branch}`)
+      return json(commitJson(p, sha), { status: 201 })
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
   }
 
   // ─── RUN-19: merge requests ───────────────────────────────────────────────
@@ -534,8 +751,9 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
     if (iid === null) {
       if (req.method === 'GET') {
         const source = url.searchParams.get('source_branch')
+        const target = url.searchParams.get('target_branch')
         const state = url.searchParams.get('state') ?? 'all'
-        const list = [...mrsOf(p.id)].reverse().filter((mr) => (!source || mr.sourceBranch === source) && (state === 'all' || mr.state === state))
+        const list = [...mrsOf(p.id)].reverse().filter((mr) => (!source || mr.sourceBranch === source) && (!target || mr.targetBranch === target) && (state === 'all' || mr.state === state))
         return page(list.map(mrJson), url)
       }
       if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
@@ -614,7 +832,13 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
   }
 
   // GitLab's answers can take longer than Bun's default 10 s idle timeout in the timeout test
-  const server = Bun.serve({ port: opts.port ?? 0, hostname: '127.0.0.1', idleTimeout: 60, fetch: answer })
+  const server = Bun.serve({
+    port: opts.port ?? 0,
+    hostname: '127.0.0.1',
+    idleTimeout: 60,
+    fetch: answer,
+    ...(opts.tls ? { tls: { cert: Bun.file(opts.tls.certFile), key: Bun.file(opts.tls.keyFile) } } : {}),
+  })
   if (typeof opts.baseUrl === 'function') setBase(opts.baseUrl(server.port!))
 
   return {
@@ -623,10 +847,17 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
       return baseUrl
     },
     requests,
+    writes,
     seedRepository(projectId, files = { 'README.md': '# A fake GitLab project\n' }) {
       const p = projects.get(projectId)
       if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
       gitRoot ??= mkdtempSync(join(tmpdir(), 'fake-gitlab-git-'))
+      // a kept repository (opts.gitRoot) is used as it is, with what was pushed to it
+      if (opts.gitRoot && existsSync(join(repoDir(p), 'HEAD'))) {
+        seeded.add(p.id)
+        syncBranches(p)
+        return
+      }
       const branch = p.defaultBranch ?? 'main'
       const work = mkdtempSync(join(tmpdir(), 'fake-gitlab-seed-'))
       const env = gitEnv({ GIT_AUTHOR_NAME: 'Fake GitLab', GIT_AUTHOR_EMAIL: 'seed@gitlab.test', GIT_COMMITTER_NAME: 'Fake GitLab', GIT_COMMITTER_EMAIL: 'seed@gitlab.test', GIT_AUTHOR_DATE: '2026-11-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-11-01T00:00:00Z' })
@@ -756,11 +987,12 @@ export function createFakeGitLab(opts: { baseUrl: string | ((port: number) => st
       if (o.latencyMs !== undefined) latencyMs = o.latencyMs
       if (o.redirectTo !== undefined) redirectTo = o.redirectTo
       if (o.selfEndpoint !== undefined) selfEndpoint = o.selfEndpoint
+      if (o.treeKeyset !== undefined) treeKeyset = o.treeKeyset
       if (o.failWith !== undefined) failWith = o.failWith
     },
     stop() {
       server.stop(true)
-      if (gitRoot) rmSync(gitRoot, { recursive: true, force: true })
+      if (gitRoot && !opts.gitRoot) rmSync(gitRoot, { recursive: true, force: true })
     },
   }
 }
