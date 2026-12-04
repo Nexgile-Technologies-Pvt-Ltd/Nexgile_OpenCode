@@ -361,8 +361,9 @@ function renderContentWithBadges(
     }
   }
 
-  // Use <p> to match Markdown's block-level line-height behavior
-  return <p>{elements}</p>
+  // A block like Markdown's own; a <div>, since each text segment is a Markdown (a <div> holding <p>s), and a <p>
+  // may hold neither (React warns, and the HTML is invalid). The bubble's [&_p]:m-0 left the <p> no margin either.
+  return <div>{elements}</div>
 }
 
 export interface UserMessageBubbleProps {

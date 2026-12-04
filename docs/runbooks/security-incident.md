@@ -1,3 +1,8 @@
+---
+owner: OPS-05
+last_reviewed: 2026-12-03
+alerts: []
+---
 # Security incident
 
 Status: Draft, waiting for Aryan's review (OPS-05, #481)

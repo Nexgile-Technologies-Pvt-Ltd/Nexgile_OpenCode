@@ -34,6 +34,8 @@ const MATRIX: Record<Action, string> = {
   'workspace.connect': 'R R R R',
   'workspace.secret.manage': 'R R R R',
   'specs.project.create': '✓ ✓ ✓ ·',
+  'specs.search': '✓ ✓ ✓ ✓',
+  'automations.pause': '✓ ✓ · ·',
   'specs.project.view': 'R R R R',
   'specs.project.manage': 'R R R R',
   'specs.project.delete': 'R R R R',
@@ -55,6 +57,13 @@ const MATRIX: Record<Action, string> = {
   'specs.workItem.delete': 'R R R R',
   'specs.repo.export': 'R R R R',
   'specs.repo.import': 'R R R R',
+  'knowledge.read': 'R R R R',
+  'knowledge.manage': 'R R R R',
+  'feedback.read': 'R R R R',
+  'feedback.triage': 'R R R R',
+  'feedback.submit': 'R R R R',
+  'automations.read': 'R R R R',
+  'automations.manage': 'R R R R',
 }
 
 describe('POLICY', () => {

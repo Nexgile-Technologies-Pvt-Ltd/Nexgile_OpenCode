@@ -72,7 +72,7 @@ export const streamDocker: DockerStream = async (args, io) => {
 }
 
 export interface DockerVolumeSnapshotsOptions {
-  /** An image with GNU tar (the runner image, or `oven/bun:1.3.10-slim`); run with `--entrypoint tar`. */
+  /** An image with GNU tar (the runner image, or `oven/bun:1.4.4-slim`); run with `--entrypoint tar`. */
   helperImage: string
   root?: string
   region?: string

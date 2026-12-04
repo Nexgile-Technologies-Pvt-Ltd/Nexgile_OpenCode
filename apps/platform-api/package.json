@@ -10,6 +10,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "admin": "bun src/admin/cli.ts",
+    "specs:search:reindex": "bun scripts/specs-search-reindex.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "test": "bun test"
@@ -25,6 +26,7 @@
     "@nexgile/spec-editor": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
     "@node-saml/node-saml": "5.2.0",
+    "croner": "^10.0.1",
     "fflate": "^0.8.2",
     "hono": "4.11.4",
     "jose": "^6.0.0",

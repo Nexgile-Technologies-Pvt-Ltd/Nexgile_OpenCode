@@ -1,0 +1,76 @@
+# promtool unit tests of ../specs-drift.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-drift.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Ordinary traffic: a few checks could not run, a few GitHub 5xx among many calls: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="a",conclusion="success",outcome="verdict"}'
+        values: '0+2x90'
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="b",conclusion="neutral",outcome="verdict"}'
+        values: '0+1x90'
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="a",conclusion="neutral",outcome="could_not_run"}'
+        values: '0+0.2x90'
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="a",conclusion="skipped",outcome="limited"}'
+        values: '0+1x90'
+      - series: 'drift_github_requests_total{job="nexgile-platform-api",instance="a",op="create",status="201"}'
+        values: '0+5x90'
+      - series: 'drift_github_requests_total{job="nexgile-platform-api",instance="a",op="update",status="200"}'
+        values: '0+5x90'
+      - series: 'drift_github_requests_total{job="nexgile-platform-api",instance="a",op="update",status="502"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsDriftChecksCouldNotRun, exp_alerts: [] }
+      - { eval_time: 60m, alertname: SpecsDriftGitHubErrors, exp_alerts: [] }
+
+  # One check in three could not run, across two instances: one ticket; skipped and cancelled checks do not count as failures.
+  - interval: 1m
+    input_series:
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="a",conclusion="neutral",outcome="verdict"}'
+        values: '0+1x90'
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="b",conclusion="success",outcome="verdict"}'
+        values: '0+1x90'
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="b",conclusion="neutral",outcome="could_not_run"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SpecsDriftChecksCouldNotRun
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: Drift checks could not run
+              summary: 'More than 10% of the drift checks that completed in the last hour could not run (at least 10 checks).'
+              description: '33.33% of the checks completed neutral with "The drift check could not run" and a code: their pull requests got no verdict. The drift.check_completed and specs.agent_job.finished lines carry the ids and codes.'
+              runbook_url: docs/runbooks/specs-drift-checks.md
+
+  # Only 5 checks in the hour, all could not run: below the 10 checks the rule needs.
+  - interval: 1m
+    input_series:
+      - series: 'drift_checks_total{job="nexgile-platform-api",instance="a",conclusion="neutral",outcome="could_not_run"}'
+        values: '0x10 5x60'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SpecsDriftChecksCouldNotRun, exp_alerts: [] }
+
+  # One GitHub call in three answers 502: a ticket; a 404 (access lost) is not GitHub failing.
+  - interval: 1m
+    input_series:
+      - series: 'drift_github_requests_total{job="nexgile-platform-api",instance="a",op="create",status="201"}'
+        values: '0+1x60'
+      - series: 'drift_github_requests_total{job="nexgile-platform-api",instance="a",op="update",status="404"}'
+        values: '0+1x60'
+      - series: 'drift_github_requests_total{job="nexgile-platform-api",instance="a",op="update",status="502"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SpecsDriftGitHubErrors
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: SAG-06, service: nexgile-platform-api }
+            exp_annotations:
+              title: GitHub failing drift check writes
+              summary: "More than 20% of the drift checks' GitHub calls answered 5xx in the last 30 minutes (at least 10 calls)."
+              description: '33.33% of the calls (check runs, comments, pull request reads) failed on GitHub''s side; after 4 attempts a check is "GitHub not updated" (stale) and its project''s Drift checks tab offers Retry.'
+              runbook_url: docs/runbooks/specs-drift-checks.md#github-failing

@@ -33,8 +33,13 @@ import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
+import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
+import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
+import { SPECS_DRIFT_ROUTES } from './schemas/specs-drift.ts'
+import { SPECS_FEEDBACK_ROUTES } from './schemas/specs-feedback.ts'
+import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
@@ -45,6 +50,9 @@ import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
 import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
 import { SPECS_VIEW_ROUTES } from './schemas/specs-views.ts'
+import { SPECS_ATTACHMENT_ROUTES } from './schemas/specs-attachments.ts'
+import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
+import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -83,8 +91,13 @@ export const ROUTES = {
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
+  ...SPECS_DESIGN_DOCS_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
+  ...SPECS_AGENT_CHAT_ROUTES,
   ...SPECS_STATUS_PROPOSAL_ROUTES,
+  ...SPECS_DRIFT_ROUTES,
+  ...SPECS_FEEDBACK_ROUTES,
+  ...SPECS_AUTOMATIONS_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
@@ -94,6 +107,9 @@ export const ROUTES = {
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,
+  ...SPECS_ATTACHMENT_ROUTES,
+  ...SPECS_KNOWLEDGE_ROUTES,
+  ...SPECS_SEARCH_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,

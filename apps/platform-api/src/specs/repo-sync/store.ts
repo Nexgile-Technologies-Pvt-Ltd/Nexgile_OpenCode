@@ -24,6 +24,8 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { specsResolver } from '../authz.ts'
+import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
+import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { gitBlobSha } from './git-host.ts'
 import type { LayoutDocument, LayoutSpec } from './layout.ts'
 
@@ -71,9 +73,10 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 
 /**
  * The project's live specs (all of them, or `specIds`, each of which must be one of them: 404 otherwise) with their
- * live documents, and, with `projectDocuments`, its live product, steering and system design documents.
+ * live documents, and, with `projectDocuments`, its live product, steering and system design documents: with
+ * `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  */
-export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean }): Promise<Selection> {
+export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null }): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
     select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
@@ -88,11 +91,13 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     limit ${REPO_SYNC_LIMITS.specsPerTransfer + 1}`
   if (ids && specs.length !== ids.length) throw new ApiError('not_found', 'A spec is not one of this project.', { details: { missing: ids.filter((id) => !specs.some((s) => s.id === id)) } })
   if (specs.length > REPO_SYNC_LIMITS.specsPerTransfer) throw new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs: choose some.`, { details: { limit: 'specs_per_export', max: REPO_SYNC_LIMITS.specsPerTransfer } })
+  const repositoryId = opts.repositoryId ?? null
   const docs = await tx.named('specs.repo_sync.documents')<LayoutDocument & { specId: string | null }>`
-    select id, spec_id as "specId", kind, name, markdown, revision::int as revision from spec_documents
+    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])
-           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design')))
+           or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design')
+               and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
     order by kind, name, id`
   return {
     project,
@@ -367,13 +372,26 @@ export async function exportsOfPullRequest(tx: OrgTx, gitRepositoryId: string, b
     for update`
 }
 
-/** The text of an `export` version of a document at `revision` whose blob is `blobSha` (what an export committed). */
+/**
+ * The text of an `export` version of a document at `revision` whose blob is `blobSha` (what an export committed). A
+ * spec document's images were committed as `assets/` links (SPC-17), so a version is also compared as the export wrote
+ * it; the text returned is the stored one (the sync base keeps the attachment addresses).
+ */
 export async function exportedText(tx: OrgTx, documentId: string, revision: number | null, blobSha: string): Promise<string | null> {
-  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string }>`
-    select markdown from spec_document_versions
-    where org_id = ${tx.orgId} and document_id = ${documentId} and kind = 'export' and (${revision}::bigint is null or revision = ${revision}::bigint)
-    order by created_at desc, id desc limit 5`
-  return rows.find((r) => gitBlobSha(r.markdown) === blobSha)?.markdown ?? null
+  const rows = await tx.named('specs.repo_sync.exported_text')<{ markdown: string; projectId: string; specId: string | null }>`
+    select v.markdown, d.project_id as "projectId", d.spec_id as "specId" from spec_document_versions v
+    join spec_documents d on d.id = v.document_id and d.org_id = v.org_id
+    where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and v.kind = 'export' and (${revision}::bigint is null or v.revision = ${revision}::bigint)
+    order by v.created_at desc, v.id desc limit 5`
+  const same = rows.find((r) => gitBlobSha(r.markdown) === blobSha)
+  if (same) return same.markdown
+  for (const r of rows) {
+    const ids = r.specId ? attachmentIdsIn(r.markdown, tx.orgId) : []
+    if (ids.length === 0) continue
+    const known = await documentImages(tx, r.projectId, ids)
+    if (gitBlobSha(toAssetLinks(r.markdown, tx.orgId, known).markdown) === blobSha) return r.markdown
+  }
+  return null
 }
 
 // ── imports ─────────────────────────────────────────────────────────────────
@@ -477,6 +495,9 @@ export interface ImportTargetDocument {
   markdown: string
   revision: number
   lock: string
+  /** A system design document's export path and repository (SPC-09); null for other kinds. */
+  exportPath: string | null
+  repositoryId: string | null
 }
 
 export interface ImportTargetSpec {
@@ -494,13 +515,36 @@ export async function importTargets(tx: OrgTx, projectId: string, slugs: readonl
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and slug in (select jsonb_array_elements_text((${{ v: [...slugs] }}::jsonb) -> 'v'))`
   const docs = await tx.named('specs.repo_sync.import.documents')<ImportTargetDocument>`
-    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock from spec_documents
+    select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock, export_path as "exportPath", repository_id as "repositoryId" from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design')))
     order by created_at, id`
   return {
     specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
     projectDocs: docs.filter((d) => d.specId === null),
+  }
+}
+
+// ── SPC-08's name lock: an exported document keeps its file name ────────────
+
+/** True when the document has been exported to (or imported from) a repository: it has a sync state. */
+export async function documentExported(tx: OrgTx, documentId: string): Promise<boolean> {
+  const rows = await tx.named('specs.repo_sync.exported')`select 1 from spec_sync_states where org_id = ${tx.orgId} and document_id = ${documentId} limit 1`
+  return rows.length > 0
+}
+
+let exportedCheckOff: (() => void) | null = null
+
+/**
+ * Registers `documentExported` as SPC-08's exported-document check (main.ts), so an exported product, steering or
+ * system design document keeps its name (409 `name_locked`) and its export path (409 `export_path_locked`, SPC-09).
+ * A second call while it is registered does nothing. Returns a function that removes it.
+ */
+export function registerDocumentExportedCheck(): () => void {
+  if (!exportedCheckOff) exportedCheckOff = registerExportedDocumentCheck(documentExported)
+  return () => {
+    exportedCheckOff?.()
+    exportedCheckOff = null
   }
 }
 

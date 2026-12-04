@@ -115,8 +115,8 @@ says how to find which file.
 
 ### Running the tests on Windows
 
-You need Windows 11 (x64; a VM is fine), Git for Windows (several tests use its Git Bash), Bun 1.3.10 (CI's
-version: `iex "& {$(irm https://bun.com/install.ps1)} -Version 1.3.10"`), Node 22, Python 3 and uv (for
+You need Windows 11 (x64; a VM is fine), Git for Windows (several tests use its Git Bash), Bun 1.4.4 (CI's
+version: `iex "& {$(irm https://bun.com/install.ps1)} -Version 1.4.4"`), Node 22, Python 3 and uv (for
 `test:doc-tools`). In PowerShell:
 
 ```powershell
@@ -139,8 +139,8 @@ and `office-addins.e2e.ts` a person to choose Yes in Windows' certificate warnin
 ### Running the tests on a Mac
 
 You need macOS 14 or later (Apple silicon; CI's `macos-latest` is arm64), the Xcode command line tools
-(`xcode-select --install`), Git, Bun 1.3.10 (CI's version: `curl -fsSL https://bun.com/install | bash -s
-"bun-v1.3.10"`), Node 22, Python 3 and uv (for `test:doc-tools`):
+(`xcode-select --install`), Git, Bun 1.4.4 (CI's version: `curl -fsSL https://bun.com/install | bash -s
+"bun-v1.4.4"`), Node 22, Python 3 and uv (for `test:doc-tools`):
 
 ```bash
 bun install --frozen-lockfile

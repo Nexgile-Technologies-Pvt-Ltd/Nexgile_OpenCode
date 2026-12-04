@@ -38,7 +38,7 @@ const uploads = join(workspace, UPLOADS_FOLDER)
 const repo = join(base, 'workspace', 'repo')
 beforeAll(() => {
   if (!posix) return
-  for (const dir of [config, home, uploads, repo]) mkdirSync(dir, { recursive: true })
+  for (const dir of [config, home, join(uploads, 'sub'), repo]) mkdirSync(dir, { recursive: true })
   writeFileSync(join(config, 'credentials.enc'), 'secret-bytes')
   writeFileSync(join(home, '.gitconfig'), '[user]')
   writeFileSync(join(uploads, 'notes.txt'), 'uploaded')
@@ -74,7 +74,8 @@ describe.skipIf(!posix)('file:readUserAttachment override', () => {
   it('reads a file in the uploads folder by its real path', async () => {
     const { core, calls } = recorder()
     expect(await override(core)(ctx(), join(uploads, 'notes.txt'))).toEqual({ read: join(uploads, 'notes.txt') })
-    // Through a path that is not its real one (a "..", a doubled slash), core still gets the real path
+    // Through a path that is not its real one (a "..", a doubled slash), core still gets the real path. As in Node,
+    // `sub` must exist for `sub/..` to resolve (Bun before 1.4 also resolved it through a missing folder)
     expect(await override(core)(ctx(), `${uploads}//sub/../notes.txt`)).toEqual({ read: join(uploads, 'notes.txt') })
     expect(calls).toHaveLength(2)
     expect(refusals()).toHaveLength(0)
@@ -398,6 +399,9 @@ describe('working folders (RUN-03)', () => {
     // SAG-01: an agent job's session works in the project's checkout; a project without one sends none
     expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: '/data/workspace/acme/app' }])).toEqual(['/data/workspace/acme/app'])
     expect(foldersOf(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).toEqual([])
+    // SAG-09: an Ask the agent turn reads the checkouts; a project without repositories sends none
+    expect(foldersOf(RPC_CHANNELS.specs.AGENT_CHAT_SEND, ['ws', { chatId: 'c', workingDirectory: '/data/workspace' }])).toEqual(['/data/workspace'])
+    expect(foldersOf(RPC_CHANNELS.specs.AGENT_CHAT_SEND, ['ws', { chatId: 'c' }])).toEqual([])
     // HND-02: a work item thread's checkout; one named by its project sends none (the project's folder was checked)
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: '/data/workspace/acme/shop', input: {} }])).toEqual(['/data/workspace/acme/shop'])
     expect(foldersOf(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { projectId: 'prj_1', input: {} }])).toEqual([])
@@ -414,6 +418,8 @@ describe('working folders (RUN-03)', () => {
     const job = await call(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: repo }])
     expect([job.refused, job.calls.length]).toEqual([null, 1])
     expect((await call(RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p' }])).refused).toBeNull()
+    const chat = await call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, ['ws', { chatId: 'c', workingDirectory: checkouts }])
+    expect([chat.refused, chat.calls.length]).toEqual([null, 1])
     const workItem = await call(RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: repo, input: {} }])
     expect([workItem.refused, workItem.calls.length]).toEqual([null, 1])
   })
@@ -435,6 +441,8 @@ describe('working folders (RUN-03)', () => {
       [RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: taskYaml(config) }]],
       [RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: config }]],
       [RPC_CHANNELS.specs.RUN_AGENT_JOB, ['ws', { jobId: 'j', prompt: 'p', workingDirectory: home }]],
+      [RPC_CHANNELS.specs.AGENT_CHAT_SEND, ['ws', { chatId: 'c', workingDirectory: config }]],
+      [RPC_CHANNELS.specs.AGENT_CHAT_SEND, ['ws', { chatId: 'c', workingDirectory: '/' }]],
       [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: home, input: {} }]],
       [RPC_CHANNELS.threads.START_WORK_ITEM_THREAD, ['ws', { folder: config, input: {} }]],
     ] as const

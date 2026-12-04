@@ -95,6 +95,9 @@ import {
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
 import {
+  cloudTaskThreadTask,
+  cloudTaskThreadTitle,
+  threadCloudRunId,
   workItemDoneWhen,
   workItemThreadTask,
   workItemThreadTitle,
@@ -1350,6 +1353,10 @@ export class ThreadsService {
    * thread is "NEX-12: <title>" in a worktree of its own, with the item's criteria as its "Done when" lines and
    * `workItem` on its record. A second call for the same run (`input.item.runId`) gets the first thread back, so a
    * retry never starts two. Refusals are codes (`WORK_ITEM_THREAD_REFUSALS`), never thrown.
+   *
+   * A cloud task (`request.task`, `startCloudTask` for SAG-04) is a thread titled by its prompt's first line with
+   * `cloudTask` on its record. `openPullRequest: false` makes a thread that opens no pull request
+   * (`ThreadRecord.noPullRequest`), and `enabledSourceSlugs` the only sources its session may use (`sources`).
    */
   async startWorkItemThread(workspaceId: string, request: StartWorkItemThreadRequest): Promise<StartWorkItemThreadResult> {
     const refuse = (code: WorkItemThreadRefusal, message: string): StartWorkItemThreadResult => {
@@ -1357,23 +1364,33 @@ export class ThreadsService {
       return { ok: false, code, message }
     }
     if (!(this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled) return refuse('threads_off', 'Threads is off in this workspace\'s settings.')
-    const input = request?.input
-    const item = input?.item
     const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-    if (!item || !text(item.id) || !text(item.key) || !text(item.runId) || !text(input.title) || !/^https?:\/\//i.test(text(item.url))) {
+    const input = request?.input
+    const task = request?.task
+    const item = input?.item
+    if (input && task) return refuse('invalid_input', 'A thread is started for a work item or for a task, not both.')
+    if (task) {
+      if (!text(task.runId) || !text(task.prompt) || !text(task.repository)) return refuse('invalid_input', 'A cloud task needs its run id, its prompt and the repository.')
+    } else if (!item || !text(item.id) || !text(item.key) || !text(item.runId) || !text(input.title) || !/^https?:\/\//i.test(text(item.url))) {
       return refuse('invalid_input', 'A work item thread needs the item\'s id, key, address, title and run id.')
-    }
-    if (!Array.isArray(input.acceptance) || typeof input.brief !== 'string' || !text(input.repository)) {
+    } else if (!Array.isArray(input.acceptance) || typeof input.brief !== 'string' || !text(input.repository)) {
       return refuse('invalid_input', 'A work item thread needs the item\'s brief, its acceptance criteria and the repository.')
     }
     if (request.mode !== undefined && request.mode !== 'code' && request.mode !== 'chat') return refuse('invalid_input', `There is no mode "${String(request.mode)}" a work item thread runs in.`)
+    const sources = request.enabledSourceSlugs === undefined ? undefined : request.enabledSourceSlugs
+    if (sources !== undefined && (!Array.isArray(sources) || sources.length > 100 || sources.some(slug => !text(slug)))) {
+      return refuse('invalid_input', 'The sources a thread may use are a list of at most 100 source names.')
+    }
     const budget = request.budgetUsd === undefined ? undefined : parseBudget(request.budgetUsd)
     if (request.budgetUsd !== undefined && (typeof request.budgetUsd !== 'number' || budget === undefined)) {
       return refuse('budget_invalid', `A budget is an amount in USD above 0 and at most ${MAX_BUDGET_USD}.`)
     }
     const root = this.host.resolveWorkspaceRoot(workspaceId)
     if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
-    const workItem = { id: text(item.id), key: text(item.key), url: text(item.url), runId: text(item.runId) }
+    const workItem = input && item ? { id: text(item.id), key: text(item.key), url: text(item.url), runId: text(item.runId) } : undefined
+    const runId = workItem?.runId ?? text(task?.runId)
+    const repositoryName = text(input?.repository ?? task?.repository)
+    const noPullRequest = request.openPullRequest === false
 
     // The same run again (a retry after a lost answer): its first thread, wherever it is
     for (const project of loadWorkspaceProjects(root)) {
@@ -1383,9 +1400,9 @@ export class ThreadsService {
       } catch {
         continue
       }
-      const same = threads.find(th => th.workItem?.runId === workItem.runId)
+      const same = threads.find(th => threadCloudRunId(th) === runId)
       if (same) {
-        this.host.log?.info(`[threads] ${project.config.slug}: run ${workItem.runId} already has thread ${same.id}`)
+        this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
         return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch ? { branch: same.branch } : {}) }
       }
     }
@@ -1413,7 +1430,7 @@ export class ThreadsService {
       if (!project) {
         if (!isFolderTrusted(wanted)) return refuse('folder_not_trusted', `The folder ${folder} is not trusted.`)
         const config = createProjectWithContext(root, {
-          name: text(input.repository).slice(0, 100),
+          name: repositoryName.slice(0, 100),
           workingDirectory: wanted,
           threadsOpenPullRequests: request.openPullRequest ?? true,
         })
@@ -1435,15 +1452,29 @@ export class ThreadsService {
 
     let started: { threadId: string }
     try {
-      started = this.coordinator.startWorkItemThread(workspaceId, project, {
-        title: workItemThreadTitle(workItem.key, input.title),
-        task: workItemThreadTask({ ...input, item: workItem }),
-        doneWhen: workItemDoneWhen(input.acceptance.filter((line): line is string => typeof line === 'string')),
+      const common = {
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
         ...(request.mode === 'chat' ? { mode: 'chat' as const } : {}),
-        workItem,
-        requestedBy: text(input.requestedBy),
-      })
+        ...(noPullRequest ? { noPullRequest: true } : {}),
+        ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
+      }
+      started = task
+        ? this.coordinator.startWorkItemThread(workspaceId, project, {
+          title: cloudTaskThreadTitle(task.prompt),
+          task: cloudTaskThreadTask({ ...task, noPullRequest }),
+          doneWhen: [],
+          cloudTask: { runId },
+          requestedBy: text(task.requestedBy),
+          ...common,
+        })
+        : this.coordinator.startWorkItemThread(workspaceId, project, {
+          title: workItemThreadTitle(workItem!.key, input!.title),
+          task: workItemThreadTask({ ...input!, item: workItem!, noPullRequest }),
+          doneWhen: workItemDoneWhen(input!.acceptance.filter((line): line is string => typeof line === 'string')),
+          workItem: workItem!,
+          requestedBy: text(input!.requestedBy),
+          ...common,
+        })
     } catch (error) {
       if (error instanceof ThreadStartRefusal) {
         // The Daily cap was reached meanwhile, or RUN-09's full volume
@@ -1451,7 +1482,7 @@ export class ThreadsService {
       }
       throw error
     }
-    this.host.log?.info(`[threads] ${config.slug}: run ${workItem.runId} of ${workItem.key} started thread ${started.threadId}`)
+    this.host.log?.info(`[threads] ${config.slug}: run ${runId}${workItem ? ` of ${workItem.key}` : ' (a cloud task)'} started thread ${started.threadId}`)
     // Its branch, once the runner made its worktree (it starts at once when the project has a place)
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([this.runner.schedule(workspaceId, config.id), new Promise<void>(resolve => { timer = setTimeout(resolve, WORK_ITEM_BRANCH_WAIT_MS) })])

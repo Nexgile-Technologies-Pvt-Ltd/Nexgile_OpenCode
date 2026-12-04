@@ -5,7 +5,7 @@
  * anything is created, and an extract that fails leaves no half-restored volume.
  *
  * A `*.test.ts` that needs Docker only (#367's test-file convention): it skips with a printed reason when `docker info`
- * fails or the helper image (SNAPSHOT_TEST_HELPER_IMAGE, default oven/bun:1.3.10-slim, the runner stub's base) is not
+ * fails or the helper image (SNAPSHOT_TEST_HELPER_IMAGE, default oven/bun:1.4.4-slim, the runner stub's base) is not
  * present, so plain `bun test` passes without Docker. It never pulls an image.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
@@ -18,7 +18,7 @@ import { DockerVolumeSnapshots } from './docker-snapshots.ts'
 import { runSnapshotContract } from '../volume-snapshots-contract.ts'
 import { SnapshotError, snapshotTags } from '../volume-snapshots.ts'
 
-const HELPER = process.env.SNAPSHOT_TEST_HELPER_IMAGE?.trim() || 'oven/bun:1.3.10-slim'
+const HELPER = process.env.SNAPSHOT_TEST_HELPER_IMAGE?.trim() || 'oven/bun:1.4.4-slim'
 const root = mkdtempSync(join(tmpdir(), 'ops11-snapshots-'))
 const bootstrapDir = join(mkdtempSync(join(tmpdir(), 'ops11-bootstrap-')), 'runner-bootstrap')
 const provider = new DockerRunnerProvider({ env: 'test', network: 'nexgile-ops11-test', platformUrl: 'http://host.docker.internal:8081', bootstrapDir, devGhCaFile: join(bootstrapDir, 'none.pem') })

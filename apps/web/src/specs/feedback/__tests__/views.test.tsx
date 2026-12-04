@@ -1,0 +1,223 @@
+/**
+ * SAG-05's feedback pages rendered with the real English strings (`react-dom/server`): text from outside the
+ * organisation shows as text (never HTML), the public form's honeypot is hidden from people and screen readers and
+ * out of the Tab order, the consent line shows only on a form open to people without a sign-in, buttons follow the
+ * role (Viewers and Commenters read, Editors triage), a stale proposal offers no Accept, and the theme counts read as
+ * "how many asked".
+ */
+import { describe, expect, test } from 'bun:test'
+import type { FeedbackItem } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { FeedbackInboxView, type FeedbackInboxViewProps } from '../FeedbackInboxPage'
+import { FeedbackItemView, type FeedbackItemViewProps } from '../FeedbackItemPage'
+import { FormSettingsView } from '../FeedbackFormSettings'
+import { NO_FILTERS } from '../model'
+import { EMPTY_FORM, PublicFormView, publicFormBody, publicFormProblems } from '../PublicFormPage'
+import type { SuggestState } from '../suggest-store'
+import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
+import { countsWords, ThemesView } from '../ThemesPage'
+import { item, job, ORG, proposal, summary, theme, uuid } from './fixtures'
+
+const NOW = Date.parse('2026-12-02T12:00:00.000Z')
+const SCRIPT = '<script>alert(1)</script><img src=x onerror=alert(2)>'
+const noop = () => {}
+const t = (key: string, values?: Record<string, unknown>) => en(key, values)
+
+function inbox(o: Partial<FeedbackInboxViewProps> = {}) {
+  return render(
+    <FeedbackInboxView
+      orgSlug="acme"
+      projectKey="NEX"
+      filters={NO_FILTERS}
+      themes={[theme(1)]}
+      list={{ status: 'ready', items: [summary(1), summary(2, { status: 'triaged', theme: { id: theme(1).id, key: 'THM-1', title: 'Theme 1' }, source: 'api' })], next: null, problem: null, more: false }}
+      canTriage
+      selected={new Set()}
+      now={NOW}
+      onFilters={noop}
+      onMore={noop}
+      onRetry={noop}
+      onToggle={noop}
+      onToggleAll={noop}
+      onBulk={noop}
+      onNewFeedback={noop}
+      onSuggest={noop}
+      {...o}
+    />,
+  )
+}
+
+function itemView(o: Partial<FeedbackItemViewProps> & { item?: FeedbackItem } = {}) {
+  return render(<FeedbackItemView orgSlug="acme" projectKey="NEX" item={item(1)} themes={[theme(1)]} canTriage now={NOW} onStatus={noop} onTheme={noop} onDuplicate={noop} onRemoveLink={noop} {...o} />)
+}
+
+const suggest = (o: Partial<SuggestState> = {}): SuggestState => ({ job: job(1, { status: 'succeeded' }), proposals: [], busy: false, deciding: new Set(), problem: null, ...o })
+
+describe('text from outside the organisation is text', () => {
+  test("an item's title, text, sender and metadata never become markup", () => {
+    const html = itemView({ item: item(1, { title: SCRIPT, body: `${SCRIPT}\nline two`, submitter: { kind: 'external', name: SCRIPT, email: 'a@example.com' }, metadata: { [SCRIPT]: SCRIPT } }) })
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('<img')
+    expect(textOf(html)).toContain(SCRIPT)
+  })
+
+  test('titles in the inbox, theme names and the agent-named new themes too', () => {
+    expect(inbox({ list: { status: 'ready', items: [summary(1, { title: SCRIPT, theme: { id: theme(1).id, key: 'THM-1', title: SCRIPT } })], next: null, problem: null, more: false } })).not.toContain('<script>')
+    expect(render(<ThemesView orgSlug="acme" projectKey="NEX" themes={[theme(1, { title: SCRIPT })]} status={null} problem={null} canTriage onStatus={noop} onNewTheme={noop} onRetry={noop} />)).not.toContain('<script>')
+    const html = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ proposals: [proposal(1, { newTheme: { ref: 'new:1', title: SCRIPT, description: SCRIPT }, item: { id: uuid('fb00', 1), key: 'FB-1', title: SCRIPT, status: 'new' } })] })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
+    expect(html).not.toContain('<script>')
+    expect(textOf(html)).toContain(SCRIPT)
+  })
+
+  test("the public form's intro, set by the organisation, is text as well", () => {
+    expect(render(<PublicFormView form={{ projectName: SCRIPT, intro: SCRIPT, allowAnonymous: true }} values={EMPTY_FORM} problems={{}} onChange={noop} onSubmit={noop} onAgain={noop} />)).not.toContain('<script>')
+  })
+})
+
+describe('the public form', () => {
+  const open = { projectName: 'Acme app', intro: 'Tell us what to fix.', allowAnonymous: true }
+
+  test('the honeypot is hidden from screen readers and out of the Tab order; people see title, text, name and email', () => {
+    const html = render(<PublicFormView form={open} values={EMPTY_FORM} problems={{}} onChange={noop} onSubmit={noop} onAgain={noop} />)
+    const trap = /<div aria-hidden="true"[^>]*data-public-form-trap="">(.*?)<\/div>/.exec(html)
+    expect(trap).not.toBeNull()
+    expect(trap![1]).toMatch(/<input[^>]*name="website"[^>]*tabindex="-1"[^>]*autoComplete="off"|<input[^>]*tabindex="-1"[^>]*name="website"/i)
+    for (const field of ['title', 'body', 'name', 'email']) expect(html).toContain(`data-public-field="${field}"`)
+    expect(textOf(html)).toContain('Feedback for Acme app')
+    expect(textOf(html)).toContain(en('specs.feedback.public.consent'))
+  })
+
+  test('a form that needs a sign-in asks no name or email and shows no consent line', () => {
+    const html = render(<PublicFormView form={{ ...open, allowAnonymous: false }} values={EMPTY_FORM} problems={{}} onChange={noop} onSubmit={noop} onAgain={noop} />)
+    expect(html).not.toContain('data-public-field="name"')
+    expect(html).not.toContain('data-public-form-consent')
+  })
+
+  test("each field's problem is under it and linked to it, with the count above", () => {
+    const problems = publicFormProblems({ ...EMPTY_FORM, email: 'not an email' }, true)
+    expect(Object.keys(problems).sort()).toEqual(['body', 'email', 'title'])
+    const html = render(<PublicFormView form={open} values={{ ...EMPTY_FORM, email: 'not an email' }} problems={problems} onChange={noop} onSubmit={noop} onAgain={noop} />)
+    expect(textOf(html)).toContain('3 fields need a change before your feedback can be sent.')
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(3)
+    expect(textOf(html)).toContain(en('specs.feedback.errors.email'))
+  })
+
+  test("the post carries name and email only on a form open to everyone, and a filled honeypot as it was", () => {
+    const values = { title: 'T', body: 'B', name: ' Rae ', email: ' rae@example.com ', website: '' }
+    expect(publicFormBody(values, true)).toEqual({ title: 'T', body: 'B', name: 'Rae', email: 'rae@example.com' })
+    expect(publicFormBody(values, false)).toEqual({ title: 'T', body: 'B' })
+    expect(publicFormBody({ ...values, website: 'http://spam' }, false)).toEqual({ title: 'T', body: 'B', website: 'http://spam' })
+  })
+
+  test('after sending: the thanks, and a way to send more', () => {
+    const text = textOf(render(<PublicFormView form={open} values={EMPTY_FORM} problems={{}} sent onChange={noop} onSubmit={noop} onAgain={noop} />))
+    expect(text).toContain('Thank you. Your feedback was sent.')
+    expect(text).toContain('Send more feedback')
+  })
+})
+
+describe('buttons follow the role', () => {
+  test('an Editor triages: tick boxes, Suggest themes and New feedback', () => {
+    const html = inbox({ canTriage: true })
+    expect(html).toContain('data-suggest-themes')
+    expect(html.match(/type="checkbox"/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(textOf(html)).toContain('New feedback')
+  })
+
+  test('a Viewer reads the inbox without tick boxes or Suggest themes, and still sends New feedback', () => {
+    const html = inbox({ canTriage: false })
+    expect(html).not.toContain('data-suggest-themes')
+    expect(html).not.toContain('type="checkbox"')
+    expect(textOf(html)).toContain('New feedback')
+    expect(textOf(html)).toContain('FB-1')
+  })
+
+  test("a Viewer's item page shows the status and theme but no triage controls, and no outsider's contact details reach it", () => {
+    const viewer = itemView({ canTriage: false, item: item(1, { submitter: { kind: 'external' } }) })
+    expect(viewer).not.toContain('<select')
+    expect(textOf(viewer)).toContain('Someone outside the organisation')
+    const editor = itemView({ canTriage: true })
+    expect(editor).toContain('<select')
+    expect(textOf(editor)).toContain('Mark as duplicate')
+  })
+
+  test('the proposals: Accept and Reject named by their item for an Editor; none for a Viewer', () => {
+    const state = suggest({ proposals: [proposal(1), proposal(2)] })
+    const editor = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={state} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
+    expect(editor).toContain('aria-label="Accept the theme for FB-1 Item 1"')
+    expect(editor).toContain('aria-label="Reject the theme for FB-2 Item 2"')
+    expect(textOf(editor)).toContain('Accept all 2 open proposals')
+    const viewer = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={state} canTriage={false} canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
+    expect(viewer).not.toContain('data-proposal-accept')
+    expect(viewer).not.toContain('data-proposals-accept-all')
+    expect(textOf(viewer)).toContain('FB-1')
+  })
+})
+
+describe("Suggest themes' panel", () => {
+  test('a stale proposal says why and offers no Accept; decided ones say what was decided', () => {
+    const html = render(
+      <ThemeProposalsPanel
+        orgSlug="acme"
+        projectKey="NEX"
+        state={suggest({ proposals: [proposal(1, { state: 'stale' }), proposal(2, { state: 'accepted' }), proposal(3)] })}
+        canTriage
+        canCancel={false}
+        onAccept={noop}
+        onReject={noop}
+        onAcceptAll={noop}
+        onCancel={noop}
+      />,
+    )
+    const stale = /data-proposal-state="stale"(.*?)<\/li>/s.exec(html)![1]!
+    expect(stale).not.toContain('data-proposal-accept')
+    expect(textOf(stale)).toContain('The item was triaged after the agent read it.')
+    expect(textOf(/data-proposal-state="accepted"(.*?)<\/li>/s.exec(html)![1]!)).toContain('Accepted')
+    expect(textOf(html)).toContain('Accept the open proposal')
+  })
+
+  test('a run going shows its count and Stop for the person who started it; the counts after it; why it ended without proposals', () => {
+    const running = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: job(1, { status: 'running' }), proposals: null })} canTriage canCancel onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
+    expect(textOf(running)).toContain('The agent is grouping the new feedback…')
+    expect(running).toContain('data-suggest-cancel')
+    const done = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: job(1, { status: 'succeeded', result: { kind: 'group_feedback', counts: { items: 200, more: 12, proposals: 150, newThemes: 3, skipped: 1 } } } as never) })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
+    expect(textOf(done)).toContain('150 proposals (3 new themes). Nothing changes until someone accepts.')
+    expect(textOf(done)).toContain('12 more new items wait for another run.')
+    expect(textOf(done)).toContain('1 part of the answer named an item or theme it was not given and was left out.')
+    const ended = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: job(1, { status: 'failed', errorCode: 'no_verdict' }) })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
+    expect(textOf(ended)).toContain(en('specs.feedback.suggest.noGrouping'))
+  })
+
+  test('no run yet shows nothing', () => {
+    expect(render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: null })} canTriage canCancel={false} onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)).toBe('')
+  })
+})
+
+describe('themes', () => {
+  test('a theme reads how many asked, by status, and statuses with none are left out', () => {
+    expect(countsWords({ total: 12, new: 3, triaged: 5, planned: 4, done: 0, declined: 0, duplicate: 0 }, t)).toBe('12 items: 3 New, 5 Triaged, 4 Planned')
+    expect(countsWords({ total: 1, new: 1, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, t)).toBe('1 item: 1 New')
+    expect(countsWords({ total: 0, new: 0, triaged: 0, planned: 0, done: 0, declined: 0, duplicate: 0 }, t)).toBe('No items yet.')
+  })
+
+  test('an Editor makes themes; a Viewer does not', () => {
+    const props = { orgSlug: 'acme', projectKey: 'NEX', themes: [theme(1)], status: null, problem: null, onStatus: noop, onNewTheme: noop, onRetry: noop }
+    expect(render(<ThemesView {...props} canTriage />)).toContain('data-new-theme-open')
+    expect(render(<ThemesView {...props} canTriage={false} />)).not.toContain('data-new-theme-open')
+  })
+})
+
+describe('the form settings', () => {
+  test('the link is the public address of this form, the switches say their state, and Rotate asks first', () => {
+    const settings = { enabled: false, allowAnonymous: true, intro: null, token: 'tok_abcdefghijklmnopqrstuv' }
+    const html = render(<FormSettingsView orgId={ORG} settings={settings as never} origin="https://app.example" intro="" onSwitch={noop} onIntro={noop} onSaveIntro={noop} onCopy={noop} onRotate={noop} onConfirmRotate={noop} />)
+    expect(html).toContain(`value="https://app.example/f/${ORG}/tok_abcdefghijklmnopqrstuv"`)
+    expect(html).toContain('data-form-setting="enabled"')
+    expect(/role="switch" aria-checked="false"[^>]*data-form-setting="enabled"/.test(html)).toBe(true)
+    expect(/role="switch" aria-checked="true"[^>]*data-form-setting="allowAnonymous"/.test(html)).toBe(true)
+    expect(textOf(html)).toContain(en('specs.feedback.formSettings.offNote'))
+    expect(html).not.toContain('data-form-rotate-confirm')
+    const confirming = render(<FormSettingsView orgId={ORG} settings={settings as never} origin="https://app.example" intro="" confirmRotate onSwitch={noop} onIntro={noop} onSaveIntro={noop} onCopy={noop} onRotate={noop} onConfirmRotate={noop} />)
+    expect(confirming).toContain('data-form-rotate-confirm')
+  })
+})

@@ -1,0 +1,740 @@
+/**
+ * The words and the form of a project's automations (SAG-04 step 8), without React so the tests read them directly:
+ *
+ * - a trigger, an action, a state and a run in words (`{ key, values }` for `t`), a schedule through the desktop's
+ *   `describeSchedule`, so both apps say "Every weekday at 09:00" the same way;
+ * - the editor's draft (`draftOf`) and the body it sends (`bodyOf`), checked with the shapes platform-api checks
+ *   (`@nexgile/platform-client`); a field that fails is named, and the server still decides every save;
+ * - the sentence of a failed call (`automationProblem`): a risky setting, a field, an action that cannot be
+ *   automated, a stale edit; anything else as `specsProblem` words it.
+ *
+ * Nothing here shows a webhook header value, a secret, a prompt of another person or a URL path: a webhook is named by
+ * its host.
+ */
+import {
+  AUTOMATION_DOCUMENT_KINDS,
+  AUTOMATION_LIMITS,
+  AUTOMATION_PERMISSION_MODES,
+  AUTOMATION_RUN_ERROR_CODES,
+  AUTOMATION_WORK_ITEM_STATUSES,
+  AutomationAction,
+  AutomationName,
+  AutomationRestrictions,
+  AutomationTrigger,
+  DEFAULT_AUTOMATION_RESTRICTIONS,
+  SecretRef,
+  type Automation,
+  type AutomationActionType,
+  type AutomationEffectivePermissions,
+  type AutomationPermissionMode,
+  type AutomationRun,
+  type AutomationRunStatus,
+  type AutomationSkipReason,
+  type AutomationTriggerType,
+  type AutomationsPause,
+  type SpecsRole,
+} from '@nexgile/platform-client'
+import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
+import { codeOf, detailNumber, reasonOf } from '../../shell/errors'
+import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+export interface Words {
+  key: string
+  values?: Record<string, string | number>
+}
+
+type DocumentKind = (typeof AUTOMATION_DOCUMENT_KINDS)[number]
+type WorkItemStatus = (typeof AUTOMATION_WORK_ITEM_STATUSES)[number]
+
+/** Runs read per page of an automation's history. */
+export const RUNS_PAGE_SIZE = 25
+/** The automation, its runs and a run are read again this often while a run is going. */
+export const AUTOMATIONS_POLL_MS = 5_000
+
+/** The kinds of agent job an automation may start (SAG-01's registry marks them automatable). */
+export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_against_code'] as const
+
+/** The documents an agent job may work on (SAG-01's targets). */
+export const JOB_TARGETS = ['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure'] as const
+
+export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
+  schedule: 'specs.automations.triggerType.schedule',
+  once: 'specs.automations.triggerType.once',
+  code_push: 'specs.automations.triggerType.codePush',
+  document_created: 'specs.automations.triggerType.documentCreated',
+  document_edited: 'specs.automations.triggerType.documentEdited',
+  work_item_created: 'specs.automations.triggerType.workItemCreated',
+  work_item_status: 'specs.automations.triggerType.workItemStatus',
+  knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
+  feedback_created: 'specs.automations.triggerType.feedbackCreated',
+}
+
+export const ACTION_TYPE_KEYS: Readonly<Record<AutomationActionType, string>> = {
+  agent_job: 'specs.automations.actionType.agentJob',
+  cloud_task: 'specs.automations.actionType.cloudTask',
+  webhook: 'specs.automations.actionType.webhook',
+}
+
+export const JOB_KIND_KEYS: Readonly<Record<(typeof AUTOMATABLE_JOB_KINDS)[number], string>> = {
+  refine: 'specs.automations.jobKind.refine',
+  analyze_requirements: 'specs.automations.jobKind.analyzeRequirements',
+  check_against_code: 'specs.automations.jobKind.checkAgainstCode',
+}
+
+export const JOB_TARGET_KEYS: Readonly<Record<(typeof JOB_TARGETS)[number], string>> = {
+  requirements: 'specs.automations.documentKind.requirements',
+  bugfix: 'specs.automations.documentKind.bugfix',
+  design: 'specs.automations.documentKind.design',
+  tasks: 'specs.automations.documentKind.tasks',
+  'steering-product': 'specs.automations.documentKind.steeringProduct',
+  'steering-tech': 'specs.automations.documentKind.steeringTech',
+  'steering-structure': 'specs.automations.documentKind.steeringStructure',
+}
+
+export const DOCUMENT_KIND_KEYS: Readonly<Record<DocumentKind, string>> = {
+  requirements: 'specs.automations.documentKind.requirements',
+  bugfix: 'specs.automations.documentKind.bugfix',
+  design: 'specs.automations.documentKind.design',
+  tasks: 'specs.automations.documentKind.tasks',
+  product: 'specs.automations.documentKind.product',
+  steering: 'specs.automations.documentKind.steering',
+  system_design: 'specs.automations.documentKind.systemDesign',
+}
+
+export const MODE_KEYS: Readonly<Record<AutomationPermissionMode, string>> = {
+  safe: 'specs.automations.mode.safe',
+  ask: 'specs.automations.mode.ask',
+  'allow-all': 'specs.automations.mode.allowAll',
+}
+
+export const RUN_STATUS_KEYS: Readonly<Record<AutomationRunStatus, string>> = {
+  queued: 'specs.automations.runStatus.queued',
+  running: 'specs.automations.runStatus.running',
+  succeeded: 'specs.automations.runStatus.succeeded',
+  failed: 'specs.automations.runStatus.failed',
+  skipped: 'specs.automations.runStatus.skipped',
+  canceled: 'specs.automations.runStatus.canceled',
+}
+
+/** Why a run was skipped, in a sentence. */
+export const SKIP_REASON_KEYS: Readonly<Record<AutomationSkipReason, string>> = {
+  run_as_no_access: 'specs.automations.errors.runAsNoAccess',
+  run_as_left: 'specs.automations.errors.runAsLeft',
+  daily_limit: 'specs.automations.errors.dailyLimit',
+  org_hourly_limit: 'specs.automations.errors.orgHourlyLimit',
+  loop_guard: 'specs.automations.errors.loopGuard',
+  org_paused: 'specs.automations.errors.orgPaused',
+  feature_disabled: 'specs.automations.errors.featureDisabled',
+  automation_paused: 'specs.automations.errors.automationPaused',
+  automation_disabled: 'specs.automations.errors.automationDisabled',
+  quota_exceeded: 'specs.automations.errors.quotaExceeded',
+  not_permitted: 'specs.automations.errors.notPermitted',
+  awaiting_take_over: 'specs.automations.errors.awaitingTakeOver',
+}
+
+/** Why a run failed or was canceled, for the codes SAG-04 writes itself (SAG-01's and HND-02's own read "the code"). */
+export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)[number], string>> = {
+  webhook_refused: 'specs.automations.errors.webhookRefused',
+  webhook_rejected: 'specs.automations.runErrors.webhookRejected',
+  webhook_unreachable: 'specs.automations.runErrors.webhookUnreachable',
+  webhook_secret_missing: 'specs.automations.runErrors.webhookSecretMissing',
+  invalid_action: 'specs.automations.runErrors.invalidAction',
+  lost: 'specs.automations.runErrors.lost',
+  run_error: 'specs.automations.runErrors.runError',
+  org_paused: 'specs.automations.runErrors.orgPaused',
+  feature_disabled: 'specs.automations.runErrors.featureDisabled',
+}
+
+/** A few codes of SAG-01 and HND-02 people meet often, in a sentence. */
+const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
+  budget_reached: 'specs.automations.runErrors.budgetReached',
+  thread_stopped: 'specs.automations.runErrors.threadStopped',
+  turn_failed: 'specs.automations.runErrors.turnFailed',
+  runner_unavailable: 'specs.automations.runErrors.runnerUnavailable',
+  invalid_target: 'specs.automations.runErrors.invalidTarget',
+  refused: 'specs.automations.runErrors.refused',
+}
+
+const STATE_KEYS = {
+  active: 'specs.automations.state.active',
+  disabled: 'specs.automations.state.disabled',
+  org_paused: 'specs.automations.state.orgPaused',
+  run_as_no_access: 'specs.automations.state.pausedRunAsNoAccess',
+  run_as_left: 'specs.automations.state.pausedRunAsLeft',
+  failing: 'specs.automations.state.pausedFailing',
+} as const
+
+const SCHEDULE_KEYS = {
+  everyMinute: 'specs.automations.trigger.schedule.everyMinute',
+  everyMinutes: 'specs.automations.trigger.schedule.everyMinutes',
+  hourly: 'specs.automations.trigger.schedule.hourly',
+  daily: 'specs.automations.trigger.schedule.daily',
+  weekdays: 'specs.automations.trigger.schedule.weekdays',
+  weekly: 'specs.automations.trigger.schedule.weekly',
+  monthly: 'specs.automations.trigger.schedule.monthly',
+  custom: 'specs.automations.trigger.schedule.custom',
+} as const
+
+export type StateTone = 'good' | 'muted' | 'attention'
+
+/** "Mon, Wed" in the locale (0 = Sunday). */
+function dayNames(days: readonly number[], locale: string): string {
+  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
+  // 2023-01-01 was a Sunday
+  return days.map((d) => fmt.format(new Date(Date.UTC(2023, 0, 1 + d)))).join(', ')
+}
+
+function dateTime(iso: string | number, locale: string, timeZone?: string): string {
+  const at = typeof iso === 'number' ? iso : Date.parse(iso)
+  if (!Number.isFinite(at)) return String(iso)
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(at))
+  } catch {
+    return new Date(at).toISOString()
+  }
+}
+
+/** Names joined for a sentence ("Requirements, Design"); `t` gives each name's words. */
+function joined(keys: readonly string[], t: (key: string) => string): string {
+  return keys.map((k) => t(k)).join(', ')
+}
+
+/**
+ * A trigger in words. `t` translates the names inside (document kinds, statuses); `repositoryName` names a push's
+ * repository (its id when unknown).
+ */
+export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key: string) => string, repositoryName?: (id: string) => string | null): Words {
+  switch (trigger.type) {
+    case 'schedule': {
+      const d = describeSchedule(trigger.cron)
+      const timezone = trigger.timezone
+      switch (d.kind) {
+        case 'everyMinute':
+          return { key: SCHEDULE_KEYS.everyMinute, values: { timezone } }
+        case 'everyMinutes':
+          return { key: SCHEDULE_KEYS.everyMinutes, values: { minutes: d.minutes, timezone } }
+        case 'hourly':
+          return { key: SCHEDULE_KEYS.hourly, values: { minute: d.minute, timezone } }
+        case 'daily':
+          return { key: SCHEDULE_KEYS.daily, values: { time: d.time, timezone } }
+        case 'weekdays':
+          return { key: SCHEDULE_KEYS.weekdays, values: { time: d.time, timezone } }
+        case 'weekly':
+          return { key: SCHEDULE_KEYS.weekly, values: { days: dayNames(d.days, locale), time: d.time, timezone } }
+        case 'monthly':
+          return { key: SCHEDULE_KEYS.monthly, values: { day: d.day, time: d.time, timezone } }
+        default:
+          return { key: SCHEDULE_KEYS.custom, values: { cron: trigger.cron, timezone } }
+      }
+    }
+    case 'once':
+      return { key: 'specs.automations.trigger.once', values: { when: dateTime(trigger.runAt, locale) } }
+    case 'code_push': {
+      const repository = repositoryName?.(trigger.repositoryId) ?? trigger.repositoryId
+      return trigger.branches.length > 0
+        ? { key: 'specs.automations.trigger.codePush', values: { repository, branches: trigger.branches.join(', ') } }
+        : { key: 'specs.automations.trigger.codePushDefault', values: { repository } }
+    }
+    case 'document_created':
+      return trigger.kinds?.length
+        ? { key: 'specs.automations.trigger.documentCreatedKinds', values: { kinds: joined(trigger.kinds.map((k) => DOCUMENT_KIND_KEYS[k]), t) } }
+        : { key: TRIGGER_TYPE_KEYS.document_created }
+    case 'document_edited':
+      return trigger.kinds?.length
+        ? { key: 'specs.automations.trigger.documentEditedKinds', values: { kinds: joined(trigger.kinds.map((k) => DOCUMENT_KIND_KEYS[k]), t), minutes: trigger.quietMinutes } }
+        : { key: 'specs.automations.trigger.documentEdited', values: { minutes: trigger.quietMinutes } }
+    case 'work_item_created':
+      return trigger.labels?.length ? { key: 'specs.automations.trigger.workItemCreatedLabels', values: { labels: trigger.labels.join(', ') } } : { key: TRIGGER_TYPE_KEYS.work_item_created }
+    case 'work_item_status': {
+      const to = joined(trigger.to.map((s) => WORK_ITEM_STATUS_KEYS[s]), t)
+      return trigger.from?.length
+        ? { key: 'specs.automations.trigger.workItemStatusFrom', values: { from: joined(trigger.from.map((s) => WORK_ITEM_STATUS_KEYS[s]), t), to } }
+        : { key: 'specs.automations.trigger.workItemStatus', values: { to } }
+    }
+    case 'knowledge_file_added':
+      return { key: TRIGGER_TYPE_KEYS.knowledge_file_added }
+    case 'feedback_created':
+      return { key: TRIGGER_TYPE_KEYS.feedback_created }
+  }
+}
+
+/** A webhook's host (never its path or query, which may carry a token). */
+export function webhookHost(url: string): string {
+  try {
+    return new URL(url).hostname
+  } catch {
+    return ''
+  }
+}
+
+/** An action in words: the agent job's kind, a cloud task, or the webhook's host. */
+export function actionWords(action: AutomationAction, t: (key: string) => string): Words {
+  switch (action.type) {
+    case 'agent_job':
+      return { key: 'specs.automations.action.agentJob', values: { kind: t(Object.hasOwn(JOB_KIND_KEYS, action.kind) ? JOB_KIND_KEYS[action.kind as keyof typeof JOB_KIND_KEYS] : 'specs.agent.panel.kindOther') } }
+    case 'cloud_task':
+      return { key: action.useTriggerWorkItem ? 'specs.automations.action.cloudTaskItem' : 'specs.automations.action.cloudTask' }
+    case 'webhook':
+      return { key: 'specs.automations.action.webhook', values: { host: webhookHost(action.url) } }
+  }
+}
+
+/** Whether an automation runs now, and if not, why: its words and tone. */
+export function stateWords(a: Pick<Automation, 'state' | 'pausedReason'>): Words & { tone: StateTone } {
+  if (a.state === 'active') return { key: STATE_KEYS.active, tone: 'good' }
+  if (a.state === 'disabled') return { key: STATE_KEYS.disabled, tone: 'muted' }
+  if (a.state === 'org_paused') return { key: STATE_KEYS.org_paused, tone: 'attention' }
+  return { key: STATE_KEYS[a.pausedReason ?? 'failing'], tone: 'attention' }
+}
+
+/** Why a run ended as it did (null for one that succeeded or is going). */
+export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'>): Words | null {
+  if (run.status === 'skipped') return run.skippedReason ? { key: SKIP_REASON_KEYS[run.skippedReason] } : null
+  if (run.status !== 'failed' && run.status !== 'canceled') return null
+  const code = run.errorCode
+  if (!code) return null
+  if (code === 'webhook_rejected' && run.webhookStatus !== null) return { key: 'specs.automations.runErrors.webhookRejectedStatus', values: { status: run.webhookStatus } }
+  if (Object.hasOwn(RUN_ERROR_KEYS, code)) return { key: RUN_ERROR_KEYS[code as keyof typeof RUN_ERROR_KEYS] }
+  if (Object.hasOwn(WORK_ERROR_KEYS, code)) return { key: WORK_ERROR_KEYS[code]! }
+  // a cost or quota refusal keeps its limit key as the code (`specs.agent.daily_cost`)
+  return { key: 'specs.automations.runErrors.other', values: { code } }
+}
+
+export function runStatusTone(status: AutomationRunStatus): StateTone {
+  if (status === 'succeeded') return 'good'
+  if (status === 'failed') return 'attention'
+  return 'muted'
+}
+
+/** Whether a run is still going (its page reads it again). */
+export function runIsGoing(run: Pick<AutomationRun, 'status'>): boolean {
+  return run.status === 'queued' || run.status === 'running'
+}
+
+/** The banner of the organisation's Pause all: since when and who, or null. */
+export function pauseWords(pause: AutomationsPause, locale: string, deletedName: string): Words | null {
+  if (!pause) return null
+  return { key: 'specs.automations.banner.paused', values: { when: dateTime(pause.pausedAt, locale), person: pause.pausedBy?.name ?? deletedName } }
+}
+
+// ── a run's page ────────────────────────────────────────────────────────────
+
+function isWorkItemStatus(value: unknown): value is (typeof AUTOMATION_WORK_ITEM_STATUSES)[number] {
+  return typeof value === 'string' && (AUTOMATION_WORK_ITEM_STATUSES as readonly string[]).includes(value)
+}
+
+/**
+ * What started a run, from its summary (ids and short codes only): Run now by a person, a schedule's due time, a
+ * push's commit, the end of a document's edits, a status change, or another event of the project.
+ */
+export function firedWords(run: Pick<AutomationRun, 'triggerSummary' | 'requestedBy'>, locale: string, t: (key: string) => string, deletedName: string): Words {
+  const s = run.triggerSummary
+  const type = typeof s.type === 'string' ? s.type : ''
+  if (type === 'manual') return { key: 'specs.automations.run.firedManual', values: { person: run.requestedBy?.name ?? deletedName } }
+  if ((type === 'schedule' || type === 'once') && typeof s.dueAt === 'string') return { key: 'specs.automations.run.firedDue', values: { when: dateTime(s.dueAt, locale) } }
+  if (type === 'code_push' && typeof s.commit === 'string') return { key: 'specs.automations.run.firedPush', values: { commit: s.commit.slice(0, 12) } }
+  if (type === 'document_edited' && typeof s.lastEditAt === 'string') return { key: 'specs.automations.run.firedEdited', values: { when: dateTime(s.lastEditAt, locale) } }
+  if (type === 'work_item_status' && isWorkItemStatus(s.statusTo)) {
+    const to = t(WORK_ITEM_STATUS_KEYS[s.statusTo])
+    return isWorkItemStatus(s.statusFrom)
+      ? { key: 'specs.automations.run.firedStatusFrom', values: { from: t(WORK_ITEM_STATUS_KEYS[s.statusFrom]), to } }
+      : { key: 'specs.automations.run.firedStatus', values: { to } }
+  }
+  if (Object.hasOwn(TRIGGER_TYPE_KEYS, type)) return { key: 'specs.automations.run.firedEvent', values: { trigger: t(TRIGGER_TYPE_KEYS[type as AutomationTriggerType]) } }
+  return { key: 'specs.automations.run.firedOther' }
+}
+
+/** A time of a run's page in the locale ("—" for none). */
+export function runTime(iso: string | null, locale: string): string {
+  return iso ? dateTime(iso, locale) : '—'
+}
+
+/** How long a run took ("1m 05s"), or null while it has not both started and finished. */
+export function runDuration(run: Pick<AutomationRun, 'startedAt' | 'finishedAt'>): string | null {
+  if (!run.startedAt || !run.finishedAt) return null
+  const ms = Date.parse(run.finishedAt) - Date.parse(run.startedAt)
+  if (!Number.isFinite(ms) || ms < 0) return null
+  const seconds = Math.round(ms / 1000)
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
+}
+
+/** An amount in US dollars: two decimals, four below a cent. */
+export function usdWords(amount: number): string {
+  return `$${amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`
+}
+
+/** One line of what a run was allowed: a label key and its value (already in words). */
+export interface PermissionLine {
+  key: string
+  value: string
+}
+
+/**
+ * What a run was allowed, line by line: the run-as person's role then, each action yes or no, the cloud task's mode,
+ * the cost limit, the webhook hosts and the knowledge sources ("None" for none named: a run reaches no host and uses no
+ * source).
+ */
+export function permissionLines(p: AutomationEffectivePermissions, t: (key: string) => string, roleKey: (role: string) => string | null): PermissionLine[] {
+  const yesNo = (v: boolean) => t(v ? 'specs.automations.run.yes' : 'specs.automations.run.no')
+  const role = p.projectRole ? roleKey(p.projectRole) : null
+  const mode = Object.hasOwn(MODE_KEYS, p.cloudTaskPermissionMode) ? t(MODE_KEYS[p.cloudTaskPermissionMode as AutomationPermissionMode]) : p.cloudTaskPermissionMode
+  return [
+    { key: 'specs.automations.run.permRole', value: role ? t(role) : (p.projectRole ?? t('specs.automations.run.noRole')) },
+    { key: 'specs.automations.run.permAgentJob', value: yesNo(p.mayRunAgentJob) },
+    { key: 'specs.automations.run.permCloudTask', value: yesNo(p.mayStartCloudTask) },
+    { key: 'specs.automations.run.permWebhook', value: yesNo(p.maySendWebhook) },
+    { key: 'specs.automations.run.permStatus', value: yesNo(p.mayChangeWorkItemStatus) },
+    { key: 'specs.automations.run.permPullRequests', value: yesNo(p.mayOpenPullRequests) },
+    { key: 'specs.automations.run.permMode', value: mode },
+    { key: 'specs.automations.run.permMaxCost', value: usdWords(p.maxCostUsd) },
+    { key: 'specs.automations.run.permHosts', value: p.webhookAllowedHosts.length ? p.webhookAllowedHosts.join(', ') : t('specs.automations.run.anyHost') },
+    { key: 'specs.automations.run.permSources', value: p.allowedSourceSlugs.length ? p.allowedSourceSlugs.join(', ') : t('specs.automations.run.noSources') },
+  ]
+}
+
+/** The cloud run of a cloud task run (`threadRef.cloudRunId`), or null. */
+export function cloudRunIdOf(run: Pick<AutomationRun, 'threadRef'>): string | null {
+  const id = run.threadRef?.cloudRunId
+  return typeof id === 'string' && id ? id : null
+}
+
+/** Who may do what here, from the person's role on the project (the server still decides every call). */
+export function rightsOf(role: SpecsRole | null | undefined): { canManage: boolean; canSetRisky: boolean } {
+  return { canManage: role === 'owner' || role === 'admin' || role === 'editor', canSetRisky: role === 'owner' || role === 'admin' }
+}
+
+/** Whether the automation is on and not paused (Turn off shows); a paused one is still enabled, and Turn on ends the pause. */
+export function isTurnedOn(a: Pick<Automation, 'enabled' | 'state'>): boolean {
+  return a.enabled && a.state !== 'paused'
+}
+
+/** Whether `userId` is the member asked to press Take over. */
+export function mayTakeOver(a: Pick<Automation, 'pendingRunAs'>, userId: string | null | undefined): boolean {
+  return Boolean(userId && a.pendingRunAs && a.pendingRunAs.userId === userId)
+}
+
+/** The triggers that come with a work item (a cloud task may work on it). */
+export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
+  return type === 'work_item_created' || type === 'work_item_status'
+}
+
+// ── the editor ──────────────────────────────────────────────────────────────
+
+export interface HeaderDraft {
+  name: string
+  value: string
+  /** The value names an organisation secret (PLT-09); its value is read when the run sends. */
+  secret: boolean
+}
+
+/** The editor's fields as the form holds them (text for numbers and lists). */
+export interface AutomationDraft {
+  name: string
+  triggerType: AutomationTriggerType
+  cron: string
+  timezone: string
+  /** `YYYY-MM-DDTHH:mm` in the browser's timezone (a `datetime-local` input). */
+  runAt: string
+  repositoryId: string
+  /** One name or glob per line. */
+  branches: string
+  kinds: DocumentKind[]
+  quietMinutes: string
+  /** A work item trigger's spec ('' any). */
+  specId: string
+  /** One per line. */
+  labels: string
+  statusFrom: WorkItemStatus[]
+  statusTo: WorkItemStatus[]
+  /** A feedback trigger's theme, kept as it was ('' any). */
+  themeId: string
+  actionType: AutomationActionType
+  jobKind: string
+  /** '' the trigger's document. */
+  target: string
+  /** '' the trigger's spec. */
+  jobSpecId: string
+  /** An agent job's document, kept as it was. */
+  documentId: string
+  instruction: string
+  prompt: string
+  useTriggerWorkItem: boolean
+  url: string
+  method: 'POST' | 'PUT'
+  headers: HeaderDraft[]
+  bodyTemplate: string
+  maxCostUsdPerRun: string
+  maxRunsPerDay: string
+  cloudTaskPermissionMode: AutomationPermissionMode
+  mayChangeWorkItemStatus: boolean
+  mayOpenPullRequests: boolean
+  /** One per line. */
+  webhookAllowedHosts: string
+  /** One per line. */
+  allowedSourceSlugs: string
+  runAsUserId: string
+}
+
+/** The editor's fields a problem can be shown under. */
+export const DRAFT_FIELDS = [
+  'name',
+  'cron',
+  'timezone',
+  'runAt',
+  'repositoryId',
+  'branches',
+  'kinds',
+  'quietMinutes',
+  'labels',
+  'statusTo',
+  'jobKind',
+  'instruction',
+  'prompt',
+  'url',
+  'headers',
+  'bodyTemplate',
+  'maxCostUsdPerRun',
+  'maxRunsPerDay',
+  'webhookAllowedHosts',
+  'allowedSourceSlugs',
+  'runAsUserId',
+] as const
+export type DraftField = (typeof DRAFT_FIELDS)[number]
+
+/** The label of each field, for "Check <field>". */
+export const FIELD_LABEL_KEYS: Readonly<Record<DraftField, string>> = {
+  name: 'specs.automations.editor.name',
+  cron: 'specs.automations.editor.cron',
+  timezone: 'specs.automations.editor.timezone',
+  runAt: 'specs.automations.editor.runAt',
+  repositoryId: 'specs.automations.editor.repository',
+  branches: 'specs.automations.editor.branches',
+  kinds: 'specs.automations.editor.kinds',
+  quietMinutes: 'specs.automations.editor.quietMinutes',
+  labels: 'specs.automations.editor.labels',
+  statusTo: 'specs.automations.editor.statusTo',
+  jobKind: 'specs.automations.editor.jobKind',
+  instruction: 'specs.automations.editor.instruction',
+  prompt: 'specs.automations.editor.prompt',
+  url: 'specs.automations.editor.url',
+  headers: 'specs.automations.editor.headers',
+  bodyTemplate: 'specs.automations.editor.bodyTemplate',
+  maxCostUsdPerRun: 'specs.automations.editor.maxCost',
+  maxRunsPerDay: 'specs.automations.editor.maxRuns',
+  webhookAllowedHosts: 'specs.automations.editor.hosts',
+  allowedSourceSlugs: 'specs.automations.editor.sources',
+  runAsUserId: 'specs.automations.editor.runAs',
+}
+
+const lines = (text: string): string[] =>
+  text
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+/** `YYYY-MM-DDTHH:mm` of an instant in the browser's timezone. */
+export function localInput(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** Whether the browser knows `name` as an IANA timezone. */
+export function knownTimezone(name: string): boolean {
+  if (!name) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The browser's IANA timezone, or UTC. */
+export function browserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
+/** The form of an automation, or of a new one (run by `me`, every weekday at 09:00 in `timezone`). */
+export function draftOf(a: Automation | null, me: string, timezone: string): AutomationDraft {
+  const r = a?.restrictions ?? DEFAULT_AUTOMATION_RESTRICTIONS
+  const t = a?.trigger
+  const act = a?.action
+  return {
+    name: a?.name ?? '',
+    triggerType: t?.type ?? 'schedule',
+    cron: t?.type === 'schedule' ? t.cron : '0 9 * * 1-5',
+    timezone: t?.type === 'schedule' ? t.timezone : timezone,
+    runAt: t?.type === 'once' ? localInput(t.runAt) : '',
+    repositoryId: t?.type === 'code_push' ? t.repositoryId : '',
+    branches: t?.type === 'code_push' ? t.branches.join('\n') : '',
+    kinds: t?.type === 'document_created' || t?.type === 'document_edited' ? [...(t.kinds ?? [])] : [],
+    quietMinutes: String(t?.type === 'document_edited' ? t.quietMinutes : AUTOMATION_LIMITS.defaultQuietMinutes),
+    specId: t?.type === 'work_item_created' ? (t.specId ?? '') : '',
+    labels: t?.type === 'work_item_created' ? (t.labels ?? []).join('\n') : '',
+    statusFrom: t?.type === 'work_item_status' ? [...(t.from ?? [])] : [],
+    statusTo: t?.type === 'work_item_status' ? [...t.to] : ['in_progress'],
+    themeId: t?.type === 'feedback_created' ? (t.themeId ?? '') : '',
+    actionType: act?.type ?? 'agent_job',
+    jobKind: act?.type === 'agent_job' ? act.kind : 'refine',
+    target: act?.type === 'agent_job' ? (act.target ?? '') : '',
+    jobSpecId: act?.type === 'agent_job' ? (act.specId ?? '') : '',
+    documentId: act?.type === 'agent_job' ? (act.documentId ?? '') : '',
+    instruction: act?.type === 'agent_job' ? (act.instruction ?? '') : '',
+    prompt: act?.type === 'cloud_task' ? act.prompt : '',
+    useTriggerWorkItem: act?.type === 'cloud_task' ? act.useTriggerWorkItem : false,
+    url: act?.type === 'webhook' ? act.url : '',
+    method: act?.type === 'webhook' ? act.method : 'POST',
+    headers:
+      act?.type === 'webhook'
+        ? Object.entries(act.headers).map(([name, v]) => (typeof v === 'string' ? { name, value: v, secret: false } : { name, value: v.secretRef, secret: true }))
+        : [],
+    bodyTemplate: act?.type === 'webhook' ? act.bodyTemplate : '',
+    maxCostUsdPerRun: String(r.maxCostUsdPerRun),
+    maxRunsPerDay: String(r.maxRunsPerDay),
+    cloudTaskPermissionMode: r.cloudTaskPermissionMode,
+    mayChangeWorkItemStatus: r.mayChangeWorkItemStatus,
+    mayOpenPullRequests: r.mayOpenPullRequests,
+    webhookAllowedHosts: r.webhookAllowedHosts.join('\n'),
+    allowedSourceSlugs: r.allowedSourceSlugs.join('\n'),
+    runAsUserId: a?.pendingRunAs?.userId ?? a?.runAs?.userId ?? me,
+  }
+}
+
+/** The trigger the draft describes (not yet checked). */
+function triggerInput(d: AutomationDraft): unknown {
+  switch (d.triggerType) {
+    case 'schedule':
+      return { type: 'schedule', cron: d.cron.trim(), timezone: d.timezone.trim() }
+    case 'once': {
+      const at = new Date(d.runAt)
+      return { type: 'once', runAt: d.runAt && !Number.isNaN(at.getTime()) ? at.toISOString() : '' }
+    }
+    case 'code_push':
+      return { type: 'code_push', repositoryId: d.repositoryId, branches: lines(d.branches) }
+    case 'document_created':
+      return { type: 'document_created', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}) }
+    case 'document_edited':
+      return { type: 'document_edited', ...(d.kinds.length > 0 ? { kinds: d.kinds } : {}), quietMinutes: Number(d.quietMinutes) }
+    case 'work_item_created': {
+      const labels = lines(d.labels)
+      return { type: 'work_item_created', ...(d.specId ? { specId: d.specId } : {}), ...(labels.length > 0 ? { labels } : {}) }
+    }
+    case 'work_item_status':
+      return { type: 'work_item_status', ...(d.statusFrom.length > 0 ? { from: d.statusFrom } : {}), to: d.statusTo }
+    case 'knowledge_file_added':
+      return { type: 'knowledge_file_added' }
+    case 'feedback_created':
+      return { type: 'feedback_created', ...(d.themeId ? { themeId: d.themeId } : {}) }
+  }
+}
+
+function actionInput(d: AutomationDraft): unknown {
+  switch (d.actionType) {
+    case 'agent_job':
+      return {
+        type: 'agent_job',
+        kind: d.jobKind,
+        ...(d.target ? { target: d.target } : {}),
+        ...(d.jobSpecId ? { specId: d.jobSpecId } : {}),
+        ...(d.documentId && d.jobSpecId ? { documentId: d.documentId } : {}),
+        ...(d.instruction.trim() ? { instruction: d.instruction.trim() } : {}),
+      }
+    case 'cloud_task':
+      return { type: 'cloud_task', prompt: d.prompt.trim(), useTriggerWorkItem: d.useTriggerWorkItem && hasTriggerWorkItem(d.triggerType) }
+    case 'webhook':
+      return {
+        type: 'webhook',
+        url: d.url.trim(),
+        method: d.method,
+        headers: Object.fromEntries(d.headers.filter((h) => h.name.trim()).map((h) => [h.name.trim(), h.secret ? { secretRef: h.value.trim() } : h.value])),
+        bodyTemplate: d.bodyTemplate,
+      }
+  }
+}
+
+/** Which form field a path of the shapes (or of a server's 400) belongs to. */
+export function fieldOfPath(path: readonly (string | number)[]): DraftField | null {
+  const [head, second] = path.map(String).filter((p) => p !== 'body')
+  if (head === 'name') return 'name'
+  if (head === 'runAsUserId') return 'runAsUserId'
+  if (head === 'trigger') {
+    const map: Record<string, DraftField> = { cron: 'cron', timezone: 'timezone', runAt: 'runAt', repositoryId: 'repositoryId', branches: 'branches', kinds: 'kinds', quietMinutes: 'quietMinutes', labels: 'labels', to: 'statusTo', from: 'statusTo' }
+    return (second && map[second]) || null
+  }
+  if (head === 'action') {
+    const map: Record<string, DraftField> = { kind: 'jobKind', instruction: 'instruction', prompt: 'prompt', url: 'url', headers: 'headers', bodyTemplate: 'bodyTemplate', specId: 'jobKind', documentId: 'jobKind', target: 'jobKind' }
+    return (second && map[second]) || null
+  }
+  if (head === 'restrictions') {
+    const map: Record<string, DraftField> = { maxCostUsdPerRun: 'maxCostUsdPerRun', maxRunsPerDay: 'maxRunsPerDay', webhookAllowedHosts: 'webhookAllowedHosts', allowedSourceSlugs: 'allowedSourceSlugs' }
+    return (second && map[second]) || null
+  }
+  return null
+}
+
+export interface DraftBody {
+  name: string
+  trigger: AutomationTrigger
+  action: AutomationAction
+  restrictions: AutomationRestrictions
+}
+
+export type DraftCheck = { ok: true; body: DraftBody } | { ok: false; fields: DraftField[] }
+
+/** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
+export function bodyOf(d: AutomationDraft): DraftCheck {
+  const bad = new Set<DraftField>()
+  const name = AutomationName.safeParse(d.name.trim())
+  if (!name.success) bad.add('name')
+  const trigger = AutomationTrigger.safeParse(triggerInput(d))
+  if (!trigger.success) for (const issue of trigger.error.issues) bad.add(fieldOfPath(['trigger', ...issue.path.map(String)]) ?? (d.triggerType === 'schedule' ? 'cron' : 'runAt'))
+  // platform-api checks that the name exists (`scheduleProblem`); the browser knows the same IANA names
+  if (d.triggerType === 'schedule' && !knownTimezone(d.timezone.trim())) bad.add('timezone')
+  if (d.actionType === 'webhook') for (const h of d.headers) if (h.secret && h.name.trim() && !SecretRef.safeParse({ secretRef: h.value.trim() }).success) bad.add('headers')
+  const action = AutomationAction.safeParse(actionInput(d))
+  if (!action.success) for (const issue of action.error.issues) bad.add(fieldOfPath(['action', ...issue.path.map(String)]) ?? 'jobKind')
+  const restrictions = AutomationRestrictions.safeParse({
+    maxCostUsdPerRun: Number(d.maxCostUsdPerRun),
+    maxRunsPerDay: Number(d.maxRunsPerDay),
+    cloudTaskPermissionMode: d.cloudTaskPermissionMode,
+    mayChangeWorkItemStatus: d.mayChangeWorkItemStatus,
+    mayOpenPullRequests: d.mayOpenPullRequests,
+    webhookAllowedHosts: lines(d.webhookAllowedHosts).map((h) => h.toLowerCase()),
+    allowedSourceSlugs: lines(d.allowedSourceSlugs),
+  })
+  if (!restrictions.success) for (const issue of restrictions.error.issues) bad.add(fieldOfPath(['restrictions', ...issue.path.map(String)]) ?? 'maxCostUsdPerRun')
+  if (bad.size > 0 || !name.success || !trigger.success || !action.success || !restrictions.success) return { ok: false, fields: DRAFT_FIELDS.filter((f) => bad.has(f)) }
+  return { ok: true, body: { name: name.data, trigger: trigger.data, action: action.data, restrictions: restrictions.data } }
+}
+
+/** The permission modes the editor offers, in order. */
+export const PERMISSION_MODES = AUTOMATION_PERMISSION_MODES
+
+// ── a failed call ───────────────────────────────────────────────────────────
+
+/** The words of a failed automation call, with the field it belongs under when the server named one. */
+export function automationProblem(error: unknown): SpecsProblem & { draftField?: DraftField } {
+  const code = codeOf(error)
+  if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
+  if (code === 'forbidden' && reasonOf(error) === 'not_requested') return { key: 'specs.automations.errors.notRequested' }
+  if (code === 'conflict' && reasonOf(error) === 'run_as_no_access') return { key: 'specs.automations.errors.takeOverFirst' }
+  if (code === 'invalid_action') return { key: 'specs.automations.errors.invalidAction', draftField: 'jobKind' }
+  if (code === 'webhook_refused') return { key: 'specs.automations.errors.webhookRefused', draftField: 'url' }
+  if (code === 'limit_reached') return { key: 'specs.automations.errors.limitReached', values: { max: detailNumber(error, 'max') ?? AUTOMATION_LIMITS.perProject } }
+  if (code === 'version_conflict') return { key: 'specs.automations.errors.versionConflict' }
+  if (code === 'feature_disabled') return { key: 'specs.automations.errors.featureDisabled' }
+  if (code === 'validation_failed') {
+    const details = (error as { details?: unknown } | null)?.details
+    const first = Array.isArray(details) ? (details as Array<{ path?: unknown }>).find((d) => typeof d?.path === 'string') : undefined
+    const field = first ? fieldOfPath(String(first.path).split('.')) : null
+    if (field) return { key: 'specs.automations.editor.fix', draftField: field }
+  }
+  return specsProblem(error)
+}

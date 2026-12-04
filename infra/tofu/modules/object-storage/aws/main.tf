@@ -194,6 +194,13 @@ data "aws_iam_policy_document" "platform_api" {
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
     resources = [for k, b in local.app_access : aws_s3_bucket.this[k].arn]
   }
+  # `storage.ts check` (PLT-17, after each deploy) reads these settings back
+  # with the service's own credentials; it may read them, never change them.
+  statement {
+    sid       = "ReadTheBucketSettings"
+    actions   = ["s3:GetBucketVersioning", "s3:GetBucketPublicAccessBlock", "s3:GetEncryptionConfiguration", "s3:GetLifecycleConfiguration", "s3:GetBucketCORS"]
+    resources = [for k, b in local.app_access : aws_s3_bucket.this[k].arn]
+  }
   statement {
     sid       = "ReadWriteObjects"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts", "s3:GetObjectVersion"]

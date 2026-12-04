@@ -1,0 +1,307 @@
+/**
+ * SAG-09 step 8: the chat store without React. A question starts a chat once and is sent with an idempotency key; the
+ * answer streams from the events route (deltas at their offset, `done` replaces it and closes the stream); a broken
+ * stream is opened again with `Last-Event-ID` after 1 s, doubling to 15 s; a gap reads the whole text again; a chat
+ * that is gone stops the stream; reads of an older chat never land in the one open now.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { AgentChat, AgentChatMessage } from '@nexgile/platform-client'
+import { createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, type ChatClient } from '../store'
+
+const ORG = '01a2273d-97a2-7000-9e62-000000000001'
+const PROJECT = '01a2273d-97a2-7000-9e62-000000000002'
+const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
+const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
+const Q = '01a2273d-97a2-7000-9e62-0000000000b1'
+const A = '01a2273d-97a2-7000-9e62-0000000000b2'
+const AT = '2026-12-04T10:00:00.000Z'
+
+const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: 'How does sign-in work?', context: {}, messageCount: 0, streaming: false, createdAt: AT, updatedAt: AT, ...over })
+const message = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
+  id: A,
+  chatId: CHAT,
+  role: 'agent',
+  text: '',
+  status: 'streaming',
+  errorCode: null,
+  seq: 0,
+  citations: [],
+  proposals: [],
+  toolsUnreachable: false,
+  costUsd: null,
+  model: null,
+  createdAt: AT,
+  finishedAt: null,
+  ...over,
+})
+const question = (text: string) => message({ id: Q, role: 'person', text, status: 'done' })
+
+/** A stream the test writes Server-Sent Events into. */
+function sseStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
+  const enc = new TextEncoder()
+  return {
+    body,
+    send(event: string, data: unknown, id?: string) {
+      controller.enqueue(enc.encode(`${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+    },
+    end() {
+      controller.close()
+    },
+  }
+}
+
+type Stream = ReturnType<typeof sseStream>
+const tick = () => new Promise((r) => setTimeout(r, 0))
+const settle = async () => {
+  for (let i = 0; i < 8; i++) await tick()
+}
+
+function setup(answers: Record<string, (input: { params?: Record<string, string>; body?: unknown; query?: unknown }, opts?: { idempotencyKey?: string }) => unknown> = {}) {
+  const calls: Array<{ route: string; input: unknown; opts?: unknown }> = []
+  const streams: Array<{ stream: Stream | Error; lastEventId?: string; signal: AbortSignal }> = []
+  const next: Array<Stream | Error> = []
+  const timers: Array<{ fn: () => void; ms: number }> = []
+  let key = 0
+  const client = {
+    async call(route: string, input: never, opts?: { idempotencyKey?: string }) {
+      calls.push({ route, input, opts })
+      const answer = answers[route]
+      if (!answer) throw new Error(`no answer for ${route}`)
+      const out = answer(input as never, opts)
+      if (out instanceof Error || (out && typeof out === 'object' && 'status' in out && 'code' in out)) throw out
+      return out
+    },
+    async events(_route: string, _input: unknown, opts: { signal: AbortSignal; lastEventId?: string }) {
+      const stream = next.shift() ?? sseStream()
+      streams.push({ stream, signal: opts.signal, ...(opts.lastEventId ? { lastEventId: opts.lastEventId } : {}) })
+      if (stream instanceof Error || (stream as unknown as { status?: number }).status) throw stream
+      opts.signal.addEventListener('abort', () => {
+        try {
+          ;(stream as Stream).end()
+        } catch {
+          // closed already
+        }
+      })
+      return new Response((stream as Stream).body)
+    },
+  } as unknown as ChatClient
+  const store = createChatStore({
+    client,
+    orgId: ORG,
+    projectId: PROJECT,
+    newKey: () => `key-${++key}`,
+    setTimer: (fn, ms) => {
+      timers.push({ fn, ms })
+      return timers.length
+    },
+    clearTimer: () => {},
+  })
+  return { store, calls, streams, next, timers }
+}
+
+const sending = (text: string) => ({
+  'specs.agentChats.create': () => ({ chat: chat({ title: '' }) }),
+  'specs.agentChats.send': () => ({ messageId: A, question: question(text), answer: message() }),
+})
+
+describe('asking', () => {
+  test('the first question starts the chat, both with their own idempotency key; the answer streams and done ends it', async () => {
+    const { store, calls, streams } = setup({ ...sending('How does sign-in work?'), 'specs.agentChats.list': () => ({ items: [], nextCursor: null }) })
+    await store.load()
+    store.setDraft('How does sign-in work?')
+    expect(await store.send()).toBe(true)
+    expect(calls.map((c) => c.route)).toEqual(['specs.agentChats.list', 'specs.agentChats.create', 'specs.agentChats.send'])
+    expect(calls[1]!.opts).toEqual({ idempotencyKey: 'key-1' })
+    expect(calls[2]!.opts).toEqual({ idempotencyKey: 'key-2' })
+    expect(calls[2]!.input).toEqual({ params: { orgId: ORG, chatId: CHAT }, body: { text: 'How does sign-in work?' } })
+    let s = store.snapshot()
+    expect(s.draft).toBe('')
+    expect(s.chatId).toBe(CHAT)
+    expect(s.chats?.map((c) => [c.id, c.streaming])).toEqual([[CHAT, true]])
+    expect(s.messages.map((m) => m.role)).toEqual(['person', 'agent'])
+
+    await settle()
+    const stream = streams[0]!.stream as Stream
+    stream.send('delta', { messageId: A, seq: 1, offset: 0, text: 'Two ' }, `${A}:1`)
+    stream.send('delta', { messageId: A, seq: 2, offset: 4, text: 'steps.' }, `${A}:2`)
+    // a delta already applied (a stream opened again) changes nothing
+    stream.send('delta', { messageId: A, seq: 2, offset: 0, text: 'X' }, `${A}:2`)
+    await settle()
+    expect(store.snapshot().messages[1]!.text).toBe('Two steps.')
+
+    stream.send('done', { message: message({ text: 'Two steps.', status: 'done', seq: 2, finishedAt: AT }) })
+    await settle()
+    s = store.snapshot()
+    expect(s.messages[1]!.status).toBe('done')
+    expect(s.chats?.[0]!.streaming).toBe(false)
+    expect(streams[0]!.signal.aborted).toBe(true)
+  })
+
+  test('the panel starts its chats on its document; a blank question, or one while an answer streams, is not sent', async () => {
+    const calls: string[] = []
+    const store = createChatStore({
+      client: {
+        async call(route: string, input: { body?: unknown }) {
+          calls.push(`${route} ${JSON.stringify(input.body ?? null)}`)
+          return route === 'specs.agentChats.create' ? { chat: chat() } : { messageId: A, question: question('Why?'), answer: message() }
+        },
+        async events() {
+          return new Response(new ReadableStream())
+        },
+      } as unknown as ChatClient,
+      orgId: ORG,
+      projectId: PROJECT,
+      documentId: OTHER,
+      newKey: () => 'k',
+    })
+    store.setDraft('   ')
+    expect(await store.send()).toBe(false)
+    store.setDraft('Why?')
+    expect(await store.send()).toBe(true)
+    store.setDraft('And?')
+    expect(await store.send()).toBe(false)
+    expect(calls).toEqual([`specs.agentChats.create {"context":{"documentId":"${OTHER}"}}`, 'specs.agentChats.send {"text":"Why?"}'])
+    store.stop()
+  })
+
+  test('a refused question keeps the draft and shows its sentence', async () => {
+    const { store } = setup({ 'specs.agentChats.create': () => ({ status: 409, code: 'chat_full', details: { max: 200 } }) })
+    store.setDraft('One more?')
+    expect(await store.send()).toBe(false)
+    expect(store.snapshot().draft).toBe('One more?')
+    expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.chatFull')
+    expect(store.snapshot().busy).toBe(false)
+  })
+})
+
+describe('the answer stream', () => {
+  test('a break opens it again with Last-Event-ID after 1 s, doubling to 15 s', async () => {
+    const { store, streams, timers } = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [question('Q'), message({ text: 'Ab', seq: 3 })] }) })
+    await store.open(CHAT)
+    await settle()
+    const first = streams[0]!.stream as Stream
+    first.send('delta', { messageId: A, seq: 4, offset: 2, text: 'c' }, `${A}:4`)
+    first.end()
+    await settle()
+    expect(store.snapshot().messages[1]!.text).toBe('Abc')
+    expect(timers.map((t) => t.ms)).toEqual([RECONNECT_MS])
+    timers[0]!.fn()
+    await settle()
+    expect(streams[1]!.lastEventId).toBe(`${A}:4`)
+    // the stream answered, so the delay starts again at 1 s
+    ;(streams[1]!.stream as Stream).end()
+    await settle()
+    expect(timers.map((t) => t.ms)).toEqual([RECONNECT_MS, RECONNECT_MS])
+    store.stop()
+  })
+
+  test('a stream that keeps failing waits longer each time, up to 15 s', async () => {
+    const { store, next, timers } = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [message()] }) })
+    for (let i = 0; i < 7; i++) next.push(Object.assign(new Error('network'), { status: 0, code: 'network' }) as never)
+    await store.open(CHAT)
+    await settle()
+    for (let i = 0; i < 6; i++) {
+      timers.at(-1)!.fn()
+      await settle()
+    }
+    expect(timers.map((t) => t.ms)).toEqual([1_000, 2_000, 4_000, 8_000, RECONNECT_MAX_MS, RECONNECT_MAX_MS, RECONNECT_MAX_MS])
+    store.stop()
+  })
+
+  test('a delta past the text read so far is a gap: the stream is opened again without Last-Event-ID, for the whole text', async () => {
+    const { store, streams } = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [message({ text: 'Ab', seq: 3 })] }) })
+    await store.open(CHAT)
+    await settle()
+    ;(streams[0]!.stream as Stream).send('delta', { messageId: A, seq: 5, offset: 9, text: 'z' }, `${A}:5`)
+    await settle()
+    expect(streams[0]!.signal.aborted).toBe(true)
+    expect(streams).toHaveLength(2)
+    expect(streams[1]!.lastEventId).toBeUndefined()
+    ;(streams[1]!.stream as Stream).send('delta', { messageId: A, seq: 5, offset: 0, text: 'Abcdefghiz' }, `${A}:5`)
+    await settle()
+    expect(store.snapshot().messages[0]!.text).toBe('Abcdefghiz')
+    store.stop()
+  })
+
+  test('a chat that is gone stops the stream and says so; nothing streams: no stream at all', async () => {
+    const gone = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [message()] }) })
+    gone.next.push({ status: 404, code: 'not_found' } as never)
+    await gone.store.open(CHAT)
+    await settle()
+    expect(gone.timers).toHaveLength(0)
+    expect(gone.store.snapshot().problem?.key).toBe('specs.agent.errors.gone')
+
+    const quiet = setup({ 'specs.agentChats.get': () => ({ chat: chat(), messages: [question('Q'), message({ status: 'done', text: 'A.' })] }) })
+    await quiet.store.open(CHAT)
+    await settle()
+    expect(quiet.streams).toHaveLength(0)
+  })
+
+  test('an answer this page has not read (another tab asked) reads the chat again', async () => {
+    let reads = 0
+    const { store, streams } = setup({
+      'specs.agentChats.get': () => (++reads === 1 ? { chat: chat({ streaming: true }), messages: [message({ id: OTHER })] } : { chat: chat({ streaming: true }), messages: [message({ id: OTHER, status: 'done' }), message()] }),
+    })
+    await store.open(CHAT)
+    await settle()
+    ;(streams[0]!.stream as Stream).send('delta', { messageId: A, seq: 1, offset: 0, text: 'Hi' })
+    await settle()
+    expect(reads).toBe(2)
+    expect(store.snapshot().messages.map((m) => m.id)).toEqual([OTHER, A])
+    store.stop()
+  })
+})
+
+describe('the open chat', () => {
+  test('a slow read of an older chat never lands in the one open now', async () => {
+    let release!: () => void
+    const { store } = setup({
+      'specs.agentChats.get': (input) =>
+        input.params?.chatId === OTHER
+          ? new Promise((r) => (release = () => r({ chat: chat({ id: OTHER }), messages: [message({ id: Q, chatId: OTHER, status: 'done', text: 'old' })] })))
+          : { chat: chat(), messages: [message({ status: 'done', text: 'new' })] },
+    })
+    const slow = store.open(OTHER)
+    await store.open(CHAT)
+    release()
+    await slow
+    expect(store.snapshot().chatId).toBe(CHAT)
+    expect(store.snapshot().messages.map((m) => m.text)).toEqual(['new'])
+  })
+
+  test('cancel replaces the answer and closes the stream; delete forgets the chat and opens a new one', async () => {
+    const { store, streams, calls } = setup({
+      'specs.agentChats.list': () => ({ items: [chat({ streaming: true }), chat({ id: OTHER })], nextCursor: null }),
+      'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [question('Q'), message({ text: 'Par' })] }),
+      'specs.agentChats.cancel': () => ({ canceled: true, message: message({ text: 'Par', status: 'canceled', finishedAt: AT }) }),
+      'specs.agentChats.delete': () => ({}),
+    })
+    await store.load()
+    await store.open(CHAT)
+    await settle()
+    await store.cancel()
+    expect(store.snapshot().messages[1]!.status).toBe('canceled')
+    expect(store.snapshot().chats?.[0]!.streaming).toBe(false)
+    expect(streams[0]!.signal.aborted).toBe(true)
+    expect(await store.remove(CHAT)).toBe(true)
+    expect(store.snapshot().chats?.map((c) => c.id)).toEqual([OTHER])
+    expect(store.snapshot().chatId).toBeNull()
+    expect(store.snapshot().messages).toEqual([])
+    expect(calls.at(-1)!.input).toEqual({ params: { orgId: ORG, chatId: CHAT } })
+  })
+
+  test('apply sends the proposal with an idempotency key and puts the applied answer in place', async () => {
+    const proposal = { id: 'p1', kind: 'suggestion' as const, documentId: OTHER, documentTitle: 'Requirements', summary: 'Say two steps', changes: [{ find: 'one step', replace: 'two steps' }], applied: null }
+    const applied = { ...proposal, applied: { at: AT, suggestionIds: [Q], skipped: 0 } }
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [proposal] })] }),
+      'specs.agentChats.apply': () => ({ message: message({ status: 'done', proposals: [applied] }), proposal: applied }),
+    })
+    await store.open(CHAT)
+    expect(await store.apply(A, 'p1')).toEqual(applied)
+    expect(calls.at(-1)).toEqual({ route: 'specs.agentChats.apply', input: { params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } }, opts: { idempotencyKey: 'key-1' } })
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied?.suggestionIds).toEqual([Q])
+  })
+})

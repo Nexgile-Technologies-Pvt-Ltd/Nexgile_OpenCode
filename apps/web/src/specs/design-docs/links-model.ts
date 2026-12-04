@@ -1,0 +1,133 @@
+/**
+ * SPC-09 in the web app, the parts without React or the editor: how a picked path becomes a relative link, what each
+ * link status shows, which section of a feature design a link is in, and which low-level headings a design lacks.
+ *
+ * A link is a plain relative Markdown link, as it works in the repository and on GitHub: relative to the document's
+ * own file there (`DocumentLinkList.filePath`, from the links route). Without that file (a project with no
+ * repository), the link starts with `/`, which the service and GitHub read from the repository root.
+ */
+import { buildDesignTemplate } from '@nexgile/spec-model/flows'
+import { isSafeHref } from '@nexgile/spec-editor'
+import type { DesignScopeName, DocumentLink, DocumentLinkKind, DocumentLinkList } from '@nexgile/platform-client'
+
+/** The name of each design scope, and the line that explains it in the New design document dialog. */
+export const SCOPE_KEYS: Record<DesignScopeName, string> = {
+  overview: 'specs.designDocs.scope.overview',
+  service: 'specs.designDocs.scope.service',
+  module: 'specs.designDocs.scope.module',
+}
+export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
+  overview: 'specs.designDocs.new.scopeHint.overview',
+  service: 'specs.designDocs.new.scopeHint.service',
+  module: 'specs.designDocs.new.scopeHint.module',
+}
+/** What the Links tab says for a link that is not to code (a code link shows its status). */
+export const LINK_KIND_KEYS: Record<Exclude<DocumentLinkKind, 'code'>, string> = {
+  document: 'specs.designDocs.kind.document',
+  external: 'specs.designDocs.kind.external',
+}
+
+/** The characters a Markdown link's address cannot hold as they are; the service decodes them (`decodeURIComponent`). */
+const UNSAFE_IN_ADDRESS = /[%\s()<>#?[\]\\]/g
+
+/** `encodeURIComponent` leaves `(` and `)` as they are, and a `)` would end the Markdown address: every one is encoded. */
+function encodeSegment(segment: string): string {
+  return segment.replace(UNSAFE_IN_ADDRESS, c => (c.charCodeAt(0) < 0x80 ? `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}` : encodeURIComponent(c)))
+}
+
+/**
+ * The address of `target` (a repository path, file or folder) written in the file `from`: `../../src/a.ts` from
+ * `.nexgile/steering/design-x.md`; `/src/a.ts` without a file.
+ */
+export function relativeLink(from: string | null, target: string): string {
+  const to = target.split('/').filter(Boolean)
+  if (!from) return `/${to.map(encodeSegment).join('/')}`
+  const dir = from.split('/').filter(Boolean).slice(0, -1)
+  let common = 0
+  while (common < dir.length && common < to.length && dir[common] === to[common]) common++
+  const up = dir.length - common
+  const rest = to.slice(common).map(encodeSegment)
+  const parts = [...Array<string>(up).fill('..'), ...rest]
+  return parts.length ? parts.join('/') : '.'
+}
+
+/** The text a picked path is inserted with: its file or folder name. */
+export function linkText(path: string): string {
+  const parts = path.split('/').filter(Boolean)
+  return parts.at(-1) ?? path
+}
+
+/** Markdown for a link to `target` from `from` (the text's `[`, `]` and `\` escaped). */
+export function linkMarkdown(from: string | null, target: string, text = linkText(target)): string {
+  return `[${text.replace(/[[\]\\]/g, c => `\\${c}`)}](${relativeLink(from, target)})`
+}
+
+/** An address the app opens as a link; any other (`javascript:`, `data:`, …) is shown as text only. */
+export function opensAsLink(href: string): boolean {
+  return isSafeHref(href)
+}
+
+/** The first 7 characters of a commit, as GitHub shows it. */
+export function shortSha(sha: string | null): string {
+  return sha ? sha.slice(0, 7) : ''
+}
+
+/**
+ * What a link shows next to it in the editor: `ok` a file mark; `missing` "New file" inside a feature design's
+ * "Modules and Files" section (a file the design adds), else "Not on main at <commit>"; nothing for the rest.
+ */
+export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notOnMain'; sha: string } | null
+
+export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha'>, inModulesAndFiles: boolean): LinkBadge {
+  if (link.kind !== 'code') return null
+  if (link.status === 'ok') return { kind: 'ok' }
+  if (link.status !== 'missing') return null
+  return inModulesAndFiles ? { kind: 'newFile' } : { kind: 'notOnMain', sha: shortSha(link.checkedCommitSha) }
+}
+
+/** The heading of the low-level design that lists the files a design adds or changes. */
+export const MODULES_AND_FILES = 'Modules and Files'
+
+/** The `##` headings of a design template, in order. */
+export function templateHeadings(level: 'high-level' | 'low-level'): string[] {
+  return buildDesignTemplate('x', level)
+    .split('\n')
+    .filter(line => line.startsWith('## '))
+    .map(line => line.slice(3).trim())
+}
+
+const norm = (s: string) => s.trim().toLowerCase()
+
+/** The low-level headings `present` (a design's heading texts) does not have, in the template's order. */
+export function missingLowLevelHeadings(present: readonly string[]): string[] {
+  const have = new Set(present.map(norm))
+  return templateHeadings('low-level').filter(h => !have.has(norm(h)))
+}
+
+/** Which level a design is written at: low-level once it has every low-level heading the high-level one lacks. */
+export function designLevelOf(present: readonly string[]): 'high-level' | 'low-level' {
+  const have = new Set(present.map(norm))
+  const high = new Set(templateHeadings('high-level').map(norm))
+  const lowOnly = templateHeadings('low-level').filter(h => !high.has(norm(h)))
+  return lowOnly.every(h => have.has(norm(h))) ? 'low-level' : 'high-level'
+}
+
+/** The check's state as one sentence key of `specs.designDocs.check.*` and its values, for the Links tab. */
+export function checkSentence(check: DocumentLinkList['check']): { key: string; values?: Record<string, string> } {
+  if (check.paused) return { key: 'specs.designDocs.check.paused' }
+  switch (check.error) {
+    case 'installation_suspended':
+      return { key: 'specs.designDocs.check.suspended' }
+    case 'installation_removed':
+      return { key: 'specs.designDocs.check.removed' }
+    case 'repository_removed':
+      return { key: 'specs.designDocs.check.repositoryRemoved' }
+    case 'no_repository':
+      return { key: 'specs.designDocs.check.noRepository' }
+    case 'rate_limited':
+    case 'github_unavailable':
+      return { key: 'specs.designDocs.check.failed' }
+    default:
+      return check.checkedAt ? { key: 'specs.designDocs.check.checked', values: { sha: shortSha(check.commitSha) } } : { key: 'specs.designDocs.check.never' }
+  }
+}

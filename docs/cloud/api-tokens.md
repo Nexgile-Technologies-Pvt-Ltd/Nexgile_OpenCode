@@ -54,7 +54,8 @@ of the token's scopes.
 
 The lowest role, `minRole` in `API_TOKEN_SCOPES`, is what WEB-15 and WEB-18 show. `specs:read` and `specs:write` are
 also the OAuth scopes of `/mcp` (HND-06); a personal token with them is for a coding agent that cannot sign in through
-OAuth ([mcp.md](../specs/mcp.md)), and acts only in the token's organisation. A
+OAuth ([mcp.md](../specs/mcp.md); each client's token form is in
+[connect-coding-agents.md](../specs/connect-coding-agents.md)), and acts only in the token's organisation. A
 service token is refused on `/mcp`. Later issues add their scopes in their own pull requests: `specs:approve`,
 `specs:restore`, `feedback:write`, `skills:read` and `skills:write`.
 

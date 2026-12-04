@@ -49,3 +49,22 @@ describe('UserMessageBubble', () => {
     for (const use of uses) expect(use).toContain('rawHtml={false}')
   })
 })
+
+describe('UserMessageBubble with badges', () => {
+  // A `#codebase` or `@source` message is text segments around badges, each segment a Markdown (a <div> of <p>s).
+  // They used to sit in a <p>: invalid HTML, and React's validateDOMNesting warning fails the web app's console guard.
+  test('the text around a badge is in a <div>, never a <p> holding a <div> or a <p>', async () => {
+    const { UserMessageBubble } = await import('../UserMessageBubble')
+    const content = '#codebase what does greet do with an empty name?'
+    const html = renderToStaticMarkup(
+      React.createElement(UserMessageBubble, {
+        content,
+        compactMode: true,
+        badges: [{ type: 'context', label: 'codebase', rawText: '#codebase', start: 0, end: '#codebase'.length }],
+      }),
+    )
+    expect(html).toContain('what does greet do with an empty name?')
+    // No <p> encloses another block: between a <p ...> and its </p>, no <div or <p opens
+    for (const match of html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)) expect(match[1]).not.toMatch(/<(div|p)\b/)
+  })
+})

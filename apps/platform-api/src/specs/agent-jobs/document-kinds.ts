@@ -18,8 +18,10 @@ import {
   gateBlockReason,
   isPhaseApproved,
   parseWorkflowState,
+  type SpecAgentCodeSnippet,
   type SpecAgentDocument,
   type SpecAgentJobKind,
+  type SpecAgentKnowledgeSnippet,
   type SpecAgentJobPromptInput,
   type SpecDocKind,
   type SpecType,
@@ -131,6 +133,8 @@ interface DocumentJobContext {
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
   return {
     kind,
+    // SAG-04: an automation may refine a document; drafting one stays a person's choice
+    automatable: kind === 'refine',
 
     async authorize(tx, actor, input: CreateAgentJobInput, env) {
       if (!input.target) throw invalid('body.target', 'is required')
@@ -202,10 +206,17 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
+      const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
+        buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
+      // SAG-02: the project's knowledge, as the person who asked (the spec's introduction is its first document)
+      const knowledgeSearch = job.requestedBy
+        ? { projectId: job.projectId, viewerId: job.requestedBy, specName: input.specName, title: doc.title, intro: (steering ? doc : documents[0])?.markdown ?? '', ...(job.instruction ? { instruction: job.instruction } : {}), documentId: doc.id }
+        : undefined
+      const plan = { prompt, context, render, ...(knowledgeSearch ? { knowledgeSearch } : {}) }
       // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
-      if (job.target !== 'design' || !ctx.repositoryAvailable) return { prompt, context }
+      if (job.target !== 'design' || !ctx.repositoryAvailable) return plan
       const query = codeQueryOf(input.specName, documents)
-      return query ? { prompt, context, codeSearch: { query, render: (codeSnippets) => buildSpecAgentJobPrompt({ ...input, codeSnippets }) } } : { prompt, context }
+      return query ? { ...plan, codeSearch: { query, render: (codeSnippets) => render({ codeSnippets }) } } : plan
     },
 
     async onResult(env: AgentJobsEnv, job, result, raw) {
@@ -219,9 +230,21 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
   }
 }
 
+/** SAG-04: the name of the automation that started a job, for its suggestions' badge (none once it was deleted). */
+async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: string): Promise<{ automationName?: string }> {
+  const rows = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.agent_jobs.automation_name')<{ name: string }>`select name from automations where org_id = ${tx.orgId} and id = ${automationId}`,
+    { name: 'specs.agent_jobs.automation_name' },
+  )
+  const name = rows[0]?.name
+  return name ? { automationName: name.slice(0, 200) } : {}
+}
+
 /**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
- * who asked, source `agent`, `agent-job:<jobId>`), within the document's pending cap. `ids[i]` is the record of the
+ * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
+ * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
  * plan's i-th suggestion, or null when it was skipped (the text changed while the agent worked, or SPC-15 could not
  * place it). SAG-08's analysis writes its EARS rewrites through it too.
  */
@@ -231,6 +254,8 @@ export async function writeBlockSuggestions(
   result: Pick<SpecAgentJobResult, 'usage'>,
   documentId: string,
   plan: SuggestionPlan,
+  /** SAG-06: another actor than the agent's (a drift check's suggestions are the `automation` source's). */
+  as?: SuggestionActor,
 ): Promise<{ outcome: AgentJobOutcome; ids: Array<string | null> }> {
   const ids: Array<string | null> = plan.suggestions.map(() => null)
   if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids }
@@ -246,12 +271,18 @@ export async function writeBlockSuggestions(
     { name: 'specs.agent_jobs.pending_count' },
   )
   if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids }
-  const actor: SuggestionActor = {
-    userId: job.requestedBy,
-    source: 'agent',
-    sourceRef: `agent-job:${job.id}`,
-    sourceDetails: { agentRunId: job.id, ...(result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}) },
-  }
+  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
+  const actor: SuggestionActor = as ??
+    (job.automationId
+      ? {
+          // SAG-04: a job an automation started suggests as that automation, for the person it runs as ("Automation
+          // <name>" by <person>), and `automation:<id>` keeps its own work from starting it again (the loop guard)
+          userId: job.requestedBy,
+          source: 'automation',
+          sourceRef: `automation:${job.automationId}`,
+          sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId)), agentRunId: job.id, ...model },
+        }
+      : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped

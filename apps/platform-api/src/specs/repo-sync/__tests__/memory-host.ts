@@ -38,6 +38,8 @@ export class InMemoryGitHostClient implements GitHostClient {
   /** Blob shas read. */
   readonly blobReads: string[] = []
   private faults: Array<{ op: Op; error: Error }> = []
+  /** When set, a tree listing gives only this many entries and says it is truncated (GitHub's 100,000-entry cut). */
+  truncateTreesAt: number | null = null
 
   constructor(readonly defaultBranch = 'main', files: Record<string, string | Uint8Array> = {}) {
     const tree = this.putTree(new Map(), files)
@@ -139,6 +141,15 @@ export class InMemoryGitHostClient implements GitHostClient {
     const tree = this.trees.get(treeSha)
     if (!tree) throw new Error(`no tree ${treeSha}`)
     return [...tree.values()].map((e) => ({ ...e }))
+  }
+
+  async readTreeListing(_repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+    this.enter('readTreeListing')
+    const tree = this.trees.get(treeSha)
+    if (!tree) throw new Error(`no tree ${treeSha}`)
+    const all = [...tree.values()].map((e) => ({ ...e }))
+    const cut = this.truncateTreesAt
+    return cut !== null && all.length > cut ? { entries: all.slice(0, cut), truncated: true } : { entries: all, truncated: false }
   }
 
   async readBlob(_repo: RepoRef, sha: string): Promise<Uint8Array> {

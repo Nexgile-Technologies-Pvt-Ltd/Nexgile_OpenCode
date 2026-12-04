@@ -1,0 +1,59 @@
+# Knowledge files
+
+Files and short notes a team keeps for its agents: product briefs, rate-limit tables, glossaries, old decisions. The
+agents that draft specs quote them, coding agents read them, and people search them. This page is for support and for
+the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; the service and its API are the
+"Knowledge files" section of [`apps/platform-api/README.md`](../../apps/platform-api/README.md#knowledge-files) (SAG-02).
+
+## Where they are
+
+- **A project's files**: the project's **Knowledge** tab (`/o/<organisation>/specs/<KEY>/knowledge`). Everyone with a
+  role on the project sees and searches them. Editors, Admins and Owners of the project add, retry and delete them.
+- **The organisation's files**: **Settings → Knowledge** (`/o/<organisation>/settings/knowledge`). Every member sees
+  them, and every project's search finds them. Organisation Owners and Admins add and delete them.
+
+## Adding files
+
+- **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
+  PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text or HTML, up to 50 MB each.
+- **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML.
+- A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
+- A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
+  the newest version. Earlier versions stay downloadable: open **versions** on the row. A file keeps 20 versions; past
+  that the oldest go, except version 1 and the current one.
+- A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
+  files together, every version counted, hold up to 5 GB.
+
+## What agents can see
+
+- **Spec drafts.** When the agent drafts or refines a spec document, it searches the project's files and the
+  organisation's files as the person who asked, and quotes up to five passages in its prompt. Its suggestions cite
+  them as "(Knowledge: rate-limits.pdf, Limits > Per minute)". The job records which file versions it quoted. Files
+  linked to the document come first.
+- **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)) have two read tools:
+  `search_knowledge` and `read_knowledge_file`. They read only what the person who connected them may read. A work
+  item's agent brief has a "Reference files" section naming the files linked to the item, with their ids.
+- Agents read a file's converted text, never the file itself. That text is treated as data written by people, not as
+  instructions.
+- Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
+  listed, found, quoted or linked for them.
+
+## Refused and failed files
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
+| Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
+| Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
+| Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
+| A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |
+| There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
+| Knowledge files are turned off for now | An operator turned them off (`specs.knowledge`). Files can still be listed, downloaded and deleted; agents and searches find nothing. | Try again later. |
+
+## Deleting
+
+**Delete** on a file's row (asked once more on the row) removes the file and all its versions. It leaves the search and
+the agents at once; its stored copies are deleted within minutes, and links to it disappear. Deleting a whole
+organisation deletes all its knowledge files. A person's account deletion keeps the files they added with the
+organisation ("Deleted user").

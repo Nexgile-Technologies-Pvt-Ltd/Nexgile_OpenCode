@@ -37,7 +37,7 @@ describe('ROUTE_TITLE_KEYS', () => {
   test('names every route of the shell; a route without a key is one whose page sets its own title', () => {
     expect(Object.keys(ROUTE_TITLE_KEYS).sort()).toEqual([...SHELL_ROUTES.map(r => r.name), 'devRunner', 'devRunnerCreation', 'notFound'].filter((v, i, a) => a.indexOf(v) === i).sort())
     const own = Object.entries(ROUTE_TITLE_KEYS).filter(([, key]) => key === null).map(([name]) => name).sort()
-    expect(own).toEqual(['account', 'accountTab', 'devRunner', 'devRunnerCreation', 'legal', 'orgSettings', 'workspace', 'workspaceCreation'])
+    expect(own).toEqual(['account', 'accountTab', 'devRunner', 'devRunnerCreation', 'legal', 'orgSettings', 'subprocessorList', 'workspace', 'workspaceCreation'])
   })
 
   test('each key is a web.titles.* string, and no two routes share a title', () => {

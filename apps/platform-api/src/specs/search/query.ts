@@ -1,0 +1,276 @@
+/**
+ * SPC-14 steps 3 and 4: the search, shared by the REST route (`specs.search.query`) and HND-01's MCP tool
+ * `search_specs`.
+ *
+ * - Permissions first, never after: the projects the viewer can view are read in this transaction (SPC-01's rule,
+ *   `viewableProjectCondition`: organisation owners and admins see every live project, anyone else the
+ *   organisation-wide ones and those they have a role on; the view-only organisation role is a viewer), and the search
+ *   reads only their chunks. Nothing is cached, so someone removed from a project stops finding it on their next search.
+ *   A project asked for by id that the viewer cannot view is `SpecsSearchNotFound` (404, as for any project).
+ * - The words: `websearch_to_tsquery` with the `english` and the `simple` configuration, or-ed (stemmed words and
+ *   words as written). A query with no word an index can find (only stop words, punctuation, emoji, or only excluded
+ *   words) answers an empty page without searching.
+ * - The filters of the box (`parseSpecsSearchQuery`) narrow the object types, projects, specs, document kinds, item
+ *   statuses and assignee, and thread state; ones that cannot all hold answer an empty page.
+ * - The search runs in the `spec_search` function (migration 0076) with `statement_timeout` 3 s; a slower one throws
+ *   `DbStatementTimeoutError`, which the route answers 503.
+ *
+ * Every value is a bound parameter; the query text is never part of the SQL.
+ */
+import type { OrgTx } from '@nexgile/db'
+import {
+  encodeSpecsSearchCursor,
+  parseSpecsSearchQuery,
+  SPECS_SEARCH_LIMITS,
+  SPECS_SEARCH_OBJECT_TYPES,
+  type OrgRole,
+  type SpecsSearchAnchor,
+  type SpecsSearchCursor,
+  type SpecsSearchFilters,
+  type SpecsSearchObjectType,
+  type SpecsSearchResult,
+} from '@nexgile/platform-client'
+import { viewableProjectCondition } from '../authz.ts'
+import { snippetMarks } from './marks.ts'
+
+/** Who searches: a person (their project roles count), or a service token (`userId` null: its organisation role only). */
+export interface SpecsSearchViewer {
+  userId: string | null
+  orgRole: OrgRole
+}
+
+export interface SpecsSearchInput {
+  q: string
+  projectId?: string
+  type?: SpecsSearchObjectType
+  cursor?: SpecsSearchCursor | null
+  limit?: number
+}
+
+export interface SpecsSearchOptions {
+  /** Test hook (AC13): seconds of `pg_sleep` added to the search statement. */
+  sleepSeconds?: number
+}
+
+export interface SpecsSearchAnswer {
+  items: SpecsSearchResult[]
+  nextCursor: string | null
+  /** Why nothing was searched: no word to search, or filters that leave nothing. */
+  skipped?: 'no_words' | 'no_scope'
+}
+
+/** A project the viewer cannot view, asked for by id (404). */
+export class SpecsSearchNotFound extends Error {
+  override readonly name = 'SpecsSearchNotFound'
+}
+
+const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,5}-\d{1,6}$/
+const SPEC_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A PostgreSQL array literal of ids (each checked) or of plain words (each quoted). */
+const uuids = (ids: readonly string[]): string => {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('spec search: not an id')
+  return `{${ids.join(',')}}`
+}
+const texts = (values: readonly string[]): string => `{${values.map((v) => `"${v.replace(/["\\]/g, (c) => `\\${c}`)}"`).join(',')}}`
+
+/** The object types left once the `type` parameter and every filter that implies one are applied. */
+export function searchTypes(type: SpecsSearchObjectType | undefined, f: SpecsSearchFilters): SpecsSearchObjectType[] {
+  let types: SpecsSearchObjectType[] = [...SPECS_SEARCH_OBJECT_TYPES]
+  const keep = (allowed: readonly SpecsSearchObjectType[]) => {
+    types = types.filter((t) => allowed.includes(t))
+  }
+  if (type) keep([type])
+  if (f.types) keep(f.types)
+  if (f.kinds) keep(['document', 'comment'])
+  if (f.statuses || f.assigneeMe) keep(['work_item'])
+  if (f.threadStates) keep(['comment'])
+  return types
+}
+
+interface ProjectRow {
+  id: string
+  key: string
+}
+
+interface HitRow {
+  id: string
+  objectType: SpecsSearchObjectType
+  objectId: string
+  projectId: string
+  documentId: string | null
+  specId: string | null
+  headingPath: string | null
+  anchor: SpecsSearchAnchor
+  snippet: string
+  updatedAt: Date
+}
+
+interface DocumentRow {
+  id: string
+  kind: NonNullable<SpecsSearchResult['documentKind']>
+  name: string | null
+  title: string
+  specId: string | null
+}
+
+const enc = encodeURIComponent
+
+/** The web app's address of a document (SPC-16's paths): a spec's, a product or steering one, a system design one. */
+function documentPath(org: string, key: string, doc: DocumentRow, specSlug: string | undefined): string | null {
+  const base = `/o/${enc(org)}/specs/${enc(key)}`
+  if (doc.specId) return specSlug ? `${base}/s/${enc(specSlug)}/${enc(doc.kind)}` : null
+  if (!doc.name) return null
+  return doc.kind === 'system_design' ? `${base}/design/${enc(doc.name)}` : `${base}/product/${enc(doc.name)}`
+}
+
+/** The page of results for `input`, as `viewer` may see them, in `tx` (a `withOrg` transaction). */
+export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions = {}): Promise<SpecsSearchAnswer> {
+  const limit = Math.max(1, Math.min(SPECS_SEARCH_LIMITS.pageMax, Math.trunc(input.limit ?? SPECS_SEARCH_LIMITS.pageDefault)))
+  const page = input.cursor?.page ?? 1
+  const offset = input.cursor?.offset ?? 0
+  const { text: words, filters } = parseSpecsSearchQuery(input.q)
+  const text = words.trim()
+
+  // The projects the viewer can view: the only ones searched. A project asked for by id must be one of them.
+  const projects = await tx.named('specs.search.projects')<ProjectRow>`
+    select p.id, p.key
+    from spec_projects p
+    left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.orgRole)}`
+  let scope = projects
+  if (input.projectId !== undefined) {
+    scope = projects.filter((p) => p.id === input.projectId)
+    if (scope.length === 0) throw new SpecsSearchNotFound('no such project')
+  }
+  if (filters.projectKeys) scope = scope.filter((p) => filters.projectKeys!.includes(p.key))
+  const types = searchTypes(input.type, filters)
+  if (!text) return { items: [], nextCursor: null, skipped: 'no_words' }
+  if (scope.length === 0 || types.length === 0) return { items: [], nextCursor: null, skipped: 'no_scope' }
+  const projectIds = scope.map((p) => p.id)
+
+  // Words an index can find: not only stop words or punctuation, and not only excluded words (`querytree` is T).
+  const [shape] = await tx.named('specs.search.words')<{ searchable: boolean }>`
+    select numnode(q) > 0 and querytree(q) <> 'T' as searchable from websearch_to_tsquery('english', ${text}) q`
+  if (!shape?.searchable) return { items: [], nextCursor: null, skipped: 'no_words' }
+
+  let specIds: string[] | null = null
+  if (filters.specSlugs) {
+    const rows = await tx.named('specs.search.spec_filter')<{ id: string }>`
+      select id from specs where org_id = ${tx.orgId} and project_id = any(${uuids(projectIds)}::uuid[]) and slug = any(${texts(filters.specSlugs)}::text[]) and deleted_at is null`
+    if (rows.length === 0) return { items: [], nextCursor: null, skipped: 'no_scope' }
+    specIds = rows.map((r) => r.id)
+  }
+  // An item key or a spec slug typed alone goes first.
+  const key = ITEM_KEY.test(text) ? text.toUpperCase() : null
+  let slugSpecs: string[] | null = null
+  if (SPEC_SLUG.test(text.toLowerCase())) {
+    const rows = await tx.named('specs.search.slug_boost')<{ id: string }>`
+      select id from specs where org_id = ${tx.orgId} and project_id = any(${uuids(projectIds)}::uuid[]) and slug = ${text.toLowerCase()} and deleted_at is null`
+    if (rows.length > 0) slugSpecs = rows.map((r) => r.id)
+  }
+
+  const allTypes = types.length === SPECS_SEARCH_OBJECT_TYPES.length
+  const resolved = filters.threadStates && filters.threadStates.length === 1 ? filters.threadStates[0] === 'resolved' : null
+  const assignee = filters.assigneeMe ? viewer.userId : null
+  if (filters.assigneeMe && !assignee) return { items: [], nextCursor: null, skipped: 'no_scope' }
+  const sleep = options.sleepSeconds && options.sleepSeconds > 0 ? tx.fragment`cross join lateral (select pg_sleep(${options.sleepSeconds})) z` : tx.fragment``
+
+  await tx.named('specs.search.timeout')`select set_config('statement_timeout', ${String(SPECS_SEARCH_LIMITS.timeoutMs)}, true)`
+  const rows = await tx.named('specs.search.query')<HitRow>`
+    select s.id::text as id, s.object_type as "objectType", s.object_id as "objectId", s.project_id as "projectId",
+      s.document_id as "documentId", s.spec_id as "specId", s.heading_path as "headingPath", s.anchor, s.snippet,
+      s.updated_at as "updatedAt"
+    from spec_search(
+      websearch_to_tsquery('english', ${text}) || websearch_to_tsquery('simple', ${text}),
+      ${uuids(projectIds)}::uuid[],
+      ${allTypes ? null : texts(types)}::text[],
+      ${specIds ? uuids(specIds) : null}::uuid[],
+      ${filters.kinds ? texts(filters.kinds) : null}::text[],
+      ${filters.statuses ? texts(filters.statuses) : null}::text[],
+      ${assignee}::uuid,
+      ${resolved}::boolean,
+      ${key}::text,
+      ${slugSpecs ? uuids(slugSpecs) : null}::uuid[],
+      ${limit + 1}::integer,
+      ${offset}::integer
+    ) s ${sleep}`
+  const more = rows.length > limit && page < SPECS_SEARCH_LIMITS.pages
+  const hits = rows.slice(0, limit)
+  const items = await resultsOf(tx, hits, new Map(projects.map((p) => [p.id, p.key])))
+  return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + limit }) : null }
+}
+
+/** The page's rows with what a result shows: titles, slugs, kinds and the web address (a row whose source went is left out). */
+async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>): Promise<SpecsSearchResult[]> {
+  if (hits.length === 0) return []
+  const docIds = [...new Set(hits.flatMap((h) => (h.documentId ? [h.documentId] : [])))]
+  const itemIds = [...new Set(hits.filter((h) => h.objectType === 'work_item').map((h) => h.objectId))]
+  const [org] = await tx.named('specs.search.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
+  const docs = docIds.length
+    ? await tx.named('specs.search.documents')<DocumentRow>`
+        select id, kind, name, title, spec_id as "specId" from spec_documents
+        where org_id = ${tx.orgId} and id = any(${uuids(docIds)}::uuid[]) and deleted_at is null`
+    : []
+  const specIds = [...new Set(docs.flatMap((d) => (d.specId ? [d.specId] : [])))]
+  const specs = specIds.length
+    ? await tx.named('specs.search.specs')<{ id: string; slug: string }>`
+        select id, slug from specs where org_id = ${tx.orgId} and id = any(${uuids(specIds)}::uuid[]) and deleted_at is null`
+    : []
+  const items = itemIds.length
+    ? await tx.named('specs.search.items')<{ id: string; title: string }>`
+        select id, title from work_items where org_id = ${tx.orgId} and id = any(${uuids(itemIds)}::uuid[])`
+    : []
+  const docById = new Map(docs.map((d) => [d.id, d]))
+  const slugById = new Map(specs.map((s) => [s.id, s.slug]))
+  const itemById = new Map(items.map((i) => [i.id, i]))
+  const orgSlug = org?.slug ?? ''
+  const out: SpecsSearchResult[] = []
+  for (const h of hits) {
+    const projectKey = keys.get(h.projectId)
+    if (!projectKey) continue
+    const snippet = snippetMarks(h.snippet ?? '', SPECS_SEARCH_LIMITS.snippetChars)
+    const base = { objectType: h.objectType, objectId: h.objectId, projectId: h.projectId, projectKey, snippet, updatedAt: new Date(h.updatedAt).toISOString() }
+    if (h.objectType === 'work_item') {
+      const item = itemById.get(h.objectId)
+      const itemKey = h.anchor.key
+      if (!item || !itemKey) continue
+      out.push({ ...base, title: item.title, anchor: { key: itemKey }, url: `/o/${enc(orgSlug)}/specs/${enc(projectKey)}/items/${enc(itemKey)}` })
+      continue
+    }
+    const doc = h.documentId ? docById.get(h.documentId) : undefined
+    if (!doc) continue
+    const specSlug = doc.specId ? slugById.get(doc.specId) : undefined
+    const path = documentPath(orgSlug, projectKey, doc, specSlug)
+    if (!path) continue
+    const where =
+      h.objectType === 'comment'
+        ? h.anchor.threadId
+          ? `?thread=${enc(h.anchor.threadId)}`
+          : ''
+        : typeof h.anchor.block === 'number'
+          ? `?block=${h.anchor.block}`
+          : ''
+    const anchor: SpecsSearchAnchor =
+      h.objectType === 'comment'
+        ? { ...(h.anchor.threadId ? { threadId: h.anchor.threadId } : {}), resolved: h.anchor.resolved === true }
+        : {
+            ...(typeof h.anchor.block === 'number' ? { block: h.anchor.block } : {}),
+            ...(typeof h.anchor.part === 'number' ? { part: h.anchor.part } : {}),
+            ...(typeof h.anchor.taskId === 'string' ? { taskId: h.anchor.taskId.slice(0, 32) } : {}),
+          }
+    out.push({
+      ...base,
+      documentId: doc.id,
+      documentKind: doc.kind,
+      ...(doc.name ? { documentName: doc.name } : {}),
+      ...(specSlug ? { specSlug } : {}),
+      title: doc.title,
+      ...(h.objectType === 'document' && h.headingPath ? { headingPath: h.headingPath } : {}),
+      anchor,
+      url: `${path}${where}`,
+    })
+  }
+  return out
+}

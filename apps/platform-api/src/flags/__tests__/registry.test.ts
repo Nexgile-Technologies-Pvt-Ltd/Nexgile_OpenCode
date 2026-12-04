@@ -36,13 +36,38 @@ describe('the registry', () => {
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
     // SAG-01: creating an agent job is also behind its own kill switch; SPC-13: so is starting an export (downloads are
-    // not); HND-02: so is Run in cloud (reading and stopping runs are not)
+    // not); HND-02: so is Run in cloud (reading and stopping runs are not); SPC-17: an attachment upload is behind
+    // OPS-16's cloud.uploads (reading attachments is not); SAG-02: adding knowledge files is behind specs.knowledge; SPC-09:
+    // checking links and searching repository paths are behind specs.repo_sync
     const own: Record<string, string> = {
       'specs.agentJobs.create': 'specs.agent_drafting',
+      // SAG-09: starting an Ask the agent chat and sending a message (reading, applying and deleting are not)
+      'specs.agentChats.create': 'specs.agent_chat',
+      'specs.agentChats.send': 'specs.agent_chat',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',
       'specs.cloudRuns.create': 'specs.run_in_cloud',
+      'specs.attachments.create': 'cloud.uploads',
+      // SAG-02: uploads, notes and retries of knowledge files (list, search, download and delete are not)
+      'specs.knowledge.org.upload': 'specs.knowledge',
+      'specs.knowledge.project.upload': 'specs.knowledge',
+      'specs.knowledge.org.createNote': 'specs.knowledge',
+      'specs.knowledge.project.createNote': 'specs.knowledge',
+      'specs.knowledge.retry': 'specs.knowledge',
+      'specs.knowledge.links.workItem.create': 'specs.knowledge',
+      'specs.knowledge.links.document.create': 'specs.knowledge',
+      // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
+      'specs.feedback.publicForm': 'specs.feedback_form',
+      'specs.feedback.publicSubmit': 'specs.feedback_form',
+      'specs.feedback.addAttachment': 'cloud.uploads',
+      // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
+      'specs.automations.create': 'specs.automations',
+      'specs.automations.enable': 'specs.automations',
+      'specs.automations.runNow': 'specs.automations',
+      // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
+      'specs.designDocs.check': 'specs.repo_sync',
+      'specs.designDocs.paths': 'specs.repo_sync',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

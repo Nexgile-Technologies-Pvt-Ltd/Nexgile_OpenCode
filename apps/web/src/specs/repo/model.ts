@@ -146,6 +146,11 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   invalid_workflow: 'specs.repo.import.refusal.invalidWorkflow',
   type_changed: 'specs.repo.import.refusal.typeChanged',
   document_locked: 'specs.repo.import.refusal.documentLocked',
+  asset_too_large: 'specs.repo.import.refusal.assetTooLarge',
+  asset_type_not_allowed: 'specs.repo.import.refusal.assetTypeNotAllowed',
+  image_too_large: 'specs.repo.import.refusal.imageTooLarge',
+  asset_limit_reached: 'specs.repo.import.refusal.assetLimitReached',
+  quota_exceeded: 'specs.repo.import.refusal.quotaExceeded',
 }
 
 /** The plan's order on screen: what needs a decision first, then what changes, then the rest. */

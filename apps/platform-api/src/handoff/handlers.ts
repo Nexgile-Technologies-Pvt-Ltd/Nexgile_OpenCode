@@ -13,21 +13,20 @@
  * Audit rows are the module's own (`work_item.cloud_run_*`, written with the change), so the routes say `audit: { none }`.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORKSPACE_STATES, type CloudRunOptions, type HANDOFF_ROUTES, type OrgRole, type WorkspaceRole, type WorkspaceState } from '@nexgile/platform-client'
+import { WORKSPACE_STATES, type CloudRunOptions, type HANDOFF_ROUTES, type WorkspaceState } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { effectiveRole } from '../modules/runners/access.ts'
 import { specsResolver } from '../specs/authz.ts'
 import { actorOf, traceProject } from '../specs/http.ts'
 import { dependenciesOf, itemResource, readItem, requireItem } from '../specs/work-items/records.ts'
-import { uuidArray } from '../specs/work-items/rules.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { handoffEnvOf } from './env.ts'
 import { configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { activeRunOfItem, listRunsOfItem, readRun, runJson } from './store.ts'
+import { mostRecentlyUsed, projectRepositories, runnableWorkspaces } from './workspaces.ts'
 
 /** Step 14's route rules. */
 export const CLOUD_RUN_CREATES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
@@ -49,45 +48,12 @@ export function registerCloudRunResolver(registry: ResourceGrantRegistry = defau
 
 export const runResource = (i: { params: { orgId: string; runId: string } }): ResourceRef => ({ type: 'work_item_run', id: i.params.runId, orgId: i.params.orgId })
 
-interface WorkspaceOption {
-  id: string
-  name: string
-  state: string
-  role: WorkspaceRole | null
-  orgRole: OrgRole | null
-  repositories: string[] | null
-  lastRun: Date | null
-  lastActive: Date | null
-}
-
 /** What the Run in cloud dialog offers `userId` for the item. */
 export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>, itemId: string, userId: string): Promise<CloudRunOptions> {
   const item = await readItem(tx, itemId)
   if (!item) throw new ApiError('not_found')
-  const repos = await tx.named('handoff.options.repositories')<{ id: string; fullName: string; defaultBranch: string | null }>`
-    select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch"
-    from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${item.projectId} and r.removed_at is null
-    order by c.created_at, c.id limit 100`
-  const repoIds = repos.map((r) => r.id)
-  const rows =
-    repoIds.length === 0
-      ? []
-      : await tx.named('handoff.options.workspaces')<WorkspaceOption>`
-          select w.id, w.name, w.state, a.role, m.role as "orgRole", w.last_active_at as "lastActive",
-            array(select wr.repository_id::text from workspace_repositories wr
-                  where wr.org_id = w.org_id and wr.workspace_id = w.id and wr.repository_id = any(${uuidArray(repoIds)}::uuid[]) order by wr.position) as repositories,
-            (select max(x.created_at) from work_item_runs x where x.org_id = w.org_id and x.workspace_id = w.id and x.requested_by = ${userId}) as "lastRun"
-          from workspaces w
-            join workspace_access a on a.workspace_id = w.id and a.user_id = ${userId}
-            join memberships m on m.org_id = w.org_id and m.user_id = ${userId}
-          where w.org_id = ${tx.orgId} and w.kind = 'interactive' and w.state not in ('deleted', 'deleting') and w.desired_state <> 'deleted'
-          order by w.created_at, w.id limit 500`
-  const usable = rows.filter((w) => {
-    const role = effectiveRole(w.role, w.orgRole)
-    return (role === 'owner' || role === 'editor') && (w.repositories?.length ?? 0) > 0
-  })
-  const ranked = [...usable].sort((a, b) => (b.lastRun?.getTime() ?? 0) - (a.lastRun?.getTime() ?? 0) || (b.lastActive?.getTime() ?? 0) - (a.lastActive?.getTime() ?? 0))
+  const repos = await projectRepositories(tx, item.projectId)
+  const usable = await runnableWorkspaces(tx, userId, repos.map((r) => r.id))
   const { waitsFor } = await dependenciesOf(tx, item.id)
   const active = await activeRunOfItem(tx, item.id)
   return {
@@ -95,9 +61,9 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
       id: w.id,
       name: w.name,
       state: ((WORKSPACE_STATES as readonly string[]).includes(w.state) ? w.state : 'pending') as WorkspaceState,
-      repositories: w.repositories ?? [],
+      repositories: w.repositories,
     })),
-    defaultWorkspaceId: ranked[0]?.id ?? null,
+    defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultBudgetUsd: env.config.defaultBudgetUsd,
     maxBudgetUsd: env.config.maxBudgetUsd,

@@ -11,6 +11,7 @@ mock_provider "google" {
   mock_resource "google_service_account" {
     defaults = {
       email = "nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"
+      name  = "projects/nexgile-staging/serviceAccounts/nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"
     }
   }
 }
@@ -75,11 +76,37 @@ run "platform_api_gets_objects_and_exports_only" {
   command = apply
   assert {
     condition     = toset(keys(google_storage_bucket_iam_member.platform_api)) == toset(["objects", "exports"]) && output.platform_api_identity == "nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"
-    error_message = "platform-api's service account is object admin on objects and exports alone."
+    error_message = "platform-api's service account reaches objects and exports alone."
+  }
+  assert {
+    condition     = alltrue([for k, m in google_storage_bucket_iam_member.platform_api : m.role == "roles/storage.objectUser" && m.bucket == "nexgile-staging-${k}" && m.member == "serviceAccount:nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"])
+    error_message = "It reads and writes objects (Storage Object User), and may not change who else can."
+  }
+  assert {
+    condition     = toset(keys(google_storage_bucket_iam_member.platform_api_check)) == toset(["objects", "exports"]) && alltrue([for k, m in google_storage_bucket_iam_member.platform_api_check : m.role == "roles/storage.legacyBucketReader" && m.bucket == "nexgile-staging-${k}" && m.member == "serviceAccount:nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"])
+    error_message = "storage.ts check reads the settings of objects and exports (storage.buckets.get)."
+  }
+  assert {
+    condition     = length(google_service_account_iam_member.platform_api_signs) == 1 && google_service_account_iam_member.platform_api_signs[0].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.platform_api_signs[0].service_account_id == "projects/nexgile-staging/serviceAccounts/nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com" && google_service_account_iam_member.platform_api_signs[0].member == "serviceAccount:nexgile-staging-api-storage@nexgile-staging.iam.gserviceaccount.com"
+    error_message = "It signs URLs as itself (signBlob takes Token Creator on its own account, and on no other)."
   }
   assert {
     condition     = output.public_endpoint == "https://storage.googleapis.com"
     error_message = "Signed URLs use storage.googleapis.com."
+  }
+}
+
+run "without_objects_or_exports_platform_api_gets_nothing" {
+  command = plan
+  variables {
+    buckets = {
+      backups = { versioning = true, kms_key_id = "projects/p/locations/us-central1/keyRings/r/cryptoKeys/backups" }
+    }
+  }
+
+  assert {
+    condition     = length(google_service_account.platform_api) == 0 && length(google_storage_bucket_iam_member.platform_api) == 0 && length(google_storage_bucket_iam_member.platform_api_check) == 0 && length(google_service_account_iam_member.platform_api_signs) == 0 && output.platform_api_identity == ""
+    error_message = "No platform-api account, and no grant, where there is nothing for platform-api."
   }
 }
 

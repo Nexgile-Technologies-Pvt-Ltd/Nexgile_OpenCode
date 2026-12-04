@@ -21,7 +21,7 @@ export interface CheckResult {
 }
 
 export const MINIMUMS = {
-  bun: '1.3.10',
+  bun: '1.4.4',
   git: '2.39.0',
   docker: '24.0.0',
   compose: '2.22.0',
@@ -109,7 +109,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<CheckResult[]> {
   ])
   const results: CheckResult[] = []
 
-  results.push(versionRow('Bun', bun, MINIMUMS.bun, 'install Bun 1.3.10: curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.10"'))
+  results.push(versionRow('Bun', bun, MINIMUMS.bun, 'install Bun 1.4.4: curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.4"'))
   results.push(versionRow('Git', git, MINIMUMS.git, 'install Git 2.39 or later (git-scm.com/downloads)'))
 
   if (docker.error === 'missing') {

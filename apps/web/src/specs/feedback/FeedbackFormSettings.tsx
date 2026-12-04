@@ -1,0 +1,210 @@
+/**
+ * The "Feedback form" tab of a project's settings (SAG-05 step 6, people who may triage): whether the public form is
+ * on, whether people may send without signing in, the intro text it shows, and its link with Copy and **Rotate link**.
+ * Rotating replaces the link at once: the old one answers "not found" from then on (for a link that attracts spam).
+ * The switches save when changed and go back if the save fails; the intro saves with its button.
+ */
+import { useCallback, useEffect, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSettings, type SpecProjectDetail } from '@nexgile/platform-client'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { SkeletonRows } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { publicFormPath } from '../paths'
+import { feedbackProblem, fieldProblem, type FeedbackProblem } from './model'
+import { FeedbackProblemNotice, TEXTAREA } from './parts'
+
+export interface FormSettingsViewProps {
+  orgId: string
+  settings: FormSettings
+  /** The web app's origin, for the link people are sent. */
+  origin: string
+  intro: string
+  busy?: string | null
+  problem?: FeedbackProblem | null
+  saved?: boolean
+  copied?: boolean
+  confirmRotate?: boolean
+  onSwitch(change: { enabled?: boolean; allowAnonymous?: boolean }): void
+  onIntro(intro: string): void
+  onSaveIntro(): void
+  onCopy(): void
+  onRotate(): void
+  onConfirmRotate(on: boolean): void
+}
+
+function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; name: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          disabled={disabled}
+          onClick={() => onChange(!on)}
+          data-form-setting={name}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+        >
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+        </button>
+        <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
+      </div>
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
+    </div>
+  )
+}
+
+export function FormSettingsView(props: FormSettingsViewProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { settings } = props
+  const link = `${props.origin}${publicFormPath(props.orgId, settings.token)}`
+  const introError = props.problem?.field === 'intro' ? t(props.problem.key, props.problem.values) : null
+  const busy = Boolean(props.busy)
+  return (
+    <div className="flex flex-col gap-6" data-feedback-form-settings="">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.feedback.formSettings.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.description')}</p>
+      </div>
+      <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
+      <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
+      <div className="flex max-w-xl flex-col gap-1.5">
+        <label htmlFor={`${id}-intro`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.intro')}</label>
+        <textarea
+          id={`${id}-intro`}
+          rows={4}
+          maxLength={FEEDBACK_LIMITS.formIntroChars + 100}
+          value={props.intro}
+          aria-invalid={introError ? true : undefined}
+          aria-describedby={`${id}-intro-hint${introError ? ` ${id}-intro-error` : ''}`}
+          onChange={(event) => props.onIntro(event.target.value)}
+          className={`${TEXTAREA} ${introError ? 'border-destructive' : 'border-border'}`}
+          data-form-intro=""
+        />
+        <p id={`${id}-intro-hint`} className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.introHint')}</p>
+        {introError && <p id={`${id}-intro-error`} className="text-label-sm text-destructive">{introError}</p>}
+        <PrimaryButton onClick={props.onSaveIntro} disabled={busy || props.intro === (settings.intro ?? '')} className="self-start" data-form-intro-save="">
+          {props.busy === 'intro' ? t('specs.feedback.formSettings.saving') : t('specs.feedback.formSettings.saveIntro')}
+        </PrimaryButton>
+      </div>
+      <div className="flex max-w-xl flex-col gap-1.5">
+        <label htmlFor={`${id}-link`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.link')}</label>
+        <div className="flex flex-wrap gap-2">
+          <input id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 rounded-md border border-border bg-foreground/[0.03] px-3 font-mono text-label-sm" onFocus={(event) => event.target.select()} data-form-link="" />
+          <SecondaryButton onClick={props.onCopy} data-form-copy="">{props.copied ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
+        </div>
+        {!settings.enabled && <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.offNote')}</p>}
+      </div>
+      <div className="flex max-w-xl flex-col gap-2" data-form-rotate="">
+        <h3 className="text-label font-semibold">{t('specs.feedback.formSettings.rotate')}</h3>
+        <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.rotateHint')}</p>
+        {props.confirmRotate ? (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('specs.feedback.formSettings.rotateConfirm')}>
+            <DangerButton onClick={props.onRotate} disabled={busy} data-form-rotate-confirm="">{props.busy === 'rotate' ? t('specs.feedback.formSettings.rotating') : t('specs.feedback.formSettings.rotateConfirm')}</DangerButton>
+            <SecondaryButton onClick={() => props.onConfirmRotate(false)} disabled={busy}>{t('specs.feedback.new.cancel')}</SecondaryButton>
+          </div>
+        ) : (
+          <SecondaryButton onClick={() => props.onConfirmRotate(true)} disabled={busy} className="self-start" data-form-rotate-start="">{t('specs.feedback.formSettings.rotate')}</SecondaryButton>
+        )}
+      </div>
+      <div aria-live="polite">
+        {props.saved && <Notice tone="info">{t('specs.feedback.formSettings.saved')}</Notice>}
+        <FeedbackProblemNotice problem={props.problem && props.problem.field !== 'intro' ? props.problem : null} />
+      </div>
+    </div>
+  )
+}
+
+export function FeedbackFormSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+  const [settings, setSettings] = useState<FormSettings | null>(null)
+  const [loadProblem, setLoadProblem] = useState<FeedbackProblem | null>(null)
+  const [intro, setIntro] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<FeedbackProblem | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [confirmRotate, setConfirmRotate] = useState(false)
+  const params = { orgId: org.orgId, projectId: project.id }
+
+  const load = useCallback(async () => {
+    setLoadProblem(null)
+    try {
+      const answer = await client.call('specs.feedback.form', { params: { orgId: org.orgId, projectId: project.id } })
+      setSettings(answer)
+      setIntro(answer.intro ?? '')
+    } catch (error) {
+      const found = feedbackProblem(error)
+      if (found.notAllowed) onNotAllowed()
+      setLoadProblem(found)
+    }
+  }, [client, onNotAllowed, org.orgId, project.id])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  if (!settings) return loadProblem ? <FeedbackProblemNotice problem={loadProblem} onRetry={() => void load()} /> : <SkeletonRows rows={3} />
+
+  async function save(what: string, call: () => Promise<FormSettings>, before?: FormSettings) {
+    setBusy(what)
+    setProblem(null)
+    setSaved(false)
+    try {
+      const answer = await call()
+      setSettings(answer)
+      if (what === 'intro') setIntro(answer.intro ?? '')
+      setSaved(true)
+    } catch (error) {
+      if (before) setSettings(before)
+      const found = feedbackProblem(error)
+      if (found.notAllowed) onNotAllowed()
+      setProblem(found.field ? { ...found, field: 'intro' } : found)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const current = settings
+  return (
+    <FormSettingsView
+      orgId={org.orgId}
+      settings={current}
+      origin={typeof window === 'undefined' ? '' : window.location.origin}
+      intro={intro}
+      busy={busy}
+      problem={problem}
+      saved={saved}
+      copied={copied}
+      confirmRotate={confirmRotate}
+      onSwitch={(change) => {
+        setSettings({ ...current, ...change })
+        void save('switch', () => client.call('specs.feedback.updateForm', { params, body: change }), current)
+      }}
+      onIntro={(next) => {
+        setIntro(next)
+        setSaved(false)
+        if (problem?.field === 'intro') setProblem(null)
+      }}
+      onSaveIntro={() => {
+        const found = checkFormIntro(intro)
+        if (found) return setProblem({ ...fieldProblem(found), field: 'intro' })
+        void save('intro', () => client.call('specs.feedback.updateForm', { params, body: { intro: intro.trim() ? intro : null } }))
+      }}
+      onCopy={() => {
+        const link = `${window.location.origin}${publicFormPath(org.orgId, current.token)}`
+        void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {})
+      }}
+      onRotate={() => {
+        setConfirmRotate(false)
+        setCopied(false)
+        void save('rotate', () => client.call('specs.feedback.rotateForm', { params }))
+      }}
+      onConfirmRotate={setConfirmRotate}
+    />
+  )
+}

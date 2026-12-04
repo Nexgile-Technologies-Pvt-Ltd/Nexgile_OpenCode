@@ -11,6 +11,8 @@
  * once), the person's hour, the kill switch (route, queued, running), cancel, the concurrency limit, a document
  * changed while the agent worked, the pending cap, the retries and `runner_unavailable`, the watchdog, retention,
  * audit, metrics and usage, and that no instruction or answer text reaches a log, an audit row or a job payload.
+ * SAG-02: knowledge snippets in a draft's prompt (linked files first, another project's never, none with the kill
+ * switch off) and `agent_jobs.knowledge_used`.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -38,6 +40,13 @@ import { agentSpendToday, resetDailyCostRefusals } from '../limits.ts'
 import { forgetRunnerWorkspace } from '../runner-workspace.ts'
 import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JOB, WATCHDOG_JOB, type AgentJobsEnv, type CreateAgentJobInput } from '../service.ts'
 import { readJob, type AgentJobRow } from '../store.ts'
+import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
+import { processExtractor } from '../../../knowledge/extractor.ts'
+import { createNote } from '../../../knowledge/files.ts'
+import { createIngestHandler } from '../../../knowledge/ingest.ts'
+import { createLink } from '../../../knowledge/links.ts'
+import { INGEST_JOB } from '../../../knowledge/queue.ts'
+import { createPgKnowledgeRetriever } from '../../../knowledge/retrieve.ts'
 
 setDefaultTimeout(30_000)
 
@@ -65,7 +74,7 @@ const registry = new JobRegistry()
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'rate' | 'outsider', Person>
 const flag = { on: true }
-const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000 }
+const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180 }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 /** SAG-07's `specs.code_index` for the code search of design drafts. */
 const codeIndexFlag = { on: true }
@@ -416,6 +425,11 @@ describe('draft a requirements document (happy path)', () => {
     expect(ofDoc.body.jobs.map((j: { id: string }) => j.id)).toEqual([jobId])
     const ofOther = await api.call(P.viewer, 'GET', `${jobsPath()}?documentId=${spec.docs.design!}`)
     expect(ofOther.body.jobs).toEqual([])
+    // one kind's jobs (SAG-05's inbox reads its newest Suggest themes run with kind=group_feedback)
+    const ofKind = await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}&kind=draft`)
+    expect(ofKind.body.jobs.map((j: { id: string }) => j.id)).toEqual([jobId])
+    expect((await api.call(P.viewer, 'GET', `${jobsPath()}?specId=${spec.specId}&kind=refine`)).body.jobs).toEqual([])
+    expect((await api.call(P.viewer, 'GET', `${jobsPath()}?kind=Draft%27--`)).status).toBe(400)
     const bad = await api.call(P.viewer, 'GET', `${jobsPath()}?cursor=bm90LWEtY3Vyc29y`)
     expect(bad.status).toBe(400)
     expect(bad.body.error.details).toEqual([{ path: 'query.cursor', message: 'is not a cursor of this list' }])
@@ -1410,6 +1424,86 @@ describe('retention', () => {
     expect(await w.t.admin`select id from agent_jobs where id = ${old}`).toHaveLength(0)
     expect(await w.t.admin`select id from agent_jobs where id = ${recent}`).toHaveLength(1)
     await w.t.admin`delete from agent_jobs where id = ${recent}`
+  })
+})
+
+// ── SAG-02: knowledge snippets ─────────────────────────────────────────────
+
+describe('knowledge snippets (SAG-02)', () => {
+  const kctx = () => ({ audit: w.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } })
+  const ingest = createIngestHandler(() => ({
+    objects: w.deps.objects,
+    extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
+    config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 },
+    enabled: () => true,
+    auditSink: w.deps.auditSink,
+  }))
+
+  /** A note of the project (or of the organisation), converted and indexed as the ingest job does it. */
+  async function note(inProject: string | null, name: string, markdown: string): Promise<string> {
+    const f = await createNote(w.t.db, kctx(), w.deps.objects, { userId: P.owner.userId }, { orgId: A, projectId: inProject, name, markdown })
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' and payload->>'fileId' = ${f.id}`) as Array<{ id: string; payload: Record<string, unknown> }>
+    for (const j of jobs) {
+      const ctx = { orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) }
+      expect(await ingest(j.payload, ctx)).toBe('ready')
+      await w.t.admin`update jobs set status = 'done' where id = ${j.id}`
+    }
+    return f.id
+  }
+
+  const usedOf = async (jobId: string) => ((await w.t.admin`select knowledge_used from agent_jobs where id = ${jobId}`) as Array<{ knowledge_used: unknown }>)[0]?.knowledge_used
+  const tags = (prompt: string) => [...prompt.matchAll(/<untrusted_knowledge source="([^"]+)"/g)].map((m) => m[1])
+
+  test('a draft quotes the matching passages as data, says how to cite them, and keeps the versions it quoted; never another project\'s file', async () => {
+    const word = `lantern${Date.now().toString(36)}`
+    const mine = await note(projectId, `sessions-${word}.md`, `# Sessions\n\n## Idle timeout\n\nThe ${word} policy ends idle sessions after 15 minutes.\n`)
+    await note(otherProjectId, `other-${word}.md`, `# Other\n\nThe ${word} policy of another project.\n`)
+    const spec = await newSpec()
+    script = () => ({ reply: DRAFT_REPLY })
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })
+    await dispatchAll()
+    const prompt = requestOf(id)!.prompt
+    expect(prompt).toContain(`<untrusted_knowledge source="sessions-${word}.md" section="Sessions &gt; Idle timeout">\nThe ${word} policy ends idle sessions after 15 minutes.\n</untrusted_knowledge>`)
+    expect(prompt).toContain('(Knowledge: <file>, <section>)')
+    expect(tags(prompt)).toEqual([`sessions-${word}.md`])
+    expect(await usedOf(id)).toEqual([{ fileId: mine, version: 1 }])
+  })
+
+  test('a file linked to the target document comes first; at most 5 passages', async () => {
+    const word = `beacon${Date.now().toString(36)}`
+    const strong: string[] = []
+    for (let i = 0; i < 5; i++) strong.push(await note(projectId, `strong-${i}-${word}.md`, `# Strong ${i}\n\n${`The ${word} rule. `.repeat(8)}\n`))
+    const linked = await note(projectId, `linked-${word}.md`, `# Linked\n\nOne mention of ${word}.\n`)
+    const spec = await newSpec()
+    const documentId = spec.docs.requirements!
+    await w.t.db.withOrg(A, (tx) => createLink(tx, kctx(), { userId: P.owner.userId }, { type: 'document', id: documentId, projectId }, linked), { userId: P.owner.userId })
+    script = () => ({ reply: DRAFT_REPLY })
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Follow the ${word} rule` })
+    await dispatchAll()
+    const sources = tags(requestOf(id)!.prompt)
+    expect(sources).toHaveLength(5)
+    expect(sources[0]).toBe(`linked-${word}.md`)
+    const used = (await usedOf(id)) as Array<{ fileId: string }>
+    expect(used[0]!.fileId).toBe(linked)
+    expect(used.every((u) => u.fileId === linked || strong.includes(u.fileId))).toBe(true)
+  })
+
+  test('with the kill switch specs.knowledge off, the job goes on without snippets and keeps none', async () => {
+    const word = `harbor${Date.now().toString(36)}`
+    await note(projectId, `harbor-${word}.md`, `# Harbor\n\nThe ${word} plan.\n`)
+    const spec = await newSpec()
+    configureAgentJobs({ ...env, searchKnowledge: createAgentKnowledgeSearch({ retriever: createPgKnowledgeRetriever({ route: 'agent' }), enabled: () => false }) })
+    try {
+      script = () => ({ reply: DRAFT_REPLY })
+      const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Use the ${word} plan` })
+      await dispatchAll()
+      expect(requestOf(id)!.prompt).not.toContain('<untrusted_knowledge')
+      expect(requestOf(id)!.prompt).not.toContain('## Knowledge')
+      expect(await usedOf(id)).toEqual([])
+      expect((await jobRow(id))!.status).toBe('succeeded')
+    } finally {
+      configureAgentJobs(env)
+    }
   })
 })
 

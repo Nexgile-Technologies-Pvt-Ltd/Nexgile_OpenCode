@@ -241,13 +241,32 @@ whether it closed for being idle). Never a path, a query, a header or a body.
 id>` and the gateway container of the same name from the runner image (uid 10001, read-only root, no
 capability, `no-new-privileges`, 256 MiB, 128 processes, one CPU). It starts the gateway on the provider's
 network, which gives it its route out, then connects it to the internal network, and adds `platformUrl`'s
-`host:port` to the allow-list. It reuses a running gateway, starts a stopped one again, and refuses any
-`NEXGILE_ENV` but `development`. `stopWorkspaceEgress()` removes the gateway and the network.
+`host:port` to the allow-list. It reuses a running gateway, starts a stopped one again, replaces one made with
+another allow-list, relays or image (the gateway reads them only at start; the internal network stays), and
+refuses any `NEXGILE_ENV` but `development`. `stopWorkspaceEgress()` removes the gateway and the network.
 
 Docker publishes no port of a container that is only on an `--internal` network (Engine 29.9.3 shows
 `"9100/tcp": null`), so the runner's RPC and health ports are published on the gateway and relayed to the
-runner by its container name (`NEXGILE_EGRESS_RELAYS`, entries `<port>=<host>:<port>`). PLT-07's provider
-calls these through its `registerDockerEgress` hook, which comes with PLT-07.
+runner by its container name (`NEXGILE_EGRESS_RELAYS`, entries `<port>=<host>:<port>`). A host port of 0
+lets Docker pick a free one; `workspaceEgressPorts()` reads the ports a running gateway publishes (null when it
+has none).
+
+**Wiring.** platform-api's `wireDockerEgress()` (`apps/platform-api/src/modules/runners/providers/
+docker-egress-wiring.ts`) registers these with PLT-07's provider (`registerDockerEgress`) at start, before the
+reconciler's first pass, when `RUNNER_PROVIDER` is `docker` and `NEXGILE_ENV` is `development`, and logs
+`runner_docker_egress_registered` once. It imports `docker-egress.ts` from `RUNNER_DOCKER_SECURITY_DIR` at run
+time, so no other provider, environment or image loads it, and a folder without it stops the start. For each
+workspace it creates `RUNNER_DOCKER_NETWORK` when missing, starts the gateway with the runner's 9100 and 9101
+published on 127.0.0.1 at ports Docker picks, and reads those ports again on each `status`, so a gateway that
+outlived a restart of platform-api is still found. The gateway's list is the runner's plus the stack's model
+address (`host.docker.internal:4120`, the development entries of platform-api's `DEV_ENDPOINT_HOSTS`), which
+the runner itself calls; the runner's own list, which commands in its sandbox use, does not get it. A stopped
+workspace keeps its gateway; a start reuses it, or replaces it when the organisation's egress hosts changed.
+Checked on OPS-01's stack in provider mode (`NEXGILE_DEV_RUNNERS=provider bun run cloud:dev`, Docker Engine
+29.9.3, 3 December 2026): a new workspace was running in about 7 s with its runner only on
+`nexgile-egress-<workspace>`, the stack's model and its browser's network through the gateway, and nothing of it
+left 1 to 3 s after the delete; without the call the runner was on `nexgile-runners` and reached `example.com`
+directly. The web app's DeepSeek Browser panel test passed on those runners.
 
 From a runner on the internal network without the proxy, `__tests__/docker-egress.test.ts` sees the host on
 both bridges, `1.1.1.1:443` and `169.254.169.254:80` refuse the connection (`ECONNREFUSED`), and a DNS lookup

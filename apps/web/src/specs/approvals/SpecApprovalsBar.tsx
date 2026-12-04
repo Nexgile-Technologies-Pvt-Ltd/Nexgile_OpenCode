@@ -2,7 +2,8 @@
  * The workflow bar on the spec page with its dialogs (SPC-07 step 9): reads the spec's approvals (`useSpecApprovals`,
  * shared with the Approvals panel), opens Approve, Finish approval, Withdraw, Reopen, Request review or the approval
  * policy for the step chosen, and after an action reads the approvals and the spec again (the page's phase line, the
- * lock and the banner follow). Someone else's approval, reopen, suggestion or comment (SPC-02's project event stream)
+ * lock and the banner follow). Opening Approve reads the approvals again too, and the dialog follows that read: typing
+ * moves the document's revision, and no project event says so. Someone else's approval, reopen, suggestion or comment (SPC-02's project event stream)
  * reads the approvals again too. A failed read shows its sentence with Retry; the rest of the page works without it.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -93,10 +94,13 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
         hrefOf={hrefOf}
         busy={open ? 'dialog' : null}
         formatDate={formatDate}
-        onAction={(action, step) => setOpen({ action, step })}
+        onAction={(action, step) => {
+          setOpen({ action, step })
+          if (action === 'approve') void reload()
+        }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} step={open.step} policy={approvals.policy} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '').find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} onClose={() => setOpen(null)} onDone={done} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, ''), open.step)} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={done} />}

@@ -1,0 +1,107 @@
+/**
+ * SAG-09 step 8: an answer as the page reads it. Markdown never becomes HTML, an image is never loaded (its alt text
+ * shows), a link shows its address and only http, https and mailto become links; citations become chips at their
+ * markers, and a code citation is a link only to an http(s) address without `..`; while an answer streams its raw
+ * markers and its proposals block are hidden; the live region gets whole sentences.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { AgentChatCitation } from '@nexgile/platform-client'
+import { render } from '../../../__tests__/fixtures'
+import { AnswerMarkdown } from '../AnswerMarkdown'
+import { answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText } from '../answer'
+
+const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
+const SPEC = '01a2273d-97a2-7000-9e62-0000000000c1'
+const FILE = '01a2273d-97a2-7000-9e62-0000000000f1'
+const place = { orgSlug: 'acme', projectKey: 'AGT' }
+
+const doc = (over: Partial<Extract<AgentChatCitation, { kind: 'doc' }>> = {}): AgentChatCitation => ({
+  kind: 'doc',
+  marker: `[doc:${DOC}#requirement-1-two-steps]`,
+  documentId: DOC,
+  blockId: 'requirement-1-two-steps',
+  specId: SPEC,
+  specName: 'Sign-in',
+  specSlug: 'sign-in',
+  documentKind: 'requirements',
+  title: 'Requirements',
+  ...over,
+})
+const kb: AgentChatCitation = { kind: 'kb', marker: `[kb:${FILE}#lockout]`, fileId: FILE, section: 'Lockout', title: 'Security handbook' }
+const code = (url: string, path = 'src/lock.ts'): AgentChatCitation => ({ kind: 'code', marker: `[code:acme/app/${path}:12]`, repository: 'acme/app', path, line: 12, url })
+
+describe('the Markdown of an answer', () => {
+  test('raw HTML is text, an image is its alt text and never an <img>, a script never runs', () => {
+    const html = render(createElement(AnswerMarkdown, { text: 'Hi <img src=x onerror=alert(1)> <script>alert(2)</script>\n\n![secret data](https://attacker.example/p?q=secret)', citations: [], place }))
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('attacker.example')
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    expect(html).toContain('data-answer-image="">secret data</span>')
+  })
+
+  test('a link shows its full address and opens in a new tab with noopener noreferrer; javascript: is text', () => {
+    const html = render(createElement(AnswerMarkdown, { text: 'See [the docs](https://docs.example/a) and [this](javascript:alert(1)).', citations: [], place }))
+    expect(html).toContain('<a href="https://docs.example/a" target="_blank" rel="noopener noreferrer"')
+    expect(html).toContain('(https://docs.example/a)')
+    expect(html).not.toContain('javascript:')
+    expect(html).toContain('data-answer-unsafe-link="">this</span>')
+  })
+
+  test('headings, lists and code blocks', () => {
+    expect(answerBlocks('## Lockout\n\n- one\n- two\n\n```\nx\n```').map((b) => b.type)).toEqual(['heading', 'list', 'code'])
+    const html = render(createElement(AnswerMarkdown, { text: '## Lockout', citations: [], place }))
+    expect(html).toContain('role="heading" aria-level="5"')
+  })
+})
+
+describe('citations', () => {
+  test('each marker becomes a chip where it stands, bold text included; an unknown marker is plain text', () => {
+    const blocks = answerBlocks(`The code is asked after the password ${doc().marker}. **Locked ${kb.marker}** after five tries.`, [doc(), kb])
+    expect(blocks).toHaveLength(1)
+    const parts = (blocks[0] as { content: Array<{ type: string; index?: number }> }).content
+    expect(parts.filter((p) => p.type === 'citation').map((p) => p.index)).toEqual([0, 1])
+    expect(JSON.stringify(parts)).not.toContain('\u0000')
+  })
+
+  test('a NUL typed in the answer is never read as a citation', () => {
+    const parts = (answerBlocks('a \u00000\u0000 b', [doc()])[0] as { content: Array<{ type: string }> }).content
+    expect(parts.some((p) => p.type === 'citation')).toBe(false)
+  })
+
+  test('a doc chip leads to the document at the heading; a project document by its name; a kb chip to the knowledge page', () => {
+    expect(citationHref(doc(), place)).toBe('/o/acme/specs/AGT/s/sign-in/requirements#requirement-1-two-steps')
+    expect(citationHref(doc({ specId: null, specName: null, specSlug: null, documentKind: 'product', documentName: 'product', title: 'Product' }), place)).toBe('/o/acme/specs/AGT/product/product#requirement-1-two-steps')
+    expect(citationHref(doc({ specSlug: null, documentName: null }), place)).toBeNull()
+    expect(citationHref(doc(), null)).toBeNull()
+    expect(citationHref(kb, place)).toBe('/o/acme/specs/AGT/knowledge')
+    expect(citationLabel(doc())).toBe('Sign-in › Requirements › requirement-1-two-steps')
+    expect(citationLabel(kb)).toBe('Security handbook › Lockout')
+  })
+
+  test('a code chip is a link only to an http(s) address without ..', () => {
+    expect(citationHref(code('https://github.com/acme/app/blob/abc/src/lock.ts#L12'), place)).toBe('https://github.com/acme/app/blob/abc/src/lock.ts#L12')
+    expect(citationHref(code('https://github.com/acme/app/blob/abc/../x', '../x'), place)).toBeNull()
+    expect(citationHref(code('javascript:alert(1)'), place)).toBeNull()
+    expect(citationLabel(code('https://github.com/acme/app/blob/abc/src/lock.ts#L12'))).toBe('acme/app/src/lock.ts:12')
+    const html = render(createElement(AnswerMarkdown, { text: `Here ${code('https://github.com/acme/app/blob/abc/src/lock.ts#L12').marker}.`, citations: [code('https://github.com/acme/app/blob/abc/src/lock.ts#L12')], place }))
+    expect(html).toContain('href="https://github.com/acme/app/blob/abc/src/lock.ts#L12"')
+    expect(html).toContain('rel="noopener noreferrer"')
+  })
+})
+
+describe('a streaming answer', () => {
+  test('its raw markers, a marker still arriving and its proposals block are hidden', () => {
+    expect(visibleAnswerText(`Two steps [doc:${DOC}#a] then [kb:x`, true)).toBe('Two steps then ')
+    expect(visibleAnswerText('Done.\n\n```json\n{"proposals": [', true)).toBe('Done.')
+    expect(visibleAnswerText(`Kept [doc:${DOC}#a]`, false)).toBe(`Kept [doc:${DOC}#a]`)
+  })
+
+  test('the live region gets whole sentences only, and the rest once the answer ended', () => {
+    expect(sentencesOf('The code is asked. It locks after five', false)).toEqual(['The code is asked.'])
+    expect(sentencesOf('It lasts 1.', false)).toEqual([])
+    expect(sentencesOf('It lasts 1.5 minutes. Then', true)).toEqual(['It lasts 1.5 minutes.', 'Then'])
+    expect(sentencesOf('## Lockout\n\n**Five** tries. ![x](https://a.example/i)', true)).toEqual(['Lockout Five tries.', 'x'])
+  })
+})

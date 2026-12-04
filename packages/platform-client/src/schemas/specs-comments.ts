@@ -19,6 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ATTACHMENT_LIMITS, AttachmentSummary } from './specs-attachments.ts'
 import { SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_SOURCES } from './specs-suggestions.ts'
 
 export const COMMENT_SOURCES = SUGGESTION_SOURCES
@@ -104,6 +105,8 @@ export const SpecComment = z.strictObject({
   editedAt: Timestamp.nullable(),
   deletedAt: Timestamp.nullable(),
   createdAt: Timestamp,
+  /** Its ready attachments, oldest first (SPC-17; none once the comment is deleted). */
+  attachments: z.array(AttachmentSummary).max(ATTACHMENT_LIMITS.perComment),
 })
 export type SpecComment = z.infer<typeof SpecComment>
 

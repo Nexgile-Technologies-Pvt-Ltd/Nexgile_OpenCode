@@ -31,6 +31,7 @@ export function comment(extra: Partial<SpecComment> = {}): SpecComment {
     editedAt: null,
     deletedAt: null,
     createdAt: '2026-12-02T10:00:00.000Z',
+    attachments: [],
     ...extra,
   }
 }

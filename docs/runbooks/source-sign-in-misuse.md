@@ -1,3 +1,8 @@
+---
+owner: WEB-16
+last_reviewed: 2026-12-01
+alerts: [SourceSignInMisuse]
+---
 # Source sign-in links misused
 
 Status: Draft (WEB-16, #442). Alert: `SourceSignInMisuse` (ticket), in `infra/observability/alerts/sources.yaml`. How

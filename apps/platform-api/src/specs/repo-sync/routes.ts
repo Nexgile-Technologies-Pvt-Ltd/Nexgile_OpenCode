@@ -32,7 +32,7 @@ type R = typeof SPECS_REPO_ROUTES
 const ARCHIVES: readonly RateLimitRule[] = [READS, { key: 'user', limit: 60, windowSeconds: 3600 }]
 
 /** GitHub through PLT-05's installation tokens of `permissionSet`, narrowed to the repository, asked per call site and never stored. */
-function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
+export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: ConnectedRepository) => GitHostClient {
   return (orgId, repo) => {
     const { tokens } = deps.git.requireApp()
     const token: TokenSource = async ({ fresh }) => {
@@ -58,6 +58,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     logger: deps.logger,
     metrics: { exports: m.specsRepoExports, duration: m.specsRepoExportSeconds },
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
+    objects: deps.objects,
   }
 }
 
@@ -76,11 +77,12 @@ export function importEnv(deps: AppDeps, ctx: RequestContext): ImportEnv {
     importFiles: m.specsRepoImportFiles,
     conflicts: m.specsRepoConflicts,
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
+    objects: deps.objects,
   }
 }
 
 export function archiveEnv(deps: AppDeps): ArchiveEnv {
-  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) } }
+  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, objects: deps.objects }
 }
 
 export function repoSyncHandlers(deps: AppDeps): Handlers<R> {

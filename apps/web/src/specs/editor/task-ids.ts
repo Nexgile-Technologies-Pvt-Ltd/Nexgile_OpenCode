@@ -1,6 +1,9 @@
 /**
  * Task lines as people edit them (SPC-03 step 5), on SPC-15's schema and its task reader:
  *
+ * - `- [ ]` and a space at the start of a top-level line makes it a task line with the next free top-level id
+ *   (`startTaskAt`; the line may already be a one-item bullet list, as typing `- ` makes it), so the first task of an
+ *   empty `tasks.md` can be typed.
  * - Enter in a task line opens a sibling with the next free id at that level (`insertTask`); the text after the
  *   cursor moves into it. No other task is renumbered.
  * - Tab makes a task the last sub-task of the task before it, Shift+Tab makes the last sub-task of a task its next
@@ -86,6 +89,59 @@ export function enterInTask(state: EditorState, dispatch: Dispatch): boolean {
   const start = inserted.pos + 1
   if (moved.size > 0) tr.insert(start, moved)
   tr.setSelection(TextSelection.create(tr.doc, start))
+  dispatch(tr.scrollIntoView())
+  return true
+}
+
+/** What starts a task: `- [ ]` (or `*`, `+`) as the whole text before the cursor of a paragraph, then a space. */
+const TASK_START = /^[-*+] \[ \]$/
+/** The same in a bullet list's item: typing `- ` first made the line a bullet list (the editor's list input rule). */
+const TASK_START_IN_BULLET = /^\[ \]$/
+
+/**
+ * A space typed right after `- [ ]` at the start of a top-level line of a tasks document (in Editing): the line becomes
+ * a pending task line with the next free top-level id, its text after the cursor the title, in the task list just before
+ * it when there is one, else in a new list. The line is a top-level paragraph, or, since typing `- ` turns a line into a
+ * bullet list first, a bullet list of that one item whose text starts with `[ ]`. This is how the first task of an empty
+ * `tasks.md` is typed; Enter then opens the next ones. False otherwise (the space is typed as usual).
+ */
+export function startTaskAt(state: EditorState, dispatch: Dispatch, from: number, to: number, text: string): boolean {
+  if (text !== ' ' || from !== to) return false
+  const listType = state.schema.nodes[N.specTaskList]
+  const itemType = state.schema.nodes[N.specTaskItem]
+  if (!listType || !itemType) return false
+  const $from = state.doc.resolve(from)
+  const paragraph = $from.parent
+  if (paragraph.type.name !== N.paragraph) return false
+  // the line: a top-level paragraph, or a top-level bullet list whose one item holds only this paragraph
+  const inBullet = $from.depth === 3
+    && $from.node(1).type.name === N.bulletList && $from.node(1).childCount === 1
+    && $from.node(2).type.name === N.listItem && $from.node(2).childCount === 1
+  if ($from.depth !== 1 && !inBullet) return false
+  const before = paragraph.cut(0, $from.parentOffset)
+  // plain text only: a marked or linked `- [ ]` is the person's text
+  let plain = true
+  before.forEach(child => { if (!child.isText || child.marks.length > 0) plain = false })
+  if (!plain || !(inBullet ? TASK_START_IN_BULLET : TASK_START).test(before.textContent)) return false
+  if (!dispatch) return true
+  const id = nextFreeTaskId(readSpecTasks(state.doc), null)
+  const item = itemType.create({ state: ' ', id }, paragraph.content.cut($from.parentOffset))
+  const start = $from.before(1)
+  const end = $from.after(1)
+  const index = $from.index(0)
+  const previous = index > 0 ? state.doc.child(index - 1) : null
+  const tr = state.tr
+  let caret: number
+  if (previous?.type === listType) {
+    // the end of the list just before it: its closing token is at `start - 1`
+    tr.delete(start, end)
+    tr.insert(start - 1, item)
+    caret = start
+  } else {
+    tr.replaceWith(start, end, listType.create(null, item))
+    caret = start + 2
+  }
+  tr.setSelection(TextSelection.create(tr.doc, caret))
   dispatch(tr.scrollIntoView())
   return true
 }

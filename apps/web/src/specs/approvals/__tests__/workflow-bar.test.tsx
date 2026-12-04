@@ -10,7 +10,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, historyOf, statusWords, stepsOf, stepWords } from '../model'
+import { approvalProblem, approveRevision, historyOf, statusWords, stepsOf, stepWords } from '../model'
 import { alsoReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
@@ -171,6 +171,14 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 409, code: 'phase_approved' }).key).toBe('specs.approvals.errors.phaseApproved')
     expect(approvalProblem({ status: 403, code: 'forbidden' })).toMatchObject({ key: 'specs.project.errors.forbidden', notAllowed: true })
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })
+  })
+
+  test('the revision it approves: the latest read of the document (taken again as it opens), else the one a stale refusal named', () => {
+    // typed text moved the document from 7 to 9; the read as the dialog opens says 9
+    expect(approveRevision(9, undefined)).toBe(9)
+    // a refusal named 10 (typed while the dialog was open): approving again approves 10, whatever the last read said
+    expect(approveRevision(9, 10)).toBe(10)
+    expect(approveRevision(null, undefined)).toBeNull()
   })
 })
 

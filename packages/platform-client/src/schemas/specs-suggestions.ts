@@ -81,10 +81,12 @@ export type SuggestionAnchorInput = z.infer<typeof SuggestionAnchorInput>
 
 /**
  * What the source of a suggestion is, for its badge: the agent run and model (SAG-01), the automation and its run
- * (SAG-04), the MCP client (HND-01), the API token (PLT-14). Empty for a person.
+ * (SAG-04), the MCP client (HND-01), the API token (PLT-14), the drift check (SAG-06). Empty for a person.
  */
 export const SuggestionSourceRef = z.strictObject({
   agentRunId: z.string().max(100).optional(),
+  /** SAG-09: the Ask the agent chat a person applied the suggestion from (`source: 'agent'`). */
+  agentChatId: z.string().max(100).optional(),
   model: z.string().max(100).optional(),
   automationId: z.string().max(100).optional(),
   automationName: z.string().max(200).optional(),
@@ -93,6 +95,11 @@ export const SuggestionSourceRef = z.strictObject({
   clientVersion: z.string().max(50).optional(),
   tokenId: z.string().max(100).optional(),
   tokenName: z.string().max(200).optional(),
+  /** SAG-06: the drift check behind an `automation` suggestion, and its pull request (shown "Drift check on #<n>"). */
+  driftCheckId: z.string().max(100).optional(),
+  prRepository: z.string().max(200).optional(),
+  prNumber: z.string().max(20).optional(),
+  headSha: z.string().max(64).optional(),
 })
 export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
 

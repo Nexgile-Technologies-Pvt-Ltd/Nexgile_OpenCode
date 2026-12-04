@@ -44,4 +44,5 @@ lists that cloud in place of AWS for hosting, and its own email service in place
 2. The row says what the provider receives, matching the inventory's categories, where it processes it and the date it
    was added; a provider that is replaced keeps its row with the date it was removed until the notice period of the
    terms (OPS-14) has passed.
-3. OPS-14 republishes the public list from this page.
+3. OPS-14 republishes the public list from this page, and a new provider's notice goes to the email list of changes at
+   least 30 days before it starts (`bun run admin subprocessors notify`, [publishing.md](../legal/publishing.md#the-subprocessor-list)).

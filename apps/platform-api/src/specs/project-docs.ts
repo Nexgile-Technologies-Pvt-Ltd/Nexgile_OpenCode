@@ -12,11 +12,26 @@
  *   `registerExportedDocumentCheck`, and a rename is then 409 `name_locked`.
  * - Every change is recorded with `recordSpecsEvent` (`specs.project_document.created|renamed|deleted`): ids, kinds
  *   and field names, never a name, title or text.
+ * - SPC-09: create, update and delete also take system design documents (`kind: 'system_design'`): a scope and its
+ *   template, an export path (checked with SPC-13's path rules, unique per repository: design-docs/export-path.ts) and
+ *   a connected repository. Once exported, the path and repository are fixed (409 `export_path_locked`). Their events
+ *   are `specs.design_document.created|updated|deleted` and `specs.design_document.export_path_changed`; when the
+ *   document's file appears at or leaves a path, the project's links to it follow (design-docs/store.ts).
  */
 import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
-import { type ProjectDocKindName, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
+import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
 import { bodyOfMarkdown, frontMatterOfMarkdown, frontMatterProblem } from '@nexgile/spec-editor/front-matter'
-import { MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT, newProjectDocMarkdown, STARTER_PROJECT_DOCS, starterProjectDoc, steeringPromptChars } from '@nexgile/spec-model/project-docs'
+import {
+  defaultDesignExportPath,
+  MAX_DESIGN_DOCS_PER_PROJECT,
+  MAX_PROJECT_DOC_BYTES,
+  MAX_PROJECT_DOCS_PER_PROJECT,
+  newDesignDocMarkdown,
+  newProjectDocMarkdown,
+  STARTER_PROJECT_DOCS,
+  starterProjectDoc,
+  steeringPromptChars,
+} from '@nexgile/spec-model/project-docs'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -25,10 +40,17 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exportPathTakenError, type DesignRoots } from './design-docs/export-path.ts'
+import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
-import { DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
+
+/** A project document's row with SPC-09's system design fields (null on product and steering documents). */
+export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; exportPath: string | null; repositoryId: string | null }
+
+const PROJECT_DOC_COLUMNS = (tx: OrgTx) => tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", export_path as "exportPath", repository_id as "repositoryId"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
@@ -62,7 +84,7 @@ const INCLUSION_LINE = /^inclusion:[ \t]*["']?(always|fileMatch|manual|auto)["']
 const chars = (text: string) => [...text].length
 
 /** What the list answers for a document: its fields as the desktop reads them, never its text. */
-export function projectDocSummary(d: SpecDocumentRow) {
+export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
   const raw = frontMatterOfMarkdown(d.markdown)
   const problem = frontMatterProblem(raw)
   let frontMatter: { inclusion: 'always' | 'fileMatch' | 'manual' | 'auto'; fileMatchPattern: string[] | null; description: string | null; name: string | null; complex: boolean }
@@ -85,7 +107,7 @@ export function projectDocSummary(d: SpecDocumentRow) {
   return {
     id: d.id,
     projectId: d.projectId,
-    kind: d.kind as ProjectDocKindName,
+    kind: d.kind as ProjectDocumentSummary['kind'],
     name: d.name ?? '',
     title: d.title,
     revision: d.revision,
@@ -93,6 +115,10 @@ export function projectDocSummary(d: SpecDocumentRow) {
     promptChars: steeringPromptChars(body),
     frontMatter,
     lock: d.lock,
+    design:
+      d.kind === 'system_design'
+        ? { scope: d.designScope ?? 'overview', exportPath: d.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, d.name ?? ''), repositoryId: d.repositoryId }
+        : null,
     createdAt: iso(d.createdAt),
     updatedAt: iso(d.updatedAt),
   }
@@ -100,30 +126,31 @@ export function projectDocSummary(d: SpecDocumentRow) {
 
 // ---- reads ----
 
-export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectDocKindName): Promise<SpecDocumentRow[]> {
+/** The product and steering documents of a project, or the documents of one kind (`system_design` too). */
+export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind): Promise<ProjectDocRow[]> {
   const kinds = kind ? [kind] : [...PROJECT_DOC_KIND_LIST]
-  return tx.named('specs.project_docs.list')<SpecDocumentRow>`
-    select ${DOCUMENT_COLUMNS(tx)} from spec_documents
+  return tx.named('specs.project_docs.list')<ProjectDocRow>`
+    select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents
     where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and deleted_at is null and kind = any(${`{${kinds.join(',')}}`}::text[])
     order by case kind when 'steering' then 0 else 1 end, name`
 }
 
 /**
- * A live product or steering document; 404 when it does not exist, 409 for a spec's document. With `lock`, the
- * project's row is locked first (as every create of the project locks it), then the document's.
+ * A live product, steering or system design document; 404 when it does not exist, 409 for a spec's document. With
+ * `lock`, the project's row is locked first (as every create of the project locks it), then the document's.
  */
-async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: boolean } = {}): Promise<SpecDocumentRow> {
-  const read = () => tx.named('specs.project_docs.get')<SpecDocumentRow>`
-    select ${DOCUMENT_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null`
+async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: boolean } = {}): Promise<ProjectDocRow> {
+  const read = () => tx.named('specs.project_docs.get')<ProjectDocRow>`
+    select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null`
   let [doc] = await read()
   if (doc && opts.lock) {
     await lockProject(tx, doc.projectId)
-    ;[doc] = await tx.named('specs.project_docs.lock')<SpecDocumentRow>`
-      select ${DOCUMENT_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for update`
+    ;[doc] = await tx.named('specs.project_docs.lock')<ProjectDocRow>`
+      select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for update`
   }
   if (!doc) throw new ApiError('not_found')
-  if (doc.specId !== null || (doc.kind !== 'product' && doc.kind !== 'steering')) {
-    throw new ApiError('conflict', 'Only product and steering documents can be renamed or deleted here.', { details: { reason: 'not_project_document' } })
+  if (doc.specId !== null || (doc.kind !== 'product' && doc.kind !== 'steering' && doc.kind !== 'system_design')) {
+    throw new ApiError('conflict', 'Only product, steering and system design documents can be changed or deleted here.', { details: { reason: 'not_project_document' } })
   }
   return doc
 }
@@ -133,27 +160,40 @@ async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: b
 const nameTaken = (name: string) => new ApiError('name_taken', undefined, { details: { name } })
 
 /**
- * Whether a system design document of the project writes the file `<name>.md` into the steering folder. SPC-09 stores
- * an `export_path` (default `<steering_root>/design-<name>.md`); until it lands every system design document uses the
- * default. Deleted ones count too, as the unique index of migration 0045 counts them, so a restore never clashes.
+ * Whether a system design document of the project writes the file `<name>.md` into the steering folder of its
+ * repository (its `export_path`, SPC-09; `<steering_root>/design-<x>.md` for a row without one). Deleted ones count
+ * too, as the unique index of migration 0045 counts them, so a restore never clashes.
  */
 async function systemDesignExportTaken(tx: OrgTx, projectId: string, name: string): Promise<boolean> {
-  if (!name.startsWith('design-')) return false
   const rows = await tx.named('specs.project_docs.design_export')`
-    select 1 from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and name = ${name.slice('design-'.length)} limit 1`
+    select 1 from spec_documents d
+    left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+    where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.spec_id is null and d.kind = 'system_design'
+      and coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md')
+        in (coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/' || ${name} || '.md',
+            (select p.steering_root || '/' || ${name} || '.md' from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by p.created_at, p.id limit 1))
+    limit 1`
   return rows.length > 0
 }
 
-/** The project's live product and steering documents, and all of its live documents (SPC-01's limit). */
-async function documentCounts(tx: OrgTx, projectId: string): Promise<{ projectDocs: number; documents: number }> {
-  const [counts] = await tx.named('specs.project_docs.counts')<{ projectDocs: number; documents: number }>`
-    select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
-           (${liveDocumentCount(tx, projectId)}) as documents`
-  return counts as { projectDocs: number; documents: number }
+interface DocumentCounts {
+  projectDocs: number
+  designDocs: number
+  documents: number
 }
 
-function checkRoom(ctx: SpecsContext, counts: { projectDocs: number; documents: number }, adding: number): void {
-  if (counts.projectDocs + adding > MAX_PROJECT_DOCS_PER_PROJECT) throw limitReached(ctx, 'project_documents_per_project', MAX_PROJECT_DOCS_PER_PROJECT)
+/** The project's live product and steering documents, its live system design documents, and all of its live documents (SPC-01's limit). */
+async function documentCounts(tx: OrgTx, projectId: string): Promise<DocumentCounts> {
+  const [counts] = await tx.named('specs.project_docs.counts')<DocumentCounts>`
+    select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
+           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null) as "designDocs",
+           (${liveDocumentCount(tx, projectId)}) as documents`
+  return counts as DocumentCounts
+}
+
+function checkRoom(ctx: SpecsContext, counts: DocumentCounts, adding: number, kind: 'project' | 'design' = 'project'): void {
+  if (kind === 'project' && counts.projectDocs + adding > MAX_PROJECT_DOCS_PER_PROJECT) throw limitReached(ctx, 'project_documents_per_project', MAX_PROJECT_DOCS_PER_PROJECT)
+  if (kind === 'design' && counts.designDocs + adding > MAX_DESIGN_DOCS_PER_PROJECT) throw limitReached(ctx, 'design_documents_per_project', MAX_DESIGN_DOCS_PER_PROJECT)
   if (counts.documents + adding > ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
 }
 
@@ -163,51 +203,99 @@ async function lockProject(tx: OrgTx, projectId: string): Promise<void> {
 
 // ---- changes ----
 
-export interface CreateProjectDocInput {
+export interface CreateSteeringDocInput {
   kind: ProjectDocKindName
   name: string
   title: string
   template?: string
 }
 
+export interface CreateDesignDocInput {
+  kind: 'system_design'
+  name: string
+  title: string
+  scope: DesignScopeName
+  exportPath?: string
+  repositoryId?: string
+}
+
+export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput
+
+/** A system design document's resolved place: its repository's roots and its export path. */
+interface DesignPlace {
+  roots: DesignRoots
+  exportPath: string
+}
+
 /** Inserts one document and its first `auto` version; null when a unique index refused the name. */
-async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date): Promise<SpecDocumentRow | null> {
-  const markdown = newProjectDocMarkdown(input.kind, input.title, input.template)
+async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace): Promise<ProjectDocRow | null> {
+  const design = input.kind === 'system_design' ? input : null
+  const markdown = design ? newDesignDocMarkdown(design.scope, input.title) : newProjectDocMarkdown(input.kind as ProjectDocKindName, input.title, (input as CreateSteeringDocInput).template)
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
   const id = Bun.randomUUIDv7()
-  const [doc] = await tx.named('specs.project_docs.insert')<SpecDocumentRow>`
-    insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, null, ${input.kind}, ${input.name}, ${input.title}, ${markdown}, ${sha}, ${size}, ${at}, ${at})
+  const [doc] = await tx.named('specs.project_docs.insert')<ProjectDocRow>`
+    insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, design_scope, export_path, repository_id, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, null, ${input.kind}, ${input.name}, ${input.title}, ${markdown}, ${sha}, ${size},
+            ${design?.scope ?? null}, ${place?.exportPath ?? null}, ${place?.roots.repositoryId ?? null}, ${at}, ${at})
     on conflict do nothing
-    returning ${DOCUMENT_COLUMNS(tx)}`
+    returning ${PROJECT_DOC_COLUMNS(tx)}`
   if (!doc) return null
   await tx.named('specs.version.insert')`
     insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
   await recordSpecsEvent(tx, ctx, {
     projectId,
-    verb: 'specs.project_document.created',
+    verb: design ? 'specs.design_document.created' : 'specs.project_document.created',
     objectType: 'spec_document',
     objectId: id,
     documentId: id,
     ...eventActor(actor),
-    data: { project_id: projectId, kind: input.kind, from_template: input.template !== undefined && starterProjectDoc(input.template) !== undefined, size_bytes: size },
+    data: design
+      ? { project_id: projectId, scope: design.scope, repository_id: place?.roots.repositoryId ?? null, default_export_path: design.exportPath === undefined, size_bytes: size }
+      : { project_id: projectId, kind: input.kind as ProjectDocKindName, from_template: (input as CreateSteeringDocInput).template !== undefined && starterProjectDoc((input as CreateSteeringDocInput).template!) !== undefined, size_bytes: size },
     meta: actor.meta,
   })
   return doc
 }
 
-/** Create a product or steering document. 409 `name_taken`, 422 `limit_reached`, 404 for a project that is gone. */
-export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput): Promise<SpecDocumentRow> {
+/**
+ * Where a system design document goes: the repository (the project's first without one; 404 for one that is not the
+ * project's), the export path (default `<steering_root>/design-<name>.md`), checked (422 `path_not_allowed`) and
+ * free (409 `export_path_taken`).
+ */
+async function designPlace(tx: OrgTx, projectId: string, name: string, requested: { exportPath?: string | undefined; repositoryId?: string | null | undefined }, exceptId: string | null): Promise<DesignPlace> {
+  const roots = await designRoots(tx, projectId, requested.repositoryId)
+  const exportPath = exportPathOf(roots, name, requested.exportPath)
+  assertDesignExportPath(exportPath, roots)
+  if (await exportPathTaken(tx, projectId, roots, exportPath, exceptId)) throw exportPathTakenError(exportPath)
+  return { roots, exportPath }
+}
+
+/** Create a project document. 409 `name_taken`, `export_path_taken`; 422 `limit_reached`, `path_not_allowed`; 404 for a project that is gone. */
+export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput): Promise<ProjectDocRow> {
   if (chars(input.title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
   await lockProject(tx, projectId)
-  if (await systemDesignExportTaken(tx, projectId, input.name)) throw nameTaken(input.name)
-  checkRoom(ctx, await documentCounts(tx, projectId), 1)
+  let place: DesignPlace | undefined
+  if (input.kind === 'system_design') {
+    place = await designPlace(tx, projectId, input.name, input, null)
+    checkRoom(ctx, await documentCounts(tx, projectId), 1, 'design')
+  } else {
+    if (await systemDesignExportTaken(tx, projectId, input.name)) throw nameTaken(input.name)
+    checkRoom(ctx, await documentCounts(tx, projectId), 1)
+  }
   const at = new Date(ctx.now())
-  const doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at)
+  let doc: ProjectDocRow | null
+  try {
+    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place)
+  } catch (err) {
+    // 23505 from 0067's index: two documents of one repository and path (checked above under the project lock)
+    if (place && sqlState(err) === '23505') throw exportPathTakenError(place.exportPath)
+    throw err
+  }
   if (!doc) throw nameTaken(input.name)
+  if (place) await documentAtPath(tx, projectId, place.exportPath, doc.id)
   await touchProject(tx, projectId, at)
   return doc
 }
@@ -221,7 +309,7 @@ export async function createStarterSet(tx: OrgTx, ctx: SpecsContext, actor: Spec
   await lockProject(tx, projectId)
   const names = STARTER_PROJECT_DOCS.map((d) => d.name)
   const taken = await tx.named('specs.project_docs.starter_taken')<{ name: string }>`
-    select name from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and name = any(${`{${names.join(',')}}`}::text[])`
+    select name from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and name = any(${`{${names.join(',')}}`}::text[])`
   const takenNames = new Set(taken.map((r) => r.name))
   const missing = STARTER_PROJECT_DOCS.filter((d) => !takenNames.has(d.name))
   if (missing.length === 0) return []
@@ -229,6 +317,7 @@ export async function createStarterSet(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   const created: string[] = []
   for (const doc of missing) {
+    if (await systemDesignExportTaken(tx, projectId, doc.name)) continue
     const row = await insertProjectDoc(tx, ctx, actor, projectId, { kind: doc.kind, name: doc.name, title: doc.title, template: doc.name }, at)
     if (row) created.push(doc.name)
   }
@@ -236,44 +325,95 @@ export async function createStarterSet(tx: OrgTx, ctx: SpecsContext, actor: Spec
   return created
 }
 
-/** Change a document's title or name. 409 `name_taken`, `name_locked` (exported), `conflict` for a spec's document. */
-export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, input: { title?: string; name?: string }): Promise<SpecDocumentRow> {
+export interface UpdateProjectDocInput {
+  title?: string
+  name?: string
+  scope?: DesignScopeName
+  exportPath?: string
+  repositoryId?: string
+}
+
+const notSystemDesign = () => new ApiError('conflict', 'Only a system design document has a scope, an export path and a repository.', { details: { reason: 'not_system_design' } })
+
+/**
+ * Change a document's title or name, and a system design document's scope, export path or repository. 409
+ * `name_taken`, `name_locked` (exported), `export_path_taken`, `export_path_locked` (exported), `conflict` for a
+ * spec's document or design fields on another kind; 422 `path_not_allowed`; 404 for a repository not the project's.
+ */
+export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, input: UpdateProjectDocInput): Promise<ProjectDocRow> {
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
-  const fields: Array<'name' | 'title'> = []
+  const design = doc.kind === 'system_design'
+  if (!design && (input.scope !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
+  const exported = async () => exportedCheck !== null && (await exportedCheck(tx, documentId))
+  const fields: Array<'name' | 'title' | 'scope' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
-    if (exportedCheck && (await exportedCheck(tx, documentId))) throw new ApiError('name_locked')
-    if (await systemDesignExportTaken(tx, doc.projectId, input.name)) throw nameTaken(input.name)
+    if (await exported()) throw new ApiError('name_locked')
+    if (!design && (await systemDesignExportTaken(tx, doc.projectId, input.name))) throw nameTaken(input.name)
     fields.push('name')
   }
   if (input.title !== undefined && input.title !== doc.title) {
     if (chars(input.title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
     fields.push('title')
   }
+  if (input.scope !== undefined && input.scope !== (doc.designScope ?? 'overview')) fields.push('scope')
+  const currentPath = design ? (doc.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, doc.name ?? '')) : null
+  let place: DesignPlace | null = null
+  const repositoryChanged = input.repositoryId !== undefined && input.repositoryId !== doc.repositoryId
+  if (design && (repositoryChanged || (input.exportPath !== undefined && input.exportPath !== currentPath))) {
+    if (await exported()) throw new ApiError('export_path_locked')
+    place = await designPlace(tx, doc.projectId, input.name ?? doc.name ?? '', { exportPath: input.exportPath ?? currentPath ?? undefined, repositoryId: repositoryChanged ? input.repositoryId : doc.repositoryId }, documentId)
+    if (place.exportPath !== currentPath) fields.push('export_path')
+    if (place.roots.repositoryId !== doc.repositoryId) fields.push('repository')
+  }
   if (fields.length === 0) return doc
   const at = new Date(ctx.now())
-  let rows: SpecDocumentRow[]
+  const next = {
+    name: fields.includes('name') ? input.name! : doc.name,
+    title: fields.includes('title') ? input.title! : doc.title,
+    scope: fields.includes('scope') ? input.scope! : doc.designScope,
+    exportPath: place ? place.exportPath : doc.exportPath,
+    repositoryId: place ? place.roots.repositoryId : doc.repositoryId,
+  }
+  let rows: ProjectDocRow[]
   try {
-    rows = await tx.named('specs.project_docs.update')<SpecDocumentRow>`
-      update spec_documents set name = ${fields.includes('name') ? input.name! : doc.name}, title = ${fields.includes('title') ? input.title! : doc.title}, updated_at = ${at}
+    rows = await tx.named('specs.project_docs.update')<ProjectDocRow>`
+      update spec_documents set name = ${next.name}, title = ${next.title}, design_scope = ${next.scope}, export_path = ${next.exportPath}, repository_id = ${next.repositoryId}, updated_at = ${at}
       where id = ${documentId} and org_id = ${tx.orgId}
-      returning ${DOCUMENT_COLUMNS(tx)}`
+      returning ${PROJECT_DOC_COLUMNS(tx)}`
   } catch (err) {
-    // 23505: a unique index refused the name (the request's transaction ends with this error)
-    if (sqlState(err) === '23505') throw nameTaken(input.name ?? '')
+    // 23505: a unique index refused the name or the export path (the request's transaction ends with this error)
+    if (sqlState(err) === '23505') throw place && !fields.includes('name') ? exportPathTakenError(place.exportPath) : nameTaken(input.name ?? '')
     throw err
   }
+  const moved = fields.includes('export_path') || fields.includes('repository')
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,
-    verb: 'specs.project_document.renamed',
+    verb: design ? 'specs.design_document.updated' : 'specs.project_document.renamed',
     objectType: 'spec_document',
     objectId: documentId,
     documentId,
     ...eventActor(actor),
-    data: { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName, fields },
+    data: design ? { project_id: doc.projectId, fields } : { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName, fields: fields as Array<'name' | 'title'> },
     meta: actor.meta,
   })
+  if (moved && place) {
+    await recordSpecsEvent(tx, ctx, {
+      projectId: doc.projectId,
+      verb: 'specs.design_document.export_path_changed',
+      objectType: 'spec_document',
+      objectId: documentId,
+      documentId,
+      ...eventActor(actor),
+      data: { project_id: doc.projectId, repository_id: place.roots.repositoryId, repository_changed: fields.includes('repository') },
+      meta: actor.meta,
+    })
+    // its own links are relative to its file, and the project's links to the old file are no longer to it
+    await documentLeft(tx, documentId)
+    await documentAtPath(tx, doc.projectId, place.exportPath, documentId)
+    await rebuildDocumentLinks(tx, documentId, { force: true })
+  }
   await touchProject(tx, doc.projectId, at)
-  return rows[0] as SpecDocumentRow
+  return rows[0] as ProjectDocRow
 }
 
 /** Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days. */
@@ -281,16 +421,18 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   const at = new Date(ctx.now())
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
+  const design = doc.kind === 'system_design'
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,
-    verb: 'specs.project_document.deleted',
+    verb: design ? 'specs.design_document.deleted' : 'specs.project_document.deleted',
     objectType: 'spec_document',
     objectId: documentId,
     documentId,
     ...eventActor(actor),
-    data: { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName },
+    data: design ? { project_id: doc.projectId, scope: doc.designScope ?? 'overview' } : { project_id: doc.projectId, kind: doc.kind as ProjectDocKindName },
     meta: actor.meta,
   })
+  await documentLeft(tx, documentId)
   // Open editors of the document are closed (their access is checked again and the document is gone)
   await notifyRightsChanged(tx, doc.projectId)
   await touchProject(tx, doc.projectId, at)
@@ -302,7 +444,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
 type R = typeof SPECS_PROJECT_DOCS_ROUTES
 
 function logCreated(ctx: RequestContext, doc: SpecDocumentRow, template: boolean): void {
-  ctx.log.info('Project document created', { event: 'specs.project_document.created', project_id: doc.projectId, document_id: doc.id, kind: doc.kind, from_template: template })
+  if (doc.kind === 'system_design') ctx.log.info('System design document created', { event: 'specs.design_document.created', project_id: doc.projectId, document_id: doc.id })
+  else ctx.log.info('Project document created', { event: 'specs.project_document.created', project_id: doc.projectId, document_id: doc.id, kind: doc.kind, from_template: template })
 }
 
 export function projectDocHandlers(deps: AppDeps): Handlers<R> {
@@ -323,7 +466,7 @@ export function projectDocHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const doc = await createProjectDoc(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, body)
-        logCreated(ctx, doc, body.template !== undefined)
+        logCreated(ctx, doc, 'template' in body && body.template !== undefined)
         return projectDocSummary(doc)
       },
     },

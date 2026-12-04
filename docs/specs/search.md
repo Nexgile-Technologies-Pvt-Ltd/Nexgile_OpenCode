@@ -1,0 +1,232 @@
+# Search in Specs
+
+SPC-14 (#458). One search over a project's or an organisation's spec documents, product, steering and system design
+documents, comments and work items, showing only what the person may read. Until decision D7 is taken it runs on
+PostgreSQL 16 full-text search in the platform's own database, with no separate search service.
+
+The index landed with M1; the query, the API and the MCP tool with M2; the search box and page with M3 (below).
+
+## What is searched
+
+| Searched | How it is cut | Opens at |
+|---|---|---|
+| Spec documents (requirements, bugfix, design, tasks) and product, steering and system design documents | Top-level blocks (SPC-15's `splitSpecBlocks`) grouped under their nearest heading, at most 2,000 characters a chunk; a longer block is cut at line ends | The section: its heading path (such as "Requirement 2 > Acceptance Criteria") and the block it starts at (its number among the document's top-level blocks, from 0, as the editor counts them); a task list also keeps its first task's id |
+| Comments | One chunk per comment: its body, with mentions written as `@Name`, then the quote of its thread | The thread (resolved threads stay searchable, marked resolved) |
+| Work items | One chunk per item: key, title, purpose, acceptance lines, out of scope and label names | The item |
+
+The document's title (an H1 that opens it) is not part of a heading path: it is the result's title. Front matter and
+fenced code are indexed as text. HTML comments (`<!-- … -->`) are not.
+
+Not searched:
+
+- old versions of a document (SPC-06), and text that exists only in a pending suggestion (SPC-02's Markdown leaves
+  pending suggestions out, as SPC-04 says; accepted, the text is indexed with the next revision);
+- the knowledge base, code and chat history (SAG-02, SAG-07);
+- comments on a work item (SPC-10's item comments) and pull request links;
+- anything deleted, including a spec or document in its 30 days before the purge.
+
+Search is by words, not by meaning. There is no semantic or vector search.
+
+## Words and languages
+
+Each chunk's `tsvector` has three parts (proposed for D7):
+
+- the heading path with the `simple` configuration, weighted A, so a heading match ranks above a body match;
+- the text with the `english` configuration, weighted B, which stems English words: "locked" finds "locks the
+  account" and "lockouts" finds "lockout";
+- the text with the `simple` configuration, weighted C, which keeps every word as written, in any language and
+  script.
+
+English stop words ("the", "and", "of") are dropped by the `english` part, as PostgreSQL does.
+
+## Searching
+
+What a person types is read in two parts: the filters, then the words.
+
+- **Words** are read as a web search (PostgreSQL's `websearch_to_tsquery`, with the `english` and the `simple`
+  configuration or-ed, so stemmed words and words as written both count): every word must match; `"lock the account"`
+  is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word. Every character is
+  text: nothing typed is ever a syntax error. A query with no word to search for (only stop words such as "the and of",
+  punctuation, emoji, or only excluded words) finds nothing, without searching.
+- **Filters** are whole words `key:value` outside quotes. A key repeated gives alternatives (`status:ready
+  status:blocked`); different keys all apply. An unknown key or value stays a word.
+
+| Filter | Keeps |
+|---|---|
+| `in:documents`, `in:comments`, `in:items` | one kind of result (also `document`, `comment`, `item`) |
+| `project:NEX` | one project, by key (one the person can view) |
+| `spec:sign-in` | one spec, by slug: its documents, their comments and its work items |
+| `kind:requirements` (`bugfix`, `design`, `tasks`, `product`, `steering`, `system_design`) | documents of that kind and their comments |
+| `status:in_progress` (any work item status, `-` or `_`) | work items in that status |
+| `assignee:me` | work items assigned to the person |
+| `is:open`, `is:resolved` | comment threads in that state |
+
+Filters that cannot all hold (`in:documents status:done`) find nothing.
+
+**Order.** A work item key typed alone (`NEX-12`) puts that item first; a spec slug typed alone (`sign-in`) puts that
+spec's documents first (their opening section is found even when the slug is not in the text). Then come chunks whose
+heading path, or work item title, holds the words, then the rest by `ts_rank_cd` (a heading counts more than the body,
+an exact word more than a stemmed one).
+
+**Results.** Each result names where it is and how to open it: its project key, the document's kind and title (and
+spec slug, or the name of a product, steering or system design document), the heading path of a document section, the
+thread of a comment (and whether it is resolved), or the item's key and title. The snippet is at most 1,200 characters
+from `ts_headline` (two fragments around the matched words): plain text, with the ranges of the matched words as
+`marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. `url` opens the result
+in the web app: the document at the section's block (`?block=`), the document with the thread open (`?thread=`), or
+the item.
+
+**Who sees what.** The projects the person can view are read first, in the same transaction (SPC-01's rule:
+organisation owners and admins see every live project, other members the organisation-wide ones and those they have a
+role on, the view-only organisation role as a viewer), and the search reads only their chunks. Archived projects are
+not searched. Nothing is cached: someone removed from a project stops finding it at their next search. A member of
+another organisation gets 404 for the organisation's search.
+
+## The search box and the search page
+
+The web app's side is in `apps/web/src/specs/search/`.
+
+**The box** (`SearchBox.tsx`) sits above every Specs page except the search page, which has its own field.
+Ctrl+Shift+F (Cmd+Shift+F on macOS) puts the cursor in it from anywhere in Specs, the editor included, and the
+document gets no keystroke. The box searches 200 ms after the last key press and shows the first five results, then
+"See all results". It is a combobox: Down and Up choose a result, Enter opens it, Enter with nothing chosen opens the
+search page with the words, and Escape closes the list. The results stay while the words are the same, so Escape and
+then Down shows them again without searching.
+
+**The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in three groups,
+Documents, Comments and Work items, each in the order the search ranked them, 50 at a time ("Show more results") up to
+the API's ten pages. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
+the address rather than adding to the history, so Back leaves the page. Back and Forward between two searches of the
+page show each one again.
+
+- The filter chips stand for the filter words. Documents, Comments, Work items, Open threads, Resolved threads and
+  Assigned to me add or remove `in:documents`, `in:comments`, `in:items`, `is:open`, `is:resolved` and `assignee:me` in
+  the field (in whatever spelling it was typed, such as `in:docs`). Every other filter in the query (`project:`,
+  `spec:`, `kind:`, `status:`) gets a chip that removes it.
+- Tab reaches the field, the chips and then the first result. Up and Down move between the results, Home and End go to
+  the first and last, and Enter opens one.
+
+**Opening a result.** A document result opens the document at `?block=<n>`. The editor waits for the text (at most
+30 s), scrolls the section into the middle of the view, and marks the section and the snippet's marked words for 3 s.
+On the document already open, it does the same without reloading. A comment result opens the document with its thread
+in the Comments panel (`?thread=<id>`). A work item result opens the item's page.
+
+**Snippets** are text and `<mark>` built from the `marks` ranges (`Snippet.tsx`). A range that overlaps another, runs
+backwards or goes past the text is dropped, and nothing of a document is read as HTML.
+
+**Failures.** A search is never retried by the browser: the box and the page call the API with the platform client's
+`retry: false`. A search stopped at 3 s says "Search took too long. Try more specific words."
+(`specs.search.errors.timeout`) at once, and the next key press searches again. Any other failure says SPC-16's
+sentence for it, PostgreSQL down included ("Specs are not available right now. Try again in a moment.",
+`specs.project.errors.unavailable`). The page offers Retry. The strings are under `specs.search.*` in
+`packages/shared/src/i18n/locales/en.json`.
+
+The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts`.
+
+## The API and the MCP tool
+
+```
+GET /api/v1/orgs/:orgId/specs-search?q=&projectId=&type=&cursor=&limit=     specs.search.query
+```
+
+`q` is 1 to 200 characters after trimming (emoji count as one), `projectId` one project the person can view (404
+otherwise), `type` `document`, `comment` or `work_item`, `limit` 1 to 50 (20 by default), `cursor` the `nextCursor` of
+the previous page. There are at most 10 pages. A `q` of 0 or 201 characters, `limit=51`, and a cursor for an eleventh
+page or one that does not decode each answer 400 `validation_failed` naming the field, and nothing is searched. The
+answer is `{ items, nextCursor }` (`SpecsSearchPage` in `packages/platform-client/src/schemas/specs-search.ts`).
+
+- Every member may search (`specs.search`); a session, or a token holding `specs:read` (PLT-14 API tokens, HND-06
+  OAuth tokens for `/api`), which searches as its person; a service token searches with its organisation role and no
+  project memberships. Any other token gets 403.
+- 30 searches a minute per person, 120 per API token or OAuth grant: 429 `rate_limited` with `Retry-After`
+  ([../cloud/limits.md](../cloud/limits.md)).
+- The search statement runs with `statement_timeout` 3 s. A slower search answers 503 `unavailable` with
+  `Retry-After: 5` and `details.reason` `search_timeout`; the box says "Search took too long. Try more specific words."
+  When PostgreSQL is down the route answers 503 `unavailable` as every route does.
+- MCP clients (HND-01) use the tool `search_specs` ([mcp.md](mcp.md#search_specs)): the same query, with the same
+  permissions, as the person, so a client finds exactly what its person finds; it shares the 120 a minute of the
+  client's sign-in.
+
+The query runs in the function `spec_search` (migration `0076_specs_search_query.sql`): `security definer`, so the GIN
+index serves `@@` under row-level security, reading only the rows of the calling transaction's organisation and of the
+projects its caller names. The target is 300 ms at the 95th percentile with 200,000 chunks in one organisation;
+`search.integration.ts` measures it over 100 searches of one to four words taken from real text (common words
+included, with and without filters) and prints the plan. A word in a large share of the chunks is the slow case, since
+every chunk holding it is ranked: the function keeps each row's index copy in the row for that reason
+([../runbooks/specs-search-slow.md](../runbooks/specs-search-slow.md)).
+
+## How the index stays current
+
+Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/database.md](../cloud/database.md)).
+
+- **Documents**: after each new revision commits (SPC-02's materialization, 2 s after the last edit), the `search.index`
+  handler rewrites the document's chunks. Each chunk carries a sha256 of its heading path, anchor and text. Only
+  chunks whose hash changed are written, so editing one paragraph rewrites that chunk (and at most the next one in its
+  section).
+- **Comments and work items**: SPC-01's activity subscriber `search.index` runs a PLT-02 job
+  (`specs.activity.search.index`) for each comment or thread change (created, replied, edited, deleted, resolved,
+  reopened, orphaned) and each work item change (created, updated, canceled, restored, deleted). A failing job is
+  retried with backoff, and the change it follows is never held up or undone.
+- **Deletions do not wait**: the transaction that deletes a spec, a document or a comment (soft deletes too), or a
+  work item, removes its chunks (the trigger function `spec_search_forget`). A purge removes them through the foreign
+  keys. A deleted thing never shows in search, even for a moment.
+- **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
+  revision.
+- **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one
+  organisation at a time, and writes only chunks that differ from their source. A handler or job that failed is
+  repaired within 10 minutes once the cause is gone.
+
+Timings measured on the platform's test database (Intel Xeon @ 2.10 GHz, 4 cores):
+
+- Index lag over 50 revisions, from the materialization commit to the chunk write: p50 3.9 ms, p95 8.2 ms. The target
+  is 5 s at the 95th percentile.
+- One paragraph changed in a 202 KB document of 181 chunks: one chunk inserted and one deleted, counted by the
+  indexing transaction's `pg_stat_xact_user_tables`. The limit is two.
+
+## Rebuilding the index
+
+The index can always be rebuilt from its sources. The table starts empty on deploy; the rebuild runs once then.
+
+```bash
+bun run --cwd apps/platform-api specs:search:reindex                    # every organisation
+bun run --cwd apps/platform-api specs:search:reindex --project <id>     # one project
+# local stack, from apps/platform-api (the env file names paths under NEXGILE_REPO_ROOT):
+NEXGILE_REPO_ROOT=$PWD/../.. bun --env-file=../../infra/.env.local run specs:search:reindex
+```
+
+The script uses `DATABASE_URL` from the environment. It indexes every document, comment thread and work item in
+batches of 500, in id order, and writes only what differs from the source, so a second run writes nothing. After each
+batch it saves its position in a state file (by default one per scope in the system's temporary folder; `--state
+<file>` picks another). A run that was stopped resumes from that file, and `--restart` starts over. It prints counts
+(objects, the chunks held, and what it wrote), never text. Each organisation it finishes gets an audit row
+`specs.search.reindexed` with those counts. The runbook is
+[../runbooks/specs-search-index.md](../runbooks/specs-search-index.md).
+
+## Operations
+
+- Metrics: `specs_search_index_lag_seconds` (histogram, from a source change to its chunks being written),
+  `specs_search_chunks` (gauge, every organisation, sampled hourly, no label), `specs_search_results_empty_total`
+  (searches that found nothing) and `specs_search_timeouts_total` (searches stopped at 3 s), both by `route` (`rest` or
+  `mcp`) and never with the words. The route's requests and latency are PLT-01's `http_requests_total` and
+  `http_request_duration_seconds` with `route="specs.search.query"`. Dead jobs are counted in
+  `jobs_dead_total{kind="specs.activity.search.index"}` and `{kind="specs.search.verify"}`.
+- Logs: `specs.search.indexed` (object type and id, chunks written), `specs.search.index_failed` (a document
+  revision that could not be indexed), `specs.search.verified` (objects read and repaired), `specs.search.timeout`
+  (the organisation and the filter keys of a stopped search). No log line holds document text or a search word; the
+  route's query string is never logged (PLT-01).
+- Alerts: `SpecsSearchIndexBehind` (ticket) when the lag's 95th percentile is over 30 s for 15 minutes or an indexing
+  job is dead, runbook [../runbooks/specs-search-index.md](../runbooks/specs-search-index.md); `SpecsSearchSlow`
+  (ticket) when the route's 95th percentile is over 1 s for 15 minutes, runbook
+  [../runbooks/specs-search-slow.md](../runbooks/specs-search-slow.md).
+- Kill switch: `specs.enabled` (OPS-16) covers the search route (403 `feature_disabled`) and the MCP tool (nothing is
+  found in that organisation). Indexing keeps running while it is off, so the index is current when it is turned back
+  on.
+
+## Privacy
+
+Chunks are copies of customer content, and may hold personal data their sources hold (names in text, comments). They
+are kept exactly as long as their source: removed in the transaction that deletes it, purged with the project, and,
+when OPS-07 deletes an account, kept or removed as that person's comments and the documents are. They are not part of
+the personal export, since their sources are. The row is in
+[../privacy/data-inventory.md](../privacy/data-inventory.md). Search words are never stored, logged or sent to
+metrics.

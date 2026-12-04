@@ -17,8 +17,8 @@
 # RUNNER_BUILD_CA_FILE). HTTP_PROXY, HTTPS_PROXY and NO_PROXY are Docker's predefined build arguments.
 
 # Debian 13 (glibc): the Claude Agent SDK's native binary is the glibc build (runtime-resolver.ts), so
-# never an Alpine base. The digest is the multi-platform index of oven/bun:1.3.10-slim (README, "Base image").
-ARG BUN_IMAGE=oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+# never an Alpine base. The digest is the multi-platform index of oven/bun:1.4.4-slim (README, "Base image").
+ARG BUN_IMAGE=oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 
 # ---------------------------------------------------------------------------------------------------------
 # deps: every workspace manifest (bun install --frozen-lockfile checks the whole workspace against bun.lock),

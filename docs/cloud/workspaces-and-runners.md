@@ -287,8 +287,9 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   Startup refuses a folder without RUN-09's files or with a weaker profile. The fake provider's specs keep
   `{ profile: 'none' }`.
 - `docker` is refused in `staging` and `production`: it publishes ports on loopback, writes the token to a host file
-  and sets no TLS variables. RUN-09 registers its egress gateway with `registerDockerEgress`; until then runners join
-  `RUNNER_DOCKER_NETWORK` directly.
+  and sets no TLS variables. In `development`, platform-api registers RUN-09's egress gateway with
+  `registerDockerEgress` at start (`wireDockerEgress`, providers/docker-egress-wiring.ts); in `test` nothing is
+  registered and runners join `RUNNER_DOCKER_NETWORK` directly.
 - **With an egress gateway registered:** `create` first calls the gateway's `start` with the workspace, the external
   network, the runner's platform URL, `runnerHost: 'runner'` and `runnerPorts: { rpc: 9100, health: 9101 }`. The
   runner then joins only the gateway's internal network, under the alias `runner` (`RUNNER_NETWORK_ALIAS`), so every

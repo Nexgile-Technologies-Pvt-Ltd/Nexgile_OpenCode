@@ -113,6 +113,13 @@ Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners chang
 that has no links. If someone else changed the item since you opened it, your change is not saved and the page offers
 **Reload and apply my change again**.
 
+## Run in cloud
+
+**Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a
+thread of one of your cloud workspaces: it moves the item to In progress, then to In review with its pull request
+linked, and a person merges the pull request to make it Done. The dialog, the run panel, what the thread is told and
+the limits are in [run-in-cloud.md](run-in-cloud.md).
+
 ## Notifications
 
 - **Assigned to you**, when someone else assigns you an item (also by email).

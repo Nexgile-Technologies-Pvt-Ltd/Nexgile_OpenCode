@@ -28,6 +28,25 @@ describe('security headers and CORS', () => {
     }
   })
 
+  test('a credentialed answer keeps a Cache-Control of its own only when it says no-store', async () => {
+    const { applySecurityHeaders } = await import('./security-headers.ts')
+    const config = buildTestApp().config
+    const cases: Array<[string | null, boolean, string]> = [
+      ['private, no-store', true, 'private, no-store'],
+      ['No-Store', true, 'No-Store'],
+      ['private, max-age=300', true, 'no-store'],
+      ['no-storefront', true, 'no-store'],
+      ['public, max-age=60', false, 'public, max-age=60'],
+      [null, true, 'no-store'],
+      [null, false, 'no-store'],
+    ]
+    for (const [given, credentialed, sent] of cases) {
+      const headers = new Headers(given === null ? {} : { 'Cache-Control': given })
+      applySecurityHeaders(headers, { config, origin: null, credentialed })
+      expect({ given, credentialed, sent: headers.get('cache-control') }).toEqual({ given, credentialed, sent })
+    }
+  })
+
   test('an allowed origin other than the public one gets exact-origin CORS with credentials; evil.example gets none', async () => {
     const t = buildTestApp({ config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] } })
     const ok = await t.request('/healthz', { headers: { Origin: 'http://localhost:5180' } })

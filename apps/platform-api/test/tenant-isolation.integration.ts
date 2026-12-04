@@ -96,7 +96,8 @@ describe('tenant isolation over every route', () => {
     expect(tokenRoutes.length).toBeGreaterThanOrEqual(19)
     expect(matrix.pairs).toContain('orgs.delete:admin')
     expect(matrix.pairs).toContain('orgs.update:viewer')
-  }, 300_000)
+    // about 1 s a route here (300 routes by SPC-17): room for the routes still to come
+  }, 600_000)
 })
 
 // A route that reads an invitation by id with the system connection and no organisation filter: the bug the

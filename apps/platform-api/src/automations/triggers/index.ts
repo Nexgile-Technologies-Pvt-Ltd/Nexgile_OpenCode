@@ -1,0 +1,102 @@
+/**
+ * SAG-04's triggers (step 4), started by main.ts:
+ *
+ * - `startAutomationTriggers` registers the specs activity subscriber `automations` (in every role that records
+ *   specs activity, so the change's transaction enqueues its job) and, in the worker, the code-push subscriber of the
+ *   Git event bus;
+ * - `registerAutomationJobs` registers the worker's jobs `automations.schedule`, `.event`, `.push` and `.debounce`
+ *   (queue.ts). Their handlers take PLT-02's clock (`ctx.now()`), so tests run them at chosen times.
+ */
+import type { Db } from '@nexgile/db'
+import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import type { GitEventBus } from '../../modules/git/event-bus.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { onSpecsActivity } from '../../specs/activity.ts'
+import type { AutomationsEnv } from '../service.ts'
+import { AUTOMATION_ACTIVITY_VERBS, AUTOMATIONS_ACTIVITY_SUBSCRIBER, onAutomationActivity, runDebounceJob, runEventJob } from './activity.ts'
+import { registerAutomationPushes, runPushJob } from './code-push.ts'
+import { DEBOUNCE_JOB, EVENT_JOB, PUSH_JOB, SCHEDULE_JOB, TRIGGER_JOB_ATTEMPTS } from './queue.ts'
+import { runScheduleJob } from './schedule.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SAMPLE_ID = '01a2273d-97a2-7000-9e62-918f72541c99'
+
+const uuidOf = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v) ? v : null)
+
+/** What the trigger jobs need besides the job's own log and clock. */
+export type AutomationJobsEnv = Omit<AutomationsEnv, 'log' | 'now' | 'meta'>
+
+function envFor(base: AutomationJobsEnv, ctx: JobContext): AutomationsEnv {
+  return { ...base, log: ctx.log, now: () => ctx.now().getTime() }
+}
+
+function orgOf(ctx: JobContext): string {
+  if (!ctx.orgId) throw new Error(`${ctx.kind} needs the job's organisation`)
+  return ctx.orgId
+}
+
+/** The worker's trigger jobs (once per registry). */
+export function registerAutomationJobs(registry: JobRegistry, envOf: () => AutomationJobsEnv): void {
+  if (!registry.has(SCHEDULE_JOB)) {
+    registry.register(SCHEDULE_JOB, {
+      samplePayload: { automationId: SAMPLE_ID, dueAt: '2026-12-07T03:30:00.000Z' },
+      maxAttempts: TRIGGER_JOB_ATTEMPTS,
+      async handler(payload, ctx) {
+        const automationId = uuidOf(payload.automationId)
+        if (!automationId || typeof payload.dueAt !== 'string') throw new Error(`${SCHEDULE_JOB} needs automationId and dueAt`)
+        const out = await runScheduleJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, dueAt: payload.dueAt })
+        if (out === 'stale') ctx.log.info('A scheduled time no longer stands (the automation changed)', { event: 'automations.schedule_stale', automation_id: automationId })
+      },
+    })
+  }
+  if (!registry.has(EVENT_JOB)) {
+    registry.register(EVENT_JOB, {
+      samplePayload: { automationId: SAMPLE_ID, activityId: '1042' },
+      maxAttempts: TRIGGER_JOB_ATTEMPTS,
+      async handler(payload, ctx) {
+        const automationId = uuidOf(payload.automationId)
+        if (!automationId || typeof payload.activityId !== 'string') throw new Error(`${EVENT_JOB} needs automationId and activityId`)
+        await runEventJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, activityId: payload.activityId })
+      },
+    })
+  }
+  if (!registry.has(PUSH_JOB)) {
+    registry.register(PUSH_JOB, {
+      samplePayload: { automationId: SAMPLE_ID, deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0958', commit: '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c' },
+      maxAttempts: TRIGGER_JOB_ATTEMPTS,
+      async handler(payload, ctx) {
+        const automationId = uuidOf(payload.automationId)
+        if (!automationId || typeof payload.deliveryId !== 'string') throw new Error(`${PUSH_JOB} needs automationId and deliveryId`)
+        const commit = typeof payload.commit === 'string' && /^[0-9a-f]{40}$/.test(payload.commit) ? payload.commit : null
+        await runPushJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, deliveryId: payload.deliveryId.slice(0, 100), commit })
+      },
+    })
+  }
+  if (!registry.has(DEBOUNCE_JOB)) {
+    registry.register(DEBOUNCE_JOB, {
+      samplePayload: { automationId: SAMPLE_ID, documentId: '01a2273d-97a2-7000-9e62-918f72541c98' },
+      maxAttempts: TRIGGER_JOB_ATTEMPTS,
+      async handler(payload, ctx) {
+        const automationId = uuidOf(payload.automationId)
+        const documentId = uuidOf(payload.documentId)
+        if (!automationId || !documentId) throw new Error(`${DEBOUNCE_JOB} needs automationId and documentId`)
+        await runDebounceJob(envFor(envOf(), ctx), ctx.db, orgOf(ctx), { automationId, documentId })
+      },
+    })
+  }
+}
+
+/**
+ * The activity subscriber (every role that records specs activity) and, with a bus (the worker), the code-push
+ * subscriber. Returns the function that removes both.
+ */
+export function startAutomationTriggers(o: { db: Db; logger: Logger; bus: GitEventBus | null }): () => void {
+  const offActivity = onSpecsActivity(AUTOMATIONS_ACTIVITY_SUBSCRIBER, AUTOMATION_ACTIVITY_VERBS, async (entry) => {
+    await onAutomationActivity(o.db, entry)
+  })
+  const offPush = o.bus ? registerAutomationPushes({ bus: o.bus, db: o.db, logger: o.logger }) : () => undefined
+  return () => {
+    offActivity()
+    offPush()
+  }
+}

@@ -23,6 +23,15 @@
   "audit_export_locks": {
     "optional": true
   },
+  "automation_debounce": {
+    "optional": true
+  },
+  "automation_runs": {
+    "optional": true
+  },
+  "automations": {
+    "optional": true
+  },
   "beta_allowlist": {
     "optional": true
   },
@@ -44,6 +53,9 @@
   "deletion_requests": {
     "optional": true
   },
+  "drift_checks": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true
   },
@@ -54,6 +66,24 @@
     "optional": true
   },
   "feature_flags": {
+    "optional": true
+  },
+  "feedback_attachments": {
+    "optional": true
+  },
+  "feedback_counters": {
+    "optional": true
+  },
+  "feedback_forms": {
+    "optional": true
+  },
+  "feedback_items": {
+    "optional": true
+  },
+  "feedback_links": {
+    "optional": true
+  },
+  "feedback_themes": {
     "optional": true
   },
   "file_transfers": {
@@ -79,6 +109,18 @@
   },
   "jobs": {
     "optional": false
+  },
+  "knowledge_chunks": {
+    "optional": true
+  },
+  "knowledge_files": {
+    "optional": true
+  },
+  "knowledge_links": {
+    "optional": true
+  },
+  "knowledge_versions": {
+    "optional": true
   },
   "legal_acceptances": {
     "optional": true
@@ -194,6 +236,15 @@
   "spec_activity": {
     "optional": true
   },
+  "spec_agent_chat_messages": {
+    "optional": true
+  },
+  "spec_agent_chats": {
+    "optional": true
+  },
+  "spec_attachments": {
+    "optional": true
+  },
   "spec_collab_tickets": {
     "optional": true
   },
@@ -207,6 +258,12 @@
     "optional": true
   },
   "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_link_checks": {
+    "optional": true
+  },
+  "spec_document_links": {
     "optional": true
   },
   "spec_document_snapshots": {
@@ -254,6 +311,9 @@
   "spec_saved_views": {
     "optional": true
   },
+  "spec_search_chunks": {
+    "optional": true
+  },
   "spec_suggestions": {
     "optional": true
   },
@@ -270,6 +330,15 @@
     "optional": true
   },
   "storage_usage": {
+    "optional": true
+  },
+  "subprocessor_notices": {
+    "optional": true
+  },
+  "subprocessor_subscribers": {
+    "optional": true
+  },
+  "theme_proposals": {
     "optional": true
   },
   "usage_daily": {

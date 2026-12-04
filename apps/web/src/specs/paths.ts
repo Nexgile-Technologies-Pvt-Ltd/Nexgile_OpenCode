@@ -7,22 +7,40 @@
  *   'new'                                a new project
  *   'connect-agent'                      how to connect a coding agent to the Specs MCP endpoint (HND-04); a project
  *                                        key matches ^[A-Z][A-Z0-9]{1,5}$, so it can never be one
- *   '<KEY>'                              the project home: specs and recent activity
- *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12)
+ *   'search?q=<words>'                   search the documents, comments and work items of every project the person
+ *                                        can view (SPC-14)
+ *   '<KEY>'                           the project home: specs and recent activity
+ *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
+ *                                        feedback-form (SAG-05)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
+ *   '<KEY>/design'                       the project's system design documents (SPC-09)
+ *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
+ *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
+ *   '<KEY>/feedback'                     the project's feedback inbox (SAG-05)
+ *   '<KEY>/feedback/<FB-n>'              a feedback item (SAG-05)
+ *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
+ *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
+ *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
+ *   '<KEY>/ask'                          Ask the agent: the person's chats in the project (SAG-09)
+ *   '<KEY>/automations'                  the project's automations (SAG-04)
+ *   '<KEY>/automations/new'              a new automation (SAG-04)
+ *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
+ *   '<KEY>/automations/runs/<runId>'     a run of an automation (SAG-04)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
+ *
+ * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import { FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -38,16 +56,34 @@ export type SpecsRoute =
   | { page: 'myWork' }
   /** Connect a coding agent (HND-04). */
   | { page: 'connectAgent' }
+  /** Search in Specs (SPC-14): the words are the address's `?q=`. */
+  | { page: 'search' }
   | { page: 'project'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
-  | { page: 'items'; key: string }
+  | { page: 'design'; key: string }
+  | { page: 'designDoc'; key: string; name: string }
+  /** `view`: SPC-11's board or roadmap (absent: the table). */
+  | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
   /** The project's timeline of versions (SPC-06). */
   | { page: 'history'; key: string }
+  /** SAG-05: the feedback inbox, an item (`FB-12`), the themes and a theme (`THM-3`). */
+  | { page: 'feedback'; key: string }
+  | { page: 'feedbackItem'; key: string; itemKey: string }
+  | { page: 'themes'; key: string }
+  | { page: 'theme'; key: string; themeKey: string }
+  /** The project's knowledge files (SAG-02). */
+  | { page: 'knowledge'; key: string }
+  /** Ask the agent: the person's own chats in the project (SAG-09). */
+  | { page: 'ask'; key: string }
+  /** SAG-04: the project's automations, one automation (null: a new one), and a run. */
+  | { page: 'automations'; key: string }
+  | { page: 'automation'; key: string; automationId: string | null }
+  | { page: 'automationRun'; key: string; runId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -78,6 +114,13 @@ function isTab(value: string): value is SettingsTab {
 
 const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 
+/** An automation's or a run's id (a UUID). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isAutomationId(value: string): boolean {
+  return UUID.test(value)
+}
+
 /** The page of `rest`, the part of the address after `/o/<slug>/specs` (WEB-01's `*`, already decoded). */
 export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
@@ -87,10 +130,19 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
+  if (first === 'search' && parts.length === 1) return { page: 'search' }
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
+  if (second === 'knowledge') return third === undefined ? { page: 'knowledge', key } : NOT_FOUND
+  if (second === 'ask') return third === undefined ? { page: 'ask', key } : NOT_FOUND
+  if (second === 'automations') {
+    if (third === undefined) return { page: 'automations', key }
+    if (third === 'new') return fourth === undefined ? { page: 'automation', key, automationId: null } : NOT_FOUND
+    if (third === 'runs') return fourth !== undefined && UUID.test(fourth) ? { page: 'automationRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    return fourth === undefined && UUID.test(third) ? { page: 'automation', key, automationId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'settings') {
     if (fourth !== undefined) return NOT_FOUND
     if (third === undefined) return { page: 'settings', key, tab: null }
@@ -106,10 +158,25 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'projectDoc', key, name: third }
   }
+  if (second === 'design') {
+    if (third === undefined) return { page: 'design', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    return { page: 'designDoc', key, name: third }
+  }
   if (second === 'items') {
     if (third === undefined) return { page: 'items', key }
+    if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
+  }
+  if (second === 'feedback') {
+    if (third === undefined) return { page: 'feedback', key }
+    if (third === 'themes') {
+      if (fourth === undefined) return { page: 'themes', key }
+      return THEME_KEY_PATTERN.test(fourth) ? { page: 'theme', key, themeKey: fourth } : NOT_FOUND
+    }
+    if (fourth !== undefined || !FEEDBACK_KEY_PATTERN.test(third)) return NOT_FOUND
+    return { page: 'feedbackItem', key, itemKey: third }
   }
   return NOT_FOUND
 }
@@ -126,6 +193,11 @@ export function connectAgentPath(orgSlug: string, client?: string): string {
 }
 
 /** "My work": the person's items in every project they can view (SPC-11). */
+/** Search in Specs (SPC-14), with the words when given. */
+export function searchPath(orgSlug: string, q = ''): string {
+  return `${specsHomePath(orgSlug)}/search${q ? `?q=${enc(q)}` : ''}`
+}
+
 export function myWorkPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/my-work`
 }
@@ -153,6 +225,16 @@ export function productPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/product`
 }
 
+/** The project's system design documents (SPC-09). */
+export function designPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/design`
+}
+
+/** A system design document of the project (SPC-09). */
+export function designDocPath(orgSlug: string, key: string, name: string): string {
+  return `${projectPath(orgSlug, key)}/design/${enc(name)}`
+}
+
 /** A product or steering document of the project (SPC-08). */
 export function projectDocPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/product/${enc(name)}`
@@ -161,6 +243,31 @@ export function projectDocPath(orgSlug: string, key: string, name: string): stri
 /** The project's timeline of versions (SPC-06), narrowed to a document when given. */
 export function projectHistoryPath(orgSlug: string, key: string, documentId?: string | null): string {
   return `${projectPath(orgSlug, key)}/history${documentId ? `?documentId=${enc(documentId)}` : ''}`
+}
+
+/** The project's knowledge files (SAG-02). */
+export function knowledgePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/knowledge`
+}
+
+/** Ask the agent: the person's chats in the project (SAG-09). */
+export function askPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/ask`
+}
+
+/** The project's automations (SAG-04). */
+export function automationsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/automations`
+}
+
+/** An automation (SAG-04); null: the page that makes a new one. */
+export function automationPath(orgSlug: string, key: string, automationId: string | null): string {
+  return `${automationsPath(orgSlug, key)}/${automationId === null ? 'new' : enc(automationId)}`
+}
+
+/** A run of an automation (SAG-04). */
+export function automationRunPath(orgSlug: string, key: string, runId: string): string {
+  return `${automationsPath(orgSlug, key)}/runs/${enc(runId)}`
 }
 
 /** The organisation and project of a Specs address (`/o/<slug>/specs/<KEY>/…`), or null elsewhere. */
@@ -172,13 +279,38 @@ export function projectOfPath(pathname: string): { orgSlug: string; key: string 
   return isProjectKey(key) ? { orgSlug, key } : null
 }
 
-/** The project's work items (SPC-11's table, in SPC-10's list's place). */
-export function workItemsPath(orgSlug: string, key: string): string {
-  return `${projectPath(orgSlug, key)}/items`
+/** The project's work items: SPC-11's table (in SPC-10's list's place), board or roadmap. */
+export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'board' | 'roadmap' = 'table'): string {
+  return `${projectPath(orgSlug, key)}/items${view === 'table' ? '' : `/${view}`}`
 }
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
+}
+
+/** The project's feedback inbox (SAG-05), with the inbox's filters when given (`?status=new`, `feedback/model.ts`). */
+export function feedbackPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/feedback${search}`
+}
+
+/** A feedback item (`FB-12`). */
+export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
+  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+}
+
+/** The project's feedback themes. */
+export function themesPath(orgSlug: string, key: string): string {
+  return `${feedbackPath(orgSlug, key)}/themes`
+}
+
+/** A feedback theme (`THM-3`). */
+export function themePath(orgSlug: string, key: string, themeKey: string): string {
+  return `${themesPath(orgSlug, key)}/${enc(themeKey)}`
+}
+
+/** The public feedback form of a project (outside the area: WEB-01's `/f/:orgId/:token`, shown signed out). */
+export function publicFormPath(orgId: string, token: string): string {
+  return `/f/${enc(orgId)}/${enc(token)}`
 }
 
 /** WEB-07's organisation pages the area links to. */

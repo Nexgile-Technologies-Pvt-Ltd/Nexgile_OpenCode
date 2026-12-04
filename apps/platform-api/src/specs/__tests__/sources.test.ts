@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,13 +53,14 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-10, SPC-11, SPC-12, SPC-13 and SAG-01 (the collaboration socket is a WebSocket route, with no handler here)
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-09, SPC-10, SPC-11, SPC-12, SPC-13, SPC-17, SAG-01 and SAG-06 (the collaboration socket is a WebSocket route, with no handler here)
     const jsonRoutes = [
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
       ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
       ...Object.keys(SPECS_COMMENTS_ROUTES),
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
+      ...Object.keys(SPECS_DESIGN_DOCS_ROUTES),
       ...Object.keys(SPECS_AGENT_JOB_ROUTES),
       ...Object.keys(SPECS_CHECKS_ROUTES),
       ...Object.keys(SPECS_APPROVAL_ROUTES),
@@ -69,13 +70,16 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_PRS_ROUTES),
       ...Object.keys(SPECS_VIEW_ROUTES),
       ...Object.keys(SPECS_STATUS_PROPOSAL_ROUTES),
+      ...Object.keys(SPECS_DRIFT_ROUTES),
+      ...Object.keys(SPECS_ATTACHMENT_ROUTES),
+      ...Object.keys(SPECS_AGENT_CHAT_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string | ((i: unknown) => string); resource?: (i: unknown) => { type: string } }
-      const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q' }
+      const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', attachmentId: 'a', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q', driftCheckId: 'c', chatId: 'h', messageId: 'm' }
       // SAG-08: the agent job create route's action depends on the job's kind
       const action = authz.action
       const actions = typeof action === 'function' ? [...new Set(AGENT_JOB_KINDS.map((kind) => action({ params, body: { kind } })))] : [action]
@@ -88,6 +92,14 @@ describe('the specs module sources', () => {
     expect(decl.sort()).toEqual(
       [
         'specs.activity.list specs.project.view spec_project',
+        'specs.agentChats.apply specs.project.view spec_agent_chat',
+        'specs.agentChats.cancel specs.project.view spec_agent_chat',
+        'specs.agentChats.create specs.project.view spec_project',
+        'specs.agentChats.delete specs.project.view spec_agent_chat',
+        'specs.agentChats.events specs.project.view spec_agent_chat',
+        'specs.agentChats.get specs.project.view spec_agent_chat',
+        'specs.agentChats.list specs.project.view spec_project',
+        'specs.agentChats.send specs.project.view spec_agent_chat',
         'specs.agentJobs.cancel specs.project.view spec_agent_job',
         'specs.agentJobs.create specs.document.edit|specs.document.suggest|specs.workItem.write spec_project',
         'specs.agentJobs.get specs.project.view spec_agent_job',
@@ -96,8 +108,17 @@ describe('the specs module sources', () => {
         'specs.approvals.updatePolicy specs.document.read spec',
         'specs.archives.project specs.document.read spec_project',
         'specs.archives.spec specs.document.read spec',
+        'specs.attachments.create specs.project.view spec_project',
+        'specs.attachments.delete specs.project.view spec_attachment',
+        'specs.attachments.info specs.project.view spec_attachment',
+        'specs.attachments.listForItem specs.project.view spec_work_item',
+        'specs.attachments.read specs.project.view spec_attachment',
         'specs.checks.get specs.document.read spec',
         'specs.collab.ticket specs.document.read spec_document',
+        'specs.drift.checks specs.project.view spec_project',
+        'specs.drift.retry specs.project.manage spec_drift_check',
+        'specs.drift.settings specs.project.view spec_project',
+        'specs.drift.updateSettings specs.project.manage spec_project',
         'specs.comments.createThread specs.document.comment spec_document',
         'specs.comments.delete specs.document.comment spec_comment',
         'specs.comments.edit specs.document.comment spec_comment',
@@ -132,6 +153,11 @@ describe('the specs module sources', () => {
         'specs.projects.settings specs.project.view spec_project',
         'specs.projects.update specs.project.manage spec_project',
         'specs.projects.updateSettings specs.project.manage spec_project',
+        'specs.designDocs.backlinks specs.document.read spec_document',
+        'specs.designDocs.check specs.document.read spec_document',
+        'specs.designDocs.links specs.document.read spec_document',
+        'specs.designDocs.list specs.document.read spec_project',
+        'specs.designDocs.paths specs.project.view spec_project',
         'specs.projectDocs.create specs.spec.create spec_project',
         'specs.projectDocs.delete specs.spec.delete spec_document',
         'specs.projectDocs.list specs.document.read spec_project',

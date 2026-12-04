@@ -143,6 +143,15 @@ describe('logger', () => {
     expect(redactText('id nrb_abcdef12')).toBe('id nrb_[REDACTED]')
   })
 
+  test('the signature of a signed object storage URL is redacted; the rest of the URL stays readable (PLT-17, PLT-19)', () => {
+    const s3 = 'https://s3.example.com/b/k?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=0a1b2c3d4e5f60718293a4b5c6d7e8f9&X-Amz-Expires=900'
+    expect(redactText(`PUT ${s3} failed`)).toBe('PUT https://s3.example.com/b/k?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=[REDACTED]&X-Amz-Expires=900 failed')
+    expect(redactText('https://storage.googleapis.com/b/k?X-Goog-Expires=300&X-Goog-Signature=9f8e7d6c5b4a')).toBe('https://storage.googleapis.com/b/k?X-Goog-Expires=300&X-Goog-Signature=[REDACTED]')
+    const sas = 'https://acct.blob.core.windows.net/c/k?sv=2023-11-03&sr=b&sp=r&sig=AbC%2Bd%2F9%3D&rscd=attachment'
+    expect(redactText(`"${sas}"`)).toBe('"https://acct.blob.core.windows.net/c/k?sv=2023-11-03&sr=b&sp=r&sig=[REDACTED]&rscd=attachment"')
+    expect(redactText('sig=kept because it is not in a query string')).toBe('sig=kept because it is not in a query string')
+  })
+
   test('an unserialisable field never breaks logging', () => {
     const { logger, lines } = createCapturingLogger()
     const cyclic: Record<string, unknown> = {}

@@ -136,7 +136,8 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
 /**
  * OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces), plus the
  * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations;
- * the migration runner and its expand-and-contract rules, and `scripts/deploy`: OPS-03).
+ * the migration runner and its expand-and-contract rules, `scripts/deploy`, and `deploy/promotions`, whose pull requests
+ * promote a manifest to production: OPS-03).
  */
 export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/src/auth/**',
@@ -158,6 +159,7 @@ export const REQUIRED_OWNER_PATTERNS = [
   'apps/cloud-runner/**',
   'infra/**',
   '.github/workflows/**',
+  'deploy/promotions/**',
 ]
 
 export const OWNERS_WAITING = '# owners: waiting for Aryan'

@@ -214,7 +214,7 @@ tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
-tool_ok bun "bun --version" "1.3.10"
+tool_ok bun "bun --version" "1.4.4"
 # RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
 limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
 if [ "$limited" = "10 1000 100 100" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 100 processes"; else fail "limit-run gave '$limited', not '10 1000 100 100'"; fi

@@ -6,14 +6,6 @@ import { skillFolderTargets, stopWatchingSkillFolders, watchSkillFolders } from 
 
 // SKL-10: skills in the global and folder skill folders reach the app without a restart
 
-/**
- * fs.watch in Bun before 1.4.0 drops events that arrive close together, so the skill written just
- * after the folder is made is never seen there (docs/ci.md). The app watches in Electron's Node.
- */
-const BUN_DROPS_WATCH_EVENTS = Bun.semver.order(Bun.version, '1.4.0') < 0
-if (BUN_DROPS_WATCH_EVENTS) {
-  console.warn(`skill-file-watcher.test.ts: skipping "waits for a skills folder that does not exist yet": fs.watch in Bun ${Bun.version} drops events that arrive close together (fixed in 1.4.0)`)
-}
 const until = async (cond: () => boolean) => { for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 20)) }
 const roots: string[] = []
 const temp = () => { const dir = mkdtempSync(join(tmpdir(), 'skl10-')); roots.push(dir); return dir }
@@ -45,7 +37,7 @@ describe('skill folder watcher (SKL-10)', () => {
     expect(calls).toBe(2)
   })
 
-  it.skipIf(BUN_DROPS_WATCH_EVENTS)('waits for a skills folder that does not exist yet in its parent', async () => {
+  it('waits for a skills folder that does not exist yet in its parent', async () => {
     const folder = temp()
     mkdirSync(join(folder, '.nexgile'))
     const nexgile = join(folder, '.nexgile', 'skills')
@@ -53,6 +45,8 @@ describe('skill folder watcher (SKL-10)', () => {
       .toEqual([[join(folder, '.nexgile'), false]])
     let calls = 0
     watchSkillFolders('ws', folder, [nexgile], () => { calls++ })
+    // macOS starts the watch a moment after watch() returns (DSK-12)
+    await new Promise(r => setTimeout(r, 300))
     writeFileSync(join(folder, '.nexgile', 'other.txt'), 'x')
     skill(nexgile, 'first')
     await until(() => calls > 0)

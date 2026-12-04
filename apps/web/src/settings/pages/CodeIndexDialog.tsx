@@ -3,13 +3,15 @@
  * workspace checks out, saying how fresh the runner's index of its default branch is (`workspaces.codeIndex.get`), and
  * **Rebuild index** for the workspace's owner and organisation owners and admins while the workspace runs
  * (`workspaces.codeIndex.rebuild`). The lines are in an `aria-live="polite"` region, read again while the dialog is
- * open (`nextReadMs`), so a screen reader hears "Ready" when it is and a push shows its commit within a minute.
+ * open (`nextReadMs`), so a screen reader hears "Ready" when it is and a push shows its commit within a minute. Each read
+ * also reads the workspace (`workspaces.get`): the row the dialog was opened from is not read again while it is open, and
+ * a workspace opened while starting must offer Rebuild once it runs (and stop offering it once it stops).
  *
  * Repository names are React text, never HTML; the runner's own error text is never shown (a fixed sentence per code).
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type CodeIndexAnswer, type Workspace } from '@nexgile/platform-client'
+import { createIdempotencyKey, type CodeIndexAnswer, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -35,22 +37,35 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
   const [round, setRound] = useState(0)
   const [rebuilding, setRebuilding] = useState<string | null>(null)
   const [asked, setAsked] = useState(false)
+  /** The workspace's state as last read; the dialog starts from the row's. */
+  const [state, setState] = useState<WorkspaceState>(ws.state)
   const running = useRef(false)
+  /** The latest `onGone`, so a parent's new function does not start the reads again. */
+  const gone = useRef(onGone)
+  useEffect(() => {
+    gone.current = onGone
+  }, [onGone])
 
   useEffect(() => {
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    const params = { orgId: org.orgId, workspaceId: ws.id }
     const read = () => {
-      platform.call('workspaces.codeIndex.get', { params: { orgId: org.orgId, workspaceId: ws.id } }).then(
-        (found) => {
+      Promise.all([
+        platform.call('workspaces.codeIndex.get', { params }),
+        // A failed read of the workspace keeps the last state; the code index read says whether it is gone
+        platform.call('workspaces.get', { params }).then(found => found.workspace.state, () => null),
+      ]).then(
+        ([found, now]) => {
           if (!live) return
           setAnswer(found)
-          timer = setTimeout(read, nextReadMs(found.repositories, asked))
+          if (now) setState(now)
+          timer = setTimeout(read, nextReadMs(found.repositories, asked, now ?? undefined))
         },
         (error: unknown) => {
           if (!live) return
           const found = codeIndexProblem(error)
-          if (found.gone) return onGone()
+          if (found.gone) return gone.current()
           setProblem(found)
         },
       )
@@ -95,7 +110,7 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
       actions={<SecondaryButton onClick={onClose}>{t('web.settings.workspaces.done')}</SecondaryButton>}
     >
       <CodeIndexLines
-        ws={ws}
+        ws={{ state }}
         answer={answer}
         failed={problem !== null}
         manager={mayRebuild(ws, org.role)}

@@ -1,0 +1,300 @@
+/**
+ * The "Drift checks" tab of a project's settings (SAG-06 step 7, `docs/specs/drift-checks.md`): the four settings
+ * (check linked pull requests; the conclusion when the code and the spec differ; the pull request comment, with what it
+ * sends to GitHub; pull requests from forks), who drift checks are attributed to, and the project's recent checks
+ * (pull request, head commit, result or the reason nothing was compared, the counts, the check run on GitHub, and
+ * Retry for a check whose GitHub writes failed).
+ *
+ * Everyone who can see the project sees the tab (`specs.project.view`); the settings and Retry need `project.manage`
+ * (shown read-only otherwise). A setting saves when it is changed and goes back if the save fails; saving makes the
+ * person the one drift checks are attributed to, which the tab says before they change anything.
+ */
+import { useCallback, useEffect, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { DriftCheck, DriftSettings as DriftSettingsAnswer, DriftSettingValues, SpecProjectDetail } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectAllows } from '../permissions'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { countsWords, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
+
+const CONCLUSION_OPTIONS = [
+  { value: 'neutral', key: 'specs.drift.settings.conclusion_neutral' },
+  { value: 'failure', key: 'specs.drift.settings.conclusion_failure' },
+] as const
+
+/** Checks read per page of the list. */
+export const DRIFT_PAGE_SIZE = 25
+
+export interface DriftSettingsViewProps {
+  settings: DriftSettingsAnswer
+  checks: readonly DriftCheck[]
+  /** More checks to read ("Show more"). */
+  hasMore: boolean
+  canManage: boolean
+  now: number
+  busy?: boolean
+  /** The check whose Retry was just accepted. */
+  retried?: string | null
+  problem?: SpecsProblem | null
+  onChange(change: Partial<DriftSettingValues>): void
+  onRetry(driftCheckId: string): void
+  onMore(): void
+}
+
+function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          disabled={disabled}
+          onClick={() => onChange(!on)}
+          data-drift-setting={name}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+        >
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+        </button>
+        <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
+      </div>
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
+      {note && <p className="text-label-sm text-foreground/70" data-drift-note={name}>{note}</p>}
+    </div>
+  )
+}
+
+const TONES = {
+  good: 'border-border bg-foreground/[0.03] text-foreground',
+  attention: 'border-accent/50 bg-accent/10 text-foreground',
+  muted: 'border-border text-foreground/70',
+} as const
+
+function CheckRow({ check, canManage, busy, retried, now, locale, onRetry }: { check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; now: number; locale: string; onRetry(id: string): void }) {
+  const { t } = useTranslation()
+  const state = stateWords(check)
+  const reason = reasonWords(check.reason)
+  const counts = countsWords(check.counts)
+  const prUrl = safeGitHubUrl(check.pullRequest.url)
+  const runUrl = safeGitHubUrl(check.checkRunUrl)
+  const pr = `${check.repository.fullName}#${check.pullRequest.number}`
+  return (
+    <li className="flex flex-col gap-1 rounded-md border border-border p-2 text-label-sm" data-drift-check={check.id} data-drift-status={check.status} data-drift-conclusion={check.conclusion ?? ''}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {prUrl ? (
+          <a href={prUrl} target="_blank" rel="noreferrer noopener" className="font-mono text-foreground underline-offset-2 hover:underline" data-drift-pr="">
+            {pr}
+          </a>
+        ) : (
+          <span className="font-mono" data-drift-pr="">{pr}</span>
+        )}
+        <span className="font-mono text-foreground/70" title={check.headSha} data-drift-sha="">
+          <span className="sr-only">{t('specs.drift.list.commit')} </span>
+          {shortSha(check.headSha)}
+        </span>
+        <span className={`rounded border px-1.5 py-0.5 ${TONES[stateTone(check)]}`} data-drift-state="">{t(state.key, state.values)}</span>
+        <span className="text-foreground/70">{relativeTime(check.createdAt, now, locale)}</span>
+        <span className="ml-auto flex items-center gap-2">
+          {runUrl && (
+            <a href={runUrl} target="_blank" rel="noreferrer noopener" className="text-foreground underline underline-offset-2" aria-label={t('specs.drift.list.checkRunLabel', { pullRequest: pr })} data-drift-run="">
+              {t('specs.drift.list.checkRun')}
+            </a>
+          )}
+          {check.retryable && canManage && (
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t('specs.drift.list.retryLabel', { pullRequest: pr })} data-drift-retry="">
+              {t('specs.drift.list.retry')}
+            </SecondaryButton>
+          )}
+        </span>
+      </div>
+      {reason && (
+        <p className="text-foreground/70" data-drift-reason={check.reason ?? ''}>
+          {t(reason.key, reason.values)}
+        </p>
+      )}
+      {counts && (
+        <p className="text-foreground/70" data-drift-counts="">
+          {counts.map(w => t(w.key, w.values)).join(' · ')}
+        </p>
+      )}
+      {retried && <p role="status" className="text-foreground/70" data-drift-retried="">{t('specs.drift.list.retried')}</p>}
+    </li>
+  )
+}
+
+export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, retried = null, problem = null, onChange, onRetry, onMore }: DriftSettingsViewProps) {
+  const { t, i18n } = useTranslation()
+  const uid = useId()
+  const locale = i18n.language || 'en'
+  const disabled = !canManage || busy
+  const responsible = settings.responsible
+  return (
+    <div className="flex flex-col gap-6" data-drift-settings="">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.drift.settings.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.drift.settings.description')}</p>
+        <p className="text-label-sm text-foreground/70" data-drift-advice="">{t('specs.drift.settings.advice')}</p>
+      </div>
+      <SpecsProblemNotice problem={problem} />
+      <section aria-label={t('specs.drift.settings.label')} className="flex max-w-xl flex-col gap-4">
+        <Switch
+          id={`${uid}-checks`}
+          name="checks"
+          on={settings.checks === 'linked_prs'}
+          label={t('specs.drift.settings.checks')}
+          hint={t('specs.drift.settings.checksHint')}
+          disabled={disabled}
+          onChange={on => onChange({ checks: on ? 'linked_prs' : 'off' })}
+        />
+        <fieldset className="flex flex-col gap-1" disabled={disabled} data-drift-setting="conclusionOnDifference">
+          <legend className="text-label-sm font-medium">{t('specs.drift.settings.conclusion')}</legend>
+          {CONCLUSION_OPTIONS.map(({ value, key }) => (
+            <label key={value} className="flex items-center gap-2 text-label-sm">
+              <input
+                type="radio"
+                name={`${uid}-conclusion`}
+                value={value}
+                checked={settings.conclusionOnDifference === value}
+                onChange={() => onChange({ conclusionOnDifference: value })}
+                data-drift-conclusion-option={value}
+              />
+              {t(key)}
+            </label>
+          ))}
+          <p className="text-label-sm text-foreground/70">{t('specs.drift.settings.conclusionHint')}</p>
+        </fieldset>
+        <Switch
+          id={`${uid}-comment`}
+          name="comment"
+          on={settings.comment}
+          label={t('specs.drift.settings.comment')}
+          hint={t('specs.drift.settings.commentHint')}
+          disabled={disabled}
+          onChange={on => onChange({ comment: on })}
+          note={t('specs.drift.settings.commentPrivacy')}
+        />
+        <Switch
+          id={`${uid}-forks`}
+          name="forkPullRequests"
+          on={settings.forkPullRequests}
+          label={t('specs.drift.settings.forks')}
+          hint={t('specs.drift.settings.forksHint')}
+          disabled={disabled}
+          onChange={on => onChange({ forkPullRequests: on })}
+        />
+        <div className="flex flex-col gap-1" data-drift-responsible={responsible?.userId ?? ''}>
+          <p className="text-label-sm">
+            {responsible ? t('specs.drift.settings.responsible', { name: responsible.displayName ?? t('specs.drift.settings.someone') }) : t('specs.drift.settings.noResponsible')}
+          </p>
+          {canManage && <p className="text-label-sm text-foreground/70">{t('specs.drift.settings.responsibleHint')}</p>}
+        </div>
+        {(!responsible || !responsible.canSuggest) && (
+          <Notice tone="info">
+            <span data-drift-responsible-missing="">{t('specs.drift.responsibleMissing')}</span>
+          </Notice>
+        )}
+        {!canManage && <p className="text-label-sm text-foreground/70" data-drift-read-only="">{t('specs.drift.settings.readOnly')}</p>}
+      </section>
+      <section aria-labelledby={`${uid}-list`} className="flex flex-col gap-3">
+        <h3 id={`${uid}-list`} className="text-label font-semibold">{t('specs.drift.list.title')}</h3>
+        {checks.length === 0 ? (
+          <p className="text-label-sm text-foreground/70" data-drift-empty="">{t('specs.drift.list.empty')}</p>
+        ) : (
+          <ul className="flex flex-col gap-2" data-drift-list="">
+            {checks.map(check => (
+              <CheckRow key={check.id} check={check} canManage={canManage} busy={busy} retried={retried === check.id} now={now} locale={locale} onRetry={onRetry} />
+            ))}
+          </ul>
+        )}
+        {hasMore && (
+          <SecondaryButton className="self-start" disabled={busy} onClick={onMore} data-drift-more="">
+            {t('specs.drift.list.more')}
+          </SecondaryButton>
+        )}
+      </section>
+    </div>
+  )
+}
+
+type State = { status: 'loading' } | { status: 'ready'; settings: DriftSettingsAnswer; checks: DriftCheck[]; nextCursor: string | null } | { status: 'error'; error: unknown }
+
+export function DriftSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<State>({ status: 'loading' })
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const [retried, setRetried] = useState<string | null>(null)
+  const params = { orgId: org.orgId, projectId: project.id }
+
+  const load = useCallback(async () => {
+    try {
+      const p = { orgId: org.orgId, projectId: project.id }
+      const [settings, page] = await Promise.all([client.call('specs.drift.settings', { params: p }), client.call('specs.drift.checks', { params: p, query: { limit: DRIFT_PAGE_SIZE } })])
+      setState({ status: 'ready', settings, checks: page.items, nextCursor: page.nextCursor })
+    } catch (error) {
+      setState({ status: 'error', error })
+    }
+  }, [client, org.orgId, project.id])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const run = async (op: () => Promise<void>) => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await op()
+    } catch (error) {
+      const found = specsProblem(error)
+      setProblem(found)
+      if (found.notAllowed) onNotAllowed?.()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (state.status === 'loading') return <SkeletonRows rows={4} label={t('specs.drift.settings.loading')} />
+  if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />
+  const ready = state
+  return (
+    <DriftSettingsView
+      settings={ready.settings}
+      checks={ready.checks}
+      hasMore={ready.nextCursor !== null}
+      canManage={projectAllows(project, 'project.manage')}
+      now={Date.now()}
+      busy={busy}
+      retried={retried}
+      problem={problem}
+      onChange={change => void run(async () => {
+        // shown at once; the answer (or the old settings after a failure) is what the server holds
+        setState({ ...ready, settings: { ...ready.settings, ...change } })
+        try {
+          const settings = await client.call('specs.drift.updateSettings', { params, body: change })
+          setState(s => (s.status === 'ready' ? { ...s, settings } : s))
+        } catch (error) {
+          setState(s => (s.status === 'ready' ? { ...s, settings: ready.settings } : s))
+          throw error
+        }
+      })}
+      onRetry={driftCheckId => void run(async () => {
+        setRetried(null)
+        const { check } = await client.call('specs.drift.retry', { params: { orgId: org.orgId, driftCheckId } })
+        setRetried(check.id)
+        setState(s => (s.status === 'ready' ? { ...s, checks: s.checks.map(c => (c.id === check.id ? check : c)) } : s))
+      })}
+      onMore={() => void run(async () => {
+        if (!ready.nextCursor) return
+        const page = await client.call('specs.drift.checks', { params, query: { limit: DRIFT_PAGE_SIZE, cursor: ready.nextCursor } })
+        setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
+      })}
+    />
+  )
+}

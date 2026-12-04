@@ -1,3 +1,8 @@
+---
+owner: SPC-10
+last_reviewed: 2026-12-03
+alerts: [SpecsWorkItemsGenerateDead, SpecsWorkItemsSyncFailing]
+---
 # Work items not generated, or out of step with tasks.md
 
 Status: Proposed with SPC-10 (#385). Alerts: `SpecsWorkItemsGenerateDead` and `SpecsWorkItemsSyncFailing` (tickets), in

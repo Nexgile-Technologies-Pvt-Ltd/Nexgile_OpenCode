@@ -114,7 +114,7 @@ describe('libheif-js stays out of main.cjs', () => {
     test(`${build.name}: the bundle has no input from libheif-js, and decodes a HEIC through dist/resources/${LIBHEIF_RESOURCE}`, async () => {
       const { dist, metafile } = await bundle(build)
       expect(libheifInputs(metafile)).toEqual([])
-      expect(Object.keys(metafile.inputs).map((input) => relative(REPO, resolve(build.cwd, input)))).toContain(LIBHEIF_SHIM)
+      expect(Object.keys(metafile.inputs).map((input) => relative(REPO, resolve(build.cwd, input)))).toContain(join(LIBHEIF_SHIM))
       // The 2 MB library is not in the bundle
       expect(statSync(join(dist, 'main.cjs')).size).toBeLessThan(200_000)
 

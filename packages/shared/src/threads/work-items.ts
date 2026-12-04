@@ -14,6 +14,10 @@
  * - `workItemSyncFor`: the status table of step 1, from the thread's state before and now to what SPC-10's item gets
  *   (a status, a blocked reason, a comment, a PR link). Text from the thread (its summary, its stop reason) is
  *   masked with `redactSecretsInText` and cut to `WORK_ITEM_SYNC_TEXT_MAX` before it reaches the item.
+ * - A run with "Open a pull request when done" off (`noPullRequest`): the task says to open none
+ *   (`NO_PULL_REQUEST_RULE`), and the runner leaves the landing rules out of the first message.
+ * - `startCloudTask` without a work item (SAG-04's automations): `cloudTaskThreadTitle` (the prompt's first line) and
+ *   `cloudTaskThreadTask` (the prompt as the task, with the same rules).
  *
  * Pure and browser-safe.
  */
@@ -53,7 +57,28 @@ export interface WorkItemThreadInput {
   requestedBy: string
   /** Keys of the items it waits for that were not done when the person started it anyway (the task says so). */
   forcedWaits?: readonly string[]
+  /** "Open a pull request when done" was off: the thread opens none. */
+  noPullRequest?: boolean
 }
+
+/** What a cloud task with no work item is started from (HND-02's `startCloudTask`, for SAG-04's automations). */
+export interface CloudTaskInput {
+  /** The cloud run that started the thread: a retry with the same id gets the same thread. */
+  runId: string
+  /** The task as the automation states it; its first line is the thread's title. */
+  prompt: string
+  /** `owner/name`. */
+  repository: string
+  /** The branch the thread starts from (absent: the repository's default branch). */
+  baseBranch?: string
+  /** The display name of the person the automation runs as. */
+  requestedBy: string
+  /** The thread opens no pull request. */
+  noPullRequest?: boolean
+}
+
+/** The longest prompt a cloud task takes. */
+export const CLOUD_TASK_PROMPT_MAX = 20_000
 
 /** The longest brief, and the longest spec document, a thread's task holds. */
 export const WORK_ITEM_BRIEF_MAX = 40_000
@@ -94,6 +119,22 @@ export function workItemThreadTitle(key: string, title: string): string {
   const cut = space > k.length + 1 ? head.slice(0, space) : head
   return `${cut.trimEnd()}${ELLIPSIS}`
 }
+
+/**
+ * A cloud task's thread title: the prompt's first line that has words, at most `THREADS_TITLE_MAX` characters (cut at
+ * a word with "…"); "Cloud task" for a prompt with no words.
+ */
+export function cloudTaskThreadTitle(prompt: string): string {
+  const first = oneLine(prompt.split(/\r?\n/).find(line => line.trim()) ?? '').replace(/^#+\s*/, '')
+  if (!first) return 'Cloud task'
+  if (first.length <= THREADS_TITLE_MAX) return first
+  const head = first.slice(0, THREADS_TITLE_MAX - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space > 0 ? head.slice(0, space) : head).trimEnd()}${ELLIPSIS}`
+}
+
+/** The rule of a thread that opens no pull request. */
+export const NO_PULL_REQUEST_RULE = '- Do not open a pull request: commit your work on your branch, push nothing to another branch, and say in your report what you changed.'
 
 /**
  * The thread's "Done when" lines: the first `THREADS_MAX_DONE_WHEN` non-empty criteria, each on one line and cut to
@@ -183,12 +224,35 @@ export function workItemThreadTask(input: WorkItemThreadInput): string {
     '',
     `## Rules for work item ${key}`,
     `- Work only on ${key}: change what its brief and acceptance criteria need, nothing else.`,
-    `- The title of your pull request starts with "${key}: ", and its body has the line "${workItemPrBodyLine(input.item)}".`,
-    '- Never merge your pull request on your own: a person reviews it and merges it on GitHub.',
+    ...(input.noPullRequest
+      ? [NO_PULL_REQUEST_RULE]
+      : [
+          `- The title of your pull request starts with "${key}: ", and its body has the line "${workItemPrBodyLine(input.item)}".`,
+          '- Never merge your pull request on your own: a person reviews it and merges it on GitHub.',
+        ]),
     `- When you need a decision from ${who}, ask it with your report's question (report_to_project with outcome blocked and a question) and wait for the answer; do not guess.`,
     '- Do not edit files under `.nexgile/specs/`. When the spec should change, say what and why in your report instead.',
   )
   return lines.join('\n')
+}
+
+/**
+ * A cloud task's thread task: where it works and for whom, the prompt (cut at `CLOUD_TASK_PROMPT_MAX`), and the rules
+ * (never merge, ask through the report's question; none or no pull request as asked).
+ */
+export function cloudTaskThreadTask(input: CloudTaskInput): string {
+  const who = cutLine(oneLine(input.requestedBy) || 'A person', 100)
+  const repository = oneLine(input.repository)
+  const base = input.baseBranch ? oneLine(input.baseBranch) : ''
+  return [
+    `An automation that runs as ${who} started this task. Do it in ${repository}${base ? `, starting from the branch \`${base}\`` : ''}.`,
+    '',
+    cutData(input.prompt.trim(), CLOUD_TASK_PROMPT_MAX),
+    '',
+    '## Rules for this task',
+    ...(input.noPullRequest ? [NO_PULL_REQUEST_RULE] : ['- Never merge your pull request on your own: a person reviews it and merges it on GitHub.']),
+    `- When you need a decision from ${who}, ask it with your report's question (report_to_project with outcome blocked and a question) and wait for the answer; do not guess.`,
+  ].join('\n')
 }
 
 // ─── Status sync (step 1's table) ───────────────────────────────────────────
@@ -290,18 +354,28 @@ export function workItemSyncFor(previous: ThreadState | null, now: WorkItemThrea
 
 // ─── The start channel (`threads:startWorkItemThread`) ──────────────────────
 
-/** What `threads:startWorkItemThread` takes: the project by id, else the folder its checkout is in. */
+/**
+ * What `threads:startWorkItemThread` takes: the project by id, else the folder its checkout is in; a work item's
+ * `input`, or a cloud task's `task` (one of the two).
+ */
 export interface StartWorkItemThreadRequest {
   projectId?: string
   /** The checkout's folder: the project whose folder this is, else a new project for it. */
   folder?: string
-  input: WorkItemThreadInput
+  input?: WorkItemThreadInput
+  /** A task with no work item (`startCloudTask` for SAG-04). */
+  task?: CloudTaskInput
   /** USD, above 0 and at most `MAX_BUDGET_USD`. */
   budgetUsd?: number
   /** `code` (the default), or `chat` (read only). */
   mode?: 'code' | 'chat'
-  /** A new project's "Threads open pull requests on GitHub" (default on). */
+  /**
+   * Default on. Off: this thread opens no pull request (its task says so, the landing rules are left out). A new
+   * project's "Threads open pull requests on GitHub" takes the value.
+   */
   openPullRequest?: boolean
+  /** The only sources the thread's session may use (an automation's restrictions); absent: the session's default. */
+  enabledSourceSlugs?: readonly string[]
 }
 
 /**
@@ -345,16 +419,22 @@ export interface WorkItemThreadChange {
   at: string
 }
 
-/** The event a work item thread's record gives now, or null for a thread with no work item. */
+/** The cloud run a thread reports to: its work item's, or its cloud task's; null for any other thread. */
+export function threadCloudRunId(thread: Pick<ThreadRecord, 'workItem' | 'cloudTask'>): string | null {
+  return thread.workItem?.runId ?? thread.cloudTask?.runId ?? null
+}
+
+/** The event a cloud run's thread (a work item's or a cloud task's) gives now, or null for any other thread. */
 export function workItemThreadChange(
-  thread: Pick<ThreadRecord, 'id' | 'workItem' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'>,
+  thread: Pick<ThreadRecord, 'id' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'>,
   at: Date,
 ): WorkItemThreadChange | null {
-  if (!thread.workItem) return null
+  const runId = threadCloudRunId(thread)
+  if (!runId) return null
   const state = threadState(thread)
   const summary = thread.lastReport?.report.summary.trim()
   return {
-    runId: thread.workItem.runId,
+    runId,
     threadId: thread.id,
     state,
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state } } : {}),

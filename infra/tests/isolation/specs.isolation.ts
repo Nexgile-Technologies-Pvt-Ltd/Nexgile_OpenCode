@@ -39,10 +39,22 @@
  * - Pull requests (SPC-12): Globex's people, under Acme's organisation and their own, read Acme's item's pull request
  *   links (by key and by id), and read, change and re-scan Acme's project's pull request settings, exactly as for ones
  *   that do not exist; Acme's settings, repositories and links read the same afterwards.
+ * - Agent chats (SAG-09): Globex's people, under Acme's organisation and their own, list Acme's project's chats, start
+ *   one in it, and read, stream, send to, stop, apply and delete Acme's owner's chat, exactly as for ones that do not
+ *   exist; chats are personal, so Acme's member and viewer get the same answers for it. Acme's owner's chat reads the
+ *   same afterwards, and the owner deletes it (the positive control).
+ * - System design documents (SPC-09): Globex's people, under Acme's organisation and their own, list Acme's project's
+ *   system design documents, make one in it, change Acme's kept one, and read its links and backlinks, exactly as for
+ *   ones that do not exist, and no answer holds its title; Acme's documents and links read the same afterwards.
+ *
+ * - Search (SPC-14): Globex's people search for the word of Acme's kept item under Acme's organisation (all projects
+ *   and Acme's project) exactly as under one that does not exist, and under Globex's own (with Acme's project as
+ *   `projectId`, Acme's key as `project:`, and `in:comments`) get no answer that holds Acme's item or names; Acme's owner
+ *   finds the item before and after (the positive control).
  *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): search SPC-14, attachments SPC-17, knowledge
- * SAG-02, agent chats SAG-09, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
+ * it gets written): attachments SPC-17, knowledge
+ * SAG-02, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
  * are used).
  */
 import { expect } from 'bun:test'
@@ -53,6 +65,7 @@ import {
   BulkUpdateWorkItemsBody,
   CancelWorkItemBody,
   CreateDocumentVersionBody,
+  CreateProjectDocBody,
   CreateSavedViewBody,
   CreateWorkItemBody,
   CreateWorkItemCommentBody,
@@ -67,6 +80,7 @@ import {
   SPECS_COLLAB_CLOSE_CODES,
   SpecRestoreBody,
   UpdateApprovalPolicyBody,
+  UpdateProjectDocBody,
   UpdateProjectSettingsBody,
   UpdateSavedViewBody,
   UpdateWorkItemBody,
@@ -176,11 +190,65 @@ it("Globex's request for Acme's project event stream answers as for a project th
   recordRoutes('specs', [EVENTS])
 })
 
+const SEARCH = '/api/v1/orgs/:orgId/specs-search'
+/** A made-up word in the title of the item Acme keeps for the search case; no answer to Globex may hold it. */
+const SEARCH_WORD = 'isolationquokkasearch'
+const SEARCH_TITLE = `isolation (OPS-12): a work item kept for search ${SEARCH_WORD}`
+
+it("Globex's search finds nothing of Acme's documents, comments or work items", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${SEARCH}`)) waitsFor('SPC-14', 'search across specs')
+  const kept = await acmeItem(w, SEARCH_TITLE)
+  const ownSearch = `${fill(SEARCH, { orgId: w.acme.id })}?q=${SEARCH_WORD}`
+  const findsIt = async () => (await callOk<{ items: Array<{ objectId: string }> }>(w.target, w.acme.owner, 'GET', ownSearch)).items.some((r) => r.objectId === kept.id)
+  // Positive control: Acme's owner finds the kept item (items are indexed by a job after the change; one kept from
+  // before the index existed is changed once so the job writes it)
+  let found = await findsIt()
+  if (!found) {
+    await callOk(w.target, w.acme.owner, 'PATCH', fill(ITEM, { orgId: w.acme.id, key: kept.key }), UpdateWorkItemBody.parse({ version: kept.version, description: { purpose: `Kept so ${SEARCH_WORD} has a match.` } }))
+    for (let i = 0; i < 15 && !found; i++) {
+      await Bun.sleep(2000)
+      found = await findsIt()
+    }
+  }
+  expect(found).toBe(true)
+  const secrets = [...secretsOf(w.acme), SEARCH_TITLE, kept.id]
+  const problems: string[] = []
+  const query = (orgId: string, extra = '') => `${fill(SEARCH, { orgId })}?q=${encodeURIComponent(`${extra}${SEARCH_WORD}`)}`
+  const compare = async (label: string, who: Session, path: string, unknownPath: string) => {
+    const a = await call(w.target, who, 'GET', path)
+    const b = await call(w.target, who, 'GET', unknownPath)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Globex's own search answers (its own results, if any), and nothing in it is Acme's
+  const nothing = async (label: string, who: Session, path: string) => {
+    const a = await call(w.target, who, 'GET', path)
+    if (a.status !== 200) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // under Acme's organisation: as for an organisation that does not exist
+    await compare('search (Acme org)', who, query(w.acme.id), query(unknownId()))
+    await compare('search one project (Acme org)', who, `${query(w.acme.id)}&projectId=${w.acme.project.id}`, `${query(unknownId())}&projectId=${unknownId()}`)
+    // under Globex's own: Acme's project is a project that does not exist, and no result is Acme's
+    await compare('search Acme\'s project (Globex org)', who, `${query(w.globex.id)}&projectId=${w.acme.project.id}`, `${query(w.globex.id)}&projectId=${unknownId()}`)
+    await nothing('search (Globex org)', who, query(w.globex.id))
+    await nothing('search with filters (Globex org)', who, query(w.globex.id, `project:${w.acme.project.key} in:items `))
+    await nothing('search comments (Globex org)', who, query(w.globex.id, 'in:comments '))
+  }
+  expect(problems).toEqual([])
+  // Positive control again: Acme's search is unchanged
+  expect(await findsIt()).toBe(true)
+  recordRoutes('specs', [`GET ${SEARCH}`])
+}, 180_000)
+
 const PENDING: Array<[string, RegExp, string, string]> = [
-  ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
   ["Globex cannot read Acme's attachments", /\/attachments\b/, 'SPC-17', 'attachments'],
   ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
-  ["Globex cannot read or post to Acme's agent chats", /\/agent-chats\b/, 'SAG-09', 'agent chats'],
   ["Globex's MCP token lists none of Acme's work items and cannot move one", /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint'],
 ]
 
@@ -190,6 +258,72 @@ for (const [name, pattern, id, what] of PENDING) {
     waitsForRoute(w.routes, pattern, id, what)
   })
 }
+
+const AGENT_CHATS = '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats'
+const AGENT_CHAT = '/api/v1/orgs/:orgId/agent-chats/:chatId'
+
+it("Globex cannot read or post to Acme's agent chats, nor can Acme's other people", async () => {
+  const w = await world()
+  if (!w.routes.has(`POST ${AGENT_CHATS}`)) waitsFor('SAG-09', 'agent chats')
+  const acme = `/api/v1/orgs/${w.acme.id}`
+  const made = await callOk<{ chat: { id: string } }>(w.target, w.acme.owner, 'POST', `${acme}/spec-projects/${w.acme.project.id}/agent-chats`, { context: { documentId: docOf(w.acme) } })
+  const chatId = made.chat.id
+  try {
+    const before = comparable(await call(w.target, w.acme.owner, 'GET', `${acme}/agent-chats/${chatId}`))
+    // [label, method, path under an organisation for a chat and a project, body]
+    const attempts: Array<[string, string, (orgId: string, chat: string, project: string) => string, unknown]> = [
+      ['list', 'GET', (o, _c, p) => `/api/v1/orgs/${o}/spec-projects/${p}/agent-chats`, undefined],
+      ['start', 'POST', (o, _c, p) => `/api/v1/orgs/${o}/spec-projects/${p}/agent-chats`, {}],
+      ['read', 'GET', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}`, undefined],
+      // the answer stream answers 404 before any event, as for a chat that is not there
+      ['stream', 'GET', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/events`, undefined],
+      ['send', 'POST', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/messages`, { text: 'What does the spec say about sign-in?' }],
+      ['stop', 'POST', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/cancel`, undefined],
+      ['apply', 'POST', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/messages/${unknownId()}/apply`, { proposalId: 'p1' }],
+      ['delete', 'DELETE', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}`, undefined],
+    ]
+    const problems: string[] = []
+    const check = async (label: string, who: Session, method: string, path: string, unknownPath: string, body: unknown) => {
+      const a = await call(w.target, who, method, path, body)
+      const b = await call(w.target, who, method, unknownPath, body)
+      if (a.status !== 404) problems.push(`${label}: ${a.status} ${a.text.slice(0, 120)}`)
+      else if (comparable(a) !== comparable(b)) problems.push(`${label}: ${comparable(a).slice(0, 160)} vs ${comparable(b).slice(0, 160)}`)
+      const seen = leaked(a.text, secretsOf(w.acme))
+      if (seen.length) problems.push(`${label}: the answer holds ${seen.join(', ')}`)
+    }
+    for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+      for (const orgId of [w.acme.id, w.globex.id]) {
+        for (const [what, method, path, body] of attempts) {
+          const unknownOrg = orgId === w.acme.id ? unknownId() : orgId
+          await check(`${what} (${orgId === w.acme.id ? 'Acme org' : 'Globex org'}) as ${who.email}`, who, method, path(orgId, chatId, w.acme.project.id), path(unknownOrg, unknownId(), unknownId()), body)
+        }
+      }
+    }
+    // Chats are personal: Acme's member and viewer see the owner's chat as one that does not exist
+    for (const who of [w.acme.member, w.acme.viewer]) {
+      for (const [what, method, path, body] of attempts.filter(([what]) => what !== 'list' && what !== 'start')) {
+        await check(`${what} of the owner's chat as ${who.email}`, who, method, path(w.acme.id, chatId, w.acme.project.id), path(w.acme.id, unknownId(), w.acme.project.id), body)
+      }
+      const listed = await callOk<{ items: Array<{ id: string }> }>(w.target, who, 'GET', `${acme}/spec-projects/${w.acme.project.id}/agent-chats`)
+      if (listed.items.some((c) => c.id === chatId)) problems.push(`list as ${who.email}: holds the owner's chat`)
+    }
+    expect(problems).toEqual([])
+    expect(comparable(await call(w.target, w.acme.owner, 'GET', `${acme}/agent-chats/${chatId}`))).toBe(before)
+  } finally {
+    // Positive control: the owner deletes their chat
+    expect((await call(w.target, w.acme.owner, 'DELETE', `${acme}/agent-chats/${chatId}`)).status).toBe(204)
+  }
+  recordRoutes('specs', [
+    `GET ${AGENT_CHATS}`,
+    `POST ${AGENT_CHATS}`,
+    `GET ${AGENT_CHAT}`,
+    `GET ${AGENT_CHAT}/events`,
+    `POST ${AGENT_CHAT}/messages`,
+    `POST ${AGENT_CHAT}/cancel`,
+    `POST ${AGENT_CHAT}/messages/:messageId/apply`,
+    `DELETE ${AGENT_CHAT}`,
+  ])
+})
 
 const DOC_SUGGESTIONS = '/api/v1/orgs/:orgId/documents/:documentId/suggestions'
 const DOC_REGISTER = `${DOC_SUGGESTIONS}/register`
@@ -792,6 +926,75 @@ it("Globex cannot read Acme's pull request links or read, change or re-scan Acme
   recordRoutes('specs', [`GET ${ITEM}/pull-requests`, `GET ${PROJECT_SETTINGS}`, `PATCH ${PROJECT_SETTINGS}`, `POST ${RESCAN}`])
 }, 180_000)
 
+
+const PROJECT_DOCS = '/api/v1/orgs/:orgId/spec-projects/:projectId/documents'
+const DESIGN_DOCS = '/api/v1/orgs/:orgId/spec-projects/:projectId/design-documents'
+const DOC = '/api/v1/orgs/:orgId/documents/:documentId'
+const PATHS = '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths'
+
+const DESIGN_NAME = 'isolation-kept'
+const DESIGN_TITLE = 'isolation (OPS-12): a system design document kept on purpose'
+
+/** Acme's kept system design document (SPC-09): the one an earlier run left, else a new one. */
+async function acmeDesignDoc(w: World): Promise<string> {
+  const list = await callOk<{ items: Array<{ id: string; name: string }> }>(w.target, w.acme.owner, 'GET', fill(DESIGN_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }))
+  const kept = list.items.find((d) => d.name === DESIGN_NAME)
+  if (kept) return kept.id
+  const body = CreateProjectDocBody.parse({ kind: 'system_design', name: DESIGN_NAME, title: DESIGN_TITLE, scope: 'service' })
+  return (await callOk<{ id: string }>(w.target, w.acme.owner, 'POST', fill(PROJECT_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }), body)).id
+}
+
+it("Globex cannot list, make, change, read the links of or check Acme's system design documents, or search Acme's repository paths", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${DESIGN_DOCS}`)) waitsFor('SPC-09', 'system design documents')
+  const designId = await acmeDesignDoc(w)
+  const own = async () => {
+    const list = await callOk<{ items: unknown[] }>(w.target, w.acme.owner, 'GET', fill(DESIGN_DOCS, { orgId: w.acme.id, projectId: w.acme.project.id }))
+    const links = await callOk<unknown>(w.target, w.acme.owner, 'GET', `${fill(DOC, { orgId: w.acme.id, documentId: designId })}/links`)
+    return JSON.stringify({ list, links })
+  }
+  const before = await own()
+  // the project's connected repository, when an earlier case connected one (its paths are the picker's)
+  const settings = await callOk<{ pullRequests?: { repositories?: Array<{ id: string }> } }>(w.target, w.acme.owner, 'GET', fill(PROJECT_SETTINGS, { orgId: w.acme.id, projectId: w.acme.project.id }))
+  const acmeConnection = settings.pullRequests?.repositories?.[0]?.id ?? unknownId()
+  const secrets = [...secretsOf(w.acme), DESIGN_TITLE]
+  const problems: string[] = []
+  const compare = async (label: string, who: Session, method: string, path: string, unknownPath: string, body?: unknown) => {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Bodies the routes accept (SPC-09's own schemas), so only the refusal can answer
+  const create = CreateProjectDocBody.parse({ kind: 'system_design', name: 'isolation-globex', title: 'Globex design', scope: 'overview' })
+  const change = UpdateProjectDocBody.parse({ scope: 'module' })
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    for (const orgId of [w.acme.id, w.globex.id]) {
+      const org = orgId === w.acme.id ? 'Acme org' : 'Globex org'
+      const project = (projectId: string) => ({ orgId, projectId })
+      const doc = (documentId: string) => fill(DOC, { orgId, documentId })
+      await compare(`list design documents (${org})`, who, 'GET', fill(DESIGN_DOCS, project(w.acme.project.id)), fill(DESIGN_DOCS, project(unknownId())))
+      await compare(`make a design document (${org})`, who, 'POST', fill(PROJECT_DOCS, project(w.acme.project.id)), fill(PROJECT_DOCS, project(unknownId())), create)
+      await compare(`change a design document (${org})`, who, 'PATCH', doc(designId), doc(unknownId()), change)
+      await compare(`read its links (${org})`, who, 'GET', `${doc(designId)}/links`, `${doc(unknownId())}/links`)
+      await compare(`read its backlinks (${org})`, who, 'GET', `${doc(designId)}/backlinks`, `${doc(unknownId())}/backlinks`)
+      await compare(`check its links (${org})`, who, 'POST', `${doc(designId)}/links/check`, `${doc(unknownId())}/links/check`)
+      await compare(
+        `search the repository's paths (${org})`,
+        who,
+        'GET',
+        `${fill(PATHS, { orgId, projectId: w.acme.project.id, repositoryId: acmeConnection })}?q=src`,
+        `${fill(PATHS, { orgId, projectId: unknownId(), repositoryId: unknownId() })}?q=src`,
+      )
+    }
+  }
+  expect(problems).toEqual([])
+  // Positive control: Acme's owner reads the same documents and links as before
+  expect(await own()).toBe(before)
+  recordRoutes('specs', [`GET ${DESIGN_DOCS}`, `POST ${PROJECT_DOCS}`, `PATCH ${DOC}`, `GET ${DOC}/links`, `GET ${DOC}/backlinks`, `POST ${DOC}/links/check`, `GET ${PATHS}`])
+}, 180_000)
 
 // An MCP token is used at /mcp: the project-scoped tokens (HND-06) are checked once the endpoint they reach (HND-01)
 // is there too, and the case must be written once both are

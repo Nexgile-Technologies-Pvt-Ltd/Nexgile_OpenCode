@@ -8,8 +8,8 @@
  * - a refusal with one of RUN-11's reason keys that needs no value (`cloud.ai.url.privateAddress`, …) → that key;
  *   `cloud.ai.url.notAllowed` keeps the runner's words, which name the host ("Ask an organisation admin to allow
  *   example.com in Settings > Network access.");
- * - a request RUN-09's gateway refused on the way out (its `X-Nexgile-Egress-Reason`, or the proxy's 403 to a tunnel)
- *   → `cloud.ai.url.blockedByPolicy`.
+ * - a request RUN-09's gateway refused on the way out (its `X-Nexgile-Egress-Reason`, or the proxy's 403 to a tunnel,
+ *   in Node's words or Bun 1.4's) → `cloud.ai.url.blockedByPolicy`.
  *
  * Any other text is shown as the runner sent it: the provider's own status and words, never the key.
  */
@@ -40,8 +40,8 @@ const WORDED_REASON_KEYS = [
 ] as const
 type WordedReasonKey = (typeof WORDED_REASON_KEYS)[number]
 
-/** A request RUN-09's gateway refused: its reason header, or the proxy's answer to a refused tunnel. */
-const EGRESS_REFUSAL = /X-Nexgile-Egress-Reason|Proxy response \(403\)/i
+/** A request RUN-09's gateway refused: its reason header, or the proxy's answer to a refused tunnel (Node, Bun 1.4). */
+const EGRESS_REFUSAL = /X-Nexgile-Egress-Reason|Proxy response \(403\)|Proxy refused to open a tunnel: 403\b/i
 
 /** The key for a runner's error text and reason key, or null to show the text as it came. */
 export function aiErrorKey(error: unknown, reasonKey?: unknown): AiErrorKey | null {

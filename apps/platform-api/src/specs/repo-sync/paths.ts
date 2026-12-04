@@ -5,13 +5,16 @@
  * - a relative POSIX path of at most 400 characters: no leading `/`, no `..`, `.` or empty segment, no backslash or
  *   control character, no `.git` segment, nothing under `.github/`;
  * - and either a `.md` file under the specs root or the steering root, or a spec's `workflow.json`
- *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09).
+ *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
+ *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
+ *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder.
  *
  * Anything else is 422 `path_not_allowed` naming the path.
  */
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
+import { attachmentIdOfAssetPath } from '../attachment-names.ts'
 
 export interface ExportRoots {
   specsRoot: string
@@ -37,14 +40,17 @@ const under = (root: string, path: string) => path.startsWith(`${root}/`)
 /** Whether `path` is one an export may write (see the file comment). */
 export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
   if (unsafePathReason(path) !== null) return false
-  if (roots.designPaths?.has(path) && path.endsWith('.md')) return true
   for (const root of [roots.specsRoot, roots.steeringRoot]) {
     if (unsafePathReason(root) !== null) return false
   }
+  if (roots.designPaths?.has(path) && path.endsWith('.md') && !under(roots.specsRoot, path)) return true
   if (under(roots.specsRoot, path)) {
     const rest = path.slice(roots.specsRoot.length + 1).split('/')
+    if (!SPEC_NAME_REGEX.test(rest[0]!)) return false
+    // <specs root>/<slug>/assets/<id>-<safe name>: an image of the spec's documents (SPC-17)
+    if (rest.length === 3 && rest[1] === 'assets') return attachmentIdOfAssetPath(`assets/${rest[2]}`) !== null
     // <specs root>/<slug>/<file>: the spec's Markdown files and its workflow.json
-    return rest.length === 2 && SPEC_NAME_REGEX.test(rest[0]!) && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json')
+    return rest.length === 2 && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json')
   }
   if (under(roots.steeringRoot, path)) return path.endsWith('.md')
   return false

@@ -5,6 +5,10 @@
  *   bun run scripts/cloud-availability/render-docs.ts           write the file
  *   bun run scripts/cloud-availability/render-docs.ts --check   exit 1 when the file is out of date
  *
+ * With `--user [file]` it writes the user help page `cloud-differences.md` instead (OPS-09, `user-differences.ts`):
+ * what the desktop app does that Cloud does not, in the help pages' words. The file defaults to the bundled docs'
+ * page, and `--check` works the same way.
+ *
  * Per area (`RPC_CHANNELS` namespace): what works in the cloud and who may call it, what is planned
  * with the issue that delivers it, and what is not offered and why. The page is generated: change the
  * table (`packages/protocol/src/cloud-availability.ts`) and run this again.
@@ -14,6 +18,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS, CLOUD_HOST_LABEL, type CloudChannelEntry, type CloudHost } from '@nexgile/shared/protocol/cloud-availability'
+import { USER_DOC_PATH, renderCloudDifferences } from './user-differences.ts'
 
 export const DOC_PATH = join(import.meta.dir, '..', '..', 'docs', 'cloud-features.md')
 
@@ -116,18 +121,30 @@ export function renderCloudFeatures(
   return `${out.join('\n').trimEnd()}\n`
 }
 
+/** The page to write and its text, from the command line's `--user [file]`. */
+export function target(argv: readonly string[]): { path: string; text: string; command: string } {
+  const at = argv.indexOf('--user')
+  if (at < 0) return { path: DOC_PATH, text: renderCloudFeatures(), command: 'bun run scripts/cloud-availability/render-docs.ts' }
+  const file = argv[at + 1] !== undefined && !argv[at + 1]!.startsWith('--') ? argv[at + 1]! : undefined
+  return {
+    path: file ?? USER_DOC_PATH,
+    text: renderCloudDifferences(CLOUD_CHANNELS, RPC_CHANNELS as unknown as Record<string, Record<string, string>>),
+    command: `bun run scripts/cloud-availability/render-docs.ts --user${file ? ` ${file}` : ''}`,
+  }
+}
+
 if (import.meta.main) {
-  const text = renderCloudFeatures()
+  const { path, text, command } = target(process.argv.slice(2))
   if (process.argv.includes('--check')) {
     let current = ''
-    try { current = readFileSync(DOC_PATH, 'utf8') } catch {}
+    try { current = readFileSync(path, 'utf8') } catch {}
     if (current !== text) {
-      console.error('docs/cloud-features.md is out of date: run bun run scripts/cloud-availability/render-docs.ts')
+      console.error(`${path} is out of date: run ${command}`)
       process.exit(1)
     }
-    console.error('docs/cloud-features.md is up to date')
+    console.error(`${path} is up to date`)
   } else {
-    writeFileSync(DOC_PATH, text)
-    console.error(`wrote ${DOC_PATH}`)
+    writeFileSync(path, text)
+    console.error(`wrote ${path}`)
   }
 }

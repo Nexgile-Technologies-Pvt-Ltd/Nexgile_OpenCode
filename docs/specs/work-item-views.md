@@ -5,8 +5,8 @@ How a spec project's [work items](work-items.md) are seen and planned: a table, 
 support and for the web app's help link. The service and its API are the "Work item views" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#work-item-views) (SPC-11).
 
-**Status.** The service, its routes, saved views, the table, the "My work" page and live updates are in place. The
-board, roadmap and keyboard use come with SPC-11's third milestone; this page grows with them.
+**Status.** In place: the service and its routes, saved views, the table, the board, the roadmap, phases, "My work",
+live updates and keyboard use of all three views.
 
 ## One query for every view
 
@@ -27,6 +27,7 @@ a link opens the same items for anyone who may see them:
 | `q` | words of the title, or a key or number | `q=NEX-12` |
 | `updatedSince` | changed since a time | `updatedSince=2027-01-04T00:00:00Z` |
 | `labeled` | with at least one label, or none (the "No label" group) | `labeled=false` |
+| `dated` | with a start or due date, or neither (the roadmap's "Unscheduled" list) | `dated=false` |
 | `id` | these items (the pages read again the items another person changed; never in a link) | `id=0193…,0194…` |
 
 Filters are combined: an item must match each one given. A filter lists at most 50 values. **Sort** by one or two of
@@ -40,7 +41,9 @@ column that does not exist, too many values) is refused with the name of the par
 
 ## The table
 
-A project's **Work items** tab (`/o/<org>/specs/<KEY>/items`) is a table of its items. The address holds the view and
+A project's **Work items** tab (`/o/<org>/specs/<KEY>/items`) is a table of its items; **Board** and **Roadmap** next
+to the heading open the same items as a [board](#the-board) (`/items/board`) and a [roadmap](#the-roadmap)
+(`/items/roadmap`), with the same filters. The address holds the view and
 its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort=-due_date`), so a copied link, a reload or
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
 
@@ -73,8 +76,8 @@ Viewers and Commenters see the same table without the edit controls and checkbox
 ## Groups
 
 The board's columns and the table's group rows count the items the filters keep by status, priority or type (always
-in the same order, empty groups too), or by assignee, phase or label (by name, with "No one", "No phase" or "No label"
-last). An item with two labels counts in both label groups and once in the total. At most 1,000 people, phases or
+in the same order, empty groups too), or by assignee, phase or label (by name, with "Unassigned", "No phase" or "No
+label" last). An item with two labels counts in both label groups and once in the total. At most 1,000 people, phases or
 labels are counted (the ones with most items); the answer says when more had items.
 
 ## Saved views
@@ -82,9 +85,10 @@ labels are counted (the ones with most items); the answer says when more had ite
 A view keeps its filters, sort and columns, and its layout: the table's columns and widths, the field it groups by, the
 board's swimlanes and folded columns, and the roadmap's zoom.
 
-In the table, the **View** list has the built-in views (All items, My items, Blocked), your views and the project's
+The **View** list has the built-in views (All items, My items and Blocked in the table, Board, Roadmap), your views and the project's
 shared views (with the name of the person who made each). **Save view as…** saves what the table shows under a name,
-for you or (tick **Share with every member**) for everyone. When you change the filters, sort, groups or
+for you or (tick **Share with every member**) for everyone. A board view opens on the board and a roadmap view
+on the roadmap, whichever page you pick it from. When you change the filters, sort, groups or
 columns of a view you may edit, **Save changes** keeps them; **Delete view** removes it (no work item changes). A link
 holding filters of its own shows those filters with the view still named, so you can save them into it.
 
@@ -106,7 +110,8 @@ Limits: 100 personal views per person in a project (and in "My work"), 50 shared
 
 A project's phases (Discovery, Build, Launch, …) group items on the table, board and roadmap. Each has a name (unique
 in the project, whatever the case), a place among the others and, if you want, start and target dates. Editors, Admins
-and Owners add, rename, reorder and delete phases. Deleting a phase moves its items to "No phase"; each of them shows the
+and Owners add, rename, reorder and delete phases with **Phases…** on the roadmap; each change is saved at once and
+everyone's roadmap follows. Deleting a phase moves its items to "No phase"; each of them shows the
 change in its history. A project has at most 200 phases.
 
 ## Changing many items at once
@@ -120,9 +125,66 @@ one entry for the whole edit. Blocked needs a reason, as for one item.
 
 Dragging a card to another place keeps that place for everyone, also after a reload. Dragging it to another column also
 changes the column's field (its status, priority, type, assignee or phase), with the same rules as changing the item
-itself: Blocked asks for a reason, and Canceled asks whether to remove the task line from `tasks.md`. If someone else
-moved or changed the card first, your move is not saved and the card goes back to where they put it. A card dropped
-on a phase that was deleted meanwhile stays where it was.
+itself: Blocked asks for a reason, and Canceled asks you to confirm and says that the item's task line leaves
+`tasks.md` (restoring the item puts it back). An item whose task has open sub-tasks is not canceled alone: the board
+says which sub-tasks are open and offers **Cancel it and its sub-tasks**. If someone else moved or changed the card
+first, your move is not saved and the card goes back to where they put it. A card dropped on a phase that was deleted
+meanwhile stays where it was. If the move could not be saved (no answer, the service unavailable), the card goes back
+to its column and place and **Your change was not saved** offers **Try again**.
+
+## The board
+
+The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in columns, with the table's filters.
+
+- **Columns by** status (the default: the seven statuses, Done and Canceled folded until you open them), priority, type,
+  assignee or phase. Each column's header shows its count; ▾ folds a column and ▸ opens it again.
+- **Swimlanes** by assignee, spec or phase split each column into rows. A card moves between the columns of its own
+  lane (a move changes one field); to change the lane's field too, change the item itself.
+- A card shows its key (a link to the item), title, priority, assignee, labels, its pull request's state, why it is
+  blocked, and "Waits for 2 items" when it waits for items that are not done.
+- Each column reads 50 cards, and the next 50 when you scroll to its end (or with **Show more**).
+- Drag a card to another column or between two cards (see "Moving cards"). **Move to…** on every card does the same
+  without dragging: pick the column and the place (at the top, at the bottom, or after a card you choose).
+- Other people's moves appear within a couple of seconds. Viewers and Commenters see the board without **Move to…** and
+  cannot drag.
+
+## The roadmap
+
+The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as bars on a time line.
+
+- **Zoom**: week (12 weeks shown), month (9 months) or quarter (2 years). **Earlier** and **Later** move the time shown,
+  **Today** comes back to today, which is marked by a line.
+- **Lanes** by phase (the default: every phase in the project's order with its band from its start to its target
+  date, then "No phase"), by assignee or by spec. Bars that overlap in a lane go on rows of their own.
+- A bar runs from the item's start date to its due date; an item with one date is one day long. Drag a bar to move both
+  dates, or drag its left or right edge (where the pointer turns into a resize arrow; a bar too short to show the
+  edges moves whole) to change one. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
+  to type its dates (and pick its phase).
+- **Dependency lines** go from an item to the items that wait for it. A line is red and dashed when the waiting item
+  starts before the item it waits for is due.
+- **Unscheduled** beside the chart lists the items without dates. Drag one onto the chart to give it dates (five days
+  from where you drop it, and the lane's phase in phase lanes), or use its **Schedule…** button.
+- Only the items whose dates fall in the time shown are read and only the bars in view are drawn, so a project with
+  thousands of dated items stays smooth. The chart scrolls inside its own frame.
+- A change shows at once; if it could not be saved the bar goes back and **Your change was not saved** offers **Try
+  again**.
+
+## Keyboard use
+
+Every change on the three views can be made without a mouse.
+
+- **Table**: the rows are a grid with one stop for the Tab key. The arrow keys move between cells, Home and End to the
+  first and last cell of the row, Ctrl+Home and Ctrl+End to the first and last row, Page Up and Page Down by a page.
+  Enter (or F2) on a cell edits its value (then Enter or Escape comes back to the cell), follows its link, or folds and
+  opens a group; Space ticks the row's box. A column's width changes with the arrow keys on its header's edge.
+- **Board**: Tab reaches each card's link and its **Move to…** button, which moves the card to any column and place
+  (at the top, at the bottom, or after a card you choose); the focus stays on the card in its new column. The column
+  fold buttons, **Columns by** and **Swimlanes** are reached with Tab too.
+- **Roadmap**: each bar takes the focus. Alt+Left and Alt+Right move it by a day, Shift+Alt+Left and Shift+Alt+Right by
+  a week (several presses are saved as one change); Enter opens its dates to type them. **Schedule…** gives an
+  unscheduled item its dates.
+- Colours always come with words: statuses, priorities, late dependency lines (dashed) and blocked cards are also said
+  in text.
 
 ## "My work"
 

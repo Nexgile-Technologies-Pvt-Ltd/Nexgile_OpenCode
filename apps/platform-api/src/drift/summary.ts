@@ -1,0 +1,161 @@
+/**
+ * What GitHub shows of a drift check that compared something (SAG-06 step 5): the check run's title and summary, and
+ * the optional comment's body. English (GitHub shows it outside the app).
+ *
+ * A check run and a comment are visible to everyone who can read the repository, who are not always members of the
+ * spec project, and to the whole internet on a public repository. So:
+ * - public repository: the title, the counts and the link to Nexgile only (no evidence, path, item title or spec text);
+ * - private repository: a table of the linked items (key with a link, verdict, evidence of at most 300 characters),
+ *   the changed files no item covers, and how many spec sections would change with the link to review them; never
+ *   quoted spec text (not even a heading) and never an item's title.
+ *
+ * The agent's words come from a model that read untrusted pull request text: each sits in a code span (no mention,
+ * link, image, HTML or issue reference renders), with `|` escaped for the table. The caller masks the whole output
+ * with `redactSecretsInText` (`forGitHub`). The summary stops at `OUTPUT_MAX_CHARS` and cuts a list with "and N more".
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { DriftCounts, DriftReport } from '@nexgile/platform-client'
+import type { DriftEnv } from './env.ts'
+import { OUTPUT_MAX_CHARS } from './github-writes.ts'
+import type { CheckOutput } from './output.ts'
+import type { DriftCheckRow } from './store.ts'
+
+/** Evidence on GitHub is at most this long. */
+export const GITHUB_EVIDENCE_MAX_CHARS = 300
+/** The hidden first line of the one comment a pull request gets. */
+export const COMMENT_MARKER = '<!-- nexgile-drift-check -->'
+
+const VERDICT_WORDS: Record<string, string> = { matches: 'Matches', partial: 'Partial', differs: 'Differs', not_addressed: 'Not addressed' }
+const DOCUMENT_FILES: Record<string, string> = { requirements: 'requirements.md', bugfix: 'bugfix.md', design: 'design.md' }
+
+const cut = (s: string, max: number): string => {
+  const chars = [...s]
+  return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`
+}
+
+/** Model text as one inert code span: one line, no backtick to close it early, `|` escaped for a table cell. */
+export function codeSpan(text: string, max = GITHUB_EVIDENCE_MAX_CHARS): string {
+  const line = cut(text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim(), max).replace(/`/g, "'")
+  if (!line) return '–'
+  return `\`${line.replace(/\|/g, '\\|')}\``
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** "2 of 3 work items match the spec". */
+export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'>): string {
+  return c.items === 1 ? `${c.matches} of 1 work item matches the spec` : `${c.matches} of ${c.items} work items match the spec`
+}
+
+/** The counts in words (the whole summary of a public repository's check). */
+export function countsLine(c: DriftCounts): string {
+  const parts = [`${c.matches} match`, `${c.partial} partial`, `${c.differs} differ`, `${c.notAddressed} not addressed`]
+  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}.`
+}
+
+export interface VerdictSummaryInput {
+  repositoryPrivate: boolean
+  counts: DriftCounts
+  /** The report's verdict (null when it was cleared or is missing: the counts only). */
+  verdict: DriftReport['verdict'] | null
+  detailsUrl: string
+  /** The work item's page in Nexgile. */
+  itemUrl(key: string): string
+  /** The spec page showing this check's suggestions, when it made any. */
+  reviewUrl: string | null
+}
+
+/** The completed check run's output (and the comment's body without its marker). */
+export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
+  const { counts, verdict } = input
+  const title = verdictTitle(counts)
+  const details = `[Details in Nexgile](${input.detailsUrl})`
+  if (!input.repositoryPrivate || !verdict) {
+    return { title, summary: [countsLine(counts), '', details].join('\n') }
+  }
+  const tail: string[] = []
+  if (counts.specUpdates > 0) {
+    const byDoc = new Map<string, number>()
+    for (const u of verdict.specUpdates) byDoc.set(u.document, (byDoc.get(u.document) ?? 0) + 1)
+    const docs = [...byDoc].map(([doc, n]) => `${DOCUMENT_FILES[doc] ?? doc} (${plural(n, 'section', 'sections')})`).join(', ')
+    const review = input.reviewUrl && counts.suggestions > 0 ? ` [Review the suggested spec changes](${input.reviewUrl})` : ''
+    tail.push('', `**Spec updates:** ${docs}; ${plural(counts.suggestions, 'suggestion', 'suggestions')} for a person to accept or reject.${review}`)
+  }
+  tail.push('', details)
+  const reserve = tail.join('\n').length + 200
+  const lines: string[] = [countsLine(counts), '', '| Work item | Verdict | Evidence |', '| --- | --- | --- |']
+  let used = lines.join('\n').length
+  const fits = (s: string) => used + s.length + 1 + reserve <= OUTPUT_MAX_CHARS
+  const items = verdict.items
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]!
+    const row = `| [${it.key}](${input.itemUrl(it.key)}) | ${VERDICT_WORDS[it.verdict] ?? it.verdict} | ${codeSpan(it.evidence)} |`
+    if (!fits(row)) {
+      lines.push(`| and ${items.length - i} more | | |`)
+      used += 30
+      break
+    }
+    lines.push(row)
+    used += row.length + 1
+  }
+  if (verdict.unexpected.length > 0) {
+    const head = ['', '**Changes no linked item covers**']
+    lines.push(...head)
+    used += 40
+    const list = verdict.unexpected
+    for (let i = 0; i < list.length; i++) {
+      const u = list[i]!
+      const line = `- ${codeSpan(u.path, 200)}: ${codeSpan(u.why)}`
+      if (!fits(line)) {
+        lines.push(`- and ${list.length - i} more`)
+        break
+      }
+      lines.push(line)
+      used += line.length + 1
+    }
+  }
+  return { title, summary: [...lines, ...tail].join('\n').slice(0, OUTPUT_MAX_CHARS) }
+}
+
+/** The comment's body: the marker, the title and the summary. */
+export function commentBody(output: CheckOutput): string {
+  return `${COMMENT_MARKER}\n### Nexgile drift check: ${output.title}\n\n${output.summary}`
+}
+
+/**
+ * The links of a check's output: the organisation's slug, the project's key and the spec's slug, as Nexgile's web app
+ * has them. The review link opens the first document with a spec update (`/s/<slug>/<document>`), whose Suggestions
+ * tab shows this check's suggestions only (`?drift=<id>`).
+ */
+export async function outputLinks(env: Pick<DriftEnv, 'publicUrl'>, tx: OrgTx, row: Pick<DriftCheckRow, 'id' | 'projectId'>, specId: string | null, document: string | null = null): Promise<{ itemUrl(key: string): string; reviewUrl: string | null }> {
+  const rows = await tx.named('drift.output_links')<{ slug: string; key: string; specSlug: string | null }>`
+    select o.slug, p.key, (select s.slug from specs s where s.org_id = p.org_id and s.project_id = p.id and s.id = ${specId} and s.deleted_at is null) as "specSlug"
+    from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+  const found = rows[0]
+  const base = env.publicUrl.replace(/\/+$/, '')
+  if (!found) return { itemUrl: () => base, reviewUrl: null }
+  const project = `${base}/o/${encodeURIComponent(found.slug)}/specs/${encodeURIComponent(found.key)}`
+  return {
+    itemUrl: (key) => `${project}/items/${encodeURIComponent(key)}`,
+    reviewUrl: found.specSlug ? `${project}/s/${encodeURIComponent(found.specSlug)}${document ? `/${encodeURIComponent(document)}` : ''}?drift=${row.id}` : null,
+  }
+}
+
+/** The report of a check's job (its kind's own shape), or null. */
+export async function driftReportOf(tx: OrgTx, jobId: string | null): Promise<{ report: DriftReport; specId: string | null } | null> {
+  if (!jobId) return null
+  const rows = await tx.named('drift.job_report')<{ result: DriftReport | null; specId: string | null }>`
+    select result, spec_id as "specId" from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and kind = 'drift_check'`
+  const r = rows[0]
+  return r?.result && r.result.kind === 'drift_check' ? { report: r.result, specId: r.specId } : null
+}
+
+/** `setVerdictOutput`'s function: the row's counts and its job's report. */
+export async function driftVerdictOutput(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<CheckOutput> {
+  const found = await driftReportOf(tx, row.jobId)
+  const counts = row.counts ?? { items: 0, matches: 0, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }
+  const verdict = found?.report.cleared ? null : (found?.report.verdict ?? null)
+  const updated = verdict?.specUpdates.find((u) => u.suggestions > 0)?.document ?? null
+  const links = await outputLinks(env, tx, row, found?.specId ?? null, updated)
+  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict, detailsUrl, ...links })
+}

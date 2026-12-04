@@ -1,7 +1,8 @@
 /**
  * safeFetch (PLT-06 step 2): every refused range (IPv4, IPv6, IPv4-mapped and NAT64 forms), the allowed CIDRs, a host
  * name with one bad address among good ones, schemes and user info, redirects (refused by default; followed and
- * checked hop by hop when the caller allows them, HND-06), the size cap and the timeout.
+ * checked hop by hop when the caller allows them, HND-06), the size cap and the timeout; SAG-04's PUT,
+ * `sensitiveHeaders` and `readBody: false`.
  */
 import { describe, expect, test } from 'bun:test'
 import { blockedRange, checkTarget, embeddedIpv4, parseCidr, safeFetch, SafeFetchError } from '../safe-fetch.ts'
@@ -203,6 +204,31 @@ describe('checkTarget and safeFetch', () => {
       expect(w2.calls.map((c) => [c.method, c.body ?? null])).toEqual([
         ['POST', 'x=1'],
         ['GET', null],
+      ])
+    })
+
+    test('SAG-04: PUT keeps its method and body through a 302; sensitiveHeaders are dropped on another origin; readBody false reads nothing', async () => {
+      const w = web({
+        'https://a.example/put': to(302, 'https://a.example/same'),
+        'https://a.example/same': to(307, 'https://b.example/other'),
+        'https://b.example/other': () => new Response(new Uint8Array(65_537), { status: 201 }),
+      })
+      const r = await safeFetch('https://a.example/put', {
+        resolve,
+        fetch: w.fetch,
+        maxRedirects: 3,
+        method: 'PUT',
+        body: '{}',
+        headers: { 'X-Api-Key': 'k', 'X-Plain': 'p' },
+        sensitiveHeaders: ['x-api-key'],
+        maxBytes: 1024,
+        readBody: false,
+      })
+      expect([r.status, r.body.byteLength, r.text()]).toEqual([201, 0, ''])
+      expect(w.calls.map((c) => [c.method, c.body ?? null, Object.keys(c.headers).sort().join(',')])).toEqual([
+        ['PUT', '{}', 'X-Api-Key,X-Plain'],
+        ['PUT', '{}', 'X-Api-Key,X-Plain'],
+        ['PUT', '{}', 'X-Plain'],
       ])
     })
 

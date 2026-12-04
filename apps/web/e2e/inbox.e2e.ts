@@ -539,15 +539,19 @@ test.describe('the real way', () => {
       await expect(threadCard(page, threadTitle)).toBeVisible({ timeout: 60_000 })
       await expect(cardState(page, threadTitle)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
 
-      // PLT-12 made thread.finished from the runner's event; the shared app's top bar has the bell
+      // PLT-12 made thread.finished from the runner's event; the shared app has the bell at its top right (on the
+      // desktop layout in the title-bar controls, in the compact one in the top bar)
       await expect.poll(async () => (await serverItems(page, org.id)).filter(i => i.type === 'thread.finished').length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1)
       const item = (await serverItems(page, org.id)).find(i => i.type === 'thread.finished')!
       expect((item.payload as { workspaceId?: string }).workspaceId).toBe(workspace.id)
-      await expect(page.locator('[data-topbar-host-end] [data-notification-bell]')).not.toHaveAttribute('data-unread', '0', { timeout: 10_000 })
-      await openAgents(page, org)
-      await expect(bell(page)).not.toHaveAttribute('data-unread', '0')
+      await expect(page.locator('[data-titlebar-host-end] [data-notification-bell]')).not.toHaveAttribute('data-unread', '0', { timeout: 10_000 })
+      // The shell's bell and the inbox say the same
       await page.goto('/inbox')
       await expect(inboxItems(page).filter({ hasText: title('thread.finished') }).first()).toBeVisible()
+      await expect(bell(page)).not.toHaveAttribute('data-unread', '0')
+      // Also the time the page needs to load the rest of its code: closed while it still does, WebKit reports each
+      // import it cut as an uncaught error
+      await expectNoSeriousViolations(page)
     } finally {
       // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
       // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
