@@ -214,3 +214,15 @@ groups:
           summary: Search chunks were written more than 30 s after their change (95th percentile) for 15 minutes, or a search indexing job is dead.
           description: 'Search may miss recent edits, comments or work items until the index catches up (specs.search.verify runs every 10 minutes). Deleted things never show: their chunks go with the deleting transaction. The specs.search.index_failed and specs.activity.handler_failed lines name the document or activity.'
           runbook_url: docs/runbooks/specs-search-index.md
+      - alert: SpecsSearchSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route="specs.search.query"}[5m]))
+          ) > 1
+        for: 15m
+        labels: { severity: ticket, owner: SPC-14, service: nexgile-platform-api }
+        annotations:
+          title: Specs search slow
+          summary: The Specs search has answered in more than 1 s at the 95th percentile for 15 minutes.
+          description: 'p95 {{ $value | humanizeDuration }} (the target is 300 ms on 200,000 chunks of one organisation). People wait for results as they type; searches over 3 s answer 503 and count in specs_search_timeouts_total, and the specs.search.timeout lines name the organisation and the filter keys (never the words).'
+          runbook_url: docs/runbooks/specs-search-slow.md

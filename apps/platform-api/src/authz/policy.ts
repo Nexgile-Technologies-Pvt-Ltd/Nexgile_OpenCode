@@ -45,6 +45,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'workspace.connect': 'resource',
   'workspace.secret.manage': 'resource',
   'specs.project.create': WRITERS,
+  'specs.search': ALL,
   'automations.pause': ADMINS,
   ...SPECS_RESOURCE_POLICY,
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).

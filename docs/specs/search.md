@@ -4,7 +4,7 @@ SPC-14 (#458). One search over a project's or an organisation's spec documents, 
 documents, comments and work items, showing only what the person may read. Until decision D7 is taken it runs on
 PostgreSQL 16 full-text search in the platform's own database, with no separate search service.
 
-The index (this page) landed with M1. The query, the API and the search box follow in M2 and M3.
+The index landed with M1, the query, the API and the MCP tool with M2 (below). The search box and page follow in M3.
 
 ## What is searched
 
@@ -38,6 +38,81 @@ Each chunk's `tsvector` has three parts (proposed for D7):
   script.
 
 English stop words ("the", "and", "of") are dropped by the `english` part, as PostgreSQL does.
+
+## Searching
+
+What a person types is read in two parts: the filters, then the words.
+
+- **Words** are read as a web search (PostgreSQL's `websearch_to_tsquery`, with the `english` and the `simple`
+  configuration or-ed, so stemmed words and words as written both count): every word must match; `"lock the account"`
+  is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word. Every character is
+  text: nothing typed is ever a syntax error. A query with no word to search for (only stop words such as "the and of",
+  punctuation, emoji, or only excluded words) finds nothing, without searching.
+- **Filters** are whole words `key:value` outside quotes. A key repeated gives alternatives (`status:ready
+  status:blocked`); different keys all apply. An unknown key or value stays a word.
+
+| Filter | Keeps |
+|---|---|
+| `in:documents`, `in:comments`, `in:items` | one kind of result (also `document`, `comment`, `item`) |
+| `project:NEX` | one project, by key (one the person can view) |
+| `spec:sign-in` | one spec, by slug: its documents, their comments and its work items |
+| `kind:requirements` (`bugfix`, `design`, `tasks`, `product`, `steering`, `system_design`) | documents of that kind and their comments |
+| `status:in_progress` (any work item status, `-` or `_`) | work items in that status |
+| `assignee:me` | work items assigned to the person |
+| `is:open`, `is:resolved` | comment threads in that state |
+
+Filters that cannot all hold (`in:documents status:done`) find nothing.
+
+**Order.** A work item key typed alone (`NEX-12`) puts that item first; a spec slug typed alone (`sign-in`) puts that
+spec's documents first (their opening section is found even when the slug is not in the text). Then come chunks whose
+heading path, or work item title, holds the words, then the rest by `ts_rank_cd` (a heading counts more than the body,
+an exact word more than a stemmed one).
+
+**Results.** Each result names where it is and how to open it: its project key, the document's kind and title (and
+spec slug, or the name of a product, steering or system design document), the heading path of a document section, the
+thread of a comment (and whether it is resolved), or the item's key and title. The snippet is at most 1,200 characters
+from `ts_headline` (two fragments around the matched words): plain text, with the ranges of the matched words as
+`marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. `url` opens the result
+in the web app: the document at the section's block (`?block=`), the document with the thread open (`?thread=`), or
+the item.
+
+**Who sees what.** The projects the person can view are read first, in the same transaction (SPC-01's rule:
+organisation owners and admins see every live project, other members the organisation-wide ones and those they have a
+role on, the view-only organisation role as a viewer), and the search reads only their chunks. Archived projects are
+not searched. Nothing is cached: someone removed from a project stops finding it at their next search. A member of
+another organisation gets 404 for the organisation's search.
+
+## The API and the MCP tool
+
+```
+GET /api/v1/orgs/:orgId/specs-search?q=&projectId=&type=&cursor=&limit=     specs.search.query
+```
+
+`q` is 1 to 200 characters after trimming (emoji count as one), `projectId` one project the person can view (404
+otherwise), `type` `document`, `comment` or `work_item`, `limit` 1 to 50 (20 by default), `cursor` the `nextCursor` of
+the previous page. There are at most 10 pages. A `q` of 0 or 201 characters, `limit=51`, and a cursor for an eleventh
+page or one that does not decode each answer 400 `validation_failed` naming the field, and nothing is searched. The
+answer is `{ items, nextCursor }` (`SpecsSearchPage` in `packages/platform-client/src/schemas/specs-search.ts`).
+
+- Every member may search (`specs.search`); a session, or a token holding `specs:read` (PLT-14 API tokens, HND-06
+  OAuth tokens for `/api`), which searches as its person; a service token searches with its organisation role and no
+  project memberships. Any other token gets 403.
+- 30 searches a minute per person, 120 per API token or OAuth grant: 429 `rate_limited` with `Retry-After`
+  ([../cloud/limits.md](../cloud/limits.md)).
+- The search statement runs with `statement_timeout` 3 s. A slower search answers 503 `unavailable` with
+  `Retry-After: 5` and `details.reason` `search_timeout`; the box says "Search took too long. Try more specific words."
+  When PostgreSQL is down the route answers 503 `unavailable` as every route does.
+- MCP clients (HND-01) use the tool `search_specs` ([mcp.md](mcp.md#search_specs)): the same query, with the same
+  permissions, as the person, so a client finds exactly what its person finds; it shares the 120 a minute of the
+  client's sign-in.
+
+The query runs in the function `spec_search` (migration `0076_specs_search_query.sql`): `security definer`, so the GIN
+index serves `@@` under row-level security, reading only the rows of the calling transaction's organisation and of the
+projects its caller names. The target is 300 ms at the 95th percentile with 200,000 chunks in one organisation;
+`search.integration.ts` measures it over 100 searches of one to four words taken from real text (common words
+included, with and without filters) and prints the plan. A word in a large share of the chunks is the slow case, since
+every chunk holding it is ranked: the function keeps each row's index copy in the row for that reason
+([../runbooks/specs-search-slow.md](../runbooks/specs-search-slow.md)).
 
 ## How the index stays current
 
@@ -89,15 +164,22 @@ batch it saves its position in a state file (by default one per scope in the sys
 ## Operations
 
 - Metrics: `specs_search_index_lag_seconds` (histogram, from a source change to its chunks being written),
-  `specs_search_chunks` (gauge, every organisation, sampled hourly, no label). Dead jobs are counted in
+  `specs_search_chunks` (gauge, every organisation, sampled hourly, no label), `specs_search_results_empty_total`
+  (searches that found nothing) and `specs_search_timeouts_total` (searches stopped at 3 s), both by `route` (`rest` or
+  `mcp`) and never with the words. The route's requests and latency are PLT-01's `http_requests_total` and
+  `http_request_duration_seconds` with `route="specs.search.query"`. Dead jobs are counted in
   `jobs_dead_total{kind="specs.activity.search.index"}` and `{kind="specs.search.verify"}`.
 - Logs: `specs.search.indexed` (object type and id, chunks written), `specs.search.index_failed` (a document
-  revision that could not be indexed), `specs.search.verified` (objects read and repaired). No log line holds
-  document text or a search word.
-- Alert: `SpecsSearchIndexBehind` (ticket) when the lag's 95th percentile is over 30 s for 15 minutes or an indexing
-  job is dead; runbook [../runbooks/specs-search-index.md](../runbooks/specs-search-index.md).
-- Kill switch: `specs.enabled` (OPS-16) will cover the search route and box. Indexing keeps running while it is off,
-  so the index is current when it is turned back on.
+  revision that could not be indexed), `specs.search.verified` (objects read and repaired), `specs.search.timeout`
+  (the organisation and the filter keys of a stopped search). No log line holds document text or a search word; the
+  route's query string is never logged (PLT-01).
+- Alerts: `SpecsSearchIndexBehind` (ticket) when the lag's 95th percentile is over 30 s for 15 minutes or an indexing
+  job is dead, runbook [../runbooks/specs-search-index.md](../runbooks/specs-search-index.md); `SpecsSearchSlow`
+  (ticket) when the route's 95th percentile is over 1 s for 15 minutes, runbook
+  [../runbooks/specs-search-slow.md](../runbooks/specs-search-slow.md).
+- Kill switch: `specs.enabled` (OPS-16) covers the search route (403 `feature_disabled`) and the MCP tool (nothing is
+  found in that organisation). Indexing keeps running while it is off, so the index is current when it is turned back
+  on.
 
 ## Privacy
 

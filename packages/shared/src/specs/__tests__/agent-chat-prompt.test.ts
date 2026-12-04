@@ -251,6 +251,8 @@ describe('buildAgentChatInstructions', () => {
     const plain = buildAgentChatInstructions(input());
     expect(plain).not.toContain('[kb:');
     expect(plain).not.toContain('[code:');
+    // SPC-14: the search over documents, comments and items is always there
+    expect(plain).toContain('search_specs');
     const all = buildAgentChatInstructions(input({ knowledgeAvailable: true, repositories: ['acme/app'] }));
     expect(all).toContain('[kb:<file id>#<section>]');
     expect(all).toContain('search_knowledge');

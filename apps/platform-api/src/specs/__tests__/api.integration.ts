@@ -643,6 +643,8 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 201,
     call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge/notes`, { name: `matrix-${nextKey()}.md`, markdown: '# Project note\n' }),
   },
+  // SPC-14: every member may search; the search keeps to the projects they can view (search.integration.ts)
+  'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
   'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },

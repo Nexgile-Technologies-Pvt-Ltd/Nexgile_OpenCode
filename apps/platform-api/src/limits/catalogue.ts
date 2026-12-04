@@ -30,6 +30,7 @@ import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, TOKEN_POSTS } from '../feedback/limits.ts'
+import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -82,6 +83,7 @@ export type CountedAction =
   | 'pr_rescans'
   | 'feedback_form_posts'
   | 'feedback_posts'
+  | 'specs_searches'
 
 export interface CountedLimit {
   route: string
@@ -260,6 +262,25 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: MCP_REQUESTS_PER_IP_PER_MINUTE,
     windowSeconds: 60,
     over: RATE_LIMITED,
+  },
+  { route: 'specs.search.query', action: 'specs_searches', what: 'searches in Specs by a person in the app', key: 'user', limit: SEARCHES_PER_PERSON.limit, windowSeconds: SEARCHES_PER_PERSON.windowSeconds, over: RATE_LIMITED },
+  {
+    route: 'specs.search.query',
+    action: 'specs_searches',
+    what: 'searches in Specs with one API token or OAuth grant',
+    key: 'token',
+    limit: SEARCHES_PER_TOKEN.limit,
+    windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,
+    over: RATE_LIMITED,
+  },
+  {
+    route: 'mcp.post',
+    action: 'specs_searches',
+    what: 'searches in Specs one MCP sign-in makes with search_specs (a personal API token shares the API route\'s count)',
+    key: 'token',
+    limit: SEARCHES_PER_TOKEN.limit,
+    windowSeconds: SEARCHES_PER_TOKEN.windowSeconds,
+    over: 'the tool error `rate_limited`',
   },
 ]
 

@@ -34,6 +34,7 @@ const MATRIX: Record<Action, string> = {
   'workspace.connect': 'R R R R',
   'workspace.secret.manage': 'R R R R',
   'specs.project.create': '✓ ✓ ✓ ·',
+  'specs.search': '✓ ✓ ✓ ✓',
   'automations.pause': '✓ ✓ · ·',
   'specs.project.view': 'R R R R',
   'specs.project.manage': 'R R R R',

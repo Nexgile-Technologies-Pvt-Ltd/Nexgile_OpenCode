@@ -37,6 +37,7 @@ import {
   WORK_ITEM_QUERY_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
+  SPECS_SEARCH_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -161,6 +162,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
+  ['specs.search.*', 'SPC-14'],
   ['specs.feedback.*', 'SAG-05'],
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
@@ -650,6 +652,22 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...knowledgeRows(c),
       ...feedbackRows(c),
       ...automationRows(c),
+      {
+        what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
+        key: 'request',
+        limit: `${num(SPECS_SEARCH_LIMITS.queryChars)} characters, ${num(SPECS_SEARCH_LIMITS.pageMax)} results a page, ${num(SPECS_SEARCH_LIMITS.pages)} pages`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'SPC-14',
+      },
+      {
+        what: 'One search statement',
+        key: 'request',
+        limit: `${num(SPECS_SEARCH_LIMITS.timeoutMs / 1000)} s`,
+        window: '—',
+        over: '503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`)',
+        owner: 'SPC-14',
+      },
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },

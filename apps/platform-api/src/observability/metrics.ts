@@ -420,6 +420,10 @@ export interface HttpMetrics {
   specsSearchIndexLag: Histogram
   /** SPC-14: search chunks in every organisation, sampled every hour by the worker. */
   specsSearchChunks: Gauge
+  /** SPC-14: searches that found nothing (the zero-result rate; never the words), by where they were asked: rest or mcp. */
+  specsSearchResultsEmpty: Counter
+  /** SPC-14: searches stopped at the 3 s statement timeout, by where they were asked. */
+  specsSearchTimeouts: Counter
   residentMemory: Gauge
 }
 
@@ -606,6 +610,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
     specsSearchIndexLag: registry.histogram('specs_search_index_lag_seconds', 'Seconds from a source change (a document revision, a comment, a work item) to its search chunks being written (SPC-14).', [], SEARCH_INDEX_LAG_BUCKETS),
     specsSearchChunks: registry.gauge('specs_search_chunks', 'Search chunks in every organisation, sampled every hour by the worker (SPC-14).'),
+    specsSearchResultsEmpty: registry.counter('specs_search_results_empty_total', 'Specs searches that found nothing, by where they were asked: rest or mcp (SPC-14; never the words).', ['route']),
+    specsSearchTimeouts: registry.counter('specs_search_timeouts_total', 'Specs searches stopped at the 3 s statement timeout, by where they were asked: rest or mcp (SPC-14).', ['route']),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }

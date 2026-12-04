@@ -34,6 +34,8 @@ export const ROLE_ACTION_NAMES = [
   'workspace.manage',
   // Creating a spec project is an organisation action (SPC-01); everything inside a project is a resource grant.
   'specs.project.create',
+  // SPC-14: searching Specs; the search itself keeps to the projects the person can view (their project roles).
+  'specs.search',
   // SAG-04: Pause all automations of the organisation, and resume them (owners and admins).
   'automations.pause',
 ] as const

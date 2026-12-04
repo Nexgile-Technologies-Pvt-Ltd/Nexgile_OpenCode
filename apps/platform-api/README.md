@@ -1542,6 +1542,46 @@ type, the timeout, the memory cap, the child's environment), `extract-service.te
 `knowledge-links.integration.ts` and `knowledge-rollback.integration.ts`; the MCP tools in `test/mcp.integration.ts`, the agent snippets in
 `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.
 
+## Search
+
+`src/specs/search/` is the search in Specs (SPC-14): one search over a project's or an organisation's spec documents,
+product, steering and system design documents, comments and work items, answering only what the person may read.
+People read about it, with the query syntax and filters, in [docs/specs/search.md](../../docs/specs/search.md).
+
+**Endpoint** (`packages/platform-client/src/schemas/specs-search.ts`):
+`GET /api/v1/orgs/:orgId/specs-search?q=&projectId=&type=&cursor=&limit=` (`specs.search.query`, `routes.ts`), for
+every member (`specs.search`) and tokens holding `specs:read`; `q` 1 to 200 characters, `limit` 1 to 50, 10 pages at
+most (400 `validation_failed` otherwise); 30 searches a minute per person and 120 per token (429); a `projectId` the
+person cannot view, or another organisation, is 404. The MCP tool `search_specs` (`src/mcp/tools/search-specs.ts`)
+runs the same search as the token's person.
+
+- **Index** (`chunking.ts`, `indexer.ts`, `index.ts`, `jobs.ts`; migration `0075_specs_search.sql`). Documents are cut
+  under their headings into chunks of at most 2,000 characters after each materialization (SPC-02's
+  `onDocumentMaterialized('search.index')`); comments and work items are written by the PLT-02 job
+  `specs.activity.search.index` (SPC-01's activity subscriber); only chunks whose sha256 changed are written. Deletions
+  remove chunks in the deleting transaction (trigger `spec_search_forget`). `specs.search.verify` (every 10 minutes)
+  repairs the last hour; `bun run specs:search:reindex [--project <id>]` (`scripts/specs-search-reindex.ts`,
+  `reindex.ts`) rebuilds everything, resumable, and records `specs.search.reindexed`.
+- **Query** (`query.ts`, `marks.ts`; migration `0076_specs_search_query.sql`). The projects the person can view are read
+  first (`viewableProjectCondition`), then the `spec_search` function, `security definer` so the GIN index serves `@@`
+  under row-level security, reads only those projects' chunks of the transaction's organisation, applies the filters
+  of the box (`parseSpecsSearchQuery` in platform-client), ranks (item key or spec slug typed alone first, then heading
+  or title matches, then `ts_rank_cd`) and makes snippets with `ts_headline` between U+E000 and U+E001, which
+  `snippetMarks` turns into plain text and `[start, end)` ranges. `statement_timeout` is 3 s: a slower search answers
+  503 `unavailable`, `Retry-After: 5`, `details.reason` `search_timeout`.
+- **Observability.** `specs_search_index_lag_seconds`, `specs_search_chunks`, `specs_search_results_empty_total{route}`,
+  `specs_search_timeouts_total{route}`; log events `specs.search.indexed`, `specs.search.index_failed`,
+  `specs.search.verified` and `specs.search.timeout`, never with document text or search words; alerts
+  `SpecsSearchIndexBehind` and `SpecsSearchSlow` in `infra/observability/alerts/specs.yaml`
+  ([index runbook](../../docs/runbooks/specs-search-index.md), [slow runbook](../../docs/runbooks/specs-search-slow.md)).
+
+**Tests.** `src/specs/search/__tests__/`: `chunking.test.ts`, `filters.test.ts` (the box's filters, the request rules,
+the cursor), `snippet-marks.test.ts`, `search-verbs.test.ts`, `alerts.test.ts`, and against PostgreSQL
+`search-index.integration.ts` (the indexer, deletes and restores, the verify job, the reindex script, index lag) and
+`search.integration.ts` (ranking, stemming and phrases, filters, permissions, pending suggestions, the route's rules and
+limits, hostile queries, the timeout, the MCP tool, and the time of 100 searches over 200,000 chunks with the plan);
+`scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`.
+
 ## Automations
 
 `src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project

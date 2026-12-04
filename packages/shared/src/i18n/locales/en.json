@@ -11301,7 +11301,7 @@
   "web.apiTokens.scopes.membersWrite": "Invite members, change their roles and remove them.",
   "web.apiTokens.scopes.orgRead": "Read the organisation and its members.",
   "web.apiTokens.scopes.reposRead": "List the organisation's repositories.",
-  "web.apiTokens.scopes.specsRead": "Read work items and spec documents through the MCP endpoint, for coding agents.",
+  "web.apiTokens.scopes.specsRead": "Read and search work items, spec documents and comments, through the MCP endpoint or the search API, for coding agents.",
   "web.apiTokens.scopes.specsWrite": "Change work items, comment and suggest spec changes through the MCP endpoint, for coding agents.",
   "web.apiTokens.scopes.usageRead": "Read usage and the plan's limits.",
   "web.apiTokens.scopes.workspacesRead": "List workspaces.",

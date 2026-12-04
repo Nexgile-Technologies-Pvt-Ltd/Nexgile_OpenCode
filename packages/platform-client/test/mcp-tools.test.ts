@@ -26,6 +26,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   get_work_item: { item: ITEM },
   list_spec_documents: { project: 'NEX' },
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
+  search_specs: { project: 'NEX', query: 'in:comments lockout decided', type: 'comment', limit: 10 },
   search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
   read_knowledge_file: { fileId: DOC, section: 'Login', cursor: '50000' },
   update_work_item_status: { item: ITEM, status: 'blocked', note: 'Needs the staging database password', requestId: 'req_0001' },
@@ -37,7 +38,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("fourteen tools (HND-01's ten, SAG-02's two and SAG-05's two), snake_case, each read or write, with a title and a description", () => {
+  test("fifteen tools (HND-01's ten, SPC-14's one, SAG-02's two and SAG-05's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -45,6 +46,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_work_item',
       'list_spec_documents',
       'read_spec_document',
+      'search_specs',
       'search_knowledge',
       'read_knowledge_file',
       'list_feedback_themes',

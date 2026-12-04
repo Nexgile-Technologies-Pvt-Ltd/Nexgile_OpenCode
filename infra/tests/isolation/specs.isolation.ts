@@ -47,8 +47,13 @@
  *   system design documents, make one in it, change Acme's kept one, and read its links and backlinks, exactly as for
  *   ones that do not exist, and no answer holds its title; Acme's documents and links read the same afterwards.
  *
+ * - Search (SPC-14): Globex's people search for the word of Acme's kept item under Acme's organisation (all projects
+ *   and Acme's project) exactly as under one that does not exist, and under Globex's own (with Acme's project as
+ *   `projectId`, Acme's key as `project:`, and `in:comments`) get no answer that holds Acme's item or names; Acme's owner
+ *   finds the item before and after (the positive control).
+ *
  * Waits for its issue (each case skips while no route of the feature is in the route table, and fails once one is, so
- * it gets written): search SPC-14, attachments SPC-17, knowledge
+ * it gets written): attachments SPC-17, knowledge
  * SAG-02, the MCP endpoint HND-01, and project-scoped MCP tokens HND-06 (with HND-01, where they
  * are used).
  */
@@ -185,8 +190,63 @@ it("Globex's request for Acme's project event stream answers as for a project th
   recordRoutes('specs', [EVENTS])
 })
 
+const SEARCH = '/api/v1/orgs/:orgId/specs-search'
+/** A made-up word in the title of the item Acme keeps for the search case; no answer to Globex may hold it. */
+const SEARCH_WORD = 'isolationquokkasearch'
+const SEARCH_TITLE = `isolation (OPS-12): a work item kept for search ${SEARCH_WORD}`
+
+it("Globex's search finds nothing of Acme's documents, comments or work items", async () => {
+  const w = await world()
+  if (!w.routes.has(`GET ${SEARCH}`)) waitsFor('SPC-14', 'search across specs')
+  const kept = await acmeItem(w, SEARCH_TITLE)
+  const ownSearch = `${fill(SEARCH, { orgId: w.acme.id })}?q=${SEARCH_WORD}`
+  const findsIt = async () => (await callOk<{ items: Array<{ objectId: string }> }>(w.target, w.acme.owner, 'GET', ownSearch)).items.some((r) => r.objectId === kept.id)
+  // Positive control: Acme's owner finds the kept item (items are indexed by a job after the change; one kept from
+  // before the index existed is changed once so the job writes it)
+  let found = await findsIt()
+  if (!found) {
+    await callOk(w.target, w.acme.owner, 'PATCH', fill(ITEM, { orgId: w.acme.id, key: kept.key }), UpdateWorkItemBody.parse({ version: kept.version, description: { purpose: `Kept so ${SEARCH_WORD} has a match.` } }))
+    for (let i = 0; i < 15 && !found; i++) {
+      await Bun.sleep(2000)
+      found = await findsIt()
+    }
+  }
+  expect(found).toBe(true)
+  const secrets = [...secretsOf(w.acme), SEARCH_TITLE, kept.id]
+  const problems: string[] = []
+  const query = (orgId: string, extra = '') => `${fill(SEARCH, { orgId })}?q=${encodeURIComponent(`${extra}${SEARCH_WORD}`)}`
+  const compare = async (label: string, who: Session, path: string, unknownPath: string) => {
+    const a = await call(w.target, who, 'GET', path)
+    const b = await call(w.target, who, 'GET', unknownPath)
+    if (a.status < 400 || a.status === 400) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    else if (comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: Acme's answers ${comparable(a).slice(0, 160)}, an unknown one ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  // Globex's own search answers (its own results, if any), and nothing in it is Acme's
+  const nothing = async (label: string, who: Session, path: string) => {
+    const a = await call(w.target, who, 'GET', path)
+    if (a.status !== 200) problems.push(`${label} as ${who.email}: ${a.status} ${a.text.slice(0, 120)}`)
+    const seen = leaked(a.text, secrets)
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  for (const who of [w.globex.owner, w.globex.member, w.globex.viewer]) {
+    // under Acme's organisation: as for an organisation that does not exist
+    await compare('search (Acme org)', who, query(w.acme.id), query(unknownId()))
+    await compare('search one project (Acme org)', who, `${query(w.acme.id)}&projectId=${w.acme.project.id}`, `${query(unknownId())}&projectId=${unknownId()}`)
+    // under Globex's own: Acme's project is a project that does not exist, and no result is Acme's
+    await compare('search Acme\'s project (Globex org)', who, `${query(w.globex.id)}&projectId=${w.acme.project.id}`, `${query(w.globex.id)}&projectId=${unknownId()}`)
+    await nothing('search (Globex org)', who, query(w.globex.id))
+    await nothing('search with filters (Globex org)', who, query(w.globex.id, `project:${w.acme.project.key} in:items `))
+    await nothing('search comments (Globex org)', who, query(w.globex.id, 'in:comments '))
+  }
+  expect(problems).toEqual([])
+  // Positive control again: Acme's search is unchanged
+  expect(await findsIt()).toBe(true)
+  recordRoutes('specs', [`GET ${SEARCH}`])
+}, 180_000)
+
 const PENDING: Array<[string, RegExp, string, string]> = [
-  ["Globex's search finds nothing of Acme's documents, comments or work items", /\/specs-search\b/, 'SPC-14', 'search across specs'],
   ["Globex cannot read Acme's attachments", /\/attachments\b/, 'SPC-17', 'attachments'],
   ["Globex cannot read Acme's knowledge files and links", /\/knowledge(-links)?\b/, 'SAG-02', 'the knowledge base'],
   ["Globex's MCP token lists none of Acme's work items and cannot move one", /^(GET|POST) \/mcp\b/, 'HND-01', 'the specs MCP endpoint'],

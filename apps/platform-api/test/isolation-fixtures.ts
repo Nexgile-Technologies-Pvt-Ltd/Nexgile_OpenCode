@@ -34,6 +34,7 @@ import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
+import { indexSpec } from '../src/specs/search/indexer.ts'
 
 export interface FixtureRequest {
   params?: Record<string, string>
@@ -1778,6 +1779,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
   'specs.knowledge.project.upload': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: KNOWLEDGE_UPLOAD_BODY })),
   'specs.knowledge.project.createNote': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'note-by-b.md', markdown: '# Added by B' } })),
+  'specs.search.query': {
+    // SPC-14: A's spec, indexed, found by A for "secret"; B gets 404 for A's organisation, and for A's project under B
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      await ctx.world.t.db.withOrg(A(ctx), (tx) => indexSpec(tx, p.specId), { userId: ctx.members.A.owner.userId })
+      const input = { params: { orgId: A(ctx) }, query: { q: 'secret', projectId: p.projectId } }
+      return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  },
   'specs.knowledge.search': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, query: { q: 'secret' } })),
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),

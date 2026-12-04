@@ -33,6 +33,7 @@ import {
   SPECS_FEEDBACK_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AUTOMATIONS_ROUTES,
+  SPECS_SEARCH_ROUTES,
   SpecRepositoryRoot,
   SpecWorkflow,
   UpdateSpecProjectBody,
@@ -49,8 +50,9 @@ describe('specs routes', () => {
     // SPC-04, specs-comments.ts: SPC-05, specs-project-docs.ts and specs-checks.ts: SPC-08, specs-agent-jobs.ts: SAG-01, specs-approvals.ts: SPC-07,
     // specs-work-items.ts: SPC-10, specs-versions.ts: SPC-06, specs-repo.ts: SPC-13, specs-prs.ts: SPC-12, specs-views.ts: SPC-11, handoff.ts: HND-02,
     // specs-status-proposals.ts: SAG-08, specs-drift.ts: SAG-06, specs-attachments.ts: SPC-17, specs-knowledge.ts: SAG-02,
-    // specs-feedback.ts: SAG-05, specs-design-docs.ts: SPC-09, specs-agent-chat.ts: SAG-09, specs-automations.ts: SAG-04)
-    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES }
+    // specs-feedback.ts: SAG-05, specs-design-docs.ts: SPC-09, specs-agent-chat.ts: SAG-09, specs-automations.ts: SAG-04,
+    // specs-search.ts: SPC-14)
+    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES, ...SPECS_SEARCH_ROUTES }
     const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !(r.id in later))
     expect(specs).toHaveLength(22)
     for (const r of specs) {

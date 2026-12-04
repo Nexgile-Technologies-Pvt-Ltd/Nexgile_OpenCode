@@ -356,6 +356,13 @@ The base tables:
   trigger function `spec_search_forget` removes the rows of a spec, document or comment in the transaction that
   deletes it (soft deletes too) and of a work item deleted. The table starts empty: `specs:search:reindex`
   ([../specs/search.md](../specs/search.md)) fills it once on deploy. Expand only.
+- `0076_specs_search_query.sql` (SPC-14) adds the function `spec_search`: the query of the search in Specs, run so the
+  GIN index serves `@@` (under row-level security it cannot, as for SAG-02's `knowledge_search` of 0072). It is
+  `security definer` with a fixed search path, reads only rows whose `org_id` is the calling transaction's
+  `app.org_id`, and only the chunks of the projects its caller names (the ones the person can view, decided before
+  it runs); it ranks them and makes the page's snippets with `ts_headline`. Only `nexgile_app` may call it. It also
+  sets the storage of `spec_search_chunks.tsv` to `main` and of `text` to `external`, so the copy every matched row is
+  ranked on stays in the row (rows written before keep their layout until rewritten). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

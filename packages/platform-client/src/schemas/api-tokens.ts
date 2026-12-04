@@ -6,8 +6,9 @@
  * spec project roles decide `specs:*`). A token's rights are always the intersection of its role and its scopes, so
  * below `minRole` the scope adds nothing a viewer could not do; at or above it, the role still decides each action.
  *
- * `specs:read` and `specs:write` (HND-04) reach only the Specs MCP endpoint `/mcp`, for coding agents that cannot sign
- * in through OAuth; they are also the OAuth scopes of that endpoint (`OAUTH_SCOPES`, HND-06).
+ * `specs:read` and `specs:write` (HND-04) reach the Specs MCP endpoint `/mcp`, for coding agents that cannot sign in
+ * through OAuth; they are also the OAuth scopes of that endpoint (`OAUTH_SCOPES`, HND-06). `specs:read` also reaches
+ * the search route `GET /api/v1/orgs/:orgId/specs-search` (SPC-14), as its person.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'

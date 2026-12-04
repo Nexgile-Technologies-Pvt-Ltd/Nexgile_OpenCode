@@ -1,0 +1,63 @@
+/**
+ * `search_specs` (SPC-14 step 4): the search of the web app's box, as the person (`searchSpecs`, the same query and
+ * permissions as the REST route `specs.search.query`), so a client finds exactly what its person would. With `project`,
+ * that project (as `projectId` on the route); without it, every project the person can view, in `organisation` or in
+ * each of their organisations (the results of each in turn, up to `limit`). Nothing is found in an organisation whose
+ * kill switch `specs.enabled` is off. Counted with the route: 120 searches a minute per grant or personal API token.
+ */
+import type { SpecsSearchResult } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { McpToolFailure } from '../errors.ts'
+import { callerKeyOf } from '../actor.ts'
+import { searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
+import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/search/routes.ts'
+import { defineSpecsTool } from './define.ts'
+import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
+
+/** One line of text for the summary. */
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, input, ctx) => {
+  requireScope(ctx, 'document.read')
+  await countSearch(deps.app, SEARCHES_PER_TOKEN, callerKeyOf(ctx.principal))
+  let orgs = await organisationsOf(deps, ctx, input.organisation)
+  let projectId: string | undefined
+  if (input.project !== undefined) {
+    const ref = input.project
+    const project = await findOne(deps, ctx, orgs, 'search_specs', `The project ${ref}`, (tx) => findVisibleProject(deps, tx, ctx.actor, ref))
+    orgs = [project.org]
+    projectId = project.hit.id
+  } else if (orgs.length === 1) {
+    noteScope(ctx, orgs[0]!)
+  }
+  const limit = input.limit ?? SPECS_MCP_LIMITS.searchResultsDefault
+  const results: Array<SpecsSearchResult & { organisation: string }> = []
+  for (const org of orgs) {
+    if (results.length >= limit) break
+    if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
+    try {
+      const answer = await inOrg(deps, ctx, org, 'search_specs', (tx) =>
+        searchSpecs(tx, { userId: ctx.principal.userId, orgRole: org.role }, { q: input.query, ...(projectId ? { projectId } : {}), ...(input.type ? { type: input.type } : {}), limit: limit - results.length }),
+      )
+      for (const r of answer.items) results.push({ ...r, organisation: org.slug })
+    } catch (err) {
+      if (err instanceof SpecsSearchNotFound) throw new McpToolFailure('not_found', 'The project was not found, or you cannot open it.')
+      if (isSearchTimeout(err)) {
+        deps.app.metrics.specsSearchTimeouts.inc({ route: 'mcp' })
+        ctx.log.warn('Specs search took too long', { event: 'specs.search.timeout', org_id: org.id, route: 'mcp.search_specs' })
+        throw new McpToolFailure('timeout', 'Search took too long. Try more specific words.')
+      }
+      throw err
+    }
+  }
+  if (results.length === 0) deps.app.metrics.specsSearchResultsEmpty.inc({ route: 'mcp' })
+  const where = (r: (typeof results)[number]) =>
+    r.objectType === 'work_item'
+      ? `work item ${r.anchor.key}`
+      : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.specSlug ? ` of spec ${r.specSlug}` : ''} in ${r.projectKey}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+  const text =
+    results.length === 0
+      ? 'Nothing matches. Try other words, or fewer of them.'
+      : results.map((r) => `- **${flat(r.title)}** (${where(r)}): ${flat(r.snippet.text)}`).join('\n')
+  return { result: { results }, text }
+})

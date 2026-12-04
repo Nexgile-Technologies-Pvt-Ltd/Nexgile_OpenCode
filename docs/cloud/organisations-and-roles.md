@@ -15,6 +15,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 |---|---|---|---|---|
 | `org.read`, `member.list`, `repo.list`, `workspace.list` | ✓ | ✓ | ✓ | ✓ |
 | `member.leave` (remove yourself) | ✓ | ✓ | ✓ | ✓ |
+| `specs.search` (search Specs; only the projects the person can view are searched, SPC-14) | ✓ | ✓ | ✓ | ✓ |
 | `org.update` (name, slug, egress settings) | ✓ | ✓ | | |
 | `org.delete`, `org.restore` (a deleted organisation, before its `hardDeleteAfter`; OPS-07), `org.transfer` | ✓ | | | |
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
