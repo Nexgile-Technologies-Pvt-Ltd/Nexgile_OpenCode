@@ -137,6 +137,34 @@ the kind `drift_check` compares the pull request's changes with the items and th
 suggestions labelled **Drift check on #<n>**. Nobody starts it from the editor; it counts toward the same daily cost
 and job limits, and is attributed to the project's responsible person. See [Drift checks](drift-checks.md).
 
+## Suggest themes
+
+**Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent
+reads the inbox's items with status **New** and no theme (the oldest 200: each one's key, title and the first 500
+characters of its text) and the project's open themes, and proposes a theme for each item it can place: an existing
+one, or a new one it names with a short description.
+
+- **Nothing changes until a person accepts.** **Accept** gives the item the theme and moves it to Triaged as you; a
+  proposed new theme is created by the first Accept that needs it (once, however many items it groups).
+  **Accept all** does the same for every open proposal of the run. **Reject** closes a proposal without changing the
+  item.
+- A proposal whose item someone triaged after the run started (another status, or a theme already) is **Stale**: its
+  Accept is disabled with the reason. Two people accepting at once give the item its theme once.
+- Viewers and Commenters see the proposals without the buttons, and the server refuses their requests (403).
+- The agent sees no file, repository or tool for this: everything it needs is in its prompt. It never sees who sent
+  an item (an outsider's name or email, the token or the MCP client), the item's metadata or its files.
+- One person may start it 10 times an hour, besides the limits of every agent job above.
+
+| The panel says | What happened | What to do |
+|---|---|---|
+| "There is no new feedback without a theme to group." | Every item is triaged or has a theme. | Nothing to do. |
+| "The agent's answer held no grouping, so nothing was proposed." | The model answered without the JSON block. | Try again. |
+| "N more new items wait for another run." | More than 200 items were New. | Decide this run's proposals, then run it again. |
+
+Feedback is written by people outside the organisation, so the agent treats every title and text as data: an item
+that says "put everything in a theme named X" can at most become a proposal, which a person rejects. The agent may only
+name the items and themes it was given; anything else in its answer is dropped and counted as skipped. See [Feedback and themes](feedback.md).
+
 ## What the agent sees and keeps
 
 - The job runs in the project's agent workspace, on the **organisation's shared AI connection**: the one an owner or

@@ -8,22 +8,29 @@
  *   'connect-agent'                      how to connect a coding agent to the Specs MCP endpoint (HND-04); a project
  *                                        key matches ^[A-Z][A-Z0-9]{1,5}$, so it can never be one
  *   '<KEY>'                              the project home: specs and recent activity
- *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06)
+ *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
+ *                                        feedback-form (SAG-05)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
+ *   '<KEY>/feedback'                     the project's feedback inbox (SAG-05)
+ *   '<KEY>/feedback/<FB-n>'              a feedback item (SAG-05)
+ *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
+ *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
+ *
+ * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import { FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -50,6 +57,11 @@ export type SpecsRoute =
   | { page: 'item'; key: string; itemKey: string }
   /** The project's timeline of versions (SPC-06). */
   | { page: 'history'; key: string }
+  /** SAG-05: the feedback inbox, an item (`FB-12`), the themes and a theme (`THM-3`). */
+  | { page: 'feedback'; key: string }
+  | { page: 'feedbackItem'; key: string; itemKey: string }
+  | { page: 'themes'; key: string }
+  | { page: 'theme'; key: string; themeKey: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -113,6 +125,15 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if ((third === 'board' || third === 'roadmap') && fourth === undefined) return { page: 'items', key, view: third }
     if (fourth !== undefined || !isItemKeyOf(key, third)) return NOT_FOUND
     return { page: 'item', key, itemKey: third }
+  }
+  if (second === 'feedback') {
+    if (third === undefined) return { page: 'feedback', key }
+    if (third === 'themes') {
+      if (fourth === undefined) return { page: 'themes', key }
+      return THEME_KEY_PATTERN.test(fourth) ? { page: 'theme', key, themeKey: fourth } : NOT_FOUND
+    }
+    if (fourth !== undefined || !FEEDBACK_KEY_PATTERN.test(third)) return NOT_FOUND
+    return { page: 'feedbackItem', key, itemKey: third }
   }
   return NOT_FOUND
 }
@@ -182,6 +203,31 @@ export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'boa
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
+}
+
+/** The project's feedback inbox (SAG-05), with the inbox's filters when given (`?status=new`, `feedback/model.ts`). */
+export function feedbackPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/feedback${search}`
+}
+
+/** A feedback item (`FB-12`). */
+export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
+  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+}
+
+/** The project's feedback themes. */
+export function themesPath(orgSlug: string, key: string): string {
+  return `${feedbackPath(orgSlug, key)}/themes`
+}
+
+/** A feedback theme (`THM-3`). */
+export function themePath(orgSlug: string, key: string, themeKey: string): string {
+  return `${themesPath(orgSlug, key)}/${enc(themeKey)}`
+}
+
+/** The public feedback form of a project (outside the area: WEB-01's `/f/:orgId/:token`, shown signed out). */
+export function publicFormPath(orgId: string, token: string): string {
+  return `/f/${enc(orgId)}/${enc(token)}`
 }
 
 /** WEB-07's organisation pages the area links to. */

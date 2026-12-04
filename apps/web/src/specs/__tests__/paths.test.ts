@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, specPath, specsHomePath, workItemPath, workItemsPath } from '../paths'
+import { feedbackItemPath, feedbackPath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -18,6 +18,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/repositories', { page: 'settings', key: 'NEX', tab: 'repositories' }],
     ['NEX/settings/pull-requests', { page: 'settings', key: 'NEX', tab: 'pull-requests' }],
     ['NEX/settings/drift-checks', { page: 'settings', key: 'NEX', tab: 'drift-checks' }],
+    ['NEX/settings/feedback-form', { page: 'settings', key: 'NEX', tab: 'feedback-form' }],
     ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
@@ -33,6 +34,12 @@ describe('matchSpecsRoute', () => {
     [`NEX/product/0${'a'.repeat(63)}`, { page: 'projectDoc', key: 'NEX', name: `0${'a'.repeat(63)}` }],
     // SPC-06: the project's history
     ['NEX/history', { page: 'history', key: 'NEX' }],
+    // SAG-05: the feedback inbox, an item, the themes and a theme
+    ['NEX/feedback', { page: 'feedback', key: 'NEX' }],
+    ['NEX/feedback/FB-12', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-12' }],
+    ['NEX/feedback/FB-123456789', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-123456789' }],
+    ['NEX/feedback/themes', { page: 'themes', key: 'NEX' }],
+    ['NEX/feedback/themes/THM-3', { page: 'theme', key: 'NEX', themeKey: 'THM-3' }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -43,6 +50,8 @@ describe('matchSpecsRoute', () => {
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
+    'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
+    'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
   ])('%p is not found', (rest) => {
     expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
   })
@@ -72,6 +81,20 @@ describe('paths', () => {
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
     expect(projectHistoryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541c90')).toBe('/o/acme-dev/specs/NEX/history?documentId=01a2273d-97a2-7000-9e62-918f72541c90')
+    expect(feedbackPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback')
+    expect(feedbackPath('acme-dev', 'NEX', '?status=new')).toBe('/o/acme-dev/specs/NEX/feedback?status=new')
+    expect(feedbackItemPath('acme-dev', 'NEX', 'FB-12')).toBe('/o/acme-dev/specs/NEX/feedback/FB-12')
+    expect(themesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback/themes')
+    expect(themePath('acme-dev', 'NEX', 'THM-3')).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-3')
+    expect(projectSettingsPath('acme-dev', 'NEX', 'feedback-form')).toBe('/o/acme-dev/specs/NEX/settings/feedback-form')
+  })
+
+  test("the public feedback form is outside the area, at WEB-01's /f/:orgId/:token, and its parts are encoded", () => {
+    const orgId = '01a2273d-97a2-7000-9e62-918f72541c90'
+    const token = 'Ab_-0123456789abcdefghijklmnopqrstuvwxyzABC'
+    expect(publicFormPath(orgId, token)).toBe(`/f/${orgId}/${token}`)
+    expect(matchShellRoute(publicFormPath(orgId, token))).toMatchObject({ name: 'feedbackForm', params: { orgId, token } })
+    expect(publicFormPath('a/b', '../x?y')).toBe('/f/a%2Fb/..%2Fx%3Fy')
   })
 
   test("the project of a Specs address (the History panel's link to the project's history)", () => {

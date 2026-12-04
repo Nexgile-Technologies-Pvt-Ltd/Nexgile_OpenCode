@@ -500,6 +500,11 @@ describe('deciding one proposal', () => {
     expect([one.status, all.status]).toEqual([200, 200])
     expect((await themesOf(projectId)).map((t) => t.title)).toEqual(['Crashes', 'Freezes'])
     expect((await proposalsOf(job2)).map((p) => p.state)).toEqual(['accepted', 'accepted', 'accepted', 'accepted'])
+    // the inbox's panel reads the newest run of the project with kind=group_feedback
+    const newest = await api.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/agent-jobs?kind=group_feedback&limit=1`)
+    expect(newest.status).toBe(200)
+    expect(newest.body.jobs.map((j: { id: string; kind: string }) => [j.id, j.kind])).toEqual([[job2, 'group_feedback']])
+    expect(newest.body.next).not.toBeNull()
   })
 
   test("another project's theme key is unknown here (skipped); a theme deleted after the job takes its proposal with it", async () => {

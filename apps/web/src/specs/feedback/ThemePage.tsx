@@ -1,0 +1,265 @@
+/**
+ * One theme, `/o/:orgSlug/specs/:projectKey/feedback/themes/THM-3` (SAG-05 step 6): its description, status and counts,
+ * the items it groups (newest first), and the specs and work items linked to it.
+ *
+ * People who may triage edit its title, description and status, and turn it into work: **Create work item** makes an
+ * SPC-10 work item whose description lists the theme's item keys and a link back, **Create spec** a feature spec; the
+ * theme then links to what was made (the server also needs the person's right to make it). Each create sends one
+ * `Idempotency-Key`, so a retried press makes one.
+ */
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import NotFoundPage from '../../shell/NotFoundPage'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { ShellLink, SkeletonRows } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { feedbackItemPath, specPath, workItemPath } from '../paths'
+import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink } from './FeedbackLinks'
+import { findThemeByKey } from './lookups'
+import { feedbackProblem, mayTriage, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
+import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge, ThemeStatusBadge } from './parts'
+import { countsWords, ThemeForm } from './ThemesPage'
+
+export const THEME_ITEMS_PAGE = 100
+
+export type Made = { kind: 'work_item'; key: string } | { kind: 'spec'; slug: string }
+
+export interface ThemeViewProps {
+  orgSlug: string
+  projectKey: string
+  theme: ThemeDetail
+  items: readonly FeedbackSummary[] | null
+  moreItems: boolean
+  canTriage: boolean
+  busy?: string | null
+  problem?: FeedbackProblem | null
+  made?: Made | null
+  editing?: ReactNode
+  addLink?: ReactNode
+  onEdit(): void
+  onStatus(status: ThemeStatus): void
+  onCreateWorkItem(): void
+  onCreateSpec(): void
+  onRemoveLink(linkId: string): void
+}
+
+export function ThemeView(props: ThemeViewProps) {
+  const { t } = useTranslation()
+  const { orgSlug, projectKey, theme, items, canTriage } = props
+  return (
+    <div className="flex flex-col gap-6" data-theme-page={theme.key}>
+      <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current={null} />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-label-sm">
+          <span className="font-mono" data-theme-key="">{theme.key}</span>
+          <ThemeStatusBadge status={theme.status} />
+          <span className="text-foreground/70" data-theme-counts="">{countsWords(theme.counts, t)}</span>
+        </div>
+        {theme.description && <p className="whitespace-pre-wrap break-words text-label" data-theme-description="">{theme.description}</p>}
+      </div>
+
+      <div aria-live="polite">
+        {props.made && (
+          <Notice tone="info">
+            {props.made.kind === 'work_item' ? (
+              <>
+                {t('specs.feedback.theme.madeWorkItem')}{' '}
+                <ShellLink href={workItemPath(orgSlug, projectKey, props.made.key)} className="font-mono underline underline-offset-2">{props.made.key}</ShellLink>
+              </>
+            ) : (
+              <>
+                {t('specs.feedback.theme.madeSpec')}{' '}
+                <ShellLink href={specPath(orgSlug, projectKey, props.made.slug)} className="underline underline-offset-2">{props.made.slug}</ShellLink>
+              </>
+            )}
+          </Notice>
+        )}
+        <FeedbackProblemNotice problem={props.problem ?? null} />
+      </div>
+
+      {canTriage && (
+        <section className="flex flex-col gap-3" aria-label={t('specs.feedback.theme.actions')} data-theme-actions="">
+          <div className="flex flex-wrap items-end gap-2">
+            <PrimaryButton onClick={props.onCreateWorkItem} disabled={Boolean(props.busy)} data-theme-create-work-item="">
+              {props.busy === 'work_item' ? t('specs.feedback.theme.creating') : t('specs.feedback.theme.createWorkItem')}
+            </PrimaryButton>
+            <SecondaryButton onClick={props.onCreateSpec} disabled={Boolean(props.busy)} data-theme-create-spec="">
+              {props.busy === 'spec' ? t('specs.feedback.theme.creating') : t('specs.feedback.theme.createSpec')}
+            </SecondaryButton>
+            <SecondaryButton onClick={props.onEdit} disabled={Boolean(props.busy)} data-theme-edit="">{t('specs.feedback.theme.edit')}</SecondaryButton>
+            <LabelledSelect id="theme-status" label={t('specs.feedback.field.status')} value={theme.status} disabled={Boolean(props.busy)} onChange={(event) => props.onStatus(event.target.value as ThemeStatus)} data-theme-set-status="">
+              {THEME_STATUSES.map((s) => <option key={s} value={s}>{t(THEME_STATUS_KEYS[s])}</option>)}
+            </LabelledSelect>
+          </div>
+          {props.editing}
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2" aria-label={t('specs.feedback.theme.items')} data-theme-items="">
+        <h3 className="text-label font-semibold">{t('specs.feedback.theme.items')}</h3>
+        {items === null ? (
+          <SkeletonRows rows={2} />
+        ) : items.length === 0 ? (
+          <p className="text-label-sm text-foreground/70">{t('specs.feedback.themes.noItems')}</p>
+        ) : (
+          <ul className="flex flex-col">
+            {items.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-2 border-b border-border py-2 text-label-sm" data-theme-item={item.key}>
+                <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.key)} className="font-mono underline-offset-2 hover:underline">{item.key}</ShellLink>
+                <span className="min-w-0 break-words">{item.title}</span>
+                <StatusBadge status={item.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {props.moreItems && <p className="text-label-sm text-foreground/70">{t('specs.feedback.theme.moreItems', { count: THEME_ITEMS_PAGE })}</p>}
+      </section>
+
+      <section className="flex flex-col gap-2" aria-label={t('specs.feedback.item.links')} data-feedback-section="links">
+        <h3 className="text-label font-semibold">{t('specs.feedback.item.links')}</h3>
+        <FeedbackLinksView orgSlug={orgSlug} projectKey={projectKey} links={theme.links} canTriage={canTriage} busy={props.busy} onRemove={props.onRemoveLink} />
+        {props.addLink}
+      </section>
+    </div>
+  )
+}
+
+type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'error'; problem: FeedbackProblem } | { status: 'ready'; theme: ThemeDetail }
+
+function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const canTriage = mayTriage(project)
+  const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [items, setItems] = useState<readonly FeedbackSummary[] | null>(null)
+  const [moreItems, setMoreItems] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<FeedbackProblem | null>(null)
+  const [made, setMade] = useState<Made | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [editProblem, setEditProblem] = useState<FeedbackProblem | null>(null)
+  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+
+  const read = useCallback(async () => {
+    try {
+      const found = await findThemeByKey(client, org.orgId, project.id, themeKey)
+      if (!found) return setLoad({ status: 'notFound' })
+      const answer = await client.call('specs.themes.get', { params: { orgId: org.orgId, themeId: found.id } })
+      setLoad({ status: 'ready', theme: answer.theme })
+      const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: { theme: found.id, limit: THEME_ITEMS_PAGE } })
+      setItems(page.items)
+      setMoreItems(page.nextCursor !== null)
+    } catch (error) {
+      const found = feedbackProblem(error)
+      setLoad((current) => (current.status === 'ready' ? current : found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found }))
+    }
+  }, [client, org.orgId, project.id, themeKey])
+
+  useEffect(() => {
+    void read()
+  }, [read])
+
+  if (load.status === 'notFound') return <NotFoundPage />
+  if (load.status !== 'ready') {
+    return (
+      <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={themeKey}>
+        {load.status === 'loading' ? <SkeletonRows rows={3} label={t('specs.feedback.theme.loading')} /> : <FeedbackProblemNotice problem={load.problem} onRetry={() => void read()} />}
+      </ProjectFrame>
+    )
+  }
+  const theme = load.theme
+
+  async function run(what: string, call: () => Promise<void>) {
+    if (busy) return
+    setBusy(what)
+    setProblem(null)
+    try {
+      await call()
+    } catch (error) {
+      setProblem(feedbackProblem(error))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const withLinks = (links: readonly FeedbackLink[]) => setLoad({ status: 'ready', theme: { ...theme, links: [...links] } })
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={theme.title}>
+      <ThemeView
+        orgSlug={org.slug}
+        projectKey={project.key}
+        theme={theme}
+        items={items}
+        moreItems={moreItems}
+        canTriage={canTriage}
+        busy={busy}
+        problem={problem}
+        made={made}
+        editing={
+          editing ? (
+            <ThemeForm
+              initial={{ title: theme.title, description: theme.description }}
+              submitLabel={busy === 'edit' ? t('specs.feedback.theme.saving') : t('specs.feedback.theme.save')}
+              busy={busy === 'edit'}
+              problem={editProblem}
+              onCancel={() => setEditing(false)}
+              onSubmit={(values) => {
+                setBusy('edit')
+                setEditProblem(null)
+                void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: values }).then(
+                  (answer) => {
+                    setBusy(null)
+                    setEditing(false)
+                    setLoad({ status: 'ready', theme: answer.theme })
+                  },
+                  (error: unknown) => {
+                    setBusy(null)
+                    setEditProblem(feedbackProblem(error))
+                  },
+                )
+              }}
+            />
+          ) : null
+        }
+        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks([...theme.links, link])} /> : null}
+        onEdit={() => setEditing(true)}
+        onStatus={(status) =>
+          void run('status', async () => {
+            const answer = await client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: { status } })
+            setLoad({ status: 'ready', theme: answer.theme })
+          })
+        }
+        onCreateWorkItem={() =>
+          void run('work_item', async () => {
+            const answer = await client.call('specs.themes.createWorkItem', { params: { orgId: org.orgId, themeId: theme.id } }, { idempotencyKey: createIdempotencyKey() })
+            setMade({ kind: 'work_item', key: answer.workItem.key })
+            withLinks([...theme.links, answer.link])
+          })
+        }
+        onCreateSpec={() =>
+          void run('spec', async () => {
+            const answer = await client.call('specs.themes.createSpec', { params: { orgId: org.orgId, themeId: theme.id }, body: { type: 'feature' } }, { idempotencyKey: createIdempotencyKey() })
+            setMade({ kind: 'spec', slug: answer.spec.slug })
+            withLinks([...theme.links, answer.link])
+          })
+        }
+        onRemoveLink={(linkId) =>
+          void run(linkId, async () => {
+            const found = await removeFeedbackLink(client, org.orgId, linkId)
+            if (found) setProblem(found)
+            else withLinks(theme.links.filter((l) => l.id !== linkId))
+          })
+        }
+      />
+    </ProjectFrame>
+  )
+}
+
+export default function ThemePage({ projectKey, themeKey, client = platform }: { projectKey: string; themeKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ThemeController key={`${org.orgId}:${project.id}:${themeKey}`} org={org} project={project} themeKey={themeKey} client={client} />} />
+}

@@ -11,6 +11,10 @@ import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
 import { matchSpecsRoute } from './paths'
 import ConnectAgentPage from './connect-agent/ConnectAgentPage'
+import FeedbackInboxPage from './feedback/FeedbackInboxPage'
+import FeedbackItemPage from './feedback/FeedbackItemPage'
+import ThemePage from './feedback/ThemePage'
+import ThemesPage from './feedback/ThemesPage'
 import NewProjectPage from './pages/NewProjectPage'
 import ProjectHomePage from './pages/ProjectHomePage'
 import ProjectSettingsPage from './pages/ProjectSettingsPage'
@@ -52,6 +56,14 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'feedback':
+      return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
+    case 'feedbackItem':
+      return <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'themes':
+      return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
+    case 'theme':
+      return <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
     case 'notFound':
       return <NotFoundPage />
   }

@@ -638,6 +638,10 @@ describe('triage (A4, A11, C5)', () => {
     expect((await list('source=api')).items).toEqual([])
     expect((await list('query=feedback%205')).items.map((i: { key: string }) => i.key)).toEqual(['FB-5'])
     expect((await list('query=100%25')).items).toEqual([])
+    // a key finds its item whatever its text says, in any case; a key of no item finds nothing
+    expect((await list('query=fb-3')).items.map((i: { key: string }) => i.key)).toEqual(['FB-3'])
+    expect((await list('query=%20FB-3%20')).items.map((i: { key: string }) => i.key)).toEqual(['FB-3'])
+    expect((await list('query=FB-999999')).items).toEqual([])
     const page1 = await list('limit=2')
     expect(page1.items.length).toBe(2)
     const page2 = await list(`limit=2&cursor=${page1.nextCursor}`)
