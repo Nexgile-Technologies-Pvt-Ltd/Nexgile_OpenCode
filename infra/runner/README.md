@@ -13,14 +13,14 @@ docker buildx build --platform linux/amd64,linux/arm64 -f infra/Dockerfile.runne
 bun infra/runner/check-image-size.ts linux/amd64=nexgile/cloud-runner:dev            # against image-size.json
 ```
 
-Prerequisites: Docker Engine 24 or later with Buildx, Bun 1.3.10, about 15 GB of free disk. For arm64 on an
+Prerequisites: Docker Engine 24 or later with Buildx, Bun 1.4.4, about 15 GB of free disk. For arm64 on an
 amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
 
 ## What is in it, and why
 
 | Part | Where | Why |
 |---|---|---|
-| Bun 1.3.10 (the base image) | `/usr/local/bin/bun` | runs the runner from its TypeScript source, as the repository pins Bun (`.github/workflows/validate.yml`) |
+| Bun 1.4.4 (the base image) | `/usr/local/bin/bun` | runs the runner from its TypeScript source, as the repository pins Bun (`.github/workflows/validate.yml`) |
 | The runner, the engine and their production install | `/app` | `apps/cloud-runner`, `packages/{core,server-core,shared,session-tools-core,ui,platform-client}` and the root, installed with `bun install --frozen-lockfile --production` for those workspaces only |
 | The Pi agent server | `/app/packages/pi-agent-server/dist` | the Pi agent subprocess, built in the image (`server:build:subprocess`) |
 | The Claude Code native binary | `/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-<arch>/claude` | the Claude agent subprocess; the glibc build, which is why the base is Debian and never Alpine (the musl builds are removed) |
@@ -45,7 +45,7 @@ in the code the runner loads resolves from the production install
 
 | What | Version | Pinned in | Checked how |
 |---|---|---|---|
-| Base image | `oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0` (Debian 13) | `ARG BUN_IMAGE` | the multi-platform index digest, read with `docker buildx imagetools inspect oven/bun:1.3.10-slim`; it lists linux/amd64 and linux/arm64 |
+| Base image | `oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4` (Debian 13) | `ARG BUN_IMAGE` | the multi-platform index digest, read with `docker buildx imagetools inspect oven/bun:1.4.4-slim`; it lists linux/amd64 and linux/arm64 |
 | GitHub CLI | 2.106.0, `gh_2.106.0_linux_{amd64,arm64}.deb` | `GH_VERSION`, `GH_DEB_SHA256_{AMD64,ARM64}` | see "GitHub CLI" |
 | uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |

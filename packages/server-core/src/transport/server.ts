@@ -18,7 +18,6 @@ import {
   EVENT_BUFFER_MAX_SIZE,
   EVENT_BUFFER_TTL_MS,
   DISCONNECTED_CLIENT_TTL_MS,
-  NODE_WS_MAX_MESSAGE_BYTES,
   runtimeMaxMessageBytes,
   formatAttachmentBytes,
   isErrorCode,
@@ -192,7 +191,10 @@ export class WsRpcServer implements RpcServer {
   private readonly serverId: string
   private readonly tlsOptions: WsRpcTlsOptions | null
   private readonly serverVersion: string
-  /** Largest message this server accepts, advertised in handshake_ack (Bun ignores `maxPayload`). */
+  /**
+   * Largest message this server accepts (its `maxPayload`), advertised in handshake_ack: 100 MiB under Node, 16 MiB
+   * under Bun, whose `ws` stopped there whatever `maxPayload` said before 1.4 and honours it since (1.4.4)
+   */
   private readonly maxMessageBytes = runtimeMaxMessageBytes()
   private readonly maxClients: number
   private readonly onClientConnected: WsRpcServerOptions['onClientConnected']
@@ -367,7 +369,7 @@ export class WsRpcServer implements RpcServer {
           this.httpHandler,
         )
 
-        this.wss = new WebSocketServer({ server: this.httpsServer, maxPayload: NODE_WS_MAX_MESSAGE_BYTES, ...this.upgradeCheck() })
+        this.wss = new WebSocketServer({ server: this.httpsServer, maxPayload: this.maxMessageBytes, ...this.upgradeCheck() })
 
         this.httpsServer.on('error', (err) => reject(err))
 
@@ -383,7 +385,7 @@ export class WsRpcServer implements RpcServer {
         // Plain WS + HTTP handler: create an HTTP server for both.
         this._protocol = 'ws'
         this.httpServer = createHttpServer(this.httpHandler)
-        this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: NODE_WS_MAX_MESSAGE_BYTES, ...this.upgradeCheck() })
+        this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: this.maxMessageBytes, ...this.upgradeCheck() })
 
         this.httpServer.on('error', (err) => reject(err))
 
@@ -401,7 +403,7 @@ export class WsRpcServer implements RpcServer {
         this.wss = new WebSocketServer({
           host: this.host,
           port: this.requestedPort,
-          maxPayload: NODE_WS_MAX_MESSAGE_BYTES,
+          maxPayload: this.maxMessageBytes,
           ...this.upgradeCheck(),
         })
 

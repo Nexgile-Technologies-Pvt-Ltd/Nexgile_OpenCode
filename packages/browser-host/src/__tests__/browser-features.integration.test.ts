@@ -673,7 +673,8 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
       'click button Create task',
       'navigate /tasks',
     ])
-    expect(await manager.evaluate(id, `document.querySelector('li')?.textContent`)).toBe('Buy milk')
+    // The recorder sees the navigation when it commits, before the list page has its body
+    expect(await waitFor(async () => await manager.evaluate(id, `document.querySelector('li')?.textContent`))).toBe('Buy milk')
     // The recorder's messages are not the page's console for the agent
     expect(manager.getConsoleLogs(id).some(entry => entry.message.startsWith(WORKFLOW_SIGNAL_PREFIX))).toBe(false)
 

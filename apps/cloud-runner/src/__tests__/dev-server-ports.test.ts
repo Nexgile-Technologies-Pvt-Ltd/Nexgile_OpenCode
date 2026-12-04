@@ -98,7 +98,9 @@ function viaProxy(network: RunnerBrowserNetwork, text: string): Promise<string> 
       out += d.toString('latin1')
       const end = out.indexOf('\r\n\r\n')
       const length = /content-length: (\d+)/i.exec(out)
-      if (end !== -1 && length && out.length - end - 4 >= Number(length[1])) {
+      // a chunked answer (the proxy's own 407, which Bun 1.4 keeps the connection open after, as Node does) ends with its last chunk
+      const chunked = /transfer-encoding: chunked/i.test(out.slice(0, end)) && out.endsWith('\r\n0\r\n\r\n')
+      if (end !== -1 && ((length && out.length - end - 4 >= Number(length[1])) || chunked)) {
         clearTimeout(timer)
         socket.destroy()
         resolve(out)

@@ -129,7 +129,7 @@ export interface RunningServers {
   inFlight(): number
   /** Open WebSocket connections. */
   openSockets(): number
-  /** Stop accepting new connections; running requests and open keep-alive connections finish. */
+  /** Stop accepting new connections and close idle keep-alive ones (Bun 1.4, as Node); running requests finish. */
   stopAccepting(): void
   /** Wait until no request is running, or the deadline passes. True when idle. */
   waitForIdle(deadlineMs: number): Promise<boolean>

@@ -4,7 +4,7 @@
  *
  * The RPC handlers import this folder (handlers → browser-cookies → browser-cookie-import), so every
  * file that only registers handlers would fail to load on a runtime without the module: Bun before
- * 1.4 (CI pins 1.3.10) has no `node:sqlite`. The app's Electron (Node 22) and Node 22.13 or later
+ * 1.4 has no `node:sqlite`. The app's Electron (Node 22) and Node 22.13 or later
  * have it. `process.getBuiltinModule` loads it synchronously in all of them, in ES modules and in
  * the CommonJS main-process bundle alike, and answers `undefined` where it does not exist.
  */

@@ -123,7 +123,7 @@ describe('the Dockerfile rules on fixtures', () => {
     const api = readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')
     const before = api.replace('COPY packages/agent-resources/package.json packages/agent-resources/\n', '')
     expect(dockerfileProblems(before, manifests)).toEqual(['packages/agent-resources/package.json exists but the deps stage does not copy it'])
-    const unpinned = api.replaceAll(/(oven\/bun:1\.3\.10-slim)@sha256:[0-9a-f]{64}/g, '$1')
+    const unpinned = api.replaceAll(/(oven\/bun:[0-9.]+-slim)@sha256:[0-9a-f]{64}/g, '$1')
     expect(dockerfileProblems(unpinned, manifests).filter((p) => p.includes('not pinned by digest'))).toHaveLength(2)
     expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER bun'), manifests)[0]).toContain('USER bun is not a numeric uid')
     expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER 0'), manifests)[0]).toContain('USER 0 is root')
