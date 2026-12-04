@@ -31,10 +31,13 @@ import { ApiError } from '../../http/errors.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type SpecsVerb } from '../../specs/activity.ts'
-import { registerDocumentJobKinds } from '../../specs/agent-jobs/document-kinds.ts'
+import { planSuggestions } from '../../specs/agent-jobs/block-diff.ts'
+import { registerDocumentJobKinds, writeBlockSuggestions } from '../../specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../../specs/agent-jobs/env.ts'
-import { configureAgentJobs, finishJob, type AgentJobsEnv, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
+import { agentJobKind, configureAgentJobs, finishJob, type AgentJobsEnv, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob } from '../../specs/agent-jobs/store.ts'
+import { WebSocketRouteRegistry } from '../../server.ts'
+import { startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { automationActionsOf, type AutomationActionsEnv } from '../actions/env.ts'
 import { AUTOMATION_RUNS_SUBSCRIBER, registerAutomationActionJobs, startAutomationRunWatch } from '../actions/index.ts'
@@ -55,6 +58,8 @@ let agentEnv: AgentJobsEnv
 let workspaceId = ''
 let stopTriggers: () => void = () => undefined
 let stopWatch: () => void = () => undefined
+/** SPC-02's co-editing service: an agent job's suggestions are written into the live document through it. */
+let collab: CollabService | null = null
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer', Person>
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const ACTIVITY_JOB = specsActivityJobKind('automations')
@@ -312,6 +317,16 @@ beforeAll(async () => {
   await w.t.admin`
     insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider)
     values (${workspaceId}, ${A}, 'Automation tasks', ${P.editor.userId}, 'interactive', 'stopped', 'stopped', 'fake')`
+  collab = await startCollab({
+    db: w.t.db,
+    config: { ...w.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 50, materializeMaxMs: 300 },
+    logger: w.deps.logger,
+    authenticator: w.deps.authenticator,
+    audit: w.deps.auditSink,
+    now: () => w.clock.now,
+    webSockets: new WebSocketRouteRegistry(),
+    flags: w.deps.flags,
+  })
   stopTriggers = startAutomationTriggers({ db: w.t.db, logger: log.logger, bus: null })
   stopWatch = startAutomationRunWatch({ db: w.t.db, logger: log.logger, env: envOf })
   registerSpecsActivityJobs(registry)
@@ -322,6 +337,7 @@ beforeAll(async () => {
 afterAll(async () => {
   stopTriggers()
   stopWatch()
+  await collab?.close()
   configureAgentJobs(null)
   // no webhook URL path, body, header value or prompt in a log line or an audit row of automations
   const logs = log.lines.join('\n')
@@ -355,6 +371,22 @@ describe('agent_job', () => {
     const finished = (await auditRows(w.t.admin, A, 'automations.run_finished')).find((r) => r.target_id === queued.id)
     expect(finished?.details).toEqual({ automationId: a.id, runId: queued.id, status: 'succeeded', skippedReason: null, errorCode: null, costUsd: 0.0123 })
     expect(log.lines.some((l) => l.includes('"event":"automations.run_started"') && l.includes(queued.id))).toBe(true)
+  })
+
+  test('its suggestions are the automation\'s, for the run-as person: "Automation <name>" by them, with the job kept for the Agent tab', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Tighten requirements', action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: p.specId } })
+    const queued = await runNow(a.id)
+    await act(queued.id)
+    const jobId = (await runRow(queued.id)).agentJobId as string
+    const job = await w.t.db.withOrg(A, (tx) => readJob(tx, jobId))
+    const base = '# Requirements Document: Automations\n'
+    const plan = planSuggestions({ base, reply: `${base}\nSessions end after 15 idle minutes.\n`, kind: 'requirements' })
+    expect(plan.suggestions.length).toBe(1)
+    const written = await writeBlockSuggestions(agentEnv, job!, { usage: { model: 'deepseek-chat', inputTokens: 1, outputTokens: 1, costUsd: 0.001 } }, p.requirementsId, plan)
+    expect(written.outcome).toEqual({ suggestionCount: 1, skippedCount: 0 })
+    const rows = (await w.t.admin`select source, source_ref, author_user_id::text as author from spec_suggestions where document_id = ${p.requirementsId}`) as Array<Record<string, any>>
+    expect(rows).toEqual([{ source: 'automation', source_ref: { automationId: a.id, automationName: 'Tighten requirements', agentRunId: jobId, model: 'deepseek-chat' }, author: P.editor.userId }])
   })
 
   test("without a spec in the action, the trigger's document is refined; a failed job fails the run with its code; nothing to refine fails with SAG-01's code", async () => {
@@ -421,6 +453,49 @@ describe('agent_job', () => {
 })
 
 // ---- cloud tasks ----
+
+/** DeepSeek (`deepseek-chat`) for the C8 check below; read from the environment, never printed. */
+const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY ?? ''
+
+describe.skipIf(!DEEPSEEK_KEY)('agent_job with DeepSeek (C8)', () => {
+  test("a refine automation: the real model answers SAG-01's prompt; the change is the automation's suggestion and the run succeeds", async () => {
+    const p = await project()
+    const requirements = ['# Requirements Document: Automations', '', '## Requirement 1', '', '**User Story:** As a person, I want my session to end when idle, so that nobody else uses it.', '', '#### Acceptance Criteria', '', '1. WHEN a session is idle THEN the system SHALL end it', ''].join('\n')
+    await w.t.admin`update spec_documents set markdown = ${requirements} where id = ${p.requirementsId}`
+    const a = await automation(p.id, { name: 'Nightly tightening', action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: p.specId, instruction: 'Say after how many idle minutes (15) the session ends.' } })
+    const queued = await runNow(a.id)
+    await act(queued.id)
+    const jobId = (await runRow(queued.id)).agentJobId as string
+    const job = (await w.t.db.withOrg(A, (tx) => readJob(tx, jobId)))!
+    const kind = agentJobKind('refine')!
+    const plan = await w.t.db.withOrg(A, (tx) => kind.buildRequest(tx, job, { repositoryAvailable: false }))
+    expect(plan.prompt).toContain('# Specs agent job')
+
+    const started = Date.now()
+    const res = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${DEEPSEEK_KEY}` },
+      body: JSON.stringify({ model: 'deepseek-chat', messages: [{ role: 'user', content: plan.prompt }], temperature: 0 }),
+      signal: AbortSignal.timeout(120_000),
+    })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { choices: Array<{ message: { content: string } }>; usage?: { prompt_tokens: number; completion_tokens: number } }
+    const reply = body.choices[0]!.message.content
+    const outcome = await kind.onResult(agentEnv, job, { jobId, sessionId: 'deepseek', ok: true, reply, usage: { model: 'deepseek-chat', inputTokens: body.usage?.prompt_tokens ?? 0, outputTokens: body.usage?.completion_tokens ?? 0, costUsd: 0.001 } }, plan.context)
+    expect(outcome).not.toHaveProperty('error')
+    const count = (outcome as { suggestionCount: number }).suggestionCount
+    expect(count).toBeGreaterThan(0)
+    const rows = (await w.t.admin`select source, source_ref, author_user_id::text as author, after_text from spec_suggestions where document_id = ${p.requirementsId}`) as Array<Record<string, any>>
+    expect(rows.length).toBe(count)
+    for (const r of rows) expect(r).toMatchObject({ source: 'automation', source_ref: { automationId: a.id, automationName: 'Nightly tightening', agentRunId: jobId, model: 'deepseek-chat' }, author: P.editor.userId })
+    expect(rows.some((r) => /15/.test(String(r.after_text)))).toBe(true)
+
+    await finishAgentJob(jobId, 'succeeded', 0.001)
+    expect((await runJobs(RUNS_ACTIVITY_JOB)).filter(Boolean)).toEqual([])
+    expect(await runRow(queued.id)).toMatchObject({ status: 'succeeded' })
+    console.log(`[sag-04] C8 DeepSeek: ${count} suggestion(s) from the automation's refine job in ${Date.now() - started} ms`)
+  })
+})
 
 describe('cloud_task', () => {
   test("safe by default: mode chat, no pull request, no sources; the watchdog ends the run with the cloud run's status and cost", async () => {

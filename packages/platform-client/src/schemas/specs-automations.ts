@@ -85,6 +85,7 @@ export type Automation = z.infer<typeof Automation>
 
 /** The organisation's Pause all automations: when and by whom, or null. */
 export const AutomationsPause = z.strictObject({ pausedAt: Timestamp, pausedBy: AutomationPerson.nullable() }).nullable()
+export type AutomationsPause = z.infer<typeof AutomationsPause>
 
 export const AutomationAnswer = z.strictObject({ automation: Automation, orgPause: AutomationsPause })
 

@@ -7,7 +7,8 @@ alerts: [SpecsAutomationsSchedulerLag, SpecsAutomationRunsFailing]
 
 Status: Proposed with SAG-04 (#462). Alerts: `SpecsAutomationsSchedulerLag` and `SpecsAutomationRunsFailing` (both
 ticket), in `infra/observability/alerts/specs-automations.yaml`. How automations work: the Automations section of
-[apps/platform-api/README.md](../../apps/platform-api/README.md#automations).
+[apps/platform-api/README.md](../../apps/platform-api/README.md#automations); what people see and what each run's
+message means: [docs/specs/automations.md](../specs/automations.md).
 
 ## What it means
 
@@ -76,6 +77,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 Bring the worker back or give it room: restart a stuck worker, scale it out, or end what holds the database
 ([api-availability.md](api-availability.md)). Nothing needs replaying: each automation's pending `automations.schedule`
 job runs once when claimed and counts its next time from then. Do not move `jobs.run_at` by hand.
+
+Many schedules sharing one minute (09:00 on weekdays) is a burst of two jobs per automation. A worker runs
+`PLATFORM_JOBS_CONCURRENCY` jobs at once (8 by default): measured with `apps/platform-api/scripts/automations-load.ts`
+on 4 cores, 10,000 automations due in one minute start within 178 s at p99 with 8 and within 46 s with 64 (one worker
+of 64 or two of 32). If the lag comes back at the same time each day, raise the setting or add a worker replica.
 
 ### Runs failing
 

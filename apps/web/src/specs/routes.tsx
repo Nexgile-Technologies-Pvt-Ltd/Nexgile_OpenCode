@@ -11,6 +11,9 @@ import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
 import { matchSpecsRoute } from './paths'
 import AskAgentPage from './agent/chat/AskAgentPage'
+import AutomationPage from './automations/AutomationPage'
+import AutomationRunPage from './automations/AutomationRunPage'
+import AutomationsPage from './automations/AutomationsPage'
 import ConnectAgentPage from './connect-agent/ConnectAgentPage'
 import FeedbackInboxPage from './feedback/FeedbackInboxPage'
 import FeedbackItemPage from './feedback/FeedbackItemPage'
@@ -63,6 +66,12 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <KnowledgePage key={route.key} projectKey={route.key} />
     case 'ask':
       return <AskAgentPage key={`${route.key}/ask`} projectKey={route.key} />
+    case 'automations':
+      return <AutomationsPage key={`${route.key}/automations`} projectKey={route.key} />
+    case 'automation':
+      return <AutomationPage key={`${route.key}/automations/${route.automationId ?? 'new'}`} projectKey={route.key} automationId={route.automationId} />
+    case 'automationRun':
+      return <AutomationRunPage key={`${route.key}/automations/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
     case 'items':
       return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':

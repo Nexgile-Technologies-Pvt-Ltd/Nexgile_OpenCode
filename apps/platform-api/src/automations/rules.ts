@@ -192,9 +192,18 @@ export function scheduleProblem(trigger: Extract<AutomationTrigger, { type: 'sch
   return null
 }
 
+/** Most remembered next times (`nextRunTime`); the oldest is forgotten first. */
+export const NEXT_RUN_MEMO_SIZE = 2_000
+const nextRunMemo = new Map<string, number | null>()
+
 /**
  * When a schedule or once trigger fires next after `after` (null: never again, or another trigger type). A schedule
  * uses croner with its timezone; a once trigger fires at `runAt` if that is still ahead. Pure.
+ *
+ * croner builds an `Intl.DateTimeFormat` for each timezone step, which was most of the scheduler's work when many
+ * automations came due at once (scripts/automations-load.ts). A 5-field cron fires on whole minutes, so its next time
+ * after any moment of a minute is its next time after that minute's start: the answer is remembered per cron,
+ * timezone and minute, and automations that share a schedule (every weekday at 09:00 in one timezone) share it.
  */
 export function nextRunTime(trigger: AutomationTrigger, after: Date): Date | null {
   if (trigger.type === 'once') {
@@ -202,11 +211,20 @@ export function nextRunTime(trigger: AutomationTrigger, after: Date): Date | nul
     return at.getTime() > after.getTime() ? at : null
   }
   if (trigger.type !== 'schedule') return null
-  try {
-    return new Cron(trigger.cron, { timezone: trigger.timezone, paused: true }).nextRun(after) ?? null
-  } catch {
-    return null
+  const fiveFields = trigger.cron.trim().split(/\s+/).length === 5
+  const from = fiveFields ? Math.floor(after.getTime() / 60_000) * 60_000 : after.getTime()
+  const key = `${trigger.cron}\u0000${trigger.timezone}\u0000${from}`
+  let next = nextRunMemo.get(key)
+  if (next === undefined) {
+    try {
+      next = new Cron(trigger.cron, { timezone: trigger.timezone, paused: true }).nextRun(new Date(from))?.getTime() ?? null
+    } catch {
+      next = null
+    }
+    if (nextRunMemo.size >= NEXT_RUN_MEMO_SIZE) nextRunMemo.delete(nextRunMemo.keys().next().value as string)
+    nextRunMemo.set(key, next)
   }
+  return next === null ? null : new Date(next)
 }
 
 /**

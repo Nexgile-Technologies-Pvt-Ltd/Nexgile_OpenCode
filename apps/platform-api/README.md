@@ -1657,6 +1657,13 @@ minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_dis
   `refused`, `error`). Alerts `SpecsAutomationsSchedulerLag` and `SpecsAutomationRunsFailing`
   (`infra/observability/alerts/specs-automations.yaml`); runbook
   [docs/runbooks/specs-automations.md](../../docs/runbooks/specs-automations.md).
+- **Load.** `scripts/automations-load.ts --automations 10000` seeds that many webhook schedule automations due in the
+  same minute (24 crons in eight timezones) and runs the worker until every run has finished, printing the p50 and
+  p99 of `started_at` minus the due time. Each scheduled run is two jobs (`automations.schedule`, then
+  `automations.run`), so the lag depends on how many jobs the workers run at once. On 4 cores with PostgreSQL 16:
+  p99 178 s with PLT-02's default `PLATFORM_JOBS_CONCURRENCY=8`, 69 s with 32, 46 s with 64 in one worker or two
+  workers of 32 (the target is 60 s). `nextRunTime` remembers each cron's next time per timezone and minute, because
+  croner's timezone conversion was over a third of the worker's time.
 - **Privacy.** The organisation export holds `specs/<project key>/automations.json` (secret headers stay references).
   When a person's account is deleted, the deletion step `automations.run_as` pauses the automations they run
   (`run_as_left`) and withdraws the requests asking them to press Take over.

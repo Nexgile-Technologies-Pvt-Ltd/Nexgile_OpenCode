@@ -1,9 +1,11 @@
 /**
  * SAG-04 step 4's schedule rules without a database (rules.ts): which crons and timezones are refused, and when a
- * schedule or once trigger fires next, across timezones and daylight saving changes.
+ * schedule or once trigger fires next, across timezones and daylight saving changes, also when the answer is
+ * remembered.
  */
 import { describe, expect, test } from 'bun:test'
-import { isTimezone, nextRunTime, scheduleProblem } from '../rules.ts'
+import { Cron } from 'croner'
+import { isTimezone, NEXT_RUN_MEMO_SIZE, nextRunTime, scheduleProblem } from '../rules.ts'
 
 const schedule = (cron: string, timezone = 'UTC') => ({ type: 'schedule' as const, cron, timezone })
 const next = (cron: string, timezone: string, after: string) => nextRunTime(schedule(cron, timezone), new Date(after))?.toISOString() ?? null
@@ -83,6 +85,40 @@ describe('nextRunTime: schedules', () => {
   test('a broken stored schedule fires never rather than throwing', () => {
     expect(next('61 * * * *', 'UTC', '2026-12-04T10:00:00Z')).toBeNull()
     expect(next('0 9 * * *', 'Mars/Olympus', '2026-12-04T10:00:00Z')).toBeNull()
+  })
+
+  test("the remembered answer is croner's for every moment of a minute, also on a boundary and across daylight saving", () => {
+    const crons = ['* * * * *', '0 9 * * 1-5', '30 2 * * *', '*/15 * * * *', '0 0 1 * *', '59 23 * * 0']
+    const zones = ['UTC', 'Asia/Kolkata', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe']
+    // a minute before a fire time, the fire time itself, and the spring-forward and fall-back nights in New York
+    const minutes = ['2026-12-07T03:29:00Z', '2026-12-07T03:30:00Z', '2026-03-08T06:59:00Z', '2026-03-08T07:30:00Z', '2026-11-01T05:59:00Z', '2026-11-01T06:00:00Z']
+    let checked = 0
+    for (const cron of crons) {
+      for (const timezone of zones) {
+        for (const minute of minutes) {
+          for (const offsetMs of [0, 1, 999, 1_000, 29_500, 59_000, 59_999]) {
+            const after = new Date(new Date(minute).getTime() + offsetMs)
+            const want = new Cron(cron, { timezone, paused: true }).nextRun(after)?.toISOString() ?? null
+            expect([cron, timezone, after.toISOString(), nextRunTime(schedule(cron, timezone), after)?.toISOString() ?? null]).toEqual([cron, timezone, after.toISOString(), want])
+            checked++
+          }
+        }
+      }
+    }
+    expect(checked).toBe(crons.length * zones.length * minutes.length * 7)
+  })
+
+  test('each answer is a new Date, so a caller that changes it changes nothing remembered', () => {
+    const at = new Date('2026-12-04T10:00:30Z')
+    const first = nextRunTime(schedule('0 9 * * *', 'Asia/Kolkata'), at)!
+    first.setTime(0)
+    expect(nextRunTime(schedule('0 9 * * *', 'Asia/Kolkata'), at)?.toISOString()).toBe('2026-12-05T03:30:00.000Z')
+  })
+
+  test('more schedules than it remembers still answer right', () => {
+    const at = new Date('2026-12-04T10:00:00Z')
+    for (let i = 0; i < NEXT_RUN_MEMO_SIZE + 50; i++) nextRunTime(schedule(`${i % 60} ${Math.floor(i / 60) % 24} * * *`, i % 2 ? 'UTC' : 'Asia/Tokyo'), new Date(at.getTime() + i * 60_000))
+    expect(next('0 9 * * 1-5', 'Asia/Kolkata', '2026-12-05T03:30:00Z')).toBe('2026-12-07T03:30:00.000Z')
   })
 })
 

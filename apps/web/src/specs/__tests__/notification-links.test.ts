@@ -1,13 +1,14 @@
 /**
  * SPC-16 step 9: where each `specs.*` inbox item leads. The types are those SPC-04, SPC-05, SPC-07 and SPC-10 add to
  * PLT-12's catalogue; the link is built only from ids in the payload, each checked, and a value that fails its check
- * gives the next shorter link. Through WEB-15's `linkFor` the link must also be a built page.
+ * gives the next shorter link. Through WEB-15's `linkFor` the link must also be a built page. SAG-04's `automations.*`
+ * types open the automation (the page the email links to).
  */
 import { describe, expect, test } from 'bun:test'
 import { linkFor } from '../../notifications/links'
 import type { InboxItem } from '../../notifications/inbox-store'
 import { item } from '../../notifications/__tests__/fixtures'
-import { registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
+import { automationsNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
 
 const ORG = { slug: 'acme-dev' }
 const FULL = { projectKey: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements', threadId: 'c0ffee-1', itemKey: 'NEX-12' }
@@ -68,6 +69,25 @@ describe('specsNotificationLink', () => {
   })
 })
 
+const AUTOMATION = '00000000-0000-4000-8000-00000000a001'
+const AUTOMATION_PAYLOAD = { automationId: AUTOMATION, projectId: '00000000-0000-4000-8000-000000000501', projectKey: 'NEX', automationName: 'Nightly refine' }
+
+describe('automationsNotificationLink (SAG-04)', () => {
+  const alink = (type: string, payload: Record<string, unknown> | null) => automationsNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+
+  test.each(['automations.run_as_requested', 'automations.paused'])('%s opens the automation', (type) => {
+    expect(alink(type, { ...AUTOMATION_PAYLOAD, reason: 'failing' })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+  })
+
+  test('a missing or invalid id gives the project automations; a missing or invalid key the Specs home', () => {
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: undefined })).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: '../x' })).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: `${AUTOMATION}/runs` })).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, projectKey: 'nex' })).toBe('/o/acme-dev/specs')
+    expect(alink('automations.paused', null)).toBe('/o/acme-dev/specs')
+  })
+})
+
 describe('through the inbox (WEB-15 linkFor)', () => {
   test('the specs. prefix is registered once, and each link is a built page', () => {
     registerSpecsNotificationLinks()
@@ -76,5 +96,11 @@ describe('through the inbox (WEB-15 linkFor)', () => {
     expect(linkFor(item(1, { type: 'specs.work_item.assigned', payload: FULL }), ORG)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: { ...FULL, specSlug: '../x' } }), ORG)).toBe('/o/acme-dev/specs/NEX')
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: FULL }), null)).toBeNull()
+  })
+
+  test('the automations. prefix opens a built page', () => {
+    registerSpecsNotificationLinks()
+    expect(linkFor(item(1, { type: 'automations.run_as_requested', payload: AUTOMATION_PAYLOAD }), ORG)).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+    expect(linkFor(item(1, { type: 'automations.paused', payload: { ...AUTOMATION_PAYLOAD, automationId: 'x' } }), ORG)).toBe('/o/acme-dev/specs/NEX/automations')
   })
 })

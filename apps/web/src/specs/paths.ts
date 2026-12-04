@@ -24,6 +24,10 @@
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
  *   '<KEY>/ask'                          Ask the agent: the person's chats in the project (SAG-09)
+ *   '<KEY>/automations'                  the project's automations (SAG-04)
+ *   '<KEY>/automations/new'              a new automation (SAG-04)
+ *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
+ *   '<KEY>/automations/runs/<runId>'     a run of an automation (SAG-04)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -72,6 +76,10 @@ export type SpecsRoute =
   | { page: 'knowledge'; key: string }
   /** Ask the agent: the person's own chats in the project (SAG-09). */
   | { page: 'ask'; key: string }
+  /** SAG-04: the project's automations, one automation (null: a new one), and a run. */
+  | { page: 'automations'; key: string }
+  | { page: 'automation'; key: string; automationId: string | null }
+  | { page: 'automationRun'; key: string; runId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -102,6 +110,13 @@ function isTab(value: string): value is SettingsTab {
 
 const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 
+/** An automation's or a run's id (a UUID). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isAutomationId(value: string): boolean {
+  return UUID.test(value)
+}
+
 /** The page of `rest`, the part of the address after `/o/<slug>/specs` (WEB-01's `*`, already decoded). */
 export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
@@ -117,6 +132,12 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') return third === undefined ? { page: 'knowledge', key } : NOT_FOUND
   if (second === 'ask') return third === undefined ? { page: 'ask', key } : NOT_FOUND
+  if (second === 'automations') {
+    if (third === undefined) return { page: 'automations', key }
+    if (third === 'new') return fourth === undefined ? { page: 'automation', key, automationId: null } : NOT_FOUND
+    if (third === 'runs') return fourth !== undefined && UUID.test(fourth) ? { page: 'automationRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    return fourth === undefined && UUID.test(third) ? { page: 'automation', key, automationId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'settings') {
     if (fourth !== undefined) return NOT_FOUND
     if (third === undefined) return { page: 'settings', key, tab: null }
@@ -222,6 +243,21 @@ export function knowledgePath(orgSlug: string, key: string): string {
 /** Ask the agent: the person's chats in the project (SAG-09). */
 export function askPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/ask`
+}
+
+/** The project's automations (SAG-04). */
+export function automationsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/automations`
+}
+
+/** An automation (SAG-04); null: the page that makes a new one. */
+export function automationPath(orgSlug: string, key: string, automationId: string | null): string {
+  return `${automationsPath(orgSlug, key)}/${automationId === null ? 'new' : enc(automationId)}`
+}
+
+/** A run of an automation (SAG-04). */
+export function automationRunPath(orgSlug: string, key: string, runId: string): string {
+  return `${automationsPath(orgSlug, key)}/runs/${enc(runId)}`
 }
 
 /** The organisation and project of a Specs address (`/o/<slug>/specs/<KEY>/…`), or null elsewhere. */

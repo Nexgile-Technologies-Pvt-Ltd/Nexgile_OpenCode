@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -44,6 +44,12 @@ describe('matchSpecsRoute', () => {
     ['NEX/knowledge', { page: 'knowledge', key: 'NEX' }],
     // SAG-09: Ask the agent
     ['NEX/ask', { page: 'ask', key: 'NEX' }],
+    // SAG-04: the project's automations, a new one, one automation and one run (ids in lower case)
+    ['NEX/automations', { page: 'automations', key: 'NEX' }],
+    ['NEX/automations/new', { page: 'automation', key: 'NEX', automationId: null }],
+    ['NEX/automations/00000000-0000-4000-8000-00000000a001', { page: 'automation', key: 'NEX', automationId: '00000000-0000-4000-8000-00000000a001' }],
+    ['NEX/automations/00000000-0000-4000-8000-00000000A001', { page: 'automation', key: 'NEX', automationId: '00000000-0000-4000-8000-00000000a001' }],
+    ['NEX/automations/runs/00000000-0000-4000-8000-00000000a001', { page: 'automationRun', key: 'NEX', runId: '00000000-0000-4000-8000-00000000a001' }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -58,6 +64,8 @@ describe('matchSpecsRoute', () => {
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
     'NEX/knowledge/', 'NEX/knowledge/x', 'nex/knowledge',
     'NEX/ask/', 'NEX/ask/x', 'nex/ask',
+    'NEX/automations/', 'NEX/automations/x', 'NEX/automations/new/x', 'NEX/automations/runs', 'NEX/automations/runs/', 'NEX/automations/runs/new',
+    'NEX/automations/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/runs/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/00000000-0000-4000-8000-00000000a001a', 'nex/automations',
   ])('%p is not found', (rest) => {
     expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
   })
@@ -88,6 +96,10 @@ describe('paths', () => {
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
     expect(knowledgePath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/knowledge')
     expect(askPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/ask')
+    expect(automationsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/automations')
+    expect(automationPath('acme-dev', 'NEX', null)).toBe('/o/acme-dev/specs/NEX/automations/new')
+    expect(automationPath('acme-dev', 'NEX', '00000000-0000-4000-8000-00000000a001')).toBe('/o/acme-dev/specs/NEX/automations/00000000-0000-4000-8000-00000000a001')
+    expect(automationRunPath('acme-dev', 'NEX', '00000000-0000-4000-8000-00000000a001')).toBe('/o/acme-dev/specs/NEX/automations/runs/00000000-0000-4000-8000-00000000a001')
     expect(projectHistoryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541c90')).toBe('/o/acme-dev/specs/NEX/history?documentId=01a2273d-97a2-7000-9e62-918f72541c90')
     expect(feedbackPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback')
     expect(feedbackPath('acme-dev', 'NEX', '?status=new')).toBe('/o/acme-dev/specs/NEX/feedback?status=new')

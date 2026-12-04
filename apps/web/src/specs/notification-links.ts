@@ -6,7 +6,9 @@
  * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
- * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`.
+ * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
+ * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
+ *   project's automations without a usable id (the same page the email links to).
  *
  * A value that fails its check (project key `^[A-Z][A-Z0-9]{1,5}$`, spec slug `SPEC_NAME_REGEX`, document kind one of
  * a spec's documents, item key `<KEY>-<number>`, thread id) gives the next shorter link.
@@ -16,7 +18,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, projectPath, specPath, specsHomePath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, projectPath, specPath, specsHomePath, workItemPath } from './paths'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -37,13 +39,21 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   return specPath(org.slug, key, specSlug, kind, thread && THREAD_ID.test(thread) ? thread : null)
 }
 
+export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  const key = payloadString(item, 'projectKey')
+  if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
+  const id = payloadString(item, 'automationId')
+  return id && isAutomationId(id) ? automationPath(org.slug, key, id) : automationsPath(org.slug, key)
+}
+
 let registered = false
 
-/** Registers the `specs.` links once (both importers call it). */
+/** Registers the `specs.` and `automations.` links once (both importers call it). */
 export function registerSpecsNotificationLinks(): void {
   if (registered) return
   registered = true
   registerNotificationLink('specs.', specsNotificationLink)
+  registerNotificationLink('automations.', automationsNotificationLink)
 }
 
 registerSpecsNotificationLinks()

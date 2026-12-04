@@ -1,0 +1,214 @@
+/**
+ * One run of an automation, `/o/:orgSlug/specs/:projectKey/automations/runs/<runId>` (SAG-04 step 8): what started
+ * it, its status and why, when it was queued, started and finished, what it cost, what it was allowed (the run-as
+ * person's rights then, narrowed by the restrictions), and what it did: the agent job and its document, the cloud
+ * task's thread and work item, or the code the webhook's endpoint answered. Read again every 5 seconds while it is
+ * going. Nothing here shows a prompt, a webhook body or a header.
+ */
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { AgentJob, Automation, AutomationRun, AutomationsPause, CloudRun, SpecProjectDetail, SpecsRole } from '@nexgile/platform-client'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
+import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ProjectFrame } from '../components/ProjectFrame'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
+import { WithProject } from '../pages/ProjectHomePage'
+import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
+import { specsProblem } from '../specs-errors'
+import { actionWords, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedWords, permissionLines, runDuration, runIsGoing, runTime, usdWords } from './model'
+import { PauseBanner, RunReason, RunStatusBadge } from './parts'
+
+/** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
+export function jobDocumentHref(orgSlug: string, projectKey: string, job: Pick<AgentJob, 'target'>, specSlug: string | null): string | null {
+  if (specSlug) return specPath(orgSlug, projectKey, specSlug, job.target && isDocumentKind(job.target) ? job.target : null)
+  if (job.target?.startsWith('steering-')) return productPath(orgSlug, projectKey)
+  return null
+}
+
+/** What the run's work became, once read: the agent job (and its spec's slug), or the cloud run. */
+export interface RunWork {
+  job: Pick<AgentJob, 'status' | 'target'> | null
+  specSlug: string | null
+  cloudRun: Pick<CloudRun, 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName'> | null
+}
+
+export interface RunDetailViewProps {
+  orgSlug: string
+  projectKey: string
+  run: AutomationRun
+  automation: Automation
+  orgPause: AutomationsPause
+  work: RunWork
+}
+
+function Line({ label, children, field }: { label: string; children: ReactNode; field: string }) {
+  return (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 py-1.5 sm:grid-cols-[12rem_1fr]" data-run-field={field}>
+      <dt className="text-label-sm text-foreground/70">{label}</dt>
+      <dd className="min-w-0 break-words text-label-sm">{children}</dd>
+    </div>
+  )
+}
+
+export function RunDetailView({ orgSlug, projectKey, run, automation, orgPause, work }: RunDetailViewProps) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const deleted = t('specs.automations.person.deleted')
+  const fired = firedWords(run, locale, (k) => t(k), deleted)
+  const action = actionWords(automation.action, (k) => t(k))
+  const duration = runDuration(run)
+  const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
+  const jobHref = work.job ? jobDocumentHref(orgSlug, projectKey, work.job, work.specSlug) : null
+  return (
+    <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
+      <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm underline underline-offset-2" data-run-back="">
+        {t('specs.automations.run.back', { name: automation.name })}
+      </ShellLink>
+      <PauseBanner pause={orgPause} orgSlug={orgSlug} />
+      <div className="flex flex-wrap items-center gap-2">
+        <RunStatusBadge status={run.status} />
+        <RunReason run={run} />
+      </div>
+      <dl className="divide-y divide-border rounded-md border border-border px-3" aria-label={t('specs.automations.run.label')}>
+        <Line label={t('specs.automations.run.fired')} field="fired">
+          {t(fired.key, fired.values)}
+          {run.chainDepth > 0 && <span className="block text-foreground/70">{t('specs.automations.run.chain', { depth: run.chainDepth })}</span>}
+        </Line>
+        <Line label={t('specs.automations.run.action')} field="action">
+          {t(action.key, action.values)}
+        </Line>
+        <Line label={t('specs.automations.run.queuedAt')} field="queued">
+          {runTime(run.createdAt, locale)}
+        </Line>
+        <Line label={t('specs.automations.run.startedAt')} field="started">
+          {runTime(run.startedAt, locale)}
+        </Line>
+        <Line label={t('specs.automations.run.finishedAt')} field="finished">
+          {runTime(run.finishedAt, locale)}
+          {duration && <span className="text-foreground/70"> · {t('specs.automations.run.took', { duration })}</span>}
+        </Line>
+        <Line label={t('specs.automations.run.cost')} field="cost">
+          {run.costUsd === null ? '—' : usdWords(run.costUsd)}
+        </Line>
+        {run.agentJobId && (
+          <Line label={t('specs.automations.run.agentJob')} field="agent-job">
+            <span className="flex flex-wrap items-center gap-2">
+              {work.job ? <span data-run-job-status={work.job.status}>{t(JOB_STATUS_KEYS[work.job.status])}</span> : <span>{t('specs.automations.run.jobUnknown')}</span>}
+              {jobHref && (
+                <ShellLink href={jobHref} className="underline underline-offset-2" data-run-job-link="">
+                  {t('specs.automations.run.openDocument')}
+                </ShellLink>
+              )}
+            </span>
+          </Line>
+        )}
+        {cloudRunIdOf(run) && (
+          <Line label={t('specs.automations.run.cloudTask')} field="cloud-task">
+            <span className="flex flex-wrap items-center gap-2">
+              {work.cloudRun ? <span data-run-cloud-status={work.cloudRun.status}>{t(CLOUD_RUN_STATUS_KEYS[work.cloudRun.status])}</span> : <span>{t('specs.automations.run.cloudUnknown')}</span>}
+              {cloudHref && (
+                <ShellLink href={cloudHref} className="underline underline-offset-2" data-run-thread-link="">
+                  {t('specs.automations.run.openThread')}
+                </ShellLink>
+              )}
+              {work.cloudRun?.itemKey && (
+                <ShellLink href={workItemPath(orgSlug, projectKey, work.cloudRun.itemKey)} className="underline underline-offset-2" data-run-item-link="">
+                  {work.cloudRun.itemKey}
+                </ShellLink>
+              )}
+            </span>
+          </Line>
+        )}
+        {automation.action.type === 'webhook' && run.webhookStatus !== null && (
+          <Line label={t('specs.automations.run.webhook')} field="webhook">
+            {t('specs.automations.run.webhookAnswered', { status: run.webhookStatus })}
+          </Line>
+        )}
+      </dl>
+      <section className="flex flex-col gap-2" data-run-permissions="">
+        <h2 className="text-label-lg font-semibold">{t('specs.automations.run.permissions')}</h2>
+        {run.effectivePermissions ? (
+          <>
+            <p className="text-label-sm text-foreground/70">{t('specs.automations.run.permissionsIntro')}</p>
+            <dl className="divide-y divide-border rounded-md border border-border px-3">
+              {permissionLines(run.effectivePermissions, (k) => t(k), (role) => (Object.hasOwn(ROLE_KEYS, role) ? ROLE_KEYS[role as SpecsRole] : null)).map((line) => (
+                <Line key={line.key} label={t(line.key)} field={line.key.slice(line.key.lastIndexOf('.') + 1)}>
+                  {line.value}
+                </Line>
+              ))}
+            </dl>
+          </>
+        ) : (
+          <p className="text-label-sm text-foreground/70">{t('specs.automations.run.permissionsNone')}</p>
+        )}
+      </section>
+    </section>
+  )
+}
+
+type Loaded = { status: 'loading' } | { status: 'ready'; run: AutomationRun; automation: Automation; orgPause: AutomationsPause } | { status: 'error'; error: unknown }
+
+const NO_WORK: RunWork = { job: null, specSlug: null, cloudRun: null }
+
+function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: SpecProjectDetail; runId: string; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
+  const [work, setWork] = useState<RunWork>(NO_WORK)
+
+  const load = useCallback(async () => {
+    try {
+      const answer = await client.call('specs.automations.run', { params: { orgId: org.orgId, runId } })
+      if (answer.automation.projectId !== project.id) throw Object.assign(new Error('not found'), { status: 404, code: 'not_found' })
+      setLoaded({ status: 'ready', ...answer })
+      // what the work became; a part that cannot be read stays "not known"
+      const next: RunWork = { ...NO_WORK }
+      if (answer.run.agentJobId) {
+        try {
+          const { job } = await client.call('specs.agentJobs.get', { params: { orgId: org.orgId, jobId: answer.run.agentJobId } })
+          next.job = job
+          if (job.specId) next.specSlug = (await client.call('specs.specs.get', { params: { orgId: org.orgId, specId: job.specId } })).slug
+        } catch {
+          // the job or its spec was deleted, or the person may not read it
+        }
+      }
+      const cloudRunId = cloudRunIdOf(answer.run)
+      if (cloudRunId) {
+        try {
+          next.cloudRun = (await client.call('specs.cloudRuns.get', { params: { orgId: org.orgId, runId: cloudRunId } })).run
+        } catch {
+          // the run is gone or not readable
+        }
+      }
+      setWork(next)
+    } catch (error) {
+      setLoaded({ status: 'error', error })
+    }
+  }, [client, org.orgId, project.id, runId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const going = loaded.status === 'ready' && runIsGoing(loaded.run)
+  useEffect(() => {
+    if (!going) return
+    const timer = setInterval(() => void load(), AUTOMATIONS_POLL_MS)
+    return () => clearInterval(timer)
+  }, [going, load])
+
+  const title = loaded.status === 'ready' ? t('specs.automations.run.title', { name: loaded.automation.name }) : undefined
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
+      {loaded.status === 'loading' && <SkeletonRows rows={4} label={t('specs.automations.loading')} />}
+      {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
+      {loaded.status === 'ready' && <RunDetailView orgSlug={org.slug} projectKey={project.key} run={loaded.run} automation={loaded.automation} orgPause={loaded.orgPause} work={work} />}
+    </ProjectFrame>
+  )
+}
+
+export default function AutomationRunPage({ projectKey, runId, client = platform }: { projectKey: string; runId: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <RunScreen key={`${org.orgId}:${project.id}:${runId}`} org={org} project={project} runId={runId} client={client} />} />
+}
