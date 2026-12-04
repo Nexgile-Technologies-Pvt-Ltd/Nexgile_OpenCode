@@ -1,0 +1,266 @@
+/**
+ * RUN-19 step 1: the GitLab and generic tokens the runner keeps from `git-credentials`. Matching by host, protocol,
+ * sub-path and repository (GitLab's names case-insensitive, a generic server's exact); two connections on one host;
+ * an expired token and a connection PLT-06 marked invalid; when the entries are read again (15 minutes, a token about
+ * to expire, a new connected repository, `invalidate()`), one request at a time, the backoff and what a failure keeps;
+ * the hosts change hook; no token in a log line.
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import type { GitCredentialsResponse, GitTokenCredential } from '@nexgile/platform-client/internal'
+import { clearSecretValues, setLogWriters } from '../../log.ts'
+import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
+import { GitHostTokens, HOST_TOKENS_UNAVAILABLE_MESSAGE, hostTokenOf, isHostTokenCredential, MAX_BACKOFF_MS, pathSegments, type HostToken } from '../host-tokens.ts'
+
+const lines: string[] = []
+let restore: () => void
+beforeEach(() => {
+  lines.length = 0
+  restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
+})
+afterEach(() => {
+  restore()
+  clearSecretValues()
+})
+
+const MIN = 60_000
+
+/** The `git.host_tokens` lines written (`<time> <LEVEL> <event> <json>`), parsed, with their level. */
+function hostTokenLines(): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  for (const l of lines) {
+    const m = /^\S+ (\w+)\s+git\.host_tokens (\{.*\})$/.exec(l)
+    if (m) out.push({ ...(JSON.parse(m[2]!) as Record<string, unknown>), level: m[1]!.toLowerCase() })
+  }
+  return out
+}
+const GL_TOKEN = `gl-test-token-${'a'.repeat(24)}`
+const GL_TOKEN_2 = `gl-test-token-${'b'.repeat(24)}`
+const GENERIC_TOKEN = `generic-test-token-${'c'.repeat(16)}`
+
+function gitlab(extra: Partial<GitTokenCredential> = {}): GitTokenCredential {
+  return {
+    provider: 'gitlab',
+    host: 'gitlab.example.com',
+    username: 'nexgile',
+    token: GL_TOKEN,
+    expiresAt: null,
+    repositories: ['Acme/Platform/API'],
+    baseUrl: 'https://gitlab.example.com',
+    scopes: ['api', 'read_repository', 'write_repository'],
+    ...extra,
+  }
+}
+
+/** A fake platform API whose `git-credentials` answers `answer(n)`; counts the calls. */
+function fakeApi(answer: (n: number) => Promise<GitCredentialsResponse> | GitCredentialsResponse) {
+  let calls = 0
+  const api: PlatformApi = {
+    baseUrl: 'http://platform.test',
+    async call(req) {
+      calls++
+      expect(req.route).toBe('git-credentials')
+      const value = await answer(calls)
+      return (req.schema ? req.schema.parse(value) : value) as never
+    },
+  }
+  return { api, calls: () => calls }
+}
+
+function tokens(answer: (n: number) => Promise<GitCredentialsResponse> | GitCredentialsResponse, opts: { allowHttp?: boolean; onHostsChanged?: (e: readonly HostToken[]) => void } = {}) {
+  let now = Date.parse('2026-12-04T10:00:00Z')
+  const fake = fakeApi(answer)
+  const t = new GitHostTokens({ api: fake.api, sessionToken: () => 'nrs_session', allowHttp: opts.allowHttp ?? false, now: () => now, random: () => 1, onHostsChanged: opts.onHostsChanged })
+  return { t, calls: fake.calls, advance: (ms: number) => { now += ms }, now: () => now }
+}
+
+describe('pathSegments and hostTokenOf', () => {
+  test('a plain path is split and loses .git; anything else is refused', () => {
+    expect(pathSegments('/acme/platform/api.git')).toEqual(['acme', 'platform', 'api'])
+    expect(pathSegments('gitlab/acme/x.GIT/')).toEqual(['gitlab', 'acme', 'x'])
+    for (const bad of ['', 'a/../b', 'a/./b', 'a//b', 'a%2Fb', 'a\\b', 'a b', 'a?x', 'a#x', 'x'.repeat(1025)]) expect(pathSegments(bad)).toBeNull()
+  })
+
+  test('the entry keeps the sub-path, the API base and the expiry; a URL it cannot use is refused', () => {
+    const e = hostTokenOf(gitlab({ host: 'Git.Example.com:8443', baseUrl: 'https://git.example.com:8443/gitlab/', expiresAt: '2026-12-31T00:00:00Z' }), false)
+    expect(e).toMatchObject({ host: 'git.example.com:8443', protocol: 'https', pathPrefix: 'gitlab', webBase: 'https://git.example.com:8443/gitlab', apiBase: 'https://git.example.com:8443/gitlab/api/v4', expiresAt: Date.parse('2026-12-31T00:00:00Z'), scopes: ['api', 'read_repository', 'write_repository'] })
+    expect(hostTokenOf(gitlab({ baseUrl: undefined, scopes: undefined }), false)).toMatchObject({ webBase: 'https://gitlab.example.com', pathPrefix: '', scopes: null })
+    expect(hostTokenOf({ ...gitlab(), provider: 'generic', baseUrl: 'https://gitlab.example.com' }, false)?.apiBase).toBeNull()
+    // Plain HTTP only when allowed (development and test)
+    expect(hostTokenOf(gitlab({ host: '127.0.0.1:4111', baseUrl: 'http://127.0.0.1:4111' }), false)).toBeNull()
+    expect(hostTokenOf(gitlab({ host: '127.0.0.1:4111', baseUrl: 'http://127.0.0.1:4111' }), true)?.protocol).toBe('http')
+    // A URL with credentials, a query, another host or an odd sub-path
+    expect(hostTokenOf(gitlab({ baseUrl: 'https://u:p@gitlab.example.com' }), false)).toBeNull()
+    expect(hostTokenOf(gitlab({ baseUrl: 'https://gitlab.example.com/?x=1' }), false)).toBeNull()
+    expect(hostTokenOf(gitlab({ baseUrl: 'https://elsewhere.example.com' }), false)).toBeNull()
+    expect(hostTokenOf(gitlab({ baseUrl: 'https://gitlab.example.com/a%2Fb' }), false)).toBeNull()
+    expect(isHostTokenCredential(gitlab())).toBe(true)
+  })
+})
+
+describe('GitHostTokens.forGit', () => {
+  test('a GitLab project in a subgroup, by any case of its name; the sub-path, protocol, host and list must match', async () => {
+    const { t, calls } = tokens(() => ({ credentials: [gitlab({ host: 'git.example.com', baseUrl: 'https://git.example.com/gitlab' })] }))
+    const ok = await t.forGit('https', 'GIT.example.com', 'gitlab/acme/platform/api.git')
+    expect(ok).toMatchObject({ kind: 'ok', repository: 'acme/platform/api', entry: { token: GL_TOKEN, username: 'nexgile' } })
+    expect(await t.forGit('https', 'git.example.com', 'gitlab/ACME/Platform/Api')).toMatchObject({ kind: 'ok' })
+    // The sub-path is the server's own path: compared exactly
+    expect(await t.forGit('https', 'git.example.com', 'GitLab/acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'path', repository: null })
+    expect(await t.forGit('https', 'git.example.com', 'acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'path', repository: null })
+    expect(await t.forGit('https', 'git.example.com', 'gitlab/acme/platform/other.git')).toEqual({ kind: 'not_connected', reason: 'repository', repository: 'acme/platform/other' })
+    expect(await t.forGit('https', 'git.example.com', 'gitlab/acme/platform/../api.git')).toEqual({ kind: 'not_connected', reason: 'path', repository: null })
+    expect(await t.forGit('https', 'git.example.com', undefined)).toEqual({ kind: 'not_connected', reason: 'path', repository: null })
+    expect(await t.forGit('http', 'git.example.com', 'gitlab/acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'protocol', repository: null })
+    expect(await t.forGit('https', 'git.example.com:8443', 'gitlab/acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'host', repository: null })
+    expect(await t.forGit('https', 'github.com', 'acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'host', repository: null })
+    expect(calls()).toBe(1)
+  })
+
+  test("a generic server's repository is its whole path, compared exactly", async () => {
+    const { t } = tokens(() => ({ credentials: [{ provider: 'generic', host: 'git.example.org', username: 'svc', token: GENERIC_TOKEN, expiresAt: null, repositories: ['scm/Tools'], baseUrl: 'https://git.example.org/scm' }] }))
+    expect(await t.forGit('https', 'git.example.org', 'scm/Tools.git')).toMatchObject({ kind: 'ok', repository: 'scm/Tools', entry: { username: 'svc', token: GENERIC_TOKEN, apiBase: null } })
+    expect(await t.forGit('https', 'git.example.org', 'scm/tools.git')).toEqual({ kind: 'not_connected', reason: 'repository', repository: 'scm/tools' })
+  })
+
+  test('two connections on one host (two project tokens) are told apart by their repositories', async () => {
+    const { t } = tokens(() => ({ credentials: [gitlab({ repositories: ['acme/one'] }), gitlab({ token: GL_TOKEN_2, repositories: ['acme/two'] })] }))
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/one.git')).toMatchObject({ kind: 'ok', entry: { token: GL_TOKEN } })
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/two.git')).toMatchObject({ kind: 'ok', entry: { token: GL_TOKEN_2 } })
+    expect((await t.forApi('gitlab.example.com', 'ACME/two'))?.token).toBe(GL_TOKEN_2)
+    expect((await t.forApi('gitlab.example.com'))?.token).toBe(GL_TOKEN)
+    expect(await t.forApi('gitlab.example.com', 'acme/three')).toBeNull()
+  })
+
+  test('an expired token is never handed out; a connection PLT-06 marked invalid answers its message', async () => {
+    const message = 'The access token of the Git connection to gitlab.example.com is not valid: an owner or admin must replace it.'
+    const { t, advance } = tokens(() => ({
+      credentials: [gitlab({ repositories: ['acme/live'], expiresAt: '2026-12-04T10:30:00Z' })],
+      unavailable: [{ provider: 'gitlab', host: 'gitlab.example.com', repositories: ['acme/broken'], reason: 'credential_invalid', message }],
+    }))
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/live.git')).toMatchObject({ kind: 'ok' })
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/broken.git')).toEqual({ kind: 'unavailable', message, repository: 'acme/broken' })
+    expect(await t.forRepository('gitlab.example.com', 'ACME/broken')).toEqual({ ok: false, code: 'auth_failed', message })
+    expect(t.problemFor('gitlab.example.com', 'acme/broken')).toBe(message)
+    advance(31 * MIN)
+    const expired = await t.forGit('https', 'gitlab.example.com', 'acme/live.git')
+    expect(expired).toEqual({ kind: 'unavailable', message: 'The access token of the Git connection to gitlab.example.com has expired: an owner or admin must replace it.', repository: 'acme/live' })
+    expect(await t.forRepository('gitlab.example.com', 'acme/live')).toMatchObject({ ok: false, code: 'auth_failed' })
+    expect(await t.forApi('gitlab.example.com')).toBeNull()
+  })
+})
+
+describe('GitHostTokens: when the entries are read again', () => {
+  test('after 15 minutes; a token expiring within 5 minutes at most once a minute; a new connected repository; invalidate()', async () => {
+    let expiresAt: string | null = null
+    const { t, calls, advance } = tokens(() => ({ credentials: [gitlab({ expiresAt })] }))
+    await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')
+    expect(calls()).toBe(1)
+    advance(14 * MIN)
+    await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')
+    expect(calls()).toBe(1)
+    advance(MIN)
+    await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')
+    expect(calls()).toBe(2)
+    // A token about to expire: asked for again, but not on every lookup
+    expiresAt = new Date(Date.parse('2026-12-04T10:15:00Z') + 4 * MIN).toISOString()
+    t.invalidate()
+    await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')
+    expect(calls()).toBe(3)
+    advance(30_000)
+    await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')
+    expect(calls()).toBe(3)
+    advance(30_000)
+    await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')
+    expect(calls()).toBe(4)
+    expiresAt = null
+    // A newly connected repository is read at once; the same list again is not
+    t.setConnected([{ host: 'gitlab.example.com', fullName: 'acme/platform/api' }])
+    await t.refreshIfDue()
+    expect(calls()).toBe(5)
+    t.setConnected([{ host: 'gitlab.example.com', fullName: 'Acme/Platform/API' }])
+    await t.refreshIfDue()
+    expect(calls()).toBe(5)
+    t.setConnected([])
+    await t.refreshIfDue()
+    expect(calls()).toBe(5)
+  })
+
+  test('one request at a time: lookups made while it runs share it', async () => {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const { t, calls } = tokens(async () => {
+      await gate
+      return { credentials: [gitlab()] }
+    })
+    const all = Promise.all([0, 1, 2, 3].map(() => t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')))
+    release()
+    expect((await all).map(r => r.kind)).toEqual(['ok', 'ok', 'ok', 'ok'])
+    expect(calls()).toBe(1)
+  })
+
+  test('a failure keeps the entries still valid, drops expired ones, waits a backoff from 1 s to 60 s and says why', async () => {
+    let fail = false
+    const { t, calls, advance } = tokens(() => {
+      if (fail) throw new PlatformApiError('git-credentials', 503, 'unavailable', 'down')
+      return { credentials: [gitlab({ repositories: ['acme/kept'] }), gitlab({ token: GL_TOKEN_2, repositories: ['acme/short'], expiresAt: '2026-12-04T10:20:00Z' })] }
+    })
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/kept.git')).toMatchObject({ kind: 'ok' })
+    fail = true
+    advance(21 * MIN)
+    // The platform is down: the token that has not expired is still answered; the expired one is gone
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/kept.git')).toMatchObject({ kind: 'ok', entry: { token: GL_TOKEN } })
+    expect(calls()).toBe(2)
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/short.git')).toEqual({ kind: 'not_connected', reason: 'repository', repository: 'acme/short' })
+    expect(calls()).toBe(2) // inside the backoff
+    expect(await t.forRepository('gitlab.example.com', 'acme/short')).toEqual({ ok: false, code: 'platform_unavailable', message: HOST_TOKENS_UNAVAILABLE_MESSAGE })
+    expect(await t.forGit('https', 'other.example.com', 'x/y.git')).toEqual({ kind: 'unavailable', message: HOST_TOKENS_UNAVAILABLE_MESSAGE, repository: null })
+    // The backoff doubles (random() is 1 here: the whole step) and stops at 60 s
+    const waits: number[] = []
+    for (let i = 0; i < 9; i++) {
+      advance(MAX_BACKOFF_MS)
+      await t.refreshIfDue()
+      const last = hostTokenLines().filter(l => l.result === 'error').at(-1)
+      waits.push(Number(last?.retryInMs))
+    }
+    expect(waits).toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000, 60_000])
+    const firstError = hostTokenLines().find(l => l.result === 'error')
+    expect(firstError).toMatchObject({ reason: '503', failures: 1, retryInMs: 1_000, keptEntries: 1 })
+    // Back again: one answer clears the failure
+    fail = false
+    advance(MAX_BACKOFF_MS)
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/short.git')).toMatchObject({ kind: 'unavailable' })
+    expect(await t.forRepository('gitlab.example.com', 'acme/kept')).toMatchObject({ ok: true })
+  })
+
+  test('before any answer, a repository is platform_unavailable, not not_connected', async () => {
+    const { t } = tokens(() => { throw new PlatformApiError('git-credentials', null, undefined, 'unreachable') })
+    expect(await t.forRepository('gitlab.example.com', 'acme/platform/api')).toEqual({ ok: false, code: 'platform_unavailable', message: HOST_TOKENS_UNAVAILABLE_MESSAGE })
+  })
+})
+
+describe('GitHostTokens: the answer itself', () => {
+  test('accept() takes an answer the GitHub broker read; hosts that change call onHostsChanged once; a URL it cannot use is refused with a warning', async () => {
+    const changed: string[][] = []
+    const { t, calls } = tokens(() => ({ credentials: [] }), { onHostsChanged: e => changed.push(e.map(x => x.webBase)) })
+    t.accept({ credentials: [gitlab(), gitlab({ token: GL_TOKEN_2, repositories: ['acme/two'] })] })
+    t.accept({ credentials: [gitlab({ token: GL_TOKEN_2 })] })
+    t.accept({ credentials: [gitlab(), gitlab({ host: 'git.example.org', baseUrl: 'http://git.example.org' })] })
+    expect(changed).toEqual([['https://gitlab.example.com', 'https://gitlab.example.com']])
+    expect(await t.forGit('https', 'gitlab.example.com', 'acme/platform/api.git')).toMatchObject({ kind: 'ok' })
+    expect(calls()).toBe(0)
+    expect(hostTokenLines().at(-1)).toMatchObject({ result: 'ok', hosts: ['gitlab.example.com'], entries: 1, refused: 1, level: 'warn' })
+  })
+
+  test('a GitHub entry is left to the broker; tokens are redacted wherever a log line would carry one', async () => {
+    const { t } = tokens(() => ({ credentials: [gitlab()] }))
+    t.accept({
+      credentials: [{ provider: 'github', host: 'github.com', apiUrl: 'https://api.github.com', username: 'x-access-token', token: `ghs_${'z'.repeat(36)}`, expiresAt: '2026-12-04T11:00:00Z', repositories: ['o/r'], botLogin: 'b[bot]', commitIdentity: { name: 'b[bot]', email: '1+b[bot]@users.noreply.github.com' } }, gitlab()],
+    })
+    expect(t.current().map(e => e.provider)).toEqual(['gitlab'])
+    // Something else logging the token later: the redaction has it
+    const { logEvent } = await import('../../log.ts')
+    logEvent('git.host_tokens', { result: 'ok', note: `leak ${GL_TOKEN}` })
+    const text = lines.join('\n')
+    expect(text).not.toContain(GL_TOKEN)
+    expect(text).not.toContain('z'.repeat(36))
+  })
+})

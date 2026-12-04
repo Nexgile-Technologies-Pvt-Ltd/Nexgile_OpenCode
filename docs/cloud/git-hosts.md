@@ -190,12 +190,17 @@ gets one entry per GitLab or generic connection of the workspace's repositories:
 
 ```json
 { "provider": "gitlab", "host": "gitlab.com", "username": "nexgile", "token": "<token>", "expiresAt": "2027-11-30T23:59:59.999Z",
-  "repositories": ["acme/app"] }
+  "repositories": ["acme/app"], "baseUrl": "https://gitlab.com", "scopes": ["api", "read_repository", "write_repository"] }
 ```
 
 - Only the repositories of that workspace and connection; only while the token's state is `valid` and its expiry has
-  not passed. Otherwise the answer is 409 `conflict` with `details.reason: 'credential_invalid'`, which the runner
-  shows to the person (an owner or admin must rotate the token).
+  not passed. Otherwise (since RUN-19) the connection is listed in the answer's `unavailable` instead,
+  `{ "provider", "host", "repositories", "reason": "credential_invalid", "message" }`, with "The access token of the Git
+  connection to <host> is not valid: an owner or admin must replace it." The runner shows that message on those
+  repositories; GitHub's entry and the other connections are unaffected. (Before RUN-19 the whole answer was 409
+  `conflict`.)
+- `baseUrl` is the connection's URL with its sub-path (a GitLab installed under `/gitlab`), as the runner reaches it;
+  `scopes` are the token's scopes as the last validation recorded them, sorted.
 - `host` is the connection's host (`host:port` for a port other than 443); the credential helper (RUN-03) must answer
   only for that exact host. Git over HTTPS takes `username` and the token as the password.
 - Each delivery is audited `git.token.issued` (provider, host, the runner instance; never the token) and counted in
@@ -204,7 +209,21 @@ gets one entry per GitLab or generic connection of the workspace's repositories:
   (PLT-07's `registerWorkspaceEgressHosts`), so a connection added later reaches a running workspace at its next
   start.
 
-Until RUN-19 the runner uses only the GitHub entries: cloning, pushing and merge requests on GitLab come with it.
+- `register` and `GET workspace` list those repositories with `provider: 'gitlab'` or `'generic'`. Their `mountPath` is
+  `/data/workspace/<project path>` (`group/subgroup/project`), or `/data/workspace/<host>/<project path>` when that path
+  is a GitHub repository's or one inside it.
+
+What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md#gitlab-and-other-git-hosts-run-19)):
+
+- It clones each connected project at start (a project in a subgroup included) and fetches it at each sync. Git gets
+  the token only from the credential helper, for that connection's host, sub-path and projects; no file, remote URL,
+  log line or agent environment holds it. An agent's `git push` works within the token's scopes (`write_repository`).
+- Each checkout commits as the token's bot (GitLab's `GET /user`).
+- A connection listed in `unavailable` shows PLT-06's message on its repositories; a token GitLab refuses makes the
+  runner ask again, so a token an owner replaced works without a restart.
+- When the runner's network gateway refuses the host, the checkout status names it and RUN-09's reason (`not_allowed`).
+- Merge requests (Coding mode's Create PR and the PR card, threads' merge) and Specs on GitLab are RUN-19's next
+  steps.
 
 ## Webhooks
 
