@@ -47,6 +47,7 @@ import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
+import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
@@ -487,6 +488,13 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   useEffect(() => {
     if (!editor || editor.isDestroyed || typeof window === 'undefined') return
     return followCitedHeading(editor, window.location.hash)
+  }, [ctx.documentId, editor])
+
+  // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
+  // for 3 s; so does a result of this document chosen while it is open (SPC-14)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || typeof window === 'undefined') return
+    return followSearchBlock(editor, { documentId: ctx.documentId, search: window.location.search, url: `${window.location.pathname}${window.location.search}` })
   }, [ctx.documentId, editor])
 
   // The selection, for the selection menu and the actions' `ctx.selection` (state changes only when text is selected)

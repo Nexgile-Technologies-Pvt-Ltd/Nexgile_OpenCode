@@ -392,3 +392,18 @@
   background: var(--foreground-5, transparent);
 }
 .spec-editor .spec-link-notOnMain { text-decoration: underline wavy var(--destructive-solid); text-underline-offset: 0.25em; }
+
+/*
+ * SPC-14: a search result opened in the document. Its block and the words it matched stay highlighted for 3 s
+ * (`search/jump.ts`), as decorations: nothing is written to the document.
+ */
+.spec-editor .spec-search-block {
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-solid) 6%, transparent);
+}
+.spec-editor mark.spec-search-hit {
+  color: inherit;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-solid) 30%, transparent);
+}

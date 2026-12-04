@@ -4,7 +4,7 @@ SPC-14 (#458). One search over a project's or an organisation's spec documents, 
 documents, comments and work items, showing only what the person may read. Until decision D7 is taken it runs on
 PostgreSQL 16 full-text search in the platform's own database, with no separate search service.
 
-The index landed with M1, the query, the API and the MCP tool with M2 (below). The search box and page follow in M3.
+The index landed with M1; the query, the API and the MCP tool with M2; the search box and page with M3 (below).
 
 ## What is searched
 
@@ -81,6 +81,47 @@ organisation owners and admins see every live project, other members the organis
 role on, the view-only organisation role as a viewer), and the search reads only their chunks. Archived projects are
 not searched. Nothing is cached: someone removed from a project stops finding it at their next search. A member of
 another organisation gets 404 for the organisation's search.
+
+## The search box and the search page
+
+The web app's side is in `apps/web/src/specs/search/`.
+
+**The box** (`SearchBox.tsx`) sits above every Specs page except the search page, which has its own field.
+Ctrl+Shift+F (Cmd+Shift+F on macOS) puts the cursor in it from anywhere in Specs, the editor included, and the
+document gets no keystroke. The box searches 200 ms after the last key press and shows the first five results, then
+"See all results". It is a combobox: Down and Up choose a result, Enter opens it, Enter with nothing chosen opens the
+search page with the words, and Escape closes the list. The results stay while the words are the same, so Escape and
+then Down shows them again without searching.
+
+**The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in three groups,
+Documents, Comments and Work items, each in the order the search ranked them, 50 at a time ("Show more results") up to
+the API's ten pages. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
+the address rather than adding to the history, so Back leaves the page. Back and Forward between two searches of the
+page show each one again.
+
+- The filter chips stand for the filter words. Documents, Comments, Work items, Open threads, Resolved threads and
+  Assigned to me add or remove `in:documents`, `in:comments`, `in:items`, `is:open`, `is:resolved` and `assignee:me` in
+  the field (in whatever spelling it was typed, such as `in:docs`). Every other filter in the query (`project:`,
+  `spec:`, `kind:`, `status:`) gets a chip that removes it.
+- Tab reaches the field, the chips and then the first result. Up and Down move between the results, Home and End go to
+  the first and last, and Enter opens one.
+
+**Opening a result.** A document result opens the document at `?block=<n>`. The editor waits for the text (at most
+30 s), scrolls the section into the middle of the view, and marks the section and the snippet's marked words for 3 s.
+On the document already open, it does the same without reloading. A comment result opens the document with its thread
+in the Comments panel (`?thread=<id>`). A work item result opens the item's page.
+
+**Snippets** are text and `<mark>` built from the `marks` ranges (`Snippet.tsx`). A range that overlaps another, runs
+backwards or goes past the text is dropped, and nothing of a document is read as HTML.
+
+**Failures.** A search is never retried by the browser: the box and the page call the API with the platform client's
+`retry: false`. A search stopped at 3 s says "Search took too long. Try more specific words."
+(`specs.search.errors.timeout`) at once, and the next key press searches again. Any other failure says SPC-16's
+sentence for it, PostgreSQL down included ("Specs are not available right now. Try again in a moment.",
+`specs.project.errors.unavailable`). The page offers Retry. The strings are under `specs.search.*` in
+`packages/shared/src/i18n/locales/en.json`.
+
+The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts`.
 
 ## The API and the MCP tool
 

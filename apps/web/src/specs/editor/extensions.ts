@@ -50,6 +50,7 @@ import { createImageView } from './attachments/image-view'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
+import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 
 export interface SpecEditorSetup {
@@ -363,6 +364,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
+        // SPC-14: the highlight of an opened search result (empty until one is opened)
+        searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind), setup.attachments !== undefined),
         // after the guard: a paste too large is refused before any image of it is uploaded

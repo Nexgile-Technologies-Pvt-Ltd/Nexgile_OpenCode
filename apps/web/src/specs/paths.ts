@@ -7,7 +7,9 @@
  *   'new'                                a new project
  *   'connect-agent'                      how to connect a coding agent to the Specs MCP endpoint (HND-04); a project
  *                                        key matches ^[A-Z][A-Z0-9]{1,5}$, so it can never be one
- *   '<KEY>'                              the project home: specs and recent activity
+ *   'search?q=<words>'                   search the documents, comments and work items of every project the person
+ *                                        can view (SPC-14)
+ *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
@@ -54,6 +56,8 @@ export type SpecsRoute =
   | { page: 'myWork' }
   /** Connect a coding agent (HND-04). */
   | { page: 'connectAgent' }
+  /** Search in Specs (SPC-14): the words are the address's `?q=`. */
+  | { page: 'search' }
   | { page: 'project'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -126,6 +130,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
+  if (first === 'search' && parts.length === 1) return { page: 'search' }
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
@@ -188,6 +193,11 @@ export function connectAgentPath(orgSlug: string, client?: string): string {
 }
 
 /** "My work": the person's items in every project they can view (SPC-11). */
+/** Search in Specs (SPC-14), with the words when given. */
+export function searchPath(orgSlug: string, q = ''): string {
+  return `${specsHomePath(orgSlug)}/search${q ? `?q=${enc(q)}` : ''}`
+}
+
 export function myWorkPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/my-work`
 }

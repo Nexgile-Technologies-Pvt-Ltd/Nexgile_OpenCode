@@ -9,7 +9,9 @@
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
-import { matchSpecsRoute } from './paths'
+import { matchSpecsRoute, type SpecsRoute } from './paths'
+import { SpecsSearchBar } from './search/SearchBox'
+import SearchPage from './search/SearchPage'
 import AskAgentPage from './agent/chat/AskAgentPage'
 import AutomationPage from './automations/AutomationPage'
 import AutomationRunPage from './automations/AutomationRunPage'
@@ -35,11 +37,26 @@ import WorkItemsPage from './views/WorkItemsPage'
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
+/**
+ * The area: SPC-14's search box above every page (the search page has its own field; the not-found page has none),
+ * then the page.
+ */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
+  return (
+    <>
+      {route.page !== 'search' && route.page !== 'notFound' && <SpecsSearchBar />}
+      <SpecsPage route={route} />
+    </>
+  )
+}
+
+function SpecsPage({ route }: { route: SpecsRoute }) {
   switch (route.page) {
     case 'home':
       return <SpecsHomePage />
+    case 'search':
+      return <SearchPage />
     case 'newProject':
       return <NewProjectPage />
     case 'myWork':
