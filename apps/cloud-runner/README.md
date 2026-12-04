@@ -647,12 +647,69 @@ or 503 from the proxy, the runner asks the network gateway itself (a `CONNECT` o
 and the status says "The network policy refused <host> (<reason>): it is not on this workspace's network allow-list."
 with RUN-09's `X-Nexgile-Egress-Reason`.
 
-**The GitLab API** (`src/gitlab/client.ts`). The runner's own calls (merge requests come with RUN-19's second step) use
-REST v4 over `fetch` with the `PRIVATE-TOKEN` header and the project path encoded once as `:id`; 15 s per call, at most
-4 in flight, and a 429 or 5xx (or no answer) tried at most 3 more times after `Retry-After` (at most 30 s) or a jittered
-1, 2, 4 s. Each try is one `gitlab.request` line (op, host, status, seconds, attempt, result) and counted in
+**The GitLab API** (`src/gitlab/client.ts`). The runner's own calls (its commit identity and the merge requests below)
+use REST v4 over `fetch` with the `PRIVATE-TOKEN` header and the project path encoded once as `:id`; 15 s per call, at
+most 4 in flight, and a 429 or 5xx (or no answer) tried at most 3 more times after `Retry-After` (at most 30 s) or a
+jittered 1, 2, 4 s. A write (`POST`, `PUT`) is tried again only after a 429, which says GitLab did not do it, so a merge
+is never sent twice. Each try is one `gitlab.request` line (op, host, status, seconds, attempt, result: `ok`,
+`rate_limited`, `server_error`, `timeout`, `unreachable`, or `refused` for another 4xx) and counted in
 `runner_gitlab_requests_total{op,result}` and `runner_gitlab_request_seconds`. GitLab.com allows 2,000 authenticated
 API requests a minute per user (checked 2026-12-04, docs.gitlab.com/user/gitlab_com/rate_limits).
+
+**Merge requests** (`src/gitlab/thread-gitlab.ts`, `map.ts`, `router.ts`). Threads, their PR card and Coding mode reach
+a pull request through server-core's `ThreadGitHost`; the runner installs `RunnerThreadGitHost` with
+`setThreadGitHost`. It reads the folder's `origin` (or the request's address) and sends the call to `gh` for the
+runner's GitHub host, as before, to `ThreadGitLab` for a project of one of the workspace's GitLab connections (its
+host and sub-path), and refuses any other host with "Merge requests are not available for this Git host." (Git still
+works there). On GitLab:
+
+- **A thread only pushes.** There is no `gh` or `glab` in the sandbox and no API token for the agent, so a thread in a
+  GitLab project is told to commit and push its branch and nothing else. When its turn ends and the project's landing
+  is a pull request, the runner opens the merge request into the base branch as the connection's bot (title: the
+  thread's title; description: its report), once: an open one of the branch is used instead (GitLab's 409 "Another
+  open merge request already exists" included). With another landing, the card's **Create PR** opens it the same way.
+- **The card** shows `!N` and "Merge request !N" for a merge request address. Its state, checks, review and
+  mergeability come from the merge request in `gh pr view`'s shape (`map.ts`), so the watcher and the card are the
+  same code as for GitHub:
+  - state: `opened` and `locked` are open (draft when `draft`), then `merged`, `closed`;
+  - checks: `head_pipeline.status` as one check named "pipeline": `success` and `skipped` pass, `failed` fails,
+    `canceled` is done without failing (as a cancelled GitHub check), every other status (`running`, `pending`,
+    `manual`, `scheduled`, an unknown one) is pending, and no pipeline is none;
+  - review: GitLab's "Request changes" is changes requested, approvals still needed are review required, an approval
+    is approved;
+  - mergeable, from `detailed_merge_status`: `mergeable` can merge, `conflict` conflicts, `need_rebase` is behind,
+    `unchecked`, `checking`, `preparing` and `approvals_syncing` are unknown, and every other status (`ci_must_pass`,
+    `not_approved`, `discussions_not_resolved`, …) blocks, so Merge when ready waits for GitLab.
+- **The watcher** (THR-16's `ThreadPrWatcher`, every 2 minutes or the project's **Check pull requests every**) reads a
+  merge request with 3 calls: the merge request (with its pipeline), its approvals and its discussions (all pages);
+  the project's settings are read once in 10 minutes, so the first read makes 4. With the card's **Tell the thread
+  about failing checks and review comments** on, a failed pipeline (with its address) and a new note go to the thread,
+  in the same "GitHub:" message as for GitHub. GitLab does not say what a note's author may do in the project, so a
+  note counts as a member's only on a private project or when its author approved the merge request; others are never
+  passed to the thread. Diff notes are inline comments.
+- **Merge it** and **Merge when ready** merge from the runner (`PUT …/merge` with the head that was read and the
+  project's method: `squash` when the project requires it, else a merge commit); GitLab's own "merge when pipeline
+  succeeds" is never asked for. A push after the read makes GitLab answer 409: "Merge request !N was not merged: its
+  branch changed after it was read", nothing is merged, and Merge when ready tries again when the merge request
+  changes. A draft (405) and a conflict (406) are said in GitLab's words. After the merge the card reads it again and
+  the thread is resolved, as for GitHub.
+- **The chat chip** (`services/pr-watch`): the runner sets `setExtraRemoteHosts` with its GitLab hosts (so
+  `group/sub/project` remotes parse) and `setMergeRequestWatchClient`, which reads the branch's merge request with 3
+  calls (the branch's merge requests, approvals, discussions). The chip says "GitLab", counts a `canceled` pipeline as
+  failed (as GitHub's rollup counts a cancelled check) and uses the same schedule as for GitHub (15 s while a pipeline
+  runs, 30 s after a change, 2 minutes when quiet).
+- **The picker** (Coding mode's new session) lists the workspace's GitLab projects with their host beside the GitHub
+  repositories (`setGitHubRepoLister`, `provider: 'gitlab'`). A project the runner has checked out is listed once, as
+  that checkout, and a pick makes a worktree from it; one not on disk yet is cloned with `git clone` from its
+  connection's clone URL (the credential helper gives the token). The picker does not list generic Git servers.
+
+Rate limits: at the default 2 minutes, 50 watched merge requests make 75 calls a minute (3 each), and 50 chips with
+pipelines running make 600 (3 every 15 s), against GitLab.com's 2,000 a minute per user; a merge request unchanged for
+an hour is read every 10 minutes. A self-managed GitLab's limits are its administrator's.
+
+What is not done yet: the news lines under the card (`threads.pr.news.*`) still say "Pull request #N", and the thread's
+messages start "GitHub:", for a merge request too. Generic Git servers have no merge requests. Specs' export as a merge
+request is RUN-19's third step.
 
 **What an agent command can do on GitLab:** clone, fetch and push the connected projects as the connection's bot, within
 the token's scopes (`write_repository` to push). **What it cannot do:** get a token for another project or host, read
@@ -664,7 +721,10 @@ only to hosts RUN-09's egress rules allow. GitLab's protected branches are the r
 
 **Checked against:** GitLab's documentation of `GET /user`, project access tokens (any non-blank Git user name with the
 token; the bot `project_<id>_bot_<random>`), REST conventions (`PRIVATE-TOKEN`, URL-encoded paths, 429 with
-`Retry-After`) and the GitLab.com rate limits, read 2026-12-04; PLT-06's fake GitLab (`apps/platform-api/test/fakes/
+`Retry-After`), the GitLab.com rate limits, and (for merge requests) the Merge requests API (`state`, `draft`,
+`detailed_merge_status`, `head_pipeline`, `sha` on merge, 405/406/409), the Merge request approvals API, the
+Discussions API (diff note `position`), the Projects API (`squash_option`, `default_branch`, `visibility`) and the
+pipeline statuses, read 2026-12-04; PLT-06's fake GitLab (`apps/platform-api/test/fakes/
 fake-gitlab.ts`) serves Git smart HTTP over real bare repositories for the tests (`src/gitlab/__tests__/`,
 `test/gitlab.integration.test.ts`).
 

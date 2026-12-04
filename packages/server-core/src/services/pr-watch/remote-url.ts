@@ -9,6 +9,53 @@ export interface RepoCoordinates {
   host: string
   owner: string
   repo: string
+  /** RUN-19: a GitLab project (`owner` is its namespace, `group/sub`); absent for GitHub. */
+  kind?: 'gitlab'
+}
+
+/** RUN-19: a GitLab server whose remotes the watcher reads (the cloud runner's GitLab connections). */
+export interface ExtraRemoteHost {
+  /** Lower-cased host name without the port, as `parseRemoteUrl` gives it. */
+  host: string
+  /** The server's sub-path, without leading or trailing slash (`''` at the root). */
+  pathPrefix: string
+  kind: 'gitlab'
+}
+
+let extraHosts: ExtraRemoteHost[] = []
+
+/**
+ * RUN-19: GitLab servers whose remotes `parseRemoteUrl` reads with any number of path segments after the sub-path
+ * (`group/sub/project`), as `{ owner: 'group/sub', repo: 'project', kind: 'gitlab' }`; null clears them. The desktop
+ * never sets it.
+ */
+export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
+  extraHosts = (hosts ?? []).map(h => ({ host: h.host.toLowerCase(), pathPrefix: h.pathPrefix.replace(/^\/+|\/+$/g, ''), kind: h.kind }))
+}
+
+const ANY_SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(\S+?)\/?$/
+const ANY_URL = /^(?:ssh|https?|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+?)\/?$/
+
+function parseExtra(url: string): RepoCoordinates | null {
+  if (extraHosts.length === 0) return null
+  const scp = !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)
+  const match = (scp ? ANY_SCP : ANY_URL).exec(url)
+  if (!match) return null
+  const host = match[1]!.toLowerCase()
+  const path = match[2]!.replace(/\.git$/i, '')
+  for (const extra of extraHosts) {
+    if (extra.host !== host) continue
+    let rest = path
+    // An SSH remote names the project without the HTTPS sub-path
+    if (extra.pathPrefix && !scp && !/^(?:ssh|git\+ssh):/i.test(url)) {
+      if (!rest.toLowerCase().startsWith(`${extra.pathPrefix.toLowerCase()}/`)) continue
+      rest = rest.slice(extra.pathPrefix.length + 1)
+    }
+    const segments = rest.split('/')
+    if (segments.length < 2 || segments.some(s => !s || s === '.' || s === '..' || /[\s%?#]/.test(s))) continue
+    return { host, owner: segments.slice(0, -1).join('/'), repo: segments.at(-1)!, kind: extra.kind }
+  }
+  return null
 }
 
 const SCP_LIKE = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/
@@ -16,6 +63,8 @@ const URL_LIKE = /^(?:ssh|https?|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\
 
 export function parseRemoteUrl(url: string): RepoCoordinates | null {
   const trimmed = url.trim()
+  const extra = parseExtra(trimmed)
+  if (extra) return extra
   const match = URL_LIKE.exec(trimmed) ?? SCP_LIKE.exec(trimmed)
   if (!match) return null
   const [, host, owner, repo] = match

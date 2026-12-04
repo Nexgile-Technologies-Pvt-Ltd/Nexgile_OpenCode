@@ -830,13 +830,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sourceControl:generateCommitMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // prWatch (9): Pull request watching.
-  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab\'s API (RUN-19).' },
   'prWatch:unsubscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:refresh': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a GitLab merge request: its details are on the thread\'s card (RUN-19).' },
+  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19).' },
   'prWatch:unbind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread\'s card merges it (RUN-19).' },
   'prWatch:setAutoFix': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
