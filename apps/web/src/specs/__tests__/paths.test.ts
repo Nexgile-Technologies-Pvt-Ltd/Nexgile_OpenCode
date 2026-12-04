@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, feedbackItemPath, feedbackPath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, specPath, specsHomePath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -42,6 +42,8 @@ describe('matchSpecsRoute', () => {
     ['NEX/feedback/themes/THM-3', { page: 'theme', key: 'NEX', themeKey: 'THM-3' }],
     // SAG-02: the project's knowledge files
     ['NEX/knowledge', { page: 'knowledge', key: 'NEX' }],
+    // SAG-09: Ask the agent
+    ['NEX/ask', { page: 'ask', key: 'NEX' }],
   ])('%p', (rest, route) => {
     expect(matchSpecsRoute(rest)).toEqual(route as ReturnType<typeof matchSpecsRoute>)
   })
@@ -55,6 +57,7 @@ describe('matchSpecsRoute', () => {
     'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
     'NEX/knowledge/', 'NEX/knowledge/x', 'nex/knowledge',
+    'NEX/ask/', 'NEX/ask/x', 'nex/ask',
   ])('%p is not found', (rest) => {
     expect(matchSpecsRoute(rest)).toEqual({ page: 'notFound' })
   })
@@ -84,6 +87,7 @@ describe('paths', () => {
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
     expect(knowledgePath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/knowledge')
+    expect(askPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/ask')
     expect(projectHistoryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541c90')).toBe('/o/acme-dev/specs/NEX/history?documentId=01a2273d-97a2-7000-9e62-918f72541c90')
     expect(feedbackPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback')
     expect(feedbackPath('acme-dev', 'NEX', '?status=new')).toBe('/o/acme-dev/specs/NEX/feedback?status=new')

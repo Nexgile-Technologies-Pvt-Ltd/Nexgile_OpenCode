@@ -46,6 +46,7 @@ import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
+import { followCitedHeading } from '../agent/chat/cited-heading'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
@@ -481,6 +482,12 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (!editor || editor.isDestroyed) return
     return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
   }, [allowedKey, ctx.documentId, ctx.orgId, ctx.projectId, editor, kind, t])
+
+  // `#<heading>` of an Ask the agent citation: the document opens at that heading once its text arrives (SAG-09)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || typeof window === 'undefined') return
+    return followCitedHeading(editor, window.location.hash)
+  }, [ctx.documentId, editor])
 
   // The selection, for the selection menu and the actions' `ctx.selection` (state changes only when text is selected)
   useEffect(() => {

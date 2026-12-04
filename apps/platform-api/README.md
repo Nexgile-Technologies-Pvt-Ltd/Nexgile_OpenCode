@@ -656,7 +656,7 @@ the same as a chat that is not there, to project members, admins and other organ
 - **The end of a turn** (`finishTurn`): the answer's fenced `json` block becomes its proposals (`checkedProposals`:
   suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
   ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
-  block; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
+  block and where its chip leads, the spec's slug or the project document's name; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
   read). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref

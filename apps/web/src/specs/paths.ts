@@ -23,6 +23,7 @@
  *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
+ *   '<KEY>/ask'                          Ask the agent: the person's chats in the project (SAG-09)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -69,6 +70,8 @@ export type SpecsRoute =
   | { page: 'theme'; key: string; themeKey: string }
   /** The project's knowledge files (SAG-02). */
   | { page: 'knowledge'; key: string }
+  /** Ask the agent: the person's own chats in the project (SAG-09). */
+  | { page: 'ask'; key: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -113,6 +116,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === undefined) return { page: 'project', key }
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') return third === undefined ? { page: 'knowledge', key } : NOT_FOUND
+  if (second === 'ask') return third === undefined ? { page: 'ask', key } : NOT_FOUND
   if (second === 'settings') {
     if (fourth !== undefined) return NOT_FOUND
     if (third === undefined) return { page: 'settings', key, tab: null }
@@ -213,6 +217,11 @@ export function projectHistoryPath(orgSlug: string, key: string, documentId?: st
 /** The project's knowledge files (SAG-02). */
 export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
+}
+
+/** Ask the agent: the person's chats in the project (SAG-09). */
+export function askPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/ask`
 }
 
 /** The organisation and project of a Specs address (`/o/<slug>/specs/<KEY>/…`), or null elsewhere. */

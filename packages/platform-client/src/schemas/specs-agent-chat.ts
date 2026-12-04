@@ -77,6 +77,10 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     /** The spec of a spec document (null for a product, steering or system design document). */
     specId: Id.nullable(),
     specName: z.string().max(200).nullable(),
+    /** Where the chip leads: the spec's slug (a spec document), or the project document's name (product, steering or
+     * system design). Absent in answers stored before SAG-09 M3. */
+    specSlug: z.string().max(100).nullable().optional(),
+    documentName: z.string().max(64).nullable().optional(),
     /** The document's kind (`requirements`, `design`, …) and its title, for the chip. */
     documentKind: z.string().max(40),
     title: z.string().max(300),

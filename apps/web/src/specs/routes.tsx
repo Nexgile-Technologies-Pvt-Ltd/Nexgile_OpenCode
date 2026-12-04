@@ -10,6 +10,7 @@ import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import './notification-links'
 import { matchSpecsRoute } from './paths'
+import AskAgentPage from './agent/chat/AskAgentPage'
 import ConnectAgentPage from './connect-agent/ConnectAgentPage'
 import FeedbackInboxPage from './feedback/FeedbackInboxPage'
 import FeedbackItemPage from './feedback/FeedbackItemPage'
@@ -60,6 +61,8 @@ export function SpecsArea({ params }: ShellPageProps) {
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
       return <KnowledgePage key={route.key} projectKey={route.key} />
+    case 'ask':
+      return <AskAgentPage key={`${route.key}/ask`} projectKey={route.key} />
     case 'items':
       return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':

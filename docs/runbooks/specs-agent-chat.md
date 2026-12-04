@@ -7,7 +7,8 @@ alerts: [SpecsAgentChatTurnsFailing, SpecsAgentChatToolsUnreachable]
 
 Status: Proposed with SAG-09 (#433). Alerts: `SpecsAgentChatTurnsFailing` and `SpecsAgentChatToolsUnreachable` (both
 ticket), in `infra/observability/alerts/specs-agent-chat.yaml`. Kill switch: `specs.agent_chat`
-([kill-switches.md](kill-switches.md#specsagent_chat)).
+([kill-switches.md](kill-switches.md#specsagent_chat)). What people see and are told: [Ask the
+agent](../specs/ask-the-agent.md).
 
 ## What it means
 

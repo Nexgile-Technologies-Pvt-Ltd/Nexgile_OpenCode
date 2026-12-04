@@ -45,6 +45,8 @@ interface DocInfo {
   title: string
   specId: string | null
   specName: string | null
+  specSlug: string | null
+  documentName: string | null
   slugs: Set<string>
 }
 
@@ -100,6 +102,8 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         blockId: c.blockId && doc.slugs.has(c.blockId) ? c.blockId : null,
         specId: doc.specId,
         specName: doc.specName === null ? null : fitText(doc.specName, 200),
+        specSlug: doc.specSlug,
+        documentName: doc.documentName,
         documentKind: fitText(doc.kind, 40),
         title: fitText(doc.title, 300),
       })
@@ -127,13 +131,13 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
 
 async function readableDocument(tx: OrgTx, userId: string, documentId: string): Promise<DocInfo | null> {
   if ((await documentAccess(tx, { userId }, documentId)) === 'none') return null
-  const rows = await tx.named('specs.agent_chat.citation_document')<{ kind: string; title: string; markdown: string | null; specId: string | null; specName: string | null }>`
-    select d.kind, d.title, d.markdown, d.spec_id as "specId", s.title as "specName"
+  const rows = await tx.named('specs.agent_chat.citation_document')<{ kind: string; title: string; markdown: string | null; specId: string | null; specName: string | null; specSlug: string | null; documentName: string | null }>`
+    select d.kind, d.title, d.markdown, d.spec_id as "specId", s.title as "specName", s.slug as "specSlug", d.name as "documentName"
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null`
   const row = rows[0]
   if (!row) return null
-  return { documentId, kind: row.kind, title: row.title, specId: row.specId, specName: row.specName, slugs: new Set(agentChatHeadingSlugs(row.markdown ?? '')) }
+  return { documentId, kind: row.kind, title: row.title, specId: row.specId, specName: row.specName, specSlug: row.specSlug, documentName: row.documentName, slugs: new Set(agentChatHeadingSlugs(row.markdown ?? '')) }
 }
 
 async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string): Promise<string | null> {

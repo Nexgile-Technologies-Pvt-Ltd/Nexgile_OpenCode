@@ -409,6 +409,8 @@ describe('an answer that ends', () => {
     expect(message.text).not.toContain('someone/else')
     expect(message.text).toContain(`[doc:${docId}#requirement-1-two-steps]`)
     const cites = message.citations.map((c) => (c.kind === 'doc' ? ['doc', c.documentId, c.blockId] : c.kind === 'kb' ? ['kb', c.fileId, c.title] : ['code', c.repository, c.url]))
+    // M3: where the chip leads (a spec document by its spec's slug; a project document would carry its name)
+    expect(message.citations.find((c) => c.kind === 'doc')).toMatchObject({ specSlug: expect.stringMatching(/^[a-z0-9][a-z0-9-]*$/), documentName: null })
     expect(cites).toEqual([
       ['doc', docId, 'requirement-1-two-steps'],
       ['doc', docId, null],
