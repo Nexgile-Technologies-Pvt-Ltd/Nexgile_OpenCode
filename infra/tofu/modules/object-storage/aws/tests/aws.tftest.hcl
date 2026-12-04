@@ -128,6 +128,14 @@ run "platform_api_reaches_objects_and_exports_only" {
     condition     = length(aws_iam_role_policy.platform_api) == 1
     error_message = "platform-api gets one policy for objects and exports."
   }
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.platform_api[0].statement : s.actions if s.sid == "ReadTheBucketSettings"])) == toset(["s3:GetBucketVersioning", "s3:GetBucketPublicAccessBlock", "s3:GetEncryptionConfiguration", "s3:GetLifecycleConfiguration", "s3:GetBucketCORS"])
+    error_message = "storage.ts check reads the five settings it checks, and nothing else."
+  }
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.platform_api[0].statement : alltrue([for a in s.actions : !can(regex("^s3:(Put|Delete)Bucket|^s3:PutEncryption|^s3:PutLifecycle", a))])])
+    error_message = "platform-api changes no bucket setting."
+  }
 }
 
 run "no_platform_api_role_without_its_buckets" {

@@ -44,6 +44,7 @@ mock_provider "google" {
   mock_resource "google_service_account" {
     defaults = {
       email = "nexgile-confab12cd-api-storage@nexgile-conformance.iam.gserviceaccount.com"
+      name  = "projects/nexgile-conformance/serviceAccounts/nexgile-confab12cd-api-storage@nexgile-conformance.iam.gserviceaccount.com"
     }
   }
   mock_resource "google_sql_database_instance" {
