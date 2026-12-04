@@ -20,11 +20,13 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
+| `automations.pause` (Pause all automations of the organisation, and Resume; SAG-04) | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
+| `automations.read`, `automations.manage` (a project's automations: every project role reads them, Editor and above manage them; SAG-04) | resource grant only | | | |
 
 Who gets the two workspace grants, and why, is in [workspaces-and-runners.md](workspaces-and-runners.md#who-may-connect-and-why).
 

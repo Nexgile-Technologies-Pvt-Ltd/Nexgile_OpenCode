@@ -199,6 +199,8 @@ export interface PlatformConfig {
   drift: DriftConfig
   /** Feedback and themes (SAG-05 step 10). */
   feedback: FeedbackConfig
+  /** Cloud automations (SAG-04): limits and the platform operator's switch. */
+  automations: AutomationsConfig
   /** Run in cloud (HND-02 step 10): budgets and the organisation's limits of work item cloud runs. */
   handoff: HandoffConfig
   /** Retention of document versions (SPC-06 step 5). */
@@ -618,6 +620,16 @@ export interface SpecsAgentConfig {
 export interface DriftConfig {
   /** DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: drift checks one repository may start in an hour; more complete `skipped`. Default 20. */
   perRepositoryPerHour: number
+}
+
+/** Cloud automations (SAG-04 steps 4, 6 and 13). */
+export interface AutomationsConfig {
+  /** AUTOMATIONS_DISABLED: the platform operator's switch; true skips every new run (`feature_disabled`) in every organisation and cancels running ones. Default false. */
+  disabled: boolean
+  /** AUTOMATION_ORG_RUNS_PER_HOUR: runs one organisation's automations may start in an hour; more are `skipped` (`org_hourly_limit`). Default 120. */
+  orgRunsPerHour: number
+  /** AUTOMATION_PROJECT_MAX: automations in one spec project; the next one answers 409 `limit_reached`. Default 100. */
+  projectMax: number
 }
 
 /** Feedback and themes (SAG-05 step 10). */
@@ -1049,6 +1061,9 @@ const EnvSchema = z.object({
   SPECS_AGENT_ORG_CONCURRENT_JOBS: int(1, 100).default(3),
   DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR: int(1, 10_000).default(20),
   FEEDBACK_SUBMITTER_RETENTION_DAYS: int(1, 3650).default(365),
+  AUTOMATIONS_DISABLED: bool.default(false),
+  AUTOMATION_ORG_RUNS_PER_HOUR: int(1, 100_000).default(120),
+  AUTOMATION_PROJECT_MAX: int(1, 1000).default(100),
   SPECS_AGENT_PERSON_JOBS_PER_HOUR: int(1, 10_000).default(30),
   SPECS_AGENT_MCP_URL: z.string().max(2048).optional(),
   SPECS_AGENT_CHAT_MAX_COST_USD: usd(100).default(0.5),
@@ -2110,6 +2125,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     },
     drift: { perRepositoryPerHour: e.DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR },
     feedback: { submitterRetentionDays: e.FEEDBACK_SUBMITTER_RETENTION_DAYS },
+    automations: { disabled: e.AUTOMATIONS_DISABLED, orgRunsPerHour: e.AUTOMATION_ORG_RUNS_PER_HOUR, projectMax: e.AUTOMATION_PROJECT_MAX },
     handoff: {
       defaultBudgetUsd: e.HND_CLOUD_RUN_DEFAULT_BUDGET_USD,
       maxBudgetUsd: e.HND_CLOUD_RUN_MAX_BUDGET_USD,

@@ -1,0 +1,253 @@
+/**
+ * The automation routes (SAG-04 step 7, `packages/platform-client/src/schemas/specs-automations.ts`). Who may do what
+ * is PLT-04's `automations.read` (every project role) and `automations.manage` (Editor and above), given by the
+ * resolvers of authz.ts from the caller's role on the project (404 without one); the risky settings also need the
+ * project's Admin or Owner role (the service's 403). Pause all and Resume are the organisation action
+ * `automations.pause` (Owners and Admins); whether automations are paused is shown to every member (`org.read`).
+ *
+ * Rate limits (step 13): create and edit (also delete, turn on and off, Take over) 60 an hour per person, Run now 30 an
+ * hour, Pause all and Resume 10 a minute, reads 120 a minute. Create and Run now take an `Idempotency-Key` (PLT-13).
+ * The kill switch `specs.automations` gates create, turn on and Run now (OPS-16, 403 `feature_disabled`).
+ */
+import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../authz/authorize.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { cut } from '../modules/identity/store.ts'
+import { traceProject } from '../specs/http.ts'
+import { automationProjectResource, automationResource, automationRunResource, projectRoleOf, roleMayUseRiskySettings, automationActionsOf } from './authz.ts'
+import {
+  acceptRunAs,
+  automationJson,
+  automationsJson,
+  createAutomation,
+  listProjectAutomations,
+  orgPauseView,
+  pauseAll,
+  removeAutomation,
+  resumeAll,
+  runJson,
+  runNow,
+  setEnabled,
+  updateAutomation,
+  type AutomationsEnv,
+} from './service.ts'
+import { listRuns, readAutomation, readRun, type AutomationRow } from './store.ts'
+
+export const AUTOMATION_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+export const AUTOMATION_EDITS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+export const AUTOMATION_RUNS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
+export const AUTOMATION_PAUSES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
+
+export const AUTOMATIONS_OWN_AUDIT = 'the automations module writes its own audit rows (automations.*) in the transaction of each change, with ids, types and field names only'
+
+export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): Omit<AutomationsEnv, 'log'> {
+  const { automations, specsAgent } = deps.config
+  return {
+    audit: deps.auditSink,
+    notifier: deps.notifier,
+    now: deps.now,
+    limits: { projectMax: automations.projectMax, orgRunsPerHour: automations.orgRunsPerHour, disabled: automations.disabled, jobMaxCostUsd: specsAgent.jobMaxCostUsd },
+    featureEnabled: (orgId) => deps.flags.isEnabled('specs.automations', { orgId }),
+    ...(meta ? { meta } : {}),
+  }
+}
+
+function envOf(deps: AppDeps, ctx: RequestContext): AutomationsEnv {
+  return { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }), log: ctx.log }
+}
+
+/** The signed-in person (every automation route is a session route). */
+function personOf(ctx: RequestContext): string {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return ctx.principal.userId
+}
+
+async function found(ctx: RequestContext, id: string): Promise<AutomationRow> {
+  const row = await readAutomation(orgScope(ctx).tx, id)
+  if (!row) throw new ApiError('not_found')
+  traceProject(ctx, row.projectId)
+  return row
+}
+
+export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMATIONS_ROUTES> {
+  /** An automation with the organisation's pause, as most routes answer. */
+  const answer = async (ctx: RequestContext, row: AutomationRow) => {
+    const { tx } = orgScope(ctx)
+    const pause = await orgPauseView(tx)
+    return { automation: await automationJson(tx, row, pause.row !== null), orgPause: pause.json }
+  }
+
+  return {
+    'specs.automations.list': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        traceProject(ctx, params.projectId)
+        const { rows, orgPaused } = await listProjectAutomations(tx, envOf(deps, ctx), params.projectId)
+        const role = await projectRoleOf(tx, personOf(ctx), params.projectId)
+        const pause = await orgPauseView(tx)
+        return {
+          items: await automationsJson(tx, rows, orgPaused),
+          orgPause: pause.json,
+          canManage: Boolean(automationActionsOf(role)?.has('automations.manage')),
+          canSetRisky: roleMayUseRiskySettings(role),
+        }
+      },
+    },
+
+    'specs.automations.create': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        const row = await createAutomation(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.projectId, body)
+        return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.get': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return answer(ctx, await found(ctx, params.automationId))
+      },
+    },
+
+    'specs.automations.update': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const row = await updateAutomation(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId, body)
+        traceProject(ctx, row.projectId)
+        return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.delete': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        await removeAutomation(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId)
+        return { deleted: true as const }
+      },
+    },
+
+    'specs.automations.enable': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const row = await setEnabled(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId, true)
+        traceProject(ctx, row.projectId)
+        return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.disable': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const row = await setEnabled(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId, false)
+        traceProject(ctx, row.projectId)
+        return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.runNow': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_RUNS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const run = await runNow(tx, envOf(deps, ctx), personOf(ctx), params.automationId)
+        return { run: await runJson(tx, run) }
+      },
+    },
+
+    'specs.automations.acceptRunAs': {
+      // the member asked: they need only to see the project's automations; the service checks they are the one asked
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const row = await acceptRunAs(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId)
+        traceProject(ctx, row.projectId)
+        return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.runs': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationResource },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const row = await found(ctx, params.automationId)
+        const page = await listRuns(tx, row.id, query)
+        const items = []
+        for (const run of page.items) items.push(await runJson(tx, run))
+        return { items, nextCursor: page.nextCursor }
+      },
+    },
+
+    'specs.automations.run': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationRunResource },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const run = await readRun(tx, params.runId)
+        if (!run) throw new ApiError('not_found')
+        const row = await found(ctx, run.automationId)
+        const pause = await orgPauseView(tx)
+        return { run: await runJson(tx, run), automation: await automationJson(tx, row, pause.row !== null), orgPause: pause.json }
+      },
+    },
+
+    'specs.automations.pauseState': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx) {
+        const scope = orgScope(ctx)
+        const pause = await orgPauseView(scope.tx)
+        return { orgPause: pause.json, canPause: scope.role === 'owner' || scope.role === 'admin' }
+      },
+    },
+
+    'specs.automations.pauseAll': {
+      authz: { action: 'automations.pause', orgFrom: 'params.orgId' },
+      rateLimit: AUTOMATION_PAUSES,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx) {
+        const { tx } = orgScope(ctx)
+        const env = envOf(deps, ctx)
+        const { canceled } = await pauseAll(tx, env, personOf(ctx))
+        env.log.info('Automations paused for the organisation', { event: 'automations.org_paused', canceled_runs: canceled.length })
+        return { orgPause: (await orgPauseView(tx)).json, canceledRuns: canceled.length }
+      },
+    },
+
+    'specs.automations.resumeAll': {
+      authz: { action: 'automations.pause', orgFrom: 'params.orgId' },
+      rateLimit: AUTOMATION_PAUSES,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx) {
+        const { tx } = orgScope(ctx)
+        await resumeAll(tx, envOf(deps, ctx), personOf(ctx))
+        return { orgPause: (await orgPauseView(tx)).json }
+      },
+    },
+  }
+}

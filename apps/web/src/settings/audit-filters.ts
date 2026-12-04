@@ -61,6 +61,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'code_index',
   'mcp',
   'feedback',
+  'automations',
 ] as const
 export type AuditActionFamily = (typeof AUDIT_ACTION_FAMILIES)[number]
 

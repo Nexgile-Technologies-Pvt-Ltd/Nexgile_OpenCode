@@ -1489,3 +1489,59 @@ type, the timeout, the memory cap, the child's environment), `extract-service.te
 `knowledge-routes.integration.ts` (routes, permissions, search, limits, the kill switch),
 `knowledge-links.integration.ts` and `knowledge-rollback.integration.ts`; the MCP tools in `test/mcp.integration.ts`, the agent snippets in
 `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.
+
+## Automations
+
+`src/automations/` is a spec project's cloud automations (SAG-04): a trigger (a schedule, a time, a push, a project
+event), one action (an agent job, a cloud task or a signed webhook), the member it runs as and the restrictions they
+agreed to. The tables are `automations`, `automation_runs` and `automation_debounce`, and two columns of
+`organizations` (migration `0074_automations.sql`); the shapes are in `packages/platform-client/src/automations.ts`.
+
+- `rules.ts` is what needs no database: `effectivePermissions` (the run-as person's project role now, narrowed by the
+  restrictions they agreed to: an agent job needs `specs.document.suggest`, a cloud task and a webhook Editor and above,
+  and changing work item status and opening pull requests also need their restriction), `riskyChanges` (the risky
+  settings an edit sets or changes), `nextRunAs` (who runs it after an edit, and who must press Take over),
+  `automationState`, `scheduleProblem` and `nextRunTime` (croner, 5-field cron, an IANA timezone).
+- `store.ts` is the queries, `service.ts` the checks and changes (each with its own audit row in the same
+  transaction), `routes.ts` the handlers, `authz.ts` the resolvers, `privacy.ts` the deletion step and export part.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-automations.ts`, all under
+`/api/v1/orgs/:orgId`, session only):
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/automations` | `specs.automations.list` | `automations.read` (every project role) |
+| `POST /spec-projects/:projectId/automations` | `specs.automations.create` (201, `Idempotency-Key`) | `automations.manage` (Editor and above); risky settings: project Admin or Owner |
+| `GET /automations/:automationId` | `specs.automations.get` | `automations.read` |
+| `PATCH /automations/:automationId` `{ expectedUpdatedAt, … }` | `specs.automations.update` | `automations.manage`; changed risky settings: project Admin or Owner |
+| `DELETE /automations/:automationId` | `specs.automations.delete` | `automations.manage` |
+| `POST /automations/:automationId/enable`, `/disable` | `specs.automations.enable`, `.disable` | `automations.manage` |
+| `POST /automations/:automationId/run-now` | `specs.automations.runNow` (202, `Idempotency-Key`) | `automations.manage` |
+| `POST /automations/:automationId/run-as/accept` | `specs.automations.acceptRunAs` | the member asked to press Take over |
+| `GET /automations/:automationId/runs?cursor&status` | `specs.automations.runs` | `automations.read` |
+| `GET /automation-runs/:runId` | `specs.automations.run` | `automations.read` |
+| `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
+| `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
+
+Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
+person: create, edit, delete, on and off and Take over 60 an hour; Run now 30 an hour; Pause all and Resume 10 a
+minute; reads 120 a minute. OPS-16's `specs.automations` off is 403 `feature_disabled` on create, turn on and Run now.
+
+- **Run-as.** The creator runs a new automation. Naming another member asks them (`automations.run_as_requested`
+  notice); runs keep using the previous person until they press Take over. An edit that widens a risky restriction
+  keeps what the run-as person agreed to (`accepted_restrictions`, narrowed where the edit narrows) and asks them to
+  press Take over again, unless they made the edit themselves.
+- **Runs.** Every run, also a skipped one, is a row of `automation_runs` with what fired it (ids and short codes), the
+  effective permissions and its status. A run is skipped, in this order, when the kill switch is off, the organisation
+  is paused, the automation is off (triggers only), paused, in a loop (an automation's own event, or depth 3), has no
+  run-as person, the run-as person has no role on the project (the automation is paused `run_as_no_access`), the
+  action is not permitted, the automation ran `maxRunsPerDay` times this UTC day, or the organisation ran
+  `AUTOMATION_ORG_RUNS_PER_HOUR` in the last hour. Five refusals in a row pause the automation `failing`
+  (`automations.paused` notice to its creator, its run-as person and the project's admins).
+- **Pause all** stops every automation of the organisation and cancels its queued and running runs; Resume undoes it.
+- **Settings.** `AUTOMATIONS_DISABLED` (default `false`: `true` refuses create, turn on and Run now with 403
+  `feature_disabled` and skips every run), `AUTOMATION_ORG_RUNS_PER_HOUR` (default 120), `AUTOMATION_PROJECT_MAX`
+  (default 100 automations per project; the next is 422 `limit_reached`).
+- **Privacy.** The organisation export holds `specs/<project key>/automations.json` (secret headers stay references).
+  When a person's account is deleted, the deletion step `automations.run_as` pauses the automations they run
+  (`run_as_left`) and withdraws the requests asking them to press Take over.

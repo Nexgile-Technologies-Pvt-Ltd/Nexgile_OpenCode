@@ -23,6 +23,15 @@
   "audit_export_locks": {
     "optional": true
   },
+  "automation_debounce": {
+    "optional": true
+  },
+  "automation_runs": {
+    "optional": true
+  },
+  "automations": {
+    "optional": true
+  },
   "beta_allowlist": {
     "optional": true
   },

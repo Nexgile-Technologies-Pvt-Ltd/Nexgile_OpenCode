@@ -39,6 +39,7 @@ import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
 import { SPECS_DRIFT_ROUTES } from './schemas/specs-drift.ts'
 import { SPECS_FEEDBACK_ROUTES } from './schemas/specs-feedback.ts'
+import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
@@ -95,6 +96,7 @@ export const ROUTES = {
   ...SPECS_STATUS_PROPOSAL_ROUTES,
   ...SPECS_DRIFT_ROUTES,
   ...SPECS_FEEDBACK_ROUTES,
+  ...SPECS_AUTOMATIONS_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,

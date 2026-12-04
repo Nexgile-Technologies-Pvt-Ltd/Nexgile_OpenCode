@@ -33,6 +33,7 @@ import { createLink } from '../src/knowledge/links.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
+import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 
 export interface FixtureRequest {
   params?: Record<string, string>
@@ -496,6 +497,52 @@ function feedbackFixture(
       const f = await aFeedback(ctx)
       const input = make(f, ctx)
       return { input, ids: f.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
+ * SAG-04: an automation of A's project (a webhook to a host of A's with a secret header reference and a body template
+ * of A's) and one run of it, made by A's owner.
+ */
+async function anAutomation(ctx: TwoOrgContext): Promise<{ projectId: string; automationId: string; runId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const env: AutomationsEnv = {
+    audit: ctx.world.deps.auditSink,
+    notifier: ctx.world.deps.notifier,
+    now: () => ctx.world.clock.now,
+    log: ctx.world.deps.logger,
+    limits: { projectMax: 100, orgRunsPerHour: 120, disabled: false, jobMaxCostUsd: 1 },
+    featureEnabled: () => true,
+  }
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const automation = await createAutomation(tx, env, owner, p.projectId, {
+        name: 'A secret automation',
+        enabled: true,
+        trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' },
+        action: { type: 'webhook', url: 'https://a-secret-hooks.a.test/hook', method: 'POST', headers: { 'X-A-Secret': { secretRef: 'A_SECRET_REF' } }, bodyTemplate: '{"a":"A secret body {{event.projectId}}"}' },
+        restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 24, cloudTaskPermissionMode: 'safe', mayChangeWorkItemStatus: false, mayOpenPullRequests: false, webhookAllowedHosts: ['a-secret-hooks.a.test'], allowedSourceSlugs: [] },
+      })
+      const run = await runNow(tx, env, owner, automation.id)
+      const ids = [...p.ids, automation.id, run.id, 'A secret automation', 'a-secret-hooks.a.test', 'A_SECRET_REF', 'A secret body']
+      return { projectId: p.projectId, automationId: automation.id, runId: run.id, ids }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route that names A's automation (its project, the automation or a run). */
+function automationFixture(
+  make: (a: Awaited<ReturnType<typeof anAutomation>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const a = await anAutomation(ctx)
+      const input = make(a, ctx)
+      return { input, ids: a.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -1792,6 +1839,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themeProposals.accept': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
   'specs.themeProposals.reject': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), proposalId: r.proposalId } })),
   'specs.themeProposals.acceptAll': themeProposalFixture((r, ctx) => ({ params: { orgId: A(ctx), jobId: r.jobId } })),
+  // SAG-04: A's automations and their runs; B's owner gets 404, nothing of A (no name, host, secret name or body), and
+  // nothing is made, changed, run or paused
+  'specs.automations.list': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  'specs.automations.create': specFixture((p, ctx) => ({
+    params: { orgId: A(ctx), projectId: p.projectId },
+    body: { name: 'Made by B', trigger: { type: 'knowledge_file_added' }, action: { type: 'cloud_task', prompt: 'B was here' } },
+  })),
+  'specs.automations.get': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.update': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, body: { name: 'Renamed by B' } })),
+  'specs.automations.delete': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.enable': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.disable': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.runNow': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.acceptRunAs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId } })),
+  'specs.automations.runs': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
+  'specs.automations.run': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), runId: a.runId } })),
+  'specs.automations.pauseState': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.automations.pauseAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.automations.resumeAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   // HND-02: cloud runs of A's items; B's owner gets 404, nothing of A's run, workspace or thread, and no run is made or stopped
   'specs.cloudRuns.options': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key } })),
   'specs.cloudRuns.create': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, body: { workspaceId: r.workspaceId, repositoryId: r.repoId } })),

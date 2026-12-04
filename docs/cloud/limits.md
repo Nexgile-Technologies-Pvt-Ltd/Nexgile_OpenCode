@@ -171,6 +171,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.attachments.info` (GET /api/v1/orgs/:orgId/attachments/:attachmentId/info) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.listForItem` (GET /api/v1/orgs/:orgId/work-items/:key/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.read` (GET /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.automations.acceptRunAs` (POST /api/v1/orgs/:orgId/automations/:automationId/run-as/accept) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.delete` (DELETE /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.disable` (POST /api/v1/orgs/:orgId/automations/:automationId/disable) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.enable` (POST /api/v1/orgs/:orgId/automations/:automationId/enable) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.get` (GET /api/v1/orgs/:orgId/automations/:automationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/automations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.pauseAll` (POST /api/v1/orgs/:orgId/automations/pause) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.pauseState` (GET /api/v1/orgs/:orgId/automations-pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.resumeAll` (POST /api/v1/orgs/:orgId/automations/resume) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.run` (GET /api/v1/orgs/:orgId/automation-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.runNow` (POST /api/v1/orgs/:orgId/automations/:automationId/run-now) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.runs` (GET /api/v1/orgs/:orgId/automations/:automationId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-04 |
+| `specs.automations.update` (PATCH /api/v1/orgs/:orgId/automations/:automationId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-04 |
 | `specs.checks.get` (GET /api/v1/orgs/:orgId/specs/:specId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.cloudRuns.create` (POST /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.get` (GET /api/v1/orgs/:orgId/cloud-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
@@ -645,6 +659,17 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Files of one feedback item (screenshots, logs, PDFs; not refused) | item | 5 | — | 422 `limit_reached` (`details.limit: attachments_per_feedback_item`) | SAG-05 |
 | Adding files to feedback one sent (later: someone who triages the project) | item | 1 hour after sending it | — | 403 `forbidden` | SAG-05 |
 | An outsider's name and email on a feedback item | item | 365 days (`FEEDBACK_SUBMITTER_RETENTION_DAYS`) | — | the daily `feedback.retention` job removes them; the item stays | SAG-05 |
+| Automations | spec project | 100 (`AUTOMATION_PROJECT_MAX`) | — | 422 `limit_reached` (`details.limit`: `automations_per_project`) | SAG-04 |
+| An automation's name | automation | 120 characters | — | 400 `validation_failed` naming the field | SAG-04 |
+| A cloud task's prompt, an agent job's instruction | automation | 4,000 characters | — | 400 `validation_failed` naming the field | SAG-04 |
+| A webhook's body template | automation | 16 KiB | — | 400 `validation_failed` naming the field | SAG-04 |
+| A webhook's headers, and its allowed hosts | automation | 20 and 20 | — | 400 `validation_failed` naming the field | SAG-04 |
+| A code push trigger's branch globs | automation | 20 of 100 characters | — | 400 `validation_failed` naming the field | SAG-04 |
+| Cost of one run (`maxCostUsdPerRun`) | automation | above 0, at most SAG-01's cost of one agent job | — | 400 `validation_failed` naming the field | SAG-04 |
+| Runs that start (`maxRunsPerDay`; 24 unless set) | automation | 1 to 288 | 1 day (UTC) | the run is `skipped` / `daily_limit` | SAG-04 |
+| Runs that start, all the organisation's automations together | organisation | 120 (`AUTOMATION_ORG_RUNS_PER_HOUR`) | 1 h | the run is `skipped` / `org_hourly_limit` | SAG-04 |
+| Depth of a chain of automations (work of one automation firing another) | run | 3 | — | the run is `skipped` / `loop_guard` | SAG-04 |
+| Refusals in a row (a cost limit, an action its run-as person may not take) | automation | 5 | — | the automation is paused `failing`; its creator, run-as person and the project's admins are told | SAG-04 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | Comment threads | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `threads_per_document`) | SPC-05 |
 | Comments | comment thread | 200 | — | 422 `limit_reached` (`details.limit`: `comments_per_thread`) | SPC-05 |

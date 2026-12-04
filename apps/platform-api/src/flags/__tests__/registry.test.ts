@@ -60,6 +60,10 @@ describe('the registry', () => {
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
       'specs.feedback.addAttachment': 'cloud.uploads',
+      // SAG-04: creating, turning on and running an automation (reading, editing, turning off and pausing are not)
+      'specs.automations.create': 'specs.automations',
+      'specs.automations.enable': 'specs.automations',
+      'specs.automations.runNow': 'specs.automations',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', own[id]] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

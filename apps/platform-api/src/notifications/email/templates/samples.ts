@@ -65,4 +65,20 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
+  'automations.run_as_requested': {
+    automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
+    projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',
+    projectKey: 'NEX',
+    automationName: 'Refine the design when requirements change',
+    requestedBy: '0195d8a4-6c1e-7a00-8000-0000000000f3',
+    requestedByName: 'Ada Admin',
+    reason: 'new_person',
+  },
+  'automations.paused': {
+    automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
+    projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',
+    projectKey: 'NEX',
+    automationName: 'Refine the design when requirements change',
+    reason: 'run_as_no_access',
+  },
 }

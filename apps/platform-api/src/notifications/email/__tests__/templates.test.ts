@@ -71,6 +71,14 @@ describe('every type', () => {
     // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
     for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) renderEmail(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
     renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
+    // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
+    // and each pause reason
+    for (const reason of ['new_person', 'wider_restrictions'] as const) {
+      for (const detail of ['full', 'minimal'] as const) renderEmail('automations.run_as_requested', { ...SAMPLE_PAYLOADS['automations.run_as_requested'], reason, requestedByName: null }, { ...ctx, detail })
+    }
+    for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
+      for (const detail of ['full', 'minimal'] as const) renderEmail('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
+    }
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {

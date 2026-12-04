@@ -339,6 +339,16 @@ The base tables:
   partial unique index keeps one streaming answer per chat. Chats go with their project, organisation and person; the
   daily `agent_chat.purge` removes deleted and unused ones. It also adds the first-party OAuth client
   `nexgile-specs-agent` that the internal agent tokens are issued to. Expand only.
+- `0074_automations.sql` (SAG-04) adds three tables on the tenant convention: `automations` (a spec project's cloud
+  automations: name, on or off, the trigger, the action and the restrictions as JSON checked by the handler, the
+  restrictions the run-as person agreed to, the run-as person and when they agreed, the member asked to press Take
+  over, why it is paused, refusals in a row and the next scheduled time; a webhook's secret headers are references to
+  PLT-09 secrets, never values), `automation_runs` (one row per run, also a skipped one: ids and short codes of what
+  fired it, what it was allowed, its status and result, kept 90 days) and `automation_debounce` (a document-edited
+  trigger's quiet period, per automation and document). It adds `automations_paused_at` and `automations_paused_by`
+  to `organizations` (Pause all automations). Everything goes with its project and organisation; a person's ids
+  become null when the person is deleted, after the deletion step `automations.run_as` has paused the automations
+  they ran. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

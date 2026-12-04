@@ -1,0 +1,639 @@
+/**
+ * Cloud automations (SAG-04 steps 2, 3, 6, 7 and 13): create, edit, delete, turn on and off, Take over, Run now, and
+ * the organisation's Pause all. Every change writes its `automations.*` audit row in the same transaction, with ids,
+ * types, field names and codes only (never the prompt, instruction, body template, header values or URL).
+ *
+ * Checks of a create or an edit, besides the shapes of platform-client's automations.ts (400 `validation_failed`):
+ * the cron and timezone of a schedule, a once time in the future, the repository, spec, document and theme of the
+ * project, the agent job kind (one SAG-01's registry marks automatable, else 422 `invalid_action`), the cost per run
+ * (at most SAG-01's per-job cap), the run-as member (a member of the project), the number of automations in the project
+ * (422 `limit_reached`), and the risky settings (403 `forbidden`, `risky_setting`, unless the caller is the project's
+ * Admin or Owner).
+ *
+ * `startRun` is the one way a run begins (Run now here; the triggers of M2): it works out whether the run may start
+ * (the switches, the pauses, the loop guard, the run-as person's access, the limits) and stores it `queued` with its
+ * effective permissions, or `skipped` with the reason.
+ */
+import type { OrgTx } from '@nexgile/db'
+import {
+  AUTOMATION_LIMITS,
+  type Automation,
+  type AutomationAction,
+  type AutomationEffectivePermissions,
+  type AutomationEditField,
+  type AutomationPausedReason,
+  type AutomationRestrictions,
+  type AutomationRun,
+  type AutomationSkipReason,
+  type AutomationTrigger,
+  type AutomationsPause,
+  type CreateAutomationBody,
+  type UpdateAutomationBody,
+} from '@nexgile/platform-client'
+import type { z } from 'zod'
+import type { AuditSink } from '../audit/sink.ts'
+import { ApiError } from '../http/errors.ts'
+import type { Notifier } from '../notifications/notify.ts'
+import type { Logger } from '../observability/logger.ts'
+import { agentJobKind } from '../specs/agent-jobs/service.ts'
+import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
+import { automationState, effectivePermissions, nextRunAs, nextRunTime, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
+import {
+  cancelActiveRuns,
+  countAutomationRunsSince,
+  countForCreate,
+  countOrgRunsSince,
+  deleteAutomation as deleteRow,
+  documentOfProject,
+  insertAutomation,
+  insertRun,
+  lastRuns,
+  listAutomations,
+  peopleNames,
+  projectAdmins,
+  projectKeyOf,
+  readAutomation,
+  readOrgPause,
+  repositoryOfProject,
+  saveAutomation,
+  specOfProject,
+  themeOfProject,
+  writeOrgPause,
+  type AutomationChange,
+  type AutomationRow,
+  type OrgPauseRow,
+  type RunRow,
+} from './store.ts'
+
+/** What the service writes besides the tables, and the limits it applies. */
+export interface AutomationsEnv {
+  audit: AuditSink
+  notifier: Notifier
+  now(): number
+  log: Logger
+  /** AUTOMATION_PROJECT_MAX, AUTOMATION_ORG_RUNS_PER_HOUR, AUTOMATIONS_DISABLED and SAG-01's per-job cap. */
+  limits: { projectMax: number; orgRunsPerHour: number; disabled: boolean; jobMaxCostUsd: number }
+  /** OPS-16's `specs.automations` for the organisation (false: runs are skipped `feature_disabled`). */
+  featureEnabled(orgId: string): boolean
+  /** The request of a person's change (null for a trigger). */
+  meta?: { requestId?: string | null; ip?: string | null; userAgent?: string | null }
+}
+
+const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+
+const iso = (d: Date | string): string => new Date(d).toISOString()
+
+// ── checks of a create or an edit ───────────────────────────────────────────
+
+async function checkTrigger(tx: OrgTx, env: AutomationsEnv, projectId: string, trigger: AutomationTrigger): Promise<void> {
+  switch (trigger.type) {
+    case 'schedule': {
+      const problem = scheduleProblem(trigger)
+      if (problem) throw invalid(`body.trigger.${problem.path}`, problem.message)
+      return
+    }
+    case 'once':
+      if (new Date(trigger.runAt).getTime() <= env.now()) throw invalid('body.trigger.runAt', 'must be in the future')
+      return
+    case 'code_push':
+      if (!(await repositoryOfProject(tx, projectId, trigger.repositoryId))) throw invalid('body.trigger.repositoryId', 'is not a repository connected to this project')
+      return
+    case 'work_item_created':
+      if (trigger.specId && !(await specOfProject(tx, projectId, trigger.specId))) throw invalid('body.trigger.specId', 'is not a spec of this project')
+      return
+    case 'feedback_created':
+      if (trigger.themeId && !(await themeOfProject(tx, projectId, trigger.themeId))) throw invalid('body.trigger.themeId', 'is not a feedback theme of this project')
+      return
+    default:
+      return
+  }
+}
+
+async function checkAction(tx: OrgTx, projectId: string, action: AutomationAction): Promise<void> {
+  if (action.type !== 'agent_job') return
+  if (!agentJobKind(action.kind)?.automatable) {
+    throw new ApiError('invalid_action', 'This agent job kind cannot be run by an automation.', { details: { path: 'body.action.kind', kind: action.kind } })
+  }
+  if (action.specId && !(await specOfProject(tx, projectId, action.specId))) throw invalid('body.action.specId', 'is not a spec of this project')
+  if (action.documentId) {
+    const doc = await documentOfProject(tx, projectId, action.documentId)
+    if (!doc) throw invalid('body.action.documentId', 'is not a document of this project')
+    if (action.specId && doc.specId !== action.specId) throw invalid('body.action.documentId', 'is not a document of that spec')
+  }
+}
+
+function checkRestrictions(env: AutomationsEnv, r: AutomationRestrictions): void {
+  if (r.maxCostUsdPerRun > env.limits.jobMaxCostUsd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${env.limits.jobMaxCostUsd} (the cost limit of one agent job)`)
+}
+
+/** 403 when the caller may not set the risky settings this change sets (step 13). */
+async function checkRisky(tx: OrgTx, callerId: string, projectId: string, prev: Parameters<typeof riskyChanges>[0], next: Parameters<typeof riskyChanges>[1]): Promise<void> {
+  const changes = riskyChanges(prev, next)
+  if (changes.length === 0) return
+  if (roleMayUseRiskySettings(await projectRoleOf(tx, callerId, projectId))) return
+  throw new ApiError('forbidden', 'Only an Admin or Owner of the project may set these: allow-all, pull requests, work item status, sources and webhooks.', {
+    details: { reason: 'risky_setting', settings: changes },
+  })
+}
+
+/** A member asked to run an automation must have a role on the project. */
+async function checkRunAsCandidate(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+  if (!(await projectRoleOf(tx, userId, projectId))) throw invalid('body.runAsUserId', 'is not a member of this project')
+}
+
+// ── audit and notices ─────────────────────────────────────────────────────────
+
+type AuditAction =
+  | 'automations.created'
+  | 'automations.updated'
+  | 'automations.deleted'
+  | 'automations.enabled'
+  | 'automations.disabled'
+  | 'automations.run_requested'
+  | 'automations.run_as_requested'
+  | 'automations.run_as_accepted'
+  | 'automations.paused'
+  | 'automations.resumed'
+  | 'automations.run_finished'
+
+async function audit(
+  tx: OrgTx,
+  env: AutomationsEnv,
+  action: AuditAction,
+  actor: { type: 'user'; id: string } | { type: 'system'; id: null },
+  target: { type: 'automation' | 'automation_run' | 'organization'; id: string },
+  details: Record<string, unknown>,
+): Promise<void> {
+  await env.audit.record(
+    {
+      action,
+      orgId: tx.orgId,
+      actor,
+      target,
+      outcome: 'success',
+      details: details as never,
+      requestId: env.meta?.requestId ?? null,
+      ip: env.meta?.ip ?? null,
+      userAgent: env.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+}
+
+const personActor = (userId: string) => ({ type: 'user' as const, id: userId })
+
+async function requestRunAs(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, callerId: string, request: { userId: string; reason: 'new_person' | 'wider_restrictions' }): Promise<void> {
+  await audit(tx, env, 'automations.run_as_requested', personActor(callerId), { type: 'automation', id: row.id }, {
+    project_id: row.projectId,
+    requested_user_id: request.userId,
+    reason: request.reason,
+  })
+  const projectKey = await projectKeyOf(tx, row.projectId)
+  if (!projectKey) return
+  const names = await peopleNames(tx, [callerId])
+  await env.notifier.notify(tx, {
+    type: 'automations.run_as_requested',
+    orgId: tx.orgId,
+    recipients: [request.userId],
+    payload: {
+      automationId: row.id,
+      projectId: row.projectId,
+      projectKey,
+      automationName: row.name,
+      requestedBy: callerId,
+      requestedByName: names.get(callerId)?.name ?? null,
+      reason: request.reason,
+    },
+    actorId: callerId,
+    dedupeKey: `automation-run-as:${row.id}:${request.userId}:${row.updatedAt.getTime()}`,
+  })
+}
+
+/** Pause an automation by itself (its run-as person lost access, or was refused five times) and tell the people who care. */
+export async function pauseAutomation(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, reason: AutomationPausedReason): Promise<AutomationRow> {
+  if (row.pausedReason === reason) return row
+  const saved = await saveAutomation(tx, row, { pausedReason: reason, nextRunAt: null, updatedAt: new Date(env.now()) })
+  env.log.info('Automation paused', { event: 'automations.paused', automation_id: row.id, project_id: row.projectId, reason })
+  const projectKey = await projectKeyOf(tx, row.projectId)
+  if (!projectKey) return saved
+  const recipients = [...new Set([row.createdBy, row.runAsUserId, ...(await projectAdmins(tx, row.projectId))].filter((id): id is string => id !== null))]
+  if (recipients.length > 0) {
+    await env.notifier.notify(tx, {
+      type: 'automations.paused',
+      orgId: tx.orgId,
+      recipients,
+      payload: { automationId: row.id, projectId: row.projectId, projectKey, automationName: row.name, reason },
+      dedupeKey: `automation-paused:${row.id}:${reason}:${saved.updatedAt.getTime()}`,
+    })
+  }
+  return saved
+}
+
+// ── views ────────────────────────────────────────────────────────────────────
+
+export function orgPauseJson(pause: OrgPauseRow | null, names: Map<string, { name: string | null }>): z.input<typeof AutomationsPause> {
+  if (!pause) return null
+  return { pausedAt: iso(pause.pausedAt), pausedBy: pause.pausedBy ? { userId: pause.pausedBy, name: names.get(pause.pausedBy)?.name ?? null } : null }
+}
+
+export async function orgPauseView(tx: OrgTx): Promise<{ row: OrgPauseRow | null; json: z.input<typeof AutomationsPause> }> {
+  const row = await readOrgPause(tx)
+  return { row, json: orgPauseJson(row, await peopleNames(tx, [row?.pausedBy ?? null])) }
+}
+
+const runSummaryJson = (r: RunRow) => ({ id: r.id, status: r.status, skippedReason: r.skippedReason, createdAt: iso(r.createdAt), finishedAt: r.finishedAt ? iso(r.finishedAt) : null })
+
+/** Automations as the API shows them (with names, last runs and state). */
+export async function automationsJson(tx: OrgTx, rows: readonly AutomationRow[], orgPaused: boolean): Promise<Array<z.input<typeof Automation>>> {
+  const names = await peopleNames(tx, rows.flatMap((r) => [r.runAsUserId, r.pendingRunAsUserId, r.createdBy]))
+  const last = await lastRuns(tx, rows.map((r) => r.id))
+  const person = (id: string | null) => (id ? { userId: id, name: names.get(id)?.name ?? null } : null)
+  return rows.map((r) => {
+    const lastRun = last.get(r.id)
+    return {
+      id: r.id,
+      projectId: r.projectId,
+      name: r.name,
+      enabled: r.enabled,
+      state: automationState(r, orgPaused),
+      pausedReason: r.pausedReason,
+      trigger: r.trigger,
+      action: r.action,
+      restrictions: r.restrictions,
+      acceptedRestrictions: r.acceptedRestrictions,
+      runAs: r.runAsUserId ? { userId: r.runAsUserId, name: names.get(r.runAsUserId)?.name ?? null, acceptedAt: iso(r.runAsAcceptedAt) } : null,
+      pendingRunAs: person(r.pendingRunAsUserId),
+      nextRunAt: r.nextRunAt ? iso(r.nextRunAt) : null,
+      lastRun: lastRun ? runSummaryJson(lastRun) : null,
+      createdBy: person(r.createdBy),
+      createdAt: iso(r.createdAt),
+      updatedAt: iso(r.updatedAt),
+    }
+  })
+}
+
+export async function automationJson(tx: OrgTx, row: AutomationRow, orgPaused: boolean): Promise<z.input<typeof Automation>> {
+  const [one] = await automationsJson(tx, [row], orgPaused)
+  if (!one) throw new Error('automations: no view of the row')
+  return one
+}
+
+export async function runJson(tx: OrgTx, r: RunRow): Promise<z.input<typeof AutomationRun>> {
+  const names = await peopleNames(tx, [r.requestedBy])
+  const perms = 'runAsUserId' in r.effectivePermissions ? (r.effectivePermissions as AutomationEffectivePermissions) : null
+  return {
+    id: r.id,
+    automationId: r.automationId,
+    status: r.status,
+    skippedReason: r.skippedReason,
+    triggerSummary: r.triggerSummary,
+    chainDepth: r.chainDepth,
+    effectivePermissions: perms,
+    agentJobId: r.agentJobId,
+    threadRef: r.threadRef,
+    webhookStatus: r.webhookStatus,
+    costUsd: r.costUsd,
+    errorCode: r.errorCode,
+    requestedBy: r.requestedBy ? { userId: r.requestedBy, name: names.get(r.requestedBy)?.name ?? null } : null,
+    createdAt: iso(r.createdAt),
+    startedAt: r.startedAt ? iso(r.startedAt) : null,
+    finishedAt: r.finishedAt ? iso(r.finishedAt) : null,
+  }
+}
+
+export async function listProjectAutomations(tx: OrgTx, env: AutomationsEnv, projectId: string): Promise<{ rows: AutomationRow[]; orgPaused: boolean }> {
+  const rows = await listAutomations(tx, projectId, Math.min(env.limits.projectMax, 1000))
+  return { rows, orgPaused: (await readOrgPause(tx)) !== null }
+}
+
+// ── create and edit ──────────────────────────────────────────────────────────
+
+/** 403 `feature_disabled` while the platform operator's switch is on (OPS-16's switch is the routes' gate). */
+function refuseWhileDisabled(env: AutomationsEnv): void {
+  if (env.limits.disabled) throw new ApiError('feature_disabled', 'Automations are turned off on this platform for now.', { details: { flag: 'specs.automations' } })
+}
+
+type CreateInput = z.output<typeof CreateAutomationBody>
+type UpdateInput = z.output<typeof UpdateAutomationBody>
+
+export async function createAutomation(tx: OrgTx, env: AutomationsEnv, callerId: string, projectId: string, body: CreateInput): Promise<AutomationRow> {
+  refuseWhileDisabled(env)
+  const count = await countForCreate(tx, projectId)
+  if (count === null) throw new ApiError('not_found')
+  if (count >= env.limits.projectMax) {
+    throw new ApiError('limit_reached', `This project has as many automations as it may (${env.limits.projectMax}); delete one first.`, {
+      details: { limit: 'automations_per_project', max: env.limits.projectMax },
+    })
+  }
+  await checkTrigger(tx, env, projectId, body.trigger)
+  await checkAction(tx, projectId, body.action)
+  checkRestrictions(env, body.restrictions)
+  await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
+  const asks = body.runAsUserId !== undefined && body.runAsUserId !== callerId ? body.runAsUserId : null
+  if (asks) await checkRunAsCandidate(tx, projectId, asks)
+
+  const now = new Date(env.now())
+  const row = await insertAutomation(tx, {
+    id: Bun.randomUUIDv7(),
+    projectId,
+    name: body.name,
+    enabled: body.enabled,
+    runAsUserId: callerId,
+    runAsAcceptedAt: now,
+    pendingRunAsUserId: asks,
+    trigger: body.trigger,
+    action: body.action,
+    restrictions: body.restrictions,
+    acceptedRestrictions: body.restrictions,
+    pausedReason: null,
+    nextRunAt: body.enabled ? nextRunTime(body.trigger, now) : null,
+    createdBy: callerId,
+    updatedBy: callerId,
+    createdAt: now,
+    updatedAt: now,
+  })
+  await audit(tx, env, 'automations.created', personActor(callerId), { type: 'automation', id: row.id }, {
+    project_id: projectId,
+    trigger: row.trigger.type,
+    action: row.action.type,
+    run_as_user_id: callerId,
+    enabled: row.enabled,
+  })
+  if (asks) await requestRunAs(tx, env, row, callerId, { userId: asks, reason: 'new_person' })
+  return row
+}
+
+async function lockedAutomation(tx: OrgTx, id: string): Promise<AutomationRow> {
+  const row = await readAutomation(tx, id, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  return row
+}
+
+/** Run-as states that end when someone with access takes the automation over. */
+const RUN_AS_PAUSES: ReadonlyArray<AutomationPausedReason> = ['run_as_no_access', 'run_as_left']
+
+export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string, body: UpdateInput): Promise<AutomationRow> {
+  const row = await lockedAutomation(tx, id)
+  if (body.expectedUpdatedAt !== undefined && new Date(body.expectedUpdatedAt).getTime() !== row.updatedAt.getTime()) {
+    throw new ApiError('version_conflict', 'Someone else changed this automation since you opened it; nothing was changed.', { details: { updatedAt: iso(row.updatedAt) } })
+  }
+  const fields: AutomationEditField[] = []
+  const next = { name: row.name, trigger: row.trigger, action: row.action, restrictions: row.restrictions }
+  if (body.name !== undefined && body.name !== row.name) {
+    next.name = body.name
+    fields.push('name')
+  }
+  if (body.trigger !== undefined && !sameJson(body.trigger, row.trigger)) {
+    await checkTrigger(tx, env, row.projectId, body.trigger)
+    next.trigger = body.trigger
+    fields.push('trigger')
+  }
+  if (body.action !== undefined && !sameJson(body.action, row.action)) {
+    await checkAction(tx, row.projectId, body.action)
+    next.action = body.action
+    fields.push('action')
+  }
+  if (body.restrictions !== undefined && !sameJson(body.restrictions, row.restrictions)) {
+    checkRestrictions(env, body.restrictions)
+    next.restrictions = body.restrictions
+    fields.push('restrictions')
+  }
+  await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions })
+
+  const runAsChange = body.runAsUserId !== undefined && (body.runAsUserId !== row.runAsUserId || row.pendingRunAsUserId !== null) ? body.runAsUserId : undefined
+  if (runAsChange !== undefined && runAsChange !== callerId && runAsChange !== row.runAsUserId) await checkRunAsCandidate(tx, row.projectId, runAsChange)
+  const outcome = nextRunAs(row, callerId, {
+    ...(runAsChange !== undefined ? { runAsUserId: runAsChange } : {}),
+    ...(fields.includes('restrictions') ? { restrictions: next.restrictions } : {}),
+  })
+  // `runAs` is a field the editor changed; a wider-restrictions request it caused shows as `awaiting_take_over`
+  const runAsChanged = outcome.runAsUserId !== row.runAsUserId || outcome.pendingRunAsUserId !== row.pendingRunAsUserId
+  if (runAsChange !== undefined && runAsChanged) fields.push('runAs')
+  if (fields.length === 0 && sameJson(outcome.acceptedRestrictions, row.acceptedRestrictions)) return row
+
+  const now = new Date(env.now())
+  const change: AutomationChange = {
+    name: next.name,
+    trigger: next.trigger,
+    action: next.action,
+    restrictions: outcome.restrictions,
+    acceptedRestrictions: outcome.acceptedRestrictions,
+    runAsUserId: outcome.runAsUserId,
+    pendingRunAsUserId: outcome.pendingRunAsUserId,
+    updatedBy: callerId,
+    updatedAt: now,
+  }
+  if (outcome.tookOver) {
+    change.runAsAcceptedAt = now
+    if (row.pausedReason && RUN_AS_PAUSES.includes(row.pausedReason)) change.pausedReason = null
+  }
+  const pausedAfter = 'pausedReason' in change ? change.pausedReason : row.pausedReason
+  if (fields.includes('trigger') || pausedAfter !== row.pausedReason) {
+    change.nextRunAt = row.enabled && pausedAfter === null ? nextRunTime(next.trigger, now) : null
+  }
+  const saved = await saveAutomation(tx, row, change)
+  if (fields.length > 0) {
+    await audit(tx, env, 'automations.updated', personActor(callerId), { type: 'automation', id: row.id }, {
+      project_id: row.projectId,
+      fields,
+      awaiting_take_over: saved.pendingRunAsUserId !== null,
+    })
+  }
+  if (outcome.tookOver && row.runAsUserId !== callerId) {
+    await audit(tx, env, 'automations.run_as_accepted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, previous_user_id: row.runAsUserId })
+  }
+  if (outcome.request) await requestRunAs(tx, env, saved, callerId, outcome.request)
+  return saved
+}
+
+export async function removeAutomation(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string): Promise<void> {
+  const row = await lockedAutomation(tx, id)
+  if (!(await deleteRow(tx, row.id))) throw new ApiError('not_found')
+  await audit(tx, env, 'automations.deleted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
+}
+
+/**
+ * Turn an automation on or off. Turning it on also ends an automatic pause: `failing` at once, a run-as pause only
+ * when its run-as person has access to the project again (409 `conflict`, `run_as_no_access`, otherwise: someone must
+ * take it over first). Nothing changes, and nothing is audited, when it already is as asked.
+ */
+export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string, enabled: boolean): Promise<AutomationRow> {
+  if (enabled) refuseWhileDisabled(env)
+  const row = await lockedAutomation(tx, id)
+  const now = new Date(env.now())
+  if (!enabled) {
+    if (!row.enabled) return row
+    const saved = await saveAutomation(tx, row, { enabled: false, nextRunAt: null, updatedBy: callerId, updatedAt: now })
+    await audit(tx, env, 'automations.disabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
+    return saved
+  }
+  if (row.enabled && row.pausedReason === null) return row
+  if (row.pausedReason && RUN_AS_PAUSES.includes(row.pausedReason)) {
+    const access = row.runAsUserId ? await projectRoleOf(tx, row.runAsUserId, row.projectId) : null
+    if (!access) {
+      throw new ApiError('conflict', 'The person this automation runs as has no access to the project. Ask a member to take it over first.', { details: { reason: 'run_as_no_access' } })
+    }
+  }
+  const saved = await saveAutomation(tx, row, { enabled: true, pausedReason: null, failureStreak: 0, nextRunAt: nextRunTime(row.trigger, now), updatedBy: callerId, updatedAt: now })
+  await audit(tx, env, 'automations.enabled', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, was_paused: row.pausedReason })
+  return saved
+}
+
+/** Take over: the member asked to run the automation agrees, with the restrictions as they now are. */
+export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string): Promise<AutomationRow> {
+  const row = await lockedAutomation(tx, id)
+  if (row.pendingRunAsUserId !== callerId) {
+    throw new ApiError('forbidden', 'Only the member this automation asks to run as may take it over.', { details: { reason: 'not_requested' } })
+  }
+  const now = new Date(env.now())
+  const unpause = row.pausedReason !== null && RUN_AS_PAUSES.includes(row.pausedReason)
+  const saved = await saveAutomation(tx, row, {
+    runAsUserId: callerId,
+    runAsAcceptedAt: now,
+    pendingRunAsUserId: null,
+    acceptedRestrictions: row.restrictions,
+    ...(unpause ? { pausedReason: null, nextRunAt: row.enabled ? nextRunTime(row.trigger, now) : null } : {}),
+    updatedBy: callerId,
+    updatedAt: now,
+  })
+  await audit(tx, env, 'automations.run_as_accepted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId, previous_user_id: row.runAsUserId })
+  return saved
+}
+
+// ── runs ─────────────────────────────────────────────────────────────────────
+
+export interface RunTrigger {
+  /** Ids and short codes of what fired the run (never content). */
+  summary: Record<string, string | number | boolean | null>
+  /** The chain depth of the work that fired it (0 for a person, a schedule or a push). */
+  chainDepth: number
+  /** The activity's `source_ref` (`automation:<id>` for work an automation did). */
+  sourceRef?: string | null
+  /** The person who pressed Run now. */
+  requestedBy?: string | null
+}
+
+/** The start of today in UTC (an automation's `maxRunsPerDay` counts from it). */
+const startOfUtcDay = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+
+/** Refusals that count towards `failing` (five in a row pause the automation). */
+const REFUSALS: ReadonlyArray<AutomationSkipReason> = ['quota_exceeded', 'not_permitted']
+
+/**
+ * Begin a run of `row` (locked by the caller): `skipped` with the first reason that applies, else `queued` with the
+ * effective permissions. A run-as person without access pauses the automation (`run_as_no_access`); a refusal counts
+ * towards `failing`; a run that starts resets the count.
+ */
+export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, trigger: RunTrigger): Promise<{ run: RunRow; automation: AutomationRow }> {
+  const now = new Date(env.now())
+  const manual = Boolean(trigger.requestedBy)
+  let automation = row
+  let permissions: AutomationEffectivePermissions | Record<string, never> = {}
+  let reason: AutomationSkipReason | null = null
+
+  if (env.limits.disabled || !env.featureEnabled(tx.orgId)) reason = 'feature_disabled'
+  else if (await readOrgPause(tx)) reason = 'org_paused'
+  else if (!manual && !row.enabled) reason = 'automation_disabled'
+  else if (row.pausedReason) reason = 'automation_paused'
+  else if (trigger.sourceRef === `automation:${row.id}` || trigger.chainDepth >= AUTOMATION_LIMITS.maxChainDepth) reason = 'loop_guard'
+  else if (!row.runAsUserId) reason = 'run_as_left'
+
+  if (!reason && row.runAsUserId) {
+    const role = await projectRoleOf(tx, row.runAsUserId, row.projectId)
+    permissions = effectivePermissions(row.runAsUserId, role, row.acceptedRestrictions)
+    if (!role) reason = 'run_as_no_access'
+    else if (!permitsAction(permissions, row.action)) reason = 'not_permitted'
+    else if ((await countAutomationRunsSince(tx, row.id, startOfUtcDay(now))) >= row.acceptedRestrictions.maxRunsPerDay) reason = 'daily_limit'
+    else if ((await countOrgRunsSince(tx, new Date(now.getTime() - 3_600_000))) >= env.limits.orgRunsPerHour) reason = 'org_hourly_limit'
+  }
+
+  const run = await insertRun(tx, {
+    id: Bun.randomUUIDv7(),
+    automationId: row.id,
+    triggerSummary: trigger.summary,
+    chainDepth: trigger.chainDepth,
+    effectivePermissions: permissions,
+    status: reason ? 'skipped' : 'queued',
+    skippedReason: reason,
+    requestedBy: trigger.requestedBy ?? null,
+    createdAt: now,
+  })
+
+  if (reason === 'run_as_no_access' || reason === 'run_as_left') {
+    automation = await pauseAutomation(tx, env, automation, reason)
+  } else if (reason && REFUSALS.includes(reason)) {
+    automation = await noteRefusal(tx, env, automation)
+  } else if (!reason && automation.failureStreak > 0) {
+    automation = await saveAutomation(tx, automation, { failureStreak: 0 })
+  }
+
+  if (reason) await finishedAudit(tx, env, run)
+  env.log.info(reason ? 'Automation run skipped' : 'Automation run queued', {
+    event: reason ? 'automations.run_finished' : 'automations.run_queued',
+    automation_id: row.id,
+    run_id: run.id,
+    status: run.status,
+    ...(reason ? { skipped_reason: reason } : {}),
+  })
+  return { run, automation }
+}
+
+/** One more refusal in a row; the fifth pauses the automation `failing`. */
+export async function noteRefusal(tx: OrgTx, env: AutomationsEnv, row: AutomationRow): Promise<AutomationRow> {
+  const streak = row.failureStreak + 1
+  const saved = await saveAutomation(tx, row, { failureStreak: streak })
+  return streak >= AUTOMATION_LIMITS.failuresToPause ? pauseAutomation(tx, env, saved, 'failing') : saved
+}
+
+/** The `automations.run_finished` row of a run that ended (actor `system`). */
+export async function finishedAudit(tx: OrgTx, env: AutomationsEnv, run: RunRow): Promise<void> {
+  if (run.status === 'queued' || run.status === 'running') return
+  await audit(tx, env, 'automations.run_finished', { type: 'system', id: null }, { type: 'automation_run', id: run.id }, {
+    automationId: run.automationId,
+    runId: run.id,
+    status: run.status,
+    skippedReason: run.skippedReason,
+    errorCode: run.errorCode,
+    costUsd: run.costUsd,
+  })
+}
+
+/** Run now: a person starts a run at once (also of an automation that is turned off, but not of a paused one). */
+export async function runNow(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string): Promise<RunRow> {
+  refuseWhileDisabled(env)
+  const row = await lockedAutomation(tx, id)
+  const { run } = await startRun(tx, env, row, { summary: { type: 'manual' }, chainDepth: 0, requestedBy: callerId })
+  await audit(tx, env, 'automations.run_requested', personActor(callerId), { type: 'automation_run', id: run.id }, {
+    project_id: row.projectId,
+    automation_id: row.id,
+    status: run.status,
+    skipped_reason: run.skippedReason,
+  })
+  return run
+}
+
+// ── the organisation's pause ─────────────────────────────────────────────────
+
+/**
+ * Pause all automations of the organisation: new runs are skipped `org_paused` and the runs still going are canceled
+ * (their agent jobs and cloud tasks are stopped by M3's cancel step). Pausing again changes nothing (the first time and
+ * person stay).
+ */
+export async function pauseAll(tx: OrgTx, env: AutomationsEnv, callerId: string): Promise<{ pause: OrgPauseRow; canceled: RunRow[] }> {
+  const current = await readOrgPause(tx, { forUpdate: true })
+  if (current) return { pause: current, canceled: [] }
+  const now = new Date(env.now())
+  const pause = { pausedAt: now, pausedBy: callerId }
+  await writeOrgPause(tx, pause)
+  const canceled = await cancelActiveRuns(tx, now)
+  for (const run of canceled) await finishedAudit(tx, env, run)
+  await audit(tx, env, 'automations.paused', personActor(callerId), { type: 'organization', id: tx.orgId }, { canceled_runs: canceled.length })
+  return { pause, canceled }
+}
+
+export async function resumeAll(tx: OrgTx, env: AutomationsEnv, callerId: string): Promise<void> {
+  const current = await readOrgPause(tx, { forUpdate: true })
+  if (!current) return
+  await writeOrgPause(tx, null)
+  await audit(tx, env, 'automations.resumed', personActor(callerId), { type: 'organization', id: tx.orgId }, {})
+}

@@ -1,0 +1,360 @@
+/**
+ * The tables of SAG-04 (migration 0074): `automations`, `automation_runs` and the organisation's pause columns. Every
+ * query runs in a transaction of the organisation (`OrgTx`, row-level security) and names `org_id` as well.
+ *
+ * Triggers, actions and restrictions are stored as checked by the service (the shapes of
+ * `packages/platform-client/src/automations.ts`); a run's `trigger_summary` holds ids and short codes only.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type {
+  AutomationAction,
+  AutomationEffectivePermissions,
+  AutomationPausedReason,
+  AutomationRestrictions,
+  AutomationRunStatus,
+  AutomationSkipReason,
+  AutomationTrigger,
+} from '@nexgile/platform-client'
+import { ApiError } from '../http/errors.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A PostgreSQL uuid[] literal of checked ids (Bun binds a JS array as comma text). */
+export function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('automations: not an id')
+  return `{${ids.join(',')}}`
+}
+
+export interface AutomationRow {
+  id: string
+  orgId: string
+  projectId: string
+  name: string
+  enabled: boolean
+  runAsUserId: string | null
+  runAsAcceptedAt: Date
+  pendingRunAsUserId: string | null
+  trigger: AutomationTrigger
+  action: AutomationAction
+  restrictions: AutomationRestrictions
+  acceptedRestrictions: AutomationRestrictions
+  pausedReason: AutomationPausedReason | null
+  failureStreak: number
+  nextRunAt: Date | null
+  createdBy: string | null
+  updatedBy: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+const AUTOMATION_COLUMNS = (tx: OrgTx) =>
+  tx.fragment`id, org_id as "orgId", project_id as "projectId", name, enabled, run_as_user_id as "runAsUserId",
+    run_as_accepted_at as "runAsAcceptedAt", pending_run_as_user_id as "pendingRunAsUserId", trigger, action, restrictions,
+    accepted_restrictions as "acceptedRestrictions", paused_reason as "pausedReason", failure_streak as "failureStreak",
+    next_run_at as "nextRunAt", created_by as "createdBy", updated_by as "updatedBy", created_at as "createdAt",
+    updated_at as "updatedAt"`
+
+export async function insertAutomation(tx: OrgTx, row: Omit<AutomationRow, 'orgId' | 'failureStreak'>): Promise<AutomationRow> {
+  const rows = await tx.named('automations.insert')<AutomationRow>`
+    insert into automations (id, org_id, project_id, name, enabled, run_as_user_id, run_as_accepted_at, pending_run_as_user_id,
+      trigger, action, restrictions, accepted_restrictions, paused_reason, next_run_at, created_by, updated_by, created_at, updated_at)
+    values (${row.id}, ${tx.orgId}, ${row.projectId}, ${row.name}, ${row.enabled}, ${row.runAsUserId}, ${row.runAsAcceptedAt},
+      ${row.pendingRunAsUserId}, ${row.trigger as never}::jsonb, ${row.action as never}::jsonb, ${row.restrictions as never}::jsonb,
+      ${row.acceptedRestrictions as never}::jsonb, ${row.pausedReason}, ${row.nextRunAt}, ${row.createdBy}, ${row.updatedBy},
+      ${row.createdAt}, ${row.updatedAt})
+    returning ${AUTOMATION_COLUMNS(tx)}`
+  const out = rows[0]
+  if (!out) throw new Error('automations: the insert returned no row')
+  return out
+}
+
+export async function readAutomation(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<AutomationRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = opts.forUpdate
+    ? await tx.named('automations.get_lock')<AutomationRow>`
+        select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and id = ${id} for update`
+    : await tx.named('automations.get')<AutomationRow>`
+        select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
+/** A project's automations, oldest first (at most `limit`). */
+export async function listAutomations(tx: OrgTx, projectId: string, limit: number): Promise<AutomationRow[]> {
+  return tx.named('automations.list')<AutomationRow>`
+    select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and project_id = ${projectId}
+    order by created_at, id limit ${limit}`
+}
+
+/**
+ * How many automations a project has, with the project's row locked so two creates at once cannot both pass the
+ * limit (null: no live project).
+ */
+export async function countForCreate(tx: OrgTx, projectId: string): Promise<number | null> {
+  const project = await tx.named('automations.project_lock')<{ id: string }>`
+    select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for update`
+  if (!project[0]) return null
+  const rows = await tx.named('automations.count')<{ n: number }>`
+    select count(*)::int as n from automations where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return rows[0]?.n ?? 0
+}
+
+export type AutomationChange = Partial<
+  Pick<
+    AutomationRow,
+    | 'name'
+    | 'enabled'
+    | 'runAsUserId'
+    | 'runAsAcceptedAt'
+    | 'pendingRunAsUserId'
+    | 'trigger'
+    | 'action'
+    | 'restrictions'
+    | 'acceptedRestrictions'
+    | 'pausedReason'
+    | 'failureStreak'
+    | 'nextRunAt'
+    | 'updatedBy'
+    | 'updatedAt'
+  >
+>
+
+/** Write the given columns of a row (a read-modify-write under the row's lock). */
+export async function saveAutomation(tx: OrgTx, before: AutomationRow, change: AutomationChange): Promise<AutomationRow> {
+  const r = { ...before, ...change }
+  const rows = await tx.named('automations.update')<AutomationRow>`
+    update automations set
+      name = ${r.name}, enabled = ${r.enabled}, run_as_user_id = ${r.runAsUserId}, run_as_accepted_at = ${r.runAsAcceptedAt},
+      pending_run_as_user_id = ${r.pendingRunAsUserId}, trigger = ${r.trigger as never}::jsonb, action = ${r.action as never}::jsonb,
+      restrictions = ${r.restrictions as never}::jsonb, accepted_restrictions = ${r.acceptedRestrictions as never}::jsonb,
+      paused_reason = ${r.pausedReason}, failure_streak = ${r.failureStreak}, next_run_at = ${r.nextRunAt},
+      updated_by = ${r.updatedBy}, updated_at = ${r.updatedAt}
+    where org_id = ${tx.orgId} and id = ${before.id}
+    returning ${AUTOMATION_COLUMNS(tx)}`
+  const out = rows[0]
+  if (!out) throw new ApiError('not_found')
+  return out
+}
+
+export async function deleteAutomation(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('automations.delete')<{ id: string }>`
+    delete from automations where org_id = ${tx.orgId} and id = ${id} returning id`
+  return rows.length > 0
+}
+
+// ── runs ─────────────────────────────────────────────────────────────────────
+
+export interface RunRow {
+  id: string
+  orgId: string
+  automationId: string
+  triggerSummary: Record<string, string | number | boolean | null>
+  chainDepth: number
+  /** `{}` when the run was skipped before its permissions were worked out. */
+  effectivePermissions: AutomationEffectivePermissions | Record<string, never>
+  status: AutomationRunStatus
+  skippedReason: AutomationSkipReason | null
+  agentJobId: string | null
+  threadRef: Record<string, string | number | null> | null
+  webhookStatus: number | null
+  costUsd: number | null
+  errorCode: string | null
+  requestedBy: string | null
+  createdAt: Date
+  startedAt: Date | null
+  finishedAt: Date | null
+}
+
+const RUN_COLUMNS = (tx: OrgTx) =>
+  tx.fragment`id, org_id as "orgId", automation_id as "automationId", trigger_summary as "triggerSummary", chain_depth as "chainDepth",
+    effective_permissions as "effectivePermissions", status, skipped_reason as "skippedReason", agent_job_id as "agentJobId",
+    thread_ref as "threadRef", webhook_status as "webhookStatus", cost_usd::float8 as "costUsd", error_code as "errorCode",
+    requested_by as "requestedBy", created_at as "createdAt", started_at as "startedAt", finished_at as "finishedAt"`
+
+export interface NewRun {
+  id: string
+  automationId: string
+  triggerSummary: RunRow['triggerSummary']
+  chainDepth: number
+  effectivePermissions: RunRow['effectivePermissions']
+  status: 'queued' | 'skipped'
+  skippedReason: AutomationSkipReason | null
+  requestedBy: string | null
+  createdAt: Date
+}
+
+export async function insertRun(tx: OrgTx, run: NewRun): Promise<RunRow> {
+  const finishedAt = run.status === 'skipped' ? run.createdAt : null
+  const rows = await tx.named('automations.run_insert')<RunRow>`
+    insert into automation_runs (id, org_id, automation_id, trigger_summary, chain_depth, effective_permissions, status, skipped_reason,
+      requested_by, created_at, finished_at)
+    values (${run.id}, ${tx.orgId}, ${run.automationId}, ${run.triggerSummary as never}::jsonb, ${run.chainDepth},
+      ${run.effectivePermissions as never}::jsonb, ${run.status}, ${run.skippedReason}, ${run.requestedBy}, ${run.createdAt}, ${finishedAt})
+    returning ${RUN_COLUMNS(tx)}`
+  const out = rows[0]
+  if (!out) throw new Error('automations: the run insert returned no row')
+  return out
+}
+
+export async function readRun(tx: OrgTx, id: string): Promise<RunRow | null> {
+  if (!UUID.test(id)) return null
+  const rows = await tx.named('automations.run_get')<RunRow>`
+    select ${RUN_COLUMNS(tx)} from automation_runs where org_id = ${tx.orgId} and id = ${id}`
+  return rows[0] ?? null
+}
+
+/** The position of a run in the newest-first history: its creation time in microseconds and its id. */
+interface RunCursor {
+  us: string
+  id: string
+}
+
+function encodeRunCursor(us: string, id: string): string {
+  return Buffer.from(`${us}.${id}`, 'utf8').toString('base64url')
+}
+
+function decodeRunCursor(cursor: string | undefined): RunCursor | null {
+  if (cursor === undefined) return null
+  const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
+  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  if (!m || !UUID.test(m[2] as string)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+  return { us: m[1] as string, id: (m[2] as string).toLowerCase() }
+}
+
+/** One page of an automation's runs, newest first, optionally of one status. */
+export async function listRuns(
+  tx: OrgTx,
+  automationId: string,
+  q: { limit: number; cursor?: string; status?: AutomationRunStatus },
+): Promise<{ items: RunRow[]; nextCursor: string | null }> {
+  const after = decodeRunCursor(q.cursor)
+  const rows = await tx.named('automations.runs_list')<RunRow & { us: string }>`
+    select ${RUN_COLUMNS(tx)}, (extract(epoch from created_at) * 1000000)::bigint::text as us
+    from automation_runs
+    where org_id = ${tx.orgId} and automation_id = ${automationId}
+      and (${q.status ?? null}::text is null or status = ${q.status ?? null})
+      and (${after?.us ?? null}::bigint is null
+           or (created_at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by created_at desc, id desc
+    limit ${q.limit + 1}`
+  const more = rows.length > q.limit
+  const page = rows.slice(0, q.limit)
+  const last = page[page.length - 1]
+  return { items: page.map(({ us: _us, ...r }) => r), nextCursor: more && last ? encodeRunCursor(last.us, last.id) : null }
+}
+
+/** The newest run of each automation. */
+export async function lastRuns(tx: OrgTx, automationIds: readonly string[]): Promise<Map<string, RunRow>> {
+  if (automationIds.length === 0) return new Map()
+  const rows = await tx.named('automations.last_runs')<RunRow>`
+    select distinct on (automation_id) ${RUN_COLUMNS(tx)} from automation_runs
+    where org_id = ${tx.orgId} and automation_id = any(${uuidArray(automationIds)}::uuid[])
+    order by automation_id, created_at desc, id desc`
+  return new Map(rows.map((r) => [r.automationId, r]))
+}
+
+/** Runs of an automation since `since` that were not skipped (its `maxRunsPerDay`). */
+export async function countAutomationRunsSince(tx: OrgTx, automationId: string, since: Date): Promise<number> {
+  const rows = await tx.named('automations.count_runs')<{ n: number }>`
+    select count(*)::int as n from automation_runs
+    where org_id = ${tx.orgId} and automation_id = ${automationId} and created_at >= ${since} and status <> 'skipped'`
+  return rows[0]?.n ?? 0
+}
+
+/** Runs of the organisation since `since` that were not skipped (`AUTOMATION_ORG_RUNS_PER_HOUR`). */
+export async function countOrgRunsSince(tx: OrgTx, since: Date): Promise<number> {
+  const rows = await tx.named('automations.count_org_runs')<{ n: number }>`
+    select count(*)::int as n from automation_runs where org_id = ${tx.orgId} and created_at >= ${since} and status <> 'skipped'`
+  return rows[0]?.n ?? 0
+}
+
+/** The runs still going (queued or running), canceled at `now`: what was canceled, for stopping their work. */
+export async function cancelActiveRuns(tx: OrgTx, now: Date, opts: { automationId?: string } = {}): Promise<RunRow[]> {
+  return tx.named('automations.runs_cancel')<RunRow>`
+    update automation_runs set status = 'canceled', finished_at = ${now}
+    where org_id = ${tx.orgId} and status in ('queued', 'running')
+      and (${opts.automationId ?? null}::uuid is null or automation_id = ${opts.automationId ?? null}::uuid)
+    returning ${RUN_COLUMNS(tx)}`
+}
+
+// ── the organisation's pause ─────────────────────────────────────────────────
+
+export interface OrgPauseRow {
+  pausedAt: Date
+  pausedBy: string | null
+}
+
+export async function readOrgPause(tx: OrgTx, opts: { forUpdate?: boolean } = {}): Promise<OrgPauseRow | null> {
+  const rows = opts.forUpdate
+    ? await tx.named('automations.org_pause_lock')<{ pausedAt: Date | null; pausedBy: string | null }>`
+        select automations_paused_at as "pausedAt", automations_paused_by as "pausedBy" from organizations where id = ${tx.orgId} for update`
+    : await tx.named('automations.org_pause')<{ pausedAt: Date | null; pausedBy: string | null }>`
+        select automations_paused_at as "pausedAt", automations_paused_by as "pausedBy" from organizations where id = ${tx.orgId}`
+  const row = rows[0]
+  return row?.pausedAt ? { pausedAt: row.pausedAt, pausedBy: row.pausedBy } : null
+}
+
+export async function writeOrgPause(tx: OrgTx, pause: OrgPauseRow | null): Promise<void> {
+  await tx.named('automations.org_pause_set')`
+    update organizations set automations_paused_at = ${pause?.pausedAt ?? null}, automations_paused_by = ${pause?.pausedBy ?? null}
+    where id = ${tx.orgId}`
+}
+
+// ── people and the project's parts ───────────────────────────────────────────
+
+export interface PersonName {
+  /** null for a deleted account, or a person who is no longer a member (PLT-04's `users` policy hides them). */
+  name: string | null
+}
+
+/** Display names of people (members of the organisation; others are left out). */
+export async function peopleNames(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string, PersonName>> {
+  const unique = [...new Set(ids.filter((id): id is string => id !== null && UUID.test(id)))]
+  if (unique.length === 0) return new Map()
+  const rows = await tx.named('automations.people')<{ id: string; displayName: string | null; deleted: boolean }>`
+    select u.id, u.display_name as "displayName", (u.deleted_at is not null) as deleted
+    from users u where u.id = any(${uuidArray(unique)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, { name: r.deleted ? null : r.displayName }]))
+}
+
+export async function projectKeyOf(tx: OrgTx, projectId: string): Promise<string | null> {
+  const rows = await tx.named('automations.project_key')<{ key: string }>`
+    select key from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  return rows[0]?.key ?? null
+}
+
+/** The project's Owners and Admins (members with those roles), for notices. */
+export async function projectAdmins(tx: OrgTx, projectId: string): Promise<string[]> {
+  const rows = await tx.named('automations.project_admins')<{ userId: string }>`
+    select user_id as "userId" from spec_project_members
+    where org_id = ${tx.orgId} and project_id = ${projectId} and role in ('owner', 'admin')
+    order by user_id limit 50`
+  return rows.map((r) => r.userId)
+}
+
+/** Whether a repository (a `git_repositories` id) is connected to the project. */
+export async function repositoryOfProject(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<boolean> {
+  const rows = await tx.named('automations.project_repository')<{ id: string }>`
+    select id from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} and git_repository_id = ${gitRepositoryId}`
+  return rows.length > 0
+}
+
+/** Whether a live spec belongs to the project. */
+export async function specOfProject(tx: OrgTx, projectId: string, specId: string): Promise<boolean> {
+  const rows = await tx.named('automations.project_spec')<{ id: string }>`
+    select id from specs where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${specId} and deleted_at is null`
+  return rows.length > 0
+}
+
+/** A live document of the project: its spec (null for a project document). */
+export async function documentOfProject(tx: OrgTx, projectId: string, documentId: string): Promise<{ specId: string | null } | null> {
+  const rows = await tx.named('automations.project_document')<{ specId: string | null }>`
+    select spec_id as "specId" from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${documentId} and deleted_at is null`
+  return rows[0] ?? null
+}
+
+/** Whether a feedback theme belongs to the project. */
+export async function themeOfProject(tx: OrgTx, projectId: string, themeId: string): Promise<boolean> {
+  const rows = await tx.named('automations.project_theme')<{ id: string }>`
+    select id from feedback_themes where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${themeId}`
+  return rows.length > 0
+}

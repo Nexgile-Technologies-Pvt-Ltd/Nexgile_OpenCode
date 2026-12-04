@@ -1,0 +1,346 @@
+/**
+ * Cloud automations (SAG-04): the shapes of an automation's trigger, action and restrictions, shared by platform-api
+ * (which checks every create and edit with them) and the web app's editor. The routes are in
+ * schemas/specs-automations.ts.
+ *
+ * An automation belongs to one spec project. It has one trigger, one action, a run-as person (a member who agreed to
+ * it, whose rights are checked at every run) and restrictions that only narrow what that person may do. What an
+ * automation may never do, whatever its settings: merge a pull request, approve a phase, accept its own suggestions,
+ * or act beyond its run-as person's rights.
+ *
+ * Checked here (structure and limits): every field below. Checked by platform-api, which has what it takes: the cron
+ * expression (5 fields, through croner), the timezone (an IANA name), the agent job kind (a kind SAG-01's registry marks
+ * automatable), the repository, spec and document ids (of the automation's project), and who may set the risky
+ * restrictions (`RISKY_RESTRICTIONS`).
+ */
+import { z } from 'zod'
+
+export const AUTOMATION_TRIGGER_TYPES = [
+  'schedule',
+  'once',
+  'code_push',
+  'document_created',
+  'document_edited',
+  'work_item_created',
+  'work_item_status',
+  'knowledge_file_added',
+  'feedback_created',
+] as const
+export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number]
+
+export const AUTOMATION_ACTION_TYPES = ['agent_job', 'cloud_task', 'webhook'] as const
+export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number]
+
+export const AUTOMATION_RUN_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'skipped', 'canceled'] as const
+export type AutomationRunStatus = (typeof AUTOMATION_RUN_STATUSES)[number]
+export const AUTOMATION_FINAL_RUN_STATUSES = ['succeeded', 'failed', 'skipped', 'canceled'] as const satisfies readonly AutomationRunStatus[]
+
+/**
+ * Why a run did not start (`skipped`): the run-as person lost access, a limit, the loop guard, a pause or the kill
+ * switch, the organisation's cost limit, or an action the effective permissions do not cover.
+ */
+export const AUTOMATION_SKIP_REASONS = [
+  'run_as_no_access',
+  'run_as_left',
+  'daily_limit',
+  'org_hourly_limit',
+  'loop_guard',
+  'org_paused',
+  'feature_disabled',
+  'automation_paused',
+  'automation_disabled',
+  'quota_exceeded',
+  'not_permitted',
+  'awaiting_take_over',
+] as const
+export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
+
+/** Why an automation is paused: its run-as person lost access or was deleted, or five refusals in a row. */
+export const AUTOMATION_PAUSED_REASONS = ['run_as_no_access', 'run_as_left', 'failing'] as const
+export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number]
+
+/** The fields an edit can change (the `automations.updated` audit row names them, never their values). */
+export const AUTOMATION_EDIT_FIELDS = ['name', 'trigger', 'action', 'restrictions', 'runAs'] as const
+export type AutomationEditField = (typeof AUTOMATION_EDIT_FIELDS)[number]
+
+/** A cloud task's permission mode: `safe` reads only (the thread's `chat` mode), `ask` waits on a person, `allow-all` acts. */
+export const AUTOMATION_PERMISSION_MODES = ['safe', 'ask', 'allow-all'] as const
+export type AutomationPermissionMode = (typeof AUTOMATION_PERMISSION_MODES)[number]
+
+/** The document kinds a document trigger can name (SPC-01's kinds). */
+export const AUTOMATION_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design'] as const
+
+/** Work item statuses (SPC-10's names). */
+export const AUTOMATION_WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
+
+/** SAG-04 step 13's input limits (Proposed). */
+export const AUTOMATION_LIMITS = {
+  nameChars: 120,
+  /** A cloud task's prompt and an agent job's instruction. */
+  promptChars: 4000,
+  bodyTemplateBytes: 16 * 1024,
+  webhookHosts: 20,
+  webhookHeaders: 20,
+  headerValueChars: 1024,
+  branches: 20,
+  branchChars: 100,
+  labels: 20,
+  sourceSlugs: 20,
+  maxRunsPerDay: 288,
+  defaultMaxRunsPerDay: 24,
+  defaultMaxCostUsdPerRun: 1,
+  quietMinutesMin: 5,
+  quietMinutesMax: 240,
+  defaultQuietMinutes: 10,
+  /** Automations in one project (`AUTOMATION_PROJECT_MAX`; 422 `limit_reached` past it). */
+  perProject: 100,
+  /** The deepest chain of automation-made work that still starts a run (the desktop's MAX_AUTOMATION_CHAIN_DEPTH). */
+  maxChainDepth: 3,
+  /** Refusals in a row that pause an automation (`failing`). */
+  failuresToPause: 5,
+} as const
+
+const Uuid = z.uuid()
+const NoControl = /^[^\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]*$/
+const OneLine = /^[^\r\n\u0000-\u001F\u007F]*$/
+
+const codePoints = (s: string): number => {
+  let n = 0
+  for (const _ of s) n++
+  return n
+}
+const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length
+
+/** A cron expression of 5 fields; whether croner reads it is checked by platform-api. */
+export const CronText = z
+  .string()
+  .trim()
+  .min(9)
+  .max(120)
+  .regex(OneLine, 'must be one line')
+  .refine((s) => s.split(/\s+/).length === 5, { message: 'must have 5 fields (minute hour day-of-month month day-of-week)' })
+
+/** An IANA timezone name such as `Asia/Kolkata` or `UTC`; that it exists is checked by platform-api. */
+export const TimezoneText = z.string().min(1).max(64).regex(/^[A-Za-z][A-Za-z0-9_+\-/]*$/, 'is not a timezone name')
+
+/** A branch name or glob (`main`, `release/*`). */
+export const BranchGlob = z
+  .string()
+  .min(1)
+  .max(AUTOMATION_LIMITS.branchChars)
+  .regex(/^[A-Za-z0-9._\-/*?]+$/, 'is not a branch name or glob')
+  .refine((s) => !s.startsWith('/') && !s.includes('..') && !s.startsWith('refs/'), { message: 'names a branch without refs/heads/' })
+
+const DocumentKinds = z.array(z.enum(AUTOMATION_DOCUMENT_KINDS)).min(1).max(AUTOMATION_DOCUMENT_KINDS.length)
+
+export const AutomationTrigger = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('schedule'), cron: CronText, timezone: TimezoneText }),
+  z.strictObject({ type: z.literal('once'), runAt: z.iso.datetime({ offset: true }) }),
+  z.strictObject({
+    type: z.literal('code_push'),
+    repositoryId: Uuid,
+    /** Globs matched against the pushed branch; empty means the repository's default branch. */
+    branches: z.array(BranchGlob).max(AUTOMATION_LIMITS.branches).default([]),
+  }),
+  z.strictObject({ type: z.literal('document_created'), kinds: DocumentKinds.optional() }),
+  z.strictObject({
+    type: z.literal('document_edited'),
+    kinds: DocumentKinds.optional(),
+    quietMinutes: z.number().int().min(AUTOMATION_LIMITS.quietMinutesMin).max(AUTOMATION_LIMITS.quietMinutesMax).default(AUTOMATION_LIMITS.defaultQuietMinutes),
+  }),
+  z.strictObject({
+    type: z.literal('work_item_created'),
+    specId: Uuid.optional(),
+    labels: z.array(z.string().min(1).max(64).regex(OneLine)).max(AUTOMATION_LIMITS.labels).optional(),
+  }),
+  z.strictObject({
+    type: z.literal('work_item_status'),
+    from: z.array(z.enum(AUTOMATION_WORK_ITEM_STATUSES)).min(1).max(7).optional(),
+    to: z.array(z.enum(AUTOMATION_WORK_ITEM_STATUSES)).min(1).max(7),
+  }),
+  z.strictObject({ type: z.literal('knowledge_file_added') }),
+  z.strictObject({ type: z.literal('feedback_created'), themeId: Uuid.optional() }),
+])
+export type AutomationTrigger = z.output<typeof AutomationTrigger>
+export type AutomationTriggerInput = z.input<typeof AutomationTrigger>
+
+/** An HTTP header name (RFC 9110 token, short); the ones the platform sets itself are refused. */
+const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/
+export const RESERVED_WEBHOOK_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'user-agent', 'x-nexgile-automation', 'x-nexgile-run'] as const
+
+/** A secret header names an organisation secret of PLT-09 (its name); the value is read when the run sends it. */
+export const SecretRef = z.strictObject({ secretRef: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/, 'is not a secret name') })
+
+const HeaderValue = z.string().max(AUTOMATION_LIMITS.headerValueChars).regex(OneLine, 'must be one line without control characters')
+
+/** The placeholders a body template may hold: `{{event.<name>}}` only. */
+export const BODY_TEMPLATE_PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g
+const EVENT_PLACEHOLDER = /^event\.[a-zA-Z][a-zA-Z0-9_]{0,63}$/
+
+/** The placeholders of a body template that are not `{{event.<name>}}`, in order (empty when it is fine). */
+export function badBodyPlaceholders(template: string): string[] {
+  const bad: string[] = []
+  for (const m of template.matchAll(BODY_TEMPLATE_PLACEHOLDER)) if (!EVENT_PLACEHOLDER.test(m[1]!)) bad.push(m[0])
+  return bad
+}
+
+export const WebhookUrl = z
+  .string()
+  .max(2048)
+  .refine(
+    (s) => {
+      try {
+        const u = new URL(s)
+        return u.protocol === 'https:' && !u.username && !u.password && u.hostname.length > 0
+      } catch {
+        return false
+      }
+    },
+    { message: 'must be an https:// address without a user name or password' },
+  )
+
+export const AutomationAction = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('agent_job'),
+    /** `refine`, or another kind SAG-01's registry marks automatable (`analyze_requirements`, `check_against_code`). */
+    kind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'is not an agent job kind'),
+    target: z.enum(['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure']).optional(),
+    specId: Uuid.optional(),
+    documentId: Uuid.optional(),
+    instruction: z
+      .string()
+      .max(AUTOMATION_LIMITS.promptChars * 2)
+      .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.promptChars, { message: `must be at most ${AUTOMATION_LIMITS.promptChars} characters` })
+      .regex(NoControl, 'holds control characters')
+      .optional(),
+  }),
+  z.strictObject({
+    type: z.literal('cloud_task'),
+    prompt: z
+      .string()
+      .min(1)
+      .max(AUTOMATION_LIMITS.promptChars * 2)
+      .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.promptChars, { message: `must be at most ${AUTOMATION_LIMITS.promptChars} characters` })
+      .regex(NoControl, 'holds control characters'),
+    /** Run on the work item that fired the trigger (work item triggers only). */
+    useTriggerWorkItem: z.boolean().default(false),
+  }),
+  z.strictObject({
+    type: z.literal('webhook'),
+    url: WebhookUrl,
+    method: z.enum(['POST', 'PUT']).default('POST'),
+    headers: z
+      .record(z.string().regex(HEADER_NAME, 'is not a header name'), z.union([HeaderValue, SecretRef]))
+      .default({})
+      .refine((h) => Object.keys(h).length <= AUTOMATION_LIMITS.webhookHeaders, { message: `at most ${AUTOMATION_LIMITS.webhookHeaders} headers` })
+      .refine((h) => Object.keys(h).every((name) => !(RESERVED_WEBHOOK_HEADERS as readonly string[]).includes(name.toLowerCase())), {
+        message: `may not set ${RESERVED_WEBHOOK_HEADERS.join(', ')}`,
+      })
+      .refine((h) => new Set(Object.keys(h).map((n) => n.toLowerCase())).size === Object.keys(h).length, { message: 'names a header twice' }),
+    bodyTemplate: z
+      .string()
+      .max(AUTOMATION_LIMITS.bodyTemplateBytes)
+      .refine((s) => utf8Bytes(s) <= AUTOMATION_LIMITS.bodyTemplateBytes, { message: `must be at most ${AUTOMATION_LIMITS.bodyTemplateBytes} bytes` })
+      .refine((s) => badBodyPlaceholders(s).length === 0, { message: 'may hold {{event.<name>}} placeholders only' })
+      .default(''),
+  }),
+])
+export type AutomationAction = z.output<typeof AutomationAction>
+export type AutomationActionInput = z.input<typeof AutomationAction>
+
+/** An exact host name (no scheme, port or path), lower case. */
+export const HostName = z
+  .string()
+  .min(1)
+  .max(253)
+  .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/, 'must be an exact host name in lower case, such as hooks.example.com')
+
+export const AutomationRestrictions = z.strictObject({
+  /** At most SAG-01's per-job cap (checked by platform-api). */
+  maxCostUsdPerRun: z.number().gt(0).max(1000).default(AUTOMATION_LIMITS.defaultMaxCostUsdPerRun),
+  maxRunsPerDay: z.number().int().min(1).max(AUTOMATION_LIMITS.maxRunsPerDay).default(AUTOMATION_LIMITS.defaultMaxRunsPerDay),
+  cloudTaskPermissionMode: z.enum(AUTOMATION_PERMISSION_MODES).default('safe'),
+  mayChangeWorkItemStatus: z.boolean().default(false),
+  mayOpenPullRequests: z.boolean().default(false),
+  webhookAllowedHosts: z
+    .array(HostName)
+    .max(AUTOMATION_LIMITS.webhookHosts)
+    .default([])
+    .refine((h) => new Set(h).size === h.length, { message: 'names a host twice' }),
+  allowedSourceSlugs: z
+    .array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'is not a source slug'))
+    .max(AUTOMATION_LIMITS.sourceSlugs)
+    .default([])
+    .refine((s) => new Set(s).size === s.length, { message: 'names a source twice' }),
+})
+export type AutomationRestrictions = z.output<typeof AutomationRestrictions>
+export type AutomationRestrictionsInput = z.input<typeof AutomationRestrictions>
+
+/** The defaults, as a new automation gets them. */
+export const DEFAULT_AUTOMATION_RESTRICTIONS: AutomationRestrictions = AutomationRestrictions.parse({})
+
+/**
+ * The settings that let an unattended run act beyond a draft (step 13): they need a project Admin (or an organisation
+ * owner or admin), and widening one on an existing automation needs its run-as person to press Take over again.
+ */
+export const RISKY_RESTRICTIONS = ['cloudTaskPermissionMode', 'mayOpenPullRequests', 'mayChangeWorkItemStatus', 'allowedSourceSlugs', 'webhookAllowedHosts'] as const
+export type RiskySetting = (typeof RISKY_RESTRICTIONS)[number] | 'webhook_action'
+
+const MODE_RANK: Record<AutomationPermissionMode, number> = { safe: 0, ask: 1, 'allow-all': 2 }
+
+/** The risky settings an automation uses (what only a project Admin may set). */
+export function riskySettings(action: Pick<AutomationAction, 'type'>, r: AutomationRestrictions): RiskySetting[] {
+  const out: RiskySetting[] = []
+  if (r.cloudTaskPermissionMode === 'allow-all') out.push('cloudTaskPermissionMode')
+  if (r.mayOpenPullRequests) out.push('mayOpenPullRequests')
+  if (r.mayChangeWorkItemStatus) out.push('mayChangeWorkItemStatus')
+  if (r.allowedSourceSlugs.length > 0) out.push('allowedSourceSlugs')
+  if (action.type === 'webhook') out.push('webhook_action')
+  return out
+}
+
+/**
+ * The restrictions of `next` that allow more than `accepted` in a risky way: a more permissive mode, a permission
+ * turned on, or a source or host added. Empty when `next` only narrows or keeps them. Cost and run limits are not
+ * risky: they are capped by the organisation's own limits.
+ */
+export function riskyWidenings(accepted: AutomationRestrictions, next: AutomationRestrictions): Array<(typeof RISKY_RESTRICTIONS)[number]> {
+  const out: Array<(typeof RISKY_RESTRICTIONS)[number]> = []
+  if (MODE_RANK[next.cloudTaskPermissionMode] > MODE_RANK[accepted.cloudTaskPermissionMode]) out.push('cloudTaskPermissionMode')
+  if (next.mayOpenPullRequests && !accepted.mayOpenPullRequests) out.push('mayOpenPullRequests')
+  if (next.mayChangeWorkItemStatus && !accepted.mayChangeWorkItemStatus) out.push('mayChangeWorkItemStatus')
+  if (next.allowedSourceSlugs.some((s) => !accepted.allowedSourceSlugs.includes(s))) out.push('allowedSourceSlugs')
+  if (next.webhookAllowedHosts.some((h) => !accepted.webhookAllowedHosts.includes(h))) out.push('webhookAllowedHosts')
+  return out
+}
+
+/**
+ * What runs use while a widening waits for Take over: `next` where it narrows, `accepted` where it would widen, so a
+ * change never gives a run more than its run-as person agreed to.
+ */
+export function narrowestRestrictions(accepted: AutomationRestrictions, next: AutomationRestrictions): AutomationRestrictions {
+  const mode = MODE_RANK[next.cloudTaskPermissionMode] <= MODE_RANK[accepted.cloudTaskPermissionMode] ? next.cloudTaskPermissionMode : accepted.cloudTaskPermissionMode
+  return {
+    maxCostUsdPerRun: next.maxCostUsdPerRun,
+    maxRunsPerDay: next.maxRunsPerDay,
+    cloudTaskPermissionMode: mode,
+    mayChangeWorkItemStatus: next.mayChangeWorkItemStatus && accepted.mayChangeWorkItemStatus,
+    mayOpenPullRequests: next.mayOpenPullRequests && accepted.mayOpenPullRequests,
+    webhookAllowedHosts: next.webhookAllowedHosts.filter((h) => accepted.webhookAllowedHosts.includes(h)),
+    allowedSourceSlugs: next.allowedSourceSlugs.filter((s) => accepted.allowedSourceSlugs.includes(s)),
+  }
+}
+
+/** The host of a webhook action's URL, lower case (for the allow-list). */
+export function webhookHost(url: string): string {
+  return new URL(url).hostname.toLowerCase()
+}
+
+/** The name of an automation: one line, 1 to 120 characters. */
+export const AutomationName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(AUTOMATION_LIMITS.nameChars * 2)
+  .refine((s) => codePoints(s) <= AUTOMATION_LIMITS.nameChars, { message: `must be at most ${AUTOMATION_LIMITS.nameChars} characters` })
+  .regex(OneLine, 'must be one line')

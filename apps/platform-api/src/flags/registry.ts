@@ -213,7 +213,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: 'SAG-04 (checks isEnabled when it lands)',
+    gates: { routes: ['specs.automations.create', 'specs.automations.enable', 'specs.automations.runNow'] },
+    enforcedIn: 'automations/ (every run checks isEnabled before it starts and is skipped `feature_disabled`; the runs still going are cancelled)',
   },
   {
     key: 'specs.pr_sync',

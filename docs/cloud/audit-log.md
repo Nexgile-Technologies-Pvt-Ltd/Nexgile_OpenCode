@@ -509,4 +509,15 @@ audit rows until retention or OPS-07 removes them.
 | `ai_connection.deleted` | `org_ai_connection` | `slug` |  | An admin deleted a shared AI connection; runners remove it from their workspaces at their next heartbeat. |
 | `ai_connection.delivered` | `workspace` | `runner_instance_id`, `version`, `connection_ids`, `count` |  | A workspace's runner received the organisation's AI settings with the keys of these connections (once per runner instance and version). |
 | `ai_policy.updated` | `organization` | `changed`, `allowed_models`, `allowed_mcp_servers`, `default_permission_mode`, `allow_workspace_connections`, `default_connection_slug` |  | An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values. |
+| `automations.created` | `automation` | `project_id`, `trigger`, `action`, `run_as_user_id`, `enabled` |  | A person created an automation in a spec project: its trigger and action types and the person it runs as. |
+| `automations.updated` | `automation` | `project_id`, `fields`, `awaiting_take_over` |  | A person changed an automation: the names of the fields that changed, and whether a new run-as person or wider restrictions now wait for Take over (never the prompt, body template, headers or URL). |
+| `automations.deleted` | `automation` | `project_id` |  | A person deleted an automation; its run history went with it. |
+| `automations.enabled` | `automation` | `project_id`, `was_paused` |  | A person turned an automation on (which also ends an automatic pause, named here). |
+| `automations.disabled` | `automation` | `project_id` |  | A person turned an automation off: its triggers start no runs until it is turned on. |
+| `automations.run_requested` | `automation_run` | `project_id`, `automation_id`, `status`, `skipped_reason` |  | A person pressed Run now on an automation: the run it made, queued or skipped with its reason. |
+| `automations.run_as_requested` | `automation` | `project_id`, `requested_user_id`, `reason` |  | A person asked a member to run an automation as themselves, or the run-as person to agree to wider restrictions; nothing changes until that member presses Take over. |
+| `automations.run_as_accepted` | `automation` | `project_id`, `previous_user_id` |  | A member pressed Take over: the automation now runs as them, with the restrictions they agreed to. |
+| `automations.paused` | `organization` | `canceled_runs` |  | An owner or admin pressed Pause all automations: new runs are skipped and the runs still going were canceled. |
+| `automations.resumed` | `organization` | (none) |  | An owner or admin pressed Resume: the organisation's automations run again on their next trigger. |
+| `automations.run_finished` | `automation_run` | `automationId`, `runId`, `status`, `skippedReason`, `errorCode`, `costUsd` |  | An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost. |
 <!-- catalogue:end -->

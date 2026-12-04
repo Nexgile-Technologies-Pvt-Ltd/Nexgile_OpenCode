@@ -21,6 +21,7 @@ import {
   AI_POLICY_LIST_MAX,
   APPROVAL_LIMITS,
   ATTACHMENT_LIMITS,
+  AUTOMATION_LIMITS,
   COMMENT_LIMITS,
   EGRESS_MAX_HOSTS,
   FEEDBACK_ATTACHMENT_LIMITS,
@@ -163,6 +164,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
   ['specs.themeProposals.*', 'SAG-05'],
+  ['specs.automations.*', 'SAG-04'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -646,6 +648,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...cloudRunRows(c),
       ...knowledgeRows(c),
       ...feedbackRows(c),
+      ...automationRows(c),
       { what: 'Comments written (new threads and replies)', key: 'person', limit: num(COMMENT_LIMITS.perMinute), window: '1 min', over: RATE_LIMITED, owner: 'SPC-05' },
       { what: 'Comment threads', key: 'document', limit: num(COMMENT_LIMITS.threadsPerDocument), window: '—', over: reached('threads_per_document'), owner: 'SPC-05' },
       { what: 'Comments', key: 'comment thread', limit: num(COMMENT_LIMITS.commentsPerThread), window: '—', over: reached('comments_per_thread'), owner: 'SPC-05' },
@@ -842,6 +845,43 @@ function feedbackRows(c: PlatformConfig): Limit[] {
       owner: 'SAG-05',
       variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
     },
+  ]
+}
+
+/** SAG-04's automations: how many a project has, what one may ask for, and the runs of an automation and of an organisation. */
+function automationRows(c: PlatformConfig): Limit[] {
+  const a = c.automations
+  const L = AUTOMATION_LIMITS
+  const invalid = '400 `validation_failed` naming the field'
+  const skipped = (reason: string) => `the run is \`skipped\` / ${code(reason)}`
+  return [
+    {
+      what: 'Automations',
+      key: 'spec project',
+      limit: withVariable(num(a.projectMax), 'AUTOMATION_PROJECT_MAX'),
+      window: '—',
+      over: '422 `limit_reached` (`details.limit`: `automations_per_project`)',
+      owner: 'SAG-04',
+      variables: ['AUTOMATION_PROJECT_MAX'],
+    },
+    { what: "An automation's name", key: 'automation', limit: `${num(L.nameChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A cloud task's prompt, an agent job's instruction", key: 'automation', limit: `${num(L.promptChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A webhook's body template", key: 'automation', limit: bytes(L.bodyTemplateBytes), window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A webhook's headers, and its allowed hosts", key: 'automation', limit: `${num(L.webhookHeaders)} and ${num(L.webhookHosts)}`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: "A code push trigger's branch globs", key: 'automation', limit: `${num(L.branches)} of ${num(L.branchChars)} characters`, window: '—', over: invalid, owner: 'SAG-04' },
+    { what: 'Cost of one run (`maxCostUsdPerRun`)', key: 'automation', limit: "above 0, at most SAG-01's cost of one agent job", window: '—', over: invalid, owner: 'SAG-04' },
+    { what: 'Runs that start (`maxRunsPerDay`; 24 unless set)', key: 'automation', limit: `1 to ${num(L.maxRunsPerDay)}`, window: '1 day (UTC)', over: skipped('daily_limit'), owner: 'SAG-04' },
+    {
+      what: "Runs that start, all the organisation's automations together",
+      key: 'organisation',
+      limit: withVariable(num(a.orgRunsPerHour), 'AUTOMATION_ORG_RUNS_PER_HOUR'),
+      window: '1 h',
+      over: skipped('org_hourly_limit'),
+      owner: 'SAG-04',
+      variables: ['AUTOMATION_ORG_RUNS_PER_HOUR'],
+    },
+    { what: 'Depth of a chain of automations (work of one automation firing another)', key: 'run', limit: `${num(L.maxChainDepth)}`, window: '—', over: skipped('loop_guard'), owner: 'SAG-04' },
+    { what: 'Refusals in a row (a cost limit, an action its run-as person may not take)', key: 'automation', limit: num(L.failuresToPause), window: '—', over: 'the automation is paused `failing`; its creator, run-as person and the project\'s admins are told', owner: 'SAG-04' },
   ]
 }
 

@@ -133,6 +133,8 @@ interface DocumentJobContext {
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
   return {
     kind,
+    // SAG-04: an automation may refine a document; drafting one stays a person's choice
+    automatable: kind === 'refine',
 
     async authorize(tx, actor, input: CreateAgentJobInput, env) {
       if (!input.target) throw invalid('body.target', 'is required')

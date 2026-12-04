@@ -27,6 +27,13 @@ import {
   AI_PROVIDER_TYPES,
   AI_WORKSPACE_SCOPES,
   AuditExportFilters as AuditExportFiltersSchema,
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_EDIT_FIELDS,
+  AUTOMATION_FINAL_RUN_STATUSES,
+  AUTOMATION_PAUSED_REASONS,
+  AUTOMATION_RUN_STATUSES,
+  AUTOMATION_SKIP_REASONS,
+  AUTOMATION_TRIGGER_TYPES,
   CLOUD_RUN_MODES,
   CLOUD_RUN_STATUSES,
   FEEDBACK_LINK_FROM_KINDS,
@@ -2208,6 +2215,83 @@ export const AUDIT_ACTIONS = {
     }),
     description: "An admin changed the organisation's AI policies for cloud workspaces: the keys that changed and their new values.",
     sample: { changed: ['allowed_models', 'allow_workspace_connections'], allowed_models: ['gpt-4.1*'], allow_workspace_connections: false },
+  },
+  // SAG-04: cloud automations (docs/specs/automations.md). Ids, types, field names, states and codes; never the prompt,
+  // instruction, body template, header values or the webhook URL.
+  'automations.created': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, trigger: z.enum(AUTOMATION_TRIGGER_TYPES), action: z.enum(AUTOMATION_ACTION_TYPES), run_as_user_id: Uuid, enabled: z.boolean() }),
+    description: 'A person created an automation in a spec project: its trigger and action types and the person it runs as.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', trigger: 'schedule', action: 'webhook', run_as_user_id: '01a2273d-97a2-7000-9e62-918f72541c91', enabled: true },
+  },
+  'automations.updated': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(AUTOMATION_EDIT_FIELDS)).min(1).max(AUTOMATION_EDIT_FIELDS.length), awaiting_take_over: z.boolean() }),
+    description:
+      'A person changed an automation: the names of the fields that changed, and whether a new run-as person or wider restrictions now wait for Take over (never the prompt, body template, headers or URL).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['name', 'restrictions'], awaiting_take_over: true },
+  },
+  'automations.deleted': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A person deleted an automation; its run history went with it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'automations.enabled': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, was_paused: z.enum(AUTOMATION_PAUSED_REASONS).nullable() }),
+    description: 'A person turned an automation on (which also ends an automatic pause, named here).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', was_paused: null },
+  },
+  'automations.disabled': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A person turned an automation off: its triggers start no runs until it is turned on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'automations.run_requested': {
+    targetType: 'automation_run',
+    details: z.strictObject({ project_id: Uuid, automation_id: Uuid, status: z.enum(AUTOMATION_RUN_STATUSES), skipped_reason: z.enum(AUTOMATION_SKIP_REASONS).nullable() }),
+    description: 'A person pressed Run now on an automation: the run it made, queued or skipped with its reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', automation_id: '01a2273d-97a2-7000-9e62-918f72541c92', status: 'queued', skipped_reason: null },
+  },
+  'automations.run_as_requested': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, requested_user_id: Uuid, reason: z.enum(['new_person', 'wider_restrictions']) }),
+    description:
+      'A person asked a member to run an automation as themselves, or the run-as person to agree to wider restrictions; nothing changes until that member presses Take over.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', requested_user_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'new_person' },
+  },
+  'automations.run_as_accepted': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, previous_user_id: Uuid.nullable() }),
+    description: 'A member pressed Take over: the automation now runs as them, with the restrictions they agreed to.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', previous_user_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'automations.paused': {
+    targetType: ORG,
+    details: z.strictObject({ canceled_runs: Count }),
+    description: "An owner or admin pressed Pause all automations: new runs are skipped and the runs still going were canceled.",
+    sample: { canceled_runs: 2 },
+  },
+  'automations.resumed': {
+    targetType: ORG,
+    details: z.strictObject({}),
+    description: "An owner or admin pressed Resume: the organisation's automations run again on their next trigger.",
+    sample: {},
+  },
+  'automations.run_finished': {
+    targetType: 'automation_run',
+    details: z.strictObject({
+      automationId: Uuid,
+      runId: Uuid,
+      status: z.enum(AUTOMATION_FINAL_RUN_STATUSES),
+      skippedReason: z.enum(AUTOMATION_SKIP_REASONS).nullable(),
+      errorCode: Code.nullable(),
+      costUsd: z.number().min(0).max(1_000_000).nullable(),
+    }),
+    description: 'An automation run ended (actor `system`): succeeded, failed with its error code, skipped with its reason, or canceled; and what it cost.',
+    sample: { automationId: '01a2273d-97a2-7000-9e62-918f72541c92', runId: '01a2273d-97a2-7000-9e62-918f72541c94', status: 'skipped', skippedReason: 'daily_limit', errorCode: null, costUsd: null },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

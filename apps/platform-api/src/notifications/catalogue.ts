@@ -360,6 +360,41 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
+  // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the
+  // automation's name and who asked; never its prompt, body template or URL. To that member, while they may read the
+  // project's automations.
+  'automations.run_as_requested': {
+    category: 'specs',
+    owner: 'SAG-04',
+    payload: z.strictObject({
+      automationId: Id,
+      projectId: Id,
+      projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+      automationName: Display,
+      requestedBy: Id,
+      requestedByName: Display.nullable(),
+      reason: z.enum(['new_person', 'wider_restrictions']),
+    }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'automations.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'automation_project', id: p.projectId, orgId }) },
+  },
+  // SAG-04: an automation was paused because its run-as person lost access to the project (`run_as_no_access`) or their
+  // account was deleted (`run_as_left`), or after five refusals in a row (`failing`). To its creator, its run-as person
+  // and the project's Owners and Admins, chosen by the automation module (a run-as person who lost access is told too,
+  // so no resource check). Ids, the project's key and the automation's name only.
+  'automations.paused': {
+    category: 'specs',
+    owner: 'SAG-04',
+    payload: z.strictObject({
+      automationId: Id,
+      projectId: Id,
+      projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+      automationName: Display,
+      reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
+    }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

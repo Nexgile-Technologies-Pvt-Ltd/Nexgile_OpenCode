@@ -30,6 +30,7 @@ import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.t
 import { registerKnowledgeResolvers } from '../../src/knowledge/authz.ts'
 import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
+import { registerAutomationResolvers } from '../../src/automations/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
 import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
@@ -126,6 +127,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   // SAG-06: the spec_drift_check resolver
   registerDriftResolver(workspaces.grants)
   registerFeedbackResolvers(workspaces.grants)
+  // SAG-04: a project's automations, an automation and a run
+  registerAutomationResolvers(workspaces.grants)
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
   // SPC-10: the spec_work_item resolver

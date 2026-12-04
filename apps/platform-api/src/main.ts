@@ -99,7 +99,9 @@ import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
+import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
+import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
@@ -288,6 +290,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerKnowledgeResolvers()
   // SAG-05: a project's feedback, an item, a theme and a link resolve to feedback.read, feedback.triage and feedback.submit
   registerFeedbackResolvers()
+  // SAG-04: a project's automations, an automation and a run resolve to automations.read and automations.manage
+  registerAutomationResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
@@ -551,6 +555,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAgentChatDeletionStep()
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
+    registerAutomationExportParts()
+    registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
