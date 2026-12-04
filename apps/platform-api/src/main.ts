@@ -92,6 +92,8 @@ import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
+import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
+import { agentChatEgressHosts, registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs } from './specs/agent-jobs/service.ts'
@@ -142,7 +144,7 @@ import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
-import { registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 
 export interface StartedPlatform {
@@ -423,6 +425,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
+    // SAG-09: Ask the agent turns on the project's agent runner, held by the instance that stored them (turns.ts); the
+    // runner reaches the Specs MCP address (SPECS_AGENT_MCP_URL) from specs_agent workspaces only
+    configureAgentChat(
+      withAgentChatTurns(agentChatEnvOf(deps), {
+        runnerCalls: deps.runnerCalls,
+        runners: deps.runners,
+        toolFlag: (key, ctx) => deps.flags.isEnabled(key, ctx),
+        mcpUrl: config.specsAgent.mcpUrl,
+      }),
+    )
+    deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
+    const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => agentChatEgressHosts(config.specsAgent.mcpUrl))
+    deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => removeChatEgress())
     // HND-02: cloud runs (created by the API, dispatched by the worker, moved by the runner's events)
     configureHandoff(handoffEnvOf(deps))
     // SPC-05: after each new revision, comment threads whose text is gone are marked orphaned (where the rooms are)
@@ -551,6 +566,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;
     // they are part of their owner's personal export only, and go with their owner's account (`agent_chat.person`)
     registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays })
+    // SAG-09: an answer still streaming two minutes after its turn's timeout ends `failed` / `lost`
+    registerAgentChatTurnJobs(registry)
     registerAgentChatExportPart()
     registerAgentChatDeletionStep()
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals

@@ -1,0 +1,519 @@
+/**
+ * SAG-09 step 3: the runner side of Ask the agent (`specs:agentChatSend`, `specs:agentChatCancel`,
+ * `specs:agentChatEvent`) against a session manager double, with real source folders, credentials and Git:
+ *
+ * - the chat's one MCP source (config, read-only `permissions.json`, the token as its bearer credential), the session
+ *   that sees only it, in Explore mode, and Explore mode refusing a write tool of that source;
+ * - the tools not reachable (probe fails, or no `mcp`): no source, `promptWithoutTools`, `toolsUnreachable`;
+ * - streaming: the main agent's text in deltas, sub-agents' left out, a paragraph after a tool call, only to the caller;
+ * - follow-ups in the kept session (the new token replaces the old one), the session replaced when the tools changed,
+ *   idle cleanup removing the session, the source and the credential, leftovers of a restarted runner removed;
+ * - cost (per turn), timeout and cancel stops, a failed turn, duplicate and concurrent sends, commits of real Git
+ *   checkouts, and logs that carry no prompt, token or answer.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { execFileSync } from 'child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { basename, join } from 'path'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { PushTarget } from '@nexgile/shared/protocol'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { getCredentialManager } from '@nexgile/shared/credentials'
+import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
+import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
+import { specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
+
+const WORKSPACE_ID = 'ws-sag09-test'
+const MCP_URL = 'https://platform.example.test/mcp'
+/** Made-up tokens, built from parts so the repository holds no token-shaped string. */
+const TOKEN_1 = ['nxa', 'chat', 'first', 'token', '0123456789'].join('_')
+const TOKEN_2 = ['nxa', 'chat', 'second', 'token', '0123456789'].join('_')
+const PROMPT = 'Instructions and the question. SECRET-PROMPT-TEXT'
+const PROMPT_NO_TOOLS = 'Instructions without tools. SECRET-NOTOOLS-TEXT'
+const FOLLOW_UP = 'And the second question? SECRET-FOLLOWUP-TEXT'
+const REPLY = 'The answer [doc:0193a000-0000-7000-8000-0000000000d1#sign-in]. SECRET-REPLY-TEXT'
+const configFile = join(CONFIG_DIR, 'config.json')
+let savedConfig: string | null = null
+let root: string
+let checkouts: string
+let chatN = 0
+
+/** A fresh chat id and answer id per test (UUIDv7-like). */
+function ids() {
+  chatN++
+  const n = chatN.toString(16).padStart(12, '0')
+  return { chatId: `0193a000-0000-7000-8000-${n}`, messageId: `0193a000-0000-7000-9000-${n}`, messageId2: `0193a000-0000-7000-a000-${n}` }
+}
+
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string }
+type Activity = (event?: unknown) => void
+
+interface FakeTurn {
+  id: string
+  message: string
+  setUsage(u: Partial<{ inputTokens: number; outputTokens: number; costUsd: number }>): void
+  activity(event: Record<string, unknown>): void
+  finish(finalText?: string): void
+  fail(): void
+}
+
+/** A session manager double: each sendMessage runs `turn`, which decides when and how the turn ends. */
+function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
+  const created: Array<{ workspaceId: string; options: Record<string, unknown>; internal: unknown }> = []
+  const sent: Array<{ id: string; message: string }> = []
+  const canceled: string[] = []
+  const deleted: string[] = []
+  const listeners = new Set<(e: Completion) => void>()
+  const activity = new Map<string, Set<Activity>>()
+  const usage = new Map<string, { inputTokens: number; outputTokens: number; costUsd: number }>()
+  let n = 0
+  const complete = (e: Completion) => { for (const l of [...listeners]) l(e) }
+  const manager = {
+    async createSession(workspaceId: string, options: Record<string, unknown>, internal: unknown) {
+      created.push({ workspaceId, options, internal })
+      const id = `s${++n}`
+      usage.set(id, { inputTokens: 0, outputTokens: 0, costUsd: 0 })
+      return { id }
+    },
+    async sendMessage(id: string, message: string) {
+      sent.push({ id, message })
+      await turn({
+        id,
+        message,
+        setUsage: (u) => usage.set(id, { ...usage.get(id)!, ...u }),
+        activity: (e) => { for (const l of [...(activity.get(id) ?? [])]) l(e) },
+        finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
+        fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+      })
+    },
+    async cancelProcessing(id: string) {
+      canceled.push(id)
+      setTimeout(() => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'interrupted' }), 5)
+    },
+    async deleteSession(id: string) { deleted.push(id) },
+    getSessionSnapshot(id: string) {
+      const u = usage.get(id)
+      return u ? { id, model: 'deepseek-chat', tokenUsage: { ...u, totalTokens: u.inputTokens + u.outputTokens, contextTokens: 0 } } : null
+    },
+    onSessionComplete(l: (e: Completion) => void) { listeners.add(l); return () => listeners.delete(l) },
+    onSessionActivity(id: string, l: Activity) {
+      const set = activity.get(id) ?? new Set<Activity>()
+      set.add(l)
+      activity.set(id, set)
+      return () => set.delete(l)
+    },
+  }
+  return { manager: manager as unknown as HandlerDeps['sessionManager'], created, sent, canceled, deleted }
+}
+
+interface HarnessOptions {
+  probe?: McpProbe
+  pollMs?: number
+  readCommit?: (folder: string) => Promise<string | null>
+}
+
+function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOptions = {}) {
+  const sessions = fakeSessions(turn)
+  const handlers = new Map<string, HandlerFn>()
+  const pushes: Array<{ channel: string; target: PushTarget; args: unknown[] }> = []
+  const logs: string[] = []
+  const probes: Array<{ url: string; token: string }> = []
+  const server: RpcServer = {
+    handle(channel, handler) { handlers.set(channel, handler) },
+    push(channel, target, ...args) { pushes.push({ channel, target, args }) },
+    async invokeClient() { return undefined },
+    hasClientCapability() { return false },
+    findClientsWithCapability() { return [] },
+  }
+  const log = (...a: unknown[]) => { logs.push(a.map(String).join(' ')) }
+  const deps = {
+    sessionManager: sessions.manager,
+    oauthFlowStore: {} as HandlerDeps['oauthFlowStore'],
+    platform: {
+      appRootPath: '/', resourcesPath: '/', isPackaged: false, appVersion: '0.0.0-test', isDebugMode: true,
+      logger: { info: log, warn: log, error: log, debug: log },
+      imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') },
+    },
+  } as HandlerDeps
+  const probe: McpProbe = async (mcp, timeoutMs) => {
+    probes.push(mcp)
+    return options.probe ? options.probe(mcp, timeoutMs) : true
+  }
+  registerSpecAgentChatHandlers(server, deps, { pollMs: options.pollMs ?? 20, deltaMs: 10, probe, ...(options.readCommit ? { readCommit: options.readCommit } : {}) })
+  const ctx: RequestContext = { clientId: 'platform-conn-1', workspaceId: null, webContentsId: null }
+  const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(ctx, ...args)
+  const events = (messageId?: string) =>
+    pushes.filter((p) => p.channel === RPC_CHANNELS.specs.AGENT_CHAT_EVENT).map((p) => p.args[1] as SpecAgentChatEvent).filter((e) => !messageId || e.messageId === messageId)
+  const ended = async (messageId: string, timeoutMs = 5000): Promise<SpecAgentChatEvent> => {
+    const until = Date.now() + timeoutMs
+    while (Date.now() < until) {
+      const e = events(messageId).find((x) => x.kind === 'done' || x.kind === 'error')
+      if (e) {
+        // the session is kept or removed right after the push
+        await Bun.sleep(20)
+        return e
+      }
+      await Bun.sleep(5)
+    }
+    throw new Error('no done or error event')
+  }
+  return { ...sessions, call, pushes, logs, probes, events, ended, handlers }
+}
+
+const request = (id: { chatId: string; messageId: string }, extra: Record<string, unknown> = {}) => ({
+  chatId: id.chatId,
+  messageId: id.messageId,
+  prompt: PROMPT,
+  promptWithoutTools: PROMPT_NO_TOOLS,
+  followUp: FOLLOW_UP,
+  mcp: { url: MCP_URL, token: TOKEN_1 },
+  maxCostUsd: 0.5,
+  timeoutMs: 60_000,
+  ...extra,
+})
+
+const sourceDir = (chatId: string) => join(root, 'sources', specAgentChatSourceSlug(chatId))
+
+/** The chat source's stored bearer token, read from the credential store itself (the source folder may be gone). */
+async function storedToken(chatId: string): Promise<string | null> {
+  const source = loadSource(root, specAgentChatSourceSlug(chatId))
+  if (source) expect((await getSourceCredentialManager().load(source))?.value ?? null).toBe((await getCredentialManager().get({ type: 'source_bearer', workspaceId: basename(root), sourceId: specAgentChatSourceSlug(chatId) }))?.value ?? null)
+  return (await getCredentialManager().get({ type: 'source_bearer', workspaceId: basename(root), sourceId: specAgentChatSourceSlug(chatId) }))?.value ?? null
+}
+
+/** The leftover cleanup of a test: the session of a kept chat is closed by its idle timer, which tests make short. */
+const SHORT_IDLE = 1_000
+
+beforeAll(() => {
+  savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+  root = mkdtempSync(join(tmpdir(), 'sag09-ws-'))
+  checkouts = mkdtempSync(join(tmpdir(), 'sag09-checkouts-'))
+  mkdirSync(CONFIG_DIR, { recursive: true })
+  // A workspace whose default sources are not empty: the chat's session must still see only its own
+  writeFileSync(configFile, JSON.stringify({
+    workspaces: [{ id: WORKSPACE_ID, name: 'SAG-09 test', slug: 'sag09', rootPath: root, createdAt: 1, defaults: { enabledSourceSlugs: ['github', 'linear'] } }],
+    activeWorkspaceId: WORKSPACE_ID,
+  }))
+})
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+  rmSync(root, { recursive: true, force: true })
+  rmSync(checkouts, { recursive: true, force: true })
+})
+
+// A chat runs on the cloud runner (Linux) and takes a POSIX folder; the tests that pass one run off Windows (DSK-06)
+const posixIt = it.skipIf(process.platform === 'win32')
+
+describe('specs:agentChatSend', () => {
+  it('registers exactly its two channels', () => {
+    const h = harness(() => {})
+    expect([...h.handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
+    expect(AGENT_CHAT_COST_POLL_MS).toBe(2000)
+  })
+
+  it('gives the chat one MCP source with read-only patterns and the token, a session that sees only it in Explore mode, and streams the answer to the caller only', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.setUsage({ inputTokens: 900, outputTokens: 120, costUsd: 0.004 })
+      setTimeout(() => {
+        t.activity({ type: 'text_delta', text: 'Let me read ' })
+        t.activity({ type: 'text_delta', text: 'the requirements.' })
+        t.activity({ type: 'tool_start', toolName: 'mcp__x__read_spec_document' })
+        t.activity({ type: 'text_delta', text: 'Sub-agent words', parentToolUseId: 'toolu_1' })
+        t.activity({ type: 'text_delta', text: REPLY })
+      }, 5)
+      setTimeout(() => t.finish(REPLY), 60)
+    })
+    const start = (await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))) as SpecAgentChatStart
+    expect(start).toEqual({ sessionId: 's1', continued: false, toolsReachable: true })
+    expect(h.probes).toEqual([{ url: MCP_URL, token: TOKEN_1 }])
+    const slug = specAgentChatSourceSlug(id.chatId)
+    expect(slug).toBe(`specs-chat-${id.chatId.slice(-12)}`)
+    // the source: an HTTP MCP source with bearer auth, its permissions and the token as its credential
+    const config = JSON.parse(readFileSync(join(sourceDir(id.chatId), 'config.json'), 'utf-8'))
+    expect(config).toMatchObject({ slug, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
+    expect(JSON.stringify(config)).not.toContain(TOKEN_1)
+    expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toHaveLength(4)
+    expect(await storedToken(id.chatId)).toBe(TOKEN_1)
+    expect(h.created).toEqual([{
+      workspaceId: WORKSPACE_ID,
+      options: {
+        name: `Ask the agent: ${id.chatId}`,
+        hidden: true,
+        unattended: true,
+        permissionMode: 'safe',
+        enabledSourceSlugs: [slug],
+        memoryEnabled: false,
+        workingDirectory: 'none',
+      },
+      internal: { emitCreatedEvent: false },
+    }])
+    const done = await h.ended(id.messageId)
+    expect(h.sent).toEqual([{ id: 's1', message: PROMPT }])
+    expect(done).toMatchObject({ kind: 'done', chatId: id.chatId, messageId: id.messageId, text: REPLY, toolsUnreachable: false, usage: { inputTokens: 900, outputTokens: 120, costUsd: 0.004, model: 'deepseek-chat', toolCalls: 1 } })
+    expect(done.commits).toBeUndefined()
+    const deltas = h.events(id.messageId).filter((e) => e.kind === 'delta')
+    expect(deltas.map((e) => e.text).join('')).toBe(`Let me read the requirements.\n\n${REPLY}`)
+    // seq counts every event of the turn, from 1
+    expect(h.events(id.messageId).map((e) => e.seq)).toEqual(h.events(id.messageId).map((_, i) => i + 1))
+    for (const p of h.pushes) {
+      expect(p.target).toEqual({ to: 'client', clientId: 'platform-conn-1' })
+      expect(p.args[0]).toBe(WORKSPACE_ID)
+    }
+    // kept for a follow-up: nothing removed yet
+    expect(h.deleted).toEqual([])
+    expect(specAgentChatSessions()).toEqual({ kept: 1, running: 0 })
+    // the logs name the chat and the session, never the prompt, the token or the answer
+    const logs = h.logs.join('\n')
+    expect(logs).toContain(id.chatId)
+    for (const secret of [TOKEN_1, 'SECRET-PROMPT-TEXT', 'SECRET-REPLY-TEXT', 'Let me read']) expect(logs).not.toContain(secret)
+    // idle: the session, the source folder and the credential go
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toEqual(['s1'])
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+    expect(await storedToken(id.chatId)).toBeNull()
+    expect(specAgentChatSessions()).toEqual({ kept: 0, running: 0 })
+  })
+
+  it('lets Explore mode call only the read tools of the chat\'s source', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    const slug = specAgentChatSourceSlug(id.chatId)
+    const ctx = { permissionsContext: { workspaceRootPath: root, activeSourceSlugs: [slug] } }
+    for (const tool of ['read_spec_document', 'list_spec_documents', 'list_work_items', 'get_work_item', 'search_knowledge', 'read_knowledge_file', 'list_feedback_themes']) {
+      expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(true)
+    }
+    // a poisoned document asks for these: Explore mode refuses them (and the token and HND-01 would too)
+    for (const tool of ['add_comment', 'create_suggestion', 'update_work_item', 'set_task_status', 'delete_spec', 'approve_document', 'listing_secrets_delete']) {
+      expect(shouldAllowToolInMode(`mcp__${slug}__${tool}`, {}, 'safe', ctx).allowed).toBe(false)
+    }
+    await h.ended(id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+  })
+
+  it('runs with no source and the prompt without tools when /mcp does not answer, and says so', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('From the documents.'), 5) }, { probe: async () => false })
+    const start = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect(start).toEqual({ sessionId: 's1', continued: false, toolsReachable: false })
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+    expect(h.created[0]!.options.enabledSourceSlugs).toEqual([])
+    const done = await h.ended(id.messageId)
+    expect(h.sent).toEqual([{ id: 's1', message: PROMPT_NO_TOOLS }])
+    expect(done).toMatchObject({ kind: 'done', text: 'From the documents.', toolsUnreachable: true })
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toEqual(['s1'])
+  })
+
+  it('does not probe and runs without tools when the request has no mcp (specs.mcp off)', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('From the documents.'), 5) })
+    const { mcp: _mcp, ...withoutMcp } = request(id, { idleMs: SHORT_IDLE })
+    const start = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, withoutMcp)
+    expect(start).toMatchObject({ toolsReachable: false })
+    expect(h.probes).toEqual([])
+    expect((await h.ended(id.messageId)).toolsUnreachable).toBe(true)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('answers a follow-up in the kept session with the question alone, its token replacing the last one, and counts each turn\'s own cost', async () => {
+    const id = ids()
+    let turnNo = 0
+    const h = harness((t) => {
+      turnNo++
+      // the session's cost is cumulative: 0.01 after the first turn, 0.03 after the second
+      t.setUsage({ inputTokens: turnNo * 1000, outputTokens: turnNo * 100, costUsd: turnNo === 1 ? 0.01 : 0.03 })
+      setTimeout(() => t.finish(`answer ${turnNo}`), 5)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    expect((await h.ended(id.messageId)).usage?.costUsd).toBe(0.01)
+    const start = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { mcp: { url: MCP_URL, token: TOKEN_2 }, idleMs: SHORT_IDLE }))
+    expect(start).toEqual({ sessionId: 's1', continued: true, toolsReachable: true })
+    expect(await storedToken(id.chatId)).toBe(TOKEN_2)
+    const second = await h.ended(id.messageId2)
+    expect(h.created).toHaveLength(1)
+    expect(h.sent).toEqual([{ id: 's1', message: PROMPT }, { id: 's1', message: FOLLOW_UP }])
+    expect(second.usage).toMatchObject({ inputTokens: 1000, outputTokens: 100 })
+    expect(second.usage?.costUsd).toBeCloseTo(0.02, 10)
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toEqual(['s1'])
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+  })
+
+  it('replaces a kept session whose tools changed (reachable then not), removing its source', async () => {
+    const id = ids()
+    let reachable = true
+    const h = harness((t) => { setTimeout(() => t.finish('ok'), 5) }, { probe: async () => reachable })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    await h.ended(id.messageId)
+    expect(existsSync(sourceDir(id.chatId))).toBe(true)
+    reachable = false
+    const start = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { idleMs: SHORT_IDLE }))
+    expect(start).toEqual({ sessionId: 's2', continued: false, toolsReachable: false })
+    expect(h.deleted).toEqual(['s1'])
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+    expect(h.sent.at(-1)).toEqual({ id: 's2', message: PROMPT_NO_TOOLS })
+    await h.ended(id.messageId2)
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toEqual(['s1', 's2'])
+  })
+
+  it('stops a turn at its cost limit, at its timeout and on cancel, keeping the session for a follow-up', async () => {
+    // long enough that no session idles out before the three turns ended (the timeout turn takes a second)
+    const idleMs = 2500
+    const costly = ids()
+    const h = harness((t) => {
+      if (t.message === PROMPT) setTimeout(() => t.setUsage({ costUsd: 0.6 }), 10)
+      // the other turns never end by themselves
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(costly, { idleMs }))
+    const atCost = await h.ended(costly.messageId)
+    expect(atCost).toMatchObject({ kind: 'error', error: 'cost_limit', toolsUnreachable: false })
+    expect(atCost.usage?.costUsd).toBe(0.6)
+    expect(h.canceled).toEqual(['s1'])
+
+    const slow = ids()
+    const started = Date.now()
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(slow, { prompt: 'slow', timeoutMs: 1000, idleMs }))
+    expect(await h.ended(slow.messageId)).toMatchObject({ kind: 'error', error: 'timeout' })
+    expect(Date.now() - started).toBeLessThan(3000)
+
+    const canceled = ids()
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(canceled, { prompt: 'slow', idleMs }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, canceled.chatId.toUpperCase())).toEqual({ stopped: true })
+    expect(await h.ended(canceled.messageId)).toMatchObject({ kind: 'error', error: 'canceled' })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, canceled.chatId)).toEqual({ stopped: false })
+    expect(h.deleted).toEqual([])
+    await Bun.sleep(idleMs + 300)
+    expect(h.deleted.sort()).toEqual(['s1', 's2', 's3'])
+    for (const c of [costly, slow, canceled]) expect(existsSync(sourceDir(c.chatId))).toBe(false)
+  })
+
+  it('cancels a turn still being set up: no turn runs', async () => {
+    const id = ids()
+    let release: (v: boolean) => void = () => {}
+    const h = harness((t) => { setTimeout(() => t.finish('never'), 5) }, { probe: () => new Promise<boolean>((r) => { release = r }) })
+    const sending = h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE })) as Promise<unknown>
+    const outcome = sending.then(() => 'started', (err: Error) => err.message)
+    await Bun.sleep(10)
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId)).toEqual({ stopped: true })
+    release(true)
+    expect(await outcome).toBe('The chat turn was canceled before it started.')
+    expect(h.sent).toEqual([])
+    expect(h.created).toEqual([])
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+  })
+
+  it('answers the same answer\'s send again with the same turn, and refuses another while one runs', async () => {
+    const id = ids()
+    let end: () => void = () => {}
+    const h = harness((t) => { end = () => t.finish('done') })
+    const first = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    const again = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect(again).toEqual(first)
+    expect(h.sent).toHaveLength(1)
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 })))).rejects.toThrow('A turn of this chat is still running.')
+    expect(specAgentChatSessions().running).toBe(1)
+    end()
+    await h.ended(id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('removes the session and its source after a failed turn, with a short code and no error text', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.fail(), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    const failed = await h.ended(id.messageId)
+    expect(failed).toMatchObject({ kind: 'error', error: 'turn_failed', detail: 'turn_error' })
+    expect(h.deleted).toEqual(['s1'])
+    expect(existsSync(sourceDir(id.chatId))).toBe(false)
+    expect(await storedToken(id.chatId)).toBeNull()
+  })
+
+  posixIt('reports the commit each repository was at, read from real Git checkouts', async () => {
+    const id = ids()
+    const repo = join(checkouts, 'acme', 'app')
+    mkdirSync(repo, { recursive: true })
+    const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' } }).toString().trim()
+    git('init', '-q')
+    writeFileSync(join(repo, 'README.md'), '# app\n')
+    git('add', '.')
+    git('commit', '-q', '-m', 'first')
+    const head = git('rev-parse', 'HEAD')
+    expect(await readGitCommit(repo)).toBe(head)
+    expect(await readGitCommit(checkouts)).toBeNull()
+    const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: ['acme/app', 'acme/missing'], idleMs: SHORT_IDLE }))
+    expect(h.created[0]!.options.workingDirectory).toBe(checkouts)
+    const done = await h.ended(id.messageId)
+    expect(done.commits).toEqual({ 'acme/app': head })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('refuses a bad request naming the field, never its value', async () => {
+    const id = ids()
+    const h = harness(() => {})
+    const bad = ['bad', 'token with spaces', 'x'].join(' ')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: MCP_URL, token: bad } })))).rejects.toThrow('mcp.token must be a token')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: 'https://user:pw@example.test/mcp', token: TOKEN_1 } })))).rejects.toThrow('mcp.url must be an http(s) address')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { extra: 1 })))).rejects.toThrow('unknown field: extra')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { repositories: ['../etc'] , workingDirectory: '/data/workspace' })))).rejects.toThrow('repositories must be owner/name')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: join(checkouts, 'nope') })))).rejects.toThrow('does not exist on this runner')
+    await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, 'no-such-workspace', request(id)))).rejects.toThrow('Workspace not found')
+    expect(h.created).toEqual([])
+  })
+
+  it('removes chat sources a restarted runner left behind at its first turn, and only those', async () => {
+    const leftover = ids()
+    const other = 'github-leftover-test'
+    for (const slug of [specAgentChatSourceSlug(leftover.chatId), other]) {
+      saveSourceConfig(root, { id: `${slug}_1`, name: slug, slug, enabled: true, provider: 'test', type: 'mcp', mcp: { transport: 'http', url: MCP_URL, authType: 'none' }, createdAt: 1, updatedAt: 1 })
+    }
+    // a new registration is a runner that restarted
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('ok'), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect(existsSync(sourceDir(leftover.chatId))).toBe(false)
+    expect(existsSync(join(root, 'sources', other))).toBe(true)
+    expect(existsSync(sourceDir(id.chatId))).toBe(true)
+    await h.ended(id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+    rmSync(join(root, 'sources', other), { recursive: true, force: true })
+  })
+})
+
+describe('probeSpecsMcp', () => {
+  it('is reachable only when the server answers initialize with a 2xx for the token, and gives up after its timeout', async () => {
+    const seen: string[] = []
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const body = (await req.json()) as { method?: string }
+        seen.push(`${req.method} ${body.method}`)
+        if (new URL(req.url).pathname === '/hang') return new Promise<Response>(() => {})
+        if (req.headers.get('authorization') !== `Bearer ${TOKEN_1}`) return new Response('unauthorized', { status: 401 })
+        return Response.json({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26', capabilities: {}, serverInfo: { name: 'specs', version: '1' } } })
+      },
+    })
+    try {
+      const url = `http://127.0.0.1:${server.port}/mcp`
+      expect(await probeSpecsMcp({ url, token: TOKEN_1 }, 2000)).toBe(true)
+      expect(await probeSpecsMcp({ url, token: TOKEN_2 }, 2000)).toBe(false)
+      const started = Date.now()
+      expect(await probeSpecsMcp({ url: `http://127.0.0.1:${server.port}/hang`, token: TOKEN_1 }, 300)).toBe(false)
+      expect(Date.now() - started).toBeLessThan(2000)
+      expect(seen).toEqual(['POST initialize', 'POST initialize', 'POST initialize'])
+    } finally {
+      server.stop(true)
+    }
+    // nothing listens there
+    expect(await probeSpecsMcp({ url: 'http://127.0.0.1:9/mcp', token: TOKEN_1 }, 1000)).toBe(false)
+  })
+})

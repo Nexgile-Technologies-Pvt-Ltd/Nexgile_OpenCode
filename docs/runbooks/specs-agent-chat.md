@@ -25,7 +25,8 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
 - `runner_unavailable`: the runner of the project's agent workspace could not be reached.
 - `turn_failed`: the runner answered with an error, or the model failed (often the organisation's shared AI
   connection: an expired key, a model that does not exist, the provider down).
-- `lost`: the answer stayed `streaming` past its timeout, for example because the instance that held it restarted.
+- `lost`: the instance that held the answer went away. An instance that shuts down ends the answers it holds
+  itself; one that crashed leaves them to the PLT-02 job `agent_chat.watchdog`, two minutes after their timeout.
 - `cost_limit`: one answer reached `SPECS_AGENT_CHAT_MAX_COST_USD` (0.50 USD); `timeout`: it ran past
   `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures.
 
@@ -57,8 +58,14 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Proposals applied: `sum by (kind) (increase(specs_agent_chat_proposals_applied_total[1d]))`.
 - Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "specs.agent_chat.*"`. Lines carry
   `org_id`, `chat_id` and `message_id`, never a question, an answer, a citation or a token:
-  `specs.agent_chat.turn_started`, `specs.agent_chat.turn_finished` (`status`, `error_code`, `duration_ms`,
-  `cost_usd`, `tool_calls`, `tools_unreachable`), `specs.agent_chat.tools_unreachable`, `specs.agent_chat.purged`.
+  `specs.agent_chat.turn_started`, `specs.agent_chat.turn_running` (`session_id`, `continued`, `tools_reachable`),
+  `specs.agent_chat.turn_finished` (`status`, `error_code`, `duration_ms`, `cost_usd`, `tool_calls`,
+  `tools_unreachable`), `specs.agent_chat.tools_unreachable`, `specs.agent_chat.purged`; and when something went
+  wrong: `specs.agent_chat.runner_unavailable` and `specs.agent_chat.runner_lost` (`detail`: the runner call's
+  reason), `specs.agent_chat.turn_refused` (the runner answered an error), `specs.agent_chat.deadline` (the holding
+  instance ended the turn 30 s after its timeout), `specs.agent_chat.kill_switch`, `specs.agent_chat.ended_elsewhere`,
+  `specs.agent_chat.lost` (the watchdog, or an instance that shut down, ended it), `specs.agent_chat.cancel_unsent`
+  and `specs.agent_chat.token_not_revoked` (the token then expires by itself, at most 15 minutes).
 
 ## First 5 minutes
 

@@ -593,6 +593,7 @@ the same as a chat that is not there, to project members, admins and other organ
 | `GET /spec-projects/:projectId/agent-chats?documentId=&limit=&cursor=` | `specs.agentChats.list` | the caller's chats, newest first |
 | `POST /spec-projects/:projectId/agent-chats` `{ context?: { documentId } }` | `specs.agentChats.create` (201 `{ chat }`) | 30 an hour; the document must be one of the project's the person reads |
 | `GET /agent-chats/:chatId` | `specs.agentChats.get` (`{ chat, messages }`) | |
+| `GET /agent-chats/:chatId/events?lastEventId=` | `specs.agentChats.events` (Server-Sent Events) | 60 new streams a minute, 5 open per person on an instance (429) |
 | `POST /agent-chats/:chatId/messages` `{ text }` | `specs.agentChats.send` (202 `{ messageId, question, answer }`, `Idempotency-Key`) | 20 a minute |
 | `POST /agent-chats/:chatId/cancel` | `specs.agentChats.cancel` (`{ canceled, message }`) | |
 | `DELETE /agent-chats/:chatId` | `specs.agentChats.delete` (204) | the chat is purged 24 hours later |
@@ -604,8 +605,29 @@ the same as a chat that is not there, to project members, admins and other organ
   `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY` (429 `rate_limited`, `Retry-After` to the next UTC midnight; deleted
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). It stores the question and a
-  `streaming` answer, titles the chat with its first question, then hands the turn to the runner (`startTurn`, M2).
-  Without a runner the answer ends `failed` / `runner_unavailable` at once.
+  `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
+  runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
+- **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
+  project, the chat's document with its text, the other documents the person reads with text within 120,000
+  characters, the repositories, the conversation); with OPS-16's `specs.mcp` on, the person's internal agent token
+  (the turn's timeout plus a minute, at most 15 minutes). PLT-15's `subscribeRunner('specs:agentChatEvent')` is opened
+  before `callRunner('specs:agentChatSend', [runnerWorkspaceId, request])` (`service: 'specs-agent'`, acting for the
+  person) on the project's agent workspace (made on its first job or chat). Text is appended at most every 250 ms;
+  each write bumps `seq` and sends `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction. The
+  holder reads the answer's status every 2 s (cancel and delete end it in the database, then the runner is told with
+  `specs:agentChatCancel`) and the kill switch every 10 s (`canceled` / `feature_disabled`); its own deadline is the
+  timeout plus 30 s (`timeout`); a lost runner connection is `runner_unavailable`; an instance that shuts down ends
+  its turns `lost`. The PLT-02 job `agent_chat.watchdog` ends an answer still streaming two minutes after its timeout
+  `failed` / `lost` (the instance went away). The token is revoked when the turn ends, however it ends.
+- **The runner** (`packages/server-core/src/handlers/rpc/spec-agent-chat.ts`): one hidden, unattended Explore session
+  per chat, kept 30 minutes for the next question (`followUp` then carries the new question only), with the chat's own
+  source `specs-chat-<id>` holding `/mcp` and the token (refreshed each turn), the tools limited to the read tools;
+  when `/mcp` does not answer in 5 s the turn runs without the source (`promptWithoutTools`) and says so. Its text is
+  pushed as `specs:agentChatEvent` deltas to the connection that asked, then `done` (text, usage, the commit of each
+  repository) or `error` (`cost_limit`, `timeout`, `canceled`, `turn_failed`).
+- **The answer stream** (events.ts): `event: delta` `{ messageId, seq, offset, text }` and `event: done` `{ message }`,
+  SSE id `<messageId>:<seq>`; each instance listens to `agent_chat` once and wakes the chat's streams, which also read
+  every 5 s. `Last-Event-ID` (or `?lastEventId=`) resumes: a later `seq` sends the answer's text whole again.
 - **The end of a turn** (`finishTurn`): the answer's fenced `json` block becomes its proposals (`checkedProposals`:
   suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
   ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
@@ -634,10 +656,15 @@ question, an answer or a citation). Metrics: `specs_agent_chat_turns_total{outco
 [specs-agent-chat](../../docs/runbooks/specs-agent-chat.md).
 
 Tests: `src/specs/agent-chat/__tests__/limits.test.ts`, `citations.test.ts` and `alerts.test.ts`,
-`packages/shared/src/specs/__tests__/agent-chat-prompt.test.ts`, and `chat.integration.ts` (PostgreSQL: personal
+`packages/shared/src/specs/__tests__/agent-chat-prompt.test.ts`, `chat.integration.ts` (PostgreSQL: personal
 404s, start and list, send and its limits, idempotency, finishing a turn, citations and proposals, cancel, delete,
 apply, the kill switches, retention, deletion, export, the internal token, metrics, and no question, answer or token in
-a log or an audit row).
+a log or an audit row), `turns.integration.ts` (PostgreSQL and a fake runner: the prompts and the token, the stream on
+two instances and resume, owner-only streams and their limit, `specs.mcp` off, a poisoned document through the real
+`/mcp`, cost, Cancel within 5 s, the kill switch, the deadline, runner failures, the watchdog, the first workspace,
+two people at once, first text p95 under 5 s, 200 open streams under 100 MB) and
+`packages/server-core/src/handlers/rpc/spec-agent-chat.test.ts` (the runner's session, source, follow-ups, stops and
+cleanup).
 
 ## Drift checks
 

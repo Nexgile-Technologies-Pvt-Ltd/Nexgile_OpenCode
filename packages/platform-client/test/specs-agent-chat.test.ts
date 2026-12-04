@@ -21,13 +21,14 @@ const ID = '01936f3c-7a2b-7c4d-8e5f-60718293a4b6'
 const AT = '2026-12-04T10:00:00.000Z'
 
 describe('the routes', () => {
-  test('seven organisation routes of a session, in ROUTES', () => {
+  test('eight organisation routes of a session, in ROUTES', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, r.status ?? 200])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
       ['specs.agentChats.create', 'POST', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 201],
       ['specs.agentChats.get', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
       ['specs.agentChats.send', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages', 202],
+      ['specs.agentChats.events', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/events', 200],
       ['specs.agentChats.cancel', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/cancel', 200],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
@@ -41,6 +42,16 @@ describe('the routes', () => {
     const r = SPECS_AGENT_CHAT_ROUTES
     expect([r['specs.agentChats.create'].idempotency, r['specs.agentChats.send'].idempotency, r['specs.agentChats.apply'].idempotency]).toEqual(['supported', 'supported', 'supported'])
     expect([r['specs.agentChats.create'].maxBodyBytes, r['specs.agentChats.send'].maxBodyBytes, r['specs.agentChats.apply'].maxBodyBytes]).toEqual([4096, 65_536, 1024])
+  })
+
+  test('the answer stream is Server-Sent Events, resumed from `<messageId>:<seq>`', () => {
+    const events = SPECS_AGENT_CHAT_ROUTES['specs.agentChats.events']
+    expect(events.response).toEqual({ kind: 'sse' })
+    const resume = (lastEventId: string) => events.query.safeParse({ lastEventId }).success
+    expect(resume(`${ID}:0`)).toBe(true)
+    expect(resume(`${ID}:123456789`)).toBe(true)
+    expect(events.query.safeParse({}).success).toBe(true)
+    for (const bad of ['', ID, `${ID}:`, `${ID}:-1`, `${ID}:1234567890`, '42', `${ID}:1\nevent: x`]) expect(resume(bad)).toBe(false)
   })
 })
 

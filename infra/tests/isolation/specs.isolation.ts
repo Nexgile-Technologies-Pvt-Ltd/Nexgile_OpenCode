@@ -40,9 +40,9 @@
  *   links (by key and by id), and read, change and re-scan Acme's project's pull request settings, exactly as for ones
  *   that do not exist; Acme's settings, repositories and links read the same afterwards.
  * - Agent chats (SAG-09): Globex's people, under Acme's organisation and their own, list Acme's project's chats, start
- *   one in it, and read, send to, stop, apply and delete Acme's owner's chat, exactly as for ones that do not exist;
- *   chats are personal, so Acme's member and viewer get the same answers for it. Acme's owner's chat reads the same
- *   afterwards, and the owner deletes it (the positive control).
+ *   one in it, and read, stream, send to, stop, apply and delete Acme's owner's chat, exactly as for ones that do not
+ *   exist; chats are personal, so Acme's member and viewer get the same answers for it. Acme's owner's chat reads the
+ *   same afterwards, and the owner deletes it (the positive control).
  * - System design documents (SPC-09): Globex's people, under Acme's organisation and their own, list Acme's project's
  *   system design documents, make one in it, change Acme's kept one, and read its links and backlinks, exactly as for
  *   ones that do not exist, and no answer holds its title; Acme's documents and links read the same afterwards.
@@ -215,6 +215,8 @@ it("Globex cannot read or post to Acme's agent chats, nor can Acme's other peopl
       ['list', 'GET', (o, _c, p) => `/api/v1/orgs/${o}/spec-projects/${p}/agent-chats`, undefined],
       ['start', 'POST', (o, _c, p) => `/api/v1/orgs/${o}/spec-projects/${p}/agent-chats`, {}],
       ['read', 'GET', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}`, undefined],
+      // the answer stream answers 404 before any event, as for a chat that is not there
+      ['stream', 'GET', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/events`, undefined],
       ['send', 'POST', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/messages`, { text: 'What does the spec say about sign-in?' }],
       ['stop', 'POST', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/cancel`, undefined],
       ['apply', 'POST', (o, c) => `/api/v1/orgs/${o}/agent-chats/${c}/messages/${unknownId()}/apply`, { proposalId: 'p1' }],
@@ -255,6 +257,7 @@ it("Globex cannot read or post to Acme's agent chats, nor can Acme's other peopl
     `GET ${AGENT_CHATS}`,
     `POST ${AGENT_CHATS}`,
     `GET ${AGENT_CHAT}`,
+    `GET ${AGENT_CHAT}/events`,
     `POST ${AGENT_CHAT}/messages`,
     `POST ${AGENT_CHAT}/cancel`,
     `POST ${AGENT_CHAT}/messages/:messageId/apply`,

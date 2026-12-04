@@ -5,6 +5,9 @@
  * for a chat that is not the caller's, so a chat of someone else looks like one that is not there, to project members
  * and outsiders alike. Apply checks the person's own `specs.document.suggest` or `specs.workItem.write` after that.
  *
+ * The answer stream (`specs.agentChats.events`, events.ts) is Server-Sent Events for the chat's owner: 60 new streams a
+ * minute and 5 open at once per person on an instance.
+ *
  * Route rules (step 11): start 30 an hour, send 20 a minute (`Idempotency-Key`, PLT-13, plus the daily turns of
  * step 7), cancel and delete 60 a minute, apply 60 an hour, per person; reads 600 a minute (specs' READS). Start and
  * send are behind the kill switch `specs.agent_chat` (OPS-16's `gates.routes`, and the service checks it again).
@@ -20,6 +23,7 @@ import { specsResolver } from '../authz.ts'
 import { actorOf, projectResource, READS, traceProject } from '../http.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
+import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages } from './store.ts'
 
@@ -52,6 +56,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
   // main.ts configures the process's environment (with the runner side); an app built without it uses its own deps
   let own: AgentChatEnv | null = null
   const envOf = (): AgentChatEnv => configuredAgentChatEnv() ?? (own ??= agentChatEnvOf(deps))
+  const streams = new AgentChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.specsAgentChatSseConnections })
+  deps.lifecycle.onShutdown('specs.agent_chat.streams', () => streams.close())
   return {
     'specs.agentChats.list': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
@@ -99,6 +105,20 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text)
         traceProject(ctx, sent.chat.projectId)
         return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer) }
+      },
+    },
+
+    'specs.agentChats.events': {
+      // an SSE route: the decision has its own transaction, the stream reads in its own (bind-routes)
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_STREAMS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const header = ctx.headers.get('last-event-id')?.trim() ?? ''
+        const after = CHAT_EVENT_ID.test(header) ? header : (query.lastEventId ?? null)
+        const userId = actorOf(ctx).userId
+        const body = await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { chatId: params.chatId, userId, after }), { userId, name: 'specs.agent_chat.events_open' })
+        return { body }
       },
     },
 

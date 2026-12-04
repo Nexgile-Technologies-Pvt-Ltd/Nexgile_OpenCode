@@ -4,7 +4,8 @@
  * - `startChat`: a person starts a chat in a project (on a document they can read, optionally).
  * - `sendMessage`: stores the question and the agent's answer `streaming`, after the limits of step 7 (limits.ts),
  *   under the chat's row lock and SAG-01's organisation lock; once that committed the turn is handed to the runner
- *   (`AgentChatEnv.startTurn`, M2). Without a runner the answer ends `failed` / `runner_unavailable` at once.
+ *   (`AgentChatEnv.startTurn`, turns.ts), with the PLT-02 job `agent_chat.watchdog` for the answer's last moment.
+ *   Without a runner the answer ends `failed` / `runner_unavailable` at once.
  * - `finishTurn`: gives an answer its final status in one place: the proposals block taken out of the text and checked
  *   (`p1`, `p2`, … for the buttons), the markers turned into citations the person may follow and the others removed
  *   (citations.ts), the cost, the `specs.agent_chat.turn_finished` audit row, PLT-11's `specs.agent_chat_turns` meter;
@@ -18,7 +19,7 @@
  * Chats are personal: every function reads the chat through `ownChat` (404 for anyone but its owner).
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { sqlState } from '@nexgile/db'
+import { createJobQueue, sqlState } from '@nexgile/db'
 import {
   AGENT_CHAT_LIMITS,
   WORK_ITEM_LIMITS,
@@ -42,7 +43,7 @@ import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { agentSpendToday, dailyCostDecision, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, type AgentLimit } from '../agent-jobs/limits.ts'
 import { fitText, resolveCitations } from './citations.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
-import { ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -59,7 +60,21 @@ export interface AgentChatMetrics {
   limitRefusals: Pick<Counter, 'inc'>
 }
 
-/** A turn stored by `sendMessage`, for the runner (M2). */
+/** The PLT-02 job that ends an answer still streaming after its turn's timeout plus `WATCHDOG_GRACE_MS` (`lost`). */
+export const AGENT_CHAT_WATCHDOG_JOB = 'agent_chat.watchdog'
+/** The watchdog runs this long after the turn's timeout (the holding instance ends it 30 s after the timeout itself). */
+export const WATCHDOG_GRACE_MS = 120_000
+
+/** The watchdog is enqueued only in the transaction that stores the answer, so this queue never connects itself. */
+const IN_TX = createJobQueue(
+  new Proxy({} as Db, {
+    get() {
+      throw new Error('Ask the agent enqueues its watchdog in the transaction of the answer only')
+    },
+  }),
+)
+
+/** A turn stored by `sendMessage`, for the runner (turns.ts). */
 export interface AgentChatTurnStart {
   orgId: string
   projectId: string
@@ -87,7 +102,10 @@ export interface AgentChatEnv {
   suggestions: SuggestionsEnv
   /** The person's permission on a document or project (`specsCheckOf(deps)`). */
   checkSpecs: SpecsCheck
-  /** Hands a stored turn to the runner, after the commit (M2). Without it the answer ends `failed` / `runner_unavailable`. */
+  /**
+   * Hands a stored turn to the runner, after the commit (turns.ts). Without it the answer ends `failed` /
+   * `runner_unavailable`; with it the answer's watchdog job is enqueued with the answer.
+   */
   startTurn?: (turn: AgentChatTurnStart) => void
   /** Tells the runner to stop a chat's turn (cancel, delete). Best effort. */
   stopTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string }) => Promise<void>
@@ -194,6 +212,13 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
         throw err
       }
+      if (env.startTurn) {
+        // ends the answer `lost` if the instance that holds the turn goes away before it ends it
+        await IN_TX.enqueue(
+          { kind: AGENT_CHAT_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `agent-chat-watchdog:${answerId}`, maxAttempts: 3, runAt: new Date(nowMs + env.config.chatTimeoutMs + WATCHDOG_GRACE_MS) },
+          tx,
+        )
+      }
       const title = chat.title || fitText(oneLine(question), AGENT_CHAT_LIMITS.titleChars)
       await tx.named('specs.agent_chat.touch')`update spec_agent_chats set updated_at = ${at}, title = ${title} where id = ${chatId} and org_id = ${orgId}`
       const q = await readMessage(tx, questionId)
@@ -298,19 +323,21 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   const proposals = input.status === 'done' ? await checkedProposals(tx, chat, raw) : []
-  const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : null
+  // a canceled answer has no code, except the kill switch's `feature_disabled`
+  const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   const at = new Date(env.now())
   const u = input.usage
   const costUsd = u ? roundUsd(Math.max(0, u.costUsd)) : null
   const model = u?.model ? fitText(oneLine(u.model), 100) : null
   const toolCalls = u?.toolCalls != null ? Math.max(0, Math.round(u.toolCalls)) : null
   const toolsUnreachable = input.toolsUnreachable ?? message.toolsUnreachable
-  await tx.named('specs.agent_chat.finish')`
+  const [finished] = await tx.named('specs.agent_chat.finish')<{ seq: number }>`
     update spec_agent_chat_messages set
       status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
-    where id = ${message.id} and org_id = ${tx.orgId}`
+    where id = ${message.id} and org_id = ${tx.orgId} returning seq`
+  if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
   await env.audit.record(

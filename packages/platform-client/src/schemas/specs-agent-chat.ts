@@ -54,7 +54,8 @@ export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number
 /**
  * Why an answer failed: the turn passed `SPECS_AGENT_CHAT_MAX_COST_USD` or `SPECS_AGENT_CHAT_TIMEOUT_MS`, the runner
  * could not be reached or the turn broke, the kill switch `specs.agent_chat` stopped it, or the instance that held it
- * went away (`lost`). A canceled answer has status `canceled` and no code.
+ * went away (`lost`). A canceled answer has status `canceled` and no code, except `feature_disabled` when the kill switch
+ * stopped it while it streamed.
  */
 export const AGENT_CHAT_ERROR_CODES = ['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost'] as const
 export type AgentChatErrorCode = (typeof AGENT_CHAT_ERROR_CODES)[number]
@@ -296,6 +297,17 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     scope: 'org',
     idempotency: 'supported',
     maxBodyBytes: 65_536,
+  }),
+  'specs.agentChats.events': defineRoute({
+    id: 'specs.agentChats.events',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/events',
+    params: ChatParams,
+    /** Where to resume when the `Last-Event-ID` header cannot be sent (`<messageId>:<seq>`, a new EventSource after an error). */
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9a-fA-F-]{36}:[0-9]{1,9}$/).optional() }),
+    response: { kind: 'sse' },
+    auth: 'session',
+    scope: 'org',
   }),
   'specs.agentChats.cancel': defineRoute({
     id: 'specs.agentChats.cancel',

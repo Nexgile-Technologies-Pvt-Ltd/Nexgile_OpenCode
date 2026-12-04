@@ -96,6 +96,7 @@ describe('the specs module sources', () => {
         'specs.agentChats.cancel specs.project.view spec_agent_chat',
         'specs.agentChats.create specs.project.view spec_project',
         'specs.agentChats.delete specs.project.view spec_agent_chat',
+        'specs.agentChats.events specs.project.view spec_agent_chat',
         'specs.agentChats.get specs.project.view spec_agent_chat',
         'specs.agentChats.list specs.project.view spec_project',
         'specs.agentChats.send specs.project.view spec_agent_chat',

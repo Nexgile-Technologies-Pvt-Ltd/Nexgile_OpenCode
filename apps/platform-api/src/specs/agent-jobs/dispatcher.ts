@@ -150,7 +150,7 @@ interface Prepared {
 
 type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
 
-async function projectRunnerFacts(
+export async function projectRunnerFacts(
   tx: OrgTx,
   projectId: string,
 ): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[] }> {

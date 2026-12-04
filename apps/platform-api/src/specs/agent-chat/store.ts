@@ -180,6 +180,14 @@ export async function streamingMessage(tx: OrgTx, chatId: string, opts: { lock?:
   return rows[0] ? messageOf(rows[0]) : null
 }
 
+/** The LISTEN/NOTIFY channel of answers (payload `<chatId>:<messageId>:<seq>`; the answer streams of events.ts listen). */
+export const AGENT_CHAT_CHANNEL = 'agent_chat'
+
+/** `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')`, sent when `tx` commits (every change of an answer's text or status). */
+export async function notifyAnswer(tx: OrgTx, chatId: string, messageId: string, seq: number): Promise<void> {
+  await tx.named('specs.agent_chat.notify')`select pg_notify(${AGENT_CHAT_CHANNEL}, ${`${chatId}:${messageId}:${seq}`})`
+}
+
 const iso = (d: Date) => d.toISOString()
 
 export function chatJson(c: AgentChatRow): AgentChat {

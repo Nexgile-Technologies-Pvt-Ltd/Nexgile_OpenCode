@@ -440,6 +440,12 @@ for await (const finished of runnerCalls.subscribeRunner({ orgId, workspaceId },
 }
 ```
 
+SAG-01's and SAG-09's `specs-agent` service (`sub: platform:specs-agent`) calls `workspaces:get`, `specs:runAgentJob`
+and `specs:cancelAgentJob` (agent jobs, acting for the person who asked or the automation) and `specs:agentChatSend`
+and `specs:agentChatCancel` (Ask the agent turns, acting for the person who asks); it receives `specs:agentJobFinished`
+and `specs:agentChatEvent` (a turn's text as it comes, then its end), each only on the connection that asked
+([specs-agent-chat.md](../runbooks/specs-agent-chat.md)).
+
 HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `threads:startWorkItemThread`,
 `threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no
 pushes (a run's thread reports back through the runner event `work_item_thread.changed`,
