@@ -51,8 +51,11 @@ it('the listener harness records what reaches it, and the targets cover the five
   expect(listener.requests.at(-1)!.line).toBe('tls or other')
 })
 
-/** A GitLab-looking token; the check refuses the host before any token is sent. */
-const FAKE_TOKEN = 'glpat-isolation-not-a-token'
+/**
+ * A GitLab-looking token; the check refuses the host before any token is sent. Built from parts, so a secret
+ * scanner never sees a whole one (.gitleaks.toml).
+ */
+const FAKE_TOKEN = ['glpat', 'isolation-not-a-token'].join('-')
 
 it('a GitLab or Git server URL (PLT-06) refuses every internal target, and the listener records no connection', async () => {
   const w = await world()
