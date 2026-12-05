@@ -71,6 +71,10 @@ run "certificates_are_dns_validated" {
     condition     = aws_acm_certificate.this["app.staging.example.com"].validation_method == "DNS"
     error_message = "Certificates are validated through DNS."
   }
+  assert {
+    condition     = "EC_prime256v1" == aws_acm_certificate.this["app.staging.example.com"].key_algorithm
+    error_message = "Certificates are ECDSA P-256."
+  }
 }
 
 run "outputs_come_from_the_zone_and_the_validated_certificates" {
@@ -135,6 +139,10 @@ run "cdn_certificates_are_issued_in_us_east_1" {
   assert {
     condition     = aws_route53_record.validation["app.staging.example.com"].name == "_cdn.app.staging.example.com." && aws_route53_record.validation["app.staging.example.com"].zone_id == aws_route53_zone.this.zone_id
     error_message = "A us-east-1 certificate is validated through this zone too."
+  }
+  assert {
+    condition     = "EC_prime256v1" == aws_acm_certificate.cdn["app.staging.example.com"].key_algorithm
+    error_message = "CloudFront's certificates are ECDSA P-256 too."
   }
 }
 
