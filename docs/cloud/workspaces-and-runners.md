@@ -95,7 +95,11 @@ credentials and sees the same chats. So:
 - **Agent workspaces** (`kind = 'specs_agent'`, created by SAG-01 through `createAgentWorkspace`) give nobody
   `workspace.connect`, not even their owner: platform services reach them through PLT-15's `callRunner` only. They
   have no access list, idle-stop like any workspace, count toward the limit, and appear in the list only for
-  organisation owners and admins who ask for `?kind=specs_agent`.
+  organisation owners and admins who ask for `?kind=specs_agent`. They follow their spec project's connected
+  repositories (at most 5): before a job or a chat turn, SAG-01 gives the workspace the project's repositories when
+  they changed (`setAgentWorkspaceRepositories`, audited `workspace.repositories_changed`). The runner keeps running
+  and takes the new list at its next heartbeat (`repositoriesVersion`), or at once when a job's checkout names a
+  repository it does not have yet.
 
 ## Resource classes and limits
 

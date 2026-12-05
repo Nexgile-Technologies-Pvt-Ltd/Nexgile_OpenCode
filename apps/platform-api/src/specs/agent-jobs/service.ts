@@ -83,7 +83,7 @@ export interface AgentJobsEnv {
    */
   searchKnowledge?: AgentKnowledgeSearch
   /** PLT-07's project agent workspace. */
-  runners: Pick<RunnerServices, 'createAgentWorkspace'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
   /** The kind's own check of the target (`specsCheckOf(deps)`: the app's authorizer); PLT-04's default registry without it. */

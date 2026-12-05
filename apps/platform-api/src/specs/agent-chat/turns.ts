@@ -29,7 +29,7 @@ import { issueInternalAgentToken, revokeInternalAgentToken } from '../../modules
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
-import { projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
+import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { configuredAgentChatEnv } from './env.ts'
@@ -48,7 +48,7 @@ const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 export interface AgentChatTurnsDeps {
   runnerCalls: RunnerCallDeps
-  runners: Pick<RunnerServices, 'createAgentWorkspace'>
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   /** OPS-16's `specs.mcp` (the tools) and `specs.knowledge` (SAG-02's tools in the prompt). */
   toolFlag: (key: 'specs.mcp' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
@@ -182,6 +182,7 @@ type Prepared =
       workspaceId: string | null
       ownerUserId: string | null
       repositoryIds: string[]
+      workspaceRepositoryIds: string[]
     }
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
@@ -233,7 +234,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(deps.model ? { model: deps.model } : {}),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
-      return { kind: 'go', request, tools, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds }
+      return { kind: 'go', request, tools, workspaceId: facts.workspaceId, ownerUserId: facts.ownerUserId, repositoryIds: facts.repositoryIds, workspaceRepositoryIds: facts.workspaceRepositoryIds }
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
@@ -324,6 +325,8 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`))
       }
+    } else {
+      await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId })
     }
     const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
     let runnerWsId: string

@@ -316,6 +316,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.access_revoked` | `workspace` | `user_id`, `role`, `reason` |  | A member's workspace access was removed, by the owner or because they left the organisation. |
 | `workspace.transferred` | `workspace` | `from_user_id`, `to_user_id` |  | An admin gave a workspace whose owner left the organisation to a new owner. |
 | `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
+| `workspace.repositories_changed` | `workspace` | `spec_project_id`, `added`, `removed`, `repositories` |  | A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, and how many it has now. |
 | `workspace.connected` | `workspace` | `connection_id`, `runner_instance_id`, `role` |  | A person's browser connected to the workspace's runner through the gateway, with their workspace role. |
 | `workspace.file_uploaded` | `workspace` | `transfer_id`, `size_bytes`, `sha256` |  | A file a person uploaded through object storage was written into the workspace by its runner (the transfer, the size and the SHA-256). |
 | `workspace.file_downloaded` | `workspace` | `transfer_id`, `size_bytes` |  | A workspace file a person asked to download was stored in object storage for them (the transfer and the size). |

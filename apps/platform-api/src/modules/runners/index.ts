@@ -14,7 +14,8 @@
  * - `registerWorkspaceActivitySource` (idle.ts; PLT-08 adds `openConnections`, PLT-15 `runnerBusy`) and
  *   `markWorkspaceActive` (store.ts), the inputs of the idle stop;
  * - the `runner_image` platform setting (image.ts; OPS-03 writes it with `scripts/settings.ts`);
- * - `createAgentWorkspace` and `transferAgentWorkspace` (agent-workspace.ts, SAG-01), on these services;
+ * - `createAgentWorkspace`, `transferAgentWorkspace` and `setAgentWorkspaceRepositories` (agent-workspace.ts, SAG-01), on
+ *   these services;
  * - the `workspace` resource grant resolver, `workspaceRoleFor` (the `role` claim) and the `workspace_access`
  *   notification (access.ts; PLT-08); `registerRunnerHooks` (hooks.ts: organisation deleted, member removed,
  *   repositories removed);
@@ -33,7 +34,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
-import { createAgentWorkspace, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput } from './agent-workspace.ts'
+import { createAgentWorkspace, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
@@ -127,6 +128,8 @@ export interface RunnerServices {
   createAgentWorkspace(input: AgentWorkspaceInput): Promise<WorkspaceRow>
   /** Give a project agent workspace the spec project's new owner, stopping its runner first (SAG-01). */
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
+  /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
+  setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
   idle(): Promise<void>
   /** Stops listening for `workspace_state` notifications (shutdown). */
@@ -350,6 +353,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     transferAgentWorkspace(orgId, workspaceId, newOwnerUserId) {
       return transferAgentWorkspace(agentDeps, orgId, workspaceId, newOwnerUserId)
+    },
+    setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds) {
+      return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds)
     },
     async idle() {
       while (background.size > 0) await Promise.allSettled([...background])

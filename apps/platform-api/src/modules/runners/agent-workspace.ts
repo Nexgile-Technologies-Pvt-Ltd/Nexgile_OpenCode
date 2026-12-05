@@ -6,7 +6,13 @@
  * of the workspace list except for organisation owners and admins asking for `?kind=specs_agent` (they may stop or
  * delete it with `workspace.manage`).
  *
- * Both functions are on `deps.runners` (`createAgentWorkspace`, `transferAgentWorkspace`).
+ * A project agent workspace follows its spec project's connected repositories: SAG-01 calls
+ * `setAgentWorkspaceRepositories` before a job or chat turn when they differ (a repository connected or disconnected
+ * after the workspace was made). Its runner notices the new list at its next heartbeat (`repositoriesVersion`,
+ * RUN-03), or at once when a job's checkout names a repository it does not have yet.
+ *
+ * The three functions are on `deps.runners` (`createAgentWorkspace`, `transferAgentWorkspace`,
+ * `setAgentWorkspaceRepositories`).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
@@ -182,4 +188,82 @@ export async function transferAgentWorkspace(deps: AgentWorkspaceDeps, orgId: st
   )
   if (changed) await deps.kick(orgId, ws.id)
   return ws
+}
+
+const RepositoryIds = AgentWorkspaceInput.shape.repositoryIds
+
+/** What `setAgentWorkspaceRepositories` changed (repository ids, lower-case). */
+export interface AgentWorkspaceRepositoriesChange {
+  added: string[]
+  removed: string[]
+}
+
+/**
+ * Make a project agent workspace's repositories `repositoryIds` (the spec project's connected ones, at most 5), in that
+ * order: rows of repositories no longer listed are deleted (with their code index state), new ones added, positions
+ * renumbered. The same set again changes nothing and writes nothing. A running runner is not stopped: its next
+ * heartbeat answer carries the new `repositoriesVersion`, and it clones what is new (RUN-03). Writes
+ * `workspace.repositories_changed`. 404 for a workspace the organisation does not have or a repository it does not
+ * have, 409 `repository_removed` for a removed one, `not_specs_agent` for an interactive workspace, and the deleted
+ * workspace conflict.
+ */
+export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, orgId: string, workspaceId: string, repositoryIds: readonly string[]): Promise<AgentWorkspaceRepositoriesChange> {
+  for (const [name, value] of [
+    ['orgId', orgId],
+    ['workspaceId', workspaceId],
+  ] as const) {
+    if (!Uuid.safeParse(value).success) throw new TypeError(`setAgentWorkspaceRepositories: ${name} must be a UUID`)
+  }
+  const parsed = RepositoryIds.safeParse([...repositoryIds])
+  if (!parsed.success) throw new TypeError(`setAgentWorkspaceRepositories: repositoryIds: ${parsed.error.issues[0]?.message ?? 'invalid'}`)
+  const wanted = parsed.data.map((r) => r.toLowerCase())
+  return deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      await lockWorkspace(tx, workspaceId)
+      const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
+      if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
+      if (ws.kind !== 'specs_agent' || !ws.specProjectId) throw new ApiError('conflict', 'Only a project agent workspace follows its spec project\'s repositories.', { details: { reason: 'not_specs_agent' } })
+      if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw workspaceDeletedConflict()
+      const current = (
+        await tx.named('runners.agent_repositories')<{ repositoryId: string; position: number }>`
+          select repository_id::text as "repositoryId", position from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} order by position`
+      ).map((r) => ({ id: r.repositoryId.toLowerCase(), position: Number(r.position) }))
+      const had = new Set(current.map((r) => r.id))
+      const added = wanted.filter((id) => !had.has(id))
+      const removed = current.map((r) => r.id).filter((id) => !wanted.includes(id))
+      if (added.length === 0 && removed.length === 0) return { added, removed }
+      const found = new Map((await repositoriesOf(tx, added)).map((r) => [r.id.toLowerCase(), r]))
+      if (added.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
+      const gone = added.find((rid) => found.get(rid)?.removed)
+      if (gone) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: gone } })
+      if (removed.length > 0) {
+        await tx.named('runners.agent_repositories_delete')`
+          delete from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} and repository_id in ${tx.sql(removed)}`
+      }
+      const positions = new Map(current.map((r) => [r.id, r.position]))
+      for (const [position, repositoryId] of wanted.entries()) {
+        if (!had.has(repositoryId)) {
+          await tx.named('runners.repository_insert')`
+            insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${ws.id}, ${tx.orgId}, ${repositoryId}, ${position})`
+        } else if (positions.get(repositoryId) !== position) {
+          await tx.named('runners.agent_repository_position')`
+            update workspace_repositories set position = ${position} where org_id = ${tx.orgId} and workspace_id = ${ws.id} and repository_id = ${repositoryId}`
+        }
+      }
+      await deps.auditSink.record(
+        {
+          action: 'workspace.repositories_changed',
+          orgId: tx.orgId,
+          actor: AGENT_WORKSPACE_ACTOR,
+          target: { type: 'workspace', id: ws.id },
+          outcome: 'success',
+          details: { spec_project_id: ws.specProjectId, added, removed, repositories: wanted.length },
+        },
+        tx,
+      )
+      return { added, removed }
+    },
+    { name: 'runners.agent_workspace_repositories' },
+  )
 }

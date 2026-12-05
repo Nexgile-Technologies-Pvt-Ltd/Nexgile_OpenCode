@@ -71,6 +71,12 @@ export interface GitHubAccessHandle {
   /** The heartbeat answer's `repositoriesVersion` changed: read the list again and clone what is new. */
   onHeartbeat(answer: RunnerHeartbeatResponse): void
   /**
+   * Read the connected list again and clone what is new, now (an agent job's repository connected since the last
+   * heartbeat); resolves when that sync ended. A sync already running may have read the list before the change, so
+   * it is waited for first.
+   */
+  refreshRepositories(): Promise<void>
+  /**
    * Calls `listener` after each sync's clones and fetches (SAG-07: the code index catches up), and once now when the
    * first sync already ended.
    */
@@ -298,6 +304,10 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     },
     onHeartbeat(answer) {
       if (answer.repositoriesVersion !== checkouts.repositoriesVersion()) void checkouts.sync(refresh)
+    },
+    async refreshRepositories() {
+      if (checkouts.syncing()) await checkouts.sync()
+      await checkouts.sync(refresh)
     },
     onSynced(listener) {
       syncListeners.push(listener)
