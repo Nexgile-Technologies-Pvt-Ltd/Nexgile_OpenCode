@@ -60,11 +60,6 @@ mock_provider "aws" {
       id = "pl-0cf0cf0cf0cf0cf0c"
     }
   }
-  mock_data "aws_s3_bucket" {
-    defaults = {
-      bucket_regional_domain_name = "nexgile-staging-web-static.s3.us-east-2.amazonaws.com"
-    }
-  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn    = "arn:aws:kms:us-east-2:111111111111:key/11111111-1111-1111-1111-111111111111"
@@ -73,7 +68,8 @@ mock_provider "aws" {
   }
   mock_resource "aws_s3_bucket" {
     defaults = {
-      arn = "arn:aws:s3:::nexgile-staging-bucket"
+      arn                         = "arn:aws:s3:::nexgile-staging-bucket"
+      bucket_regional_domain_name = "nexgile-staging-bucket.s3.us-east-2.amazonaws.com"
     }
   }
   mock_resource "aws_iam_role" {
