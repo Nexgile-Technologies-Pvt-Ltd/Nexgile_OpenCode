@@ -636,7 +636,12 @@ so bumping a seed's `version` runs it again on existing data, and `cloud:reset` 
 with the data. A seed whose code does not exist yet (for example no `organizations` table before
 PLT-04) is skipped with its reason and runs on the first start after that code lands; a seed
 whose service is not running is skipped; a failed seed stops `cloud:dev` with exit 1 and runs
-again next time. The ready table ends with one result per seed.
+again next time. A seed that is safe to run again can also give a `present` check, asked when the
+marker says it ran: when its data is gone, it runs again and its result says "its data was gone".
+`object-storage-buckets` has one, so removing the S3 volume outside `cloud:reset` (for example
+`docker volume rm nexgile-dev_s3data` or `docker volume prune`) seeds the buckets again on the next
+start instead of leaving platform-api to stop with `object_storage_unusable`. The ready table ends
+with one result per seed.
 
 | Seed | What it creates | Issue |
 |---|---|---|

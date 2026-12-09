@@ -1,6 +1,7 @@
 /**
  * Runs the seeds of infra/dev/seed (OPS-01 step 8): in dependency order, each once per data folder
- * and version (marker infra/.data/seeded.json), skipped with a reason while it is not ready.
+ * and version (marker infra/.data/seeded.json), skipped with a reason while it is not ready. A seed
+ * with a `present` check runs again when the marker says it ran but its data is gone.
  * `cloud:dev` runs them in two phases: the `backing` seeds before the host services start (data a
  * service needs at startup, such as PLT-17's buckets), then the others once the services are healthy.
  */
@@ -88,7 +89,12 @@ export async function runSeeds(seeds: DevSeed[], ctx: SeedContext, opts: RunSeed
     }
     const blocked = (seed.dependsOn ?? []).find(dep => !completed.has(dep))
     if (blocked) { results.push({ name: seed.name, status: 'skipped', detail: `waits for seed ${blocked}` }); continue }
-    if (marker[seed.name]?.version === seed.version) { completed.add(seed.name); results.push({ name: seed.name, status: 'done', detail: `v${seed.version}` }); continue }
+    let gone = false
+    if (marker[seed.name]?.version === seed.version) {
+      gone = seed.present ? !(await seed.present(ctx).catch(() => false)) : false
+      if (!gone) { completed.add(seed.name); results.push({ name: seed.name, status: 'done', detail: `v${seed.version}` }); continue }
+      ctx.log(`[seed ${seed.name}] the data it made is gone (removed outside cloud:reset): running it again`)
+    }
     let missing: DevServiceId | undefined
     for (const id of seed.services ?? []) if (!(await opts.serviceReady(id))) { missing = id; break }
     if (missing) { results.push({ name: seed.name, status: 'skipped', detail: `needs ${missing}, which is not running` }); continue }
@@ -103,7 +109,7 @@ export async function runSeeds(seeds: DevSeed[], ctx: SeedContext, opts: RunSeed
     marker[seed.name] = { version: seed.version, at: (opts.now?.() ?? new Date()).toISOString() }
     writeFileSync(opts.markerFile, JSON.stringify(marker, null, 2))
     completed.add(seed.name)
-    results.push({ name: seed.name, status: 'ran', detail: `v${seed.version}` })
+    results.push({ name: seed.name, status: 'ran', detail: gone ? `v${seed.version}, its data was gone` : `v${seed.version}` })
   }
   return results
 }
