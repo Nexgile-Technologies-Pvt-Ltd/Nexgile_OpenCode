@@ -39,8 +39,11 @@ import {
   workspaceSwitcher,
 } from './support'
 
-/** A page no issue has built yet that needs no session: SAG-05's feedback form (OPS-14 built the legal pages). */
-const PLACEHOLDER_PATH = '/f/00000000-0000-4000-8000-000000000001/e2e-token'
+/**
+ * A page that needs no session: SAG-05's public feedback form. Every reserved route is built now (SAG-05 built this
+ * one, OPS-14 the legal pages), so no address shows WEB-01's placeholder any more.
+ */
+const SIGNED_OUT_PATH = '/f/00000000-0000-4000-8000-000000000001/e2e-token'
 
 let llm: FakeLlmServer
 
@@ -160,16 +163,19 @@ test('a wrong token shows the error screen with Retry; the right token and Retry
   expect(seen.otherHosts).toEqual([])
 })
 
-test('an unknown address is the not-found page with HTTP 200; a reserved one names its route and issue', async ({ page }) => {
+test('an unknown address is the not-found page with HTTP 200; a page that needs no session opens signed out', async ({ page }) => {
   const response = await page.goto('/does-not-exist')
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute('href', '/')
 
-  // A placeholder that needs no session (the organisation pages are behind WEB-03's sign-in guard)
-  await page.goto(PLACEHOLDER_PATH)
-  await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible()
-  await expect(page.locator('[data-route-pattern="/f/:orgId/:token"]')).toContainText('SAG-05')
+  // A page that needs no session (the organisation pages are behind WEB-03's sign-in guard): the feedback form asks
+  // platform-api for the form, which this suite does not run, so it says the form could not be opened and offers
+  // Retry, at its own address and without sending the visitor to the sign-in page
+  await page.goto(SIGNED_OUT_PATH)
+  await expect(page.getByRole('heading', { name: 'This form could not be opened' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${SIGNED_OUT_PATH}$`))
 
   // The start page asks the platform who is signed in; this suite runs no platform-api, so it is the
   // error screen, and in a development build it links to the development runner
@@ -193,9 +199,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.goto('/does-not-exist')
         await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
       }],
-      ['a placeholder page', async () => {
-        await page.goto(PLACEHOLDER_PATH)
-        await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible()
+      ['a page that needs no session', async () => {
+        await page.goto(SIGNED_OUT_PATH)
+        await expect(page.getByRole('heading', { name: 'This form could not be opened' })).toBeVisible({ timeout: 30_000 })
       }],
       ['the start page without platform-api', async () => {
         await page.goto('/')
