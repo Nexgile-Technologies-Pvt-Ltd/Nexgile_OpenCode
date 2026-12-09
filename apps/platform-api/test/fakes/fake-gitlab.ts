@@ -661,9 +661,23 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       merged_at: mr.state === 'merged' ? mr.updatedAt : null,
     }
   }
-  const noteJson = (mr: FakeGitLabMergeRequest, n: FakeGitLabNote, reply: boolean) => {
-    const head = headOf(mr)
-    const base = branchHead(projects.get(mr.projectId)!, mr.targetBranch) ?? head
+  /**
+   * A diff note's base and head commits. In a seeded project each is a `git rev-parse`, so an answer reads them once,
+   * and only when one of its notes has a position: per note, 230 notes read in three pages were 1,380 git processes,
+   * over 5 s on macOS and Windows runners.
+   */
+  const diffRefsOf = (mr: FakeGitLabMergeRequest): (() => { base: string; head: string }) => {
+    let refs: { base: string; head: string } | undefined
+    return () => {
+      if (!refs) {
+        const head = headOf(mr)
+        refs = { head, base: branchHead(projects.get(mr.projectId)!, mr.targetBranch) ?? head }
+      }
+      return refs
+    }
+  }
+  const noteJson = (mr: FakeGitLabMergeRequest, n: FakeGitLabNote, reply: boolean, refs: () => { base: string; head: string }) => {
+    const { base, head } = n.position ? refs() : { base: '', head: '' }
     return {
       id: n.id,
       type: n.position ? 'DiffNote' : reply ? 'DiscussionNote' : null,
@@ -800,7 +814,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
     if (rest === 'discussions') {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-      return page(mr.discussions.map((d) => ({ id: d.id, individual_note: d.notes.length === 1 && !d.notes[0]!.position, notes: d.notes.map((n, i) => noteJson(mr, n, i > 0)) })), url)
+      const refs = diffRefsOf(mr)
+      return page(mr.discussions.map((d) => ({ id: d.id, individual_note: d.notes.length === 1 && !d.notes[0]!.position, notes: d.notes.map((n, i) => noteJson(mr, n, i > 0, refs)) })), url)
     }
     // merge
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
