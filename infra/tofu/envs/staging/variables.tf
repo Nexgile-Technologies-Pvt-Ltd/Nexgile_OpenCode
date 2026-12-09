@@ -165,7 +165,7 @@ variable "cluster_api_allowed_cidrs" {
 }
 
 variable "key_store_allowed_cidrs" {
-  description = "Public addresses the key store's firewall admits besides the private subnets, on a cloud whose key store has one (Azure Key Vault): whoever applies passes their own address for that apply, -var 'key_store_allowed_cidrs=[\"<address>/32\"]'. The kms module refuses private and open ranges. Empty (the default): none."
+  description = "Public addresses the key store's firewall admits besides the private subnets, and the web sites' buckets' firewalls admit besides the CDN, on a cloud that has them (Azure Key Vault and storage accounts): whoever applies passes their own address for that apply, -var 'key_store_allowed_cidrs=[\"<address>/32\"]'. The kms and object-storage modules refuse private and open ranges. Empty (the default): none."
   type        = list(string)
   default     = []
 }

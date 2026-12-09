@@ -114,5 +114,11 @@ locals {
     endpoint              = ""
     public_endpoint       = "https://storage.googleapis.com"
     platform_api_identity = length(local.app_access) > 0 ? google_service_account.platform_api[0].email : ""
+    # The gcs driver signs as the metadata server's account: the one above,
+    # which workload identity binds to platform-api's pods.
+    driver_settings = {}
+    # The load balancer's backend bucket names the bucket itself
+    # (cdn-static-site/gcp); its service agent reads it.
+    cdn_origins = { for k, b in google_storage_bucket.this : k => { host = "storage.googleapis.com", private_link_target_id = "" } if contains(["web-static", "web-frames"], k) }
   }
 }

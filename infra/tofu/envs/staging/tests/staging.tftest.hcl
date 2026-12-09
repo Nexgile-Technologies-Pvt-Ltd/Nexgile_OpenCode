@@ -341,6 +341,10 @@ run "platform_api_reads_its_secrets_as_files_and_serves_tls_inside" {
     error_message = "platform-api gets NEXGILE_ENV=staging, the app's origin, and its secrets as files."
   }
   assert {
+    condition     = module.api.environment["OBJECT_STORAGE_REGION"] == "us-east-2" && module.api.environment["OBJECT_STORAGE_BUCKET"] == "nexgile-staging-objects" && module.api.environment["OBJECT_STORAGE_EXPORTS_BUCKET"] == "nexgile-staging-exports" && module.api.environment["OBJECT_STORAGE_PUBLIC_ENDPOINT"] == "https://s3.us-east-2.amazonaws.com"
+    error_message = "platform-api's s3 driver signs for the buckets' region (object-storage's driver_settings; its default is us-east-1)."
+  }
+  assert {
     condition     = module.api.environment["PLATFORM_INTERNAL_TLS_CERT"] == "/run/secrets/INTERNAL_TLS_CERT" && module.api.environment["PLATFORM_INTERNAL_TLS_KEY"] == "/run/secrets/INTERNAL_TLS_KEY" && !contains(keys(module.api.environment), "PLATFORM_INTERNAL_PLAINTEXT_OK")
     error_message = "D2: the internal listener serves TLS in staging, and PLATFORM_INTERNAL_PLAINTEXT_OK is never set."
   }

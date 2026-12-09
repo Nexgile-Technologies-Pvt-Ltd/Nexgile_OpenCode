@@ -21,6 +21,16 @@ output "public_endpoint" {
   value       = local.outputs.public_endpoint
 }
 
+output "driver_settings" {
+  description = "Further platform-api settings its storage driver needs on this cloud (OBJECT_STORAGE_REGION on AWS; OBJECT_STORAGE_AZURE_ACCOUNT and OBJECT_STORAGE_AZURE_RESOURCE_ID on Azure), merged into its environment; empty where it needs none."
+  value       = local.outputs.driver_settings
+}
+
+output "cdn_origins" {
+  description = "Where a CDN reads web-static and web-frames, by bucket key: the origin's host name, and the resource a private connection from the CDN targets (empty where the CDN signs its reads instead)."
+  value       = local.outputs.cdn_origins
+}
+
 output "platform_api_identity" {
   description = "The read-write identity platform-api uses (workload identity where the provider has one)."
   value       = local.outputs.platform_api_identity

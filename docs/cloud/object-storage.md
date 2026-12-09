@@ -420,9 +420,10 @@ account key.
   `AZURE_CLIENT_ID`) for an access token, kept until five minutes before it expires; the file is read again for each
   new token, since the kubelet rotates it. Concurrent calls share one token request. Signed URLs use a user delegation
   key Azure issues for that identity, kept for a day (at most 7).
-- **Roles** (OPS-02 grants them): `Storage Blob Data Owner` on both containers (Contributor cannot delete a previous
-  version), `Storage Blob Delegator` on the account (the user delegation key), and `Reader` on the account for
-  `storage.ts check`.
+- **Roles** (OPS-02 grants them): blob read, write, delete and `deleteBlobVersion/action` on both containers
+  (Storage Blob Data Contributor cannot delete a previous version; OPS-02's role `nexgile-<env>-object-data` has
+  those four and nothing else, where Storage Blob Data Owner would also manage the containers), `Storage Blob
+  Delegator` on the account (the user delegation key), and `Reader` on the account for `storage.ts check`.
 
 | Operation | How |
 |---|---|

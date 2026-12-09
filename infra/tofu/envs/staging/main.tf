@@ -76,6 +76,8 @@ module "object_storage" {
   source = "../../modules/object-storage/${var.cloud}"
   env    = var.env
   tags   = local.tags
+  # The deploy job's own address, where a site's bucket has a firewall (Azure).
+  allowed_cidrs = var.key_store_allowed_cidrs
   buckets = {
     objects = {
       versioning = true
@@ -111,7 +113,9 @@ module "api" {
   edge_allowed_cidrs          = var.api.edge_allowed_cidrs
   origin_host_name            = local.api_origin_host
   certificate_id              = module.dns.certificate_ids[local.api_origin_host]
-  env_vars = merge(var.api.settings, {
+  # driver_settings: what the cloud's storage driver needs besides the buckets
+  # (the region on AWS, the account on Azure).
+  env_vars = merge(var.api.settings, module.object_storage.driver_settings, {
     # PLT-19: required in staging and production; it fills the cloud's defaults.
     NEXGILE_CLOUD                  = var.cloud
     PLATFORM_PUBLIC_URL            = local.public_url

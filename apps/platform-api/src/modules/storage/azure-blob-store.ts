@@ -4,9 +4,9 @@
  *
  * - Credentials (`workloadIdentityCredentials`): the pod's projected service account token (AKS workload identity
  *   writes it to `AZURE_FEDERATED_TOKEN_FILE`) is exchanged at Entra for an access token, kept until five minutes
- *   before it expires. The identity needs `Storage Blob Data Owner` on both containers (Contributor cannot delete a
- *   previous version: `deleteBlobVersion/action`) and `Storage Blob Delegator` on the account, for the user delegation
- *   key signed URLs are made with.
+ *   before it expires. The identity needs blob read, write, delete and `deleteBlobVersion/action` on both containers
+ *   (Contributor cannot delete a previous version; OPS-02 grants a role with those four) and `Storage Blob Delegator`
+ *   on the account, for the user delegation key signed URLs are made with.
  * - `put`: an array (or a stream that ends within one block) as one `Put Blob`; a longer stream as blocks of
  *   `BLOCK_BYTES` (`Put Block`) joined by `Put Block List`, so no more than about one block is held. A failed stream
  *   leaves uncommitted blocks, which Azure drops after 7 days. `versionId` is the blob's version id (blob versioning).
