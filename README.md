@@ -446,7 +446,7 @@ Settings > App > Sandbox. Off by default; once on, commands cannot change anythi
 
 | Platform | Sandbox | Notes |
 |---|---|---|
-| Linux | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap socat` (or your distribution's packages). The Claude backend's Bash also needs socat; without it, Claude sessions get no Bash tool while the sandbox is on |
+| Linux | [bubblewrap](https://github.com/containers/bubblewrap) | `sudo apt install bubblewrap socat` (or your distribution's packages). The Claude backend's Bash also needs socat, and a user namespace inside bubblewrap's, which AppArmor's limit on unprivileged user namespaces refuses (Ubuntu 23.10 and later); without either, Claude sessions get no Bash tool while the sandbox is on and Settings says why |
 | macOS | `sandbox-exec` (Seatbelt) | Built in |
 | Windows | WSL2 + bubblewrap in the Linux VM | `wsl --install`, then `sudo apt install bubblewrap` inside it. Pi commands run in Linux; Limited network falls back to Blocked. Claude sessions get no Bash tool while the sandbox is on |
 
