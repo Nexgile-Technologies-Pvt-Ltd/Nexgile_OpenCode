@@ -28,17 +28,17 @@ import { LOAD_DIR, SCENARIOS, type LoadResult, type ScenarioId } from './result.
 import { L1 } from './scenarios/L1-api.ts'
 import { L2 } from './scenarios/L2-gateway.ts'
 import { L3 } from './scenarios/L3-runners.ts'
+import { L4 } from './scenarios/L4-wake-storm.ts'
 import { NOT_COLLECTED_LOCALLY, type Scenario } from './scenarios/types.ts'
 
 export const RUN_USAGE = 'Usage: bun infra/load/run.ts --scenario <L1..L9|GA> --env <local|staging> [--scale <n>] [--duration <n>s|m|h] [--out <dir>]'
 export const REPO_ROOT = resolve(LOAD_DIR, '..', '..')
 export const LOCAL_RESULTS = join(LOAD_DIR, 'results', 'local')
 
-export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3 }
+export const SCENARIO_RUNNERS: Partial<Record<ScenarioId, Scenario>> = { L1, L2, L3, L4 }
 
 /** Why a scenario cannot run yet, for the ones M1 does not run. */
 export const NOT_YET: Partial<Record<ScenarioId, string>> = {
-  L4: 'L4 (wake storm) arrives with OPS-08 M2',
   L5: 'L5 (24-hour soak) arrives with OPS-08 M2',
   L6: 'L6 (co-editing) arrives with OPS-08 M2; its staging run waits for SPC-02 there',
   L7: 'L7 (MCP) waits for HND-01 (the specs MCP endpoint) and OPS-08 M2',

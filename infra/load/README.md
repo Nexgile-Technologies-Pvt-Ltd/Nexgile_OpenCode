@@ -78,7 +78,8 @@ toward PLT-08's limits for 90 s, so a run started within that time is refused 42
 | L1 API | 200 requests/s: 70% lists, 20% details, 10% writes | 10 requests/s from 5 people | p95 ≤ 300 ms, p99 ≤ 1 s, errors other than 429 < 0.1%, 429 < 1%, API CPU < 70% (staging) |
 | L2 Gateway | 2,000 WebSockets to 100 runners from 200 people, 1 RPC/s each | 100 to 5 runners from 10 people | round trip p95 ≤ 50 ms, no unexpected disconnect, RPC errors < 0.1%, added latency p95 ≤ 50 ms (staging) |
 | L3 Runners | 100 runners, a scripted turn every 30 s | 5 runners | task start p95 ≤ 5 s, no runner killed for memory, no lost turn |
-| L4 to L9, GA | wake storm, soak, co-editing, MCP, failure, events and files, GA | M2 and M3 | see `budgets.json` |
+| L4 Wake storm | 100 stopped workspaces woken within 60 s; then the cap lowered to admit half | 5 woken within 3 s; cap admits 2 | wake p50 ≤ 20 s, p95 ≤ 45 s, every wake connects, refusals at the cap `capacity_full` in < 1 s |
+| L5 to L9, GA | soak, co-editing, MCP, failure, events and files, GA | M2 and M3 | see `budgets.json` |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -97,6 +98,15 @@ result shows it as "not checked locally".
 - **L3** gives each runner one session and sends a turn every 30 s from its own phase; the fake model's `fake-load`
   script reads a file, runs `git status`, writes a file and runs a short command, 2 to 10 s a turn. Task start is from
   sending the message to the session's first event; a turn whose reply is not in the thread at the end is lost.
+- **L4** stops the load workspaces, then opens each one's gateway connection at its own moment of the wake window, as
+  a person opening a stopped workspace does. The gateway closes 4101 `workspace_starting` after 5 s while the wake
+  goes on, and the driver opens again a second later; a runner that has just started may also miss the gateway's
+  handshake (4103 `runner_disconnected`), and the driver opens again at once, as the web app does. Both are counted
+  (`wake.reconnects_*`). Then it stops them again, lowers the cap on running runners to what the rest of the
+  environment holds plus half of them (`driver/control.ts`: locally a restart of platform-api under cloud:dev's
+  supervisor with `PLATFORM_MAX_RUNNING_RUNNERS`; in staging `kubectl set env` on the deployment), opens all of them
+  at once, and times the refusals (4102 `workspace_capacity`). The cap is put back whatever happens. Locally this
+  needs Linux (the service's environment comes from `/proc`).
 
 ## The fake model
 

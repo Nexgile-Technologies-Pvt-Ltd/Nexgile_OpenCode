@@ -39,7 +39,7 @@
         { "id": "wake-p95", "metric": "wake.p95_ms", "op": "<=", "value": 45000, "unit": "ms", "source": "driver", "describe": "wake p95" },
         { "id": "capacity-full", "metric": "wake.capacity_full.max_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "capacity_full answer with the cap lowered to 50" }
       ],
-      "record": ["wake.count"]
+      "record": ["wake.count", "wake.max_ms", "wake.storm_refused", "wake.reconnects_starting", "wake.reconnects_runner_disconnected", "wake.capacity_admitted", "wake.capacity_refused", "wake.capacity_full.p50_ms", "wake.server_p50_ms", "wake.server_p95_ms", "wake.capacity_rejected_server"]
     },
     "L5": {
       "title": "Soak: 30% of L1, L2 and L3 together for 24 h",
